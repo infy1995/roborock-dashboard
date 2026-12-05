@@ -114,7 +114,15 @@ describe('now panel while cleaning', () => {
       stateText: null,
     });
     expect(headline(root)).toBe('–');
-    expect(root.querySelector('.summary')?.textContent).toBe('–, – in –, started at –');
+    expect(root.querySelector('.summary')?.textContent).toBe('–, – in –');
+  });
+
+  it.each([
+    ['en', 'Cleaning', 'Cleaning, 14 m² in 18 min'],
+    ['pl', 'Sprzątanie', 'Sprzątanie, 14 m² w 18 min'],
+  ])('leaves out an unknown start time (%s)', async (language, stateText, summary) => {
+    const { root } = await show({ live: ready({ ...active, begin: null }), stateText }, {}, language);
+    expect(root.querySelector('.summary')?.textContent).toBe(summary);
   });
 
   it('says that a model without a live timeline reports no steps', async () => {

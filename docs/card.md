@@ -28,7 +28,8 @@ cleans, and otherwise the last one.
 
 - The headline is the room being cleaned, or the state of the vacuum if the room
   is not known.
-- One line sums the clean up: state, area, duration and the time it began.
+- One line sums the clean up: state, area, duration and, if the robot reports
+  it, the time it began.
 - Below it the steps of the clean, with their times, running down in time: the
   oldest on top, the newest at the bottom. A step such as the start of a room
   carries the smaller steps that followed it. The start of the room being

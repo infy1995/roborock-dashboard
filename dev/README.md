@@ -23,7 +23,9 @@ Run the commands in the repository root.
 
 The integration folder is bind-mounted into `/config/custom_components`, so
 edits to the Python code show up after a Home Assistant restart. After building
-the card again, reload the browser page.
+the card again, reload the browser page bypassing its cache (Ctrl+F5, or turn
+the cache off in the developer tools): the address of the card changes only with
+the version of the integration.
 
 Never commit `dev/config` contents (tokens, `.storage`). Everything there is
 git-ignored except `configuration.yaml`.

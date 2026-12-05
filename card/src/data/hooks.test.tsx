@@ -314,7 +314,8 @@ describe('recovery', () => {
     const hook = probe(useLive);
     await hook.show(fakeHass({ connection: fake.connection }));
     await settle(() => fake.latest('live').send(live));
-    // The connection neither rejects nor sends again what was on its way.
+    // `ready` alone renews: the fake leaves the one on its way unanswered, where
+    // the library would reject it with the lost-connection result.
     await settle(fake.reconnect);
     await settle(fake.reconnect);
     expect(fake.subscriptions).toHaveLength(3);

@@ -21,11 +21,11 @@ changes bump the minor version.
   an empty water tank or a skipped room pointed out. Otherwise you see its state
   and the last clean. A "History" panel lists past cleans by day, marks the
   interrupted ones and opens the details of each: area, duration, how it was
-  started and why it ended, mop washes and the error. The card is available in
-  English and Polish and follows your theme. Choose the vacuum in the card
-  editor; a card you added before asks you to do that.
-- The card shows the year with a day of another year, and while Home Assistant
-  is away it says that it asks again by itself.
+  started and why it ended, mop washes and the error. A day of another year is
+  shown with the year, and while Home Assistant is away the card says that it
+  asks again by itself. The card is available in English and Polish and follows
+  your theme. Choose the vacuum in the card editor; a card you added before asks
+  you to do that.
 
 ### Changed
 

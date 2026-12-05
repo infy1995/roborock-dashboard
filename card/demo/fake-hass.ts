@@ -40,10 +40,11 @@ const idle = idleExample as unknown as LivePayload;
 const record = recordExample as unknown as RecordPayload;
 
 // The examples are dated 2023. The demo moves them, so that the newest clean
-// ended three hours ago and the running one reported its last step just now.
+// ended three hours ago and the running one began a minute longer ago than its
+// duration.
 const now = Date.now();
 const pastShift = now - 3 * 3600_000 - Date.parse(history.records[0].end!);
-const liveShift = Math.round(now / 1000) - 60 - active.events.at(-1)!.time;
+const liveShift = Math.round(now / 1000) - 60 - active.duration_s! - active.begin!;
 
 function moved(iso: string | null, by = pastShift): string | null {
   return iso === null ? null : new Date(Date.parse(iso) + by).toISOString();
@@ -236,8 +237,9 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           if (type !== RECORD) {
             throw { code: 'unknown_command' };
           }
+          const payload = recordPayload(record_id) as T;
           report(`answered ${type} ${record_id}`);
-          return recordPayload(record_id) as T;
+          return payload;
         });
       },
       connection,

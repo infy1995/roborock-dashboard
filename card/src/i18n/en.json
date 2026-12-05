@@ -12,6 +12,7 @@
   "notice.failed": "The data could not be loaded ({code}). Reload the page.",
   "notice.waiting": "The data could not be loaded ({code}). The card waits for Home Assistant and asks again by itself.",
   "now.summary": "{state}, {area} in {duration}, started at {time}",
+  "now.summary_without_start": "{state}, {area} in {duration}",
   "now.room_in_progress": "{room}, in progress",
   "now.show_earlier": "Show earlier",
   "now.no_live_timeline": "This model does not report cleaning steps.",

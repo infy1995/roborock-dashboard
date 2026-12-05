@@ -76,7 +76,8 @@ function subscribe<T>(
   return () => {
     ended = true;
     if (!answered) {
-      // It is ended once Home Assistant confirms it; a lost one never is.
+      // It is ended once Home Assistant confirms it. A lost connection rejects it
+      // instead, and then there is nothing to end.
       console.debug('roborock-dashboard-card: ending %s before it was confirmed', message.type);
     }
     // A rejected subscription has nothing to end.

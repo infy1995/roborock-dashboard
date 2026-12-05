@@ -65,7 +65,10 @@ interface Request<T> {
   subject: string;
   /** How much of it. */
   detail: number;
-  /** A subscription, which a lost connection ends without a word. */
+  /**
+   * A subscription. A lost connection rejects one that is still on its way, and
+   * says nothing to a confirmed one.
+   */
   standing: boolean;
   /** Times the user asked for it again. */
   retries?: number;
@@ -97,7 +100,8 @@ function rejection<T>(value: Answer<T>): string | undefined {
  * (`retries` grows). It also asks again by itself:
  *
  * - a subscription, each time the connection returned, answered or not: a lost
- *   connection ends it without a word, also while it is on its way;
+ *   connection says nothing to a confirmed one (one still on its way it
+ *   rejects), and neither is sent again;
  * - a rejected request, once per answer, if the connection returned or a part of
  *   the integration came up since it was sent.
  *

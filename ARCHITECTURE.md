@@ -189,13 +189,6 @@ their sources; their stand-in for `hass` is `card/src/testing/fake-hass.ts`.
 | `i18n/` | The texts, in English and Polish. |
 | `styles/` | The styles of the shadow root. |
 
-`card/demo/` is a page for looking at the card without Home Assistant
-([CONTRIBUTING.md](CONTRIBUTING.md#card-demo)): `card/demo/index.html` with the
-switches, `card/demo/main.ts`, which mounts the real element, and
-`card/demo/fake-hass.ts`, its stand-in for `hass`, fed from the payload
-examples. `card/vite.demo.config.ts` serves it. It is not part of the bundle or
-of the coverage, but `npm run verify` type-checks and lints it.
-
 Data goes one way: `element` checks the configuration and the entity, `shell`
 takes the live clean and the history from the hooks and hands them to the open
 panel. A hook subscribes once per connection and entity, however often Home
@@ -204,9 +197,10 @@ its entity changes, also one that is not confirmed yet.
 
 The card renews its subscriptions itself (`resubscribe: false`): the
 connection of Home Assistant would renew them, but drops one that is rejected,
-as happens while Home Assistant starts, without telling the card. It also
-neither rejects nor sends again a subscription that was on its way when it was
-lost. A hook asks again, without timers:
+as happens while Home Assistant starts, without telling the card. Without that
+renewal, a lost connection rejects a subscription still on its way with the
+lost-connection result, and a confirmed one gets nothing. A hook asks again,
+without timers:
 
 - each time the connection fires `ready` (it is back): for a subscription,
   whether it has answered or not, and for a record whose read failed (a read on
@@ -241,6 +235,13 @@ Rules of the card:
   which the integration's tests compare with what it sends.
 - A value the robot did not report shows as a dash, never as 0, and an unknown
   type or code never breaks the card.
+
+`card/demo/` is a page for looking at the card without Home Assistant
+([CONTRIBUTING.md](CONTRIBUTING.md#card-demo)): `card/demo/index.html` with the
+switches, `card/demo/main.ts`, which mounts the real element, and
+`card/demo/fake-hass.ts`, its stand-in for `hass`, fed from the payload
+examples. `card/vite.demo.config.ts` serves it. It is not part of the bundle or
+of the coverage, but `npm run verify` type-checks and lints it.
 
 ## Scripts
 

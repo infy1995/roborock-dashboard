@@ -18,7 +18,7 @@ export function CurrentClean({ data, t, language, live }: PanelProps & { live: L
     <>
       <h2>{roomName(live.room_id, live.rooms, t) ?? state}</h2>
       <p class="summary">
-        {t('now.summary', {
+        {t(live.begin === null ? 'now.summary_without_start' : 'now.summary', {
           state,
           area: formatArea(live.area_m2, language),
           duration: formatDuration(live.duration_s, t),
