@@ -28,6 +28,10 @@ changes bump the minor version.
   that it asks again by itself. The card is available in English and Polish and
   follows your theme. Choose the vacuum in the card editor; a card you added
   before asks you to do that.
+- A new clean shows up sooner, usually by about half a minute: as soon as the
+  robot reports that it cleans, without waiting for the next full update of the
+  core integration. Taking the mop off before a clean is still not shown, and
+  the area and duration appear a little later than the clean itself.
 
 ### Changed
 

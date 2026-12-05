@@ -12,7 +12,7 @@ from roborock.exceptions import RoborockException
 
 from custom_components.roborock_dashboard import manager as manager_module
 from custom_components.roborock_dashboard.activity import (
-    is_clean_active,
+    is_clean_open,
     is_dock_busy,
 )
 from custom_components.roborock_dashboard.const import DOMAIN
@@ -124,7 +124,7 @@ DOCK_STATES = (
     ],
 )
 def test_active_detection(status: Any, expected: bool) -> None:
-    assert is_clean_active(status) is expected
+    assert is_clean_open(status) is expected
 
 
 def test_room_id_tracking() -> None:
@@ -150,6 +150,9 @@ def test_room_id_tracking() -> None:
 async def test_state_fields_come_from_status(hass: HomeAssistant) -> None:
     status = FakeStatus(**ACTIVE, battery=57, clean_area=23_456_000, clean_time=1234)
     manager, _, _ = make_manager(hass, status)
+    assert not manager.live.active  # no update has handled the status yet
+    await manager.async_start()
+    await settle(hass)
     assert manager.live == LiveClean(
         active=True,
         supports_live=True,
@@ -158,6 +161,7 @@ async def test_state_fields_come_from_status(hass: HomeAssistant) -> None:
         area_m2=23.5,
         duration_s=1234,
     )
+    await manager.async_stop()
 
 
 async def test_idle_robot_with_empty_status_has_empty_fields(

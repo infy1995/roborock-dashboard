@@ -45,7 +45,7 @@ difference. End it with the standard `unsubscribe_events` command, passing the
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `supports_live` | boolean | Whether the robot reports a live clean timeline. |
-| `active` | boolean | Whether a clean is in progress. |
+| `active` | boolean | Whether a clean is in progress (see [When a clean starts](entities.md#when-a-clean-starts)). |
 | `state` | string or null | The robot state as core reports it, for example `cleaning`. |
 | `battery` | integer or null | Battery level in percent. |
 | `area_m2` | number or null | Cleaned area in square metres, one decimal. |
@@ -66,7 +66,9 @@ Each item of `events`:
 
 The payload holds no device ids and no raw device data. `state`, `battery`,
 `area_m2` and `duration_s` come from the status core holds; for a robot without
-a live timeline `events` stays empty.
+a live timeline `events` stays empty. At the start of a clean, while the core
+integration does not report it yet, `area_m2` and `duration_s` are null
+although `active` is true.
 
 ## `roborock_dashboard/history`
 

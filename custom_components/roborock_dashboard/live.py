@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from .activity import is_clean_active, read_attr
+from .activity import read_attr
 from .parsing import CleanTimeline, CleanTimelineEvent, CleanTimelineEventType
 
 
@@ -25,21 +25,30 @@ class LiveClean:
     rooms: dict[int, str] = field(default_factory=dict)
 
 
-def status_fields(status: Any) -> dict[str, Any]:
-    """Read the fields of ``LiveClean`` that come from core's status trait."""
+def status_fields(status: Any, active: bool, unconfirmed: bool) -> dict[str, Any]:
+    """Read the fields of ``LiveClean`` that come from core's status trait.
+
+    ``active`` is whether a clean is in progress, ``unconfirmed`` whether core
+    does not report that clean yet: its area and time are then still those of the
+    previous clean.
+    """
     name = read_attr(read_attr(status, "state"), "name")
     battery = read_attr(status, "battery")
     area = read_attr(status, "clean_area")
     duration = read_attr(status, "clean_time")
     return {
-        "active": is_clean_active(status),
+        "active": active,
         "state": name if isinstance(name, str) else None,
         "battery": battery if isinstance(battery, int) else None,
         # Core reports the area in mm2.
         "area_m2": (
-            round(area / 1_000_000, 1) if isinstance(area, int | float) else None
+            round(area / 1_000_000, 1)
+            if isinstance(area, int | float) and not unconfirmed
+            else None
         ),
-        "duration_s": duration if isinstance(duration, int) else None,
+        "duration_s": (
+            duration if isinstance(duration, int) and not unconfirmed else None
+        ),
     }
 
 
@@ -83,3 +92,11 @@ class HandledEvents:
         if timeline.begin is not None:
             self.seen = (timeline.begin, len(timeline.events))
         return tuple(timeline.events[count:])
+
+    def keep_old(self, timeline: CleanTimeline) -> None:
+        """Remember an ignored old timeline, if none is known, so it never fires.
+
+        A baseline that is pending stays pending for the clean's own timeline.
+        """
+        if self.seen[0] is None:
+            self.seen = (timeline.begin, len(timeline.events))
