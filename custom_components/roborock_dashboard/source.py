@@ -16,6 +16,7 @@ _LOGGER = logging.getLogger(__name__)
 
 LIVE_COMMAND = "get_rt_clean_detail"
 MAX_PAGES = 20
+NO_MAP = 63  # The map flag of "no map".
 RECORD_COMMAND = "get_clean_record"
 TIMELINE_COMMAND = "get_clean_detail"
 
@@ -102,6 +103,28 @@ class CleanDataSource(Protocol):
         Empty if core has no map or rooms. Raises if they cannot be read.
         """
         ...
+
+    def rooms_of_map(self, map_flag: int) -> dict[int, str]:
+        """Return ``{segment_id: name}`` of one map, such as that of a record.
+
+        Reads the maps already known and sends nothing. Empty for an unknown
+        flag, a flag that means no map, or without map data. Raises if the rooms
+        cannot be read.
+        """
+        ...
+
+
+def _named_rooms(rooms: Any) -> dict[int, str]:
+    """Return ``{segment_id: name}`` of the rooms of a map that have a name."""
+    if rooms is None:
+        return {}
+    result: dict[int, str] = {}
+    for room in rooms:
+        segment_id = getattr(room, "segment_id", None)
+        raw_name = getattr(room, "raw_name", None)
+        if type(segment_id) is int and isinstance(raw_name, str) and raw_name:
+            result[segment_id] = raw_name
+    return result
 
 
 def _incomplete(begin: int, reason: str) -> TimelineIncomplete:
@@ -224,13 +247,14 @@ class RawCommandSource:
         """Return ``{segment_id: name}`` from the current map; sends nothing."""
         home = getattr(self._api, "home", None)
         map_data = getattr(home, "current_map_data", None)
-        rooms = getattr(map_data, "rooms", None)
-        if rooms is None:
+        return _named_rooms(getattr(map_data, "rooms", None))
+
+    def rooms_of_map(self, map_flag: int) -> dict[int, str]:
+        """Return ``{segment_id: name}`` of a cached map; sends nothing."""
+        if map_flag < 0 or map_flag == NO_MAP:
             return {}
-        result: dict[int, str] = {}
-        for room in rooms:
-            segment_id = getattr(room, "segment_id", None)
-            raw_name = getattr(room, "raw_name", None)
-            if type(segment_id) is int and isinstance(raw_name, str) and raw_name:
-                result[segment_id] = raw_name
-        return result
+        home = getattr(self._api, "home", None)
+        maps = getattr(home, "home_map_info", None)
+        if maps is None:
+            return {}
+        return _named_rooms(getattr(maps.get(map_flag), "rooms", None))

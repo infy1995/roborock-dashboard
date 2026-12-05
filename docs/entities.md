@@ -184,7 +184,8 @@ has names for:
 | `521`, `531` | Mop wash mode and reason the wash ended |
 | `542` | Reason for emptying the dust bin |
 
-Other keys can appear. Values are passed on as the robot sent them.
+Other keys can appear. Values are passed on as the robot sent them; one that is
+not an integer or does not fit in 64 bits (signed) is left out.
 
 ## When a clean starts
 
@@ -285,8 +286,9 @@ How the history is filled:
   A request of the history still waiting for its answer is abandoned when a
   clean starts or the live timeline is read, and asked again later.
 - A client of the [websocket API](websocket.md#roborock_dashboardrecord) can ask
-  for a listed record that is not stored yet. It is then read at once, under the
-  same conditions and never beside another request.
+  for a listed record that is not stored yet, or for a stored one whose timeline
+  is missing. What is missing is then read at once, under the same conditions and
+  never beside another request.
 - The record of a new clean asked while reading after a clean had not ended (by
   the history or by a client) may have been taken before the robot finished it.
   It is asked once more after the dock work, at the time the record would have
@@ -359,9 +361,11 @@ the timeline entities stay empty (`supports_live` is false) and no live
 timeline requests are sent. The clean history and the "Clean finished" entity do
 not depend on that feature.
 
-The timelines of past cleans in the [clean history](#clean-history) need the
-"clean timeline" feature or the robot's history timeline feature. Without both,
-only records are read.
+The timelines of past cleans in the [clean history](#clean-history) need either
+the "clean timeline" feature (`is_clean_time_line_supported` in
+`python-roborock`) or the robot's history timeline feature
+(`is_clean_history_time_line_supported`). A robot with neither gets records
+only.
 
 ## Options
 
