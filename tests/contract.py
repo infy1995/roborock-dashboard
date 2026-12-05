@@ -148,6 +148,8 @@ async def assert_record_timeline_contract(
         [page(0, 3, need_clear=1)],
         # No steps, but more announced.
         [page(0, 0, more=1)],
+        # Fewer steps than the page counts.
+        [{**page(0, 3), "num": 5}],
         # No end within the page limit.
         [page(offset, 1, more=1) for offset in range(MAX_PAGES)],
     ]

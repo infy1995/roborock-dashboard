@@ -203,8 +203,8 @@ which the robot gives when nothing is left from the requested offset. An answer
 with content but without `events` is a page only if its `num` is 0. The raw
 source gives up (`TimelineIncomplete`) when a page asks to clear
 (`need_clear`), a later page belongs to another clean, a page does not continue
-where the last one ended, an empty page announces more, or there is no end
-within `MAX_PAGES` pages.
+where the last one ended or does not hold as many steps as its `num`, an empty
+page announces more, or there is no end within `MAX_PAGES` pages.
 
 When `python-roborock` offers traits for clean data, a source built on them
 replaces `RawCommandSource` where the manager creates it; status and update

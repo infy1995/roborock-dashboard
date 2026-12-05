@@ -463,13 +463,14 @@ async def test_timeline_sends_exactly_the_read_command() -> None:
 
 async def test_timeline_pages_ask_for_the_given_begin_from_the_next_step() -> None:
     # The pages carry another begin than asked for; the requests keep the one given.
+    asked = BASE + 700
     api, send = make_timeline_api(
-        [page(0, 3, begin=BASE + 2, more=1), page(3, 2, begin=BASE + 2)]
+        [page(0, 3, begin=asked + 2, more=1), page(3, 2, begin=asked + 2)]
     )
-    timeline = await RawCommandSource(api).timeline(BASE)
+    timeline = await RawCommandSource(api).timeline(asked)
     assert [call.args for call in send.await_args_list] == [
-        (TIMELINE_COMMAND, {"begin": BASE, "type": 0, "id": 0, "from": 0}),
-        (TIMELINE_COMMAND, {"begin": BASE, "type": 0, "id": 0, "from": 3}),
+        (TIMELINE_COMMAND, {"begin": asked, "type": 0, "id": 0, "from": 0}),
+        (TIMELINE_COMMAND, {"begin": asked, "type": 0, "id": 0, "from": 3}),
     ]
     assert len(timeline.events) == 5
 
@@ -491,6 +492,12 @@ async def test_timeline_pages_ask_for_the_given_begin_from_the_next_step() -> No
         ),
         ([page(0, 3, need_clear=1)], 1, "a page asking to clear"),
         ([page(0, 0, more=1)], 1, "an empty page with more to come"),
+        ([{**page(0, 3), "num": 5}], 1, "a page with another count of steps"),
+        (
+            [page(0, 3, more=1), {**page(3, 2), "num": 1}],
+            2,
+            "a page with another count of steps",
+        ),
         (
             [page(offset, 1, more=1) for offset in range(MAX_PAGES + 5)],
             MAX_PAGES,
