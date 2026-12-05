@@ -102,9 +102,9 @@ A request made while the tail still lasts is `early` (`async_fetch_next` and
 `async_ensure` take the flag from the manager). A failed early request counts no
 attempt; its id is not asked early again. The history notes an early record that
 is news (not silent) and, once a request is not early and no record is missing,
-reads it again. `_replace` then updates the cache and calls no listener: the
-websocket commands read the cache, and the "Clean finished" entity keeps what it
-fired with.
+reads it again. `_replace` then updates the cache and, if the record differs,
+tells only the change listeners (the history subscriptions): nothing is
+announced, and the "Clean finished" entity keeps what it fired with.
 
 The ids of past cleans come from `record_ids()`, which reads core's clean
 summary and sends nothing. `add_listener` reports added records, with `silent`
