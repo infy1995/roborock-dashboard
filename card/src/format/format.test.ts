@@ -233,24 +233,24 @@ describe('detail lines', () => {
   it('lists the settings of a room', () => {
     const values = { '2': 16, '3': 4, '4': 2, '5': 0, '6': 2 };
     expect(detail('segment_clean_start', values)).toBe(
-      'Suction: max, water: medium, route: daily, passes: 2',
+      'Suction: max, mop: standard, route: standard, passes: 2',
     );
     expect(detail('segment_clean_start', values, pl)).toBe(
-      'Ssanie: maks., woda: średnio, trasa: codzienna, przejścia: 2',
+      'Ssanie: maksymalny, mop: standard, trasa: mop. ogólne, przejścia: 2',
     );
   });
 
   it('shows unconfirmed settings as their number and leaves out missing ones', () => {
     expect(detail('segment_clean_start', { '3': 42, '4': 25, '5': 9 })).toBe(
-      'Suction: 42, water: 25, route: 9',
+      'Suction: 42, mop: 25, route: 9',
     );
-    expect(detail('segment_clean_start', { '4': 0 }, pl)).toBe('Woda: wyłączona');
+    expect(detail('segment_clean_start', { '4': 0 }, pl)).toBe('Mop: wyłączony');
     expect(detail('segment_clean_start', { '2': 16 })).toBeNull();
   });
 
   it('lists the settings of a clean under its start', () => {
     const values = { '251': 2, '252': 3, '3': 4, '4': 0, '5': 0, '6': 2 };
-    expect(detail('clean_start', values)).toBe('Suction: max, water: off, route: daily, passes: 2');
+    expect(detail('clean_start', values)).toBe('Suction: max, mop: off, route: standard, passes: 2');
     expect(detail('clean_start', { '252': 1 })).toBeNull();
   });
 
