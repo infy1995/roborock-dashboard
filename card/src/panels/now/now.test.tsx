@@ -182,6 +182,26 @@ describe('now panel while cleaning', () => {
   });
 
   it.each([
+    ['en', 'Cleaning'],
+    ['pl', 'Sprzątanie'],
+  ])('does not repeat the headline in the summary (%s)', async (language, stateText) => {
+    const live = { ...active, room_id: null, area_m2: null, duration_s: null, begin: null };
+    const { root } = await show({ live: ready(live), stateText }, {}, language);
+    expect(headline(root)).toBe(stateText);
+    expect(root.querySelector('.summary')).toBeNull();
+  });
+
+  it.each([
+    ['en', 'Cleaning', 'Cleaning, started at 17:31'],
+    ['pl', 'Sprzątanie', 'Sprzątanie, start o 17:31'],
+  ])('sums up under the same headline what it adds (%s)', async (language, stateText, text) => {
+    const live = { ...active, room_id: null, area_m2: null, duration_s: null };
+    const { root } = await show({ live: ready(live), stateText }, {}, language);
+    expect(headline(root)).toBe(stateText);
+    expect(root.querySelector('.summary')?.textContent).toBe(text);
+  });
+
+  it.each([
     ['en', 'zone cleaning', begin, 'Zone cleaning, started at 17:31'],
     ['pl', 'sprzątanie strefowe', begin, 'Sprzątanie strefowe, start o 17:31'],
     ['en', 'zone cleaning', null, 'Zone cleaning'],

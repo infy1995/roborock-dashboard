@@ -33,10 +33,12 @@ export function CurrentClean(props: PanelProps & { live: LivePayload }) {
   // In a zone clean the Roborock app heads with the kind of clean, not the area.
   const inArea = live.room_id !== null && isArea(live.room_id, live.rooms);
   const headline = inArea ? t('now.zone_cleaning') : roomName(live.room_id, rooms, t);
+  const title = headline ?? state;
+  const summary = summaryText(props, state);
   return (
     <>
-      <h2>{headline ?? state}</h2>
-      <p class="summary">{summaryText(props, state)}</p>
+      <h2>{title}</h2>
+      {summary !== title && <p class="summary">{summary}</p>}
       {!live.supports_live ? (
         <p class="secondary">{t('now.no_live_timeline')}</p>
       ) : groups.length === 0 ? (

@@ -32,7 +32,8 @@ cleans, and otherwise the last one.
 - One line sums the clean up: state, area, duration and, if the robot reports
   it, the time it began. At the [start of a clean](entities.md#when-a-clean-starts)
   the area and duration are not known yet; the line then holds only the state
-  and, if known, the start time.
+  and, if known, the start time. It is left out if it would only repeat the
+  headline.
 - Below it the steps of the clean, with their times, running down in time: the
   oldest on top, the newest at the bottom. A step such as the start of a room
   carries the smaller steps that followed it. The start of a clean says what
