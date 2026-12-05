@@ -193,11 +193,13 @@ trait (through `activity.py` and `live.py`) and the coordinator's
 and creates the `RawCommandSource`.
 
 `timeline` reads the steps of one past clean, only on a robot with
-`supports_history`. It reads all pages in one call and returns the whole
-timeline, which may have no steps, or raises: it never returns a part. The raw
-source gives up (`TimelineIncomplete`) when a later page belongs to another
-clean, a page does not continue where the last one ended, an empty page
-announces more, or there is no end within `MAX_PAGES` pages.
+`supports_history`. It takes the record's own `begin` as the robot reported it,
+not the id the record was requested by. It reads all pages in one call and
+returns the whole timeline, which may have no steps, or raises: it never returns
+a part. The raw source gives up (`TimelineIncomplete`) when a page asks to clear
+(`need_clear`), a later page belongs to another clean, a page does not continue
+where the last one ended, an empty page announces more, or there is no end
+within `MAX_PAGES` pages.
 
 When `python-roborock` offers traits for clean data, a source built on them
 replaces `RawCommandSource` where the manager creates it; status and update

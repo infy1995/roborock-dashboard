@@ -406,8 +406,8 @@ async def test_timeline_sends_exactly_the_read_command() -> None:
     )
 
 
-async def test_timeline_pages_ask_for_the_requested_id_from_the_next_step() -> None:
-    # The pages carry another begin than the id; the requests keep the id.
+async def test_timeline_pages_ask_for_the_given_begin_from_the_next_step() -> None:
+    # The pages carry another begin than asked for; the requests keep the one given.
     api, send = make_timeline_api(
         [page(0, 3, begin=BASE + 2, more=1), page(3, 2, begin=BASE + 2)]
     )
@@ -429,6 +429,12 @@ async def test_timeline_pages_ask_for_the_requested_id_from_the_next_step() -> N
         ),
         ([page(0, 3, more=1), page(7, 2)], 2, "a page out of step"),
         ([page(4, 2)], 1, "a page out of step"),
+        (
+            [page(0, 3, more=1), page(3, 2, need_clear=1)],
+            2,
+            "a page asking to clear",
+        ),
+        ([page(0, 3, need_clear=1)], 1, "a page asking to clear"),
         ([page(0, 0, more=1)], 1, "an empty page with more to come"),
         (
             [page(offset, 1, more=1) for offset in range(MAX_PAGES + 5)],
@@ -448,7 +454,8 @@ async def test_incomplete_timeline_is_logged_with_its_reason(
     with pytest.raises(TimelineIncomplete, match=reason):
         await RawCommandSource(api).timeline(BASE)
     assert send.await_count == requests
-    assert f"Timeline of record {BASE} incomplete: {reason}" in caplog.messages
+    message = f"Timeline of the clean begun at {BASE} incomplete: {reason}"
+    assert message in caplog.messages
 
 
 async def test_complete_timeline_logs_nothing_about_being_incomplete(

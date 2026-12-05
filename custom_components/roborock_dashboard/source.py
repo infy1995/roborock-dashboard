@@ -79,15 +79,17 @@ class CleanDataSource(Protocol):
         """
         ...
 
-    async def timeline(self, record_id: int) -> CleanTimeline:
+    async def timeline(self, begin: int) -> CleanTimeline:
         """Fetch the whole timeline of one past clean, all its pages.
 
-        A timeline without events is a valid answer. Without ``supports_history``
-        it raises ``HistoryTimelineUnsupported`` and sends nothing. It never
-        returns a part: ``TimelineIncomplete`` is raised if the end is not
-        reached, ``CleanTimelineParseError`` if an answer is not a page; errors
-        of the requests pass through. The timeline's ``begin`` is the one
-        received and is not checked against ``record_id``.
+        ``begin`` is the record's own ``begin`` as the robot reported it, not the
+        id the record was requested by. A timeline without events is a valid
+        answer. Without ``supports_history`` it raises
+        ``HistoryTimelineUnsupported`` and sends nothing. It never returns a
+        part: ``TimelineIncomplete`` is raised if the end is not reached or a
+        page asks to clear, ``CleanTimelineParseError`` if an answer is not a
+        page; errors of the requests pass through. The timeline's ``begin`` is
+        the one received and is not checked against the argument.
         """
         ...
 
@@ -99,9 +101,8 @@ class CleanDataSource(Protocol):
         ...
 
 
-def _incomplete(record_id: int, reason: str) -> TimelineIncomplete:
-    # A record id is the time its clean began, not a device id.
-    _LOGGER.debug("Timeline of record %s incomplete: %s", record_id, reason)
+def _incomplete(begin: int, reason: str) -> TimelineIncomplete:
+    _LOGGER.debug("Timeline of the clean begun at %s incomplete: %s", begin, reason)
     return TimelineIncomplete(reason)
 
 
@@ -174,32 +175,34 @@ class RawCommandSource:
         response = await self._api.command.send(RECORD_COMMAND, [record_id])
         return parse_record_response(response)
 
-    async def timeline(self, record_id: int) -> CleanTimeline:
+    async def timeline(self, begin: int) -> CleanTimeline:
         if not self.supports_history:
             raise HistoryTimelineUnsupported("robot has no history timelines")
-        begin: int | None = None
+        received: int | None = None
         events: list[CleanTimelineEvent] = []
         for number in range(MAX_PAGES):
             response = await self._api.command.send(
                 TIMELINE_COMMAND,
-                {"begin": record_id, "type": 0, "id": 0, "from": len(events)},
+                {"begin": begin, "type": 0, "id": 0, "from": len(events)},
             )
             if response == {}:
-                return CleanTimeline(begin=begin, events=events)
+                return CleanTimeline(begin=received, events=events)
             page = parse_timeline_page(response)
-            # The first page may name another begin than the id (see ``record``);
-            # the later ones have to stay with it.
-            if number and page.begin != begin:
-                raise _incomplete(record_id, "a page of another clean")
+            if page.need_clear:
+                raise _incomplete(begin, "a page asking to clear")
+            # The first page may name another begin than asked for; the later
+            # ones have to stay with it.
+            if number and page.begin != received:
+                raise _incomplete(begin, "a page of another clean")
             if page.offset != len(events):
-                raise _incomplete(record_id, "a page out of step")
-            begin = page.begin
+                raise _incomplete(begin, "a page out of step")
+            received = page.begin
             events.extend(page.events)
             if not page.more:
-                return CleanTimeline(begin=begin, events=events)
+                return CleanTimeline(begin=received, events=events)
             if not page.events:
-                raise _incomplete(record_id, "an empty page with more to come")
-        raise _incomplete(record_id, f"no end within {MAX_PAGES} pages")
+                raise _incomplete(begin, "an empty page with more to come")
+        raise _incomplete(begin, f"no end within {MAX_PAGES} pages")
 
     def room_names(self) -> dict[int, str]:
         """Return ``{segment_id: name}`` from the current map; sends nothing."""

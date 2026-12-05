@@ -123,7 +123,7 @@ async def assert_record_timeline_contract(
     timeline = await make_source([page(0, 3, more=1), {}]).timeline(BASE)
     assert len(timeline.events) == 3
 
-    # A first begin that differs from the requested id is accepted.
+    # A first begin that differs from the one asked for is accepted.
     timeline = await make_source([page(0, 3, begin=BASE + 2)]).timeline(BASE)
     assert timeline.begin == BASE + 2
 
@@ -133,6 +133,9 @@ async def assert_record_timeline_contract(
         [page(0, 3, more=1), page(3, 2, begin=BASE + 5000)],
         # A page out of step.
         [page(0, 3, more=1), page(7, 2)],
+        # A page that says to drop the steps read so far.
+        [page(0, 3, more=1), page(3, 2, need_clear=1)],
+        [page(0, 3, need_clear=1)],
         # No steps, but more announced.
         [page(0, 0, more=1)],
         # No end within the page limit.
