@@ -193,10 +193,15 @@ trait (through `activity.py` and `live.py`) and the coordinator's
 and creates the `RawCommandSource`.
 
 `timeline` reads the steps of one past clean, only on a robot with
-`supports_history`. It takes the record's own `begin` as the robot reported it,
-not the id the record was requested by. It reads all pages in one call and
-returns the whole timeline, which may have no steps, or raises: it never returns
-a part. The raw source gives up (`TimelineIncomplete`) when a page asks to clear
+`supports_history`, which the raw source answers with true if the robot reports
+the history timeline feature or the "clean timeline" feature of `supports_live`.
+It takes the record's own `begin` as the robot reported it, not the id the
+record was requested by. It reads all pages in one call and returns the whole
+timeline, which may have no steps, or raises: it never returns a part. A page
+that announces no more ends the timeline, and so does an empty answer `{}`,
+which the robot gives when nothing is left from the requested offset. An answer
+with content but without `events` is a page only if its `num` is 0. The raw
+source gives up (`TimelineIncomplete`) when a page asks to clear
 (`need_clear`), a later page belongs to another clean, a page does not continue
 where the last one ended, an empty page announces more, or there is no end
 within `MAX_PAGES` pages.

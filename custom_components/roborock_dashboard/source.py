@@ -7,6 +7,7 @@ from .parsing import (
     CleanRecordDetail,
     CleanTimeline,
     CleanTimelineEvent,
+    CleanTimelineParseError,
     parse_record_response,
     parse_timeline_page,
 )
@@ -124,8 +125,12 @@ class RawCommandSource:
 
     @property
     def supports_history(self) -> bool:
+        """Either timeline feature of the robot allows reading past timelines."""
         features = self._api.device_features
-        return getattr(features, "is_clean_history_time_line_supported", False) is True
+        return (
+            getattr(features, "is_clean_history_time_line_supported", False) is True
+            or self.supports_live
+        )
 
     async def live_timeline(self, current: CleanTimeline | None) -> CleanTimeline:
         if not self.supports_live:
@@ -188,6 +193,9 @@ class RawCommandSource:
             if response == {}:
                 return CleanTimeline(begin=received, events=events)
             page = parse_timeline_page(response)
+            # Only a count of 0 says that missing events are not a broken answer.
+            if "events" not in response and response.get("num") != 0:
+                raise CleanTimelineParseError("no 'events' and no 'num' of 0")
             if page.need_clear:
                 raise _incomplete(begin, "a page asking to clear")
             # The first page may name another begin than asked for; the later

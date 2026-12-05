@@ -123,6 +123,16 @@ async def assert_record_timeline_contract(
     timeline = await make_source([page(0, 3, more=1), {}]).timeline(BASE)
     assert len(timeline.events) == 3
 
+    # A page may leave the events out only if it counts none.
+    assert (await make_source([{"begin": BASE, "num": 0}]).timeline(BASE)).events == []
+    for pages in (
+        [{"begin": BASE}],
+        [{"begin": BASE, "num": 2}],
+        [page(0, 3, more=1), {"begin": BASE, "from": 3, "num": 2}],
+    ):
+        with pytest.raises(CleanTimelineParseError):
+            await make_source(list(pages)).timeline(BASE)
+
     # A first begin that differs from the one asked for is accepted.
     timeline = await make_source([page(0, 3, begin=BASE + 2)]).timeline(BASE)
     assert timeline.begin == BASE + 2

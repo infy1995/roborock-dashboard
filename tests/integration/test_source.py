@@ -118,6 +118,12 @@ def test_only_true_counts_as_supported() -> None:
     source = RawCommandSource(api)
     assert source.supports_live is False
     assert source.supports_history is True
+    api, _ = make_api(
+        [], is_clean_time_line_supported=True, is_clean_history_time_line_supported=1
+    )
+    source = RawCommandSource(api)
+    assert source.supports_live is True
+    assert source.supports_history is True
 
 
 async def test_first_fetch_requests_from_zero() -> None:
@@ -384,17 +390,66 @@ def test_timeline_errors_are_plain_exceptions() -> None:
         {},
         {"is_clean_history_time_line_supported": False},
         {"is_clean_history_time_line_supported": 1},
-        # The live timeline is another feature.
-        {"is_clean_time_line_supported": True},
+        {"is_clean_time_line_supported": 1},
+        {
+            "is_clean_history_time_line_supported": False,
+            "is_clean_time_line_supported": False,
+        },
     ],
 )
-async def test_timeline_without_the_feature_sends_nothing(
+async def test_timeline_without_either_feature_sends_nothing(
     features: dict[str, object],
 ) -> None:
     api, send = make_api([], **features)
+    source = RawCommandSource(api)
+    assert source.supports_history is False
     with pytest.raises(HistoryTimelineUnsupported):
-        await RawCommandSource(api).timeline(BASE)
+        await source.timeline(BASE)
     send.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "features",
+    [
+        {
+            "is_clean_history_time_line_supported": True,
+            "is_clean_time_line_supported": False,
+        },
+        {
+            "is_clean_history_time_line_supported": False,
+            "is_clean_time_line_supported": True,
+        },
+    ],
+    ids=["only the history bit", "only the live bit"],
+)
+async def test_either_feature_is_enough_for_a_past_timeline(
+    features: dict[str, object],
+) -> None:
+    api, send = make_api([page(0, 3)], **features)
+    source = RawCommandSource(api)
+    assert source.supports_history is True
+    assert len((await source.timeline(BASE)).events) == 3
+    send.assert_awaited_once()
+
+
+async def test_page_without_events_that_counts_none_is_an_empty_timeline() -> None:
+    api, send = make_timeline_api([{"begin": BASE, "num": 0}])
+    timeline = await RawCommandSource(api).timeline(BASE)
+    assert timeline == CleanTimeline(begin=BASE, events=[])
+    send.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    "response",
+    [{"begin": BASE}, {"begin": BASE, "num": 3}, {"result": "ok"}, {"more": 0}],
+)
+async def test_page_without_events_that_does_not_count_none_is_no_page(
+    response: dict[str, object],
+) -> None:
+    api, send = make_timeline_api([response])
+    with pytest.raises(CleanTimelineParseError, match="'events'"):
+        await RawCommandSource(api).timeline(BASE)
+    send.assert_awaited_once()
 
 
 async def test_timeline_sends_exactly_the_read_command() -> None:

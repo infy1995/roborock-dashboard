@@ -95,7 +95,11 @@ class FakeCoordinator:
 def make_properties_api(
     status: FakeStatus | None = None, *, live: bool = True
 ) -> SimpleNamespace:
-    """Return a fake ``properties_api`` whose command channel is an AsyncMock."""
+    """Return a fake ``properties_api`` whose command channel is an AsyncMock.
+
+    ``live`` sets the "clean timeline" feature, which also allows reading the
+    timelines of past cleans (``supports_history``).
+    """
     return SimpleNamespace(
         status=status if status is not None else FakeStatus(),
         command=SimpleNamespace(send=AsyncMock(return_value={})),

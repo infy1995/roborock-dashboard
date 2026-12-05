@@ -21,6 +21,17 @@ def _is_int(value: object) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _stored_int(raw: dict[str, object], key: str) -> int:
+    """Return a required integer of an event, which has to fit the Store."""
+    value = raw.get(key)
+    if not _is_int(value):
+        raise CleanTimelineParseError(f"field '{key}' is not an integer")
+    # Anything beyond 64 bits is junk that Home Assistant could not save.
+    if not -(2**63) <= value < 2**63:
+        raise CleanTimelineParseError(f"field '{key}' is out of range")
+    return value
+
+
 def _int_field(raw: dict[str, object], key: str, default: int) -> int:
     value = raw.get(key, default)
     if isinstance(value, int) and not isinstance(value, bool):
@@ -69,12 +80,8 @@ def parse_event(raw: object) -> CleanTimelineEvent:
     """Parse one event dict (`t`, `i`, `e`) into a CleanTimelineEvent."""
     if not isinstance(raw, dict):
         raise CleanTimelineParseError("event is not an object")
-    time = raw.get("t")
-    raw_type = raw.get("i")
-    if not _is_int(time):
-        raise CleanTimelineParseError("field 't' is not an integer")
-    if not _is_int(raw_type):
-        raise CleanTimelineParseError("field 'i' is not an integer")
+    time = _stored_int(raw, "t")
+    raw_type = _stored_int(raw, "i")
     return CleanTimelineEvent(
         time=time,
         event_type=CleanTimelineEventType(raw_type),

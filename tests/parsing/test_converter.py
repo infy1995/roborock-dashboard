@@ -155,6 +155,20 @@ def test_parse_event_rejects_non_dict() -> None:
         parse_event("nope")
 
 
+@pytest.mark.parametrize("value", [2**63, -(2**63) - 1, 10**30])
+@pytest.mark.parametrize("field", ["t", "i"])
+def test_parse_event_rejects_integers_beyond_64_bits(field: str, value: int) -> None:
+    with pytest.raises(CleanTimelineParseError, match=f"'{field}'") as err:
+        parse_event({"t": 1, "i": 11} | {field: value})
+    assert str(value) not in str(err.value)
+
+
+@pytest.mark.parametrize("value", [2**63 - 1, -(2**63)])
+def test_parse_event_accepts_the_64_bit_limits(value: int) -> None:
+    event = parse_event({"t": value, "i": value})
+    assert (event.time, event.raw_type) == (value, value)
+
+
 def test_error_message_does_not_leak_payload() -> None:
     with pytest.raises(CleanTimelineParseError) as err:
         parse_event({"t": 1, "i": 11, "e": "SECRET-{bad"})
