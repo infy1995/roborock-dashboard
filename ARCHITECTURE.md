@@ -314,8 +314,8 @@ history push that lists it. The integration answers that from its history,
 except that for a record still lacking its timeline the read, which does not set
 `fetch`, may ask the robot for it. A record that a push does not list is never
 read because of it, as that could send a request for the record. What is shown
-stays while the read is on its way and if it fails; it is not repeated before the
-next such push.
+stays while the read is on its way and if it fails; it is not repeated before
+the next such push.
 
 Rules of the card:
 

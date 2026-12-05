@@ -176,8 +176,8 @@ history, without a request to the robot, whatever the robot is doing. The record
 of a new clean read while the dock was still working is
 [read once more](entities.md#clean-history) later, so its values can change.
 
-Otherwise, unless `fetch` is false, what is missing is read from the robot, if the
-robot's list of past cleans holds the id, and the answer waits for that:
+Otherwise, unless `fetch` is false, what is missing is read from the robot, if
+the robot's list of past cleans holds the id, and the answer waits for that:
 
 - a record that is not stored, with one request. It is then stored, unless it is
   older than the cleans the history keeps. If it is stored and the robot reports
@@ -202,12 +202,13 @@ Nothing is requested while:
   restarts (records and timelines are counted apart);
 - the integration is starting or stopping.
 
-A stored record is then answered as it is. For one that is not stored, the command
-answers `unavailable`, as it does with `"fetch": false`. It answers `unavailable`
-too when the request for the record fails, which counts as one of those attempts
-(except while the dock still works: such a record then stays `unavailable` until
-that work is over), or is abandoned because a clean starts, the live timeline is
-read or the integration stops. Requests are not queued, so ask again later.
+A stored record is then answered as it is. For one that is not stored, the
+command answers `unavailable`, as it does with `"fetch": false`. It answers
+`unavailable` too when the request for the record fails, which counts as one of
+those attempts (except while the dock still works: such a record then stays
+`unavailable` until that work is over), or is abandoned because a clean starts,
+the live timeline is read or the integration stops. Requests are not queued, so
+ask again later.
 
 ## Errors
 
