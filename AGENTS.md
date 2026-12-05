@@ -95,13 +95,16 @@ A change that adds behaviour must be understandable from a debug log.
 
 ## Pull requests and commits
 
-- Every pull request documents itself: an entry under `## [Unreleased]` in
-  `CHANGELOG.md`, written for users, under the heading for its type (see
-  [Changelog entries](CONTRIBUTING.md#changelog-entries)). Only changes nobody
-  needs to know about get the `no-changelog` label instead. The pull request
-  from `develop` into `main` carries the entries of the release and adds none.
-  A fix for a release that failed before it was published puts its entry into
-  that version's section (see [Releasing](CONTRIBUTING.md#releasing)).
+- `CHANGELOG.md` is only for users. A pull request adds an entry under
+  `## [Unreleased]` for what a user notices or needs to know, also a technical
+  change that reaches them, such as a new minimum Home Assistant version or a
+  library update that fixes a bug. Everything else (CI, tests, refactors,
+  tooling, branches, contributor docs) gets the `no-changelog` label and no
+  entry. See [Changelog entries](CONTRIBUTING.md#changelog-entries).
+- The pull request from `develop` into `main` carries the entries of the release
+  and adds none. A fix for a release that failed before it was published puts
+  its entry, if users need one, into that version's section (see
+  [Releasing](CONTRIBUTING.md#releasing)).
 - User-visible behaviour is documented in the same pull request: the matching
   page in `docs/`, and the README only for what is needed before and right after
   installing. Developer notes go into `CONTRIBUTING.md` or `ARCHITECTURE.md`.
@@ -116,6 +119,7 @@ A change that adds behaviour must be understandable from a debug log.
 ## Review
 
 Besides correctness, a review checks that the pull request keeps the rules
-above, in particular: tests and coverage, debug logging, its own changelog entry
-and documentation, and up-to-date `AGENTS.md` and `ARCHITECTURE.md`. A missing
-one is an important finding.
+above, in particular: tests and coverage, debug logging, a changelog entry where
+users need one (otherwise the `no-changelog` label and no entry), documentation,
+and up-to-date `AGENTS.md` and `ARCHITECTURE.md`. A missing one is an important
+finding.

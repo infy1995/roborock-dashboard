@@ -9,13 +9,6 @@ changes bump the minor version.
 
 ## [Unreleased]
 
-### Changed
-
-- For contributors: work now happens on the `develop` branch, so open pull
-  requests against it. `main` holds only releases, and a new check fails a pull
-  request into it from anywhere else than `develop`; `CONTRIBUTING.md`
-  describes the branches and how a release is made.
-
 ## [0.5.0] - 2026-12-05
 
 ### Added

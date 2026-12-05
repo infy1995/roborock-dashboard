@@ -149,26 +149,31 @@ For security reports see `SECURITY.md`.
 
 ## Changelog entries
 
-Every pull request must change `CHANGELOG.md` (the file at the repository root)
-with an entry under `## [Unreleased]`. The `changelog` check enforces this and
-fails with the fix in its message. Pick the Keep a Changelog heading by type:
-`feat` goes under `### Added`, `fix` under `### Fixed`, and everything else
-(docs, tests, CI, refactors, chores) under `### Changed`. Several entries under
-one heading are fine.
+`CHANGELOG.md` (the file at the repository root) is only for users: its entries
+are shown in Home Assistant's update dialog and on the GitHub release page. A
+pull request adds an entry under `## [Unreleased]` for what a user notices or
+needs to know. That includes technical changes that reach users, such as a new
+minimum Home Assistant version or a library update that fixes a bug. Pick the
+Keep a Changelog heading: `### Added` for something new, `### Fixed` for a fix
+and `### Changed` for other changes users notice. Several entries under one
+heading are fine.
 
-The only exemptions are pull requests opened by a bot account such as
-`dependabot[bot]` and pull requests with the `no-changelog` label. Use the label
-only when nobody, neither users nor contributors, needs to know about the change,
-for example a typo fix in a code comment. When in doubt, write the entry. The
-release bump needs no exemption because it changes the changelog itself, and
-neither does the pull request from `develop` into `main`, whose changes include
-that bump.
+Everything else, such as CI, tests, refactors, tooling, branches and contributor
+docs, gets the `no-changelog` label and no entry. What contributors need to know
+about it is described in this file, [ARCHITECTURE.md](ARCHITECTURE.md) or
+[AGENTS.md](AGENTS.md).
 
-Entries are shown to users in Home Assistant's update dialog and on the GitHub
-release page, so write them for users: what changed for them, in plain words,
-not what you did in the code. Good: `Event entity "Clean timeline" per vacuum,
-firing one event for every step of the live clean timeline.` Weak: `refactor
-manager listener`.
+The `changelog` check passes when the pull request changes `CHANGELOG.md`, has
+the `no-changelog` label (adding or removing the label runs the check again) or
+was opened by a bot account such as `dependabot[bot]`; if a bot's update reaches
+users, add the entry yourself. The release bump and the pull request from
+`develop` into `main` change the changelog, so they need no label (for a fix of
+a failed release see [Releasing](#releasing)).
+
+Write entries for users: what changed for them, in plain words, not what you did
+in the code. Good: `Event entity "Clean timeline" per vacuum, firing one event
+for every step of the live clean timeline.` Weak: `update the manager
+listener`.
 
 ## Releasing
 
@@ -206,7 +211,8 @@ under `## [Unreleased]` in `CHANGELOG.md`:
    writes it to `manifest.json`, moves the `## [Unreleased]` entries under a
    new `## [0.2.0] - <today>` heading, leaves a fresh, empty
    `## [Unreleased]` on top and prints the commit message. It refuses, and
-   changes nothing, when `## [Unreleased]` has no entries.
+   changes nothing, when `## [Unreleased]` has no entries: with nothing for
+   users there is nothing to release.
 2. Review the changes to `CHANGELOG.md` and `manifest.json`.
 3. Commit as `chore(release): 0.2.0`, open a pull request into `develop` with
    that title and squash-merge it.
@@ -217,11 +223,11 @@ under `## [Unreleased]` in `CHANGELOG.md`:
 
 From the merge in step 3 until the pull request into `main` is merged, merge
 nothing else into `develop`: it would join that pull request, also after it was
-opened, and be released while its entry stays under `## [Unreleased]`. Nothing
-has to be merged back from `main`, because everything on it comes from
-`develop`; do not use "Update branch" on the pull request into `main`. A squash
-or a rebase would break this: `main` would get commits that `develop` does not
-have, and the next release pull request would conflict.
+opened, and be released while its entry, if it has one, stays under
+`## [Unreleased]`. Nothing has to be merged back from `main`, because everything
+on it comes from `develop`; do not use "Update branch" on the pull request into
+`main`. A squash or a rebase would break this: `main` would get commits that
+`develop` does not have, and the next release pull request would conflict.
 
 Tags are plain `vX.Y.Z`. Pre-release tags such as `v0.1.0-rc.1` are not
 supported and fail the version check by design (HACS needs a real release, so
@@ -268,9 +274,11 @@ trigger the path filter, so the first release had to be started manually.
 If something has to be fixed first, the fix takes the same way as the release:
 a pull request into `develop`, then another one from `develop` into `main`,
 titled `chore(release): X.Y.Z` and merged with a merge commit. The version is
-not released yet, so keep it, and put the changelog entry of the fix into its
-`## [X.Y.Z]` section instead of `## [Unreleased]`. Merge nothing else into
-`develop` until the pull request into `main` is merged. That merge does not
+not released yet, so keep it. If users need to know about the fix, put its entry
+into the `## [X.Y.Z]` section instead of `## [Unreleased]`; otherwise the pull
+request into `develop` gets the `no-changelog` label. The one into `main` needs
+that label too when `CHANGELOG.md` is not among its changes. Merge nothing else
+into `develop` until the pull request into `main` is merged. That merge does not
 change `version`, so it releases nothing by itself (if the fix touches
 `manifest.json`, a run starts and ends with nothing to release): use
 "Run workflow" on `main` afterwards.
@@ -278,14 +286,15 @@ change `version`, so it releases nothing by itself (if the fix touches
 If other changes have reached `develop` since the failed release, they would be
 part of it too. Choose one of two ways:
 
-- Ship them in `X.Y.Z`: as part of the fix, move their entries from
-  `## [Unreleased]` into the `## [X.Y.Z]` section, then continue as above.
+- Ship them in `X.Y.Z`: as part of the fix, move their entries, if they have
+  any, from `## [Unreleased]` into the `## [X.Y.Z]` section, then continue as
+  above.
 - Release the next version instead (a patch version, or a minor one for a
-  breaking change): merge the fix into `develop` with its entry under
-  `## [Unreleased]` and release as usual (steps 1 to 4). `X.Y.Z` is never
-  published, and the release notes hold only the new section, so in the bump
-  pull request move the entries of `## [X.Y.Z]` into it and remove the old
-  heading.
+  breaking change): merge the fix into `develop` like any other pull request and
+  release as usual (steps 1 to 4), which needs at least one entry under
+  `## [Unreleased]`. `X.Y.Z` is never published, and the release notes hold only
+  the new section, so in the bump pull request move the entries of `## [X.Y.Z]`
+  into it and remove the old heading.
 
 Fixes after a release go out as a patch version: they go into `develop` with an
 entry under `## [Unreleased]` and are released with everything else there.
