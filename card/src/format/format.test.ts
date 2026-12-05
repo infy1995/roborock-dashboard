@@ -307,7 +307,7 @@ describe('detail lines', () => {
 describe('the start of a clean', () => {
   it.each([
     [1, 'Full cleaning started', 'Początek pełnego sprzątania'],
-    [2, 'Zone cleaning started', 'Początek sprzątania strefy'],
+    [2, 'Zone cleaning started', 'Początek sprzątania strefowego'],
     [3, 'Room cleaning started', 'Początek sprzątania wybranych pokoi'],
   ])('names the kind %i', (kind, english, polish) => {
     expect(label('clean_start', { '252': kind })).toBe(english);

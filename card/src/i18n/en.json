@@ -14,6 +14,7 @@
   "now.summary": "{state}, {area} in {duration}, started at {time}",
   "now.summary_without_start": "{state}, {area} in {duration}",
   "now.room_in_progress": "{room}, in progress",
+  "now.zone_cleaning": "Zone cleaning",
   "now.show_earlier": "Show earlier",
   "now.hide_earlier": "Hide earlier",
   "now.no_live_timeline": "This model does not report cleaning steps.",

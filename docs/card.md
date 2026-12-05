@@ -27,7 +27,8 @@ cleans, and otherwise the last one.
 ### While the vacuum cleans
 
 - The headline is the room being cleaned, or the state of the vacuum if the room
-  is not known.
+  is not known. While the robot is in a zone of a zone clean, it reads "Zone
+  cleaning", as in the Roborock app.
 - One line sums the clean up: state, area, duration and, if the robot reports
   it, the time it began.
 - Below it the steps of the clean, with their times, running down in time: the
@@ -98,8 +99,8 @@ steps of past cleans are not shown yet.
 - Colours and fonts come from your theme.
 - Room names come from the current map of the vacuum. A room without a name
   there, for example of another floor, is shown by its number ("Room 16").
-- During a zone clean the zones read "Area", or "Area 1", "Area 2" and so on
-  when the clean has more than one, as in the Roborock app.
+- In the steps of a zone clean the zones read "Area", or "Area 1", "Area 2" and
+  so on when the clean has more than one, as in the Roborock app.
 - A value the robot did not report shows as "–". A step or a code the card does
   not know is shown with its number, for example "Unknown (7)".
 - Days and times are those of the time zone of your browser. A day of another
