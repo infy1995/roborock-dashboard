@@ -155,8 +155,8 @@ class CleanActivity:
         """Whether the clean in progress was seen from the state only."""
         return self._state_seen is not None
 
-    def is_active(self, status: Any, now: float) -> bool:
-        """Whether this status shows a clean in progress; changes nothing."""
+    def _shows_clean(self, status: Any, now: float) -> bool:
+        """Whether this status shows a clean in progress, given what came before."""
         if is_clean_open(status):
             return True
         if read_attr(status, "in_cleaning") != RoborockInCleaning.complete:
@@ -172,8 +172,12 @@ class CleanActivity:
         )
 
     def observe(self, status: Any, now: float) -> bool:
-        """Take the status of an update; return whether a clean is in progress."""
-        active = self.is_active(status, now)
+        """Take the status of an update; return whether a clean is in progress.
+
+        The only place that derives the activity: reads between updates use what
+        was observed last.
+        """
+        active = self._shows_clean(status, now)
         opened = is_clean_open(status)
         cleaning = _state_in(status, _CLEANING_STATES)
         if opened or not cleaning:
@@ -236,19 +240,25 @@ class CleanActivity:
         self._noted_gate = note
         return note
 
-    def is_from_before(self, timeline: CleanTimeline) -> bool:
+    def take_from_before(self, timeline: CleanTimeline) -> bool:
         """Whether a clean seen from the state was answered with the old timeline.
 
-        The robot may not have started a new timeline yet: the answer has the
+        The robot may not have started a new timeline yet. The old one has the
         begin of the timeline known before this clean and no further events.
+        With none known (after a restart), a timeline whose task is finished is
+        taken for the old one, and is the known one from then on. Any other
+        answer is this clean's own, whose later task end is its own too.
         """
+        if not self._from_state or timeline.begin is None:
+            return False
         begin, count = self._before_clean
-        return (
-            self._from_state
-            and begin is not None
-            and timeline.begin == begin
-            and len(timeline.events) <= count
-        )
+        if begin is not None:
+            return timeline.begin == begin and len(timeline.events) <= count
+        if _no_task_end(timeline, (None, 0)) is None:
+            self._before_clean = (timeline.begin, len(timeline.events))
+            return True
+        self._from_state = False
+        return False
 
     def stop(self) -> None:
         """Forget the tail and the read it still wanted."""

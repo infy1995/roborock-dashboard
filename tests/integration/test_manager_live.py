@@ -150,6 +150,9 @@ def test_room_id_tracking() -> None:
 async def test_state_fields_come_from_status(hass: HomeAssistant) -> None:
     status = FakeStatus(**ACTIVE, battery=57, clean_area=23_456_000, clean_time=1234)
     manager, _, _ = make_manager(hass, status)
+    assert not manager.live.active  # no update has handled the status yet
+    await manager.async_start()
+    await settle(hass)
     assert manager.live == LiveClean(
         active=True,
         supports_live=True,
@@ -158,6 +161,7 @@ async def test_state_fields_come_from_status(hass: HomeAssistant) -> None:
         area_m2=23.5,
         duration_s=1234,
     )
+    await manager.async_stop()
 
 
 async def test_idle_robot_with_empty_status_has_empty_fields(

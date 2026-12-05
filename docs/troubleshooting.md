@@ -29,7 +29,7 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Clean of ...ABCD confirmed by core` | The core integration now reports that clean too. |
 | `Clean of ...ABCD seen from the state dropped unconfirmed: <state>` | It ended before the core integration reported it: the robot left the cleaning states, or stayed paused or in error too long. |
 | `State of ...ABCD still reads <state> after the clean; no new clean from it` | The core integration ended a clean while the state still read cleaning; a new clean is seen from the state only after another state. |
-| `Timeline of ...ABCD is still the one from before this clean; ignored` | Right after a clean was seen from the state, the robot still answered with the previous timeline. Logged once per clean. |
+| `Timeline of ...ABCD is still the one from before this clean; ignored` | Right after a clean was seen from the state, the robot still answered with the previous timeline (after a restart: one whose task is finished). Logged once per clean. |
 | `Live timeline of ...ABCD: 12 events, 3 new` | A successful read of the live timeline. |
 | `Room names of ...ABCD: 5` | Room names were read from the current map (logged when the map changes). |
 | `Room names of ...ABCD unavailable: <error type>` | Room names could not be read from core's home trait; the old names are kept. |

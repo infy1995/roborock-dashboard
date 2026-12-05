@@ -76,9 +76,17 @@ updates); any other state ends it like any clean. Confirmation resets nothing:
 from then on `in_cleaning` decides. When core ends a clean while the state still
 reads cleaning, that state starts no clean until another one was seen. While a
 clean is unconfirmed, `area_m2` and `duration_s` of `LiveClean` are `None`, as
-core still holds the previous clean's values. The robot may also still answer
-with the previous timeline: in a clean seen from the state, an answer with the
-begin known before it and no further events is dropped.
+core still holds the previous clean's values. Only the start and the
+coordinator updates observe the status; a timeline read in between builds the
+live state with the activity observed last.
+
+The robot may also still answer with the previous timeline. In a clean seen from
+the state, also one found at the start of the manager, an answer with the begin
+known before it and no further events is dropped. With no timeline known (after
+a restart), an answer whose task is finished is dropped, remembered as handled
+and is the known one from then on; a baseline stays pending for the clean's own
+timeline. The first other answer ends that check, so the clean's own task end
+counts.
 
 During a clean and in the tail after it, it asks its source for the live
 timeline, throttled by the option "Live refresh interval". The tail lasts until

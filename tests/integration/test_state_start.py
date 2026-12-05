@@ -30,7 +30,15 @@ from tests.integration.test_manager_live import (
     settle,
     timelines,
 )
-from tests.live_helpers import ACTIVE, IDLE, FakeStatus, make_timeline, room_event
+from tests.live_helpers import (
+    ACTIVE,
+    IDLE,
+    FakeCoordinator,
+    FakeStatus,
+    make_timeline,
+    room_event,
+    timeline_event,
+)
 from tests.timeline_helpers import BASE
 
 DONE = RoborockInCleaning.complete
@@ -116,12 +124,6 @@ def test_other_states_start_nothing(value: Any) -> None:
     assert not activity.unconfirmed
 
 
-def test_asking_changes_nothing() -> None:
-    activity = CleanActivity()
-    assert activity.is_active(status(RoborockStateCode.cleaning), 0.0)
-    assert (activity.was_active, activity.unconfirmed) == (False, False)
-
-
 @pytest.mark.parametrize("state", INTERRUPTIONS, ids=lambda s: s.name)
 def test_an_interruption_is_limited_from_the_last_cleaning_state(
     state: RoborockStateCode,
@@ -141,7 +143,6 @@ def test_a_clean_core_ended_is_not_continued_by_its_state() -> None:
     activity = CleanActivity()
     cleaning = status(RoborockStateCode.cleaning)
     activity.observe(status(RoborockStateCode.cleaning, ACTIVE["in_cleaning"]), 0.0)
-    assert not activity.is_active(cleaning, 1.0)
     assert not activity.observe(cleaning, 1.0)
     assert activity.left_over
     assert not activity.observe(cleaning, 2.0)
@@ -362,9 +363,9 @@ async def test_a_start_in_a_cleaning_state_takes_a_baseline(
     manager, core, source = make_live_manager(
         hass, timelines(4)[2:], FakeStatus(**PUSHED, **NUMBERS)
     )
-    assert (manager.live.active, manager.live.area_m2) == (True, None)
     calls = record_all(manager)
     await manager.async_start()
+    assert (manager.live.active, manager.live.area_m2) == (True, None)
     await settle(hass)
     assert source.calls == [None]
     assert len(manager.live.timeline.events) == 3
@@ -407,17 +408,207 @@ async def test_a_state_left_over_by_a_clean_starts_none(
     await manager.async_stop()
 
 
-async def test_a_read_during_the_start_hides_the_old_numbers(
+def change(core: FakeCoordinator, values: dict[str, Any]) -> None:
+    """New status values that no update has handled yet."""
+    for name, value in values.items():
+        setattr(core.properties_api.status, name, value)
+
+
+async def test_a_read_does_not_start_a_clean(
     hass: HomeAssistant,
     clock: SimpleNamespace,  # noqa: F811 - the fixture
 ) -> None:
-    manager, core, source = make_live_manager(hass, [make_timeline(1, OTHER)])
+    manager, core, _ = make_live_manager(hass, timelines(2))
     await manager.async_start()
-    for name, value in {**PUSHED, **NUMBERS}.items():
-        setattr(core.properties_api.status, name, value)
-    await manager.async_refresh_live(force=True)  # before any update saw it
-    assert len(source.calls) == 1
+    change(core, {**PUSHED, **NUMBERS})
+    await manager.async_refresh_live(force=True)
+    assert (manager.live.active, manager.live.state) == (False, "segment_cleaning")
+    core.poll()
     assert (manager.live.active, manager.live.area_m2) == (True, None)
+    await settle(hass)
+    await manager.async_stop()
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "area"),
+    [
+        (ACTIVE, {**END, **NUMBERS}, 23.0),
+        (PUSHED, {**dock(RoborockStateCode.charging), **NUMBERS}, None),
+        (PUSHED, {**ACTIVE, **NUMBERS}, None),
+    ],
+    ids=["core ends", "dropped", "confirmed"],
+)
+async def test_a_read_keeps_the_activity_the_last_update_saw(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,  # noqa: F811 - the fixture
+    before: dict[str, Any],
+    after: dict[str, Any],
+    area: float | None,
+) -> None:
+    manager, core, _ = make_live_manager(hass, timelines(3))
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, before)
+    change(core, after)
+    await manager.async_refresh_live(force=True)
+    assert (manager.live.active, manager.live.area_m2) == (True, area)
+    calls = record_all(manager)
+    core.poll()  # now the update handles it
+    assert manager.live.active is (after["in_cleaning"] is not DONE)
+    assert manager.live.area_m2 == 23.0
+    assert (calls[0][0].area_m2, calls[0][1]) == (23.0, ())  # listeners hear of it
+    await settle(hass)
+    await manager.async_stop()
+
+
+# --- nothing known before the clean ------------------------------------------
+
+
+def finished(begin: int = BASE, *more: CleanTimelineEventType) -> CleanTimeline:
+    """A timeline with a task end, followed by the ``more`` steps."""
+    events = [
+        room_event(CleanTimelineEventType.segment_enter, 6, begin),
+        timeline_event(CleanTimelineEventType.task_end, begin + 1),
+    ]
+    events += [timeline_event(kind, begin + 2 + i) for i, kind in enumerate(more)]
+    return CleanTimeline(begin, events)
+
+
+def fired(calls: list[tuple[Any, tuple[Any, ...]]]) -> list[tuple[Any, ...]]:
+    return [events for _, events in calls if events]
+
+
+@pytest.mark.parametrize(
+    "old",
+    [finished(), finished(BASE, CleanTimelineEventType.state_change)],
+    ids=["ends with the task end", "dock steps after it"],
+)
+async def test_after_a_restart_a_finished_timeline_is_the_previous_one(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,  # noqa: F811 - the fixture
+    caplog: pytest.LogCaptureFixture,
+    old: CleanTimeline,
+) -> None:
+    new = make_timeline(2, OTHER)
+    manager, core, source = make_live_manager(
+        hass, [CleanTimeline(None, []), old, old, new]
+    )
+    calls = record_all(manager)
+    await manager.async_start()
+    for _ in range(3):
+        await poll_after(hass, clock, core, 15, PUSHED)
+    assert len(source.calls) == 3
+    assert source.calls[-1] is None or source.calls[-1].begin is None
+    assert manager.live.timeline.events == []
+    assert (manager.live.last_event, manager.live.room_id) == (None, None)
+    assert fired(calls) == []
+    assert logged(caplog, "Timeline of") == [IGNORED]
+
+    await poll_after(hass, clock, core, 15, PUSHED)
+    assert manager.live.timeline is new
+    assert fired(calls) == [tuple(new.events)]
+    await manager.async_stop()
+
+
+async def test_the_ignored_timeline_is_never_fired_later(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,  # noqa: F811 - the fixture
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    manager, core, _ = make_live_manager(hass, [finished()] * 3)
+    calls = record_all(manager)
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, PUSHED)
+    await poll_after(hass, clock, core, 15, dock(RoborockStateCode.charging))
+    # The closing read of the dropped clean: that task end opens no gate.
+    assert logged(caplog, "History gate") == [
+        "History gate of ...1234 still closed: task end from before this clean"
+    ]
+    await poll_after(hass, clock, core, 15, ACTIVE)  # core reports the next one
+    assert fired(calls) == []
+    await manager.async_stop()
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        make_timeline(1, OTHER),
+        finished(OTHER, CleanTimelineEventType.clean_resume),
+    ],
+    ids=["no task end", "cleaning resumed"],
+)
+async def test_after_a_restart_the_own_timeline_keeps_its_later_task_end(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,  # noqa: F811 - the fixture
+    caplog: pytest.LogCaptureFixture,
+    first: CleanTimeline,
+) -> None:
+    last = CleanTimeline(
+        OTHER,
+        [*first.events, timeline_event(CleanTimelineEventType.task_end, OTHER + 50)],
+    )
+    manager, core, _ = make_live_manager(hass, [first, last])
+    calls = record_all(manager)
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, PUSHED)
+    await poll_after(hass, clock, core, 15, END)
+    assert manager.live.timeline is last
+    assert fired(calls) == [tuple(first.events), (last.events[-1],)]
+    assert logged(caplog, "Timeline of") == []
+    assert "History gate of ...1234 opened by task end" in caplog.messages
+    await manager.async_stop()
+
+
+async def test_a_known_previous_timeline_leaves_a_finished_new_one_alone(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,  # noqa: F811 - the fixture
+) -> None:
+    new = finished(OTHER)
+    manager, core, _ = await end_of_clean(hass, [*timelines(2), new])
+    calls = record_all(manager)
+    await poll_after(hass, clock, core, 60, PUSHED)
+    assert manager.live.timeline is new
+    assert fired(calls) == [tuple(new.events)]
+    await manager.async_stop()
+
+
+async def test_a_start_in_a_cleaning_state_ignores_a_finished_timeline(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,  # noqa: F811 - the fixture
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    new = make_timeline(3, OTHER)
+    manager, core, _ = make_live_manager(
+        hass,
+        [finished(), CleanTimeline(OTHER, new.events[:2]), new],
+        FakeStatus(**PUSHED),
+    )
+    calls = record_all(manager)
+    await manager.async_start()
+    await settle(hass)
+    assert manager.live.timeline.events == []
+    assert logged(caplog, "Timeline of") == [IGNORED]
+
+    await poll_after(hass, clock, core, 15, ACTIVE)
+    assert len(manager.live.timeline.events) == 2
+    assert fired(calls) == []  # the baseline: they may be from before the restart
+    await poll_after(hass, clock, core, 15, ACTIVE)
+    assert fired(calls) == [(new.events[2],)]
+    await manager.async_stop()
+
+
+async def test_a_start_in_a_clean_core_reports_takes_any_timeline(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,  # noqa: F811 - the fixture
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    old = finished()
+    manager, _, _ = make_live_manager(hass, [old], FakeStatus(**ACTIVE))
+    calls = record_all(manager)
+    await manager.async_start()
+    await settle(hass)
+    assert manager.live.timeline is old
+    assert fired(calls) == []
+    assert logged(caplog, "Timeline of") == []
     await manager.async_stop()
 
 
