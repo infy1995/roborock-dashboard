@@ -18,21 +18,26 @@ class HistoryProgress:
         self._logged_missing: int | None = None
         self._logged_wait: str | None = None
         self._logged_older = 0
+        self._logged_timelines: int | None = None
         # Whether records of the silent backlog are still to be fetched.
         self._filling = False
 
-    def waiting(self, reason: str, pending: int, again: int) -> None:
-        """Log why records are not requested now, when the reason changes.
+    def waiting(self, reason: str, pending: int, again: int, timelines: int) -> None:
+        """Log why nothing is requested now, when the reason changes.
 
-        ``pending`` records are missing, ``again`` wait for their second read.
+        ``pending`` records are missing, ``again`` wait for their second read,
+        ``timelines`` are still to be read. The first of these that is not zero
+        is named.
         """
-        waiting = None
+        kind, waiting = "", None
         if pending:
-            waiting = f"{pending} records pending, fetch waits"
+            kind, waiting = "records", f"{pending} records pending, fetch waits"
         elif again:
-            waiting = f"{again} records to read again, wait"
+            kind, waiting = "again", f"{again} records to read again, wait"
+        elif timelines:
+            kind, waiting = "timelines", f"{timelines} timelines pending, fetch waits"
         # The reason and the kind of line make it news, not the number.
-        key = None if waiting is None else f"{bool(pending)} {reason}"
+        key = None if waiting is None else f"{kind} {reason}"
         if key == self._logged_wait:
             return
         self._logged_wait = key
@@ -53,6 +58,14 @@ class HistoryProgress:
                 short_id(self.duid),
                 count,
                 retention,
+            )
+
+    def missing_timelines(self, count: int) -> None:
+        """Log how many cached records lack their timeline."""
+        if count != self._logged_timelines:
+            self._logged_timelines = count
+            _LOGGER.debug(
+                "History of %s: %d timelines missing", short_id(self.duid), count
             )
 
     def missing(self, count: int, filling: bool, cached: int) -> None:

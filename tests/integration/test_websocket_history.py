@@ -97,6 +97,8 @@ class Robot:
         self.washes: dict[int, int] = {}
 
     async def send(self, command: str, params: Any) -> Any:
+        if command == "get_clean_detail":
+            return {}  # a past clean without steps
         if command != "get_clean_record":
             if self.timeline_gate is not None:
                 await self.timeline_gate.wait()
@@ -182,6 +184,12 @@ async def vacuum(hass: HomeAssistant, make_roborock_entry, hass_ws_client) -> Va
     return Vacuum(hass, await hass_ws_client(hass), manager, robot, core_vacuum)
 
 
+def records_only(vacuum: Vacuum) -> None:
+    """A robot without either timeline feature: every request is for a record."""
+    features = vacuum.manager.coordinator.properties_api.device_features
+    features.is_clean_time_line_supported = False
+
+
 def ids(count: int) -> list[int]:
     return [BASE + number * 1000 for number in range(1, count + 1)]
 
@@ -197,6 +205,7 @@ async def test_history_lists_summaries_newest_first_with_limit(
     vacuum: Vacuum,
 ) -> None:
     first, second, third = ids(3)
+    records_only(vacuum)
     # The order is that of the begins, not of the ids.
     vacuum.robot.begins = {first: third + 500}
     vacuum.list(first, second, third)
@@ -231,6 +240,7 @@ async def test_history_lists_summaries_newest_first_with_limit(
 
 
 async def test_history_default_limit_is_50(vacuum: Vacuum) -> None:
+    records_only(vacuum)
     vacuum.manager.history.retention = 100
     vacuum.list(*ids(51))
     for _ in range(51):
@@ -482,7 +492,8 @@ async def test_a_second_read_updates_the_history_and_leaves_the_event_alone(
     vacuum.robot.durations[second] = 160
     vacuum.robot.flags[second] = 1
     clock.now += 200
-    await vacuum.poll(**IDLE)
+    await vacuum.poll(**IDLE)  # the timeline of the new clean goes first
+    await vacuum.poll()
     assert vacuum.robot.records == [first, second, second]
     assert [c for c in changes if c.data["entity_id"] == target] == []
     assert hass.states.get(target) is fired
@@ -515,7 +526,10 @@ async def test_a_second_read_is_pushed_when_only_the_record_differs(
 
     vacuum.robot.washes[second] = 2
     clock.now += 200
-    await vacuum.poll(**IDLE)
+    await vacuum.poll(**IDLE)  # the timeline of the new clean: a change too
+    assert (await vacuum.client.receive_json())["event"] == initial
+    assert vacuum.robot.records == [first, second]
+    await vacuum.poll()
     pushed = await vacuum.client.receive_json()
     assert pushed["type"] == "event"
     assert pushed["event"] == initial
@@ -670,6 +684,7 @@ async def test_history_commands_need_authentication(
 async def test_subscribe_history_sends_initial_updates_and_respects_limit(
     vacuum: Vacuum,
 ) -> None:
+    records_only(vacuum)
     vacuum.list(BASE + 20, BASE + 10, BASE)
     await vacuum.poll()  # fetches BASE + 20
     assert vacuum.robot.records == [BASE + 20]

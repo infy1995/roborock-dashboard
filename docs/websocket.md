@@ -120,8 +120,9 @@ which the event keeps; a
 
 Returns an empty result, then sends an event message with the same payload as
 `roborock_dashboard/history`, at once and whenever the cached cleans or
-`complete` change. A change of a cached record counts also when no field of its
-summary differs: a client that shows a [record](#roborock_dashboardrecord) listed
+`complete` change. The arrival of a clean's timeline sends it too, though the
+payload reads the same. A change of a cached record counts also when no field of
+its summary differs: a client that shows a [record](#roborock_dashboardrecord) listed
 in the message can read it again, which is answered from the history. It sends
 nothing to the robot. End it with `unsubscribe_events`.
 
@@ -147,15 +148,18 @@ whatever the robot is doing. The record of a new clean read while the dock was
 still working is [read once more](entities.md#clean-history) later, so its
 values can change. Otherwise the record is read from the robot with
 one request, if the robot's list of past cleans holds the id. It is then stored,
-unless it is older than the cleans the history keeps.
+unless it is older than the cleans the history keeps. For a stored one on a robot
+with [history timelines](entities.md#robot-support), the timeline is read right
+after (not while the dock still works), and the answer waits for that; the record
+is answered also if that read fails or is abandoned.
 
 The command answers `unavailable` without a request while:
 
 - a clean is running, or reading after the last clean has not ended (see
   [When the timeline is read](entities.md#when-the-timeline-is-read)) and the
   live timeline has not yet reported the end of the task;
-- another request to this vacuum is in flight: a timeline read, or a record,
-  whether asked by the history or by a client;
+- another request to this vacuum is in flight: a live timeline read, or a record
+  or past timeline, whether asked by the history or by a client;
 - the last update of the core Roborock integration failed;
 - the record failed before and its retry is not due (30 minutes), or it was
   given up after four failed attempts until Home Assistant restarts;
@@ -163,8 +167,8 @@ The command answers `unavailable` without a request while:
 
 It answers `unavailable` too when the request fails, which counts as one of
 those attempts (except while the dock still works: such a record then stays
-`unavailable` until that work is over), or is abandoned because a clean starts, the timeline is read or
-the integration stops. Requests are not queued, so ask again later.
+`unavailable` until that work is over), or is abandoned because a clean starts,
+the live timeline is read or the integration stops. Requests are not queued, so ask again later.
 
 ## Errors
 

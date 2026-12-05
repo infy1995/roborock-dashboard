@@ -16,7 +16,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, HISTORY_SAVE_DELAY, MAX_RETENTION, STORAGE_VERSION
-from .parsing import CleanRecordDetail, CleanRecordParseError
+from .parsing import (
+    CleanRecordDetail,
+    CleanRecordParseError,
+    CleanTimelineEvent,
+    CleanTimelineParseError,
+    event_to_raw,
+    parse_event,
+)
 from .record_retries import forget_failures
 from .util import short_id
 
@@ -33,6 +40,8 @@ class StoredHistory:
     known: set[int] | None
     # Cached records that are to be read again.
     reread: set[int]
+    # The steps of the records whose timeline was read.
+    timelines: dict[int, tuple[CleanTimelineEvent, ...]]
 
 
 def history_store_key(duid: str) -> str:
@@ -51,10 +60,31 @@ def history_store(hass: HomeAssistant, key: str) -> Store[dict[str, Any]]:
 
 
 async def async_delete_history(hass: HomeAssistant, key: str) -> None:
-    """Delete the stored history with this key and forget its failed records."""
+    """Delete the stored history with this key and forget its failed requests."""
     await history_store(hass, key).async_remove()
     forget_failures(hass, key)
     _LOGGER.debug("Deleted the history store %s", key)
+
+
+def _parse_timeline(stored: Any) -> tuple[CleanTimelineEvent, ...] | None:
+    """Return the steps of a stored timeline; ``None`` if it cannot be used."""
+    if not isinstance(stored, list):
+        return None
+    try:
+        return tuple(parse_event(raw) for raw in stored)
+    except CleanTimelineParseError:
+        return None
+
+
+def _item(history: StoredHistory, record_id: int) -> dict[str, Any]:
+    """Return the stored form of a record, with its timeline if that was read."""
+    item: dict[str, Any] = {
+        "id": record_id,
+        "record": history.records[record_id].to_dict(),
+    }
+    if (events := history.timelines.get(record_id)) is not None:
+        item["timeline"] = [event_to_raw(event) for event in events]
+    return item
 
 
 class HistoryFile:
@@ -132,7 +162,8 @@ class HistoryFile:
             raise ValueError("not a history")
         known_ids = {item for item in known if type(item) is int}
         records: dict[int, CleanRecordDetail] = {}
-        dropped = 0
+        timelines: dict[int, tuple[CleanTimelineEvent, ...]] = {}
+        dropped = unusable = 0
         for item in items:
             try:
                 record_id = item["id"]
@@ -141,14 +172,28 @@ class HistoryFile:
                 records[record_id] = CleanRecordDetail.from_dict(item["record"])
             except (KeyError, TypeError, CleanRecordParseError):
                 dropped += 1
+                continue
+            # Optional: not read yet, or a store written by an older version.
+            if "timeline" not in item:
+                continue
+            if (events := _parse_timeline(item["timeline"])) is None:
+                unusable += 1
+            else:
+                timelines[record_id] = events
         if dropped:
             _LOGGER.debug(
                 "History of %s: %d unusable entries dropped",
                 short_id(self.duid),
                 dropped,
             )
+        if unusable:
+            _LOGGER.debug(
+                "History of %s: %d unusable timelines dropped",
+                short_id(self.duid),
+                unusable,
+            )
         reread = self._parse_reread(data.get("reread", []), records)
-        return StoredHistory(records, known_ids, reread)
+        return StoredHistory(records, known_ids, reread, timelines)
 
     def _parse_reread(
         self, stored: Any, records: dict[int, CleanRecordDetail]
@@ -172,7 +217,7 @@ class HistoryFile:
         )
         return {
             "records": [
-                {"id": record_id, "record": history.records[record_id].to_dict()}
+                _item(history, record_id)
                 for record_id in sorted(history.records, reverse=True)
             ],
             # The robot keeps far fewer ids than this, so none it lists is lost.

@@ -656,12 +656,13 @@ async def test_reload_keeps_the_history_and_fetches_only_what_is_missing(
     history = entry.runtime_data[0].history
     assert history.retention == 50
     assert [r.begin for r in history.records()] == [1_700_000_002]
-    await _update(hass, vacuum)
-    await _update(hass, vacuum)
-    assert [call.args[1] for call in api.command.send.await_args_list] == [
-        [1_700_000_002],
-        [1_700_000_001],
-    ]
+    for _ in range(3):  # the timeline of the newer one, then the older record
+        await _update(hass, vacuum)
+    assert [
+        call.args[1]
+        for call in api.command.send.await_args_list
+        if call.args[0] == "get_clean_record"
+    ] == [[1_700_000_002], [1_700_000_001]]
 
 
 async def test_removing_the_entry_deletes_the_histories(

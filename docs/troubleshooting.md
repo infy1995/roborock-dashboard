@@ -25,6 +25,7 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Coordinator ...ABCD announced while unloading; skipping` | Core announced a vacuum while this integration was being unloaded; the next setup picks it up. |
 | `Core device of ...ABCD not registered yet; waiting` | The entities are added once core has created the device. |
 | `Vacuum ...ABCD reports a count of dust emptyings: <True or False>` | Logged once when the integration attaches to a vacuum: whether the dust value of its [records](websocket.md#roborock_dashboardrecord) is a number of emptyings (`True`) or only says whether the bin was emptied. |
+| `Vacuum ...ABCD reports history timelines: <True or False>` | Logged once when the integration attaches to a vacuum: whether the timelines of past cleans can be read (see [Robot support](entities.md#robot-support)). Without it, none is asked. |
 | `Clean of ...ABCD seen from the state: <state>` | A clean [started](entities.md#when-a-clean-starts) from the state the robot sent, before the core integration reported it. |
 | `Clean of ...ABCD confirmed by core` | The core integration now reports that clean too. |
 | `Clean of ...ABCD seen from the state dropped unconfirmed: <state>` | It ended before the core integration reported it: the robot left the cleaning states, or stayed paused or in error too long. |
@@ -45,6 +46,16 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `History of ...ABCD: 3 records missing` | How many records the history still lacks; logged when the number changes. |
 | `History of ...ABCD: 3 listed records are older than the newest 10 kept and not fetched` | The robot lists more cleans than the history keeps (or its clock was set back); logged when the number changes. |
 | `History of ...ABCD: fetching record <id>` | A record is requested. The id is the time the clean began. |
+| `History of ...ABCD: 3 timelines missing` | How many stored records of listed cleans still lack their timeline; logged when the number changes, only for a robot with history timelines. |
+| `History of ...ABCD: fetching timeline of record <id>` | The steps of a stored clean are requested, with all their pages. |
+| `History of ...ABCD: timeline of record <id> fetched, 12 steps` | The whole timeline was stored; with `0 steps` it was read and has none. It is not asked again. |
+| `History of ...ABCD: 3 timelines pending, fetch waits: <reason>` | Only timelines are left and none is asked now: the reasons listed for `records pending`, or `the dock still works` while reading after a clean has not ended. Logged when the reason changes. |
+| `History of ...ABCD: timeline of record <id> failed (attempt 1 of 4): <error type>` | A timeline request failed or the timeline could not be read to its end; the record stays. |
+| `History of ...ABCD: timeline of record <id> will be asked again in 30 minutes at the earliest` | The failed timeline is retried later. |
+| `History of ...ABCD: giving up on timeline of record <id> after 4 attempts until Home Assistant restarts` | The timeline is not requested again in this run. |
+| `History of ...ABCD: timeline of record <id> not requested: <reason>` | A timeline wanted on demand was refused: `history not ready`, `record request in flight`, `past timeline request in flight`, `not listed by the robot`, `given up`, `the dock still works` or `waiting for retry`. |
+| `History of ...ABCD: timeline of record <id> request abandoned`, `History of ...ABCD: timeline of record <id> answer discarded after the stop` | The read was dropped (`new clean`, `timeline read` or `stop`) or answered while stopping; nothing of it is kept and it does not count as a failure. |
+| `History of ...ABCD: 1 unusable timelines dropped` | Stored timelines could not be used; their records are kept and the timelines asked again. |
 | `History of ...ABCD: record <id> read while the dock works; it will be read again afterwards` | A new record was read while the dock worked, after the timeline reported the end of the task, by the history or on demand for a client. |
 | `History of ...ABCD: 1 records to be read again after the dock work` | Such records were still waiting when the history was loaded. |
 | `History of ...ABCD: 1 records to read again, wait: <reason>` | The second read is held back, for the reasons listed for `fetch waits` below. Not logged while the dock works. |
@@ -54,17 +65,17 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `History of ...ABCD: record <id> will not be read again: <reason>` | `pruned` or `not listed by the robot`. |
 | `History of ...ABCD: list of records to be read again unusable; dropped` | That part of the stored file could not be used; the records are kept. |
 | `History of ...ABCD: record <id> fetched (silent), 20 cached` | The record was added; `new` instead of `silent` marks a new clean. |
-| `History of ...ABCD: 3 records pending, fetch waits: <reason>` | No request for now: `clean active`, `dock tail`, `timeline request in flight`, `record request in flight`, `last core update failed`, `one record request per core update` or `waiting for retry`. Logged when the reason changes. |
+| `History of ...ABCD: 3 records pending, fetch waits: <reason>` | No request for now: `clean active`, `dock tail`, `timeline request in flight` (the live timeline), `record request in flight`, `past timeline request in flight`, `last core update failed`, `one record request per core update` (one history request, also a timeline) or `waiting for retry`. Logged when the reason changes. |
 | `History of ...ABCD: record <id> failed (attempt 1 of 4): <error type>` | A record request failed. |
 | `History of ...ABCD: record <id> failed while the dock works (<error type>); it is asked again after the dock work and no attempt is counted` | An early request failed. |
 | `History of ...ABCD: record <id> will be asked again in 30 minutes at the earliest` | The failed record is retried later. |
 | `History of ...ABCD: giving up on record <id> after 4 attempts until Home Assistant restarts` | The record is not requested again in this run. |
-| `Abandoning the record request of ...ABCD: <reason>`, `History of ...ABCD: record <id> request abandoned` | A request was dropped (`new clean`, `timeline read` or `stop`); it does not count as a failure. |
+| `Abandoning the record request of ...ABCD: <reason>` (or `the past timeline request`), `History of ...ABCD: record <id> request abandoned` | A request was dropped (`new clean`, `timeline read` or `stop`); it does not count as a failure. |
 | `History of ...ABCD: record <id> answer discarded after the stop` | An answer arrived while the integration was stopping. |
 | `Record <id> of ...ABCD served from the history`, `Record <id> of ...ABCD asked on demand` | A [websocket](websocket.md#roborock_dashboardrecord) request for a record was answered from the history, or is read from the robot. |
 | `Record <id> of ...ABCD not listed by the robot` | A record asked for is neither stored nor in the robot's list. |
-| `Record <id> of ...ABCD not requested: <reason>` | A record asked for was not requested now: `clean active`, `dock tail`, `timeline request in flight`, `record request in flight`, `last core update failed` or `stopping`. |
-| `History of ...ABCD: record <id> not requested: <reason>` | The history refused a record asked for on demand: `history not ready`, `record request in flight`, `not listed by the robot`, `given up`, `waiting for retry` or `waiting for the end of the dock work`. |
+| `Record <id> of ...ABCD not requested: <reason>` | A record asked for was not requested now: `clean active`, `dock tail`, `timeline request in flight`, `record request in flight`, `past timeline request in flight`, `last core update failed` or `stopping`. |
+| `History of ...ABCD: record <id> not requested: <reason>` | The history refused a record asked for on demand: `history not ready`, `record request in flight`, `past timeline request in flight`, `not listed by the robot`, `given up`, `waiting for retry` or `waiting for the end of the dock work`. |
 | `History of ...ABCD: record <id> is older than the retention; not kept` | An old record asked for on demand is not stored. |
 | `History of ...ABCD: first fill finished, 20 cached` | No record of the silent backlog is left to fetch. |
 | `History of ...ABCD: 2 records beyond the retention of 30 pruned` | The oldest records were dropped from the history. |
@@ -83,6 +94,10 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Registering the card resource <url>`, `Updating the card resource to <url>`, `Card resource <url> is already registered` | The card resource was added, updated or found. |
 | `YAML-mode resources; adding <url> as an extra JS URL` | The card was added as an extra module because resources are defined in YAML. |
 | `No vacuum found for <entity id>` | A [websocket](websocket.md) request named an entity that does not belong to a known vacuum. |
+
+A timeline read right after a Home Assistant restart during the dock work, or
+after the 15-minute tail limit, may lack the last dock steps; it is not read
+again.
 
 ## The card
 

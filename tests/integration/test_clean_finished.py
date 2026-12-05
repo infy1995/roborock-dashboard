@@ -209,6 +209,8 @@ def _robot(*ids: int):
     """A coordinator whose robot lists and answers these records."""
 
     async def send(command: str, params: Any) -> Any:
+        if command == "get_clean_detail":
+            return {}  # a past clean without steps
         return [{"begin": params[0], "complete": 1}]
 
     coordinator = _coordinator(DUID)
@@ -245,11 +247,12 @@ async def test_cleans_caught_up_on_fire_in_the_order_they_happened(
     _, _, target = await _setup(hass, make_roborock_entry, coordinator)
     await _poll(hass, coordinator)
     changes = async_capture_events(hass, EVENT_STATE_CHANGED)
-    # Three cleans finished since the last read: one record per core update.
+    # Three cleans finished since the last read: one request per core update,
+    # a record and then its timeline.
     coordinator.properties_api.clean_summary.records = [
         BASE + number for number in (4, 3, 2, 1)
     ]
-    await _poll(hass, coordinator, 4)
+    await _poll(hass, coordinator, 7)
     assert [a["record_id"] for a in _fired(changes, target)] == [
         BASE + 2,
         BASE + 3,

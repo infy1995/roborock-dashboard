@@ -56,7 +56,9 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 
 
 class FakeRecords:
-    """The record side of a ``CleanDataSource``."""
+    """The record side of a ``CleanDataSource``, of a robot without timelines."""
+
+    supports_history = False
 
     def __init__(self, *ids: int) -> None:
         self.ids = list(ids)
@@ -943,7 +945,11 @@ async def test_two_vacuums_are_independent(
 
 
 class FakeRobot:
-    """The command channel of a robot: record requests and empty timelines."""
+    """The command channel of a robot: record requests and empty timelines.
+
+    ``timelines`` counts the reads of the live timeline; those of past cleans
+    are answered with a timeline without steps.
+    """
 
     def __init__(self) -> None:
         self.records: list[int] = []
@@ -954,6 +960,8 @@ class FakeRobot:
         self.cancelled = False
 
     async def send(self, command: str, params: Any) -> Any:
+        if command == "get_clean_detail":
+            return {}
         if command != "get_clean_record":
             self.timelines += 1
             if self.timeline_gate is not None:
@@ -1025,7 +1033,8 @@ async def test_retention_option_is_cast_and_clamped(
 
 
 async def test_one_record_request_per_core_update(hass: HomeAssistant) -> None:
-    manager, core, robot = make_manager(hass, ids(3))
+    # Without either feature there are records only.
+    manager, core, robot = make_manager(hass, ids(3), live=False)
     await manager.async_start()
     await hass.async_block_till_done(wait_background_tasks=True)
     assert robot.records == []  # only core updates cause requests
@@ -1096,7 +1105,7 @@ async def test_record_requests_wait_for_the_timeline_request(
 
 
 async def test_only_one_record_request_is_in_flight(hass: HomeAssistant) -> None:
-    manager, core, robot = make_manager(hass, ids(3))
+    manager, core, robot = make_manager(hass, ids(3), live=False)
     await manager.async_start()
     robot.record_gate = asyncio.Event()
     core.poll()
@@ -1480,7 +1489,7 @@ async def test_a_wait_is_logged_again_after_nothing_was_pending(
 async def test_nothing_due_starts_no_history_task(
     hass: HomeAssistant, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
 ) -> None:
-    manager, core, robot = make_manager(hass, [BASE])
+    manager, core, robot = make_manager(hass, [BASE], live=False)
     await manager.async_start()
     started: list[None] = []
     fetch_next = manager.history.async_fetch_next

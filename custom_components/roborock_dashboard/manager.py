@@ -58,7 +58,7 @@ class VacuumManager:
         # Whether the timeline request in flight delivered a timeline.
         self._delivered = False
         # Whether the history sent its request since the last core update.
-        self._record_sent = False
+        self._history_sent = False
         # Whether an answer with the previous timeline was logged for this clean.
         self._noted_old_timeline = False
         self._handled = HandledEvents()
@@ -68,6 +68,11 @@ class VacuumManager:
             "Vacuum %s reports a count of dust emptyings: %s",
             short_id(self.duid),
             self.source.supports_dust_count,
+        )
+        _LOGGER.debug(
+            "Vacuum %s reports history timelines: %s",
+            short_id(self.duid),
+            self.source.supports_history,
         )
 
     @property
@@ -187,7 +192,7 @@ class VacuumManager:
         """Track the status after a core update (runs on the event loop)."""
         if self._stopped:
             return
-        self._record_sent = False
+        self._history_sent = False
         try:
             # What may fail is read before the activity moves on.
             source_fields: dict[str, Any] = {
@@ -311,7 +316,7 @@ class VacuumManager:
                 )
 
     def _record_blocker(self) -> str | None:  # noqa: PLR0911 - one return per reason
-        """Why no record may be requested from the robot now, if anything.
+        """Why the history may send no request to the robot now, if anything.
 
         Not during a clean, nor in the tail after it until the timeline reported
         the end of the task, not while another request is in flight, and not when
@@ -326,7 +331,7 @@ class VacuumManager:
         if self._task is not None:
             return "timeline request in flight"
         if self._history_task is not None:
-            return "record request in flight"
+            return f"{self.history.request_kind} request in flight"
         if read_attr(self.coordinator, "last_update_success") is False:
             # The robot is likely unreachable; do not spend one of the attempts.
             return "last core update failed"
@@ -335,17 +340,18 @@ class VacuumManager:
     def _schedule_history(self) -> None:
         """Let the history send one request, if one is due and the robot is free.
 
-        Called on core updates and after a timeline read, at most one request per
-        update. While the tail lasts, what is fetched is early: the history
-        reads it again later.
+        Called on core updates and after a timeline read, at most one request (a
+        record or a past timeline) per update. While the tail lasts, what is
+        fetched is early: the history reads such a record again later, and no
+        past timeline yet.
         """
         early = self._activity.in_tail
         if (reason := self._record_blocker()) is not None:
             self.history.async_note_wait(reason, early)
-        elif self._record_sent:
+        elif self._history_sent:
             self.history.async_note_wait("one record request per core update", early)
         elif self.history.async_next_due(early) is not None:
-            self._record_sent = True
+            self._history_sent = True
             self._start_history(self.history.async_fetch_next(early))
 
     async def async_get_record(self, record_id: int) -> CleanRecordDetail | None:
@@ -373,7 +379,8 @@ class VacuumManager:
         # Waiting this way, a caller that goes away leaves the request running,
         # and an abandoned request does not cancel the caller.
         await asyncio.wait({task})
-        return None if task.cancelled() else task.result()
+        # The record may have arrived before its timeline read was abandoned.
+        return self.history.get(record_id) if task.cancelled() else task.result()
 
     def _start_history[T](self, request: Coroutine[Any, Any, T]) -> asyncio.Task[T]:
         """Start the one history request of this vacuum."""
@@ -386,11 +393,14 @@ class VacuumManager:
         return task
 
     def _cancel_history(self, reason: str) -> None:
-        """Abandon the history request in flight; the record is asked again."""
+        """Abandon the history request in flight; it is asked again."""
         task, self._history_task = self._history_task, None
         if task is not None:
             _LOGGER.debug(
-                "Abandoning the record request of %s: %s", short_id(self.duid), reason
+                "Abandoning the %s request of %s: %s",
+                self.history.request_kind,
+                short_id(self.duid),
+                reason,
             )
             task.cancel()
 
