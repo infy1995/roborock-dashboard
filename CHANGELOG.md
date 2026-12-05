@@ -39,6 +39,13 @@ changes bump the minor version.
   shows the dashboard card in a browser with made-up data, without Home
   Assistant or a robot.
 
+### Fixed
+
+- The record of a new clean read while the dock was still working is read once
+  more after the dock has finished, so values such as the number of dust
+  emptyings match the Roborock app. The "Clean finished" entity keeps what it
+  fired with; the history and the card show the final record.
+
 ## [0.4.2] - 2026-12-04
 
 ### Changed

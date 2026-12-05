@@ -18,7 +18,7 @@ _LOGGER = logging.getLogger(f"{__package__}.history")
 
 
 class HistoryCache:
-    """The cached records of one vacuum and the silent ids.
+    """The cached records of one vacuum, the silent ids and the second reads.
 
     ``given_up`` tells which ids are not requested any more.
     """
@@ -33,14 +33,17 @@ class HistoryCache:
         # Ids that are never announced. None until a history exists: the ids the
         # robot lists first become the silent backlog.
         self.known: set[int] | None = None
+        # Cached records that were read early and are to be read again.
+        self.reread: set[int] = set()
 
     def restore(self, stored: StoredHistory) -> None:
         self.records = stored.records
         self.known = stored.known
+        self.reread = stored.reread
 
     def contents(self) -> StoredHistory:
         """Return what is to be stored."""
-        return StoredHistory(self.records, self.known)
+        return StoredHistory(self.records, self.known, self.reread)
 
     def entries(self) -> list[HistoryEntry]:
         """Return the cached records with their ids, newest first."""
@@ -80,7 +83,22 @@ class HistoryCache:
         news = [i for i in reversed(missing) if i not in known]
         return news + [i for i in missing if i in known]
 
-    def add(self, record_id: int, record: CleanRecordDetail) -> bool:
+    def rereads(self, listed: list[int]) -> list[int]:
+        """Return the ids that can be read again, oldest first.
+
+        Like every request, one needs the robot to list the id now.
+        """
+        again = self.reread.intersection(listed)
+        return [i for i in sorted(again) if not self._given_up(i)]
+
+    def drop_unlisted(self, listed: list[int]) -> bool:
+        """Forget second reads of records the robot no longer lists."""
+        gone = self.reread.difference(listed)
+        for record_id in sorted(gone):
+            self._drop_reread(record_id, "not listed by the robot")
+        return bool(gone)
+
+    def add(self, record_id: int, record: CleanRecordDetail, early: bool) -> bool:
         """Take a record that was not cached; return whether it is not news.
 
         An old record may not fit in the cache.
@@ -91,13 +109,31 @@ class HistoryCache:
         self.known.add(record_id)
         self.records[record_id] = record
         self.prune()
+        # Only a clean that is news can be the one the dock is working on.
+        if early and not silent and record_id in self.records:
+            self.reread.add(record_id)
+            _LOGGER.debug(
+                "History of %s: record %s read while the dock works; it will be "
+                "read again afterwards",
+                short_id(self.duid),
+                record_id,
+            )
         return silent
+
+    def replace(self, record_id: int, record: CleanRecordDetail) -> bool:
+        """Take the second read of a cached record; return whether it differs."""
+        # An equal record is left in place: a new object would count as a change.
+        if changed := record != self.records[record_id]:
+            self.records[record_id] = record
+        self.reread.discard(record_id)
+        return changed
 
     def prune(self) -> bool:
         """Drop the oldest records beyond the retention."""
         excess = sorted(self.records, reverse=True)[self.retention :]
         for record_id in excess:
             del self.records[record_id]
+            self._drop_reread(record_id, "pruned")
         if excess:
             _LOGGER.debug(
                 "History of %s: %d records beyond the retention of %d pruned",
@@ -106,3 +142,13 @@ class HistoryCache:
                 self.retention,
             )
         return bool(excess)
+
+    def _drop_reread(self, record_id: int, reason: str) -> None:
+        if record_id in self.reread:
+            self.reread.remove(record_id)
+            _LOGGER.debug(
+                "History of %s: record %s will not be read again: %s",
+                short_id(self.duid),
+                record_id,
+                reason,
+            )

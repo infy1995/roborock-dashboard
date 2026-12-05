@@ -18,8 +18,8 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, and which timeline events are new. |
 | `options.py` | The numbers of the options flow, read with their defaults and limits. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel. |
-| `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: what is requested next, sending one record request and notifying listeners. |
-| `history_cache.py` | `HistoryCache`, the records and silent ids held in memory: which ids belong in it, their request order and pruning. |
+| `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: what is requested next, sending one record request, second reads of early records and notifying listeners. |
+| `history_cache.py` | `HistoryCache`, the records, silent ids and second reads held in memory: which ids belong in it, their request order and pruning. |
 | `history_entry.py` | `HistoryEntry`: the summary and the result (completed or interrupted) of a cached record, which the "Clean finished" event and the websocket share. |
 | `history_file.py` | The persistence of a history: the store key, loading with validation, saving and removal of the `Store`. |
 | `record_retries.py` | The failed record requests: the retry delay and limit, and records that wait for the end of the dock work. |
@@ -100,8 +100,11 @@ core update. A new clean or a timeline read cancels a record request in flight.
 
 A request made while the tail still lasts is `early` (`async_fetch_next` and
 `async_ensure` take the flag from the manager). A failed early request counts no
-attempt; its id is not asked early again. A record that arrives is final,
-whether it was asked early or not: no cached record is requested again.
+attempt; its id is not asked early again. The history notes an early record that
+is news (not silent) and, once a request is not early and no record is missing,
+reads it again. `_replace` then updates the cache and calls no listener: the
+websocket commands read the cache, and the "Clean finished" entity keeps what it
+fired with.
 
 The ids of past cleans come from `record_ids()`, which reads core's clean
 summary and sends nothing. `add_listener` reports added records, with `silent`
@@ -141,9 +144,8 @@ read from the source when answering and not stored with the record.
 - The key holds a hash of the device id (`history_store_key`), because Home
   Assistant names stores in its messages.
 - It holds the records, keyed by the requested id (not by the record's `begin`),
-  and the ids that are never announced as new. Files written by 0.4.1 also list
-  ids to be read again (`reread`); the list is ignored and not written back, so
-  the version did not change.
+  the ids that are never announced as new, and the ids to be read again
+  (`reread`; optional, as older files lack it, so the version did not change).
   The newest records are kept, as many as the retention option says.
 - The version is `STORAGE_VERSION`. A store of another version, or one that
   cannot be read, is left untouched and nothing is saved in that run; content

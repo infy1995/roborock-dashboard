@@ -513,28 +513,169 @@ async def test_a_next_clean_starting_before_the_final_read_loses_no_record(
     assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
 
 
-# --- one read per record ----------------------------------------------------
+# --- reading an early record again ------------------------------------------
 
 
 # Long enough after the last dock activity for the tail to end.
 OVER = 200
 
 
-async def test_an_early_record_is_final_and_not_read_again(setup: Setup) -> None:
-    calls = announced(setup)
+async def early(setup: Setup, record_id: int = NEW) -> None:
+    """A clean ends and its record is read while the dock still works."""
     await setup.poll(ACTIVE)
-    setup.source.current = timeline(START, END)
-    setup.source.ids = [SEED, NEW]
-    assert await setup.poll(RETURNING) == ["timeline", f"record {NEW}"]
-    for _ in range(3):
+    setup.source.current = timeline(START, END, begin=record_id - 2)
+    setup.source.ids = [*setup.source.ids, record_id]
+    setup.source.durations[record_id] = 100
+    assert await setup.poll(RETURNING) == ["timeline", f"record {record_id}"]
+
+
+def duration(setup: Setup, record_id: int = NEW) -> int | None:
+    record = setup.manager.history.get(record_id)
+    assert record is not None
+    return record.duration
+
+
+async def test_an_early_record_is_read_once_more_after_the_dock_work(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    calls = announced(setup)
+    await early(setup)
+    assert f"record {NEW} read while the dock works" in caplog.text
+    setup.source.durations[NEW] = 160
+    for _ in range(3):  # not while the dock works
         assert await setup.poll(DOCKING) == ["timeline"]
-    assert await setup.poll(IDLE, seconds=OVER) == ["timeline"]
+    assert duration(setup) == 100
+    caplog.clear()
+    assert await setup.poll(IDLE, seconds=OVER) == ["timeline", f"record {NEW}"]
+    assert duration(setup) == 160
     for _ in range(3):
         assert await setup.poll(IDLE) == []
     assert calls == [(NEW, False)]
+    assert f"record {NEW} read again, updated" in caplog.text
+    assert f"reading record {NEW} again after the dock work" in caplog.text
+    assert DUID not in caplog.text
 
 
-async def test_a_record_asked_by_a_client_during_the_dock_work_is_not_read_again(
+@pytest.mark.parametrize(("again", "pushed"), [(160, 1), (100, 0)])
+async def test_a_second_read_tells_change_listeners_only_of_new_values(
+    setup: Setup, again: int, pushed: int
+) -> None:
+    await early(setup)
+    changes: list[int | None] = []
+    setup.manager.history.add_change_listener(lambda: changes.append(duration(setup)))
+    setup.source.durations[NEW] = again
+    assert await setup.poll(IDLE, seconds=OVER) == ["timeline", f"record {NEW}"]
+    assert changes == [again] * pushed
+
+
+async def test_a_record_read_after_the_dock_work_is_not_read_again(
+    setup: Setup,
+) -> None:
+    await setup.poll(ACTIVE)
+    await setup.poll(RETURNING)
+    setup.source.ids = [SEED, NEW]
+    assert await setup.poll(IDLE, seconds=OVER) == ["timeline", f"record {NEW}"]
+    for _ in range(3):
+        assert await setup.poll(IDLE) == []
+
+
+async def test_missing_records_go_before_a_record_to_be_read_again(
+    setup: Setup,
+) -> None:
+    await early(setup)
+    setup.source.ids = [SEED, NEW, NEXT]
+    await setup.gated_poll(IDLE, seconds=OVER)
+    await setup.release()
+    assert setup.source.requests[-1] == f"record {NEXT}"
+    assert await setup.poll(IDLE) == [f"record {NEW}"]
+    assert await setup.poll(IDLE) == []
+
+
+async def test_a_next_clean_makes_the_second_read_wait_without_holding_others(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    calls = announced(setup)
+    await early(setup)
+    caplog.clear()
+    for _ in range(3):  # the next clean starts before the dock work is over
+        assert await setup.poll(ACTIVE, seconds=OVER) == ["timeline"]
+    assert lines(caplog, "History of ...1234: 1 records to read again, wait") == [
+        "History of ...1234: 1 records to read again, wait: clean active"
+    ]
+    # Its record is read early as usual.
+    setup.source.current = timeline(START, END, begin=NEXT)
+    setup.source.ids = [SEED, NEW, NEXT]
+    assert await setup.poll(RETURNING) == ["timeline", f"record {NEXT}"]
+    # After its dock work both are read again, one per update, oldest first.
+    assert await setup.poll(IDLE, seconds=OVER) == ["timeline", f"record {NEW}"]
+    assert await setup.poll(IDLE) == [f"record {NEXT}"]
+    assert await setup.poll(IDLE) == []
+    assert calls == [(NEW, False), (NEXT, False)]
+
+
+async def test_a_new_clean_abandons_a_second_read_which_stays_pending(
+    setup: Setup,
+) -> None:
+    await early(setup)
+    source = setup.source
+    answer = source.record
+
+    async def hang(record_id: int) -> CleanRecordDetail:
+        await asyncio.Event().wait()
+        raise AssertionError
+
+    source.record = hang
+    setup.clock.now += OVER
+    setup.core.poll(**IDLE)
+    await asyncio.sleep(0)
+    source.record = answer
+    await setup.poll(ACTIVE)
+    for _ in range(5):  # the abandoned request unwinds through two tasks
+        await asyncio.sleep(0)
+    await setup.poll(RETURNING)
+    assert await setup.poll(IDLE, seconds=OVER) == ["timeline", f"record {NEW}"]
+
+
+async def test_a_failed_second_read_keeps_the_record_and_is_retried_as_usual(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    calls = announced(setup)
+    await early(setup)
+    setup.source.failing = {NEW}
+    assert await setup.poll(IDLE, seconds=OVER) == ["timeline", f"record {NEW}"]
+    assert duration(setup) == 100
+    assert f"the cached record {NEW} is kept" in caplog.text
+    assert await setup.poll(IDLE) == []  # not before the retry is due
+    for _ in range(3):
+        assert await setup.poll(IDLE, seconds=1800) == [f"record {NEW}"]
+    assert await setup.poll(IDLE, seconds=1800) == []
+    assert f"giving up on record {NEW}" in caplog.text
+    assert duration(setup) == 100
+    assert calls == [(NEW, False)]
+
+
+async def test_the_second_read_survives_a_restart(
+    hass: HomeAssistant, setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    await early(setup)
+    await setup.manager.async_stop()
+    manager = VacuumManager(hass, setup.manager.entry, setup.core)
+    manager.source = manager.history.source = setup.source
+    await manager.async_start()
+    assert "1 records to be read again after the dock work" in caplog.text
+    calls: list[Any] = []
+    manager.history.add_listener(lambda *args: calls.append(args))
+    setup.source.durations[NEW] = 160
+    assert await setup.poll(IDLE) == [f"record {NEW}"]
+    record = manager.history.get(NEW)
+    assert record is not None
+    assert record.duration == 160
+    assert await setup.poll(IDLE) == []
+    assert calls == []
+    await manager.async_stop()
+
+
+async def test_a_record_asked_by_a_client_during_the_dock_work_is_read_again(
     setup: Setup,
 ) -> None:
     await setup.poll(ACTIVE)
@@ -543,7 +684,7 @@ async def test_a_record_asked_by_a_client_during_the_dock_work_is_not_read_again
     setup.source.ids = [SEED, NEW]
     assert await setup.manager.async_get_record(NEW) is not None
     await setup.settle()
-    assert await setup.poll(IDLE, seconds=OVER) == ["timeline"]
+    assert await setup.poll(IDLE, seconds=OVER) == ["timeline", f"record {NEW}"]
 
 
 async def test_a_record_that_fails_during_the_dock_work_is_read_right_after_it(
@@ -561,6 +702,7 @@ async def test_a_record_that_fails_during_the_dock_work_is_read_right_after_it(
     assert lines(caplog, "History of ...1234: 1 records pending") == []
     assert await setup.poll(IDLE, seconds=OVER) == ["timeline", f"record {NEW}"]
     assert setup.manager.history.get(NEW) is not None
+    # It was read after the dock work, so once is enough.
     assert await setup.poll(IDLE) == []
 
 

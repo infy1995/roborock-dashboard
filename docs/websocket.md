@@ -137,7 +137,9 @@ robot's record, as it reported them (integers, or null):
 | `avoid_count`, `wash_count`, `wash_time`, `clean_mop`, `dust_collection_status`, `map_flag`, `manual_replenish`, `dirty_replenish`, `is_replenish`, `has_omission`, `task_id`, `extra_time`, `sub_source` | Further values of the record, passed on without interpretation. |
 
 A stored record is answered from the history, without a request to the robot,
-whatever the robot is doing. Otherwise the record is read from the robot with
+whatever the robot is doing. The record of a new clean read while the dock was
+still working is [read once more](entities.md#clean-history) later, so its
+values can change. Otherwise the record is read from the robot with
 one request, if the robot's list of past cleans holds the id. It is then stored,
 unless it is older than the cleans the history keeps.
 

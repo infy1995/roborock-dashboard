@@ -39,6 +39,14 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `History of ...ABCD: 3 records missing` | How many records the history still lacks; logged when the number changes. |
 | `History of ...ABCD: 3 listed records are older than the newest 10 kept and not fetched` | The robot lists more cleans than the history keeps (or its clock was set back); logged when the number changes. |
 | `History of ...ABCD: fetching record <id>` | A record is requested. The id is the time the clean began. |
+| `History of ...ABCD: record <id> read while the dock works; it will be read again afterwards` | A new record was read early, after the timeline reported the end of the task. |
+| `History of ...ABCD: 1 records to be read again after the dock work` | Such records were still waiting when the history was loaded. |
+| `History of ...ABCD: 1 records to read again, wait: <reason>` | The second read is held back, for the reasons listed for `fetch waits` below. Not logged while the dock works. |
+| `History of ...ABCD: reading record <id> again after the dock work` | The second read is requested. |
+| `History of ...ABCD: record <id> read again, updated` (or `unchanged`) | The stored record was replaced; nothing is announced as new. |
+| `History of ...ABCD: the cached record <id> is kept` | The second read failed; the lines about failed records below say when it is retried. |
+| `History of ...ABCD: record <id> will not be read again: <reason>` | `pruned` or `not listed by the robot`. |
+| `History of ...ABCD: list of records to be read again unusable; dropped` | That part of the stored file could not be used; the records are kept. |
 | `History of ...ABCD: record <id> fetched (silent), 20 cached` | The record was added; `new` instead of `silent` marks a new clean. |
 | `History of ...ABCD: 3 records pending, fetch waits: <reason>` | No request for now: `clean active`, `dock tail`, `timeline request in flight`, `record request in flight`, `last core update failed`, `one record request per core update` or `waiting for retry`. Logged when the reason changes. |
 | `History of ...ABCD: record <id> failed (attempt 1 of 4): <error type>` | A record request failed. |

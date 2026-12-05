@@ -59,9 +59,13 @@ When it fires:
   few minutes after the clean, later if the dock keeps working.
 - If the next clean starts before the record was read, it is read after that
   next clean, and the two events arrive in the order of the cleans.
-- A record is read once. What the vacuum reports when the record is read is
-  what the entity shows and the [history](websocket.md#roborock_dashboardhistory)
-  keeps, also when the dock is still working.
+- The record of a new clean read while the dock was still working is
+  [read once more](#clean-history) after the dock has finished. The entity keeps
+  showing the record as it was first read, which is what it fired with: its
+  state and attributes do not change and nothing fires again. The
+  [history](websocket.md#roborock_dashboardhistory) holds the final record, so
+  an event typed `interrupted` can belong to a clean the history shows as
+  `completed`.
 - The cleans the robot already listed when the history was first created fire
   nothing, and neither does a record that was in the history before.
 - A clean that finished while Home Assistant or this integration was not running
@@ -262,6 +266,18 @@ How the history is filled:
 - A client of the [websocket API](websocket.md#roborock_dashboardrecord) can ask
   for a listed record that is not stored yet. It is then read at once, under the
   same conditions and never beside another request.
+- The record of a new clean asked while reading after a clean had not ended (by
+  the history or by a client) may have been taken before the robot finished it.
+  It is asked once more after the dock work, at the time the record would have
+  been read without the live timeline. Records that are not new, such as those of
+  the first fill, are not. Missing records go first, and the second read counts
+  as one of the requests above. The stored record is replaced without announcing
+  a new clean. If that request fails, the stored record is kept and the request
+  is retried like any other. If a new clean starts first, it waits until that
+  clean is over. It survives a restart, and is dropped if the record is no longer
+  kept or the robot no longer lists it. After a restart or reload while the dock
+  still works, that work is not recognised, so a pending second read runs at
+  once and can be as early as the first one.
 - The first fill therefore takes a while: a robot keeps about 20 cleans, which
   is about 10 to 20 minutes of idle time.
 - A request that fails while reading after a clean has not ended is not
