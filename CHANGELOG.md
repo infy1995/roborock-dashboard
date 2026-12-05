@@ -15,6 +15,12 @@ changes bump the minor version.
   clean and kept with the history. Cleans already stored are filled in the
   background while the robot still remembers them. Needs a robot that reports
   clean history timelines.
+- Websocket API: `roborock_dashboard/record` also returns the clean's
+  `timeline_status`, `events` and `rooms` (names of the map it was made on), and
+  takes an optional `fetch` (`false` answers from the history without asking the
+  robot). For a stored clean without its timeline, the reply can wait while the
+  timeline is read; `subscribe_history` also sends a message when a timeline
+  arrives.
 
 ## [0.5.0] - 2026-12-05
 

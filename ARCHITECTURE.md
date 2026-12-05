@@ -313,10 +313,14 @@ A stored record can change, so `useRecord` reads the open one again with every
 history push that lists it, also the one that the arrival of its timeline
 sends. Such a read sends `fetch: false`, so the integration answers it from its
 history alone. Only what the user caused may ask the robot: the first read of an
-opened record, which for an uncached one is answered only after all pages of its
-timeline (the card keeps loading, without a timeout of its own), and the
-repetitions of a failed first read while no read for a push shows the record. A
-record that a push does not list is never read because of it. What is shown
+opened record. For a record that lacks itself or its timeline in the history it
+is answered only after what is missing was read, with all pages of the timeline;
+the card has no timeout of its own and keeps loading unless a read for a push
+shows the record first. A failed first read is repeated with leave to ask only
+while the integration has answered none of them (`connection_lost`,
+`unknown_command`) and no read for a push shows the record; after any other code,
+such as `unavailable`, the repetitions send `fetch: false`. A record that a push
+does not list is never read because of it. What is shown
 stays while the read is on its way and if it fails; it is not repeated before
 the next such push. A failed attempt at a timeline sends no push, so a view can
 stay `pending`; the card neither repeats the read nor uses a timer.
@@ -327,6 +331,10 @@ Rules of the card:
   new folder and a new entry, without changes to the other panels.
 - Panels do not call `hass`; they get their data from `data/` through the shell.
 - Panels do not import each other; what they share goes into `ui/` or `format/`.
+- The card's own re-reads (after a history push, or a repeat of a read that the
+  integration answered) send `fetch: false`; only opening a record may let the
+  integration ask the robot, also when that read is repeated because the
+  integration never answered it.
 - Texts live only in `i18n/`; the states of the vacuum are worded by Home
   Assistant.
 - The card renders in a shadow root, and its colours and fonts come from the

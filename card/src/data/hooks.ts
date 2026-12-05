@@ -3,6 +3,7 @@
 // connection, on what is asked for and on the signs that asking again is due.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
+  AWAY,
   RECORD,
   requestRecord,
   SUBSCRIBE_HISTORY,
@@ -276,8 +277,9 @@ function useListedAgain(
  * more after the dock work or its timeline arrives, so it is read anew with
  * every history push that lists it (`pushed`: the latest one). Otherwise only a
  * failed first read is repeated. The integration may ask the robot only for the
- * first read, which the user caused by opening the record, and for its
- * repetitions while no record is shown.
+ * first read, which the user caused by opening the record. A repetition of it
+ * may only while the integration has not answered any of them (`AWAY`) and no
+ * record is shown.
  */
 export function useRecord(
   hass: Hass,
@@ -287,17 +289,37 @@ export function useRecord(
 ): Loadable<RecordPayload> {
   const latest = useRef(hass);
   latest.current = hass;
+  // A record is its own subject: another one must not show in its place.
+  const subject = `${entityId} ${recordId}`;
+  const { connection } = hass;
+  // Whether the integration has refused a first read of this record.
+  const opened = useRef({ connection, subject, refused: false });
+  if (opened.current.connection !== connection || opened.current.subject !== subject) {
+    opened.current = { connection, subject, refused: false };
+  }
   // Whether a read for a push shows the record.
   const shown = useRef(false);
   const first = useLoadable<RecordPayload>(hass, entityId, {
     command: RECORD,
-    // A record is its own subject: another one must not show in its place.
-    subject: `${entityId} ${recordId}`,
+    subject,
     detail: 0,
     standing: false,
-    // Called in an effect, so `shown` is that of the render before it.
-    start: (handlers) =>
-      requestRecord(latest.current, entityId, recordId, handlers, !shown.current),
+    start: (handlers) => {
+      const read = opened.current;
+      const error = (code: string) => {
+        read.refused ||= !AWAY.includes(code);
+        handlers.error(code);
+      };
+      // `start` runs in the effect of a render: `shown` holds that render's value.
+      const fetch = !read.refused && !shown.current;
+      return requestRecord(
+        latest.current,
+        entityId,
+        recordId,
+        { data: handlers.data, error },
+        fetch,
+      );
+    },
   });
   const again = useListedAgain(hass, entityId, recordId, pushed);
   shown.current = again !== null;

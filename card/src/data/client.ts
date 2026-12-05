@@ -15,6 +15,11 @@ export interface Handlers<T> {
 export const CONNECTION_LOST = 'connection_lost';
 /** `ERR_CONNECTION_LOST` of home-assistant-js-websocket. */
 const ERR_CONNECTION_LOST = 3;
+/**
+ * Codes that say Home Assistant was not there to answer: the integration is not
+ * loaded, or the connection was lost.
+ */
+export const AWAY: readonly string[] = ['unknown_command', CONNECTION_LOST];
 
 /**
  * The code of a rejected command; messages are not shown or logged. Home

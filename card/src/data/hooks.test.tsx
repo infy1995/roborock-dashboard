@@ -756,20 +756,58 @@ describe('useRecord with the history', () => {
     expect(hook.calls.map((call) => call.message)).toStrictEqual([asked, fromHistory, fromHistory]);
   });
 
-  it('lets a repeated first read ask the robot while no record is shown', async () => {
+  const messages = (hook: ReturnType<typeof opened>) => hook.calls.map((call) => call.message);
+  /** Shows the record while the integration is still loading, then loaded. */
+  async function comesUp(hook: ReturnType<typeof opened>, error: unknown) {
+    await hook.show(push(4), 5, { ...hook.hass(), config: { components: [] } });
+    await settle(() => hook.calls[0].reject(error));
+    await hook.show(push(4));
+  }
+
+  // The integration never answered these, so the user's read is still due.
+  it.each([
+    ['a lost connection', LOST],
+    ['an integration that is not loaded', { code: 'unknown_command' }],
+  ])('lets a first read repeated after %s ask the robot', async (_name, error) => {
+    silenceDebug();
+    const hook = opened();
+    await comesUp(hook, error);
+    await settle(() => hook.calls[1].reject(error));
+    await settle(hook.fake.reconnect);
+    expect(messages(hook)).toStrictEqual([asked, asked, asked]);
+  });
+
+  it.each(['unavailable', 'not_found'])(
+    'asks the robot nothing when it repeats a first read refused with %s',
+    async (code) => {
+      silenceDebug();
+      const hook = opened();
+      await comesUp(hook, { code });
+      expect(messages(hook)).toStrictEqual([asked, fromHistory]);
+      // A repetition that gets lost does not make the refusal undone.
+      await settle(() => hook.calls[1].reject(LOST));
+      await settle(hook.fake.reconnect);
+      expect(messages(hook)).toStrictEqual([asked, fromHistory, fromHistory]);
+      await settle(() => hook.calls[2].resolve(read(2)));
+      expect(hook.last()).toEqual(shown(2));
+    },
+  );
+
+  it('lets the first read of a record opened anew ask the robot after a refusal', async () => {
     silenceDebug();
     const hook = opened();
     await hook.show(push(4));
-    await settle(() => hook.calls[0].reject(LOST));
-    await settle(hook.fake.reconnect);
-    expect(hook.calls.map((call) => call.message)).toStrictEqual([asked, asked]);
+    await settle(() => hook.calls[0].reject({ code: 'unavailable' }));
+    await hook.show(push(4), 4);
+    await hook.show(push(4), 5);
+    expect(messages(hook)).toStrictEqual([asked, { ...asked, record_id: 4 }, asked]);
   });
 
   it('asks the robot nothing when it repeats a failed first read of a shown record', async () => {
     silenceDebug();
     const hook = opened();
     await hook.show(push(4));
-    await settle(() => hook.calls[0].reject({ code: 'unavailable' }));
+    await settle(() => hook.calls[0].reject(LOST));
     await hook.show(push(5, 4));
     await settle(() => hook.calls[1].resolve(read(2)));
     await settle(hook.fake.reconnect);

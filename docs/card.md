@@ -112,9 +112,12 @@ A robot without timelines of past cleans (see
 The [history](entities.md#clean-history) reads the timelines in the background.
 Opening a clean whose timeline is still missing also asks the robot for it,
 unless [something stands in the way](websocket.md#what-is-read-from-the-robot),
-such as a running clean; the card then shows "Loading…" until the answer, which
-can take a while. It does not ask again on its own for a timeline that did not
-come: go back and open the clean again later.
+such as a running clean. The card shows "Loading…" while it waits for the
+answer, which can take a while. A change of the history can show the details
+before that, with "The timeline has not been read yet."; for a clean that was not
+stored yet that is what usually happens, as soon as the clean is stored. The card
+does not ask again on its own for a timeline that did not come: go back and open
+the clean again later.
 
 ## Texts and values
 
