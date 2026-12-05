@@ -10,7 +10,9 @@ All work happens on `develop`: start your branch from it and open the pull
 request against it. `main` holds only releases. It stays the default branch, so
 GitHub proposes it as the base of a new pull request; change that to `develop`.
 Pull requests into `develop` are squash-merged. Only a release goes into `main`
-(see [Releasing](#releasing)).
+(see [Releasing](#releasing)): the `release-source` check fails every pull
+request into `main` whose head is not the `develop` branch of this repository (a
+fork's `develop` fails too).
 
 What follows from `main` being the default branch:
 
@@ -21,9 +23,10 @@ What follows from `main` being the default branch:
   `main` and runs the scheduled workflows there, so a change to them takes
   effect with the next release.
 - Dependabot's version updates target `develop`. Its security updates always
-  target the default branch and ignore the settings of `dependabot.yml`: do not
-  merge such a pull request into `main`; change its base to `develop`, or make
-  the same bump in a pull request of your own and close it.
+  target the default branch and ignore the settings of `dependabot.yml`, so
+  `release-source` fails on them: do not merge such a pull request into `main`;
+  change its base to `develop`, or make the same bump in a pull request of your
+  own and close it.
 
 ## Development flow
 
