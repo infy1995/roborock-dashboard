@@ -118,10 +118,8 @@ async def assert_record_timeline_contract(
     timeline = await make_source([page(0, 3, more=1), page(3, 2)]).timeline(BASE)
     assert _times(timeline.events) == [BASE + offset for offset in range(5)]
 
-    # No steps is a valid answer, also after a page that announced more.
+    # No steps is a valid answer.
     assert (await make_source([{}]).timeline(BASE)).events == []
-    timeline = await make_source([page(0, 3, more=1), {}]).timeline(BASE)
-    assert len(timeline.events) == 3
 
     # A page may leave the events out only if it counts none.
     assert (await make_source([{"begin": BASE, "num": 0}]).timeline(BASE)).events == []
@@ -148,6 +146,7 @@ async def assert_record_timeline_contract(
         [page(0, 3, need_clear=1)],
         # No steps, but more announced.
         [page(0, 0, more=1)],
+        [page(0, 3, more=1), {}],
         # Fewer steps than the page counts.
         [{**page(0, 3), "num": 5}],
         # No end within the page limit.

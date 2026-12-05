@@ -87,11 +87,12 @@ class CleanDataSource(Protocol):
         id the record was requested by. A timeline without events is a valid
         answer. Without ``supports_history`` it raises
         ``HistoryTimelineUnsupported`` and sends nothing. It never returns a
-        part: ``TimelineIncomplete`` is raised if the end is not reached, a
-        page asks to clear or does not hold as many steps as it counts,
-        ``CleanTimelineParseError`` if an answer is not a page; errors of the
-        requests pass through. The timeline's ``begin`` is the one received and
-        is not checked against the argument.
+        part: ``TimelineIncomplete`` is raised if the end is not reached (also
+        by an empty answer to a page with more to come), a page asks to clear or
+        does not hold as many steps as it counts, ``CleanTimelineParseError`` if
+        an answer is not a page; errors of the requests pass through. The
+        timeline's ``begin`` is the one received and is not checked against the
+        argument.
         """
         ...
 
@@ -192,6 +193,9 @@ class RawCommandSource:
                 {"begin": begin, "type": 0, "id": 0, "from": len(events)},
             )
             if response == {}:
+                # Only a page that announced more leads to a further request.
+                if number:
+                    raise _incomplete(begin, "no page after one with more to come")
                 return CleanTimeline(begin=received, events=events)
             page = parse_timeline_page(response)
             # Only a count of 0 says that missing events are not a broken answer.

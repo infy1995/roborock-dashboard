@@ -173,6 +173,8 @@ class HistoryFile:
             except (KeyError, TypeError, CleanRecordParseError):
                 dropped += 1
                 continue
+            # The timeline of an id belongs to the entry whose record is kept.
+            timelines.pop(record_id, None)
             # Optional: not read yet, or a store written by an older version.
             if "timeline" not in item:
                 continue

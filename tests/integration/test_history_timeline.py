@@ -752,6 +752,19 @@ async def test_a_damaged_stored_timeline_drops_only_itself(
     assert stored_items(hass_storage)[BASE + 2]["timeline"] == raw_steps(2, BASE + 2)
 
 
+async def test_a_later_stored_entry_of_an_id_does_not_keep_the_earlier_timeline(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    store(hass_storage, ids(1), timelines={BASE + 1: raw_steps(1, BASE + 1)})
+    hass_storage[KEY]["data"]["records"].append(
+        {"id": BASE + 1, "record": {"begin": BASE + 1}}
+    )
+    history = await load(hass, FakeRobot(*ids(1)))
+    assert history.timeline(BASE + 1) is None
+    assert history.wants_timeline(BASE + 1)
+    await history.async_stop()
+
+
 @pytest.mark.parametrize("on_load", [False, True])
 async def test_pruned_records_lose_their_timeline(
     hass: HomeAssistant, hass_storage: dict[str, Any], on_load: bool
