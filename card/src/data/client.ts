@@ -11,9 +11,23 @@ export interface Handlers<T> {
   error(code: string): void;
 }
 
-/** The code of a rejected command; messages are not shown or logged. */
+/** The code reported for a command that a lost connection rejected. */
+export const CONNECTION_LOST = 'connection_lost';
+/** `ERR_CONNECTION_LOST` of home-assistant-js-websocket. */
+const ERR_CONNECTION_LOST = 3;
+
+/**
+ * The code of a rejected command; messages are not shown or logged. Home
+ * Assistant's rejection is `{ code }`. For a lost connection
+ * home-assistant-js-websocket makes up a whole result, `{ error: { code } }`,
+ * or rejects with the bare number.
+ */
 function errorCode(error: unknown): string {
-  const code = (error as { code?: unknown } | null)?.code;
+  const rejection = error as { code?: unknown; error?: { code?: unknown } } | null | undefined;
+  const code = typeof error === 'number' ? error : (rejection?.code ?? rejection?.error?.code);
+  if (code === ERR_CONNECTION_LOST) {
+    return CONNECTION_LOST;
+  }
   return typeof code === 'string' || typeof code === 'number' ? String(code) : 'unknown';
 }
 

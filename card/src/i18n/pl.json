@@ -10,6 +10,7 @@
   "notice.record_not_found": "Nie znaleziono tego sprzątania. Robot może go już nie mieć.",
   "notice.unavailable": "Dane są teraz niedostępne. Spróbuj ponownie później.",
   "notice.failed": "Nie udało się wczytać danych ({code}). Odśwież stronę.",
+  "notice.waiting": "Nie udało się wczytać danych ({code}). Karta czeka na Home Assistant i sama zapyta ponownie.",
   "now.summary": "{state}, {area} w {duration}, start o {time}",
   "now.room_in_progress": "{room}, w trakcie",
   "now.show_earlier": "Pokaż wcześniejsze",

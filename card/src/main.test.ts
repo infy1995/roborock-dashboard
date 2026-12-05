@@ -41,6 +41,8 @@ describe('main', () => {
   });
 
   it('can be loaded twice', async () => {
+    window.customCards = [{ type: 'other', name: 'Other', description: '' }];
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
     await import('./main');
     const first = customElements.get('roborock-dashboard-card');
     vi.resetModules();
@@ -48,5 +50,8 @@ describe('main', () => {
 
     expect(customElements.get('roborock-dashboard-card')).toBe(first);
     expect(info).toHaveBeenCalledTimes(1);
+    expect(window.customCards!.map((c) => c.type)).toEqual(['other', 'roborock-dashboard-card']);
+    expect(debug.mock.calls).toEqual([['roborock-dashboard-card: already in the card picker']]);
+    debug.mockRestore();
   });
 });

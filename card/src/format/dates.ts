@@ -27,7 +27,10 @@ export function beganAt({ begin }: { begin: string | null }): number {
 
 const DATE_LOCALES = { en: 'en-GB', pl: 'pl-PL' };
 
-/** The day of a time: today, yesterday or the weekday and date. */
+/**
+ * The day of a time: today, yesterday or the weekday and date, with the year if
+ * it is not that of `now`.
+ */
 export function dayLabel(iso: string | null, now: Date, t: Translate, language: string): string {
   const date = toDate(iso);
   if (date === null) {
@@ -44,6 +47,7 @@ export function dayLabel(iso: string | null, now: Date, t: Translate, language: 
     weekday: 'long',
     day: 'numeric',
     month: 'long',
+    year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric',
   }).format(date);
   // Polish weekdays start in lower case; here the date stands on its own.
   return text.charAt(0).toUpperCase() + text.slice(1);

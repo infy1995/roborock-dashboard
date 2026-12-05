@@ -8,8 +8,12 @@ if (!customElements.get(CARD_TYPE)) {
 }
 
 window.customCards = window.customCards ?? [];
-window.customCards.push({
-  type: CARD_TYPE,
-  name: CARD_TITLE,
-  description: 'Dashboard for Roborock vacuums.',
-});
+if (window.customCards.some((card) => card.type === CARD_TYPE)) {
+  console.debug('roborock-dashboard-card: already in the card picker');
+} else {
+  window.customCards.push({
+    type: CARD_TYPE,
+    name: CARD_TITLE,
+    description: 'Dashboard for Roborock vacuums.',
+  });
+}

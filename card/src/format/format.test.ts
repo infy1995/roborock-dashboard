@@ -77,6 +77,32 @@ describe('dates', () => {
     expect(dayLabel(iso(1, 27), now, pl, 'pl')).toBe('Piątek, 27 lutego');
     expect(dayLabel(iso(1, 27), now, en, 'de')).toBe('Friday 27 February');
   });
+
+  it('adds the year to a day of another year', () => {
+    const newYear = new Date(2026, 0, 1, 0, 30);
+    const at = (year: number, month: number, day: number) =>
+      new Date(year, month, day, 12).toISOString();
+    expect(dayLabel(at(2025, 11, 30), newYear, en, 'en')).toBe('Tuesday, 30 December 2025');
+    expect(dayLabel(at(2025, 11, 30), newYear, pl, 'pl')).toBe('Wtorek, 30 grudnia 2025');
+    // The same day and month, a year earlier.
+    expect(dayLabel(at(2025, 1, 27), now, en, 'en')).toBe('Thursday, 27 February 2025');
+  });
+
+  it('keeps today and yesterday across New Year', () => {
+    const newYear = new Date(2026, 0, 1, 0, 30);
+    expect(dayLabel(new Date(2026, 0, 1, 0, 5).toISOString(), newYear, en, 'en')).toBe('Today');
+    const eve = new Date(2025, 11, 31, 23, 50).toISOString();
+    expect(dayLabel(eve, newYear, en, 'en')).toBe('Yesterday');
+    expect(dayLabel(eve, newYear, pl, 'pl')).toBe('Wczoraj');
+  });
+});
+
+describe('mop wash end reasons', () => {
+  it('names the dock bumpers as faults', () => {
+    expect(en('wash_end_reason.20')).toBe('left dock bumper error');
+    expect(en('wash_end_reason.21')).toBe('middle dock bumper error');
+    expect(en('wash_end_reason.22')).toBe('right dock bumper error');
+  });
 });
 
 describe('rooms and errors', () => {

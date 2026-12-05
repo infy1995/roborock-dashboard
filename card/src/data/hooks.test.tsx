@@ -24,6 +24,12 @@ function probe<T>(use: (hass: Hass, entityId: string, extra: number) => Loadable
   };
 }
 
+/**
+ * What home-assistant-js-websocket rejects with when the connection is lost: a
+ * whole result, from `callWS` and `subscribeMessage` alike, or the bare code.
+ */
+const LOST = { type: 'result', success: false, error: { code: 3, message: 'Connection lost' } };
+
 const silenceDebug = () => vi.spyOn(console, 'debug').mockImplementation(() => {});
 
 afterEach(() => {
@@ -121,8 +127,11 @@ describe('useLive', () => {
 
   it.each([
     [{ code: 'not_found', message: 'Vacuum not found' }, 'not_found'],
-    [{ code: 3 }, '3'],
-    [3, 'unknown'],
+    [LOST, 'connection_lost'],
+    [3, 'connection_lost'],
+    [{ code: 3 }, 'connection_lost'],
+    [2, '2'],
+    [{ error: { code: 'other' } }, 'other'],
     [null, 'unknown'],
     [{ message: 'no code' }, 'unknown'],
   ])('reports a command rejected with %j by its code', async (error, code) => {
@@ -188,7 +197,6 @@ function dashboard(connection: Hass['connection'], loaded: boolean, others: stri
 }
 
 describe('recovery', () => {
-  const CONNECTION_LOST = 3;
   const asking = (cause: string, command = 'roborock_dashboard/subscribe_live') => [
     'roborock-dashboard-card: asking again for %s: %s',
     command,
@@ -282,7 +290,7 @@ describe('recovery', () => {
     const fake = fakeConnection();
     const hook = probe(useLive);
     await hook.show(fakeHass({ connection: fake.connection }));
-    await settle(() => fake.latest('live').reject(CONNECTION_LOST));
+    await settle(() => fake.latest('live').reject(LOST));
     expect(fake.subscriptions).toHaveLength(1);
     await settle(fake.reconnect);
     expect(fake.subscriptions).toHaveLength(2);
@@ -442,10 +450,10 @@ describe('recovery', () => {
     });
     const hook = probe(useRecord);
     await hook.show(hass(false), VACUUM, 5);
-    await settle(() => calls[0].reject(CONNECTION_LOST));
+    await settle(() => calls[0].reject(LOST));
     await settle(fake.reconnect);
     expect(calls).toHaveLength(2);
-    expect(hook.last()).toEqual({ status: 'error', code: 'unknown' });
+    expect(hook.last()).toEqual({ status: 'error', code: 'connection_lost' });
     await settle(() => calls[1].reject({ code: 'not_found' }));
     await hook.show(hass(false), VACUUM, 5);
     expect(calls).toHaveLength(2);
@@ -629,6 +637,23 @@ describe('useRecord', () => {
     await settle(() => calls[1].reject({ code: 'unavailable' }));
     expect(hook.seen).toHaveLength(renders);
     expect(debug).not.toHaveBeenCalled();
+  });
+
+  // The notice of these two says that the card asks again by itself.
+  it.each([
+    [LOST, 'connection_lost'],
+    [{ code: 'unknown_command' }, 'unknown_command'],
+  ])('asks again for a record rejected with %j', async (error, code) => {
+    silenceDebug();
+    const fake = fakeConnection();
+    const calls: { reject(e: unknown): void }[] = [];
+    const callWS = <T,>() => new Promise<T>((_resolve, reject) => calls.push({ reject }));
+    const hook = probe(useRecord);
+    await hook.show(fakeHass({ connection: fake.connection, callWS }), VACUUM, 5);
+    await settle(() => calls[0].reject(error));
+    expect(hook.last()).toEqual({ status: 'error', code });
+    await settle(fake.reconnect);
+    expect(calls).toHaveLength(2);
   });
 
   it('reports a record that cannot be read', async () => {

@@ -23,6 +23,8 @@ changes bump the minor version.
   duration, how it was started and why it ended, mop washes and the error. The
   card is available in English and Polish and follows your theme. Choose the
   vacuum in the card editor; a card you added before asks you to do that.
+- The card shows the year with a day of another year, and while Home Assistant
+  is away it says that it asks again by itself.
 
 ### Changed
 
