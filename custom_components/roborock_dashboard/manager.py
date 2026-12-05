@@ -23,6 +23,9 @@ from .util import short_id
 
 _LOGGER = logging.getLogger(__name__)
 
+# Why nothing is requested for a client that wants the history only.
+_NOT_TO_FETCH = "the client asked for no request"
+
 type LiveListener = Callable[[LiveClean, tuple[CleanTimelineEvent, ...]], None]
 
 
@@ -141,6 +144,24 @@ class VacuumManager:
         if rooms != self.live.rooms:
             _LOGGER.debug("Room names of %s: %d", short_id(self.duid), len(rooms))
         return rooms
+
+    def record_rooms(self, record_id: int, record: CleanRecordDetail) -> dict[int, str]:
+        """Return the room names of the map a record was made on, if known.
+
+        Never those of the current map instead: the clean may be of another one.
+        """
+        if record.map_flag is None:
+            return {}
+        try:
+            return self.source.rooms_of_map(record.map_flag)
+        except Exception as err:
+            _LOGGER.debug(
+                "Room names for record %s of %s unavailable: %s",
+                record_id,
+                short_id(self.duid),
+                type(err).__name__,
+            )
+            return {}
 
     def add_live_listener(self, listener: LiveListener) -> Callable[[], None]:
         """Call ``listener(live, new_events)`` after each live refresh.
@@ -354,25 +375,55 @@ class VacuumManager:
             self._history_sent = True
             self._start_history(self.history.async_fetch_next(early))
 
-    async def async_get_record(self, record_id: int) -> CleanRecordDetail | None:
+    async def async_get_record(
+        self, record_id: int, fetch: bool = True
+    ) -> CleanRecordDetail | None:
         """Return a record asked for by a user: cached, else read from the robot.
 
-        A request is sent under the same conditions as those of the history fill
-        and counts as the one request of this vacuum, so a new clean, a timeline
-        read or a stop abandons it. None if the record cannot be had now. Raises
-        ``RecordNotListed`` for an id that is neither cached nor listed.
+        With ``fetch``, what is missing is read from the robot: the record, or the
+        timeline of a cached one. A request is sent under the same conditions as
+        those of the history fill and counts as the one request of this vacuum, so
+        a new clean, a timeline read or a stop abandons it. A cached record is
+        returned whatever becomes of its timeline. None if the record cannot be
+        had now. Raises ``RecordNotListed`` for an id that is neither cached nor
+        listed.
         """
         short = short_id(self.duid)
         if (record := self.history.get(record_id)) is not None:
+            if self.history.wants_timeline(record_id):
+                # No past timeline while the dock works, though a record may be.
+                reason = (
+                    (self._record_blocker() or self._dock_work())
+                    if fetch
+                    else _NOT_TO_FETCH
+                )
+                if reason is None:
+                    _LOGGER.debug(
+                        "Timeline of record %s of %s asked on demand", record_id, short
+                    )
+                    return await self._ensure_record(record_id)
+                _LOGGER.debug(
+                    "Timeline of record %s of %s not requested: %s",
+                    record_id,
+                    short,
+                    reason,
+                )
             _LOGGER.debug("Record %s of %s served from the history", record_id, short)
             return record
         if not self.history.is_listed(record_id):
             _LOGGER.debug("Record %s of %s not listed by the robot", record_id, short)
             raise RecordNotListed
-        if (reason := self._record_blocker()) is not None:
+        if (reason := self._record_blocker() if fetch else _NOT_TO_FETCH) is not None:
             _LOGGER.debug("Record %s of %s not requested: %s", record_id, short, reason)
             return None
         _LOGGER.debug("Record %s of %s asked on demand", record_id, short)
+        return await self._ensure_record(record_id)
+
+    def _dock_work(self) -> str | None:
+        return "the dock still works" if self._activity.in_tail else None
+
+    async def _ensure_record(self, record_id: int) -> CleanRecordDetail | None:
+        """Run the history job for a record asked for on demand."""
         task = self._start_history(
             self.history.async_ensure(record_id, early=self._activity.in_tail)
         )

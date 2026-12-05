@@ -133,9 +133,24 @@ class CleanHistory:
     def get(self, record_id: int) -> CleanRecordDetail | None:
         return self._cache.records.get(record_id)
 
+    def listed_ids(self) -> list[int]:
+        """Return the robot's list of past cleans; empty if it cannot be read."""
+        try:
+            listed = self.source.record_ids()
+        except Exception as err:
+            error = type(err).__name__
+            if error != self._logged_list_error:
+                self._logged_list_error = error
+                _LOGGER.debug(
+                    "Record list of %s unreadable: %s", short_id(self.duid), error
+                )
+            return []
+        self._logged_list_error = None
+        return listed
+
     def is_listed(self, record_id: int) -> bool:
         """Whether the robot's list of past cleans holds this id now."""
-        return record_id in self._listed()
+        return record_id in self.listed_ids()
 
     def timeline(self, record_id: int) -> tuple[CleanTimelineEvent, ...] | None:
         """Return the steps of a cached record; ``None`` while not read.
@@ -166,7 +181,7 @@ class CleanHistory:
         """
         if not self._ready or self._cache.known is None:
             return False
-        return not self._cache.fill_pending(self._cache.missing(self._listed()))
+        return not self._cache.fill_pending(self._cache.missing(self.listed_ids()))
 
     def add_listener(self, listener: HistoryListener) -> Callable[[], None]:
         """Call ``listener(new, silent)`` when a record is added to the cache.
@@ -206,7 +221,7 @@ class CleanHistory:
         """
         if not self._ready:
             return
-        if self._cache.known is None and (listed := self._listed()):
+        if self._cache.known is None and (listed := self.listed_ids()):
             self._cache.known = set(listed)
             _LOGGER.debug(
                 "History of %s: new history, %d listed records form the silent backlog",
@@ -382,27 +397,13 @@ class CleanHistory:
         outcome = await self._file.async_flush()
         _LOGGER.debug("History of %s stopped (%s)", short_id(self.duid), outcome)
 
-    def _listed(self) -> list[int]:
-        try:
-            listed = self.source.record_ids()
-        except Exception as err:
-            error = type(err).__name__
-            if error != self._logged_list_error:
-                self._logged_list_error = error
-                _LOGGER.debug(
-                    "Record list of %s unreadable: %s", short_id(self.duid), error
-                )
-            return []
-        self._logged_list_error = None
-        return listed
-
     def _timeline_listed(self) -> list[int]:
         """Return the listed ids whose timelines the robot can report."""
-        return self._listed() if self.source.supports_history else []
+        return self.listed_ids() if self.source.supports_history else []
 
     def _due_pending(self, early: bool) -> list[int]:
         """Return the pending ids that may be asked at this stage."""
-        pending = self._cache.pending(self._listed())
+        pending = self._cache.pending(self.listed_ids())
         if early:
             return [i for i in pending if not self._retries.failed_early(i)]
         return pending
@@ -411,19 +412,19 @@ class CleanHistory:
         """Return the ids that can be read again, oldest first."""
         if not self._cache.reread:
             return []
-        return self._cache.rereads(self._listed())
+        return self._cache.rereads(self.listed_ids())
 
     def _drop_unlisted(self) -> None:
         """Forget second reads of records the robot no longer lists."""
         # An empty list may only mean that core has not read it.
-        if not self._cache.reread or not (listed := self._listed()):
+        if not self._cache.reread or not (listed := self.listed_ids()):
             return
         if self._cache.drop_unlisted(listed):
             self._file.save()
 
     def _report(self) -> None:
         """Log changes of what is missing and the end of a fill."""
-        if not (listed := self._listed()) or self._cache.known is None:
+        if not (listed := self.listed_ids()) or self._cache.known is None:
             return
         self._progress.older(self._cache.older(listed), self.retention)
         missing = self._cache.missing(listed)

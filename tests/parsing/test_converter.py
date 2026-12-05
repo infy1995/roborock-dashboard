@@ -169,6 +169,13 @@ def test_parse_event_accepts_the_64_bit_limits(value: int) -> None:
     assert (event.time, event.raw_type) == (value, value)
 
 
+def test_values_beyond_64_bits_are_left_out() -> None:
+    limits = {"1": 2**63 - 1, "2": -(2**63)}
+    junk = {"3": 2**63, "4": -(2**63) - 1, "5": 10**30}
+    event = parse_event({"t": 1, "i": 11, "e": json.dumps(limits | junk)})
+    assert event.values == {1: 2**63 - 1, 2: -(2**63)}
+
+
 def test_error_message_does_not_leak_payload() -> None:
     with pytest.raises(CleanTimelineParseError) as err:
         parse_event({"t": 1, "i": 11, "e": "SECRET-{bad"})

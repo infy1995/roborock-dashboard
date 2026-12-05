@@ -6,6 +6,8 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
+from roborock.data import CombinedMapInfo, NamedRoomMapping
+from roborock.devices.traits.v1.home import HomeTrait
 
 from custom_components.roborock_dashboard.parsing import (
     CleanRecordParseError,
@@ -576,6 +578,69 @@ def test_room_names_that_cannot_be_iterated_raise() -> None:
     api.home = SimpleNamespace(current_map_data=SimpleNamespace(rooms=123))
     with pytest.raises(TypeError):
         RawCommandSource(api).room_names()
+    send.assert_not_awaited()
+
+
+def make_home_api(home: object) -> tuple[SimpleNamespace, AsyncMock]:
+    api, send = make_api([])
+    api.home = home
+    return api, send
+
+
+def named(segment_id: int, name: str | None) -> NamedRoomMapping:
+    return NamedRoomMapping(segment_id=segment_id, iot_id="1", raw_name=name)
+
+
+def test_protocol_declares_the_rooms_of_a_map() -> None:
+    assert callable(CleanDataSource.rooms_of_map)
+
+
+def test_rooms_of_map_reads_the_cached_map_without_sending() -> None:
+    # The library's own classes, so that the names read are the real ones.
+    maps = {
+        0: CombinedMapInfo(map_flag=0, name="Ground", rooms=[named(16, "Kitchen")]),
+        1: CombinedMapInfo(
+            map_flag=1,
+            name="Upstairs",
+            rooms=[named(16, "Attic"), named(17, ""), named(18, None)],
+        ),
+    }
+    api, send = make_home_api(SimpleNamespace(home_map_info=maps))
+    source = RawCommandSource(api)
+    assert source.rooms_of_map(1) == {16: "Attic"}
+    assert source.rooms_of_map(0) == {16: "Kitchen"}
+    assert isinstance(HomeTrait.home_map_info, property)
+    send.assert_not_awaited()
+
+
+@pytest.mark.parametrize("map_flag", [-1, 63, 2])
+def test_rooms_of_map_is_empty_without_such_a_map(map_flag: int) -> None:
+    # Even rooms filed under a flag that means "no map" are not read.
+    rooms = SimpleNamespace(rooms=[named(16, "Kitchen")])
+    maps = {-1: rooms, 63: rooms, 0: rooms}
+    api, send = make_home_api(SimpleNamespace(home_map_info=maps))
+    assert RawCommandSource(api).rooms_of_map(map_flag) == {}
+    send.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "home",
+    [
+        None,
+        SimpleNamespace(home_map_info=None),
+        SimpleNamespace(home_map_info={0: SimpleNamespace(rooms=None)}),
+    ],
+)
+def test_rooms_of_map_without_map_data_is_empty(home: object) -> None:
+    api, send = make_home_api(home)
+    assert RawCommandSource(api).rooms_of_map(0) == {}
+    send.assert_not_awaited()
+
+
+def test_rooms_of_map_that_cannot_be_read_raises() -> None:
+    api, send = make_home_api(SimpleNamespace(home_map_info="junk"))
+    with pytest.raises(AttributeError):
+        RawCommandSource(api).rooms_of_map(0)
     send.assert_not_awaited()
 
 

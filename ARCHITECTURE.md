@@ -176,20 +176,27 @@ The websocket command `roborock_dashboard/history` only reads the cache, and
 `roborock_dashboard/subscribe_history` pushes the same summary list whenever
 `add_change_listener` sees a change in the cached records, their timelines or
 `complete` (sharing the reload-following logic with `subscribe_live`).
-`roborock_dashboard/record` goes through the manager (`async_get_record`): a
-cached record is answered at once; otherwise the manager checks the conditions
-of the fill (`_record_blocker`, without the limit per update) and calls the
-history's `async_ensure`, which adds that the history is ready and idle and that
-the id is listed and not waiting for a retry or for the end of the dock work.
+`roborock_dashboard/record` goes through the manager (`async_get_record`). A
+cached record whose timeline is not wanted (read, given up, unlisted or not
+supported) is answered at once. For a missing record, or a cached one that wants
+its timeline, the manager checks the conditions of the fill (`_record_blocker`,
+without the limit per update) and calls the history's `async_ensure`, which adds
+that the history is ready and idle and that the id is listed and not waiting for
+a retry or for the end of the dock work. For a cached record the manager also
+starts nothing while the tail lasts, as no past timeline is asked then.
 `async_ensure` follows a fetched record with its timeline, under the same lock
-and the same conditions (during the dock work no timeline is asked); for a
-cached record it asks only for a timeline not read yet. It returns the record
-also when the timeline is refused or fails, and the manager answers with the
-record when the task is cancelled after it arrived. Such a request takes the
-same slot as one of the fill, so it is cancelled by the same events. It is the
-one request that core's updates do not trigger. Nothing is queued: a refused
-caller asks again. The answer adds `dust_count_supported`,
-read from the source when answering and not stored with the record.
+and the same conditions; for a cached record it asks only for a timeline not
+read yet. It returns the record also when the timeline is refused or fails, and
+the manager answers with the record when the task is cancelled after it arrived.
+Such a request takes the same slot as one of the fill, so it is cancelled by the
+same events. It is the one request that core's updates do not trigger, and a
+client forbids it with `fetch: false`. Nothing is queued: a refused caller gets
+the cached record as it is, or `unavailable` without one, and asks again, for a
+timeline typically after the history push that its arrival sends.
+
+The answer adds `dust_count_supported`, read from the source, `timeline_status`
+and the cached `events` (`websocket.py`), and the room names of the record's map
+(`record_rooms`); all are taken when answering and not stored with the record.
 
 ## History storage
 
@@ -224,11 +231,15 @@ read from the source when answering and not stored with the record.
 Clean data (the live timeline, record ids, records, the timelines of past
 cleans, room names and what the robot supports) reaches the manager and the
 history only through `CleanDataSource`: `supports_live`, `supports_history`,
-`supports_dust_count`, `live_timeline`, `record_ids`, `record`, `timeline` and
-`room_names`. The seam does not cover the rest: `manager.py` reads core's status
-trait (through `activity.py` and `live.py`) and the coordinator's
-`last_update_success` itself, subscribes to the coordinator for its updates,
-and creates the `RawCommandSource`.
+`supports_dust_count`, `live_timeline`, `record_ids`, `record`, `timeline`,
+`room_names` and `rooms_of_map`. The seam does not cover the rest: `manager.py`
+reads core's status trait (through `activity.py` and `live.py`) and the
+coordinator's `last_update_success` itself, subscribes to the coordinator for
+its updates, and creates the `RawCommandSource`.
+
+`room_names` names the rooms of the current map, for the live clean;
+`rooms_of_map` those of one cached map, for a past clean, which may be of another
+floor. Both send nothing.
 
 `timeline` reads the steps of one past clean, only on a robot with
 `supports_history`, which the raw source answers with true if the robot reports
@@ -299,10 +310,12 @@ reload of the integration the server moves it to the new manager
 ([docs/websocket.md](docs/websocket.md#reloads)).
 
 A stored record can change, so `useRecord` reads the open one again with every
-history push that lists it. The integration answers that from its history; a
-record that a push does not list is never asked because of it, as that could
-send a request to the robot. What is shown stays while the read is on its way
-and if it fails; it is not repeated before the next such push.
+history push that lists it. The integration answers that from its history,
+except that for a record still lacking its timeline the read, which does not set
+`fetch`, may ask the robot for it. A record that a push does not list is never
+read because of it, as that could send a request for the record. What is shown
+stays while the read is on its way and if it fails; it is not repeated before the
+next such push.
 
 Rules of the card:
 

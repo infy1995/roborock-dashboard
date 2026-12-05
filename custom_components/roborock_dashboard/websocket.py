@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 import probatio
@@ -19,6 +19,7 @@ from .history import CleanHistory
 from .history_entry import HistoryEntry
 from .live import LiveClean
 from .manager import RecordNotListed, VacuumManager, async_get_managers
+from .parsing import CleanTimelineEvent
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -50,6 +51,56 @@ def history_payload(history: CleanHistory, limit: int) -> dict[str, Any]:
     }
 
 
+def rooms_payload(rooms: dict[int, str]) -> dict[str, str]:
+    """Return room names keyed by room number as a string, as JSON needs."""
+    return {str(room_id): name for room_id, name in rooms.items()}
+
+
+def events_payload(events: Iterable[CleanTimelineEvent]) -> list[dict[str, Any]]:
+    """Return the steps of a timeline as plain JSON."""
+    return [
+        {
+            "time": event.time,
+            "type": event.event_type.name,
+            "raw_type": event.raw_type,
+            "values": {str(int(key)): value for key, value in event.values.items()},
+        }
+        for event in events
+    ]
+
+
+def timeline_status(history: CleanHistory, record_id: int) -> str:
+    """Say what there is of the timeline of a past clean.
+
+    ``ready``: read, also one without steps. ``unsupported``: the robot reports no
+    past timelines. ``unavailable``: it will not be read, as the record is not
+    kept, the robot no longer lists it or reading was given up. ``pending``: it is
+    still to be read, also while the robot's list is empty or unreadable.
+    """
+    if history.timeline(record_id) is not None:
+        return "ready"
+    if not history.source.supports_history:
+        return "unsupported"
+    listed = history.listed_ids()
+    if (
+        history.get(record_id) is None
+        or (listed and record_id not in listed)
+        or history.timeline_given_up(record_id)
+    ):
+        return "unavailable"
+    return "pending"
+
+
+def timeline_payload(manager: VacuumManager, entry: HistoryEntry) -> dict[str, Any]:
+    """Return the timeline of a clean and the room names that go with it."""
+    history = manager.history
+    return {
+        "timeline_status": timeline_status(history, entry.record_id),
+        "events": events_payload(history.timeline(entry.record_id) or ()),
+        "rooms": rooms_payload(manager.record_rooms(entry.record_id, entry.record)),
+    }
+
+
 def record_payload(entry: HistoryEntry, dust_count_supported: bool) -> dict[str, Any]:
     """Return everything known about one clean, as plain JSON.
 
@@ -76,16 +127,8 @@ def live_payload(live: LiveClean) -> dict[str, Any]:
         "duration_s": live.duration_s,
         "begin": live.timeline.begin,
         "room_id": live.room_id,
-        "rooms": {str(room_id): name for room_id, name in live.rooms.items()},
-        "events": [
-            {
-                "time": event.time,
-                "type": event.event_type.name,
-                "raw_type": event.raw_type,
-                "values": {str(int(key)): value for key, value in event.values.items()},
-            }
-            for event in live.timeline.events
-        ],
+        "rooms": rooms_payload(live.rooms),
+        "events": events_payload(live.timeline.events),
     }
 
 
@@ -268,6 +311,7 @@ async def ws_history(
         probatio.Required("type"): COMMAND_RECORD,
         probatio.Required("entity_id"): cv.entity_id,
         probatio.Required("record_id"): int,
+        probatio.Optional("fetch", default=True): bool,
     }
 )
 @websocket_api.async_response
@@ -276,13 +320,17 @@ async def ws_record(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Send one clean of a vacuum, read from the robot if it is not cached."""
+    """Send one clean of a vacuum with its timeline.
+
+    Unless ``fetch`` is false, what the history lacks of it is read from the robot
+    first, where that is possible now.
+    """
     manager = _require_manager(hass, connection, msg)
     if manager is None:
         return
     record_id = msg["record_id"]
     try:
-        record = await manager.async_get_record(record_id)
+        record = await manager.async_get_record(record_id, msg["fetch"])
     except RecordNotListed:
         connection.send_error(
             msg["id"], websocket_api.ERR_NOT_FOUND, "Record not found"
@@ -293,11 +341,11 @@ async def ws_record(
             msg["id"], ERR_UNAVAILABLE, "Record not available now; try again later"
         )
         return
+    entry = HistoryEntry(record_id, record)
     connection.send_result(
         msg["id"],
-        record_payload(
-            HistoryEntry(record_id, record), manager.source.supports_dust_count
-        ),
+        record_payload(entry, manager.source.supports_dust_count)
+        | timeline_payload(manager, entry),
     )
 
 

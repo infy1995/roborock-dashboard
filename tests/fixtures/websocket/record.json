@@ -29,5 +29,42 @@
   "duration_s": 900,
   "area_m2": 24.5,
   "cleaned_area_m2": 24.5,
-  "result": "completed"
+  "result": "completed",
+  "timeline_status": "ready",
+  "events": [
+    {
+      "time": 1700090000,
+      "type": "clean_start",
+      "raw_type": 25,
+      "values": {}
+    },
+    {
+      "time": 1700090060,
+      "type": "segment_clean_start",
+      "raw_type": 42,
+      "values": {
+        "2": 16
+      }
+    },
+    {
+      "time": 1700090840,
+      "type": "segment_clean_end",
+      "raw_type": 43,
+      "values": {
+        "2": 16
+      }
+    },
+    {
+      "time": 1700090900,
+      "type": "unknown",
+      "raw_type": 99,
+      "values": {
+        "1": 82
+      }
+    }
+  ],
+  "rooms": {
+    "16": "Kitchen",
+    "17": "Living room"
+  }
 }

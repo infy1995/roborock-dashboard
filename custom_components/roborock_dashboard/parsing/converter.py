@@ -21,13 +21,18 @@ def _is_int(value: object) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _fits_64_bits(value: int) -> bool:
+    """Whether Home Assistant can save the value and send it over a websocket."""
+    return -(2**63) <= value < 2**63
+
+
 def _stored_int(raw: dict[str, object], key: str) -> int:
     """Return a required integer of an event, which has to fit the Store."""
     value = raw.get(key)
     if not _is_int(value):
         raise CleanTimelineParseError(f"field '{key}' is not an integer")
     # Anything beyond 64 bits is junk that Home Assistant could not save.
-    if not -(2**63) <= value < 2**63:
+    if not _fits_64_bits(value):
         raise CleanTimelineParseError(f"field '{key}' is out of range")
     return value
 
@@ -67,7 +72,7 @@ def _parse_values(payload: object) -> dict[int, int]:
         raise CleanTimelineParseError("field 'e' is not a JSON object")
     values: dict[int, int] = {}
     for key, value in decoded.items():
-        if not _is_int(value):
+        if not _is_int(value) or not _fits_64_bits(value):
             continue
         try:
             values[int(key)] = value
