@@ -47,6 +47,8 @@
   "format.today": "Today",
   "format.yesterday": "Yesterday",
   "format.room": "Room {id}",
+  "format.area": "Area",
+  "format.area_numbered": "Area {number}",
   "format.minutes": "{minutes} min",
   "format.hours": "{hours} h",
   "format.hours_minutes": "{hours} h {minutes} min",

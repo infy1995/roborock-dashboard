@@ -1,7 +1,15 @@
 import type { TimelineEvent } from '../data/types';
 import { createTranslator } from '../i18n';
 import { dayLabel, formatTime } from './dates';
-import { errorName, eventLabel, formatError, roomName, stepDetail, typeName } from './labels';
+import {
+  errorName,
+  eventLabel,
+  formatError,
+  roomName,
+  stepDetail,
+  typeName,
+  withAreaNames,
+} from './labels';
 import { DASH, formatArea, formatDuration, formatPercent } from './values';
 
 const en = createTranslator('en');
@@ -112,6 +120,36 @@ describe('rooms and errors', () => {
     expect(roomName(18, rooms, en)).toBe('Room 18');
     expect(roomName(16, {}, pl)).toBe('Pokój 16');
     expect(roomName(16, { '16': '' }, en)).toBe('Room 16');
+  });
+
+  const segments = (...ids: number[]) => ids.map((id) => event('segment_enter', { '2': id }));
+
+  it('names the only area of a zone clean without a number', () => {
+    const events = [...segments(41, 41, 16, 40), event('mop_wash_start')];
+    const named = withAreaNames(rooms, events, 41, en);
+    expect(roomName(41, named, en)).toBe('Area');
+    expect(roomName(41, withAreaNames(rooms, events, 41, pl), pl)).toBe('Obszar');
+    expect(roomName(40, named, en)).toBe('Room 40');
+    expect(roomName(16, named, en)).toBe('Kitchen');
+  });
+
+  it('numbers the areas when the clean has more than one', () => {
+    const named = withAreaNames(rooms, segments(41, 42), null, en);
+    expect(roomName(41, named, en)).toBe('Area 1');
+    expect(roomName(42, named, en)).toBe('Area 2');
+    expect(roomName(42, withAreaNames(rooms, segments(41, 42), 42, pl), pl)).toBe('Obszar 2');
+  });
+
+  it('names the area the robot is in before any step of it', () => {
+    expect(withAreaNames(rooms, [], 42, en)).toEqual({ ...rooms, '42': 'Area' });
+    expect(withAreaNames(rooms, segments(41, 42), 43, en)['43']).toBe('Area 3');
+  });
+
+  it('keeps the name of a room of the map, whatever its id', () => {
+    const map = { '41': 'Hall', '42': '' };
+    const named = withAreaNames(map, segments(41, 42), 41, en);
+    // The named room is no area, so the other one is the only area.
+    expect(named).toEqual({ '41': 'Hall', '42': 'Area' });
   });
 
   it('names error codes and keeps the number of the others', () => {

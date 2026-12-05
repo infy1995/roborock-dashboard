@@ -21,6 +21,35 @@ export function roomName(
   return rooms[String(id)] || t('format.room', { id });
 }
 
+/** In a zone clean the robot reports each zone as a segment with an id from here up. */
+const FIRST_AREA_ID = 41;
+
+/**
+ * The room names of the map, completed for a clean with the areas of a zone
+ * clean, worded as the Roborock app words them: numbered if there are several.
+ */
+export function withAreaNames(
+  rooms: Record<string, string>,
+  events: TimelineEvent[],
+  currentRoom: number | null,
+  t: Translate,
+): Record<string, string> {
+  const isArea = (id: number) => id >= FIRST_AREA_ID && !rooms[String(id)];
+  const areas = new Set(events.map((event) => event.values['2']).filter(isArea));
+  const numbered = areas.size > 1;
+  // The robot may be in an area before the timeline has a step of it.
+  if (currentRoom !== null && isArea(currentRoom)) {
+    areas.add(currentRoom);
+  }
+  const names = { ...rooms };
+  for (const id of areas) {
+    names[String(id)] = numbered
+      ? t('format.area_numbered', { number: id - FIRST_AREA_ID + 1 })
+      : t('format.area');
+  }
+  return names;
+}
+
 export function errorName(code: number, t: Translate): string {
   const key = `error.${ERROR_NAMES[String(code)]}`;
   return hasMessage(key) ? t(key) : t('step.robot_error', { code });

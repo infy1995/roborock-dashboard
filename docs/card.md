@@ -98,6 +98,8 @@ steps of past cleans are not shown yet.
 - Colours and fonts come from your theme.
 - Room names come from the current map of the vacuum. A room without a name
   there, for example of another floor, is shown by its number ("Room 16").
+- During a zone clean the zones read "Area", or "Area 1", "Area 2" and so on
+  when the clean has more than one, as in the Roborock app.
 - A value the robot did not report shows as "–". A step or a code the card does
   not know is shown with its number, for example "Unknown (7)".
 - Days and times are those of the time zone of your browser. A day of another

@@ -109,6 +109,28 @@ describe('now panel while cleaning', () => {
     ]);
   });
 
+  it.each([
+    ['en', [41], 'Area', ['Area, in progress']],
+    ['pl', [41], 'Obszar', ['Obszar, w trakcie']],
+    ['en', [41, 42], 'Area 2', ['Start: Area 1', 'Area 2, in progress']],
+  ])('names the areas of a zone clean (%s, %j)', async (language, ids, title, steps) => {
+    const events: TimelineEvent[] = ids.map((id, index) => ({
+      time: begin + index,
+      type: 'segment_clean_start',
+      raw_type: 0,
+      values: { '2': id },
+    }));
+    const { root } = await show(
+      { live: ready({ ...active, room_id: ids.at(-1)!, events }) },
+      {},
+      language,
+    );
+    expect(headline(root)).toBe(title);
+    const all = button(root, 'Show earlier');
+    if (all) await settle(() => all.click());
+    expect(labels(root)).toEqual(steps);
+  });
+
   it('takes the state as headline without a room', async () => {
     const { root } = await show({ live: ready({ ...active, room_id: null }) });
     expect(headline(root)).toBe('Cleaning');

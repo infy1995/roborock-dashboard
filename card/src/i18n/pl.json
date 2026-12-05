@@ -47,6 +47,8 @@
   "format.today": "Dzisiaj",
   "format.yesterday": "Wczoraj",
   "format.room": "Pokój {id}",
+  "format.area": "Obszar",
+  "format.area_numbered": "Obszar {number}",
   "format.minutes": "{minutes} min",
   "format.hours": "{hours} godz.",
   "format.hours_minutes": "{hours} godz. {minutes} min",
