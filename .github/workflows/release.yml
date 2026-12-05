@@ -1,8 +1,10 @@
 name: Release
 
 # Releasing is bumping the version: a push to main that changes `version` in
-# manifest.json publishes release v<version>. Tags created with the default
-# GITHUB_TOKEN do not start other workflows, so everything happens here.
+# manifest.json publishes release v<version>. main only receives releases, as a
+# merge of develop (see CONTRIBUTING.md), so develop never releases. Tags
+# created with the default GITHUB_TOKEN do not start other workflows, so
+# everything happens here.
 # workflow_dispatch (on main) retries a release that failed part-way.
 on:
   push:

@@ -1,3 +1,5 @@
+<!-- Open the pull request against `develop`; only releases go into `main`. -->
+
 ## Summary
 
 ## Checklist
