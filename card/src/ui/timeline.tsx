@@ -1,6 +1,6 @@
 // The steps of a clean as a vertical time line that runs down in time: the oldest
 // on top, each big step with the small ones under it.
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import type { TimelineEvent } from '../data/types';
 import { formatTime } from '../format/dates';
 import { eventLabel, roomName, stepDetail } from '../format/labels';
@@ -14,7 +14,10 @@ interface TimelineProps {
   t: Translate;
   /** The room being cleaned: its latest start is marked. */
   currentRoom?: number | null;
-  /** Show only the newest group with this many small steps, until asked for all. */
+  /**
+   * Show only the newest group with this many small steps. A button above the
+   * list shows all of them and folds them again.
+   */
   recent?: number;
 }
 
@@ -52,27 +55,15 @@ function Step({
 // `currentRoom` defaults to null, which no room number of an event equals.
 export function Timeline({ groups, rooms, t, currentRoom = null, recent }: TimelineProps) {
   const [all, setAll] = useState(false);
-  const list = useRef<HTMLOListElement>(null);
-  // "Show earlier" removes itself; the focus goes on to the topmost of what it
-  // revealed: the oldest group, or the oldest small step of the only group.
-  useLayoutEffect(() => {
-    if (all) {
-      const items = list.current!.children;
-      const target = (
-        items.length > 1 ? items[0] : items[0].querySelector(':scope > ol > li')
-      ) as HTMLElement;
-      target.tabIndex = -1;
-      target.focus();
-    }
-  }, [all]);
   const current = groups
     .map((group) => group.head)
     .filter((head) => head?.type === 'segment_clean_start' && head.values['2'] === currentRoom)
     .at(-1);
 
   const limit = all ? undefined : recent;
-  const hidden =
-    limit !== undefined && (groups.length > 1 || (groups.at(-1)?.steps.length ?? 0) > limit);
+  // Whether the short view leaves something out, also while all is shown.
+  const foldable =
+    recent !== undefined && (groups.length > 1 || (groups.at(-1)?.steps.length ?? 0) > recent);
   // Groups and steps are keyed by their position from the oldest, which stays.
   const shown = groups
     .map((group, index) => ({ ...group, index }))
@@ -80,12 +71,17 @@ export function Timeline({ groups, rooms, t, currentRoom = null, recent }: Timel
 
   return (
     <>
-      {hidden && (
-        <button type="button" class="action earlier" onClick={() => setAll(true)}>
-          {t('now.show_earlier')}
+      {foldable && (
+        <button
+          type="button"
+          class="action earlier"
+          aria-expanded={all}
+          onClick={() => setAll(!all)}
+        >
+          {t(all ? 'now.hide_earlier' : 'now.show_earlier')}
         </button>
       )}
-      <ol class="timeline" ref={list}>
+      <ol class="timeline">
         {shown.map(({ head, steps, index }) => {
           const small = steps
             .map((event, position) => ({ event, position }))

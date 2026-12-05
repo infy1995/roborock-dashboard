@@ -15,6 +15,7 @@
   "now.summary_without_start": "{state}, {area} w {duration}",
   "now.room_in_progress": "{room}, w trakcie",
   "now.show_earlier": "Pokaż wcześniejsze",
+  "now.hide_earlier": "Ukryj wcześniejsze",
   "now.no_live_timeline": "Ten model nie podaje kroków sprzątania.",
   "now.no_steps": "Robot nie podał jeszcze kroków.",
   "now.last_clean": "Ostatnie sprzątanie",

@@ -106,63 +106,55 @@ describe('timeline', () => {
 
   it('shows the newest steps of the current group until asked for the earlier ones', async () => {
     const root = await mount(<Timeline groups={groups} rooms={rooms} t={t} recent={4} />);
-    expect(labels(root)).toEqual([
+    const short = [
       'Start: Kitchen',
       'Mop wash',
       'Check the clean water tank',
       'Room skipped: Living room',
       'Unknown step (99)',
-    ]);
+    ];
+    expect(labels(root)).toEqual(short);
+    const items = [...root.querySelectorAll('li')];
+    expect(button(root, 'Show earlier')!.getAttribute('aria-expanded')).toBe('false');
     await settle(() => button(root, 'Show earlier')!.click());
     expect(labels(root)).toHaveLength(9);
     expect(labels(root)[0]).toBe('Mop attached');
     expect(button(root, 'Show earlier')).toBeUndefined();
+    expect(button(root, 'Hide earlier')!.getAttribute('aria-expanded')).toBe('true');
+    await settle(() => button(root, 'Hide earlier')!.click());
+    expect(labels(root)).toEqual(short);
+    expect(button(root, 'Show earlier')!.getAttribute('aria-expanded')).toBe('false');
+    const again = [...root.querySelectorAll('li')];
+    expect(again).toHaveLength(items.length);
+    items.forEach((item, index) => expect(again[index]).toBe(item));
   });
 
-  it('offers the earlier steps above the list, where they appear', async () => {
+  it('keeps one button above the list, with the focus, in both directions', async () => {
     const root = await mount(<Timeline groups={groups} rooms={rooms} t={t} recent={4} />);
-    expect(button(root, 'Show earlier')!.nextElementSibling).toBe(root.querySelector('ol'));
-  });
-
-  it('moves the focus to the oldest group, on top of what it revealed', async () => {
-    const root = await mount(<Timeline groups={groups} rooms={rooms} t={t} recent={4} />);
-    button(root, 'Show earlier')!.focus();
-    await settle(() => button(root, 'Show earlier')!.click());
-    const items = root.querySelectorAll<HTMLElement>('ol.timeline > li');
-    expect(document.activeElement).toBe(items[0]);
-    expect(items[0].tabIndex).toBe(-1);
-    expect(texts(items[0], '.step-label')).toEqual(['Mop attached']);
-  });
-
-  it('moves the focus to the oldest step when there is no other group', async () => {
-    const root = await mount(<Timeline groups={[kitchen]} rooms={rooms} t={t} recent={4} />);
-    await settle(() => button(root, 'Show earlier')!.click());
-    const focused = document.activeElement!;
-    expect(focused).toBe(root.querySelector('ol.timeline > li > ol > li'));
-    expect(texts(focused, '.step-label')).toEqual(['Settings changed']);
-    expect(focused.getAttribute('tabindex')).toBe('-1');
-  });
-
-  it('leaves the focus alone when steps arrive later', async () => {
-    const root = await mount(<Timeline groups={[first, living]} rooms={rooms} t={t} recent={4} />);
-    await settle(() => button(root, 'Show earlier')!.click());
-    (document.activeElement as HTMLElement).blur();
-    await mount(<Timeline groups={groups} rooms={rooms} t={t} recent={4} />, root);
-    await settle();
-    expect(document.activeElement).toBe(document.body);
+    const toggle = button(root, 'Show earlier')!;
+    toggle.focus();
+    for (const text of ['Hide earlier', 'Show earlier']) {
+      await settle(() => toggle.click());
+      expect(root.querySelectorAll('button')).toHaveLength(1);
+      expect(button(root, text)).toBe(toggle);
+      expect(toggle.nextElementSibling).toBe(root.querySelector('ol'));
+      expect(document.activeElement).toBe(toggle);
+    }
+    expect(root.querySelector('[tabindex]')).toBeNull();
   });
 
   it('keeps the focus and the older items when a live step arrives', async () => {
     const before: StepGroup = { ...kitchen, steps: kitchen.steps.slice(0, -1) };
     const root = await mount(<Timeline groups={[living, before]} rooms={rooms} t={t} recent={4} />);
-    await settle(() => button(root, 'Show earlier')!.click());
-    const focused = document.activeElement!;
+    const toggle = button(root, 'Show earlier')!;
+    toggle.focus();
+    await settle(() => toggle.click());
     const items = [...root.querySelectorAll('li')];
     // A step more under the current room, then a new room.
     const next: StepGroup = { head: event('segment_clean_start', { '2': 17 }), steps: [] };
     await mount(<Timeline groups={[living, kitchen, next]} rooms={rooms} t={t} recent={4} />, root);
     await settle();
-    expect(document.activeElement).toBe(focused);
+    expect(document.activeElement).toBe(toggle);
     const after = [...root.querySelectorAll('li')];
     expect(after).toHaveLength(items.length + 2);
     items.forEach((item, index) => expect(after[index]).toBe(item));
@@ -188,6 +180,19 @@ describe('timeline', () => {
     expect(button(two, 'Show earlier')).toBeDefined();
     const long = await mount(<Timeline groups={[kitchen]} rooms={rooms} t={t} recent={4} />);
     expect(button(long, 'Show earlier')).toBeDefined();
+    const whole = await mount(<Timeline groups={groups} rooms={rooms} t={t} />);
+    expect(whole.querySelector('button')).toBeNull();
+  });
+
+  it('drops the button, also after expanding, when the short view would hide nothing', async () => {
+    const root = await mount(<Timeline groups={[first, living]} rooms={rooms} t={t} recent={4} />);
+    await settle(() => button(root, 'Show earlier')!.click());
+    await mount(<Timeline groups={[living]} rooms={rooms} t={t} recent={4} />, root);
+    expect(root.querySelector('button')).toBeNull();
+    // The choice holds once there is something to hide again.
+    await mount(<Timeline groups={groups} rooms={rooms} t={t} recent={4} />, root);
+    expect(button(root, 'Hide earlier')).toBeDefined();
+    expect(labels(root)).toHaveLength(9);
   });
 
   it('shows an empty list without groups', async () => {

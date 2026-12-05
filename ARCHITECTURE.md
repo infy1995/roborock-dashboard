@@ -184,7 +184,7 @@ their sources; their stand-in for `hass` is `card/src/testing/fake-hass.ts`.
 | `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`), their payload types (`card/src/data/types.ts`) and the hooks that hold the data (`card/src/data/hooks.ts`). |
 | `panels/now/` | The "Now" panel: the current clean, or the last one. |
 | `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one opened clean (`card/src/panels/history/details.tsx`), the choice between them (`card/src/panels/history/index.tsx`) and the mark of an interrupted clean (`card/src/panels/history/result.tsx`). |
-| `ui/` | Parts panels share: the time line of steps, oldest on top (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`) and keeping the keyboard focus (`card/src/ui/focus.ts`). |
+| `ui/` | Parts panels share: the time line of steps, oldest on top, folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`) and keeping the keyboard focus (`card/src/ui/focus.ts`). |
 | `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`). |
 | `i18n/` | The texts, in English and Polish. |
 | `styles/` | The styles of the shadow root. |

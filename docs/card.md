@@ -35,7 +35,9 @@ cleans, and otherwise the last one.
   carries the smaller steps that followed it. The start of the room being
   cleaned reads "Kitchen, in progress".
 - You see the latest of these groups with its four newest small steps. "Show
-  earlier", above them, shows all steps.
+  earlier", above them, shows all steps, and the card grows to fit them. The
+  same button then reads "Hide earlier" and folds the steps again. It is there
+  only if the short view leaves steps out.
 
 The robot reports far more steps than are worth reading, so the card follows
 what the Roborock app shows. It also points out problems, marked in your theme's

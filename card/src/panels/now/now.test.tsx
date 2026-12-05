@@ -80,10 +80,16 @@ describe('now panel while cleaning', () => {
     expect(groupSteps).toHaveBeenCalledTimes(2);
   });
 
-  it('reveals the earlier steps', async () => {
-    const { root } = await show({});
-    await settle(() => button(root, 'Show earlier')!.click());
-    expect(labels(root)).toEqual(['Start: Living room', 'Kitchen, in progress', 'Unknown step (99)']);
+  it.each([
+    ['en', 'Show earlier', 'Hide earlier'],
+    ['pl', 'Pokaż wcześniejsze', 'Ukryj wcześniejsze'],
+  ])('reveals the earlier steps and hides them again (%s)', async (language, more, less) => {
+    const { root } = await show({}, {}, language);
+    await settle(() => button(root, more)!.click());
+    expect(root.querySelectorAll('.step')).toHaveLength(3);
+    await settle(() => button(root, less)!.click());
+    expect(root.querySelectorAll('.step')).toHaveLength(2);
+    expect(button(root, more)).toBeDefined();
   });
 
   it('shows the four newest small steps of the current room, oldest of them first', async () => {

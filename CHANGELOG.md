@@ -18,14 +18,15 @@ changes bump the minor version.
   and battery, and a "Now" panel. While it cleans you see the current room, the
   area, duration and start time, and the steps of the clean with their times,
   from the oldest at the top to the newest at the bottom, with problems such as
-  an empty water tank or a skipped room pointed out. Otherwise you see its state
-  and the last clean. A "History" panel lists past cleans by day, marks the
-  interrupted ones and opens the details of each: area, duration, how it was
-  started and why it ended, mop washes and the error. A day of another year is
-  shown with the year, and while Home Assistant is away the card says that it
-  asks again by itself. The card is available in English and Polish and follows
-  your theme. Choose the vacuum in the card editor; a card you added before asks
-  you to do that.
+  an empty water tank or a skipped room pointed out. The latest steps show at
+  first, and a button shows the earlier ones and hides them again. Otherwise you
+  see its state and the last clean. A "History" panel lists past cleans by day,
+  marks the interrupted ones and opens the details of each: area, duration, how
+  it was started and why it ended, mop washes and the error. A day of another
+  year is shown with the year, and while Home Assistant is away the card says
+  that it asks again by itself. The card is available in English and Polish and
+  follows your theme. Choose the vacuum in the card editor; a card you added
+  before asks you to do that.
 
 ### Changed
 
