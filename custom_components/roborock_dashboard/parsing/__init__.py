@@ -4,7 +4,12 @@ python-roborock module.
 Must not import anything from Home Assistant.
 """
 
-from .converter import CleanTimelineParseError, parse_event, parse_timeline_page
+from .converter import (
+    CleanTimelineParseError,
+    event_to_raw,
+    parse_event,
+    parse_timeline_page,
+)
 from .enums import (
     CleanTimelineChangeSource,
     CleanTimelineEventType,
@@ -23,6 +28,7 @@ __all__ = [
     "CleanTimelineField",
     "CleanTimelineParseError",
     "TimelinePage",
+    "event_to_raw",
     "parse_event",
     "parse_record_response",
     "parse_timeline_page",

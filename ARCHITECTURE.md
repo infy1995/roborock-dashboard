@@ -35,7 +35,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/__init__.py` | The public names of the parsing package. |
 | `parsing/enums.py` | Timeline event types, payload field numbers and change sources; unlisted codes become `unknown`. |
 | `parsing/models.py` | Timeline models: `CleanTimelineEvent`, `CleanTimeline` and `TimelinePage`. |
-| `parsing/converter.py` | Turns a raw timeline response into a `TimelinePage`. |
+| `parsing/converter.py` | Turns a raw timeline response into a `TimelinePage`, and an event back into its raw form. |
 | `parsing/record.py` | `CleanRecordDetail` and its parser: record responses of the robot, multi-phase merging, and the dict form kept in the store. |
 
 Besides the code: `manifest.json` (dependencies and the one place of the
@@ -183,14 +183,21 @@ read from the source when answering and not stored with the record.
 
 ## The data source seam
 
-Clean data (the live timeline, record ids, records, room names and what the
-robot supports) reaches the manager and the history only through
-`CleanDataSource`: `supports_live`, `supports_history`, `supports_dust_count`,
-`live_timeline`, `record_ids`, `record` and `room_names`. The seam does not
-cover the rest: `manager.py` reads core's status
+Clean data (the live timeline, record ids, records, the timelines of past
+cleans, room names and what the robot supports) reaches the manager and the
+history only through `CleanDataSource`: `supports_live`, `supports_history`,
+`supports_dust_count`, `live_timeline`, `record_ids`, `record`, `timeline` and
+`room_names`. The seam does not cover the rest: `manager.py` reads core's status
 trait (through `activity.py` and `live.py`) and the coordinator's
 `last_update_success` itself, subscribes to the coordinator for its updates,
 and creates the `RawCommandSource`.
+
+`timeline` reads the steps of one past clean, only on a robot with
+`supports_history`. It reads all pages in one call and returns the whole
+timeline, which may have no steps, or raises: it never returns a part. The raw
+source gives up (`TimelineIncomplete`) when a later page belongs to another
+clean, a page does not continue where the last one ended, an empty page
+announces more, or there is no end within `MAX_PAGES` pages.
 
 When `python-roborock` offers traits for clean data, a source built on them
 replaces `RawCommandSource` where the manager creates it; status and update

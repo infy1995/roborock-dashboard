@@ -1,4 +1,7 @@
-"""Convert raw timeline responses into models. Never logs or echoes payloads."""
+"""Convert raw timeline responses into models, and events back into their raw form.
+
+Never logs or echoes payloads.
+"""
 
 import json
 from typing import TypeGuard
@@ -78,6 +81,11 @@ def parse_event(raw: object) -> CleanTimelineEvent:
         raw_type=raw_type,
         values=_parse_values(raw.get("e")),
     )
+
+
+def event_to_raw(event: CleanTimelineEvent) -> dict[str, object]:
+    """Return the event in the robot's shape (`t`, `i`, `e`), for `parse_event`."""
+    return {"t": event.time, "i": event.raw_type, "e": json.dumps(event.values)}
 
 
 def parse_timeline_page(response: object) -> TimelinePage:

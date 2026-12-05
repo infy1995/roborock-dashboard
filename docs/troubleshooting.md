@@ -37,6 +37,7 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Status update of ...ABCD ignored: <error type>` | A status update from core could not be processed. |
 | `Record fetch of ...ABCD after the timeline read skipped: <error type>` | Asking for a record right after a timeline read failed; the next update asks again. |
 | `Live timeline paging stopped at 20 pages` | A very long timeline was cut off in one read. |
+| `Timeline of record <id> incomplete: <reason>` | The steps of a past clean could not be read to their end, so none of them are used: `a page of another clean`, `a page out of step`, `an empty page with more to come` or `no end within 20 pages`. |
 | `History gate of ...ABCD opened by task end` | A read after a clean showed the end of the task: records may be asked without waiting for the dock to finish. |
 | `History gate of ...ABCD still closed: <reason>` | A read after a clean did not show that: `no task end`, `task end from before this clean` (it was already there when the clean started) or `cleaning resumed after the task end`. Records wait for a later read or for the end of the `dock tail`. Logged when the reason changes. |
 | `History of ...ABCD loaded: 20 records (store <file name>)` | The [clean history](entities.md#clean-history) was read at startup. |

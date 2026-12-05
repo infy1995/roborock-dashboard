@@ -7,6 +7,7 @@ from roborock import RoborockStateCode
 import custom_components.roborock_dashboard.parsing as parsing_pkg
 from custom_components.roborock_dashboard.parsing.converter import (
     CleanTimelineParseError,
+    event_to_raw,
     parse_event,
     parse_timeline_page,
 )
@@ -54,6 +55,34 @@ def test_parse_event_skips_non_int_values_and_non_numeric_keys() -> None:
         {"t": 1, "i": 11, "e": '{"1":72,"2":"x","3":1.5,"4":true,"abc":3,"5":null}'}
     )
     assert event.values == {1: 72}
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {"t": 1_700_000_005, "i": 11, "e": '{"111":8,"112":33,"1":72}'},
+        {"t": 1_700_000_006, "i": 41},
+        {"t": 1_700_000_007, "i": 9998, "e": '{"5":1}'},
+    ],
+    ids=["with values", "without values", "unknown type"],
+)
+def test_event_to_raw_is_read_back_by_parse_event(raw: dict[str, object]) -> None:
+    event = parse_event(raw)
+    assert parse_event(event_to_raw(event)) == event
+
+
+def test_event_to_raw_has_the_shape_of_the_robot() -> None:
+    raw = event_to_raw(parse_event({"t": 5, "i": 9998, "e": '{"1":72}'}))
+    assert set(raw) == {"t", "i", "e"}
+    assert (raw["t"], raw["i"]) == (5, 9998)
+    values = raw["e"]
+    assert isinstance(values, str)
+    assert json.loads(values) == {"1": 72}
+
+
+def test_parsing_exports_event_to_raw() -> None:
+    assert parsing_pkg.event_to_raw is event_to_raw
+    assert "event_to_raw" in parsing_pkg.__all__
 
 
 def test_parse_page_from_fixture() -> None:
