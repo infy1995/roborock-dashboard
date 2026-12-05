@@ -151,12 +151,13 @@ and holds nothing back:
 
 An early request is never for a timeline or a second read: steps 1, 4 and 5 are
 skipped and step 3 holds records only. A timeline is thus read after the dock
-work (that of an early record before its second read), and never again. Reading it takes all pages in one job; cancelled or failed, nothing of it
-is kept. Failed timelines have a `RecordRetries` of their own, with the same
-delay and limit as records. `complete`, the record listeners and what is silent
-concern records only; the change listeners also hear of an added timeline. An
-empty or unreadable list of the robot says nothing: nothing is requested and
-nothing is forgotten.
+work (that of an early record before its second read), and never again. Reading
+it takes all pages in one job; cancelled or failed, nothing of it is kept.
+Failed timelines have a `RecordRetries` of their own, with the same delay and
+limit as records. `complete`, the record listeners and what is silent concern
+records only; the change listeners also hear of an added timeline. An empty or
+unreadable list of the robot says nothing: nothing is requested and nothing is
+forgotten.
 
 The ids of past cleans come from `record_ids()`, which reads core's clean
 summary and sends nothing. `add_listener` reports added records, with `silent`

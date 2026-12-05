@@ -276,8 +276,8 @@ How the history is filled:
   first, then those of the first fill (and others that are not new), newest
   first.
 - At most one record or timeline is asked per vacuum for every update from the
-  core integration, and only while no clean is running. After a clean it also waits
-  until reading the timeline has ended (see
+  core integration, and only while no clean is running. After a clean it also
+  waits until reading the timeline has ended (see
   [When the timeline is read](#when-the-timeline-is-read)), unless the live
   timeline has already reported the end of the task. A record may be asked right
   after a timeline read, without waiting for the next update.
@@ -294,8 +294,8 @@ How the history is filled:
   the first fill, are not. Missing records that are due go first (one that waits
   for its retry or is given up does not hold the second read back), and the
   second read counts as one of the requests above. The stored record is replaced
-  without announcing a new clean. If that request fails, the stored record is kept and the request
-  is retried like any other. If a new clean starts first, it waits until that
+  without announcing a new clean. If that request fails, the stored record is
+  kept and the request is retried like any other. If a new clean starts first, it waits until that
   clean is over. It survives a restart, and is dropped if the record is no longer
   kept or the robot no longer lists it. After a restart or reload while the dock
   still works, that work is not recognised, so a pending second read runs at
@@ -333,9 +333,9 @@ How it is stored:
   messages about the file. The integration's debug log names the file of each
   vacuum when it loads its history.
 - It holds the newest records, with their timelines, as many as the option
-  "Cleans to keep per vacuum" says. This can be more than the robot keeps: records the robot has dropped
-  stay until newer ones push them out. Lowering the option deletes the oldest
-  ones.
+  "Cleans to keep per vacuum" says. This can be more than the robot keeps:
+  records the robot has dropped stay until newer ones push them out. Lowering the
+  option deletes the oldest ones.
 - Changes are written a few seconds after they happen. When the integration is
   unloaded or reloaded, a history that changed since its start is written once
   more before the unload ends.
