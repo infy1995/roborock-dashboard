@@ -189,6 +189,13 @@ their sources; their stand-in for `hass` is `card/src/testing/fake-hass.ts`.
 | `i18n/` | The texts, in English and Polish. |
 | `styles/` | The styles of the shadow root. |
 
+`card/demo/` is a page for looking at the card without Home Assistant
+([CONTRIBUTING.md](CONTRIBUTING.md#card-demo)): `card/demo/index.html` with the
+switches, `card/demo/main.ts`, which mounts the real element, and
+`card/demo/fake-hass.ts`, its stand-in for `hass`, fed from the payload
+examples. `card/vite.demo.config.ts` serves it. It is not part of the bundle or
+of the coverage, but `npm run verify` type-checks and lints it.
+
 Data goes one way: `element` checks the configuration and the entity, `shell`
 takes the live clean and the history from the hooks and hands them to the open
 panel. A hook subscribes once per connection and entity, however often Home
@@ -242,6 +249,7 @@ Rules of the card:
 | `scripts/wsl_test.sh` | Python tests with coverage in WSL, from a fresh copy on the Linux disk. |
 | `scripts/wsl_precommit.sh` | Runs the hooks of `.pre-commit-config.yaml` on all files in WSL. |
 | `scripts/wsl_card.sh` | Lints, tests and builds the card in WSL, using `scripts/card_common.sh`. |
+| `scripts/wsl_demo.sh` | Serves the card demo in WSL, from a copy of its own. |
 | `scripts/bump_version.py` | Bumps the version and rolls the changelog. |
 | `scripts/check_versions.py` | Checks that manifest, changelog and tag agree. |
 | `scripts/check_changelog.py` | The pull request check for a changelog entry. |

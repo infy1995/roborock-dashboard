@@ -32,6 +32,9 @@ changes bump the minor version.
   (appliances and cleaning), so catalogs such as HACS can list it there.
 - The installation steps no longer ask for a restart after the first download;
   Home Assistant asks for one with a repair after an update.
+- For contributors: `npm run demo` in `card/` (in WSL: `scripts/wsl_demo.sh`)
+  shows the dashboard card in a browser with made-up data, without Home
+  Assistant or a robot.
 
 ## [0.4.2] - 2026-12-04
 
