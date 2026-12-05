@@ -249,8 +249,9 @@ These are about the timeline entities; for finished cleans see
   integration. After one, a previous timeline answered at a start seen from the
   state is recognised if its task is finished: its steps are neither shown nor
   fired. Otherwise, for example if the core integration reports the clean first,
-  old steps can be fired once more. If the first clean after a restart is already
-  over when its timeline is first read, its steps are taken for old ones too.
+  old steps can be fired once more. If the first such clean after a restart is
+  already over when its timeline is first read, its steps are taken for old ones
+  too.
 - If the next clean starts before the last steps of the previous one were read
   (for example the end of the dock work, or all that happened since the last
   read), those steps are normally lost for the timeline entities: the robot
