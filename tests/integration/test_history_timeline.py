@@ -219,10 +219,8 @@ async def test_new_cleans_and_their_timelines_go_before_the_backlog(
     await history.async_fetch_next()  # the first fill is under way
     source.ids.extend(ids(2, first=4))
     await drain(history)
-    assert source.requests == [R(3), R(4), T(4), R(5), T(5), T(3), R(2), T(2)] + [
-        R(1),
-        T(1),
-    ]
+    news = [R(4), T(4), R(5), T(5)]
+    assert source.requests == [R(3), *news, T(3), R(2), T(2), R(1), T(1)]
     await history.async_stop()
 
 
@@ -324,7 +322,9 @@ async def test_failed_timeline_keeps_the_record_and_is_retried_after_thirty_minu
     assert history.complete
     assert history.wants_timeline(BASE + 2)
     assert not history.timeline_given_up(BASE + 2)
-    assert ": 1 timelines pending, fetch waits: waiting for retry" in history_log(caplog)
+    assert ": 1 timelines pending, fetch waits: waiting for retry" in history_log(
+        caplog
+    )
     assert (
         f"History of ...1234: timeline of record {BASE + 2} failed (attempt 1 of 4): "
         "TimeoutError" in caplog.text
