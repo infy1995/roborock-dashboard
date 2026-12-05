@@ -31,6 +31,10 @@ changes bump the minor version.
 
 ### Changed
 
+- A new clean shows up sooner, usually by about half a minute: as soon as the
+  robot reports that it cleans, without waiting for the next full update of the
+  core integration. Taking the mop off before a clean is still not shown, and
+  the area and duration appear a little later than the clean itself.
 - The integration says which Home Assistant category it belongs to
   (appliances and cleaning), so catalogs such as HACS can list it there.
 - The installation steps no longer ask for a restart after the first download;

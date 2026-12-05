@@ -1,8 +1,9 @@
 """Tracking of the clean activity of one vacuum, from core's status trait.
 
-When a clean is in progress, the dock tail after it, and the gate that lets
-records be read early in that tail. Nothing here sends a request or logs; the
-caller passes the time in.
+When a clean is in progress (as core reports it, or as the state shows before
+core does), the dock tail after it, and the gate that lets records be read early
+in that tail. Nothing here sends a request or logs; the caller passes the time
+in.
 """
 
 from __future__ import annotations
@@ -11,8 +12,35 @@ from typing import Any
 
 from roborock import RoborockInCleaning, RoborockStateCode
 
-from .const import LIVE_TAIL_MAX_SECONDS, LIVE_TAIL_QUIET_SECONDS
+from .const import (
+    LIVE_TAIL_MAX_SECONDS,
+    LIVE_TAIL_QUIET_SECONDS,
+    STATE_CLEAN_PAUSE_MAX_SECONDS,
+)
 from .parsing import CleanTimeline, CleanTimelineEventType
+
+# States of a robot that cleans. At the start of a clean the robot pushes its
+# state well before core's next poll sets ``in_cleaning``.
+_CLEANING_STATES = frozenset(
+    {
+        RoborockStateCode.cleaning,
+        RoborockStateCode.spot_cleaning,
+        RoborockStateCode.zoned_cleaning,
+        RoborockStateCode.segment_cleaning,
+        RoborockStateCode.robot_status_mopping,
+        RoborockStateCode.clean_mop_cleaning,
+        RoborockStateCode.clean_mop_mopping,
+        RoborockStateCode.segment_mopping,
+        RoborockStateCode.segment_clean_mop_cleaning,
+        RoborockStateCode.segment_clean_mop_mopping,
+        RoborockStateCode.zoned_mopping,
+        RoborockStateCode.zoned_clean_mop_cleaning,
+        RoborockStateCode.zoned_clean_mop_mopping,
+    }
+)
+
+# States that may interrupt a clean seen from the state for a short while.
+_INTERRUPTED_STATES = frozenset({RoborockStateCode.paused, RoborockStateCode.error})
 
 # States in which a robot that finished a clean is still busy with its dock.
 _DOCK_ACTIVITY_STATES = frozenset(
@@ -43,10 +71,15 @@ def read_attr(obj: Any, name: str) -> Any:
         return None
 
 
-def is_clean_active(status: Any) -> bool:
-    """Whether a clean is in progress according to core's status trait.
+def _state_in(status: Any, states: frozenset[RoborockStateCode]) -> bool:
+    state = read_attr(status, "state")
+    return isinstance(state, int) and state in states
 
-    A clean is in progress while ``in_cleaning`` is anything but ``complete``.
+
+def is_clean_open(status: Any) -> bool:
+    """Whether core's status trait reports a clean in progress.
+
+    It does while ``in_cleaning`` is anything but ``complete``.
     The dock activities that belong to a clean (emptying the bin, washing the
     mop, docking, returning home) count only while such a clean is open, so the
     open clean decides on its own. Missing or ``None`` attributes mean idle.
@@ -60,8 +93,7 @@ def is_dock_busy(status: Any) -> bool:
 
     This only keeps the reading going after a clean; it never starts one.
     """
-    state = read_attr(status, "state")
-    return isinstance(state, int) and state in _DOCK_ACTIVITY_STATES
+    return _state_in(status, _DOCK_ACTIVITY_STATES)
 
 
 def _no_task_end(timeline: CleanTimeline, before: tuple[int | None, int]) -> str | None:
@@ -85,11 +117,25 @@ def _no_task_end(timeline: CleanTimeline, before: tuple[int | None, int]) -> str
 
 
 class CleanActivity:
-    """Whether a vacuum cleans, whether the tail lasts and what the gate says."""
+    """Whether a vacuum cleans, whether the tail lasts and what the gate says.
+
+    A clean is in progress while core reports one. One can also be seen from
+    the state first: a cleaning state while ``in_cleaning`` still reads
+    ``complete``. Such a clean is unconfirmed until core reports it; until then
+    it lasts while the robot cleans, and for a short while paused or in error.
+    """
 
     def __init__(self) -> None:
         # Whether the last status handled showed a clean in progress.
         self.was_active = False
+        # When a cleaning state was last seen in a clean that core has not
+        # confirmed; ``None`` without such a clean.
+        self._state_seen: float | None = None
+        # Core ended a clean while the state still read cleaning: that state
+        # belongs to the ended clean and starts none.
+        self.left_over = False
+        # Whether the current (or last) clean was seen from the state first.
+        self._from_state = False
         # One read that skips the throttle: right after the activity ends, and
         # once more when the tail ends.
         self.final_pending = False
@@ -103,6 +149,43 @@ class CleanActivity:
         # The events that were handled when the current clean started: the
         # timeline they belong to and their number.
         self._before_clean: tuple[int | None, int] = (None, 0)
+
+    @property
+    def unconfirmed(self) -> bool:
+        """Whether the clean in progress was seen from the state only."""
+        return self._state_seen is not None
+
+    def is_active(self, status: Any, now: float) -> bool:
+        """Whether this status shows a clean in progress; changes nothing."""
+        if is_clean_open(status):
+            return True
+        if read_attr(status, "in_cleaning") != RoborockInCleaning.complete:
+            return False
+        if self.was_active and not self.unconfirmed:
+            return False  # core ends the clean it reported
+        if _state_in(status, _CLEANING_STATES):
+            return not self.left_over
+        return (
+            self._state_seen is not None
+            and _state_in(status, _INTERRUPTED_STATES)
+            and now - self._state_seen < STATE_CLEAN_PAUSE_MAX_SECONDS
+        )
+
+    def observe(self, status: Any, now: float) -> bool:
+        """Take the status of an update; return whether a clean is in progress."""
+        active = self.is_active(status, now)
+        opened = is_clean_open(status)
+        cleaning = _state_in(status, _CLEANING_STATES)
+        if opened or not cleaning:
+            self.left_over = False
+        elif self.was_active and not self.unconfirmed and not active:
+            self.left_over = True
+        if opened or not active:
+            self._state_seen = None
+        elif cleaning:
+            self._state_seen = now
+        self.was_active = active
+        return active
 
     @property
     def in_tail(self) -> bool:
@@ -120,6 +203,7 @@ class CleanActivity:
         self._tail = None
         self._reset_gate()
         self._before_clean = handled
+        self._from_state = self.unconfirmed
 
     def end_clean(self, now: float) -> None:
         """The clean ended: the tail begins."""
@@ -151,6 +235,20 @@ class CleanActivity:
             return None
         self._noted_gate = note
         return note
+
+    def is_from_before(self, timeline: CleanTimeline) -> bool:
+        """Whether a clean seen from the state was answered with the old timeline.
+
+        The robot may not have started a new timeline yet: the answer has the
+        begin of the timeline known before this clean and no further events.
+        """
+        begin, count = self._before_clean
+        return (
+            self._from_state
+            and begin is not None
+            and timeline.begin == begin
+            and len(timeline.events) <= count
+        )
 
     def stop(self) -> None:
         """Forget the tail and the read it still wanted."""

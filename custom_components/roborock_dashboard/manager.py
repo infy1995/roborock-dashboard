@@ -42,7 +42,8 @@ class VacuumManager:
         self.duid: str = coordinator.duid
         self.source: CleanDataSource = RawCommandSource(coordinator.properties_api)
         self.history = CleanHistory(hass, self.duid, self.source, self.retention)
-        self.live = LiveClean(**self._status_fields())
+        self._activity = CleanActivity()
+        self.live = LiveClean(**self._status_fields(time.monotonic()))
         self._listeners: list[LiveListener] = []
         self._unsubscribe_updates: Callable[[], None] | None = None
         self._stopped = False
@@ -52,11 +53,12 @@ class VacuumManager:
         self._history_task: asyncio.Task[Any] | None = None
         # Set when an attempt starts, so failed attempts are throttled too.
         self._last_refresh: float | None = None
-        self._activity = CleanActivity()
         # Whether the timeline request in flight delivered a timeline.
         self._delivered = False
         # Whether the history sent its request since the last core update.
         self._record_sent = False
+        # Whether an answer with the previous timeline was logged for this clean.
+        self._noted_old_timeline = False
         self._handled = HandledEvents()
         self._rooms_error: str | None = None
         _LOGGER.debug("Manager created for vacuum %s", short_id(self.duid))
@@ -76,12 +78,38 @@ class VacuumManager:
         """Number of past cleans the history keeps, from the options."""
         return retention(self.entry.options)
 
-    def _status_fields(self) -> dict[str, Any]:
+    def _status_fields(self, now: float) -> dict[str, Any]:
         """Read the live fields that come from core's status trait and source."""
+        status = self.coordinator.properties_api.status
         return {
-            **status_fields(self.coordinator.properties_api.status),
+            **status_fields(status, self._activity.is_active(status, now)),
             "supports_live": self.source.supports_live,
         }
+
+    def _observe_clean(self, now: float, state: str | None) -> None:
+        """Let the activity take the status; log what concerns a clean's start."""
+        activity = self._activity
+        was_active, unconfirmed = activity.was_active, activity.unconfirmed
+        left_over = activity.left_over
+        active = activity.observe(self.coordinator.properties_api.status, now)
+        short = short_id(self.duid)
+        if activity.unconfirmed and not was_active:
+            _LOGGER.debug("Clean of %s seen from the state: %s", short, state)
+        elif unconfirmed and not activity.unconfirmed:
+            if active:
+                _LOGGER.debug("Clean of %s confirmed by core", short)
+            else:
+                _LOGGER.debug(
+                    "Clean of %s seen from the state dropped unconfirmed: %s",
+                    short,
+                    state,
+                )
+        if activity.left_over and not left_over:
+            _LOGGER.debug(
+                "State of %s still reads %s after the clean; no new clean from it",
+                short,
+                state,
+            )
 
     def _read_room_names(self) -> dict[int, str]:
         """Read room names from the source, logging on change or error."""
@@ -128,10 +156,11 @@ class VacuumManager:
         if self._stopped:
             return
         self._unsubscribe_updates = self.coordinator.async_add_listener(self._on_update)
+        now = time.monotonic()
         self.live = replace(
-            self.live, **self._status_fields(), rooms=self._read_room_names()
+            self.live, **self._status_fields(now), rooms=self._read_room_names()
         )
-        self._activity.was_active = self.live.active
+        self._observe_clean(now, self.live.state)
         _LOGGER.debug("Manager for %s started", short_id(self.duid))
         if self.live.active:
             self._handled.baseline_pending = True
@@ -144,16 +173,18 @@ class VacuumManager:
             return
         self._record_sent = False
         try:
-            fields = {**self._status_fields(), "rooms": self._read_room_names()}
+            now = time.monotonic()
+            fields = {**self._status_fields(now), "rooms": self._read_room_names()}
             activity = self._activity
             was_active, active = activity.was_active, fields["active"]
-            activity.was_active = active
+            self._observe_clean(now, fields["state"])
             if active and not was_active:
                 # A new clean must not inherit the previous clean's events, so
                 # abandon a request that would still deliver them.
                 self._cancel_refresh()
                 self._cancel_history("new clean")
                 activity.start_clean(self._handled.seen)
+                self._noted_old_timeline = False
                 self.live = replace(
                     self.live,
                     timeline=CleanTimeline(None, []),
@@ -162,11 +193,9 @@ class VacuumManager:
                 )
                 self._handled.baseline_pending = False
             elif was_active and not active:
-                activity.end_clean(time.monotonic())
+                activity.end_clean(now)
             elif activity.in_tail:
-                activity.follow_tail(
-                    self.coordinator.properties_api.status, time.monotonic()
-                )
+                activity.follow_tail(self.coordinator.properties_api.status, now)
             changed = any(
                 getattr(self.live, key) != value for key, value in fields.items()
             )
@@ -368,10 +397,18 @@ class VacuumManager:
         self._delivered = True
         if in_tail and (note := self._activity.check_task_end(timeline)):
             _LOGGER.debug("History gate of %s %s", short_id(self.duid), note)
+        if self._activity.is_from_before(timeline):
+            if not self._noted_old_timeline:
+                self._noted_old_timeline = True
+                _LOGGER.debug(
+                    "Timeline of %s is still the one from before this clean; ignored",
+                    short_id(self.duid),
+                )
+            return
         fired = self._handled.take_new(timeline)
         self.live = replace(
             self.live,
-            **self._status_fields(),
+            **self._status_fields(time.monotonic()),
             rooms=self._read_room_names(),
             timeline=timeline,
             last_event=timeline.events[-1] if timeline.events else None,

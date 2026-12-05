@@ -186,6 +186,19 @@ has names for:
 
 Other keys can appear. Values are passed on as the robot sent them.
 
+## When a clean starts
+
+- A clean runs while the core Roborock integration reports one. At its start the
+  robot sends its new state first, and the integration already takes a cleaning
+  state (vacuuming or mopping, of the whole home, rooms or zones) as the start,
+  usually about half a minute earlier. What the dock does before, such as taking
+  the mop off, does not start a clean.
+- Until the core integration reports the clean, it ends when the robot stops
+  cleaning; paused or in error it is kept for up to two minutes, checked when
+  core updates the vacuum. Its area and duration are not known yet.
+- A clean the core integration has ended is not started again by a state that
+  still reads cleaning; the robot has to report another state first.
+
 ## When the timeline is read
 
 - The timeline is read when the core Roborock integration updates the vacuum,
@@ -230,7 +243,8 @@ These are about the timeline entities; for finished cleans see
   working, nothing is read.
 - The "Clean timeline" entity does not repeat steps when the robot briefly ends
   and resumes a clean, or still reports the previous clean when the next one
-  starts. This memory does not survive a restart of Home Assistant or of this
+  starts. Right after a [start](#when-a-clean-starts) the robot may still answer
+  with the previous timeline; it is then not shown as the new one. This memory does not survive a restart of Home Assistant or of this
   integration: after one, old steps can be fired once more.
 - If the next clean starts before the last steps of the previous one were read
   (for example the end of the dock work, or all that happened since the last

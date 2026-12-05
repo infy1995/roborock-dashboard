@@ -169,13 +169,30 @@ describe('now panel while cleaning', () => {
     expect(headline(root)).toBe('Zadokowany');
   });
 
-  it('shows a dash for what the robot did not report', async () => {
+  it.each([
+    [{ area_m2: null }, '–, – in 18 min'],
+    [{ duration_s: null }, '–, 14 m² in –'],
+  ])('shows a dash for what the robot did not report (%j)', async (missing, summary) => {
     const { root } = await show({
-      live: ready({ ...active, room_id: null, area_m2: null, duration_s: null, begin: null }),
+      live: ready({ ...active, room_id: null, begin: null, ...missing }),
       stateText: null,
     });
     expect(headline(root)).toBe('–');
-    expect(root.querySelector('.summary')?.textContent).toBe('–, – in –');
+    expect(root.querySelector('.summary')?.textContent).toBe(summary);
+  });
+
+  it.each([
+    ['en', 'zone cleaning', begin, 'Zone cleaning, started at 17:31'],
+    ['pl', 'sprzątanie strefowe', begin, 'Sprzątanie strefowe, start o 17:31'],
+    ['en', 'zone cleaning', null, 'Zone cleaning'],
+    ['pl', 'sprzątanie strefowe', null, 'Sprzątanie strefowe'],
+  ])('leaves out numbers not there yet (%s, %s, %s)', async (language, stateText, start, text) => {
+    const { root } = await show(
+      { live: ready({ ...active, area_m2: null, duration_s: null, begin: start }), stateText },
+      {},
+      language,
+    );
+    expect(root.querySelector('.summary')?.textContent).toBe(text);
   });
 
   it.each([

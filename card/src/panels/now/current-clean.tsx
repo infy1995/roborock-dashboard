@@ -11,7 +11,22 @@ import { Timeline } from '../../ui/timeline';
 /** The small steps of the current room shown without asking. */
 const RECENT_STEPS = 4;
 
-export function CurrentClean({ data, t, language, live }: PanelProps & { live: LivePayload }) {
+/** The summary line. Without both numbers, as at the start of a clean, it names none. */
+function summaryText({ t, language, live }: PanelProps & { live: LivePayload }, state: string) {
+  const time = formatTime(live.begin);
+  if (live.area_m2 === null && live.duration_s === null) {
+    return live.begin === null ? state : t('now.summary_without_numbers', { state, time });
+  }
+  return t(live.begin === null ? 'now.summary_without_start' : 'now.summary', {
+    state,
+    area: formatArea(live.area_m2, language),
+    duration: formatDuration(live.duration_s, t),
+    time,
+  });
+}
+
+export function CurrentClean(props: PanelProps & { live: LivePayload }) {
+  const { data, t, live } = props;
   const state = capitalize(data.stateText ?? DASH);
   const groups = useMemo(() => groupSteps(live.events), [live.events]);
   const rooms = withAreaNames(live.rooms, live.events, t);
@@ -21,14 +36,7 @@ export function CurrentClean({ data, t, language, live }: PanelProps & { live: L
   return (
     <>
       <h2>{headline ?? state}</h2>
-      <p class="summary">
-        {t(live.begin === null ? 'now.summary_without_start' : 'now.summary', {
-          state,
-          area: formatArea(live.area_m2, language),
-          duration: formatDuration(live.duration_s, t),
-          time: formatTime(live.begin),
-        })}
-      </p>
+      <p class="summary">{summaryText(props, state)}</p>
       {!live.supports_live ? (
         <p class="secondary">{t('now.no_live_timeline')}</p>
       ) : groups.length === 0 ? (

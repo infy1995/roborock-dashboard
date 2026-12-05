@@ -22,6 +22,9 @@ THROTTLE_SLACK_SECONDS = 1.0
 # end of the clean.
 LIVE_TAIL_QUIET_SECONDS = 120
 LIVE_TAIL_MAX_SECONDS = 900
+# A clean seen from the state only (core has not set ``in_cleaning`` yet) is
+# dropped when it stays paused or in error this long after it last cleaned.
+STATE_CLEAN_PAUSE_MAX_SECONDS = 120
 # A failed clean record request: how long to wait before asking for that record
 # again, and how many times it is asked again in one Home Assistant run.
 RECORD_RETRY_SECONDS = 1800

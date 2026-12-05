@@ -14,7 +14,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | --- | --- |
 | `__init__.py` | Setup and unload. Registers the card and the websocket commands once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded, reloads when a core entry unloads or the options change, and deletes the histories when the integration is removed. |
 | `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline and record requests, including those a user asks for, and notifies its listeners of the live state. |
-| `activity.py` | Clean activity from core's status trait: `is_clean_active`, and `CleanActivity` with the start and end of a clean, the dock tail and the history gate. It sends nothing and does not log. |
+| `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate. It sends nothing and does not log. |
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, and which timeline events are new. |
 | `options.py` | The numbers of the options flow, read with their defaults and limits. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel. |
@@ -65,6 +65,21 @@ listen to.
 Core's coordinator calls its listeners after every poll and for every device
 push; the library's status trait listeners only see pushes, so the manager uses
 the coordinator (`async_add_listener`). On each call it reads the status trait.
+
+A clean is in progress while core's `in_cleaning` is anything but `complete`. At
+the start of a clean the robot pushes only its state, about half a minute before
+core's next poll sets `in_cleaning`, so a cleaning state with `in_cleaning`
+`complete` starts a clean too (dock states never do). Until core confirms it,
+the clean lasts while the robot cleans, and paused or in error for at most
+`STATE_CLEAN_PAUSE_MAX_SECONDS` since it last cleaned (checked on coordinator
+updates); any other state ends it like any clean. Confirmation resets nothing:
+from then on `in_cleaning` decides. When core ends a clean while the state still
+reads cleaning, that state starts no clean until another one was seen. While a
+clean is unconfirmed, `area_m2` and `duration_s` of `LiveClean` are `None`, as
+core still holds the previous clean's values. The robot may also still answer
+with the previous timeline: in a clean seen from the state, an answer with the
+begin known before it and no further events is dropped.
+
 During a clean and in the tail after it, it asks its source for the live
 timeline, throttled by the option "Live refresh interval". The tail lasts until
 the robot has shown no dock activity for `LIVE_TAIL_QUIET_SECONDS`, at most
@@ -244,7 +259,8 @@ Rules of the card:
 - The card's tests build on the payload examples in `tests/fixtures/websocket/`,
   which the integration's tests compare with what it sends.
 - A value the robot did not report shows as a dash, never as 0, and an unknown
-  type or code never breaks the card.
+  type or code never breaks the card. The summary of the current clean leaves
+  out area and duration while it has neither, as at the start of a clean.
 
 `card/demo/` is a page for looking at the card without Home Assistant
 ([CONTRIBUTING.md](CONTRIBUTING.md#card-demo)): `card/demo/index.html` with the

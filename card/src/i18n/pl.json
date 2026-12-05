@@ -13,6 +13,7 @@
   "notice.waiting": "Nie udało się wczytać danych ({code}). Karta czeka na Home Assistant i sama zapyta ponownie.",
   "now.summary": "{state}, {area} w {duration}, start o {time}",
   "now.summary_without_start": "{state}, {area} w {duration}",
+  "now.summary_without_numbers": "{state}, start o {time}",
   "now.room_in_progress": "{room}, w trakcie",
   "now.zone_cleaning": "Sprzątanie strefowe",
   "now.show_earlier": "Pokaż wcześniejsze",

@@ -13,6 +13,7 @@
   "notice.waiting": "The data could not be loaded ({code}). The card waits for Home Assistant and asks again by itself.",
   "now.summary": "{state}, {area} in {duration}, started at {time}",
   "now.summary_without_start": "{state}, {area} in {duration}",
+  "now.summary_without_numbers": "{state}, started at {time}",
   "now.room_in_progress": "{room}, in progress",
   "now.zone_cleaning": "Zone cleaning",
   "now.show_earlier": "Show earlier",
