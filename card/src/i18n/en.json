@@ -262,7 +262,7 @@
   "start_type.smart_watch": "Smartwatch",
   "clean_type.unknown": "Unknown",
   "clean_type.all_zone": "Whole home",
-  "clean_type.draw_zone": "Drawn zone",
+  "clean_type.draw_zone": "Zone cleaning",
   "clean_type.select_zone": "Selected rooms",
   "clean_type.quick_build": "Quick mapping",
   "clean_type.video_patrol": "Video patrol",

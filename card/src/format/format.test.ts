@@ -326,6 +326,11 @@ describe('the types of a clean', () => {
     expect(typeName('finish_reason', 'finished_cleaning', en, 5)).toBe('Cleaning finished');
   });
 
+  it('names a zone clean as the Roborock app does', () => {
+    expect(typeName('clean_type', 'draw_zone', en)).toBe('Zone cleaning');
+    expect(typeName('clean_type', 'draw_zone', pl)).toBe('Sprzątanie strefowe');
+  });
+
   it('adds the code of a type it cannot name, if there is one', () => {
     expect(typeName('start_type', 'unknown', en, 77)).toBe('Unknown (77)');
     expect(typeName('start_type', 'unknown', en, null)).toBe('Unknown');

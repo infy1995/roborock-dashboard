@@ -262,7 +262,7 @@
   "start_type.smart_watch": "Zegarek",
   "clean_type.unknown": "Nieznane",
   "clean_type.all_zone": "Cały dom",
-  "clean_type.draw_zone": "Narysowana strefa",
+  "clean_type.draw_zone": "Sprzątanie strefowe",
   "clean_type.select_zone": "Wybrane pokoje",
   "clean_type.quick_build": "Szybkie mapowanie",
   "clean_type.video_patrol": "Patrol wideo",
