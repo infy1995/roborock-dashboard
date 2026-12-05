@@ -14,11 +14,19 @@ from custom_components.roborock_dashboard.parsing import (
     parse_record_response,
 )
 from custom_components.roborock_dashboard.source import (
+    MAX_PAGES,
+    TIMELINE_COMMAND,
     CleanDataSource,
+    HistoryTimelineUnsupported,
     LiveTimelineUnsupported,
     RawCommandSource,
+    TimelineIncomplete,
 )
-from tests.contract import assert_live_timeline_contract, assert_record_contract
+from tests.contract import (
+    assert_live_timeline_contract,
+    assert_record_contract,
+    assert_record_timeline_contract,
+)
 from tests.timeline_helpers import BASE, page, stored
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "live_timeline_page.json"
@@ -109,6 +117,12 @@ def test_only_true_counts_as_supported() -> None:
     )
     source = RawCommandSource(api)
     assert source.supports_live is False
+    assert source.supports_history is True
+    api, _ = make_api(
+        [], is_clean_time_line_supported=True, is_clean_history_time_line_supported=1
+    )
+    source = RawCommandSource(api)
+    assert source.supports_live is True
     assert source.supports_history is True
 
 
@@ -345,6 +359,177 @@ async def test_record_with_another_begin_is_returned_as_received() -> None:
 
 async def test_record_contract_for_raw_source() -> None:
     await assert_record_contract(make_record_source)
+
+
+def make_timeline_api(pages: list[object]) -> tuple[SimpleNamespace, AsyncMock]:
+    send = AsyncMock(side_effect=list(pages))
+    api = SimpleNamespace(
+        command=SimpleNamespace(send=send),
+        device_features=SimpleNamespace(is_clean_history_time_line_supported=True),
+    )
+    return api, send
+
+
+def make_timeline_source(pages: list[object]) -> RawCommandSource:
+    api, _ = make_timeline_api(pages)
+    return RawCommandSource(api)
+
+
+def test_protocol_declares_the_timeline_of_a_record() -> None:
+    assert callable(CleanDataSource.timeline)
+
+
+def test_timeline_errors_are_plain_exceptions() -> None:
+    assert HistoryTimelineUnsupported.__bases__ == (Exception,)
+    assert TimelineIncomplete.__bases__ == (Exception,)
+
+
+@pytest.mark.parametrize(
+    "features",
+    [
+        {},
+        {"is_clean_history_time_line_supported": False},
+        {"is_clean_history_time_line_supported": 1},
+        {"is_clean_time_line_supported": 1},
+        {
+            "is_clean_history_time_line_supported": False,
+            "is_clean_time_line_supported": False,
+        },
+    ],
+)
+async def test_timeline_without_either_feature_sends_nothing(
+    features: dict[str, object],
+) -> None:
+    api, send = make_api([], **features)
+    source = RawCommandSource(api)
+    assert source.supports_history is False
+    with pytest.raises(HistoryTimelineUnsupported):
+        await source.timeline(BASE)
+    send.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "features",
+    [
+        {
+            "is_clean_history_time_line_supported": True,
+            "is_clean_time_line_supported": False,
+        },
+        {
+            "is_clean_history_time_line_supported": False,
+            "is_clean_time_line_supported": True,
+        },
+    ],
+    ids=["only the history bit", "only the live bit"],
+)
+async def test_either_feature_is_enough_for_a_past_timeline(
+    features: dict[str, object],
+) -> None:
+    api, send = make_api([page(0, 3)], **features)
+    source = RawCommandSource(api)
+    assert source.supports_history is True
+    assert len((await source.timeline(BASE)).events) == 3
+    send.assert_awaited_once()
+
+
+async def test_page_without_events_that_counts_none_is_an_empty_timeline() -> None:
+    api, send = make_timeline_api([{"begin": BASE, "num": 0}])
+    timeline = await RawCommandSource(api).timeline(BASE)
+    assert timeline == CleanTimeline(begin=BASE, events=[])
+    send.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    "response",
+    [{"begin": BASE}, {"begin": BASE, "num": 3}, {"result": "ok"}, {"more": 0}],
+)
+async def test_page_without_events_that_does_not_count_none_is_no_page(
+    response: dict[str, object],
+) -> None:
+    api, send = make_timeline_api([response])
+    with pytest.raises(CleanTimelineParseError, match="'events'"):
+        await RawCommandSource(api).timeline(BASE)
+    send.assert_awaited_once()
+
+
+async def test_timeline_sends_exactly_the_read_command() -> None:
+    api, send = make_timeline_api([page(0, 3)])
+    await RawCommandSource(api).timeline(BASE)
+    assert TIMELINE_COMMAND == "get_clean_detail"
+    send.assert_awaited_once_with(
+        "get_clean_detail", {"begin": BASE, "type": 0, "id": 0, "from": 0}
+    )
+
+
+async def test_timeline_pages_ask_for_the_given_begin_from_the_next_step() -> None:
+    # The pages carry another begin than asked for; the requests keep the one given.
+    asked = BASE + 700
+    api, send = make_timeline_api(
+        [page(0, 3, begin=asked + 2, more=1), page(3, 2, begin=asked + 2)]
+    )
+    timeline = await RawCommandSource(api).timeline(asked)
+    assert [call.args for call in send.await_args_list] == [
+        (TIMELINE_COMMAND, {"begin": asked, "type": 0, "id": 0, "from": 0}),
+        (TIMELINE_COMMAND, {"begin": asked, "type": 0, "id": 0, "from": 3}),
+    ]
+    assert len(timeline.events) == 5
+
+
+@pytest.mark.parametrize(
+    ("pages", "requests", "reason"),
+    [
+        (
+            [page(0, 3, more=1), page(3, 2, begin=BASE + 5000)],
+            2,
+            "a page of another clean",
+        ),
+        ([page(0, 3, more=1), page(7, 2)], 2, "a page out of step"),
+        ([page(4, 2)], 1, "a page out of step"),
+        (
+            [page(0, 3, more=1), page(3, 2, need_clear=1)],
+            2,
+            "a page asking to clear",
+        ),
+        ([page(0, 3, need_clear=1)], 1, "a page asking to clear"),
+        ([page(0, 0, more=1)], 1, "an empty page with more to come"),
+        ([{**page(0, 3), "num": 5}], 1, "a page with another count of steps"),
+        (
+            [page(0, 3, more=1), {**page(3, 2), "num": 1}],
+            2,
+            "a page with another count of steps",
+        ),
+        (
+            [page(offset, 1, more=1) for offset in range(MAX_PAGES + 5)],
+            MAX_PAGES,
+            "no end within 20 pages",
+        ),
+    ],
+)
+async def test_incomplete_timeline_is_logged_with_its_reason(
+    caplog: pytest.LogCaptureFixture,
+    pages: list[object],
+    requests: int,
+    reason: str,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    api, send = make_timeline_api(pages)
+    with pytest.raises(TimelineIncomplete, match=reason):
+        await RawCommandSource(api).timeline(BASE)
+    assert send.await_count == requests
+    message = f"Timeline of the clean begun at {BASE} incomplete: {reason}"
+    assert message in caplog.messages
+
+
+async def test_complete_timeline_logs_nothing_about_being_incomplete(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    await make_timeline_source([page(0, 3)]).timeline(BASE)
+    assert "incomplete" not in caplog.text
+
+
+async def test_record_timeline_contract_for_raw_source() -> None:
+    await assert_record_timeline_contract(make_timeline_source)
 
 
 def test_protocol_declares_room_names() -> None:

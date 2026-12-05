@@ -6,6 +6,8 @@ from typing import Any, Protocol
 from .parsing import (
     CleanRecordDetail,
     CleanTimeline,
+    CleanTimelineEvent,
+    CleanTimelineParseError,
     parse_record_response,
     parse_timeline_page,
 )
@@ -15,16 +17,28 @@ _LOGGER = logging.getLogger(__name__)
 LIVE_COMMAND = "get_rt_clean_detail"
 MAX_PAGES = 20
 RECORD_COMMAND = "get_clean_record"
+TIMELINE_COMMAND = "get_clean_detail"
+
+
+class HistoryTimelineUnsupported(Exception):
+    """The robot cannot report the timeline of a past clean."""
 
 
 class LiveTimelineUnsupported(Exception):
     """The robot cannot report a live clean timeline."""
 
 
+class TimelineIncomplete(Exception):
+    """The timeline of a past clean could not be read to its end.
+
+    The message says why, never what the robot sent.
+    """
+
+
 class CleanDataSource(Protocol):
     """Where clean data comes from (raw commands now, a library later).
 
-    Later stages add ``timeline(record_id)`` and ``record_map(record_id)``.
+    Later stages add ``record_map(record_id)``.
     """
 
     @property
@@ -37,7 +51,7 @@ class CleanDataSource(Protocol):
 
     @property
     def supports_history(self) -> bool:
-        """Whether past cleans can be read."""
+        """Whether the timelines of past cleans can be read."""
         ...
 
     @property
@@ -66,12 +80,32 @@ class CleanDataSource(Protocol):
         """
         ...
 
+    async def timeline(self, begin: int) -> CleanTimeline:
+        """Fetch the whole timeline of one past clean, all its pages.
+
+        ``begin`` is the record's own ``begin`` as the robot reported it, not the
+        id the record was requested by. A timeline without events is a valid
+        answer. Without ``supports_history`` it raises
+        ``HistoryTimelineUnsupported`` and sends nothing. It never returns a
+        part: ``TimelineIncomplete`` is raised if the end is not reached, a
+        page asks to clear or does not hold as many steps as it counts,
+        ``CleanTimelineParseError`` if an answer is not a page; errors of the
+        requests pass through. The timeline's ``begin`` is the one received and
+        is not checked against the argument.
+        """
+        ...
+
     def room_names(self) -> dict[int, str]:
         """Return ``{segment_id: name}`` from the current map; sends nothing.
 
         Empty if core has no map or rooms. Raises if they cannot be read.
         """
         ...
+
+
+def _incomplete(begin: int, reason: str) -> TimelineIncomplete:
+    _LOGGER.debug("Timeline of the clean begun at %s incomplete: %s", begin, reason)
+    return TimelineIncomplete(reason)
 
 
 class RawCommandSource:
@@ -92,8 +126,12 @@ class RawCommandSource:
 
     @property
     def supports_history(self) -> bool:
+        """Either timeline feature of the robot allows reading past timelines."""
         features = self._api.device_features
-        return getattr(features, "is_clean_history_time_line_supported", False) is True
+        return (
+            getattr(features, "is_clean_history_time_line_supported", False) is True
+            or self.supports_live
+        )
 
     async def live_timeline(self, current: CleanTimeline | None) -> CleanTimeline:
         if not self.supports_live:
@@ -142,6 +180,41 @@ class RawCommandSource:
         # on one model only, so a different begin is not treated as an error.
         response = await self._api.command.send(RECORD_COMMAND, [record_id])
         return parse_record_response(response)
+
+    async def timeline(self, begin: int) -> CleanTimeline:
+        if not self.supports_history:
+            raise HistoryTimelineUnsupported("robot has no history timelines")
+        received: int | None = None
+        events: list[CleanTimelineEvent] = []
+        for number in range(MAX_PAGES):
+            response = await self._api.command.send(
+                TIMELINE_COMMAND,
+                {"begin": begin, "type": 0, "id": 0, "from": len(events)},
+            )
+            if response == {}:
+                return CleanTimeline(begin=received, events=events)
+            page = parse_timeline_page(response)
+            # Only a count of 0 says that missing events are not a broken answer.
+            if "events" not in response and response.get("num") != 0:
+                raise CleanTimelineParseError("no 'events' and no 'num' of 0")
+            if page.need_clear:
+                raise _incomplete(begin, "a page asking to clear")
+            # The first page may name another begin than asked for; the later
+            # ones have to stay with it.
+            if number and page.begin != received:
+                raise _incomplete(begin, "a page of another clean")
+            if page.offset != len(events):
+                raise _incomplete(begin, "a page out of step")
+            # ``num`` is the page's own count: any other number means lost steps.
+            if page.num != len(page.events):
+                raise _incomplete(begin, "a page with another count of steps")
+            received = page.begin
+            events.extend(page.events)
+            if not page.more:
+                return CleanTimeline(begin=received, events=events)
+            if not page.events:
+                raise _incomplete(begin, "an empty page with more to come")
+        raise _incomplete(begin, f"no end within {MAX_PAGES} pages")
 
     def room_names(self) -> dict[int, str]:
         """Return ``{segment_id: name}`` from the current map; sends nothing."""

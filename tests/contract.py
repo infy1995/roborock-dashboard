@@ -8,6 +8,10 @@ serve, in order, and returns a source that supports live timelines.
 Records: ``make_source`` receives what the robot's clean summary lists as record
 ids and the queued answers to record requests, in order; an exception in the
 queue is raised by the request.
+
+Timelines of past cleans: ``make_source`` receives the queued answers to the page
+requests, in order (an exception is raised by the request), and returns a source
+that supports history timelines.
 """
 
 from collections.abc import Callable
@@ -18,8 +22,13 @@ import pytest
 from custom_components.roborock_dashboard.parsing import (
     CleanRecordParseError,
     CleanTimelineEvent,
+    CleanTimelineParseError,
 )
-from custom_components.roborock_dashboard.source import CleanDataSource
+from custom_components.roborock_dashboard.source import (
+    MAX_PAGES,
+    CleanDataSource,
+    TimelineIncomplete,
+)
 from tests.timeline_helpers import BASE, page, stored
 
 
@@ -95,3 +104,69 @@ async def assert_record_contract(
             await make_source([BASE], [junk]).record(BASE)
     with pytest.raises(TimeoutError):
         await make_source([BASE], [TimeoutError()]).record(BASE)
+
+
+async def assert_record_timeline_contract(
+    make_source: Callable[[list[object]], CleanDataSource],
+) -> None:
+    # One page is the whole timeline.
+    timeline = await make_source([page(0, 3)]).timeline(BASE)
+    assert timeline.begin == BASE
+    assert _times(timeline.events) == [BASE, BASE + 1, BASE + 2]
+
+    # Several pages are combined.
+    timeline = await make_source([page(0, 3, more=1), page(3, 2)]).timeline(BASE)
+    assert _times(timeline.events) == [BASE + offset for offset in range(5)]
+
+    # No steps is a valid answer, also after a page that announced more.
+    assert (await make_source([{}]).timeline(BASE)).events == []
+    timeline = await make_source([page(0, 3, more=1), {}]).timeline(BASE)
+    assert len(timeline.events) == 3
+
+    # A page may leave the events out only if it counts none.
+    assert (await make_source([{"begin": BASE, "num": 0}]).timeline(BASE)).events == []
+    for pages in (
+        [{"begin": BASE}],
+        [{"begin": BASE, "num": 2}],
+        [page(0, 3, more=1), {"begin": BASE, "from": 3, "num": 2}],
+    ):
+        with pytest.raises(CleanTimelineParseError):
+            await make_source(list(pages)).timeline(BASE)
+
+    # A first begin that differs from the one asked for is accepted.
+    timeline = await make_source([page(0, 3, begin=BASE + 2)]).timeline(BASE)
+    assert timeline.begin == BASE + 2
+
+    # A timeline that cannot be read to its end is never returned in part.
+    incomplete: list[list[object]] = [
+        # Another clean on a later page.
+        [page(0, 3, more=1), page(3, 2, begin=BASE + 5000)],
+        # A page out of step.
+        [page(0, 3, more=1), page(7, 2)],
+        # A page that says to drop the steps read so far.
+        [page(0, 3, more=1), page(3, 2, need_clear=1)],
+        [page(0, 3, need_clear=1)],
+        # No steps, but more announced.
+        [page(0, 0, more=1)],
+        # Fewer steps than the page counts.
+        [{**page(0, 3), "num": 5}],
+        # No end within the page limit.
+        [page(offset, 1, more=1) for offset in range(MAX_PAGES)],
+    ]
+    for pages in incomplete:
+        with pytest.raises(TimelineIncomplete):
+            await make_source(pages).timeline(BASE)
+
+    # A timeline that ends on the last page allowed is complete.
+    longest: list[object] = [page(i, 1, more=1) for i in range(MAX_PAGES - 1)]
+    longest.append(page(MAX_PAGES - 1, 1))
+    assert len((await make_source(longest).timeline(BASE)).events) == MAX_PAGES
+
+    # A failed request and an answer that is no timeline page raise.
+    with pytest.raises(TimeoutError):
+        await make_source([TimeoutError()]).timeline(BASE)
+    with pytest.raises(TimeoutError):
+        await make_source([page(0, 3, more=1), TimeoutError()]).timeline(BASE)
+    for junk in ([], "ok", {"events": "nope"}):
+        with pytest.raises(CleanTimelineParseError):
+            await make_source([junk]).timeline(BASE)
