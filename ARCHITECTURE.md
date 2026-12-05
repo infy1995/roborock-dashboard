@@ -101,10 +101,12 @@ core update. A new clean or a timeline read cancels a record request in flight.
 A request made while the tail still lasts is `early` (`async_fetch_next` and
 `async_ensure` take the flag from the manager). A failed early request counts no
 attempt; its id is not asked early again. The history notes an early record that
-is news (not silent) and, once a request is not early and no record is missing,
-reads it again. `_replace` then updates the cache and, if the record differs,
-tells only the change listeners (the history subscriptions): nothing is
-announced, and the "Clean finished" entity keeps what it fired with.
+is news (not silent) and, once a request is not early and no missing record is
+due (one that waits for its retry or is given up does not hold it back), reads
+it again. `_replace` then updates the cache and, if the record differs, tells
+only the change listeners (the history subscriptions, also when no field of the
+summary differs): nothing is announced, and the "Clean finished" entity keeps
+what it fired with.
 
 The ids of past cleans come from `record_ids()`, which reads core's clean
 summary and sends nothing. `add_listener` reports added records, with `silent`
@@ -219,8 +221,13 @@ rejected, the shorter list stays and the result carries the code as
 limit anew (`retryMore`, also at the largest limit, where asking for more is not
 possible). A working subscription is only renewed after `ready`; across a
 reload of the integration the server moves it to the new manager
-([docs/websocket.md](docs/websocket.md#reloads)). A record that was read is not
-read again.
+([docs/websocket.md](docs/websocket.md#reloads)).
+
+A stored record can change, so `useRecord` reads the open one again with every
+history push that lists it. The integration answers that from its history; a
+record that a push does not list is never asked because of it, as that could
+send a request to the robot. What is shown stays while the read is on its way
+and if it fails; it is not repeated before the next such push.
 
 Rules of the card:
 

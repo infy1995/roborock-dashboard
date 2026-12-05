@@ -93,6 +93,8 @@ class Robot:
         self.durations: dict[int, int] = {}
         # The complete flag of a record, if not 1.
         self.flags: dict[int, int | None] = {}
+        # The mop washes a record reports, if it reports them.
+        self.washes: dict[int, int] = {}
 
     async def send(self, command: str, params: Any) -> Any:
         if command != "get_clean_record":
@@ -106,8 +108,12 @@ class Robot:
         if self.failing:
             raise RoborockException("SECRET-TOKEN-1f9d")
         begin = self.begins.get(params[0], params[0])
+        washes = (
+            {"wash_count": self.washes[params[0]]} if params[0] in self.washes else {}
+        )
         return [
-            {
+            washes
+            | {
                 "begin": begin,
                 "end": begin + 600,
                 "duration": self.durations.get(params[0], 540),
@@ -484,6 +490,38 @@ async def test_a_second_read_updates_the_history_and_leaves_the_event_alone(
     assert (summary["duration_s"], summary["result"]) == (160, "completed")
     answer = await vacuum.send("record", record_id=second)
     assert answer["result"]["duration_s"] == 160
+
+
+async def test_a_second_read_is_pushed_when_only_the_record_differs(
+    vacuum: Vacuum, clock: SimpleNamespace
+) -> None:
+    """The card reads an open record anew with a push, whatever the summary says."""
+    features = vacuum.manager.coordinator.properties_api.device_features
+    features.is_clean_time_line_supported = True
+    first, second = ids(2)
+    vacuum.list(first)
+    await vacuum.poll()  # the first fill
+    await vacuum.poll(**ACTIVE)
+    vacuum.robot.timeline = page(0, 1)
+    vacuum.robot.timeline["events"].append(event(BASE + 1, 12))
+    vacuum.list(first, second)
+    vacuum.robot.washes[second] = 1
+    await vacuum.poll(**DOCKING)  # read early
+    await vacuum.client.send_json_auto_id(
+        {"type": "roborock_dashboard/subscribe_history", "entity_id": vacuum.entity}
+    )
+    assert (await vacuum.client.receive_json())["success"]
+    initial = (await vacuum.client.receive_json())["event"]
+
+    vacuum.robot.washes[second] = 2
+    clock.now += 200
+    await vacuum.poll(**IDLE)
+    pushed = await vacuum.client.receive_json()
+    assert pushed["type"] == "event"
+    assert pushed["event"] == initial
+    answer = await vacuum.send("record", record_id=second)
+    assert answer["result"]["wash_count"] == 2
+    assert vacuum.robot.records == [first, second, second]
 
 
 async def test_an_old_record_asked_during_the_dock_work_is_not_read_again(

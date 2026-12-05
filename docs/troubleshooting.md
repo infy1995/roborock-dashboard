@@ -39,7 +39,7 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `History of ...ABCD: 3 records missing` | How many records the history still lacks; logged when the number changes. |
 | `History of ...ABCD: 3 listed records are older than the newest 10 kept and not fetched` | The robot lists more cleans than the history keeps (or its clock was set back); logged when the number changes. |
 | `History of ...ABCD: fetching record <id>` | A record is requested. The id is the time the clean began. |
-| `History of ...ABCD: record <id> read while the dock works; it will be read again afterwards` | A new record was read early, after the timeline reported the end of the task. |
+| `History of ...ABCD: record <id> read while the dock works; it will be read again afterwards` | A new record was read while the dock worked, after the timeline reported the end of the task, by the history or on demand for a client. |
 | `History of ...ABCD: 1 records to be read again after the dock work` | Such records were still waiting when the history was loaded. |
 | `History of ...ABCD: 1 records to read again, wait: <reason>` | The second read is held back, for the reasons listed for `fetch waits` below. Not logged while the dock works. |
 | `History of ...ABCD: reading record <id> again after the dock work` | The second read is requested. |
@@ -89,7 +89,8 @@ tools). The messages marked as debug appear only if the console shows the
 | `Roborock Dashboard card <version>` | Which build of the card the browser loaded. |
 | `roborock-dashboard-card: already in the card picker` (debug) | The card was loaded a second time; it keeps its one entry in the card picker. |
 | `roborock-dashboard-card: <command> failed: <code>` (debug) | A [websocket](websocket.md#errors) command was rejected; the card says that the data is not there. `unknown_command` means the integration is not loaded, `connection_lost` that the connection to Home Assistant was lost; for these two the card says that it waits and asks again by itself. |
-| `roborock-dashboard-card: asking again for <command>: <reason>` (debug) | The card sends a command again: `the connection returned` (every subscription, and a failed read), `the user asked` ("Try again" under the history), or, after a failure, `the integration came up` (it finished loading, or the vacuum or one of the integration's entities became available). |
+| `roborock-dashboard-card: asking again for <command>: <reason>` (debug) | The card sends a command again: `the connection returned` (every subscription, and a failed read), `the user asked` ("Try again" under the history), `the history lists it anew` (the open clean, after a change of the history that lists it), or, after a failure, `the integration came up` (it finished loading, or the vacuum or one of the integration's entities became available). |
+| `roborock-dashboard-card: keeping what is shown of the record, reading it again failed: <code>` (debug) | The open clean could not be read again after a change of the history; its details stay as they were until the next such change. |
 | `roborock-dashboard-card: ending <command> before it was confirmed` (debug) | A subscription was dropped before Home Assistant answered it, for example because the connection was lost or the card was removed. It is ended if the confirmation still comes. |
 | `roborock-dashboard-card: keeping the shorter list, a longer one failed: <code>` (debug) | Asking for more past cleans was rejected; the card keeps the list it had. |
 | `roborock-dashboard-card: unsubscribing <command> failed: <code>` (debug) | Ending a subscription failed, for example because the connection was already gone. Nothing needs to be done. |

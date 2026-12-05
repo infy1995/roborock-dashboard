@@ -215,11 +215,75 @@ export function useHistory(
   });
 }
 
-/** One record. It does not change, so only a failed read is repeated. */
-export function useRecord(hass: Hass, entityId: string, recordId: number): Loadable<RecordPayload> {
+/**
+ * The record as read for the latest history push that lists it; null until such
+ * a read answered, so what is shown meanwhile stays. The push that was there at
+ * the start asks nothing: the first read covers it. A push without the record
+ * asks nothing either, as the integration might then have to ask the robot. A
+ * failed read is not repeated; the next push that lists the record asks again.
+ */
+function useListedAgain(
+  hass: Hass,
+  entityId: string,
+  recordId: number,
+  pushed: HistoryPayload | undefined,
+): RecordPayload | null {
+  const { connection } = hass;
+  const subject = `${entityId} ${recordId}`;
   const latest = useRef(hass);
   latest.current = hass;
-  return useLoadable(hass, entityId, {
+  // The latest push, and how many since the start have listed the record.
+  const seen = useRef({ connection, subject, pushed, listed: 0 });
+  if (seen.current.connection !== connection || seen.current.subject !== subject) {
+    seen.current = { connection, subject, pushed, listed: 0 };
+  } else if (seen.current.pushed !== pushed) {
+    seen.current.pushed = pushed;
+    if (pushed?.records.some((record) => record.record_id === recordId)) {
+      seen.current.listed += 1;
+    }
+  }
+  const { listed } = seen.current;
+  const [answer, setAnswer] = useState<{
+    connection: object;
+    subject: string;
+    data: RecordPayload;
+  } | null>(null);
+  useEffect(() => {
+    if (listed === 0) {
+      return undefined;
+    }
+    console.debug(
+      'roborock-dashboard-card: asking again for %s: %s',
+      RECORD,
+      'the history lists it anew',
+    );
+    return requestRecord(latest.current, entityId, recordId, {
+      data: (data) => setAnswer({ connection, subject, data }),
+      error: (code) =>
+        console.debug(
+          'roborock-dashboard-card: keeping what is shown of the record, reading it again failed: %s',
+          code,
+        ),
+    });
+  }, [connection, subject, listed]);
+  return answer?.connection === connection && answer.subject === subject ? answer.data : null;
+}
+
+/**
+ * One record. A stored one can change, as when the integration reads it once
+ * more after the dock work, so it is read anew with every history push that
+ * lists it (`pushed`: the latest one). Otherwise only a failed first read is
+ * repeated.
+ */
+export function useRecord(
+  hass: Hass,
+  entityId: string,
+  recordId: number,
+  pushed?: HistoryPayload,
+): Loadable<RecordPayload> {
+  const latest = useRef(hass);
+  latest.current = hass;
+  const first = useLoadable<RecordPayload>(hass, entityId, {
     command: RECORD,
     // A record is its own subject: another one must not show in its place.
     subject: `${entityId} ${recordId}`,
@@ -227,4 +291,6 @@ export function useRecord(hass: Hass, entityId: string, recordId: number): Loada
     standing: false,
     start: (handlers) => requestRecord(latest.current, entityId, recordId, handlers),
   });
+  const again = useListedAgain(hass, entityId, recordId, pushed);
+  return again ? { status: 'ready', data: again } : first;
 }

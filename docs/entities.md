@@ -270,9 +270,10 @@ How the history is filled:
   the history or by a client) may have been taken before the robot finished it.
   It is asked once more after the dock work, at the time the record would have
   been read without the live timeline. Records that are not new, such as those of
-  the first fill, are not. Missing records go first, and the second read counts
-  as one of the requests above. The stored record is replaced without announcing
-  a new clean. If that request fails, the stored record is kept and the request
+  the first fill, are not. Missing records that are due go first (one that waits
+  for its retry or is given up does not hold the second read back), and the
+  second read counts as one of the requests above. The stored record is replaced
+  without announcing a new clean. If that request fails, the stored record is kept and the request
   is retried like any other. If a new clean starts first, it waits until that
   clean is over. It survives a restart, and is dropped if the record is no longer
   kept or the robot no longer lists it. After a restart or reload while the dock

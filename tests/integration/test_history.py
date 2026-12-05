@@ -570,7 +570,7 @@ async def test_a_store_that_cannot_be_read_is_not_overwritten(
     assert writes == []
 
 
-async def test_a_store_written_by_0_4_1_loads_and_is_written_back_unchanged(
+async def test_a_store_written_by_0_4_1_loads_and_a_second_read_keeps_its_shape(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
     """The literal shape of 0.4.1: every record field, ``known`` and ``reread``."""

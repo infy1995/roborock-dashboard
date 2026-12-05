@@ -44,7 +44,8 @@ changes bump the minor version.
 - The record of a new clean read while the dock was still working is read once
   more after the dock has finished, so values such as the number of dust
   emptyings match the Roborock app. The "Clean finished" entity keeps what it
-  fired with; the history and the card show the final record.
+  fired with; the history and the card, also in the details of a clean you have
+  open, show the final record.
 
 ## [0.4.2] - 2026-12-04
 

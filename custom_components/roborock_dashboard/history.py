@@ -38,7 +38,8 @@ class CleanHistory:
     ones follow, newest first.
 
     A new record read while the dock was still working ("early") is read once
-    more after that work, when no record is missing.
+    more after that work, when no missing record is due; one that waits for its
+    retry or is given up does not hold it back.
     """
 
     def __init__(

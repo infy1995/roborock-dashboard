@@ -236,8 +236,15 @@ describe('detail lines', () => {
       'Suction: max, mop: standard, route: standard, passes: 2',
     );
     expect(detail('segment_clean_start', values, pl)).toBe(
-      'Ssanie: maksymalny, mop: standard, trasa: mop. ogólne, przejścia: 2',
+      'Tryb ssania: maksymalny, mop: standard, tryb trasy: mop. ogólne, przejścia: 2',
     );
+  });
+
+  it.each([
+    [{ '3': 9, '5': 2 }, 'Tryb ssania: wyłączony, szczotka uniesiona, tryb trasy: własny'],
+    [{ '5': 6 }, 'Tryb trasy: inteligentny'],
+  ])('agrees with the Polish labels for %j', (values, text) => {
+    expect(detail('segment_clean_start', values, pl)).toBe(text);
   });
 
   it('shows unconfirmed settings as their number and leaves out missing ones', () => {

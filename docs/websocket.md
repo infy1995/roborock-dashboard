@@ -85,11 +85,13 @@ Returns the finished cleans stored in the
 | `complete` | boolean | False while the first fill is unfinished: the robot's list of past cleans has not been seen yet, or a clean of that fill is still to be read. Records given up on after repeated failures do not count. A new clean that is not read yet does not make it false. |
 
 Each summary has `record_id` and the other
-[attributes of the "Clean finished" event](entities.md#clean-finished-event-entity),
-with the same values; one the robot did not report is null. It also has
-`result`: `completed` or `interrupted`, the event type of that entity
-(`interrupted` also when the record does not say). Do not confuse it with the
-`complete` of the whole response, which is about the first fill.
+[attributes of the "Clean finished" event](entities.md#clean-finished-event-entity);
+one the robot did not report is null. It also has `result`: `completed` or
+`interrupted`, the event type of that entity (`interrupted` also when the record
+does not say). Do not confuse it with the `complete` of the whole response, which
+is about the first fill. These are the values of the first read of the record,
+which the event keeps; a
+[second read](entities.md#clean-finished-event-entity) can change them here.
 
 ```json
 {
@@ -116,8 +118,10 @@ with the same values; one the robot did not report is null. It also has
 
 Returns an empty result, then sends an event message with the same payload as
 `roborock_dashboard/history`, at once and whenever the cached cleans or
-`complete` change. It sends nothing to the robot. End it with
-`unsubscribe_events`.
+`complete` change. A change of a cached record counts also when no field of its
+summary differs: a client that shows a [record](#roborock_dashboardrecord) listed
+in the message can read it again, which is answered from the history. It sends
+nothing to the robot. End it with `unsubscribe_events`.
 
 ## `roborock_dashboard/record`
 

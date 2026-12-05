@@ -44,7 +44,9 @@ The robot reports far more steps than are worth reading, so the card follows
 what the Roborock app shows. It also points out problems, marked in your theme's
 warning colour: a robot error by name, a mop wash that did not finish with the
 reason, and a skipped room. Some steps carry a second line, such as the mop wash
-mode or the settings of a clean or a room.
+mode or the settings of a clean or a room. The names of the mop and route
+settings follow the Roborock app for a model with a vibrating mop; the app may
+word them differently for other models.
 
 A vacuum without the live clean timeline shows the headline and the summary
 line, and says that it reports no steps (see
@@ -84,8 +86,10 @@ Select a clean to see its details:
 
 Above them are the day and time the clean began and whether it was completed or
 interrupted. "Back" returns to the list; the opened clean stays open while you
-look at "Now". A clean that cannot be read right now says so; go back and open
-it again later. The steps of past cleans are not shown yet.
+look at "Now". Open details follow the history: if the record changes, as after
+its [second read](entities.md#clean-history), they show the new values. A clean
+that cannot be read right now says so; go back and open it again later. The
+steps of past cleans are not shown yet.
 
 ## Texts and values
 

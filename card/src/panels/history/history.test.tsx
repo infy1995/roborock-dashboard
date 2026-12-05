@@ -500,6 +500,42 @@ describe('history in the card', () => {
     expect(limits()).toEqual([20, 40, 40, 40]);
   });
 
+  it('follows a record that changes while its details are open', async () => {
+    const { root, fake, callWS, send, debug } = await card();
+    await settle(() => button(root, 'History')!.click());
+    await send(some(3));
+    await settle(() => rows(root)[0].click());
+    const back = button(root, 'Back')!;
+    expect(document.activeElement).toBe(back);
+    const washes = () => facts(root).find(([label]) => label === 'Mop washes')![1];
+    expect(washes()).toBe('1');
+    let answer: (record: RecordPayload) => void = () => {};
+    callWS.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    // Only the record differs; the pushed summaries are the same.
+    await send(some(3));
+    expect(callWS).toHaveBeenCalledTimes(2);
+    expect(washes()).toBe('1');
+    expect(root.querySelector('[role]')).toBeNull();
+    await settle(() => answer({ ...full, wash_count: 2 }));
+    expect(washes()).toBe('2');
+    expect(document.activeElement).toBe(back);
+    callWS.mockImplementationOnce(() => Promise.reject({ code: 'unavailable' }));
+    await send(some(3));
+    expect(callWS).toHaveBeenCalledTimes(3);
+    expect(washes()).toBe('2');
+    expect(root.querySelector('[role]')).toBeNull();
+    expect(document.activeElement).toBe(back);
+    expect(debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: %s failed: %s',
+      'roborock_dashboard/record',
+      'unavailable',
+    );
+    await settle(() => back.click());
+    await send(some(3));
+    expect(callWS).toHaveBeenCalledTimes(3);
+    expect(fake.subscriptions.filter((s) => s.message.limit !== undefined)).toHaveLength(1);
+  });
+
   it('opens a clean and keeps it open across tabs', async () => {
     const { root, fake, callWS, send } = await card();
     await settle(() => fake.latest('live').send(liveIdle));
