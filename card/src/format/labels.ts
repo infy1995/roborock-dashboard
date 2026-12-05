@@ -5,7 +5,7 @@ import { hasMessage, type Translate } from '../i18n';
 // The names of python-roborock's `RoborockErrorCode`, keyed by code.
 import errorCodes from './error_codes.json';
 import { isFailedWash, stateStep } from './steps';
-import { DASH } from './values';
+import { capitalize, DASH } from './values';
 
 const ERROR_NAMES: Record<string, string> = errorCodes;
 
@@ -19,6 +19,35 @@ export function roomName(
     return null;
   }
   return rooms[String(id)] || t('format.room', { id });
+}
+
+/** In a zone clean the robot reports each zone as a segment with an id from here up. */
+const FIRST_AREA_ID = 41;
+
+/** Whether a segment is an area of a zone clean; `rooms` are the names of the map. */
+export function isArea(id: number, rooms: Record<string, string>): boolean {
+  return id >= FIRST_AREA_ID && !rooms[String(id)];
+}
+
+/**
+ * The room names of the map, completed for a clean with the areas of a zone
+ * clean, worded as the Roborock app words them: numbered if there are several.
+ */
+export function withAreaNames(
+  rooms: Record<string, string>,
+  events: TimelineEvent[],
+  t: Translate,
+): Record<string, string> {
+  const segments = events.map((event) => event.values['2']);
+  const areas = new Set(segments.filter((id) => isArea(id, rooms)));
+  const numbered = areas.size > 1;
+  const names = { ...rooms };
+  for (const id of areas) {
+    names[String(id)] = numbered
+      ? t('format.area_numbered', { number: id - FIRST_AREA_ID + 1 })
+      : t('format.area');
+  }
+  return names;
 }
 
 export function errorName(code: number, t: Translate): string {
@@ -52,8 +81,7 @@ export function typeName(
     return t(key);
   }
   // A name newer than the card's texts, in words.
-  const words = name.replaceAll('_', ' ');
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return capitalize(name.replaceAll('_', ' '));
 }
 
 export function eventLabel(
@@ -64,6 +92,12 @@ export function eventLabel(
   const { type, values } = event;
   const room = roomName(values['2'] ?? null, rooms, t);
   switch (type) {
+    case 'clean_start': {
+      // The kinds of field 252: whole home, zone, rooms.
+      const key = `step.clean_start_${values['252']}`;
+      if (hasMessage(key)) return t(key);
+      break;
+    }
     case 'segment_clean_start':
       if (room !== null) return t('step.room_start', { room });
       break;
@@ -109,28 +143,29 @@ function valueText(group: string, code: number, t: Translate): string {
   return hasMessage(key) ? t(key) : String(code);
 }
 
-const ROOM_SETTINGS = [
+const CLEAN_SETTINGS = [
   ['3', 'suction'],
   ['4', 'water'],
   ['5', 'route'],
 ] as const;
 
-function roomSettings({ values }: TimelineEvent, t: Translate): string | null {
-  const parts = ROOM_SETTINGS.filter(([field]) => values[field] !== undefined).map(
+function cleanSettings({ values }: TimelineEvent, t: Translate): string | null {
+  const parts = CLEAN_SETTINGS.filter(([field]) => values[field] !== undefined).map(
     ([field, name]) => t(`detail.${name}`, { value: valueText(name, values[field], t) }),
   );
   if (values['6'] !== undefined) {
     parts.push(t('detail.passes', { value: values['6'] }));
   }
   const text = parts.join(', ');
-  return text ? text.charAt(0).toUpperCase() + text.slice(1) : null;
+  return text ? capitalize(text) : null;
 }
 
-/** The line under a step: the mode of a dock action or the settings of a room. */
+/** The line under a step: the mode of a dock action or the settings of a clean. */
 export function stepDetail(event: TimelineEvent, t: Translate): string | null {
   const { type, values } = event;
-  if (type === 'segment_clean_start') {
-    return roomSettings(event, t);
+  // The start of a clean holds what was asked for, the start of a room what it got.
+  if (type === 'clean_start' || type === 'segment_clean_start') {
+    return cleanSettings(event, t);
   }
   if (type === 'mop_wash_start' && values['521'] !== undefined) {
     return valueText('wash_mode', values['521'], t);

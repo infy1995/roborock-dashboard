@@ -1,6 +1,6 @@
 // "Now": the current clean while the vacuum cleans, otherwise the last one.
 import type { PanelProps } from '../../card/panels';
-import { DASH } from '../../format/values';
+import { capitalize, DASH } from '../../format/values';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { CurrentClean } from './current-clean';
 import { LastClean } from './last-clean';
@@ -18,7 +18,7 @@ export function NowPanel(props: PanelProps) {
     <CurrentClean {...props} live={live.data} />
   ) : (
     <>
-      <h2>{stateText ?? DASH}</h2>
+      <h2>{capitalize(stateText ?? DASH)}</h2>
       <LastClean {...props} />
     </>
   );

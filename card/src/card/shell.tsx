@@ -35,7 +35,8 @@ export function Shell(props: {
     stateText: props.stateText,
     loadMore: () => setLimit((old) => Math.min(old + HISTORY_PAGE, HISTORY_MAX)),
     retryMore: () => setRetries((old) => old + 1),
-    useRecord: (recordId) => useRecord(hass, entityId, recordId),
+    useRecord: (recordId) =>
+      useRecord(hass, entityId, recordId, history.status === 'ready' ? history.data : undefined),
   };
   const available = (id: PanelId) => panels.some((panel) => panel.id === id);
   const nav: Nav = {

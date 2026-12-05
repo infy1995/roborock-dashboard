@@ -43,6 +43,7 @@ DETAIL_KEYS = SUMMARY_KEYS | {
     "result",
     "complete",
     "dust_collection_status",
+    "dust_count_supported",
     "avoid_count",
     "wash_count",
     "map_flag",
@@ -92,6 +93,8 @@ class Robot:
         self.durations: dict[int, int] = {}
         # The complete flag of a record, if not 1.
         self.flags: dict[int, int | None] = {}
+        # The mop washes a record reports, if it reports them.
+        self.washes: dict[int, int] = {}
 
     async def send(self, command: str, params: Any) -> Any:
         if command != "get_clean_record":
@@ -105,8 +108,12 @@ class Robot:
         if self.failing:
             raise RoborockException("SECRET-TOKEN-1f9d")
         begin = self.begins.get(params[0], params[0])
+        washes = (
+            {"wash_count": self.washes[params[0]]} if params[0] in self.washes else {}
+        )
         return [
-            {
+            washes
+            | {
                 "begin": begin,
                 "end": begin + 600,
                 "duration": self.durations.get(params[0], 540),
@@ -356,6 +363,23 @@ async def test_a_listed_record_is_fetched_once(
     assert (await vacuum.history())["total"] == 1
 
 
+async def test_a_record_says_whether_its_dust_value_is_a_count(
+    vacuum: Vacuum, hass_storage: dict[str, Any]
+) -> None:
+    vacuum.list(BASE)
+    first = await vacuum.send("record", record_id=BASE)
+    assert first["result"]["dust_count_supported"] is False
+    # Read from the features when asked, not stored with the record.
+    features = vacuum.manager.coordinator.properties_api.device_features
+    features.is_collect_dust_count_show_supported = True
+    second = await vacuum.send("record", record_id=BASE)
+    assert second["result"]["dust_count_supported"] is True
+    assert vacuum.robot.records == [BASE]
+    await vacuum.manager.async_stop()
+    stored = json.dumps(hass_storage[history_store_key(DUID)])
+    assert "dust_count_supported" not in stored
+
+
 async def test_a_record_older_than_the_retention_is_returned(vacuum: Vacuum) -> None:
     vacuum.manager.history.retention = 1
     first, second = ids(2)
@@ -435,7 +459,7 @@ async def test_a_record_is_served_during_the_tail_once_the_task_ended(
     assert vacuum.robot.records == [BASE + 1, BASE]
 
 
-async def test_a_record_read_during_the_dock_work_is_final(
+async def test_a_second_read_updates_the_history_and_leaves_the_event_alone(
     hass: HomeAssistant, vacuum: Vacuum, clock: SimpleNamespace
 ) -> None:
     features = vacuum.manager.coordinator.properties_api.device_features
@@ -455,17 +479,66 @@ async def test_a_record_read_during_the_dock_work_is_final(
     assert fired.attributes["duration_s"] == 100
     changes = async_capture_events(hass, EVENT_STATE_CHANGED)
 
-    vacuum.robot.durations[second] = 160  # whatever the robot says later
+    vacuum.robot.durations[second] = 160
+    vacuum.robot.flags[second] = 1
     clock.now += 200
     await vacuum.poll(**IDLE)
-    await vacuum.poll()
-    assert vacuum.robot.records == [first, second]
+    assert vacuum.robot.records == [first, second, second]
     assert [c for c in changes if c.data["entity_id"] == target] == []
     assert hass.states.get(target) is fired
     summary = (await vacuum.history())["records"][0]
-    assert summary["duration_s"] == 100
+    assert (summary["duration_s"], summary["result"]) == (160, "completed")
     answer = await vacuum.send("record", record_id=second)
-    assert answer["result"]["duration_s"] == 100
+    assert answer["result"]["duration_s"] == 160
+
+
+async def test_a_second_read_is_pushed_when_only_the_record_differs(
+    vacuum: Vacuum, clock: SimpleNamespace
+) -> None:
+    """The card reads an open record anew with a push, whatever the summary says."""
+    features = vacuum.manager.coordinator.properties_api.device_features
+    features.is_clean_time_line_supported = True
+    first, second = ids(2)
+    vacuum.list(first)
+    await vacuum.poll()  # the first fill
+    await vacuum.poll(**ACTIVE)
+    vacuum.robot.timeline = page(0, 1)
+    vacuum.robot.timeline["events"].append(event(BASE + 1, 12))
+    vacuum.list(first, second)
+    vacuum.robot.washes[second] = 1
+    await vacuum.poll(**DOCKING)  # read early
+    await vacuum.client.send_json_auto_id(
+        {"type": "roborock_dashboard/subscribe_history", "entity_id": vacuum.entity}
+    )
+    assert (await vacuum.client.receive_json())["success"]
+    initial = (await vacuum.client.receive_json())["event"]
+
+    vacuum.robot.washes[second] = 2
+    clock.now += 200
+    await vacuum.poll(**IDLE)
+    pushed = await vacuum.client.receive_json()
+    assert pushed["type"] == "event"
+    assert pushed["event"] == initial
+    answer = await vacuum.send("record", record_id=second)
+    assert answer["result"]["wash_count"] == 2
+    assert vacuum.robot.records == [first, second, second]
+
+
+async def test_an_old_record_asked_during_the_dock_work_is_not_read_again(
+    vacuum: Vacuum, clock: SimpleNamespace
+) -> None:
+    features = vacuum.manager.coordinator.properties_api.device_features
+    features.is_clean_time_line_supported = True
+    await vacuum.poll(**ACTIVE)
+    vacuum.robot.timeline = page(0, 1)
+    vacuum.robot.timeline["events"].append(event(BASE + 1, 12))
+    await vacuum.poll(**DOCKING)  # the task ended; nothing is listed yet
+    vacuum.list(BASE)  # the first list a history sees is old news
+    assert (await vacuum.send("record", record_id=BASE))["success"]
+    clock.now += 1000
+    await vacuum.poll(**IDLE)
+    await vacuum.poll()
+    assert vacuum.robot.records == [BASE]
 
 
 async def test_no_request_after_a_failed_core_update(
@@ -724,6 +797,7 @@ async def test_history_and_record_fixtures_match_manager_payloads(
 
     api = make_properties_api(FakeStatus(**IDLE))
     api.command.send.side_effect = send
+    api.device_features.is_collect_dust_count_show_supported = True
     api.clean_summary.records = [1700090000, 1700007200, 1700000000]
     core = make_roborock_entry([coordinator("a", properties_api=api)])
     vacuum_id = _register_core_vacuum(hass, core, "a", "Saros 10R")

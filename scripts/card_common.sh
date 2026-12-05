@@ -1,4 +1,4 @@
-# Sourced by wsl_card.sh. Not meant to run on its own.
+# Sourced by wsl_card.sh and wsl_demo.sh. Not meant to run on its own.
 # Copies the card sources outside the repository so the Windows checkout is never
 # touched by node_modules, then installs the locked dependencies there.
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

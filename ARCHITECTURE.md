@@ -18,8 +18,8 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, and which timeline events are new. |
 | `options.py` | The numbers of the options flow, read with their defaults and limits. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel. |
-| `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: what is requested next, sending one record request and notifying listeners. |
-| `history_cache.py` | `HistoryCache`, the records and silent ids held in memory: which ids belong in it, their request order and pruning. |
+| `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: what is requested next, sending one record request, second reads of early records and notifying listeners. |
+| `history_cache.py` | `HistoryCache`, the records, silent ids and second reads held in memory: which ids belong in it, their request order and pruning. |
 | `history_entry.py` | `HistoryEntry`: the summary and the result (completed or interrupted) of a cached record, which the "Clean finished" event and the websocket share. |
 | `history_file.py` | The persistence of a history: the store key, loading with validation, saving and removal of the `Store`. |
 | `record_retries.py` | The failed record requests: the retry delay and limit, and records that wait for the end of the dock work. |
@@ -100,8 +100,13 @@ core update. A new clean or a timeline read cancels a record request in flight.
 
 A request made while the tail still lasts is `early` (`async_fetch_next` and
 `async_ensure` take the flag from the manager). A failed early request counts no
-attempt; its id is not asked early again. A record that arrives is final,
-whether it was asked early or not: no cached record is requested again.
+attempt; its id is not asked early again. The history notes an early record that
+is news (not silent) and, once a request is not early and no missing record is
+due (one that waits for its retry or is given up does not hold it back), reads
+it again. `_replace` then updates the cache and, if the record differs, tells
+only the change listeners (the history subscriptions, also when no field of the
+summary differs): nothing is announced, and the "Clean finished" entity keeps
+what it fired with.
 
 The ids of past cleans come from `record_ids()`, which reads core's clean
 summary and sends nothing. `add_listener` reports added records, with `silent`
@@ -127,7 +132,8 @@ history's `async_ensure`, which adds that the history is ready and idle and that
 the id is listed and not waiting for a retry or for the end of the dock work.
 Such a request takes the same slot as one of the fill, so it is cancelled by the
 same events. It is the one request that core's updates do not trigger. Nothing is
-queued: a refused caller asks again.
+queued: a refused caller asks again. The answer adds `dust_count_supported`,
+read from the source when answering and not stored with the record.
 
 ## History storage
 
@@ -140,9 +146,8 @@ queued: a refused caller asks again.
 - The key holds a hash of the device id (`history_store_key`), because Home
   Assistant names stores in its messages.
 - It holds the records, keyed by the requested id (not by the record's `begin`),
-  and the ids that are never announced as new. Files written by 0.4.1 also list
-  ids to be read again (`reread`); the list is ignored and not written back, so
-  the version did not change.
+  the ids that are never announced as new, and the ids to be read again
+  (`reread`; optional, as older files lack it, so the version did not change).
   The newest records are kept, as many as the retention option says.
 - The version is `STORAGE_VERSION`. A store of another version, or one that
   cannot be read, is left untouched and nothing is saved in that run; content
@@ -157,9 +162,9 @@ queued: a refused caller asks again.
 
 Clean data (the live timeline, record ids, records, room names and what the
 robot supports) reaches the manager and the history only through
-`CleanDataSource`: `supports_live`, `supports_history`, `live_timeline`,
-`record_ids`, `record` and `room_names`. The seam does not cover the rest:
-`manager.py` reads core's status
+`CleanDataSource`: `supports_live`, `supports_history`, `supports_dust_count`,
+`live_timeline`, `record_ids`, `record` and `room_names`. The seam does not
+cover the rest: `manager.py` reads core's status
 trait (through `activity.py` and `live.py`) and the coordinator's
 `last_update_success` itself, subscribes to the coordinator for its updates,
 and creates the `RawCommandSource`.
@@ -184,7 +189,7 @@ their sources; their stand-in for `hass` is `card/src/testing/fake-hass.ts`.
 | `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`), their payload types (`card/src/data/types.ts`) and the hooks that hold the data (`card/src/data/hooks.ts`). |
 | `panels/now/` | The "Now" panel: the current clean, or the last one. |
 | `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one opened clean (`card/src/panels/history/details.tsx`), the choice between them (`card/src/panels/history/index.tsx`) and the mark of an interrupted clean (`card/src/panels/history/result.tsx`). |
-| `ui/` | Parts panels share: the time line of steps (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`) and keeping the keyboard focus (`card/src/ui/focus.ts`). |
+| `ui/` | Parts panels share: the time line of steps, oldest on top, folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`) and keeping the keyboard focus (`card/src/ui/focus.ts`). |
 | `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`). |
 | `i18n/` | The texts, in English and Polish. |
 | `styles/` | The styles of the shadow root. |
@@ -197,9 +202,10 @@ its entity changes, also one that is not confirmed yet.
 
 The card renews its subscriptions itself (`resubscribe: false`): the
 connection of Home Assistant would renew them, but drops one that is rejected,
-as happens while Home Assistant starts, without telling the card. It also
-neither rejects nor sends again a subscription that was on its way when it was
-lost. A hook asks again, without timers:
+as happens while Home Assistant starts, without telling the card. Without that
+renewal, a lost connection rejects a subscription still on its way with the
+lost-connection result, and a confirmed one gets nothing. A hook asks again,
+without timers:
 
 - each time the connection fires `ready` (it is back): for a subscription,
   whether it has answered or not, and for a record whose read failed (a read on
@@ -215,8 +221,13 @@ rejected, the shorter list stays and the result carries the code as
 limit anew (`retryMore`, also at the largest limit, where asking for more is not
 possible). A working subscription is only renewed after `ready`; across a
 reload of the integration the server moves it to the new manager
-([docs/websocket.md](docs/websocket.md#reloads)). A record that was read is not
-read again.
+([docs/websocket.md](docs/websocket.md#reloads)).
+
+A stored record can change, so `useRecord` reads the open one again with every
+history push that lists it. The integration answers that from its history; a
+record that a push does not list is never asked because of it, as that could
+send a request to the robot. What is shown stays while the read is on its way
+and if it fails; it is not repeated before the next such push.
 
 Rules of the card:
 
@@ -235,6 +246,13 @@ Rules of the card:
 - A value the robot did not report shows as a dash, never as 0, and an unknown
   type or code never breaks the card.
 
+`card/demo/` is a page for looking at the card without Home Assistant
+([CONTRIBUTING.md](CONTRIBUTING.md#card-demo)): `card/demo/index.html` with the
+switches, `card/demo/main.ts`, which mounts the real element, and
+`card/demo/fake-hass.ts`, its stand-in for `hass`, fed from the payload
+examples. `card/vite.demo.config.ts` serves it. It is not part of the bundle or
+of the coverage, but `npm run verify` type-checks and lints it.
+
 ## Scripts
 
 | Script | What it does |
@@ -242,6 +260,7 @@ Rules of the card:
 | `scripts/wsl_test.sh` | Python tests with coverage in WSL, from a fresh copy on the Linux disk. |
 | `scripts/wsl_precommit.sh` | Runs the hooks of `.pre-commit-config.yaml` on all files in WSL. |
 | `scripts/wsl_card.sh` | Lints, tests and builds the card in WSL, using `scripts/card_common.sh`. |
+| `scripts/wsl_demo.sh` | Serves the card demo in WSL, from a copy of its own. |
 | `scripts/bump_version.py` | Bumps the version and rolls the changelog. |
 | `scripts/check_versions.py` | Checks that manifest, changelog and tag agree. |
 | `scripts/check_changelog.py` | The pull request check for a changelog entry. |

@@ -80,13 +80,19 @@ describe('now panel while cleaning', () => {
     expect(groupSteps).toHaveBeenCalledTimes(2);
   });
 
-  it('reveals the earlier steps', async () => {
-    const { root } = await show({});
-    await settle(() => button(root, 'Show earlier')!.click());
-    expect(labels(root)).toEqual(['Kitchen, in progress', 'Unknown step (99)', 'Start: Living room']);
+  it.each([
+    ['en', 'Show earlier', 'Hide earlier'],
+    ['pl', 'Pokaż wcześniejsze', 'Ukryj wcześniejsze'],
+  ])('reveals the earlier steps and hides them again (%s)', async (language, more, less) => {
+    const { root } = await show({}, {}, language);
+    await settle(() => button(root, more)!.click());
+    expect(root.querySelectorAll('.step')).toHaveLength(3);
+    await settle(() => button(root, less)!.click());
+    expect(root.querySelectorAll('.step')).toHaveLength(2);
+    expect(button(root, more)).toBeDefined();
   });
 
-  it('shows the four newest small steps of the current room, newest first', async () => {
+  it('shows the four newest small steps of the current room, oldest of them first', async () => {
     const small: TimelineEvent[] = [1, 2, 3, 4, 5].map((n) => ({
       time: begin + 1000 + n,
       type: 'unknown',
@@ -96,16 +102,71 @@ describe('now panel while cleaning', () => {
     const { root } = await show({ live: ready({ ...active, events: [...active.events, ...small] }) });
     expect(labels(root)).toEqual([
       'Kitchen, in progress',
-      'Unknown step (105)',
-      'Unknown step (104)',
-      'Unknown step (103)',
       'Unknown step (102)',
+      'Unknown step (103)',
+      'Unknown step (104)',
+      'Unknown step (105)',
     ]);
+  });
+
+  it.each([
+    ['en', [41], 'Zone cleaning', ['Area, in progress']],
+    ['pl', [41], 'Sprzątanie strefowe', ['Obszar, w trakcie']],
+    ['en', [41, 42], 'Zone cleaning', ['Start: Area 1', 'Area 2, in progress']],
+    ['pl', [41, 42], 'Sprzątanie strefowe', ['Początek: Obszar 1', 'Obszar 2, w trakcie']],
+  ])('heads a zone clean and names its areas (%s, %j)', async (language, ids, title, steps) => {
+    const events: TimelineEvent[] = ids.map((id, index) => ({
+      time: begin + index,
+      type: 'segment_clean_start',
+      raw_type: 0,
+      values: { '2': id },
+    }));
+    const { root } = await show(
+      { live: ready({ ...active, room_id: ids.at(-1)!, events }) },
+      {},
+      language,
+    );
+    expect(headline(root)).toBe(title);
+    const all = button(root, createTranslator(language)('now.show_earlier'));
+    if (all) await settle(() => all.click());
+    expect(labels(root)).toEqual(steps);
+  });
+
+  it('heads a zone clean before any step of its area', async () => {
+    const { root } = await show({ live: ready({ ...active, room_id: 41, events: [] }) });
+    expect(headline(root)).toBe('Zone cleaning');
+  });
+
+  it('keeps the name of a room of the map as headline, whatever its id', async () => {
+    const { root } = await show({
+      live: ready({ ...active, room_id: 41, rooms: { '41': 'Hall' } }),
+    });
+    expect(headline(root)).toBe('Hall');
+  });
+
+  it('keeps the number of a room without a name as headline', async () => {
+    const { root } = await show({ live: ready({ ...active, room_id: 40 }) });
+    expect(headline(root)).toBe('Room 40');
   });
 
   it('takes the state as headline without a room', async () => {
     const { root } = await show({ live: ready({ ...active, room_id: null }) });
     expect(headline(root)).toBe('Cleaning');
+  });
+
+  it('starts the headline and the summary with a capital letter', async () => {
+    const { root } = await show(
+      { live: ready({ ...active, room_id: null, begin: null }), stateText: 'sprzątanie' },
+      {},
+      'pl',
+    );
+    expect(headline(root)).toBe('Sprzątanie');
+    expect(root.querySelector('.summary')?.textContent).toBe('Sprzątanie, 14 m² w 18 min');
+  });
+
+  it('starts the headline of an idle vacuum with a capital letter', async () => {
+    const { root } = await show({ live: ready(idle), stateText: 'zadokowany' }, {}, 'pl');
+    expect(headline(root)).toBe('Zadokowany');
   });
 
   it('shows a dash for what the robot did not report', async () => {
@@ -114,7 +175,15 @@ describe('now panel while cleaning', () => {
       stateText: null,
     });
     expect(headline(root)).toBe('–');
-    expect(root.querySelector('.summary')?.textContent).toBe('–, – in –, started at –');
+    expect(root.querySelector('.summary')?.textContent).toBe('–, – in –');
+  });
+
+  it.each([
+    ['en', 'Cleaning', 'Cleaning, 14 m² in 18 min'],
+    ['pl', 'Sprzątanie', 'Sprzątanie, 14 m² w 18 min'],
+  ])('leaves out an unknown start time (%s)', async (language, stateText, summary) => {
+    const { root } = await show({ live: ready({ ...active, begin: null }), stateText }, {}, language);
+    expect(root.querySelector('.summary')?.textContent).toBe(summary);
   });
 
   it('says that a model without a live timeline reports no steps', async () => {

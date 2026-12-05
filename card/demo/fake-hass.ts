@@ -1,0 +1,271 @@
+// A stand-in for Home Assistant, fed from the websocket examples that the tests
+// of the integration and the card share. Everything here is synthetic.
+import historyExample from '../../tests/fixtures/websocket/history.json';
+import activeExample from '../../tests/fixtures/websocket/live_active.json';
+import idleExample from '../../tests/fixtures/websocket/live_idle.json';
+import recordExample from '../../tests/fixtures/websocket/record.json';
+import { RECORD, SUBSCRIBE_LIVE } from '../src/data/client';
+import type { Hass, HassConnection } from '../src/data/hass';
+import type {
+  HistoryPayload,
+  LivePayload,
+  RecordPayload,
+  RecordSummary,
+  TimelineEvent,
+} from '../src/data/types';
+
+export const SCENARIOS = {
+  cleaning: 'Cleaning',
+  idle: 'Idle',
+  'no-live': 'No live support',
+  loading: 'Loading',
+  'first-fill': 'First fill',
+  'empty-history': 'Empty history',
+  'missing-entity': 'Wrong entity: missing',
+  'other-vacuum': 'Wrong entity: not Roborock',
+  'no-integration': 'Integration not answering',
+};
+export type Scenario = keyof typeof SCENARIOS;
+
+/** How long an answer takes, and how long a lost connection stays lost. */
+const ANSWER_MS = 150;
+const LOST_MS = 5000;
+
+const VACUUM = 'vacuum.demo_robot';
+const OTHER = 'vacuum.other_brand';
+
+const history = historyExample as unknown as HistoryPayload;
+const active = activeExample as unknown as LivePayload;
+const idle = idleExample as unknown as LivePayload;
+const record = recordExample as unknown as RecordPayload;
+
+// The examples are dated 2023. The demo moves them, so that the newest clean
+// ended three hours ago and the running one began a minute longer ago than its
+// duration.
+const now = Date.now();
+const pastShift = now - 3 * 3600_000 - Date.parse(history.records[0].end!);
+const liveShift = Math.round(now / 1000) - 60 - active.duration_s! - active.begin!;
+
+function moved(iso: string | null, by = pastShift): string | null {
+  return iso === null ? null : new Date(Date.parse(iso) + by).toISOString();
+}
+
+const examples: RecordSummary[] = history.records.map((summary) => ({
+  ...summary,
+  begin: moved(summary.begin),
+  end: moved(summary.end),
+}));
+
+// More cleans than the first page of the list, so that "Show older" appears.
+const older: RecordSummary[] = Array.from({ length: 21 }, (_, index) => {
+  const days = (index + 1) * 2;
+  const source = examples[index % 2];
+  return {
+    ...source,
+    record_id: record.record_id - days * 86_400,
+    begin: moved(source.begin, -days * 86_400_000),
+    end: moved(source.end, -days * 86_400_000),
+    start_type: ['app', 'schedule', 'button'][index % 3],
+    clean_type: ['all_zone', 'select_zone'][index % 2],
+    finish_reason: source.result === 'completed' ? 'finished_cleaning' : 'manual_interrupt',
+  };
+});
+
+const allRecords = [...examples, ...older];
+
+/** A step `after` seconds into the running clean. */
+function step(
+  after: number,
+  type: string,
+  rawType: number,
+  values: Record<string, number> = {},
+): TimelineEvent {
+  return { time: active.begin! + after, type, raw_type: rawType, values };
+}
+
+// More steps than the example holds: problems, second lines and more small
+// steps under the current room than are shown at first.
+const events = [
+  ...active.events,
+  step(1, 'clean_start', 25, { '252': 1 }),
+  step(60, 'mop_wash_start', 52, { '521': 10 }),
+  step(90, 'mop_wash_end', 53, { '531': 10 }),
+  step(500, 'error', 31, { '311': 38 }),
+  step(790, 'segment_skipped', 63, { '2': 18 }),
+  step(850, 'parameter_set', 21),
+  step(880, 'carpet_mop_lift', 45, { '451': 1 }),
+  step(900, 'mop_wash_start', 52, { '521': 2 }),
+  step(920, 'dust_collection_start', 54, { '541': 4 }),
+]
+  .map((event) =>
+    // The settings of the rooms, shown under their starts.
+    event.type === 'segment_clean_start'
+      ? { ...event, values: { ...event.values, '3': 3, '4': 2, '5': 0, '6': 1 } }
+      : event,
+  )
+  .sort((a, b) => a.time - b.time)
+  .map((event) => ({ ...event, time: event.time + liveShift }));
+
+const cleaning: LivePayload = { ...active, begin: active.begin! + liveShift, events };
+
+function livePayload(scenario: Scenario): LivePayload {
+  if (scenario === 'cleaning') {
+    return cleaning;
+  }
+  if (scenario === 'no-live') {
+    return { ...cleaning, supports_live: false, room_id: null, begin: null, events: [] };
+  }
+  return idle;
+}
+
+function historyPayload(scenario: Scenario, limit: number): HistoryPayload {
+  if (scenario === 'empty-history') {
+    return { records: [], total: 0, complete: true };
+  }
+  const records = scenario === 'first-fill' ? examples : allRecords;
+  return {
+    records: records.slice(0, limit),
+    total: records.length,
+    complete: scenario !== 'first-fill',
+  };
+}
+
+/** The example record for its own id; the other listed cleans borrow its details. */
+function recordPayload(id: number): RecordPayload {
+  const summary = allRecords.find((item) => item.record_id === id);
+  if (!summary) {
+    throw { code: 'not_found' };
+  }
+  if (id === record.record_id) {
+    return { ...record, ...summary };
+  }
+  return {
+    ...record,
+    ...summary,
+    raw_start_type: null,
+    raw_clean_type: null,
+    raw_finish_reason: null,
+    wash_count: summary.duration_s === null ? null : record.wash_count,
+    dust_collection_status: summary.duration_s === null ? null : record.dust_collection_status,
+  };
+}
+
+const STATE_TEXTS: Record<string, Record<string, string>> = {
+  en: { cleaning: 'Cleaning', docked: 'Docked' },
+  pl: { cleaning: 'Sprzątanie', docked: 'Zadokowany' },
+};
+
+export function createFakeHass(scenario: Scenario, report: (text: string) => void) {
+  let lost = false;
+  let returns = 0;
+  const listeners = new Set<() => void>();
+
+  /** The code Home Assistant rejects a command with in this scenario, if it does. */
+  const refusal = () =>
+    scenario === 'no-integration'
+      ? 'unknown_command'
+      : scenario === 'other-vacuum'
+        ? 'not_found'
+        : null;
+
+  /** Answers after a moment; never while loading, and not over a lost connection. */
+  function answer<T>(make: () => T): Promise<T> {
+    if (scenario === 'loading') {
+      return new Promise(() => {});
+    }
+    return new Promise((resolve, reject) => {
+      setTimeout(() => {
+        try {
+          if (lost) {
+            // As home-assistant-js-websocket rejects for a lost connection.
+            throw { error: { code: 3 } };
+          }
+          const code = refusal();
+          if (code) {
+            throw { code };
+          }
+          resolve(make());
+        } catch (error) {
+          reject(error);
+        }
+      }, ANSWER_MS);
+    });
+  }
+
+  const connection: HassConnection = {
+    addEventListener: (_type, listener) => {
+      listeners.add(listener);
+    },
+    removeEventListener: (_type, listener) => {
+      listeners.delete(listener);
+    },
+    subscribeMessage<T>(callback: (message: T) => void, message: object) {
+      const { type, limit = 50 } = message as { type: string; limit?: number };
+      return answer(() => {
+        const live = livePayload(scenario);
+        const payload =
+          type === SUBSCRIBE_LIVE
+            ? // The battery drops with each return, to show that the card asked again.
+              { ...live, battery: live.battery! - returns }
+            : historyPayload(scenario, limit);
+        // Home Assistant confirms the subscription before the first message.
+        setTimeout(() => callback(payload as T));
+        report(`answered ${type}`);
+        return () => Promise.resolve();
+      });
+    },
+  };
+
+  const state = scenario === 'cleaning' || scenario === 'no-live' ? 'cleaning' : 'docked';
+
+  /** A new object each time, as Home Assistant replaces `hass`. */
+  function hass(language: string): Hass {
+    return {
+      states: {
+        [VACUUM]: { entity_id: VACUUM, state, attributes: { friendly_name: 'Demo robot' } },
+        [OTHER]: { entity_id: OTHER, state, attributes: { friendly_name: 'Other vacuum' } },
+      },
+      entities: {
+        [VACUUM]: { entity_id: VACUUM, platform: 'roborock', device_id: 'demo' },
+        [OTHER]: { entity_id: OTHER, platform: 'other', device_id: 'other' },
+      },
+      config: { components: scenario === 'no-integration' ? [] : ['roborock_dashboard'] },
+      language,
+      formatEntityState: (entity) => STATE_TEXTS[language]?.[entity.state] ?? entity.state,
+      callWS<T>(message: object) {
+        const { type, record_id } = message as { type: string; record_id: number };
+        return answer(() => {
+          if (type !== RECORD) {
+            throw { code: 'unknown_command' };
+          }
+          const payload = recordPayload(record_id) as T;
+          report(`answered ${type} ${record_id}`);
+          return payload;
+        });
+      },
+      connection,
+    };
+  }
+
+  const entityId =
+    scenario === 'missing-entity'
+      ? 'vacuum.no_such_robot'
+      : scenario === 'other-vacuum'
+        ? OTHER
+        : VACUUM;
+
+  /** Loses the connection and, a few seconds later, brings it back (`ready`). */
+  function loseConnection(returned: () => void): void {
+    lost = true;
+    report(`connection lost; back in ${LOST_MS / 1000} s`);
+    setTimeout(() => {
+      lost = false;
+      returns += 1;
+      report('connection back (ready)');
+      listeners.forEach((listener) => listener());
+      returned();
+    }, LOST_MS);
+  }
+
+  return { entityId, hass, loseConnection };
+}

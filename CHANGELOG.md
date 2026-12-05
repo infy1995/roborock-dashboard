@@ -13,16 +13,21 @@ changes bump the minor version.
 
 - Websocket API for the dashboard card: the live payload now includes room names
   from the current map (`rooms`), and `roborock_dashboard/subscribe_history`
-  pushes clean history updates on every change.
+  pushes clean history updates on every change. A record also says whether its
+  dust emptying value is a number on your vacuum (`dust_count_supported`).
 - The dashboard card shows your vacuum, in place of the placeholder: its name
   and battery, and a "Now" panel. While it cleans you see the current room, the
   area, duration and start time, and the steps of the clean with their times,
-  with problems such as an empty water tank or a skipped room pointed out.
-  Otherwise you see its state and the last clean. A "History" panel lists past
-  cleans by day, marks the interrupted ones and opens the details of each: area,
-  duration, how it was started and why it ended, mop washes and the error. The
-  card is available in English and Polish and follows your theme. Choose the
-  vacuum in the card editor; a card you added before asks you to do that.
+  from the oldest at the top to the newest at the bottom, with problems such as
+  an empty water tank or a skipped room pointed out. The latest steps show at
+  first, and a button shows the earlier ones and hides them again. Otherwise you
+  see its state and the last clean. A "History" panel lists past cleans by day,
+  marks the interrupted ones and opens the details of each: area, duration, how
+  it was started and why it ended, mop washes, dust emptying and the error. A
+  day of another year is shown with the year, and while Home Assistant is away the card says
+  that it asks again by itself. The card is available in English and Polish and
+  follows your theme. Choose the vacuum in the card editor; a card you added
+  before asks you to do that.
 
 ### Changed
 
@@ -30,6 +35,17 @@ changes bump the minor version.
   (appliances and cleaning), so catalogs such as HACS can list it there.
 - The installation steps no longer ask for a restart after the first download;
   Home Assistant asks for one with a repair after an update.
+- For contributors: `npm run demo` in `card/` (in WSL: `scripts/wsl_demo.sh`)
+  shows the dashboard card in a browser with made-up data, without Home
+  Assistant or a robot.
+
+### Fixed
+
+- The record of a new clean read while the dock was still working is read once
+  more after the dock has finished, so values such as the number of dust
+  emptyings match the Roborock app. The "Clean finished" entity keeps what it
+  fired with; the history and the card, also in the details of a clean you have
+  open, show the final record.
 
 ## [0.4.2] - 2026-12-04
 

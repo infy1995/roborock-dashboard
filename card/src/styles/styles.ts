@@ -36,7 +36,7 @@ button {
   font: inherit;
   cursor: pointer;
 }
-button:focus-visible, li:focus-visible {
+button:focus-visible {
   outline: 2px solid var(--primary-color);
   outline-offset: 2px;
 }
@@ -94,6 +94,14 @@ ol, ul {
 }
 .timeline {
   margin-top: 16px;
+}
+/* Shows and hides the earlier steps, above the list. */
+.earlier {
+  display: block;
+  margin-top: 8px;
+}
+.earlier + .timeline {
+  margin-top: 0;
 }
 .step {
   display: grid;

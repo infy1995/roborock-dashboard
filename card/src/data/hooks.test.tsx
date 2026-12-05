@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import { fakeConnection, fakeHass, mount, settle, VACUUM } from '../testing/fake-hass';
 import type { Hass } from './hass';
+import type { HistoryPayload, RecordPayload } from './types';
 import { useHistory, useLive, useRecord, type Loadable } from './hooks';
 
 const live = { active: true };
@@ -23,6 +24,12 @@ function probe<T>(use: (hass: Hass, entityId: string, extra: number) => Loadable
     },
   };
 }
+
+/**
+ * What home-assistant-js-websocket rejects with when the connection is lost: a
+ * whole result, from `callWS` and `subscribeMessage` alike, or the bare code.
+ */
+const LOST = { type: 'result', success: false, error: { code: 3, message: 'Connection lost' } };
 
 const silenceDebug = () => vi.spyOn(console, 'debug').mockImplementation(() => {});
 
@@ -121,8 +128,11 @@ describe('useLive', () => {
 
   it.each([
     [{ code: 'not_found', message: 'Vacuum not found' }, 'not_found'],
-    [{ code: 3 }, '3'],
-    [3, 'unknown'],
+    [LOST, 'connection_lost'],
+    [3, 'connection_lost'],
+    [{ code: 3 }, 'connection_lost'],
+    [2, '2'],
+    [{ error: { code: 'other' } }, 'other'],
     [null, 'unknown'],
     [{ message: 'no code' }, 'unknown'],
   ])('reports a command rejected with %j by its code', async (error, code) => {
@@ -188,7 +198,6 @@ function dashboard(connection: Hass['connection'], loaded: boolean, others: stri
 }
 
 describe('recovery', () => {
-  const CONNECTION_LOST = 3;
   const asking = (cause: string, command = 'roborock_dashboard/subscribe_live') => [
     'roborock-dashboard-card: asking again for %s: %s',
     command,
@@ -282,7 +291,7 @@ describe('recovery', () => {
     const fake = fakeConnection();
     const hook = probe(useLive);
     await hook.show(fakeHass({ connection: fake.connection }));
-    await settle(() => fake.latest('live').reject(CONNECTION_LOST));
+    await settle(() => fake.latest('live').reject(LOST));
     expect(fake.subscriptions).toHaveLength(1);
     await settle(fake.reconnect);
     expect(fake.subscriptions).toHaveLength(2);
@@ -306,7 +315,8 @@ describe('recovery', () => {
     const hook = probe(useLive);
     await hook.show(fakeHass({ connection: fake.connection }));
     await settle(() => fake.latest('live').send(live));
-    // The connection neither rejects nor sends again what was on its way.
+    // `ready` alone renews: the fake leaves the one on its way unanswered, where
+    // the library would reject it with the lost-connection result.
     await settle(fake.reconnect);
     await settle(fake.reconnect);
     expect(fake.subscriptions).toHaveLength(3);
@@ -442,10 +452,10 @@ describe('recovery', () => {
     });
     const hook = probe(useRecord);
     await hook.show(hass(false), VACUUM, 5);
-    await settle(() => calls[0].reject(CONNECTION_LOST));
+    await settle(() => calls[0].reject(LOST));
     await settle(fake.reconnect);
     expect(calls).toHaveLength(2);
-    expect(hook.last()).toEqual({ status: 'error', code: 'unknown' });
+    expect(hook.last()).toEqual({ status: 'error', code: 'connection_lost' });
     await settle(() => calls[1].reject({ code: 'not_found' }));
     await hook.show(hass(false), VACUUM, 5);
     expect(calls).toHaveLength(2);
@@ -631,6 +641,23 @@ describe('useRecord', () => {
     expect(debug).not.toHaveBeenCalled();
   });
 
+  // The notice of these two says that the card asks again by itself.
+  it.each([
+    [LOST, 'connection_lost'],
+    [{ code: 'unknown_command' }, 'unknown_command'],
+  ])('asks again for a record rejected with %j', async (error, code) => {
+    silenceDebug();
+    const fake = fakeConnection();
+    const calls: { reject(e: unknown): void }[] = [];
+    const callWS = <T,>() => new Promise<T>((_resolve, reject) => calls.push({ reject }));
+    const hook = probe(useRecord);
+    await hook.show(fakeHass({ connection: fake.connection, callWS }), VACUUM, 5);
+    await settle(() => calls[0].reject(error));
+    expect(hook.last()).toEqual({ status: 'error', code });
+    await settle(fake.reconnect);
+    expect(calls).toHaveLength(2);
+  });
+
   it('reports a record that cannot be read', async () => {
     const debug = silenceDebug();
     const { calls, hass } = answers();
@@ -643,5 +670,190 @@ describe('useRecord', () => {
       'roborock_dashboard/record',
       'unavailable',
     );
+  });
+});
+
+describe('useRecord with the history', () => {
+  const RECORD = 'roborock_dashboard/record';
+  /** A history push that lists these records. */
+  const push = (...ids: number[]) =>
+    ({
+      records: ids.map((record_id) => ({ record_id })),
+      total: ids.length,
+      complete: true,
+    }) as HistoryPayload;
+  const read = (wash_count: number) => ({ record_id: 5, wash_count });
+  const shown = (wash_count: number) => ({ status: 'ready', data: read(wash_count) });
+  const again = [
+    'roborock-dashboard-card: asking again for %s: %s',
+    RECORD,
+    'the history lists it anew',
+  ];
+
+  function opened() {
+    const fake = fakeConnection();
+    const calls: { resolve(data: unknown): void; reject(error: unknown): void }[] = [];
+    const callWS = <T,>() =>
+      new Promise<T>((resolve, reject) => {
+        calls.push({ resolve: (data) => resolve(data as T), reject });
+      });
+    const hass = (connection = fake.connection) => fakeHass({ connection, callWS });
+    const seen: Loadable<RecordPayload>[] = [];
+    function Probe(props: { hass: Hass; recordId: number; pushed?: HistoryPayload }) {
+      seen.push(useRecord(props.hass, VACUUM, props.recordId, props.pushed));
+      return null;
+    }
+    let container: HTMLElement | undefined;
+    return {
+      fake,
+      calls,
+      hass,
+      seen,
+      last: () => seen.at(-1),
+      async show(pushed?: HistoryPayload, recordId = 5, on = hass()) {
+        container = await mount(<Probe hass={on} recordId={recordId} pushed={pushed} />, container);
+        await settle();
+      },
+      async remove() {
+        await settle(() => render(null, container!));
+      },
+    };
+  }
+
+  /** A record that is open and read, with the push that listed it then. */
+  async function read5() {
+    const hook = opened();
+    const first = push(5, 4);
+    await hook.show(first);
+    await settle(() => hook.calls[0].resolve(read(1)));
+    return { ...hook, first };
+  }
+
+  it('reads the record anew with a push that lists it, keeping it until then', async () => {
+    const debug = silenceDebug();
+    const hook = await read5();
+    const before = hook.seen.length;
+    await hook.show(push(5, 4));
+    expect(hook.calls).toHaveLength(2);
+    expect(debug.mock.calls).toEqual([again]);
+    await settle(() => hook.calls[1].resolve(read(2)));
+    expect(hook.last()).toEqual(shown(2));
+    expect(hook.seen.slice(before).map((state) => state.status)).not.toContain('loading');
+    await hook.show(push(5));
+    await settle(() => hook.calls[2].resolve(read(3)));
+    expect(hook.last()).toEqual(shown(3));
+  });
+
+  it('asks nothing while nothing is pushed', async () => {
+    const hook = await read5();
+    await hook.show(hook.first);
+    await hook.show(hook.first);
+    // The history is not there for a moment.
+    await hook.show(undefined);
+    expect(hook.calls).toHaveLength(1);
+  });
+
+  it('never asks again for a record that a push does not list', async () => {
+    silenceDebug();
+    const hook = opened();
+    await hook.show(push(4));
+    await settle(() => hook.calls[0].reject({ code: 'unavailable' }));
+    await hook.show(push(4, 3));
+    await hook.show(push());
+    expect(hook.calls).toHaveLength(1);
+    expect(hook.last()).toEqual({ status: 'error', code: 'unavailable' });
+  });
+
+  it('keeps the record when reading it anew fails, until the next push', async () => {
+    const debug = silenceDebug();
+    const hook = await read5();
+    const second = push(5);
+    await hook.show(second);
+    await settle(() => hook.calls[1].reject({ code: 'unavailable' }));
+    expect(hook.last()).toEqual(shown(1));
+    expect(debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: keeping what is shown of the record, reading it again failed: %s',
+      'unavailable',
+    );
+    await settle(hook.fake.reconnect);
+    await hook.show(second);
+    expect(hook.calls).toHaveLength(2);
+    await hook.show(push(5));
+    await settle(() => hook.calls[2].resolve(read(2)));
+    expect(hook.last()).toEqual(shown(2));
+    await hook.show(push(5));
+    await settle(() => hook.calls[3].reject({ code: 'unavailable' }));
+    expect(hook.last()).toEqual(shown(2));
+  });
+
+  it('keeps an error until the record is read for a push that lists it', async () => {
+    silenceDebug();
+    const hook = opened();
+    await hook.show(push(5));
+    await settle(() => hook.calls[0].reject({ code: 'unavailable' }));
+    await hook.show(push(5));
+    expect(hook.last()).toEqual({ status: 'error', code: 'unavailable' });
+    await settle(() => hook.calls[1].resolve(read(2)));
+    expect(hook.last()).toEqual(shown(2));
+  });
+
+  it('lets only the latest read for a push count', async () => {
+    silenceDebug();
+    const hook = await read5();
+    await hook.show(push(5));
+    await hook.show(push(5));
+    // A push without the record asks nothing and drops nothing.
+    await hook.show(push(4));
+    expect(hook.calls).toHaveLength(3);
+    await settle(() => hook.calls[1].resolve(read(2)));
+    expect(hook.last()).toEqual(shown(1));
+    await settle(() => hook.calls[2].resolve(read(3)));
+    expect(hook.last()).toEqual(shown(3));
+  });
+
+  it('prefers the read made for a push to a first read that answers later', async () => {
+    silenceDebug();
+    const hook = opened();
+    await hook.show(push(4));
+    await hook.show(push(5, 4));
+    await settle(() => hook.calls[1].resolve(read(2)));
+    await settle(() => hook.calls[0].resolve(read(1)));
+    expect(hook.last()).toEqual(shown(2));
+  });
+
+  it('ends with the record', async () => {
+    const debug = silenceDebug();
+    const hook = await read5();
+    await hook.show(push(5));
+    await hook.remove();
+    debug.mockClear();
+    const renders = hook.seen.length;
+    await settle(() => hook.calls[1].reject({ code: 'unavailable' }));
+    expect(hook.seen).toHaveLength(renders);
+    expect(debug).not.toHaveBeenCalled();
+  });
+
+  it('starts over with another record', async () => {
+    silenceDebug();
+    const hook = await read5();
+    const second = push(5, 4);
+    await hook.show(second);
+    await settle(() => hook.calls[1].resolve(read(2)));
+    await hook.show(second, 4);
+    expect(hook.calls).toHaveLength(3);
+    expect(hook.last()).toEqual({ status: 'loading' });
+  });
+
+  it('starts over on a new connection', async () => {
+    silenceDebug();
+    const hook = await read5();
+    await hook.show(push(5));
+    const other = hook.hass(fakeConnection().connection);
+    await hook.show(undefined, 5, other);
+    expect(hook.calls).toHaveLength(3);
+    await settle(() => hook.calls[1].resolve(read(2)));
+    expect(hook.last()).toEqual({ status: 'loading' });
+    await hook.show(push(5), 5, other);
+    expect(hook.calls).toHaveLength(4);
   });
 });

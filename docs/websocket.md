@@ -85,11 +85,13 @@ Returns the finished cleans stored in the
 | `complete` | boolean | False while the first fill is unfinished: the robot's list of past cleans has not been seen yet, or a clean of that fill is still to be read. Records given up on after repeated failures do not count. A new clean that is not read yet does not make it false. |
 
 Each summary has `record_id` and the other
-[attributes of the "Clean finished" event](entities.md#clean-finished-event-entity),
-with the same values; one the robot did not report is null. It also has
-`result`: `completed` or `interrupted`, the event type of that entity
-(`interrupted` also when the record does not say). Do not confuse it with the
-`complete` of the whole response, which is about the first fill.
+[attributes of the "Clean finished" event](entities.md#clean-finished-event-entity);
+one the robot did not report is null. It also has `result`: `completed` or
+`interrupted`, the event type of that entity (`interrupted` also when the record
+does not say). Do not confuse it with the `complete` of the whole response, which
+is about the first fill. These are the values of the first read of the record,
+which the event keeps; a
+[second read](entities.md#clean-finished-event-entity) can change them here.
 
 ```json
 {
@@ -116,8 +118,10 @@ with the same values; one the robot did not report is null. It also has
 
 Returns an empty result, then sends an event message with the same payload as
 `roborock_dashboard/history`, at once and whenever the cached cleans or
-`complete` change. It sends nothing to the robot. End it with
-`unsubscribe_events`.
+`complete` change. A change of a cached record counts also when no field of its
+summary differs: a client that shows a [record](#roborock_dashboardrecord) listed
+in the message can read it again, which is answered from the history. It sends
+nothing to the robot. End it with `unsubscribe_events`.
 
 ## `roborock_dashboard/record`
 
@@ -133,10 +137,13 @@ robot's record, as it reported them (integers, or null):
 | `complete` | 1 if the record marks the clean as complete. |
 | `raw_start_type`, `raw_clean_type`, `raw_finish_reason` | The codes behind the three names, also for a code that reads `unknown`. |
 | `area_ids` | A list of integers the record carries under this name, or null. |
+| `dust_count_supported` | True if `dust_collection_status` is the number of dust emptyings on this vacuum; otherwise a value above 0 only means that the dust bin was emptied. Read from the vacuum's features when asked, without a request; not part of the stored record. |
 | `avoid_count`, `wash_count`, `wash_time`, `clean_mop`, `dust_collection_status`, `map_flag`, `manual_replenish`, `dirty_replenish`, `is_replenish`, `has_omission`, `task_id`, `extra_time`, `sub_source` | Further values of the record, passed on without interpretation. |
 
 A stored record is answered from the history, without a request to the robot,
-whatever the robot is doing. Otherwise the record is read from the robot with
+whatever the robot is doing. The record of a new clean read while the dock was
+still working is [read once more](entities.md#clean-history) later, so its
+values can change. Otherwise the record is read from the robot with
 one request, if the robot's list of past cleans holds the id. It is then stored,
 unless it is older than the cleans the history keeps.
 

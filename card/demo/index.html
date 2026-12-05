@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Roborock Dashboard card demo</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 16px;
+        background: var(--primary-background-color);
+        color: var(--primary-text-color);
+        font-family: Roboto, Noto, 'Segoe UI', sans-serif;
+      }
+      .switches {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 16px;
+        font-size: 13px;
+      }
+      #log {
+        min-height: 1.4em;
+        margin: 8px 0;
+        color: var(--secondary-text-color);
+        font-size: 13px;
+      }
+      #stage {
+        max-width: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="switches">
+      <label>State <select id="state"></select></label>
+      <label>
+        Language
+        <select id="lang">
+          <option value="en">en</option>
+          <option value="pl">pl</option>
+        </select>
+      </label>
+      <label>
+        Theme
+        <select id="theme">
+          <option value="light">light</option>
+          <option value="dark">dark</option>
+        </select>
+      </label>
+      <label>
+        Width
+        <select id="width">
+          <option value="100%">full</option>
+          <option value="280px">280 px</option>
+        </select>
+      </label>
+      <button id="lose" type="button">Lose connection</button>
+    </div>
+    <p id="log" role="status"></p>
+    <div id="stage"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -63,6 +63,26 @@ def make_manager(
     return VacuumManager(hass, entry, core), core, api
 
 
+@pytest.mark.parametrize("supported", [True, False])
+async def test_dust_count_support_is_logged_once_per_vacuum(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture, supported: bool
+) -> None:
+    api = make_properties_api(FakeStatus(**IDLE))
+    api.device_features.is_collect_dust_count_show_supported = supported
+    core = FakeCoordinator(api, DUID)
+    entry = MockConfigEntry(domain=DOMAIN)
+    entry.add_to_hass(hass)
+    manager = VacuumManager(hass, entry, core)
+    await manager.async_start()
+    core.poll()
+    core.poll()
+    await settle(hass)
+    line = f"Vacuum ...1234 reports a count of dust emptyings: {supported}"
+    assert caplog.messages.count(line) == 1
+    assert DUID not in caplog.text
+    await manager.async_stop()
+
+
 def _docked(state: RoborockStateCode, in_cleaning: Any) -> SimpleNamespace:
     return SimpleNamespace(in_cleaning=in_cleaning, state=state)
 

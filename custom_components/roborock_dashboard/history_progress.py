@@ -21,20 +21,23 @@ class HistoryProgress:
         # Whether records of the silent backlog are still to be fetched.
         self._filling = False
 
-    def waiting(self, reason: str, pending: int) -> None:
-        """Log why pending records are not requested now, when the reason changes."""
-        # The reason makes it news, not the number.
-        key = reason if pending else None
+    def waiting(self, reason: str, pending: int, again: int) -> None:
+        """Log why records are not requested now, when the reason changes.
+
+        ``pending`` records are missing, ``again`` wait for their second read.
+        """
+        waiting = None
+        if pending:
+            waiting = f"{pending} records pending, fetch waits"
+        elif again:
+            waiting = f"{again} records to read again, wait"
+        # The reason and the kind of line make it news, not the number.
+        key = None if waiting is None else f"{bool(pending)} {reason}"
         if key == self._logged_wait:
             return
         self._logged_wait = key
-        if key is not None:
-            _LOGGER.debug(
-                "History of %s: %d records pending, fetch waits: %s",
-                short_id(self.duid),
-                pending,
-                reason,
-            )
+        if waiting is not None:
+            _LOGGER.debug("History of %s: %s: %s", short_id(self.duid), waiting, reason)
 
     def request_sent(self) -> None:
         """A request went out: the next wait is news again."""

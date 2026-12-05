@@ -220,7 +220,6 @@ describe('history details', () => {
     expect(texts(root, '.result')).toEqual(['Completed']);
     expect(facts(root)).toEqual([
       ['Area', '25 m²'],
-      ['Without repeats', '25 m²'],
       ['Duration', '15 min'],
       ['End', formatTime(full.end)],
       ['Started from', 'Button on the robot'],
@@ -228,16 +227,43 @@ describe('history details', () => {
       ['Finish reason', 'Unknown (1)'],
       ['Passes', '1'],
       ['Mop washes', '1'],
+      ['Dust emptying', '1'],
       ['Error', 'None'],
     ]);
   });
 
-  it('keeps the area with repeats apart from the area without', async () => {
+  it('shows only the area with repeats', async () => {
     const { root } = await show(detail({ area_m2: 21, cleaned_area_m2: 31 }), opened);
-    expect(facts(root).slice(0, 2)).toEqual([
-      ['Area', '31 m²'],
-      ['Without repeats', '21 m²'],
-    ]);
+    expect(facts(root)[0]).toEqual(['Area', '31 m²']);
+    expect(root.textContent).not.toContain('21 m²');
+  });
+
+  const dust = (root: ParentNode) => facts(root).find(([label]) => label === 'Dust emptying');
+
+  it.each([
+    ['a count', 3, true, '3'],
+    ['a count of none', 0, true, '0'],
+    ['emptied', 1, false, 'Yes'],
+    ['emptied, whatever the value', 3, false, 'Yes'],
+    ['not emptied', 0, false, 'No'],
+    ['not reported, with a count', null, true, '–'],
+    ['not reported', null, false, '–'],
+    ['emptied, support not told', 2, undefined, 'Yes'],
+    ['not emptied, support not told', 0, undefined, 'No'],
+  ])('shows dust emptying: %s', async (_name, value, supported, text) => {
+    const changes = { dust_collection_status: value, dust_count_supported: supported };
+    const { root } = await show(detail(changes), opened);
+    expect(dust(root)).toEqual(['Dust emptying', text]);
+  });
+
+  it.each([
+    [1, false, 'Tak'],
+    [0, false, 'Nie'],
+    [2, true, '2'],
+  ])('shows dust emptying in Polish for %s', async (value, supported, text) => {
+    const changes = { dust_collection_status: value, dust_count_supported: supported };
+    const { root } = await show(detail(changes), opened, 'pl');
+    expect(facts(root)).toContainEqual(['Opróżnianie kurzu', text]);
   });
 
   it('marks an interrupted clean', async () => {
@@ -261,6 +287,7 @@ describe('history details', () => {
       cleaned_area_m2: null,
       clean_times: null,
       wash_count: null,
+      dust_collection_status: null,
       start_type: null,
       clean_type: null,
       finish_reason: null,
@@ -287,7 +314,7 @@ describe('history details', () => {
       finish_reason: 'finished_cleaning',
     };
     const { root } = await show(detail(names), opened);
-    expect(facts(root).slice(4, 7)).toEqual([
+    expect(facts(root).slice(3, 6)).toEqual([
       ['Started from', 'Door bell'],
       ['Type', 'Unknown'],
       ['Finish reason', 'Cleaning finished'],
@@ -296,7 +323,7 @@ describe('history details', () => {
 
   it('speaks Polish', async () => {
     const { root } = await show({}, opened, 'pl');
-    expect(facts(root)).toContainEqual(['Bez powtórek', '25 m²']);
+    expect(facts(root)).toContainEqual(['Powierzchnia', '25 m²']);
     expect(facts(root)).toContainEqual(['Rodzaj', 'Nieznane (0)']);
     expect(facts(root)).toContainEqual(['Błąd', 'Brak']);
   });
@@ -471,6 +498,42 @@ describe('history in the card', () => {
     await send(some(3));
     expect(root.querySelector('[role="alert"]')).toBeNull();
     expect(limits()).toEqual([20, 40, 40, 40]);
+  });
+
+  it('follows a record that changes while its details are open', async () => {
+    const { root, fake, callWS, send, debug } = await card();
+    await settle(() => button(root, 'History')!.click());
+    await send(some(3));
+    await settle(() => rows(root)[0].click());
+    const back = button(root, 'Back')!;
+    expect(document.activeElement).toBe(back);
+    const washes = () => facts(root).find(([label]) => label === 'Mop washes')![1];
+    expect(washes()).toBe('1');
+    let answer: (record: RecordPayload) => void = () => {};
+    callWS.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    // Only the record differs; the pushed summaries are the same.
+    await send(some(3));
+    expect(callWS).toHaveBeenCalledTimes(2);
+    expect(washes()).toBe('1');
+    expect(root.querySelector('[role]')).toBeNull();
+    await settle(() => answer({ ...full, wash_count: 2 }));
+    expect(washes()).toBe('2');
+    expect(document.activeElement).toBe(back);
+    callWS.mockImplementationOnce(() => Promise.reject({ code: 'unavailable' }));
+    await send(some(3));
+    expect(callWS).toHaveBeenCalledTimes(3);
+    expect(washes()).toBe('2');
+    expect(root.querySelector('[role]')).toBeNull();
+    expect(document.activeElement).toBe(back);
+    expect(debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: %s failed: %s',
+      'roborock_dashboard/record',
+      'unavailable',
+    );
+    await settle(() => back.click());
+    await send(some(3));
+    expect(callWS).toHaveBeenCalledTimes(3);
+    expect(fake.subscriptions.filter((s) => s.message.limit !== undefined)).toHaveLength(1);
   });
 
   it('opens a clean and keeps it open across tabs', async () => {

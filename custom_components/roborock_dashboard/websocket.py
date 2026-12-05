@@ -50,16 +50,19 @@ def history_payload(history: CleanHistory, limit: int) -> dict[str, Any]:
     }
 
 
-def record_payload(entry: HistoryEntry) -> dict[str, Any]:
+def record_payload(entry: HistoryEntry, dust_count_supported: bool) -> dict[str, Any]:
     """Return everything known about one clean, as plain JSON.
 
-    The summary, plus the other fields of the record.
+    The summary, plus the other fields of the record and whether its dust value
+    is a count on this vacuum.
     """
     data = entry.record.to_dict()
     # The summary gives these in readable units.
     for name in ("duration", "area", "cleaned_area"):
         del data[name]
-    return data | summary_payload(entry)
+    return (
+        data | summary_payload(entry) | {"dust_count_supported": dust_count_supported}
+    )
 
 
 def live_payload(live: LiveClean) -> dict[str, Any]:
@@ -290,7 +293,12 @@ async def ws_record(
             msg["id"], ERR_UNAVAILABLE, "Record not available now; try again later"
         )
         return
-    connection.send_result(msg["id"], record_payload(HistoryEntry(record_id, record)))
+    connection.send_result(
+        msg["id"],
+        record_payload(
+            HistoryEntry(record_id, record), manager.source.supports_dust_count
+        ),
+    )
 
 
 @callback

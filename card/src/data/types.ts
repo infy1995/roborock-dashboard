@@ -55,7 +55,10 @@ export interface RecordPayload extends RecordSummary {
   wash_count: number | null;
   wash_time: number | null;
   clean_mop: number | null;
+  /** The number of dust emptyings if `dust_count_supported`, else above 0 for emptied. */
   dust_collection_status: number | null;
+  /** Missing counts as false. */
+  dust_count_supported?: boolean;
   map_flag: number | null;
   manual_replenish: number | null;
   dirty_replenish: number | null;

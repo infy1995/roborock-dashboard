@@ -1,7 +1,15 @@
 import type { TimelineEvent } from '../data/types';
 import { createTranslator } from '../i18n';
 import { dayLabel, formatTime } from './dates';
-import { errorName, eventLabel, formatError, roomName, stepDetail, typeName } from './labels';
+import {
+  errorName,
+  eventLabel,
+  formatError,
+  roomName,
+  stepDetail,
+  typeName,
+  withAreaNames,
+} from './labels';
 import { DASH, formatArea, formatDuration, formatPercent } from './values';
 
 const en = createTranslator('en');
@@ -77,6 +85,32 @@ describe('dates', () => {
     expect(dayLabel(iso(1, 27), now, pl, 'pl')).toBe('Piątek, 27 lutego');
     expect(dayLabel(iso(1, 27), now, en, 'de')).toBe('Friday 27 February');
   });
+
+  it('adds the year to a day of another year', () => {
+    const newYear = new Date(2026, 0, 1, 0, 30);
+    const at = (year: number, month: number, day: number) =>
+      new Date(year, month, day, 12).toISOString();
+    expect(dayLabel(at(2025, 11, 30), newYear, en, 'en')).toBe('Tuesday, 30 December 2025');
+    expect(dayLabel(at(2025, 11, 30), newYear, pl, 'pl')).toBe('Wtorek, 30 grudnia 2025');
+    // The same day and month, a year earlier.
+    expect(dayLabel(at(2025, 1, 27), now, en, 'en')).toBe('Thursday, 27 February 2025');
+  });
+
+  it('keeps today and yesterday across New Year', () => {
+    const newYear = new Date(2026, 0, 1, 0, 30);
+    expect(dayLabel(new Date(2026, 0, 1, 0, 5).toISOString(), newYear, en, 'en')).toBe('Today');
+    const eve = new Date(2025, 11, 31, 23, 50).toISOString();
+    expect(dayLabel(eve, newYear, en, 'en')).toBe('Yesterday');
+    expect(dayLabel(eve, newYear, pl, 'pl')).toBe('Wczoraj');
+  });
+});
+
+describe('mop wash end reasons', () => {
+  it('names the dock bumpers as faults', () => {
+    expect(en('wash_end_reason.20')).toBe('left dock bumper error');
+    expect(en('wash_end_reason.21')).toBe('middle dock bumper error');
+    expect(en('wash_end_reason.22')).toBe('right dock bumper error');
+  });
 });
 
 describe('rooms and errors', () => {
@@ -86,6 +120,31 @@ describe('rooms and errors', () => {
     expect(roomName(18, rooms, en)).toBe('Room 18');
     expect(roomName(16, {}, pl)).toBe('Pokój 16');
     expect(roomName(16, { '16': '' }, en)).toBe('Room 16');
+  });
+
+  const segments = (...ids: number[]) => ids.map((id) => event('segment_enter', { '2': id }));
+
+  it('names the only area of a zone clean without a number', () => {
+    const events = [...segments(41, 41, 16, 40), event('mop_wash_start')];
+    const named = withAreaNames(rooms, events, en);
+    expect(roomName(41, named, en)).toBe('Area');
+    expect(roomName(41, withAreaNames(rooms, events, pl), pl)).toBe('Obszar');
+    expect(roomName(40, named, en)).toBe('Room 40');
+    expect(roomName(16, named, en)).toBe('Kitchen');
+  });
+
+  it('numbers the areas when the clean has more than one', () => {
+    const named = withAreaNames(rooms, segments(41, 42), en);
+    expect(roomName(41, named, en)).toBe('Area 1');
+    expect(roomName(42, named, en)).toBe('Area 2');
+    expect(roomName(42, withAreaNames(rooms, segments(41, 42), pl), pl)).toBe('Obszar 2');
+  });
+
+  it('keeps the name of a room of the map, whatever its id', () => {
+    const map = { '41': 'Hall', '42': '' };
+    const named = withAreaNames(map, segments(41, 42), en);
+    // The named room is no area, so the other one is the only area.
+    expect(named).toEqual({ '41': 'Hall', '42': 'Area' });
   });
 
   it('names error codes and keeps the number of the others', () => {
@@ -171,9 +230,9 @@ describe('step texts', () => {
   });
 
   it('uses the name of the type otherwise', () => {
-    expect(label('clean_start', { '252': 3 })).toBe('Cleaning started');
+    expect(label('clean_start')).toBe('Cleaning started');
     expect(label('mop_wash_start', {}, pl)).toBe('Mycie mopa');
-    expect(label('clean_resume', { '131': 2 })).toBe('Cleaning resumed');
+    expect(label('clean_resume', { '131': 2 })).toBe('Cleaning');
   });
 });
 
@@ -207,23 +266,51 @@ describe('detail lines', () => {
   it('lists the settings of a room', () => {
     const values = { '2': 16, '3': 4, '4': 2, '5': 0, '6': 2 };
     expect(detail('segment_clean_start', values)).toBe(
-      'Suction: max, water: medium, route: daily, passes: 2',
+      'Suction: max, mop: standard, route: standard, passes: 2',
     );
     expect(detail('segment_clean_start', values, pl)).toBe(
-      'Ssanie: maks., woda: średnio, trasa: codzienna, przejścia: 2',
+      'Tryb ssania: maksymalny, mop: standard, tryb trasy: mop. ogólne, przejścia: 2',
     );
+  });
+
+  it.each([
+    [{ '3': 9, '5': 2 }, 'Tryb ssania: wyłączony, szczotka uniesiona, tryb trasy: własny'],
+    [{ '5': 6 }, 'Tryb trasy: inteligentny'],
+  ])('agrees with the Polish labels for %j', (values, text) => {
+    expect(detail('segment_clean_start', values, pl)).toBe(text);
   });
 
   it('shows unconfirmed settings as their number and leaves out missing ones', () => {
     expect(detail('segment_clean_start', { '3': 42, '4': 25, '5': 9 })).toBe(
-      'Suction: 42, water: 25, route: 9',
+      'Suction: 42, mop: 25, route: 9',
     );
-    expect(detail('segment_clean_start', { '4': 0 }, pl)).toBe('Woda: wyłączona');
+    expect(detail('segment_clean_start', { '4': 0 }, pl)).toBe('Mop: wyłączony');
     expect(detail('segment_clean_start', { '2': 16 })).toBeNull();
   });
 
+  it('lists the settings of a clean under its start', () => {
+    const values = { '251': 2, '252': 3, '3': 4, '4': 0, '5': 0, '6': 2 };
+    expect(detail('clean_start', values)).toBe('Suction: max, mop: off, route: standard, passes: 2');
+    expect(detail('clean_start', { '252': 1 })).toBeNull();
+  });
+
   it('has none for other steps', () => {
-    expect(detail('clean_start', { '3': 4, '521': 2 })).toBeNull();
+    expect(detail('segment_enter', { '3': 4, '521': 2 })).toBeNull();
+  });
+});
+
+describe('the start of a clean', () => {
+  it.each([
+    [1, 'Full cleaning started', 'Początek pełnego sprzątania'],
+    [2, 'Zone cleaning started', 'Początek sprzątania strefowego'],
+    [3, 'Room cleaning started', 'Początek sprzątania wybranych pokoi'],
+  ])('names the kind %i', (kind, english, polish) => {
+    expect(label('clean_start', { '252': kind })).toBe(english);
+    expect(label('clean_start', { '252': kind }, pl)).toBe(polish);
+  });
+
+  it('stays general for another kind', () => {
+    expect(label('clean_start', { '252': 9 })).toBe('Cleaning started');
   });
 });
 
@@ -232,6 +319,11 @@ describe('the types of a clean', () => {
     expect(typeName('start_type', 'app', en)).toBe('App');
     expect(typeName('clean_type', 'select_zone', pl)).toBe('Wybrane pokoje');
     expect(typeName('finish_reason', 'finished_cleaning', en, 5)).toBe('Cleaning finished');
+  });
+
+  it('names a zone clean as the Roborock app does', () => {
+    expect(typeName('clean_type', 'draw_zone', en)).toBe('Zone cleaning');
+    expect(typeName('clean_type', 'draw_zone', pl)).toBe('Sprzątanie strefowe');
   });
 
   it('adds the code of a type it cannot name, if there is one', () => {

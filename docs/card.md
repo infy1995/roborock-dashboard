@@ -8,43 +8,58 @@ only shows; it controls nothing.
 
 Add "Roborock Dashboard" from the card picker, or as a manual card, and choose
 the vacuum in the card editor. The editor offers the vacuums of the core
-Roborock integration. In YAML:
+Roborock integration; a card from the picker starts with the first of them. In
+YAML:
 
 ```yaml
 type: custom:roborock-dashboard-card
 entity: vacuum.my_vacuum
 ```
 
-A card added with an earlier version has no `entity` and asks you to choose a
-vacuum.
+`entity` is the only setting. A card added with an earlier version has none and
+asks you to choose a vacuum.
 
-## While the vacuum cleans
+## Now
+
+The "Now" panel is open at first. It shows the current clean while the vacuum
+cleans, and otherwise the last one.
+
+### While the vacuum cleans
 
 - The headline is the room being cleaned, or the state of the vacuum if the room
-  is not known.
-- One line sums the clean up: state, area, duration and the time it began.
-- Below it the steps of the clean, with their times. A step such as the start of
-  a room carries the smaller steps that followed it; the newest are on top. The
-  start of the room being cleaned reads "Kitchen, in progress".
+  is not known. While the robot is in a zone of a zone clean, it reads "Zone
+  cleaning", as in the Roborock app.
+- One line sums the clean up: state, area, duration and, if the robot reports
+  it, the time it began.
+- Below it the steps of the clean, with their times, running down in time: the
+  oldest on top, the newest at the bottom. A step such as the start of a room
+  carries the smaller steps that followed it. The start of a clean says what
+  kind it is (the whole home, a zone or chosen rooms) and the settings asked
+  for. The start of the room being cleaned reads "Kitchen, in progress".
 - You see the latest of these groups with its four newest small steps. "Show
-  earlier" shows all of them.
+  earlier", above them, shows all steps, and the card grows to fit them. The
+  same button then reads "Hide earlier" and folds the steps again. It is there
+  only if the short view leaves steps out.
 
 The robot reports far more steps than are worth reading, so the card follows
 what the Roborock app shows. It also points out problems, marked in your theme's
 warning colour: a robot error by name, a mop wash that did not finish with the
 reason, and a skipped room. Some steps carry a second line, such as the mop wash
-mode or the settings of a room.
+mode or the settings of a clean or a room. The names of the mop and route
+settings follow the Roborock app for a model with a vibrating mop; the app may
+word them differently for other models.
 
 A vacuum without the live clean timeline shows the headline and the summary
 line, and says that it reports no steps (see
 [Robot support](entities.md#robot-support)).
 
-## Between cleans
+### Between cleans
 
 The headline is the state of the vacuum, followed by the last clean in the
 [clean history](entities.md#clean-history): the area including repeated passes,
 the duration, the day and the time it ended. "Details" opens that clean in the
-history. While the history is still empty the card says so.
+history. While the history is still empty the card says so, or that older cleans
+are being loaded.
 
 ## History
 
@@ -63,16 +78,19 @@ Select a clean to see its details:
 
 | Detail | Meaning |
 | --- | --- |
-| Area, Without repeats | The cleaned area including repeated passes, as in the Roborock app, and without them. |
+| Area | The cleaned area including repeated passes, as in the Roborock app. |
 | Duration, End | The cleaning time and the time of day the clean ended. |
 | Started from, Type, Finish reason | How it was started, what was cleaned and why it ended. |
 | Passes, Mop washes | The number of passes and of mop washes the robot recorded. |
+| Dust emptying | The number of times the dock emptied the dust bin, if the vacuum reports a number; otherwise "Yes" or "No". |
 | Error | The robot error recorded for the clean by name, or "None". |
 
 Above them are the day and time the clean began and whether it was completed or
 interrupted. "Back" returns to the list; the opened clean stays open while you
-look at "Now". A clean that cannot be read right now says so; go back and open
-it again later. The steps of past cleans are not shown yet.
+look at "Now". Open details follow the history: if the record changes, as after
+its [second read](entities.md#clean-history), they show the new values. A clean
+that cannot be read right now says so; go back and open it again later. The
+steps of past cleans are not shown yet.
 
 ## Texts and values
 
@@ -81,9 +99,12 @@ it again later. The steps of past cleans are not shown yet.
 - Colours and fonts come from your theme.
 - Room names come from the current map of the vacuum. A room without a name
   there, for example of another floor, is shown by its number ("Room 16").
+- In the steps of a zone clean the zones read "Area", or "Area 1", "Area 2" and
+  so on when the clean has more than one, as in the Roborock app.
 - A value the robot did not report shows as "–". A step or a code the card does
   not know is shown with its number, for example "Unknown (7)".
-- Days and times are those of the time zone of your browser.
+- Days and times are those of the time zone of your browser. A day of another
+  year is shown with the year.
 
 ## When there is no data
 

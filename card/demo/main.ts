@@ -1,0 +1,121 @@
+// The demo page: the real card element with a fake `hass`, and a few switches.
+// Not part of the card bundle; see CONTRIBUTING.md.
+import '../src/main';
+import { CARD_TYPE, type RoborockDashboardCard } from '../src/card/element';
+import { createFakeHass, SCENARIOS, type Scenario } from './fake-hass';
+
+// The theme variables the card and the stand-in below use, with the values of
+// Home Assistant's default theme.
+const THEMES: Record<string, Record<string, string>> = {
+  light: {
+    '--primary-color': '#009ac7',
+    '--primary-text-color': '#141414',
+    '--secondary-text-color': '#5e5e5e',
+    '--divider-color': '#0000001f',
+    '--card-background-color': '#ffffff',
+    '--primary-background-color': '#fafafa',
+    '--warning-color': '#ffa600',
+  },
+  dark: {
+    '--primary-color': '#009ac7',
+    '--primary-text-color': '#e1e1e1',
+    '--secondary-text-color': '#9b9b9b',
+    '--divider-color': '#e1e1e11f',
+    '--card-background-color': '#1c1c1c',
+    '--primary-background-color': '#111111',
+    '--warning-color': '#ffa600',
+  },
+};
+
+/** `ha-card` exists only in Home Assistant: its box, roughly. */
+class HaCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' }).innerHTML = `<style>
+      :host {
+        display: block;
+        background: var(--card-background-color);
+        border: 1px solid var(--divider-color);
+        border-radius: 12px;
+      }
+    </style><slot></slot>`;
+  }
+}
+customElements.define('ha-card', HaCard);
+
+const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const stage = element('stage');
+const log = element('log');
+const lose = element<HTMLButtonElement>('lose');
+const switches = {
+  state: element<HTMLSelectElement>('state'),
+  lang: element<HTMLSelectElement>('lang'),
+  theme: element<HTMLSelectElement>('theme'),
+  width: element<HTMLSelectElement>('width'),
+};
+
+for (const [value, label] of Object.entries(SCENARIOS)) {
+  switches.state.add(new Option(label, value));
+}
+// The address holds the switches, so that a view can be linked and reloaded.
+const params = new URLSearchParams(location.search);
+for (const [name, select] of Object.entries(switches)) {
+  const value = params.get(name);
+  if ([...select.options].some((option) => option.value === value)) {
+    select.value = value!;
+  }
+}
+
+let fake: ReturnType<typeof createFakeHass>;
+let card: RoborockDashboardCard;
+
+function applyLook(): void {
+  for (const [name, value] of Object.entries(THEMES[switches.theme.value])) {
+    document.documentElement.style.setProperty(name, value);
+  }
+  document.documentElement.style.colorScheme = switches.theme.value;
+  document.documentElement.lang = switches.lang.value;
+  stage.style.width = switches.width.value;
+  const query = Object.entries(switches).map(([name, select]) => [name, select.value]);
+  history.replaceState(null, '', `?${new URLSearchParams(query)}`);
+}
+
+/** A new card and a new connection: each state starts afresh. */
+function start(): void {
+  const created = createFakeHass(switches.state.value as Scenario, (text) => {
+    // A card that was replaced has nothing more to say.
+    if (created === fake) {
+      log.textContent = text;
+    }
+  });
+  fake = created;
+  log.textContent = '';
+  lose.disabled = false;
+  card = document.createElement(CARD_TYPE) as RoborockDashboardCard;
+  card.setConfig({ type: `custom:${CARD_TYPE}`, entity: fake.entityId });
+  card.hass = fake.hass(switches.lang.value);
+  stage.replaceChildren(card);
+}
+
+switches.state.addEventListener('change', () => {
+  applyLook();
+  start();
+});
+switches.lang.addEventListener('change', () => {
+  applyLook();
+  card.hass = fake.hass(switches.lang.value);
+});
+switches.theme.addEventListener('change', applyLook);
+switches.width.addEventListener('change', applyLook);
+lose.addEventListener('click', () => {
+  const current = fake;
+  lose.disabled = true;
+  current.loseConnection(() => {
+    if (current === fake) {
+      lose.disabled = false;
+    }
+  });
+});
+
+applyLook();
+start();

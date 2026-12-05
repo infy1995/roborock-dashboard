@@ -31,6 +31,8 @@ class StoredHistory:
     records: dict[int, CleanRecordDetail]
     # Ids that are never announced; ``None`` while there is no history yet.
     known: set[int] | None
+    # Cached records that are to be read again.
+    reread: set[int]
 
 
 def history_store_key(duid: str) -> str:
@@ -145,8 +147,20 @@ class HistoryFile:
                 short_id(self.duid),
                 dropped,
             )
-        # A ``reread`` list written by 0.4.1 is ignored.
-        return StoredHistory(records, known_ids)
+        reread = self._parse_reread(data.get("reread", []), records)
+        return StoredHistory(records, known_ids, reread)
+
+    def _parse_reread(
+        self, stored: Any, records: dict[int, CleanRecordDetail]
+    ) -> set[int]:
+        """Return the stored ids to be read again; older stores have none."""
+        if not isinstance(stored, list):
+            _LOGGER.debug(
+                "History of %s: list of records to be read again unusable; dropped",
+                short_id(self.duid),
+            )
+            return set()
+        return {item for item in stored if type(item) is int and item in records}
 
     def _data(self) -> dict[str, Any]:
         """Return what is written to the store; called when it is written."""
@@ -163,4 +177,6 @@ class HistoryFile:
             ],
             # The robot keeps far fewer ids than this, so none it lists is lost.
             "known": sorted(history.known or (), reverse=True)[:MAX_RETENTION],
+            # Optional: stores written by older versions lack it.
+            "reread": sorted(history.reread, reverse=True),
         }

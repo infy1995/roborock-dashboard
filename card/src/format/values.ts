@@ -30,3 +30,8 @@ export function formatDuration(seconds: number | null, t: Translate): string {
     ? t('format.hours', { hours })
     : t('format.hours_minutes', { hours, minutes });
 }
+
+/** The text with a capital first letter: Home Assistant words some states without. */
+export function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
