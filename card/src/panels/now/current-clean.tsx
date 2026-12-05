@@ -14,7 +14,7 @@ const RECENT_STEPS = 4;
 export function CurrentClean({ data, t, language, live }: PanelProps & { live: LivePayload }) {
   const state = capitalize(data.stateText ?? DASH);
   const groups = useMemo(() => groupSteps(live.events), [live.events]);
-  const rooms = withAreaNames(live.rooms, live.events, live.room_id, t);
+  const rooms = withAreaNames(live.rooms, live.events, t);
   // In a zone clean the Roborock app heads with the kind of clean, not the area.
   const inArea = live.room_id !== null && isArea(live.room_id, live.rooms);
   const headline = inArea ? t('now.zone_cleaning') : roomName(live.room_id, rooms, t);

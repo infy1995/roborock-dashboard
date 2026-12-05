@@ -36,16 +36,11 @@ export function isArea(id: number, rooms: Record<string, string>): boolean {
 export function withAreaNames(
   rooms: Record<string, string>,
   events: TimelineEvent[],
-  currentRoom: number | null,
   t: Translate,
 ): Record<string, string> {
   const segments = events.map((event) => event.values['2']);
   const areas = new Set(segments.filter((id) => isArea(id, rooms)));
   const numbered = areas.size > 1;
-  // The robot may be in an area before the timeline has a step of it.
-  if (currentRoom !== null && isArea(currentRoom, rooms)) {
-    areas.add(currentRoom);
-  }
   const names = { ...rooms };
   for (const id of areas) {
     names[String(id)] = numbered
