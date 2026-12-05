@@ -492,6 +492,7 @@ async def test_timeline_pages_ask_for_the_given_begin_from_the_next_step() -> No
         ),
         ([page(0, 3, need_clear=1)], 1, "a page asking to clear"),
         ([page(0, 0, more=1)], 1, "an empty page with more to come"),
+        ([page(0, 3, more=1), {}], 2, "no page after one with more to come"),
         ([{**page(0, 3), "num": 5}], 1, "a page with another count of steps"),
         (
             [page(0, 3, more=1), {**page(3, 2), "num": 1}],

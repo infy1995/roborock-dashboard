@@ -1,4 +1,4 @@
-"""Which failed record requests may be tried again, and when."""
+"""Which failed record and timeline requests may be tried again, and when."""
 
 from __future__ import annotations
 
@@ -13,26 +13,38 @@ from .util import short_id
 # These lines belong to the history in the log, whichever module writes them.
 _LOGGER = logging.getLogger(f"{__package__}.history")
 
-# Failed record requests per history store: id -> (attempts, time of the last one).
-# Kept for the Home Assistant run, so a reload does not reset the retry limit.
+# Failed requests per key: id -> (attempts, time of the last one). The records of
+# a history use its store key, their timelines a key derived from it. Kept for the
+# Home Assistant run, so a reload does not reset the retry limit.
 FAILURES: HassKey[dict[str, dict[int, tuple[int, float]]]] = HassKey(
     f"{DOMAIN}_record_failures"
 )
 
 
+def timeline_failures_key(key: str) -> str:
+    """Return the key of the failed timelines of the history with this store key."""
+    return f"{key}.timelines"
+
+
 def forget_failures(hass: HomeAssistant, key: str) -> None:
-    """Forget the failed records of the history with this store key."""
-    hass.data.get(FAILURES, {}).pop(key, None)
+    """Forget the failed requests of the history with this store key."""
+    failures = hass.data.get(FAILURES, {})
+    failures.pop(key, None)
+    failures.pop(timeline_failures_key(key), None)
 
 
 class RecordRetries:
-    """The failed record requests of one history.
+    """The failed requests of one kind of one history.
 
-    The times passed in are monotonic seconds.
+    ``subject`` names in the log what the ids stand for. The times passed in are
+    monotonic seconds.
     """
 
-    def __init__(self, hass: HomeAssistant, key: str, duid: str) -> None:
+    def __init__(
+        self, hass: HomeAssistant, key: str, duid: str, subject: str = "record"
+    ) -> None:
         self.duid = duid
+        self.subject = subject
         self._failures = hass.data.setdefault(FAILURES, {}).setdefault(key, {})
         # Records whose early request failed: not asked early again.
         self._early_failed: set[int] = set()
@@ -80,8 +92,9 @@ class RecordRetries:
         attempts = self._failures.get(record_id, (0, 0.0))[0] + 1
         self._failures[record_id] = (attempts, now)
         _LOGGER.debug(
-            "History of %s: record %s failed (attempt %d of %d): %s",
+            "History of %s: %s %s failed (attempt %d of %d): %s",
             short_id(self.duid),
+            self.subject,
             record_id,
             attempts,
             RECORD_MAX_RETRIES + 1,
@@ -89,17 +102,19 @@ class RecordRetries:
         )
         if self.given_up(record_id):
             _LOGGER.debug(
-                "History of %s: giving up on record %s after %d attempts until "
+                "History of %s: giving up on %s %s after %d attempts until "
                 "Home Assistant restarts",
                 short_id(self.duid),
+                self.subject,
                 record_id,
                 attempts,
             )
         else:
             _LOGGER.debug(
-                "History of %s: record %s will be asked again in %d minutes at "
+                "History of %s: %s %s will be asked again in %d minutes at "
                 "the earliest",
                 short_id(self.duid),
+                self.subject,
                 record_id,
                 RECORD_RETRY_SECONDS // 60,
             )

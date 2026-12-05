@@ -10,7 +10,7 @@ from collections.abc import Callable
 
 from .history_entry import HistoryEntry
 from .history_file import StoredHistory
-from .parsing import CleanRecordDetail
+from .parsing import CleanRecordDetail, CleanTimelineEvent
 from .util import short_id
 
 # These lines belong to the history in the log, whichever module writes them.
@@ -18,7 +18,7 @@ _LOGGER = logging.getLogger(f"{__package__}.history")
 
 
 class HistoryCache:
-    """The cached records of one vacuum, the silent ids and the second reads.
+    """The cached records of one vacuum, their timelines and what is known of ids.
 
     ``given_up`` tells which ids are not requested any more.
     """
@@ -35,15 +35,20 @@ class HistoryCache:
         self.known: set[int] | None = None
         # Cached records that were read early and are to be read again.
         self.reread: set[int] = set()
+        # The steps of cached records whose timeline was read; none is a result.
+        self.timelines: dict[int, tuple[CleanTimelineEvent, ...]] = {}
+        # Cached records that were news when they were read in this run.
+        self.fresh: set[int] = set()
 
     def restore(self, stored: StoredHistory) -> None:
         self.records = stored.records
         self.known = stored.known
         self.reread = stored.reread
+        self.timelines = stored.timelines
 
     def contents(self) -> StoredHistory:
         """Return what is to be stored."""
-        return StoredHistory(self.records, self.known, self.reread)
+        return StoredHistory(self.records, self.known, self.reread, self.timelines)
 
     def entries(self) -> list[HistoryEntry]:
         """Return the cached records with their ids, newest first."""
@@ -108,6 +113,8 @@ class HistoryCache:
         silent = record_id in self.known
         self.known.add(record_id)
         self.records[record_id] = record
+        if not silent:
+            self.fresh.add(record_id)
         self.prune()
         # Only a clean that is news can be the one the dock is working on.
         if early and not silent and record_id in self.records:
@@ -129,10 +136,12 @@ class HistoryCache:
         return changed
 
     def prune(self) -> bool:
-        """Drop the oldest records beyond the retention."""
+        """Drop the oldest records beyond the retention, with their timelines."""
         excess = sorted(self.records, reverse=True)[self.retention :]
         for record_id in excess:
             del self.records[record_id]
+            self.timelines.pop(record_id, None)
+            self.fresh.discard(record_id)
             self._drop_reread(record_id, "pruned")
         if excess:
             _LOGGER.debug(

@@ -18,11 +18,13 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, and which timeline events are new. |
 | `options.py` | The numbers of the options flow, read with their defaults and limits. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel. |
-| `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: what is requested next, sending one record request, second reads of early records and notifying listeners. |
-| `history_cache.py` | `HistoryCache`, the records, silent ids and second reads held in memory: which ids belong in it, their request order and pruning. |
+| `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: sending one request at a time (a record or its timeline), by the fill or on demand, second reads of early records and notifying listeners. |
+| `history_jobs.py` | The order of the requests: which record or timeline comes next. |
+| `history_cache.py` | `HistoryCache`, the records, their timelines, silent ids and second reads held in memory: which ids belong in it, the request order of missing records and pruning. |
+| `history_timelines.py` | `HistoryTimelines`: which cached records still lack their timeline, and the failed reads of those. |
 | `history_entry.py` | `HistoryEntry`: the summary and the result (completed or interrupted) of a cached record, which the "Clean finished" event and the websocket share. |
 | `history_file.py` | The persistence of a history: the store key, loading with validation, saving and removal of the `Store`. |
-| `record_retries.py` | The failed record requests: the retry delay and limit, and records that wait for the end of the dock work. |
+| `record_retries.py` | The failed requests, of records and of timelines apart: the retry delay and limit, and records that wait for the end of the dock work. |
 | `history_progress.py` | The log lines about how far a history is, written on change. |
 | `entity.py` | `DashboardEntity`, the base of the entities, linked to the vacuum device core registered, and `LiveDashboardEntity` for those following the live clean; adds the entities of each manager once that device exists. |
 | `event.py` | The event entities: "Clean timeline", one event per new timeline step, and "Clean finished", one per clean newly added to the history. |
@@ -115,11 +117,13 @@ which returns nothing.
 ### Clean history
 
 Each manager owns a `CleanHistory`. It has no triggers of its own: from the
-same coordinator listener, and right after a timeline read that delivered, the
-manager calls `async_fetch_next` while a record is due, no clean is active, the
-tail is over or the history gate is open, no other request of that vacuum is in
-flight and core's last update succeeded. At most one record is requested per
-core update. A new clean or a timeline read cancels a record request in flight.
+same coordinator listener, and right after a live timeline read that delivered,
+the manager calls `async_fetch_next` while something is due (`async_next_due`),
+no clean is active, the tail is over or the history gate is open, no other
+request of that vacuum is in flight and core's last update succeeded. At most
+one history request, for a record or for the timeline of a cached record, is
+sent per core update. A new clean or a live timeline read cancels the one in
+flight.
 
 A request made while the tail still lasts is `early` (`async_fetch_next` and
 `async_ensure` take the flag from the manager). A failed early request counts no
@@ -130,6 +134,30 @@ it again. `_replace` then updates the cache and, if the record differs, tells
 only the change listeners (the history subscriptions, also when no field of the
 summary differs): nothing is announced, and the "Clean finished" entity keeps
 what it fired with.
+
+On a robot with `supports_history`, each cached record that the robot lists
+gets its timeline, read once with `source.timeline` by the record's own `begin`
+(by the id if it has none) and stored under the record id. `history_jobs.py`
+orders the requests. What is blocked by a retry delay or given up is left out
+and holds nothing back:
+
+1. timelines of new records read in this run, oldest first;
+2. missing records to be announced, oldest first;
+3. while a silent record is missing: such records and the remaining timelines
+   together, newest first, so that a clean of the backlog gets its record, then
+   its timeline;
+4. the second reads;
+5. the remaining timelines, newest first.
+
+An early request is never for a timeline or a second read: steps 1, 4 and 5 are
+skipped and step 3 holds records only. A timeline is thus read after the dock
+work (that of an early record before its second read), and never again. Reading
+it takes all pages in one job; cancelled or failed, nothing of it is kept.
+Failed timelines have a `RecordRetries` of their own, with the same delay and
+limit as records. `complete`, the record listeners and what is silent concern
+records only; the change listeners also hear of an added timeline. An empty or
+unreadable list of the robot says nothing: nothing is requested and nothing is
+forgotten.
 
 The ids of past cleans come from `record_ids()`, which reads core's clean
 summary and sends nothing. `add_listener` reports added records, with `silent`
@@ -146,16 +174,21 @@ last event.
 
 The websocket command `roborock_dashboard/history` only reads the cache, and
 `roborock_dashboard/subscribe_history` pushes the same summary list whenever
-`add_change_listener` sees a change in the cached records or `complete` (sharing
-the reload-following logic with `subscribe_live`).
+`add_change_listener` sees a change in the cached records, their timelines or
+`complete` (sharing the reload-following logic with `subscribe_live`).
 `roborock_dashboard/record` goes through the manager (`async_get_record`): a
 cached record is answered at once; otherwise the manager checks the conditions
 of the fill (`_record_blocker`, without the limit per update) and calls the
 history's `async_ensure`, which adds that the history is ready and idle and that
 the id is listed and not waiting for a retry or for the end of the dock work.
-Such a request takes the same slot as one of the fill, so it is cancelled by the
-same events. It is the one request that core's updates do not trigger. Nothing is
-queued: a refused caller asks again. The answer adds `dust_count_supported`,
+`async_ensure` follows a fetched record with its timeline, under the same lock
+and the same conditions (during the dock work no timeline is asked); for a
+cached record it asks only for a timeline not read yet. It returns the record
+also when the timeline is refused or fails, and the manager answers with the
+record when the task is cancelled after it arrived. Such a request takes the
+same slot as one of the fill, so it is cancelled by the same events. It is the
+one request that core's updates do not trigger. Nothing is queued: a refused
+caller asks again. The answer adds `dust_count_supported`,
 read from the source when answering and not stored with the record.
 
 ## History storage
@@ -172,11 +205,16 @@ read from the source when answering and not stored with the record.
   the ids that are never announced as new, and the ids to be read again
   (`reread`; optional, as older files lack it, so the version did not change).
   The newest records are kept, as many as the retention option says.
+- An item may hold the `timeline` of its record, its events in the robot's shape
+  (`event_to_raw`); an empty list is a timeline without steps. It is optional,
+  so the version did not change, and lives exactly as long as the record. A
+  timeline that cannot be parsed is dropped alone and counts as not read.
 - The version is `STORAGE_VERSION`. A store of another version, or one that
   cannot be read, is left untouched and nothing is saved in that run; content
   that is not a history is replaced.
 - Failed requests are counted in memory for the Home Assistant run, so a reload
-  does not reset the retry limit.
+  does not reset the retry limit. Timelines are counted under a key derived from
+  the store key.
 - The entry data lists the keys (`history_keys`) so that `async_remove_entry`
   can delete the stores. A change of the entry data alone does not reload the
   integration.
@@ -198,13 +236,13 @@ the history timeline feature or the "clean timeline" feature of `supports_live`.
 It takes the record's own `begin` as the robot reported it, not the id the
 record was requested by. It reads all pages in one call and returns the whole
 timeline, which may have no steps, or raises: it never returns a part. A page
-that announces no more ends the timeline, and so does an empty answer `{}`,
-which the robot gives when nothing is left from the requested offset. An answer
-with content but without `events` is a page only if its `num` is 0. The raw
-source gives up (`TimelineIncomplete`) when a page asks to clear
-(`need_clear`), a later page belongs to another clean, a page does not continue
-where the last one ended or does not hold as many steps as its `num`, an empty
-page announces more, or there is no end within `MAX_PAGES` pages.
+that announces no more ends the timeline. An empty answer `{}` to the first
+request is a timeline without steps. An answer with content but without `events`
+is a page only if its `num` is 0. The raw source gives up (`TimelineIncomplete`)
+when a page asks to clear (`need_clear`), a later page belongs to another clean,
+a page does not continue where the last one ended or does not hold as many steps
+as its `num`, an empty page or an empty answer follows or announces more, or
+there is no end within `MAX_PAGES` pages.
 
 When `python-roborock` offers traits for clean data, a source built on them
 replaces `RawCommandSource` where the manager creates it; status and update

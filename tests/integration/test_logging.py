@@ -208,18 +208,22 @@ async def test_secrets_are_never_logged(
     # A live refresh whose page carries a secret in a timeline value, then one
     # whose failure message carries it.
     api = coordinator.properties_api
-    # First two idle updates read records: an answer that carries a secret, then
-    # a failure whose message carries it.
+    # First three idle updates fill the history: a record and its timeline whose
+    # answers carry secrets, then a failure whose message carries one.
     api.clean_summary.records = [1_700_000_001, 1_700_000_002]
+    past_page = page(0, 1, begin=1_700_000_002)
+    past_page["events"][0]["e"] = json.dumps({"1": int(secrets[7]), "2": secrets[6]})
     api.command.send.side_effect = [
         [{"begin": 1_700_000_002, "area": int(secrets[7]), "note": secrets[6]}],
+        past_page,
         RoborockException(secrets[6]),
     ]
-    for _ in range(2):
+    for _ in range(3):
         coordinator.poll()
         await hass.async_block_till_done(wait_background_tasks=True)
     assert len(entry.runtime_data[0].history.records()) == 1
     assert _debug(caplog, "...ABCD: fetching record 1700000002")
+    assert _debug(caplog, "timeline of record 1700000002 fetched, 1 steps")
     assert _debug(caplog, "record 1700000001 failed (attempt 1 of 4)")
     api.command.send.reset_mock()
     secret_page = page(0, 2)
