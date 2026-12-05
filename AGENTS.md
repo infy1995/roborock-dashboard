@@ -79,12 +79,32 @@ A change that adds behaviour must be understandable from a debug log.
   [tests/fixtures/README.md](tests/fixtures/README.md).
 - Never commit private data (tokens, account email, maps, device ids).
 
+## Branches and releases
+
+- Work happens on `develop`: branches start from it and pull requests, also
+  Dependabot's, target it.
+- `main` holds only releases and stays the default branch. A release is the only
+  way into `main`: nothing is committed to it directly or merged into it from
+  another branch than `develop`, and it is not merged back.
+- Pull requests into `develop` are squash-merged: the title becomes the commit,
+  with an empty body.
+- A release is first a pull request into `develop` that only bumps the version,
+  then a pull request from `develop` into `main`, both titled
+  `chore(release): X.Y.Z`. The one into `main` is merged with a merge commit,
+  never squashed or rebased. See [Releasing](CONTRIBUTING.md#releasing).
+
 ## Pull requests and commits
 
-- Every pull request documents itself: an entry under `## [Unreleased]` in
-  `CHANGELOG.md`, written for users, under the heading for its type (see
-  [Changelog entries](CONTRIBUTING.md#changelog-entries)). Only changes nobody
-  needs to know about get the `no-changelog` label instead.
+- `CHANGELOG.md` is only for users. A pull request adds an entry under
+  `## [Unreleased]` for what a user notices or needs to know, also a technical
+  change that reaches them, such as a new minimum Home Assistant version or a
+  library update that fixes a bug. Everything else (CI, tests, refactors,
+  tooling, branches, contributor docs) gets the `no-changelog` label and no
+  entry. See [Changelog entries](CONTRIBUTING.md#changelog-entries).
+- The pull request from `develop` into `main` carries the entries of the release
+  and adds none. A fix for a release that failed before it was published puts
+  its entry, if users need one, into that version's section (see
+  [Releasing](CONTRIBUTING.md#releasing)).
 - User-visible behaviour is documented in the same pull request: the matching
   page in `docs/`, and the README only for what is needed before and right after
   installing. Developer notes go into `CONTRIBUTING.md` or `ARCHITECTURE.md`.
@@ -93,16 +113,13 @@ A change that adds behaviour must be understandable from a debug log.
   no HTML.
 - The description follows `.github/pull_request_template.md` (summary and
   checklist).
-- Pull requests are squash-merged: the title becomes the commit on `main`, with
-  an empty body.
 - No attribution lines (such as `Co-Authored-By` or "Generated with") in commits
   or pull request descriptions.
-- A release is its own pull request that only bumps the version; see
-  [Releasing](CONTRIBUTING.md#releasing).
 
 ## Review
 
 Besides correctness, a review checks that the pull request keeps the rules
-above, in particular: tests and coverage, debug logging, its own changelog entry
-and documentation, and up-to-date `AGENTS.md` and `ARCHITECTURE.md`. A missing
-one is an important finding.
+above, in particular: tests and coverage, debug logging, a changelog entry where
+users need one (otherwise the `no-changelog` label and no entry), documentation,
+and up-to-date `AGENTS.md` and `ARCHITECTURE.md`. A missing one is an important
+finding.

@@ -34,8 +34,12 @@ def test_every_title_needs_the_changelog(title):
     assert message is not None
     assert "`## [Unreleased]`" in message
     assert "CHANGELOG.md" in message
-    assert "### Changed" in message
     assert "`no-changelog`" in message
+    for text in (message, check_changelog.ANNOTATION):
+        # The changelog is for users: no entry for what they do not notice.
+        assert "users notice or need to know" in text
+        assert "Every pull request needs an entry" not in text
+        assert "refactors" not in text
 
 
 @pytest.mark.parametrize(

@@ -1,0 +1,29 @@
+name: Release source
+
+# main holds only releases: a pull request into it must come from the develop
+# branch of this repository. `edited` also covers a base changed to main.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+
+permissions: {}
+
+jobs:
+  release-source:
+    name: release-source
+    runs-on: ubuntu-latest
+    steps:
+      - name: Accept only develop of this repository
+        # Branch and repository names come from the pull request's author: they
+        # reach the shell only through the environment.
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          if [ "$HEAD_REF" != "develop" ] || [ "$HEAD_REPO" != "$REPO" ]; then
+            echo '::error title=Release source::Only the develop branch of this repository can be merged into main. Change the base of this pull request to `develop`.'
+            exit 1
+          fi

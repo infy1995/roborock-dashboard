@@ -4,6 +4,30 @@ The project rules, for people and coding agents, are in
 [AGENTS.md](AGENTS.md); the modules, the data flow and the history storage are
 described in [ARCHITECTURE.md](ARCHITECTURE.md).
 
+## Branches
+
+All work happens on `develop`: start your branch from it and open the pull
+request against it. `main` holds only releases. It stays the default branch, so
+GitHub proposes it as the base of a new pull request; change that to `develop`.
+Pull requests into `develop` are squash-merged. Only a release goes into `main`
+(see [Releasing](#releasing)): the `release-source` check fails every pull
+request into `main` whose head is not the `develop` branch of this repository (a
+fork's `develop` fails too).
+
+What follows from `main` being the default branch:
+
+- The links to `blob/main` and `raw.../main` in the README and the issue forms
+  show the released state. Keep them on `main`; the link to a new page works
+  from the next release.
+- GitHub reads `.github/dependabot.yml` and the pull request template from
+  `main` and runs the scheduled workflows there, so a change to them takes
+  effect with the next release.
+- Dependabot's version updates target `develop`. Its security updates always
+  target the default branch and ignore the settings of `dependabot.yml`, so
+  `release-source` fails on them: do not merge such a pull request into `main`;
+  change its base to `develop`, or make the same bump in a pull request of your
+  own and close it.
+
 ## Development flow
 
 Python tests (Python 3.14.2 or newer 3.14):
@@ -125,24 +149,31 @@ For security reports see `SECURITY.md`.
 
 ## Changelog entries
 
-Every pull request must change `CHANGELOG.md` (the file at the repository root)
-with an entry under `## [Unreleased]`. The `changelog` check enforces this and
-fails with the fix in its message. Pick the Keep a Changelog heading by type:
-`feat` goes under `### Added`, `fix` under `### Fixed`, and everything else
-(docs, tests, CI, refactors, chores) under `### Changed`. Several entries under
-one heading are fine.
+`CHANGELOG.md` (the file at the repository root) is only for users: its entries
+are shown in Home Assistant's update dialog and on the GitHub release page. A
+pull request adds an entry under `## [Unreleased]` for what a user notices or
+needs to know. That includes technical changes that reach users, such as a new
+minimum Home Assistant version or a library update that fixes a bug. Pick the
+Keep a Changelog heading: `### Added` for something new, `### Fixed` for a fix
+and `### Changed` for other changes users notice. Several entries under one
+heading are fine.
 
-The only exemptions are pull requests opened by a bot account such as
-`dependabot[bot]` and pull requests with the `no-changelog` label. Use the label
-only when nobody, neither users nor contributors, needs to know about the change,
-for example a typo fix in a code comment. When in doubt, write the entry. The
-release bump needs no exemption because it changes the changelog itself.
+Everything else, such as CI, tests, refactors, tooling, branches and contributor
+docs, gets the `no-changelog` label and no entry. What contributors need to know
+about it is described in this file, [ARCHITECTURE.md](ARCHITECTURE.md) or
+[AGENTS.md](AGENTS.md).
 
-Entries are shown to users in Home Assistant's update dialog and on the GitHub
-release page, so write them for users: what changed for them, in plain words,
-not what you did in the code. Good: `Event entity "Clean timeline" per vacuum,
-firing one event for every step of the live clean timeline.` Weak: `refactor
-manager listener`.
+The `changelog` check passes when the pull request changes `CHANGELOG.md`, has
+the `no-changelog` label (adding or removing the label runs the check again) or
+was opened by a bot account such as `dependabot[bot]`; if a bot's update reaches
+users, add the entry yourself. The release bump and the pull request from
+`develop` into `main` change the changelog, so they need no label (for a fix of
+a failed release see [Releasing](#releasing)).
+
+Write entries for users: what changed for them, in plain words, not what you did
+in the code. Good: `Event entity "Clean timeline" per vacuum, firing one event
+for every step of the live clean timeline.` Weak: `update the manager
+listener`.
 
 ## Releasing
 
@@ -164,10 +195,11 @@ Only the repository owner can publish a release: the release job runs only when
 the workflow was triggered by the owner, and `.github/CODEOWNERS` assigns the
 version, changelog, workflow and script files to the owner.
 
-Releasing is bumping the version; no tag is created by hand. To release, with
-your changes already listed under `## [Unreleased]` in `CHANGELOG.md`:
+Releasing is bumping the version and bringing `develop` into `main`; no tag is
+created by hand. To release, with the changes already on `develop` and listed
+under `## [Unreleased]` in `CHANGELOG.md`:
 
-1. Run the bump script (here for 0.2.0):
+1. On a new branch from `develop`, run the bump script (here for 0.2.0):
 
    ```bash
    python scripts/bump_version.py 0.2.0
@@ -179,10 +211,23 @@ your changes already listed under `## [Unreleased]` in `CHANGELOG.md`:
    writes it to `manifest.json`, moves the `## [Unreleased]` entries under a
    new `## [0.2.0] - <today>` heading, leaves a fresh, empty
    `## [Unreleased]` on top and prints the commit message. It refuses, and
-   changes nothing, when `## [Unreleased]` has no entries.
+   changes nothing, when `## [Unreleased]` has no entries: with nothing for
+   users there is nothing to release.
 2. Review the changes to `CHANGELOG.md` and `manifest.json`.
-3. Commit as `chore(release): 0.2.0` and merge to `main`. The workflow does the
-   rest.
+3. Commit as `chore(release): 0.2.0`, open a pull request into `develop` with
+   that title and squash-merge it.
+4. Open a pull request from `develop` into `main`, titled
+   `chore(release): 0.2.0`, and merge it with **Create a merge commit** (never
+   squash or rebase), keeping the pull request title as the title of the commit
+   and leaving its body empty. The workflow does the rest.
+
+From the merge in step 3 until the pull request into `main` is merged, merge
+nothing else into `develop`: it would join that pull request, also after it was
+opened, and be released while its entry, if it has one, stays under
+`## [Unreleased]`. Nothing has to be merged back from `main`, because everything
+on it comes from `develop`; do not use "Update branch" on the pull request into
+`main`. A squash or a rebase would break this: `main` would get commits that
+`develop` does not have, and the next release pull request would conflict.
 
 Tags are plain `vX.Y.Z`. Pre-release tags such as `v0.1.0-rc.1` are not
 supported and fail the version check by design (HACS needs a real release, so
@@ -196,7 +241,7 @@ same job checks that the versions match, runs ruff and the Python tests (100%
 coverage), builds the card bundle, zips the contents of the integration folder
 as `roborock_dashboard.zip` and extracts the changelog section as notes. A
 red build ships nothing. A second job, the only one with write access, then
-creates the GitHub release `vX.Y.Z` (and the tag, on the merged commit) with the
+creates the GitHub release `vX.Y.Z` (and the tag, on the merge commit) with the
 zip and the notes. The release body is the curated `CHANGELOG.md` section on
 top, followed by a collapsed "What's Changed" block (an HTML `<details>`
 element, closed by default) with GitHub's generated list: the title and author
@@ -207,11 +252,13 @@ release other than the one being released) and `scripts/release_notes.py`,
 which the release job checks out from the released commit (it is the only file
 checked out there; nothing built by the build job is run), puts the pieces
 together; when no pull request was merged, there is no block. Keep HTML out of
-PR titles, because it could break the collapsed layout. Pull requests are squash-merged, so each PR title becomes one commit on `main`
-and one line in that list; write PR titles as Conventional Commit lines (for
-example `feat: add the current clean card`); the commit body stays empty and
-the description stays on the pull request page. HACS installs the zip (`zip_release` in `hacs.json`), so the
-bundle never has to be committed.
+PR titles, because it could break the collapsed layout. Pull requests into
+`develop` are squash-merged, so each PR title becomes one commit and one line in
+that list (the release's own pull requests can show up there too); write PR
+titles as Conventional Commit lines (for example
+`feat: add the current clean card`); the commit body stays empty and the
+description stays on the pull request page. HACS installs the zip
+(`zip_release` in `hacs.json`), so the bundle never has to be committed.
 
 GitHub keeps only one pending run per concurrency group, so a newer release run
 replaces one that is still waiting behind a running one. Avoid pushing several
@@ -219,11 +266,35 @@ version bumps within a few minutes; a lost run is retried with "Run workflow"
 (below).
 
 If a release fails part-way (for example a flaky step), or does not start at
-all after a version bump, fix the cause if there is one and use "Run workflow"
-for the Release workflow on `main` in the Actions tab; it releases the version
-currently in `manifest.json` unless that release already exists. For example,
-the very first push did not trigger the path filter, so the first release had
-to be started manually.
+all after the merge into `main`, use "Run workflow" for the Release workflow on
+`main` in the Actions tab; it releases the version currently in `manifest.json`
+unless that release already exists. For example, the very first push did not
+trigger the path filter, so the first release had to be started manually.
 
-Fixes after a release go out as a patch version, with an entry under
-`## [Unreleased]` first.
+If something has to be fixed first, the fix takes the same way as the release:
+a pull request into `develop`, then another one from `develop` into `main`,
+titled `chore(release): X.Y.Z` and merged with a merge commit. The version is
+not released yet, so keep it. If users need to know about the fix, put its entry
+into the `## [X.Y.Z]` section instead of `## [Unreleased]`; otherwise the pull
+request into `develop` gets the `no-changelog` label. The one into `main` needs
+that label too when `CHANGELOG.md` is not among its changes. Merge nothing else
+into `develop` until the pull request into `main` is merged. That merge does not
+change `version`, so it releases nothing by itself (if the fix touches
+`manifest.json`, a run starts and ends with nothing to release): use
+"Run workflow" on `main` afterwards.
+
+If other changes have reached `develop` since the failed release, they would be
+part of it too. Choose one of two ways:
+
+- Ship them in `X.Y.Z`: as part of the fix, move their entries, if they have
+  any, from `## [Unreleased]` into the `## [X.Y.Z]` section, then continue as
+  above.
+- Release the next version instead (a patch version, or a minor one for a
+  breaking change): merge the fix into `develop` like any other pull request and
+  release as usual (steps 1 to 4), which needs at least one entry under
+  `## [Unreleased]`. `X.Y.Z` is never published, and the release notes hold only
+  the new section, so in the bump pull request move the entries of `## [X.Y.Z]`
+  into it and remove the old heading.
+
+Fixes after a release go out as a patch version: they go into `develop` with an
+entry under `## [Unreleased]` and are released with everything else there.
