@@ -8,17 +8,23 @@ only shows; it controls nothing.
 
 Add "Roborock Dashboard" from the card picker, or as a manual card, and choose
 the vacuum in the card editor. The editor offers the vacuums of the core
-Roborock integration. In YAML:
+Roborock integration; a card from the picker starts with the first of them. In
+YAML:
 
 ```yaml
 type: custom:roborock-dashboard-card
 entity: vacuum.my_vacuum
 ```
 
-A card added with an earlier version has no `entity` and asks you to choose a
-vacuum.
+`entity` is the only setting. A card added with an earlier version has none and
+asks you to choose a vacuum.
 
-## While the vacuum cleans
+## Now
+
+The "Now" panel is open at first. It shows the current clean while the vacuum
+cleans, and otherwise the last one.
+
+### While the vacuum cleans
 
 - The headline is the room being cleaned, or the state of the vacuum if the room
   is not known.
@@ -39,12 +45,13 @@ A vacuum without the live clean timeline shows the headline and the summary
 line, and says that it reports no steps (see
 [Robot support](entities.md#robot-support)).
 
-## Between cleans
+### Between cleans
 
 The headline is the state of the vacuum, followed by the last clean in the
 [clean history](entities.md#clean-history): the area including repeated passes,
 the duration, the day and the time it ended. "Details" opens that clean in the
-history. While the history is still empty the card says so.
+history. While the history is still empty the card says so, or that older cleans
+are being loaded.
 
 ## History
 
@@ -83,7 +90,8 @@ it again later. The steps of past cleans are not shown yet.
   there, for example of another floor, is shown by its number ("Room 16").
 - A value the robot did not report shows as "–". A step or a code the card does
   not know is shown with its number, for example "Unknown (7)".
-- Days and times are those of the time zone of your browser.
+- Days and times are those of the time zone of your browser. A day of another
+  year is shown with the year.
 
 ## When there is no data
 
