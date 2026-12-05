@@ -154,7 +154,7 @@ null):
 | --- | --- | --- |
 | `timeline_status` | string | What there is of the steps of this clean, see below. |
 | `events` | list | The steps, in the order the robot sends them, each like an item of the [live payload](#live-payload); empty unless the status is `ready`. |
-| `rooms` | object | Room names of the map the clean was made on (`map_flag`), keyed by room number as a string, from the maps core holds; empty if the record names no map, the map is unknown or has no names, or they cannot be read. The names of the current map are never used instead. |
+| `rooms` | object | Room names of the map the clean was made on (`map_flag`), keyed by room number as a string, from the maps core holds, with the names that map has now; empty if the record names no map, the map is unknown or has no names, or they cannot be read. The names of the current map are never used instead. |
 
 | `timeline_status` | Meaning |
 | --- | --- |
