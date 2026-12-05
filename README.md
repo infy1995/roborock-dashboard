@@ -17,7 +17,8 @@ This is an early version. For every vacuum:
 
 Also included is a dashboard card that shows the current clean with its steps,
 or the last clean while the vacuum does not clean, and the history of past
-cleans with the details of each. More features arrive in later versions.
+cleans with the details and, if the robot reports them, the steps of each. More
+features arrive in later versions.
 
 ## Requirements
 

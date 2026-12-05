@@ -692,10 +692,11 @@ describe('useRecord with the history', () => {
 
   function opened() {
     const fake = fakeConnection();
-    const calls: { resolve(data: unknown): void; reject(error: unknown): void }[] = [];
-    const callWS = <T,>() =>
+    const calls: { message: object; resolve(data: unknown): void; reject(error: unknown): void }[] =
+      [];
+    const callWS = <T,>(message: object) =>
       new Promise<T>((resolve, reject) => {
-        calls.push({ resolve: (data) => resolve(data as T), reject });
+        calls.push({ message, resolve: (data) => resolve(data as T), reject });
       });
     const hass = (connection = fake.connection) => fakeHass({ connection, callWS });
     const seen: Loadable<RecordPayload>[] = [];
@@ -742,6 +743,38 @@ describe('useRecord with the history', () => {
     await hook.show(push(5));
     await settle(() => hook.calls[2].resolve(read(3)));
     expect(hook.last()).toEqual(shown(3));
+  });
+
+  const asked = { type: RECORD, entity_id: VACUUM, record_id: 5 };
+  const fromHistory = { ...asked, fetch: false };
+
+  it('lets only the first read ask the robot, not the reads for a push', async () => {
+    silenceDebug();
+    const hook = await read5();
+    await hook.show(push(5));
+    await hook.show(push(5, 4));
+    expect(hook.calls.map((call) => call.message)).toStrictEqual([asked, fromHistory, fromHistory]);
+  });
+
+  it('lets a repeated first read ask the robot while no record is shown', async () => {
+    silenceDebug();
+    const hook = opened();
+    await hook.show(push(4));
+    await settle(() => hook.calls[0].reject(LOST));
+    await settle(hook.fake.reconnect);
+    expect(hook.calls.map((call) => call.message)).toStrictEqual([asked, asked]);
+  });
+
+  it('asks the robot nothing when it repeats a failed first read of a shown record', async () => {
+    silenceDebug();
+    const hook = opened();
+    await hook.show(push(4));
+    await settle(() => hook.calls[0].reject({ code: 'unavailable' }));
+    await hook.show(push(5, 4));
+    await settle(() => hook.calls[1].resolve(read(2)));
+    await settle(hook.fake.reconnect);
+    expect(hook.calls.map((call) => call.message)).toStrictEqual([asked, fromHistory, fromHistory]);
+    expect(hook.last()).toEqual(shown(2));
   });
 
   it('asks nothing while nothing is pushed', async () => {

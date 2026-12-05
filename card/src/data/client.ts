@@ -112,15 +112,27 @@ export function subscribeHistory(
   return subscribe(connection, { type: SUBSCRIBE_HISTORY, entity_id: entityId, limit }, handlers);
 }
 
-/** Asks for one record. The returned function drops the answer. */
+/**
+ * Asks for one record. The returned function drops the answer. With `fetch` the
+ * integration may read what it lacks from the robot, and answers only then;
+ * without it, it answers from its history alone.
+ */
 export function requestRecord(
   hass: Hass,
   entityId: string,
   recordId: number,
   handlers: Handlers<RecordPayload>,
+  fetch = true,
 ): () => void {
   let ended = false;
-  hass.callWS<RecordPayload>({ type: RECORD, entity_id: entityId, record_id: recordId }).then(
+  const message = {
+    type: RECORD,
+    entity_id: entityId,
+    record_id: recordId,
+    // Left out when true, which is the default of the command.
+    ...(fetch ? {} : { fetch: false }),
+  };
+  hass.callWS<RecordPayload>(message).then(
     (payload) => {
       if (!ended) {
         handlers.data(payload);

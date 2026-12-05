@@ -92,16 +92,38 @@ Above them are the day and time the clean began and whether it was completed or
 interrupted. "Back" returns to the list; the opened clean stays open while you
 look at "Now". Open details follow the history: if the record changes, as after
 its [second read](entities.md#clean-history), they show the new values. A clean
-that cannot be read right now says so; go back and open it again later. The
-steps of past cleans are not shown yet.
+that cannot be read right now says so; go back and open it again later.
+
+### Timeline
+
+Below the details, "Timeline" shows the steps of the clean, chosen and worded as
+[while the vacuum cleans](#while-the-vacuum-cleans), but all of them at once and
+with no room marked as being cleaned. In place of the steps it may say:
+
+| Text | Meaning |
+| --- | --- |
+| The robot recorded no steps for this clean. | The timeline was read and holds no step the card shows. |
+| The timeline has not been read yet. | It can still be read. The open clean shows it when it arrives. |
+| The timeline is not available. | It will not be read, for example because the robot no longer remembers the clean or reading it failed too often (see [Timeline of a record](websocket.md#timeline-of-a-record)). |
+
+A robot without timelines of past cleans (see
+[Robot support](entities.md#robot-support)) has no such section.
+
+The [history](entities.md#clean-history) reads the timelines in the background.
+Opening a clean whose timeline is still missing also asks the robot for it,
+unless [something stands in the way](websocket.md#what-is-read-from-the-robot),
+such as a running clean; the card then shows "Loading…" until the answer, which
+can take a while. It does not ask again on its own for a timeline that did not
+come: go back and open the clean again later.
 
 ## Texts and values
 
 - The card is in Polish if Home Assistant is, otherwise in English. The state of
   the vacuum is worded as Home Assistant words it.
 - Colours and fonts come from your theme.
-- Room names come from the current map of the vacuum. A room without a name
-  there, for example of another floor, is shown by its number ("Room 16").
+- Room names of the current clean come from the current map of the vacuum, those
+  of a past clean from the map it was made on, with the names that map has now. A
+  room without a name there is shown by its number ("Room 16").
 - In the steps of a zone clean the zones read "Area", or "Area 1", "Area 2" and
   so on when the clean has more than one, as in the Roborock app.
 - A value the robot did not report shows as "–". A step or a code the card does
@@ -147,7 +169,6 @@ Settings > Dashboards > Resources.
 
 Features arrive in later versions. Planned, not available yet:
 
-- a timeline of the steps for each past clean;
 - the map of a clean shown from an image entity;
 - statistics and consumables with the reset buttons of the core integration;
 - later, controls (cleaning modes, dock and other settings), each as its own

@@ -9,6 +9,13 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Added
+
+- The details of a past clean show its steps, read from the robot after each
+  clean and kept with the history. Cleans already stored are filled in the
+  background while the robot still remembers them. Needs a robot that reports
+  clean history timelines.
+
 ## [0.5.0] - 2026-12-05
 
 ### Added

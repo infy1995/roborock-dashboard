@@ -274,8 +274,8 @@ their sources; their stand-in for `hass` is `card/src/testing/fake-hass.ts`.
 | `card/` | The custom element (`card/src/card/element.tsx`), the configuration and editor form (`card/src/card/config.ts`), the header and tabs (`card/src/card/shell.tsx`) and the panel registry (`card/src/card/panels.ts`). |
 | `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`), their payload types (`card/src/data/types.ts`) and the hooks that hold the data (`card/src/data/hooks.ts`). |
 | `panels/now/` | The "Now" panel: the current clean, or the last one. |
-| `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one opened clean (`card/src/panels/history/details.tsx`), the choice between them (`card/src/panels/history/index.tsx`) and the mark of an interrupted clean (`card/src/panels/history/result.tsx`). |
-| `ui/` | Parts panels share: the time line of steps, oldest on top, folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`) and keeping the keyboard focus (`card/src/ui/focus.ts`). |
+| `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one opened clean with its facts and timeline (`card/src/panels/history/details.tsx`), the choice between them (`card/src/panels/history/index.tsx`) and the mark of an interrupted clean (`card/src/panels/history/result.tsx`). |
+| `ui/` | Parts panels share: the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`) and keeping the keyboard focus (`card/src/ui/focus.ts`). |
 | `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`). |
 | `i18n/` | The texts, in English and Polish. |
 | `styles/` | The styles of the shadow root. |
@@ -310,12 +310,16 @@ reload of the integration the server moves it to the new manager
 ([docs/websocket.md](docs/websocket.md#reloads)).
 
 A stored record can change, so `useRecord` reads the open one again with every
-history push that lists it. The integration answers that from its history,
-except that for a record still lacking its timeline the read, which does not set
-`fetch`, may ask the robot for it. A record that a push does not list is never
-read because of it, as that could send a request for the record. What is shown
+history push that lists it, also the one that the arrival of its timeline
+sends. Such a read sends `fetch: false`, so the integration answers it from its
+history alone. Only what the user caused may ask the robot: the first read of an
+opened record, which for an uncached one is answered only after all pages of its
+timeline (the card keeps loading, without a timeout of its own), and the
+repetitions of a failed first read while no read for a push shows the record. A
+record that a push does not list is never read because of it. What is shown
 stays while the read is on its way and if it fails; it is not repeated before
-the next such push.
+the next such push. A failed attempt at a timeline sends no push, so a view can
+stay `pending`; the card neither repeats the read nor uses a timer.
 
 Rules of the card:
 

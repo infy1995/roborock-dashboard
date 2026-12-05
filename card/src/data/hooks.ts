@@ -219,8 +219,9 @@ export function useHistory(
  * The record as read for the latest history push that lists it; null until such
  * a read answered, so what is shown meanwhile stays. The push that was there at
  * the start asks nothing: the first read covers it. A push without the record
- * asks nothing either, as the integration might then have to ask the robot. A
- * failed read is not repeated; the next push that lists the record asks again.
+ * asks nothing either. These reads happen by themselves, so they never let the
+ * integration ask the robot. A failed read is not repeated; the next push that
+ * lists the record asks again.
  */
 function useListedAgain(
   hass: Hass,
@@ -257,23 +258,26 @@ function useListedAgain(
       RECORD,
       'the history lists it anew',
     );
-    return requestRecord(latest.current, entityId, recordId, {
-      data: (data) => setAnswer({ connection, subject, data }),
-      error: (code) =>
+    const handlers = {
+      data: (data: RecordPayload) => setAnswer({ connection, subject, data }),
+      error: (code: string) =>
         console.debug(
           'roborock-dashboard-card: keeping what is shown of the record, reading it again failed: %s',
           code,
         ),
-    });
+    };
+    return requestRecord(latest.current, entityId, recordId, handlers, false);
   }, [connection, subject, listed]);
   return answer?.connection === connection && answer.subject === subject ? answer.data : null;
 }
 
 /**
  * One record. A stored one can change, as when the integration reads it once
- * more after the dock work, so it is read anew with every history push that
- * lists it (`pushed`: the latest one). Otherwise only a failed first read is
- * repeated.
+ * more after the dock work or its timeline arrives, so it is read anew with
+ * every history push that lists it (`pushed`: the latest one). Otherwise only a
+ * failed first read is repeated. The integration may ask the robot only for the
+ * first read, which the user caused by opening the record, and for its
+ * repetitions while no record is shown.
  */
 export function useRecord(
   hass: Hass,
@@ -283,14 +287,19 @@ export function useRecord(
 ): Loadable<RecordPayload> {
   const latest = useRef(hass);
   latest.current = hass;
+  // Whether a read for a push shows the record.
+  const shown = useRef(false);
   const first = useLoadable<RecordPayload>(hass, entityId, {
     command: RECORD,
     // A record is its own subject: another one must not show in its place.
     subject: `${entityId} ${recordId}`,
     detail: 0,
     standing: false,
-    start: (handlers) => requestRecord(latest.current, entityId, recordId, handlers),
+    // Called in an effect, so `shown` is that of the render before it.
+    start: (handlers) =>
+      requestRecord(latest.current, entityId, recordId, handlers, !shown.current),
   });
   const again = useListedAgain(hass, entityId, recordId, pushed);
+  shown.current = again !== null;
   return again ? { status: 'ready', data: again } : first;
 }
