@@ -197,9 +197,9 @@ describe('step texts', () => {
   });
 
   it('uses the name of the type otherwise', () => {
-    expect(label('clean_start', { '252': 3 })).toBe('Cleaning started');
+    expect(label('clean_start')).toBe('Cleaning started');
     expect(label('mop_wash_start', {}, pl)).toBe('Mycie mopa');
-    expect(label('clean_resume', { '131': 2 })).toBe('Cleaning resumed');
+    expect(label('clean_resume', { '131': 2 })).toBe('Cleaning');
   });
 });
 
@@ -248,8 +248,29 @@ describe('detail lines', () => {
     expect(detail('segment_clean_start', { '2': 16 })).toBeNull();
   });
 
+  it('lists the settings of a clean under its start', () => {
+    const values = { '251': 2, '252': 3, '3': 4, '4': 0, '5': 0, '6': 2 };
+    expect(detail('clean_start', values)).toBe('Suction: max, water: off, route: daily, passes: 2');
+    expect(detail('clean_start', { '252': 1 })).toBeNull();
+  });
+
   it('has none for other steps', () => {
-    expect(detail('clean_start', { '3': 4, '521': 2 })).toBeNull();
+    expect(detail('segment_enter', { '3': 4, '521': 2 })).toBeNull();
+  });
+});
+
+describe('the start of a clean', () => {
+  it.each([
+    [1, 'Full cleaning started', 'Początek pełnego sprzątania'],
+    [2, 'Zone cleaning started', 'Początek sprzątania strefy'],
+    [3, 'Room cleaning started', 'Początek sprzątania wybranych pokoi'],
+  ])('names the kind %i', (kind, english, polish) => {
+    expect(label('clean_start', { '252': kind })).toBe(english);
+    expect(label('clean_start', { '252': kind }, pl)).toBe(polish);
+  });
+
+  it('stays general for another kind', () => {
+    expect(label('clean_start', { '252': 9 })).toBe('Cleaning started');
   });
 });
 

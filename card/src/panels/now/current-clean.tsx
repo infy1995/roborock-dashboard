@@ -5,14 +5,14 @@ import type { LivePayload } from '../../data/types';
 import { formatTime } from '../../format/dates';
 import { roomName } from '../../format/labels';
 import { groupSteps } from '../../format/steps';
-import { DASH, formatArea, formatDuration } from '../../format/values';
+import { capitalize, DASH, formatArea, formatDuration } from '../../format/values';
 import { Timeline } from '../../ui/timeline';
 
 /** The small steps of the current room shown without asking. */
 const RECENT_STEPS = 4;
 
 export function CurrentClean({ data, t, language, live }: PanelProps & { live: LivePayload }) {
-  const state = data.stateText ?? DASH;
+  const state = capitalize(data.stateText ?? DASH);
   const groups = useMemo(() => groupSteps(live.events), [live.events]);
   return (
     <>

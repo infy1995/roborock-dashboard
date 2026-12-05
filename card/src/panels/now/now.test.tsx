@@ -114,6 +114,21 @@ describe('now panel while cleaning', () => {
     expect(headline(root)).toBe('Cleaning');
   });
 
+  it('starts the headline and the summary with a capital letter', async () => {
+    const { root } = await show(
+      { live: ready({ ...active, room_id: null, begin: null }), stateText: 'sprzątanie' },
+      {},
+      'pl',
+    );
+    expect(headline(root)).toBe('Sprzątanie');
+    expect(root.querySelector('.summary')?.textContent).toBe('Sprzątanie, 14 m² w 18 min');
+  });
+
+  it('starts the headline of an idle vacuum with a capital letter', async () => {
+    const { root } = await show({ live: ready(idle), stateText: 'zadokowany' }, {}, 'pl');
+    expect(headline(root)).toBe('Zadokowany');
+  });
+
   it('shows a dash for what the robot did not report', async () => {
     const { root } = await show({
       live: ready({ ...active, room_id: null, area_m2: null, duration_s: null, begin: null }),

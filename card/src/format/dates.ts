@@ -1,6 +1,6 @@
 // Times and days in the time zone of the browser.
 import { localeFor, type Translate } from '../i18n';
-import { DASH } from './values';
+import { capitalize, DASH } from './values';
 
 /** ISO text, or Unix time in seconds. */
 function toDate(value: string | number | null): Date | null {
@@ -50,5 +50,5 @@ export function dayLabel(iso: string | null, now: Date, t: Translate, language: 
     year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric',
   }).format(date);
   // Polish weekdays start in lower case; here the date stands on its own.
-  return text.charAt(0).toUpperCase() + text.slice(1);
+  return capitalize(text);
 }

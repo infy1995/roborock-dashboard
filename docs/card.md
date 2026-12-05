@@ -32,8 +32,9 @@ cleans, and otherwise the last one.
   it, the time it began.
 - Below it the steps of the clean, with their times, running down in time: the
   oldest on top, the newest at the bottom. A step such as the start of a room
-  carries the smaller steps that followed it. The start of the room being
-  cleaned reads "Kitchen, in progress".
+  carries the smaller steps that followed it. The start of a clean says what
+  kind it is (the whole home, a zone or chosen rooms) and the settings asked
+  for. The start of the room being cleaned reads "Kitchen, in progress".
 - You see the latest of these groups with its four newest small steps. "Show
   earlier", above them, shows all steps, and the card grows to fit them. The
   same button then reads "Hide earlier" and folds the steps again. It is there
@@ -43,7 +44,7 @@ The robot reports far more steps than are worth reading, so the card follows
 what the Roborock app shows. It also points out problems, marked in your theme's
 warning colour: a robot error by name, a mop wash that did not finish with the
 reason, and a skipped room. Some steps carry a second line, such as the mop wash
-mode or the settings of a room.
+mode or the settings of a clean or a room.
 
 A vacuum without the live clean timeline shows the headline and the summary
 line, and says that it reports no steps (see
