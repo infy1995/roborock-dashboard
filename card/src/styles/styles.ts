@@ -95,6 +95,14 @@ ol, ul {
 .timeline {
   margin-top: 16px;
 }
+/* "Show earlier", above the steps it reveals. */
+.earlier {
+  display: block;
+  margin-top: 8px;
+}
+.earlier + .timeline {
+  margin-top: 0;
+}
 .step {
   display: grid;
   grid-template-columns: 3em 12px minmax(0, 1fr);

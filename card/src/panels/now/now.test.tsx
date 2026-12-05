@@ -83,10 +83,10 @@ describe('now panel while cleaning', () => {
   it('reveals the earlier steps', async () => {
     const { root } = await show({});
     await settle(() => button(root, 'Show earlier')!.click());
-    expect(labels(root)).toEqual(['Kitchen, in progress', 'Unknown step (99)', 'Start: Living room']);
+    expect(labels(root)).toEqual(['Start: Living room', 'Kitchen, in progress', 'Unknown step (99)']);
   });
 
-  it('shows the four newest small steps of the current room, newest first', async () => {
+  it('shows the four newest small steps of the current room, oldest of them first', async () => {
     const small: TimelineEvent[] = [1, 2, 3, 4, 5].map((n) => ({
       time: begin + 1000 + n,
       type: 'unknown',
@@ -96,10 +96,10 @@ describe('now panel while cleaning', () => {
     const { root } = await show({ live: ready({ ...active, events: [...active.events, ...small] }) });
     expect(labels(root)).toEqual([
       'Kitchen, in progress',
-      'Unknown step (105)',
-      'Unknown step (104)',
-      'Unknown step (103)',
       'Unknown step (102)',
+      'Unknown step (103)',
+      'Unknown step (104)',
+      'Unknown step (105)',
     ]);
   });
 

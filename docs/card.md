@@ -29,11 +29,12 @@ cleans, and otherwise the last one.
 - The headline is the room being cleaned, or the state of the vacuum if the room
   is not known.
 - One line sums the clean up: state, area, duration and the time it began.
-- Below it the steps of the clean, with their times. A step such as the start of
-  a room carries the smaller steps that followed it; the newest are on top. The
-  start of the room being cleaned reads "Kitchen, in progress".
+- Below it the steps of the clean, with their times, running down in time: the
+  oldest on top, the newest at the bottom. A step such as the start of a room
+  carries the smaller steps that followed it. The start of the room being
+  cleaned reads "Kitchen, in progress".
 - You see the latest of these groups with its four newest small steps. "Show
-  earlier" shows all of them.
+  earlier", above them, shows all steps.
 
 The robot reports far more steps than are worth reading, so the card follows
 what the Roborock app shows. It also points out problems, marked in your theme's

@@ -1,5 +1,5 @@
-// The steps of a clean as a vertical time line, newest first: each big step with
-// the small ones under it.
+// The steps of a clean as a vertical time line that runs down in time: the oldest
+// on top, each big step with the small ones under it.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { TimelineEvent } from '../data/types';
 import { formatTime } from '../format/dates';
@@ -53,13 +53,14 @@ function Step({
 export function Timeline({ groups, rooms, t, currentRoom = null, recent }: TimelineProps) {
   const [all, setAll] = useState(false);
   const list = useRef<HTMLOListElement>(null);
-  // "Show earlier" removes itself; the focus goes on to what it revealed: the
-  // first older group, or without one the first older step of the only group.
+  // "Show earlier" removes itself; the focus goes on to the topmost of what it
+  // revealed: the oldest group, or the oldest small step of the only group.
   useLayoutEffect(() => {
     if (all) {
       const items = list.current!.children;
-      const target = (items[1] ??
-        items[0].querySelectorAll(':scope > ol > li')[recent!]) as HTMLElement;
+      const target = (
+        items.length > 1 ? items[0] : items[0].querySelector(':scope > ol > li')
+      ) as HTMLElement;
       target.tabIndex = -1;
       target.focus();
     }
@@ -75,17 +76,20 @@ export function Timeline({ groups, rooms, t, currentRoom = null, recent }: Timel
   // Groups and steps are keyed by their position from the oldest, which stays.
   const shown = groups
     .map((group, index) => ({ ...group, index }))
-    .slice(limit === undefined ? 0 : -1)
-    .reverse();
+    .slice(limit === undefined ? 0 : -1);
 
   return (
     <>
+      {hidden && (
+        <button type="button" class="action earlier" onClick={() => setAll(true)}>
+          {t('now.show_earlier')}
+        </button>
+      )}
       <ol class="timeline" ref={list}>
         {shown.map(({ head, steps, index }) => {
           const small = steps
             .map((event, position) => ({ event, position }))
-            .reverse()
-            .slice(0, limit);
+            .slice(limit === undefined ? 0 : Math.max(steps.length - limit, 0));
           return (
             <li key={index}>
               {head && (
@@ -104,11 +108,6 @@ export function Timeline({ groups, rooms, t, currentRoom = null, recent }: Timel
           );
         })}
       </ol>
-      {hidden && (
-        <button type="button" class="action" onClick={() => setAll(true)}>
-          {t('now.show_earlier')}
-        </button>
-      )}
     </>
   );
 }
