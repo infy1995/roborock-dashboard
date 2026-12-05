@@ -96,3 +96,4 @@ For security reports see
 MIT, see [LICENSE](https://github.com/infy1995/roborock-dashboard/blob/main/LICENSE).
 This project is unofficial and is not affiliated with, endorsed by, or
 sponsored by Roborock.
+This project is developed with the help of AI, under the author's supervision.
