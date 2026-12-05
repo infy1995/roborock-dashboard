@@ -100,6 +100,8 @@ A change that adds behaviour must be understandable from a debug log.
   [Changelog entries](CONTRIBUTING.md#changelog-entries)). Only changes nobody
   needs to know about get the `no-changelog` label instead. The pull request
   from `develop` into `main` carries the entries of the release and adds none.
+  A fix for a release that failed before it was published puts its entry into
+  that version's section (see [Releasing](CONTRIBUTING.md#releasing)).
 - User-visible behaviour is documented in the same pull request: the matching
   page in `docs/`, and the README only for what is needed before and right after
   installing. Developer notes go into `CONTRIBUTING.md` or `ARCHITECTURE.md`.

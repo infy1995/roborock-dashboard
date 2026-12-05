@@ -17,8 +17,9 @@ What follows from `main` being the default branch:
 - The links to `blob/main` and `raw.../main` in the README and the issue forms
   show the released state. Keep them on `main`; the link to a new page works
   from the next release.
-- GitHub reads `.github/dependabot.yml` from `main` and runs the scheduled
-  workflows there, so a change to them takes effect with the next release.
+- GitHub reads `.github/dependabot.yml` and the pull request template from
+  `main` and runs the scheduled workflows there, so a change to them takes
+  effect with the next release.
 - Dependabot's version updates target `develop`. Its security updates always
   target the default branch and ignore the settings of `dependabot.yml`: do not
   merge such a pull request into `main`; change its base to `develop`, or make
@@ -265,8 +266,21 @@ a pull request into `develop`, then another one from `develop` into `main`,
 titled `chore(release): X.Y.Z` and merged with a merge commit. The version is
 not released yet, so keep it, and put the changelog entry of the fix into its
 `## [X.Y.Z]` section instead of `## [Unreleased]`. Merge nothing else into
-`develop` until then. The second merge does not change `version`, so it starts
-no release: use "Run workflow" on `main` afterwards.
+`develop` until then. The second merge does not change `version`, so it releases
+nothing by itself (if the fix touches `manifest.json`, a run starts and ends
+with nothing to release): use "Run workflow" on `main` afterwards.
+
+If other changes have reached `develop` since the failed release, they would be
+part of it too. Choose one of two ways:
+
+- Ship them in `X.Y.Z`: as part of the fix, move their entries from
+  `## [Unreleased]` into the `## [X.Y.Z]` section, then continue as above.
+- Release the next version instead (a patch version, or a minor one for a
+  breaking change): merge the fix into `develop` with its entry under
+  `## [Unreleased]` and release as usual (steps 1 to 4). `X.Y.Z` is never
+  published, and the release notes hold only the new section, so in the bump
+  pull request move the entries of `## [X.Y.Z]` into it and remove the old
+  heading.
 
 Fixes after a release go out as a patch version: they go into `develop` with an
 entry under `## [Unreleased]` and are released with everything else there.
