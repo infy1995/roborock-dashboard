@@ -41,7 +41,22 @@ def test_the_required_changelog_check_reports_on_both_branches() -> None:
 
 def test_only_main_releases() -> None:
     assert _trigger("release.yml", "push").startswith("    branches: [main]\n")
-    assert "if: github.ref != 'refs/heads/main'" in _read("workflows/release.yml")
+
+
+def test_a_release_started_elsewhere_fails_before_the_checkout() -> None:
+    """A manual run can be started on any branch, so the build job guards itself."""
+    workflow = _read("workflows/release.yml")
+    build = workflow.split("\n  build:\n", 1)[1].split("\n  release:\n", 1)[0]
+    steps = re.split(r"^      - ", build.split("\n    steps:\n", 1)[1], flags=re.M)
+    guard, checkout = steps[1], steps[2]
+    assert guard.startswith(
+        "name: Only release from main\n"
+        "        if: github.ref != 'refs/heads/main'\n"
+        "        run: |\n"
+    )
+    assert guard.endswith("\n          exit 1\n")
+    assert "continue-on-error" not in build
+    assert checkout.startswith("uses: actions/checkout@")
 
 
 def test_every_dependabot_update_targets_develop() -> None:

@@ -1,4 +1,4 @@
-<!-- Open the pull request against `develop`; only releases go into `main`. -->
+<!-- Open the pull request against `develop`; only the release pull request, from `develop`, targets `main`. -->
 
 ## Summary
 

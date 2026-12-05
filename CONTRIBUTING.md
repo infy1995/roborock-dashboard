@@ -215,12 +215,13 @@ under `## [Unreleased]` in `CHANGELOG.md`:
    squash or rebase), keeping the pull request title as the title of the commit
    and leaving its body empty. The workflow does the rest.
 
-Merge nothing else into `develop` between steps 3 and 4: it would be part of the
-release while its entry stays under `## [Unreleased]`. Nothing has to be merged
-back from `main`, because everything on it comes from `develop`; do not use
-"Update branch" on the pull request into `main`. A squash or a rebase would
-break this: `main` would get commits that `develop` does not have, and the next
-release pull request would conflict.
+From the merge in step 3 until the pull request into `main` is merged, merge
+nothing else into `develop`: it would join that pull request, also after it was
+opened, and be released while its entry stays under `## [Unreleased]`. Nothing
+has to be merged back from `main`, because everything on it comes from
+`develop`; do not use "Update branch" on the pull request into `main`. A squash
+or a rebase would break this: `main` would get commits that `develop` does not
+have, and the next release pull request would conflict.
 
 Tags are plain `vX.Y.Z`. Pre-release tags such as `v0.1.0-rc.1` are not
 supported and fail the version check by design (HACS needs a real release, so
@@ -269,9 +270,10 @@ a pull request into `develop`, then another one from `develop` into `main`,
 titled `chore(release): X.Y.Z` and merged with a merge commit. The version is
 not released yet, so keep it, and put the changelog entry of the fix into its
 `## [X.Y.Z]` section instead of `## [Unreleased]`. Merge nothing else into
-`develop` until then. The second merge does not change `version`, so it releases
-nothing by itself (if the fix touches `manifest.json`, a run starts and ends
-with nothing to release): use "Run workflow" on `main` afterwards.
+`develop` until the pull request into `main` is merged. That merge does not
+change `version`, so it releases nothing by itself (if the fix touches
+`manifest.json`, a run starts and ends with nothing to release): use
+"Run workflow" on `main` afterwards.
 
 If other changes have reached `develop` since the failed release, they would be
 part of it too. Choose one of two ways:
