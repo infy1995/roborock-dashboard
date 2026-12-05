@@ -62,6 +62,7 @@ def test_unsupported_error_is_a_plain_exception() -> None:
 def test_protocol_declares_the_stage_two_members() -> None:
     assert isinstance(CleanDataSource.supports_history, property)
     assert isinstance(CleanDataSource.supports_live, property)
+    assert isinstance(CleanDataSource.supports_dust_count, property)
     assert callable(CleanDataSource.live_timeline)
 
 
@@ -81,6 +82,24 @@ async def test_missing_feature_attribute_is_unsupported() -> None:
     assert source.supports_history is False
     with pytest.raises(LiveTimelineUnsupported):
         await source.live_timeline(None)
+    send.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("features", "expected"),
+    [
+        ({}, False),
+        ({"is_collect_dust_count_show_supported": False}, False),
+        ({"is_collect_dust_count_show_supported": None}, False),
+        ({"is_collect_dust_count_show_supported": 1}, False),
+        ({"is_collect_dust_count_show_supported": True}, True),
+    ],
+)
+def test_dust_count_support_comes_from_the_features_without_a_request(
+    features: dict[str, object], expected: bool
+) -> None:
+    api, send = make_api([], **features)
+    assert RawCommandSource(api).supports_dust_count is expected
     send.assert_not_awaited()
 
 

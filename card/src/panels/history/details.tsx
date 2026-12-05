@@ -41,9 +41,13 @@ function Clean({
   language: string;
 }) {
   const count = (value: number | null) => (value === null ? DASH : String(value));
+  // Without a count the robot only says whether it emptied the dust bin.
+  const dust = (value: number | null) =>
+    value === null || record.dust_count_supported
+      ? count(value)
+      : t(value > 0 ? 'details.yes' : 'details.no');
   const facts: [MessageKey, string][] = [
     ['details.area', formatArea(record.cleaned_area_m2, language)],
-    ['details.without_repeats', formatArea(record.area_m2, language)],
     ['details.duration', formatDuration(record.duration_s, t)],
     ['details.end', formatTime(record.end)],
     ['details.start_type', typeName('start_type', record.start_type, t, record.raw_start_type)],
@@ -54,6 +58,7 @@ function Clean({
     ],
     ['details.passes', count(record.clean_times)],
     ['details.mop_washes', count(record.wash_count)],
+    ['details.dust_emptying', dust(record.dust_collection_status)],
     ['details.error', formatError(record.error, t)],
   ];
   return (

@@ -146,6 +146,7 @@ function recordPayload(id: number): RecordPayload {
     raw_clean_type: null,
     raw_finish_reason: null,
     wash_count: summary.duration_s === null ? null : record.wash_count,
+    dust_collection_status: summary.duration_s === null ? null : record.dust_collection_status,
   };
 }
 

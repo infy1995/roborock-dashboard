@@ -13,7 +13,8 @@ changes bump the minor version.
 
 - Websocket API for the dashboard card: the live payload now includes room names
   from the current map (`rooms`), and `roborock_dashboard/subscribe_history`
-  pushes clean history updates on every change.
+  pushes clean history updates on every change. A record also says whether its
+  dust emptying value is a number on your vacuum (`dust_count_supported`).
 - The dashboard card shows your vacuum, in place of the placeholder: its name
   and battery, and a "Now" panel. While it cleans you see the current room, the
   area, duration and start time, and the steps of the clean with their times,
@@ -22,8 +23,8 @@ changes bump the minor version.
   first, and a button shows the earlier ones and hides them again. Otherwise you
   see its state and the last clean. A "History" panel lists past cleans by day,
   marks the interrupted ones and opens the details of each: area, duration, how
-  it was started and why it ended, mop washes and the error. A day of another
-  year is shown with the year, and while Home Assistant is away the card says
+  it was started and why it ended, mop washes, dust emptying and the error. A
+  day of another year is shown with the year, and while Home Assistant is away the card says
   that it asks again by itself. The card is available in English and Polish and
   follows your theme. Choose the vacuum in the card editor; a card you added
   before asks you to do that.

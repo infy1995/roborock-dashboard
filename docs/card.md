@@ -74,10 +74,11 @@ Select a clean to see its details:
 
 | Detail | Meaning |
 | --- | --- |
-| Area, Without repeats | The cleaned area including repeated passes, as in the Roborock app, and without them. |
+| Area | The cleaned area including repeated passes, as in the Roborock app. |
 | Duration, End | The cleaning time and the time of day the clean ended. |
 | Started from, Type, Finish reason | How it was started, what was cleaned and why it ended. |
 | Passes, Mop washes | The number of passes and of mop washes the robot recorded. |
+| Dust emptying | The number of times the dock emptied the dust bin, if the vacuum reports a number; otherwise "Yes" or "No". |
 | Error | The robot error recorded for the clean by name, or "None". |
 
 Above them are the day and time the clean began and whether it was completed or

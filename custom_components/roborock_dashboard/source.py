@@ -28,6 +28,14 @@ class CleanDataSource(Protocol):
     """
 
     @property
+    def supports_dust_count(self) -> bool:
+        """Whether the dust value of a record counts the dust emptyings.
+
+        If not, a value above 0 only says that the dust bin was emptied.
+        """
+        ...
+
+    @property
     def supports_history(self) -> bool:
         """Whether past cleans can be read."""
         ...
@@ -76,6 +84,11 @@ class RawCommandSource:
     def supports_live(self) -> bool:
         features = self._api.device_features
         return getattr(features, "is_clean_time_line_supported", False) is True
+
+    @property
+    def supports_dust_count(self) -> bool:
+        features = self._api.device_features
+        return getattr(features, "is_collect_dust_count_show_supported", False) is True
 
     @property
     def supports_history(self) -> bool:

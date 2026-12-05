@@ -64,6 +64,6 @@ describe('i18n', () => {
     expect(t('now.room_in_progress', { room: 'Kuchnia' })).toBe('Kuchnia, w trakcie');
     expect(t('history.loading_older')).toBe('Wczytuję starsze sprzątania');
     expect(t('notice.choose_vacuum')).toBe('Wybierz robota w edytorze karty.');
-    expect(t('details.without_repeats')).toBe('Bez powtórek');
+    expect(t('details.dust_emptying')).toBe('Opróżnianie kurzu');
   });
 });

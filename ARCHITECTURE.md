@@ -127,7 +127,8 @@ history's `async_ensure`, which adds that the history is ready and idle and that
 the id is listed and not waiting for a retry or for the end of the dock work.
 Such a request takes the same slot as one of the fill, so it is cancelled by the
 same events. It is the one request that core's updates do not trigger. Nothing is
-queued: a refused caller asks again.
+queued: a refused caller asks again. The answer adds `dust_count_supported`,
+read from the source when answering and not stored with the record.
 
 ## History storage
 
@@ -157,9 +158,9 @@ queued: a refused caller asks again.
 
 Clean data (the live timeline, record ids, records, room names and what the
 robot supports) reaches the manager and the history only through
-`CleanDataSource`: `supports_live`, `supports_history`, `live_timeline`,
-`record_ids`, `record` and `room_names`. The seam does not cover the rest:
-`manager.py` reads core's status
+`CleanDataSource`: `supports_live`, `supports_history`, `supports_dust_count`,
+`live_timeline`, `record_ids`, `record` and `room_names`. The seam does not
+cover the rest: `manager.py` reads core's status
 trait (through `activity.py` and `live.py`) and the coordinator's
 `last_update_success` itself, subscribes to the coordinator for its updates,
 and creates the `RawCommandSource`.

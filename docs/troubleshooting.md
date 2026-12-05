@@ -24,6 +24,7 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Core entry <id> is not loaded (<state>); waiting for its coordinators` | One core entry is not loaded; its vacuums appear once it is. |
 | `Coordinator ...ABCD announced while unloading; skipping` | Core announced a vacuum while this integration was being unloaded; the next setup picks it up. |
 | `Core device of ...ABCD not registered yet; waiting` | The entities are added once core has created the device. |
+| `Vacuum ...ABCD reports a count of dust emptyings: <True or False>` | Logged once when the integration attaches to a vacuum: whether the dust value of its [records](websocket.md#roborock_dashboardrecord) is a number of emptyings (`True`) or only says whether the bin was emptied. |
 | `Live timeline of ...ABCD: 12 events, 3 new` | A successful read of the live timeline. |
 | `Room names of ...ABCD: 5` | Room names were read from the current map (logged when the map changes). |
 | `Room names of ...ABCD unavailable: <error type>` | Room names could not be read from core's home trait; the old names are kept. |

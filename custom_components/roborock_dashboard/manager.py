@@ -60,6 +60,11 @@ class VacuumManager:
         self._handled = HandledEvents()
         self._rooms_error: str | None = None
         _LOGGER.debug("Manager created for vacuum %s", short_id(self.duid))
+        _LOGGER.debug(
+            "Vacuum %s reports a count of dust emptyings: %s",
+            short_id(self.duid),
+            self.source.supports_dust_count,
+        )
 
     @property
     def live_interval(self) -> int:

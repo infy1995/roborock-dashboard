@@ -43,6 +43,7 @@ DETAIL_KEYS = SUMMARY_KEYS | {
     "result",
     "complete",
     "dust_collection_status",
+    "dust_count_supported",
     "avoid_count",
     "wash_count",
     "map_flag",
@@ -354,6 +355,23 @@ async def test_a_listed_record_is_fetched_once(
     assert vacuum.robot.records == [BASE]
     assert f"Record {BASE} of ...1234 asked on demand" in caplog.text
     assert (await vacuum.history())["total"] == 1
+
+
+async def test_a_record_says_whether_its_dust_value_is_a_count(
+    vacuum: Vacuum, hass_storage: dict[str, Any]
+) -> None:
+    vacuum.list(BASE)
+    first = await vacuum.send("record", record_id=BASE)
+    assert first["result"]["dust_count_supported"] is False
+    # Read from the features when asked, not stored with the record.
+    features = vacuum.manager.coordinator.properties_api.device_features
+    features.is_collect_dust_count_show_supported = True
+    second = await vacuum.send("record", record_id=BASE)
+    assert second["result"]["dust_count_supported"] is True
+    assert vacuum.robot.records == [BASE]
+    await vacuum.manager.async_stop()
+    stored = json.dumps(hass_storage[history_store_key(DUID)])
+    assert "dust_count_supported" not in stored
 
 
 async def test_a_record_older_than_the_retention_is_returned(vacuum: Vacuum) -> None:
@@ -724,6 +742,7 @@ async def test_history_and_record_fixtures_match_manager_payloads(
 
     api = make_properties_api(FakeStatus(**IDLE))
     api.command.send.side_effect = send
+    api.device_features.is_collect_dust_count_show_supported = True
     api.clean_summary.records = [1700090000, 1700007200, 1700000000]
     core = make_roborock_entry([coordinator("a", properties_api=api)])
     vacuum_id = _register_core_vacuum(hass, core, "a", "Saros 10R")
