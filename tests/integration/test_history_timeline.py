@@ -573,7 +573,7 @@ async def test_cancelled_multi_page_read_stores_nothing(
     await history.async_stop()
 
 
-async def test_a_new_clean_abandons_a_timeline_read(
+async def test_a_new_clean_lets_a_timeline_read_run_and_a_stop_abandons_it(
     hass: HomeAssistant, hass_storage: dict[str, Any], caplog: pytest.LogCaptureFixture
 ) -> None:
     channel = Pages()
@@ -587,11 +587,15 @@ async def test_a_new_clean_abandons_a_timeline_read(
     assert channel.offsets == [0, 2]
     core.poll(**ACTIVE)
     await cancelled()
-    assert "Abandoning the past timeline request of ...1234: new clean" in caplog.text
+    assert "Abandoning" not in caplog.text
+    assert "Live timeline of ...1234 waits for the past timeline request" in (
+        caplog.messages
+    )
+    await manager.async_stop()
+    assert "Abandoning the past timeline request of ...1234: stop" in caplog.text
     assert f"timeline of record {BASE} request abandoned" in caplog.text
     assert manager.history.timeline(BASE) is None
     assert manager.history.get(BASE) is not None
-    await manager.async_stop()
     assert "timeline" not in stored_items(hass_storage)[BASE]
 
 
@@ -599,7 +603,7 @@ async def test_a_record_asked_by_a_client_survives_its_abandoned_timeline(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:
     channel = Pages()
-    manager, core = make_manager(hass, channel, ids(2))
+    manager, _ = make_manager(hass, channel, ids(2))
     await manager.async_start()
     wanted = hass.async_create_task(manager.async_get_record(BASE + 1))
     await cancelled()
@@ -609,7 +613,7 @@ async def test_a_record_asked_by_a_client_survives_its_abandoned_timeline(
         f"Record {BASE + 2} of ...1234 not requested: past timeline request in flight"
         in caplog.text
     )
-    core.poll(**ACTIVE)
+    await manager.async_refresh_live(force=True)  # abandons the timeline read
     assert await wanted == CleanRecordDetail(begin=BASE + 1)
     assert manager.history.timeline(BASE + 1) is None
     await manager.async_stop()

@@ -212,9 +212,10 @@ A stored record is then answered as it is. For one that is not stored, the
 command answers `unavailable`, as it does with `"fetch": false`. It answers
 `unavailable` too when the request for the record fails, which counts as one of
 those attempts (except while the dock still works: such a record then stays
-`unavailable` until that work is over), or is abandoned because a clean starts,
-the live timeline is read or the integration stops. Requests are not queued, so
-ask again later.
+`unavailable` until that work is over), or is abandoned because the live timeline
+is due and the request has run for more than 30 seconds (a live read due earlier
+waits for it), or the integration stops. A clean that starts does not abandon it.
+Requests are not queued, so ask again later.
 
 ## Errors
 

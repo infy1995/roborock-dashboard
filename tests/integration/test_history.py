@@ -1135,6 +1135,8 @@ async def test_a_timeline_read_abandons_the_record_request(
     if forced:
         await manager.async_refresh_live(force=True)
     else:
+        # A live read due more than 30 seconds after the request started.
+        clock.now += 31
         core.poll(**ACTIVE)
     await cancelled()
     assert robot.cancelled
@@ -1151,7 +1153,7 @@ async def test_a_timeline_read_abandons_the_record_request(
     await manager.async_stop()
 
 
-async def test_a_new_clean_abandons_the_record_request_without_live_support(
+async def test_a_new_clean_keeps_the_record_request_without_live_support(
     hass: HomeAssistant,
 ) -> None:
     manager, core, robot = make_manager(hass, [BASE], live=False)
@@ -1161,8 +1163,10 @@ async def test_a_new_clean_abandons_the_record_request_without_live_support(
     await asyncio.sleep(0)
     core.poll(**ACTIVE)
     await cancelled()
-    assert robot.cancelled
-    assert manager.history.records() == []
+    assert not robot.cancelled
+    robot.record_gate.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert manager.history.get(BASE) is not None
     await manager.async_stop()
 
 
@@ -1423,11 +1427,14 @@ async def test_the_reasons_for_waiting_are_logged_when_they_change(
     assert waits() == [": 2 records pending, fetch waits: record request in flight"]
 
     caplog.clear()
-    core.poll(**ACTIVE)
+    clock.now += 15
+    core.poll(**ACTIVE)  # a new clean lets the request run; the live read waits
     await cancelled()
-    assert "Abandoning the record request of ...1234: new clean" in caplog.text
-    assert f": record {BASE + 2} request abandoned" in history_log(caplog)
+    assert "Abandoning" not in caplog.text
+    assert "Live timeline of ...1234 waits for the record request" in caplog.messages
     await manager.async_stop()
+    assert "Abandoning the record request of ...1234: stop" in caplog.text
+    assert f": record {BASE + 2} request abandoned" in history_log(caplog)
     assert DUID not in "\n".join(
         r.getMessage() for r in caplog.records if r.name.startswith(PACKAGE)
     )

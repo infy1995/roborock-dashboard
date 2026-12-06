@@ -27,7 +27,9 @@ changes bump the minor version.
 - The history of finished cleans is now filled in while a later clean is
   already running, so in a routine every clean shows up with its steps without
   waiting for the whole routine. Clean finished events therefore fire per clean
-  during a routine, which automations may notice.
+  during a routine, which automations may notice. A very long timeline that
+  cannot be read between two live updates can come a little after the clean or
+  routine.
 
 ## [0.5.0] - 2026-12-05
 

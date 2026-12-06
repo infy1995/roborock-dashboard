@@ -290,8 +290,12 @@ How the history is filled:
   timeline has already reported the end of the task. A record may be asked right
   after a timeline read, without waiting for the next update.
   Nothing is asked when the last update of the core integration failed.
-  A request of the history still waiting for its answer is abandoned when a
-  clean starts or the live timeline is read, and asked again later.
+  A request of the history still waiting for its answer goes on when a clean
+  starts, and a read of the live timeline waits for it. Only a request that has
+  run for more than 30 seconds when the live timeline is due (a long timeline
+  with many pages) is abandoned for it; that clean is then not asked again in
+  the background until the robot is idle after the clean or routine, so its
+  timeline can come a little after the clean.
 - A client of the [websocket API](websocket.md#roborock_dashboardrecord) can ask
   for a listed record that is not stored yet, or for a stored one whose timeline
   is missing. What is missing is then read at once, under the same conditions and
