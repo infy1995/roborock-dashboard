@@ -1,0 +1,33 @@
+name: PR title
+
+# Pull requests are squash-merged, so the title becomes the commit and one line
+# of the release notes. It has to be a Conventional Commits line.
+on:
+  pull_request:
+    branches: [main, develop]
+    types: [opened, synchronize, reopened, edited]
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  pr-title:
+    name: pr-title
+    runs-on: ubuntu-latest
+    steps:
+      # A third-party action, pinned to a commit; Dependabot keeps it current.
+      # It only reads the title of the pull request and runs nothing from it.
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          # The release notes carry the title as it is: no HTML in it.
+          subjectPattern: ^[^<>]+$
+          subjectPatternError: |
+            The subject "{subject}" must not contain `<` or `>`: the title goes
+            into the release notes as it is.

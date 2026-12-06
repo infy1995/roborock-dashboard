@@ -256,7 +256,13 @@ PR titles, because it could break the collapsed layout. Pull requests into
 `develop` are squash-merged, so each PR title becomes one commit and one line in
 that list (the release's own pull requests can show up there too); write PR
 titles as Conventional Commit lines (for example
-`feat: add the current clean card`); the commit body stays empty and the
+`feat: add the current clean card`), with a type from the Conventional
+Commits list (`feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`,
+`build`, `ci`, `chore`, `revert`), an optional scope and no `<` or `>`: the
+`pr-title` workflow
+([`.github/workflows/pr-title.yml`](.github/workflows/pr-title.yml)) fails the
+pull request otherwise, and fixing the title re-runs it. It is a third-party
+action pinned to a commit. The commit body stays empty and the
 description stays on the pull request page. HACS installs the zip
 (`zip_release` in `hacs.json`), so the bundle never has to be committed.
 
