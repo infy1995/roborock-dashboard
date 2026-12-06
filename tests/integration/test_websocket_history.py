@@ -472,17 +472,35 @@ def refusal(record_id: int, reason: str) -> str:
     return f"Record {record_id} of ...1234 not requested: {reason}"
 
 
-async def test_no_request_during_a_clean_or_the_dock_tail(
+async def test_no_request_while_the_clean_begin_is_unknown_or_in_the_dock_tail(
     vacuum: Vacuum, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
 ) -> None:
     vacuum.list(BASE)
-    await vacuum.poll(**ACTIVE)
+    await vacuum.poll(**ACTIVE)  # the live timeline has no begin yet
     assert await vacuum.error(BASE) == "unavailable"
-    assert refusal(BASE, "clean active") in caplog.text
+    assert refusal(BASE, "clean begin unknown") in caplog.text
     await vacuum.poll(**DOCKING)
     assert await vacuum.error(BASE) == "unavailable"
     assert refusal(BASE, "dock tail") in caplog.text
     assert vacuum.robot.records == []
+
+
+async def test_websocket_record_during_clean(
+    vacuum: Vacuum, caplog: pytest.LogCaptureFixture
+) -> None:
+    features = vacuum.manager.coordinator.properties_api.device_features
+    features.is_clean_time_line_supported = True
+    begin = BASE + 5000
+    vacuum.robot.timeline = page(0, 1, begin=begin)
+    await vacuum.poll(**ACTIVE)  # the live timeline gives the begin of the clean
+    vacuum.list(BASE, begin + 10)
+    result = await record(vacuum)
+    assert (result["record_id"], timeline_of(result)) == (BASE, ("ready", 0))
+    assert f"Record {BASE} of ...1234 asked on demand" in caplog.text
+    assert (vacuum.robot.records, vacuum.robot.details) == ([BASE], [BASE])
+    assert await vacuum.error(begin + 10) == "unavailable"
+    assert refusal(begin + 10, "the clean in progress") in caplog.text
+    assert vacuum.robot.records == [BASE]
 
 
 async def test_a_record_is_served_during_the_tail_once_the_task_ended(
@@ -929,7 +947,7 @@ async def test_fetch_has_to_be_a_boolean(vacuum: Vacuum, value: Any) -> None:
 
 @pytest.mark.parametrize(
     ("update_ok", "values", "reason"),
-    [(False, {}, "last core update failed"), (True, ACTIVE, "clean active")],
+    [(False, {}, "last core update failed"), (True, ACTIVE, "clean begin unknown")],
 )
 async def test_a_blocked_vacuum_serves_the_cached_record_as_pending(
     vacuum: Vacuum,

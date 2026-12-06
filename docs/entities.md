@@ -277,7 +277,14 @@ How the history is filled:
   first, then those of the first fill (and others that are not new), newest
   first.
 - At most one record or timeline is asked per vacuum for every update from the
-  core integration, and only while no clean is running. After a clean it also
+  core integration. While a clean runs, only older, finished cleans are asked,
+  so in a routine each clean is stored, with its steps, while the next one
+  runs; the clean in progress is asked only after it ended. Which cleans are
+  older is known from the live timeline of the clean in progress, which gives
+  the time it began: the id of a record is the time its clean began (seen on the
+  Saros 10R and assumed for other models). Until that read has given it (also
+  after a restart in the middle of a clean), and on a robot without the live
+  timeline, nothing is asked while a clean runs. After a clean it also
   waits until reading the timeline has ended (see
   [When the timeline is read](#when-the-timeline-is-read)), unless the live
   timeline has already reported the end of the task. A record may be asked right
@@ -297,8 +304,9 @@ How the history is filled:
   for its retry or is given up does not hold the second read back), and the
   second read counts as one of the requests above. The stored record is replaced
   without announcing a new clean. If that request fails, the stored record is
-  kept and the request is retried like any other. If a new clean starts first, it waits until that
-  clean is over. It survives a restart, and is dropped if the record is no longer
+  kept and the request is retried like any other. If a new clean starts first, it
+  is made during that clean, once its live timeline gave the time it began. It
+  survives a restart, and is dropped if the record is no longer
   kept or the robot no longer lists it. After a restart or reload while the dock
   still works, that work is not recognised, so a pending second read runs at
   once and can be as early as the first one.

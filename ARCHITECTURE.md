@@ -119,11 +119,27 @@ which returns nothing.
 Each manager owns a `CleanHistory`. It has no triggers of its own: from the
 same coordinator listener, and right after a live timeline read that delivered,
 the manager calls `async_fetch_next` while something is due (`async_next_due`),
-no clean is active, the tail is over or the history gate is open, no other
-request of that vacuum is in flight and core's last update succeeded. At most
-one history request, for a record or for the timeline of a cached record, is
-sent per core update. A new clean or a live timeline read cancels the one in
-flight.
+the begin of a clean in progress is known (if one is), the tail is over or the
+history gate is open, no other request of that vacuum is in flight and core's
+last update succeeded. At most one history request, for a record or for the
+timeline of a cached record, is sent per core update. A new clean or a live
+timeline read cancels the one in flight.
+
+While a clean runs, the history reads finished cleans only: the manager passes
+`before`, the begin of the clean in progress, and `CleanHistory` leaves out ids
+from it up (`_history_limits` also gives a `skip` set, empty for now). A record
+id equals the begin of its clean in the data of the Saros 10R; this is assumed
+for other models. `_clean_begin` is taken in `_refresh` from a live timeline
+accepted as this clean's (after the check for the previous timeline), never
+from a begin that is an id the robot lists or the history holds (the robot may
+still answer with the finished clean's timeline), and only raises the limit, as
+the next clean of a routine may start without an idle update between. It is
+forgotten when a clean starts or ends. Until it is known (no live timeline yet,
+also after a restart in the middle of a clean, or a robot without live support)
+the history waits (`clean begin unknown`); Home Assistant's clock is no guard.
+`async_get_record` refuses an id from `before` up before any request (`the
+clean in progress`), for a record and for a timeline; `async_ensure` takes no
+limits.
 
 A request made while the tail still lasts is `early` (`async_fetch_next` and
 `async_ensure` take the flag from the manager). A failed early request counts no
@@ -180,7 +196,8 @@ The websocket command `roborock_dashboard/history` only reads the cache, and
 cached record whose timeline is not wanted (read, given up, unlisted or not
 supported) is answered at once. For a missing record, or a cached one that wants
 its timeline, the manager checks the conditions of the fill (`_record_blocker`,
-without the limit per update) and calls the history's `async_ensure`, which adds
+without the limit per update, and that the id is below the begin of a clean in
+progress) and calls the history's `async_ensure`, which adds
 that the history is ready and idle and that the id is listed and not waiting for
 a retry or for the end of the dock work. For a cached record the manager also
 starts nothing while the tail lasts, as no past timeline is asked then.

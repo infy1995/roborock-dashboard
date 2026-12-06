@@ -64,6 +64,14 @@ class VacuumManager:
         self._history_sent = False
         # Whether an answer with the previous timeline was logged for this clean.
         self._noted_old_timeline = False
+        # The begin of the clean in progress, from its own live timeline: ids
+        # from it up belong to that clean and are not requested. ``None`` while
+        # unknown, and without a clean.
+        self._clean_begin: int | None = None
+        # The last begin of a live timeline not taken, as a finished clean's.
+        self._refused_begin: int | None = None
+        # Ids the history leaves out in the background; none so far.
+        self._yielded: set[int] = set()
         self._handled = HandledEvents()
         self._rooms_error: str | None = None
         _LOGGER.debug("Manager created for vacuum %s", short_id(self.duid))
@@ -232,6 +240,7 @@ class VacuumManager:
                 self._cancel_history("new clean")
                 activity.start_clean(self._handled.seen)
                 self._noted_old_timeline = False
+                self._forget_clean_begin()
                 self.live = replace(
                     self.live,
                     timeline=CleanTimeline(None, []),
@@ -241,6 +250,7 @@ class VacuumManager:
                 self._handled.baseline_pending = False
             elif was_active and not active:
                 activity.end_clean(now)
+                self._forget_clean_begin()
             elif activity.in_tail:
                 activity.follow_tail(self.coordinator.properties_api.status, now)
             changed = any(
@@ -339,14 +349,16 @@ class VacuumManager:
     def _record_blocker(self) -> str | None:  # noqa: PLR0911 - one return per reason
         """Why the history may send no request to the robot now, if anything.
 
-        Not during a clean, nor in the tail after it until the timeline reported
+        Not during a clean whose begin is not known yet (so no id can be told
+        older than it), nor in the tail after a clean until the timeline reported
         the end of the task, not while another request is in flight, and not when
-        core's last update failed.
+        core's last update failed. During a clean with a known begin only older
+        ids may be asked; ``_history_limits`` says which.
         """
         if self._stopped:
             return "stopping"
-        if self._activity.was_active:
-            return "clean active"
+        if self._activity.was_active and self._clean_begin is None:
+            return "clean begin unknown"
         if self._activity.waits_for_dock:
             return "dock tail"
         if self._task is not None:
@@ -367,13 +379,31 @@ class VacuumManager:
         past timeline yet.
         """
         early = self._activity.in_tail
+        before, skip = self._history_limits()
         if (reason := self._record_blocker()) is not None:
-            self.history.async_note_wait(reason, early)
+            self.history.async_note_wait(reason, early, before)
         elif self._history_sent:
-            self.history.async_note_wait("one record request per core update", early)
-        elif self.history.async_next_due(early) is not None:
+            self.history.async_note_wait(
+                "one record request per core update", early, before
+            )
+        elif self.history.async_next_due(early, before, skip) is not None:
             self._history_sent = True
-            self._start_history(self.history.async_fetch_next(early))
+            self._start_history(self.history.async_fetch_next(early, before, skip))
+
+    def _history_limits(self) -> tuple[int | None, frozenset[int]]:
+        """Return the ids the history leaves out: from ``before`` up, and ``skip``.
+
+        ``before`` is the begin of the clean in progress (a record id equals the
+        begin of its clean), ``None`` without a clean.
+        """
+        return self._clean_begin, frozenset(self._yielded)
+
+    def _in_progress(self, record_id: int) -> str | None:
+        """Why an id may not be asked: it is that of the clean in progress."""
+        before = self._history_limits()[0]
+        if before is not None and record_id >= before:
+            return "the clean in progress"
+        return None
 
     async def async_get_record(
         self, record_id: int, fetch: bool = True
@@ -386,14 +416,14 @@ class VacuumManager:
         a new clean, a timeline read or a stop abandons it. A cached record is
         returned whatever becomes of its timeline. None if the record cannot be
         had now. Raises ``RecordNotListed`` for an id that is neither cached nor
-        listed.
+        listed. The id of the clean in progress is never requested.
         """
         short = short_id(self.duid)
         if (record := self.history.get(record_id)) is not None:
             if self.history.wants_timeline(record_id):
                 # No past timeline while the dock works, though a record may be.
                 reason = (
-                    (self._record_blocker() or self._dock_work())
+                    (self._on_demand_blocker(record_id) or self._dock_work())
                     if fetch
                     else _NOT_TO_FETCH
                 )
@@ -413,11 +443,21 @@ class VacuumManager:
         if not self.history.is_listed(record_id):
             _LOGGER.debug("Record %s of %s not listed by the robot", record_id, short)
             raise RecordNotListed
-        if (reason := self._record_blocker() if fetch else _NOT_TO_FETCH) is not None:
+        reason = self._on_demand_blocker(record_id) if fetch else _NOT_TO_FETCH
+        if reason is not None:
             _LOGGER.debug("Record %s of %s not requested: %s", record_id, short, reason)
             return None
         _LOGGER.debug("Record %s of %s asked on demand", record_id, short)
         return await self._ensure_record(record_id)
+
+    def _on_demand_blocker(self, record_id: int) -> str | None:
+        """Why a request for this id, asked on demand, may not be sent now.
+
+        Checked before any request: ``async_ensure`` takes no ``before`` or
+        ``skip``. ``skip`` does not apply on demand: a user may ask for any id
+        older than the clean in progress.
+        """
+        return self._record_blocker() or self._in_progress(record_id)
 
     def _dock_work(self) -> str | None:
         return "the dock still works" if self._activity.in_tail else None
@@ -489,6 +529,7 @@ class VacuumManager:
                     short_id(self.duid),
                 )
             return
+        self._take_clean_begin(timeline.begin)
         fired = self._handled.take_new(timeline)
         self.live = replace(
             self.live,
@@ -506,6 +547,43 @@ class VacuumManager:
             len(fired),
         )
         self._notify(fired)
+
+    def _take_clean_begin(self, begin: int | None) -> None:
+        """Take the begin of a live timeline taken as this clean's, if it is.
+
+        Only during a clean, and never a begin that is the id of a clean the
+        robot lists or the history holds: that clean is finished, so the robot
+        answered with its timeline still. The limit only goes up, so a late
+        answer of an earlier clean does not lower it; in a routine the next
+        clean may start with no idle update between them.
+        """
+        if (
+            begin is None
+            or not self._activity.was_active
+            or (self._clean_begin is not None and begin <= self._clean_begin)
+        ):
+            return
+        if self.history.get(begin) is not None or self.history.is_listed(begin):
+            if begin != self._refused_begin:
+                self._refused_begin = begin
+                _LOGGER.debug(
+                    "Live timeline of %s begins at %s, a finished clean; "
+                    "the history waits",
+                    short_id(self.duid),
+                    begin,
+                )
+            return
+        self._clean_begin = begin
+        _LOGGER.debug(
+            "History of %s: records from %s on belong to the clean in progress",
+            short_id(self.duid),
+            begin,
+        )
+
+    def _forget_clean_begin(self) -> None:
+        """A clean started or ended: the begin of the clean in progress is unknown."""
+        self._clean_begin = None
+        self._refused_begin = None
 
     def _notify(self, fired: tuple[CleanTimelineEvent, ...]) -> None:
         for listener in tuple(self._listeners):

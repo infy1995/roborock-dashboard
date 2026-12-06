@@ -417,13 +417,13 @@ def fired(setup: Setup) -> list[int]:
 
 
 @pytest.mark.parametrize("pending", ["not listed yet", "request in flight"])
-async def test_a_next_clean_starting_before_the_record_holds_both_until_it_ends(
+async def test_a_next_clean_starting_before_the_record_reads_it_once_its_begin_is_known(
     setup: Setup, caplog: pytest.LogCaptureFixture, pending: str
 ) -> None:
     source = setup.source
     calls = announced(setup)
     await setup.poll(ACTIVE)
-    source.current = timeline(START, END)
+    source.current = timeline(START, END, begin=NEW)
     if pending == "not listed yet":
         assert await setup.poll(RETURNING) == ["timeline"]
     else:
@@ -439,22 +439,27 @@ async def test_a_next_clean_starting_before_the_record_holds_both_until_it_ends(
         setup.clock.now += 30
         setup.core.poll(**RETURNING)
         await asyncio.sleep(0)
-    # Clean B starts before the record of A arrived.
+    # Clean B starts before the record of A arrived; the robot still answers
+    # with the timeline of A, so nothing is read.
     assert await setup.poll(ACTIVE) == ["timeline"]
     if pending == "request in flight":
         assert "Abandoning the record request of ...1234: new clean" in caplog.text
         source.record = answer
+        for _ in range(5):  # the abandoned request unwinds through two tasks
+            await asyncio.sleep(0)
     source.ids = [SEED, NEW]
+    assert await setup.poll(ACTIVE) == ["timeline"]
+    assert source.records == []
+    # B's own timeline gives its begin: A is older and read during B.
     source.current = timeline(START, STATE, begin=NEXT)
+    assert await setup.poll(ACTIVE) == ["timeline", f"record {NEW}"]
     for _ in range(3):
         assert await setup.poll(ACTIVE) == ["timeline"]
-    assert source.records == []
-    assert calls == []
-    # B ends: its own task end opens the gate, and A is read first.
+    assert calls == [(NEW, False)]
+    # B ends: its own task end opens the gate for its record.
     assert await setup.poll(RETURNING) == ["timeline"]
     source.current = timeline(START, STATE, END, begin=NEXT)
     source.ids = [SEED, NEW, NEXT]
-    assert await setup.poll(DOCKING) == ["timeline", f"record {NEW}"]
     assert await setup.poll(DOCKING) == ["timeline", f"record {NEXT}"]
     assert calls == [(NEW, False), (NEXT, False)]
 
@@ -503,11 +508,11 @@ async def test_a_next_clean_starting_before_the_final_read_loses_no_record(
         source.current = timeline(START, begin=NEXT)
     await setup.poll(ACTIVE)
     assert times == [BASE, NEXT]
-    assert source.records == []
+    # B's own timeline gives its begin at once: A is older and read during B.
+    assert source.records == [NEW]
     assert await setup.poll(RETURNING) == ["timeline"]
     source.current = timeline(START, END, begin=NEXT)
     source.ids = [SEED, NEW, NEXT]
-    assert await setup.poll(DOCKING) == ["timeline", f"record {NEW}"]
     assert await setup.poll(DOCKING) == ["timeline", f"record {NEXT}"]
     assert calls == [(NEW, False), (NEXT, False)]
     assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
@@ -520,10 +525,14 @@ async def test_a_next_clean_starting_before_the_final_read_loses_no_record(
 OVER = 200
 
 
-async def early(setup: Setup, record_id: int = NEW) -> None:
-    """A clean ends and its record is read while the dock still works."""
+async def early(setup: Setup, record_id: int = NEW, begin: int | None = None) -> None:
+    """A clean ends and its record is read while the dock still works.
+
+    ``begin``: that of its timeline, by default not the record id.
+    """
     await setup.poll(ACTIVE)
-    setup.source.current = timeline(START, END, begin=record_id - 2)
+    begin = record_id - 2 if begin is None else begin
+    setup.source.current = timeline(START, END, begin=begin)
     setup.source.ids = [*setup.source.ids, record_id]
     setup.source.durations[record_id] = 100
     assert await setup.poll(RETURNING) == ["timeline", f"record {record_id}"]
@@ -595,12 +604,14 @@ async def test_a_next_clean_makes_the_second_read_wait_without_holding_others(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
     calls = announced(setup)
-    await early(setup)
+    await early(setup, begin=NEW)
     caplog.clear()
-    for _ in range(3):  # the next clean starts before the dock work is over
+    # The next clean starts before the dock work is over; the robot still
+    # answers with the previous timeline, so the begin of this one is unknown.
+    for _ in range(3):
         assert await setup.poll(ACTIVE, seconds=OVER) == ["timeline"]
     assert lines(caplog, "History of ...1234: 1 records to read again, wait") == [
-        "History of ...1234: 1 records to read again, wait: clean active"
+        "History of ...1234: 1 records to read again, wait: clean begin unknown"
     ]
     # Its record is read early as usual.
     setup.source.current = timeline(START, END, begin=NEXT)
@@ -611,6 +622,25 @@ async def test_a_next_clean_makes_the_second_read_wait_without_holding_others(
     assert await setup.poll(IDLE) == [f"record {NEXT}"]
     assert await setup.poll(IDLE) == []
     assert calls == [(NEW, False), (NEXT, False)]
+
+
+async def test_reread_during_next_clean(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    calls = announced(setup)
+    await early(setup, begin=NEW)
+    setup.source.durations[NEW] = 160
+    caplog.clear()
+    # In a routine the next clean starts at once: there is no tail to wait for.
+    assert await setup.poll(ACTIVE, seconds=OVER) == ["timeline"]
+    setup.source.current = timeline(START, STATE, begin=NEXT)
+    assert await setup.poll(ACTIVE) == ["timeline", f"record {NEW}"]
+    for _ in range(3):  # once
+        assert await setup.poll(ACTIVE) == ["timeline"]
+    assert duration(setup) == 160
+    assert f"reading record {NEW} again after the dock work" in caplog.text
+    assert "clean active" not in caplog.text
+    assert calls == [(NEW, False)]
 
 
 async def test_a_new_clean_abandons_a_second_read_which_stays_pending(
@@ -717,7 +747,7 @@ async def test_an_error_after_a_timeline_read_is_contained_and_logged(
     setup.source.current = timeline(START, END)
     await setup.gated_poll(RETURNING)
 
-    def broken(early: bool = False) -> int | None:
+    def broken(*args: Any) -> int | None:
         raise ValueError("SECRET-TOKEN-1f9d")
 
     setup.manager.history.async_next_due = broken

@@ -613,30 +613,49 @@ async def test_a_start_in_a_clean_core_reports_takes_any_timeline(
 
 
 class RecordSource(FakeSource):
-    """A source that lists one record whose request never ends."""
+    """A source that lists records whose requests never end."""
 
     supports_dust_count = False
 
+    def __init__(self, results: list[Any]) -> None:
+        super().__init__(results)
+        self.records: list[int] = []
+
     def record_ids(self) -> list[int]:
-        return [BASE]
+        return [OTHER + 10, BASE]
 
     async def record(self, record_id: int) -> Any:
+        self.records.append(record_id)
         await asyncio.Event().wait()
 
 
-async def test_no_record_is_read_during_a_clean_seen_from_the_state(
+async def test_only_older_records_are_read_during_a_clean_seen_from_the_state(
     hass: HomeAssistant,
     clock: SimpleNamespace,  # noqa: F811 - the fixture
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     manager, core, _ = make_manager(hass)
-    manager.source = manager.history.source = RecordSource([make_timeline(1, OTHER)])
+    source = RecordSource([make_timeline(1, OTHER)])
+    manager.source = manager.history.source = source
     await manager.async_start()
     core.poll(**IDLE)  # a record request starts
     await asyncio.sleep(0)
+    assert source.records == [OTHER + 10]
     core.poll(**PUSHED)
     await asyncio.sleep(0)
     assert "Abandoning the record request of ...1234: new clean" in caplog.messages
-    assert await manager.async_get_record(BASE) is None
-    assert f"Record {BASE} of ...1234 not requested: clean active" in caplog.messages
+    # The clean's own timeline gives its begin: the record of the clean in
+    # progress is not requested, an older one is.
+    assert manager._clean_begin == OTHER
+    assert await manager.async_get_record(OTHER + 10) is None
+    assert (
+        f"Record {OTHER + 10} of ...1234 not requested: the clean in progress"
+        in caplog.messages
+    )
+    for _ in range(5):  # the abandoned request unwinds through two tasks
+        await asyncio.sleep(0)
+    clock.now += 15
+    core.poll(**PUSHED)
+    await asyncio.sleep(0)
+    assert source.records == [OTHER + 10, BASE]
     await manager.async_stop()
