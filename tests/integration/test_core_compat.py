@@ -2,8 +2,10 @@
 
 import importlib
 import inspect
+import re
 
 import pytest
+from homeassistant.components.roborock import image as image_module
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 coordinator_module = pytest.importorskip(
@@ -22,12 +24,10 @@ def test_core_coordinator_exposes_expected_attributes() -> None:
 def test_core_names_the_image_entity_of_a_map_as_the_lookup_expects() -> None:
     # The manager finds the entity by core's unique_id and confirms the map by
     # the ``map_flag`` of the entity object; both are core's own scheme.
-    image = pytest.importorskip("homeassistant.components.roborock.image")
-    source = inspect.getsource(image)
-    assert 'f"{coordinator.duid_slug}_map_{map_name}"' in source
-    assert "self.map_flag = map_flag" in source
-    assert 'map_name or f"Map {map_flag}"' in source
-    assert "duid_slug" in inspect.getsource(coordinator_module)
+    source = inspect.getsource(image_module)
+    assert re.search(r"duid_slug\}_map_\{map_name\}", source)
+    assert re.search(r"self\.map_flag\s*=\s*map_flag", source)
+    assert re.search(r"map_name\s*=\s*map_name or f.Map \{map_flag\}", source)
 
 
 def test_core_still_announces_new_coordinators_by_dispatcher_signal() -> None:

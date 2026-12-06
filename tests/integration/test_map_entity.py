@@ -164,7 +164,7 @@ async def test_what_is_no_map_gives_no_entity(
     hass: HomeAssistant, flag: object
 ) -> None:
     manager, _, _ = make_manager(hass)
-    assert manager._map_entity(flag) == (None, "no map")  # type: ignore[arg-type]
+    assert manager._map_entity(flag) == (None, "no map")  # type: ignore[arg-type]  # a deliberately wrong type
 
 
 async def test_a_map_core_does_not_know_gives_no_entity(hass: HomeAssistant) -> None:
@@ -350,7 +350,7 @@ async def test_a_failed_read_keeps_the_old_value_and_the_status_update(
     def broken() -> int:
         raise RuntimeError("secret-boom")
 
-    manager.source.current_map_flag = broken  # type: ignore[method-assign]
+    manager.source.current_map_flag = broken  # type: ignore[method-assign]  # replace the method on the instance
     core.poll(battery=40)
     core.poll(battery=41)
     assert manager.live.battery == 41
@@ -361,15 +361,45 @@ async def test_a_failed_read_keeps_the_old_value_and_the_status_update(
     ]
     assert "secret-boom" not in caplog.text
 
-    # A read that works again with the same result logs nothing.
-    manager.source.current_map_flag = lambda: 1  # type: ignore[method-assign]
+    # A read that works again says what it reads, once, also if it is the result
+    # from before the error.
+    manager.source.current_map_flag = lambda: 1  # type: ignore[method-assign]  # replace the method on the instance
     core.poll(battery=42)
     core.poll(battery=43)
-    assert messages(caplog, "Map entity of")[2:] == []
-    manager.source.current_map_flag = lambda: 2  # type: ignore[method-assign]
+    assert messages(caplog, "Map entity of")[2:] == ["Map entity of ...1234: found"]
+    manager.source.current_map_flag = lambda: 2  # type: ignore[method-assign]  # replace the method on the instance
     core.poll(battery=44)
-    assert messages(caplog, "Map entity of")[2:] == [
+    assert messages(caplog, "Map entity of")[3:] == [
         "Map entity of ...1234: not registered"
+    ]
+    await manager.async_stop()
+
+
+async def test_a_poll_that_fails_later_does_not_log_the_result_twice(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    manager, core, api = make_manager(hass, current=63)
+    down = register(hass, "Down")
+    core_images(monkeypatch, {down: image(1)})
+    await manager.async_start()
+    api.maps.current_map = 1
+
+    def broken(now: float) -> bool:
+        raise RuntimeError("later step")
+
+    # The update fails after the map entity was read: the live state keeps the
+    # old entity, but the result was logged already.
+    monkeypatch.setattr(manager, "_observe_clean", broken)
+    core.poll(battery=40)
+    monkeypatch.undo()
+    core_images(monkeypatch, {down: image(1)})
+    core.poll(battery=41)
+    assert manager.live.map_entity == down
+    assert messages(caplog, "Map entity of") == [
+        "Map entity of ...1234: no map",
+        "Map entity of ...1234: found",
     ]
     await manager.async_stop()
 
@@ -381,7 +411,7 @@ async def test_a_failing_slug_does_not_reach_core(
 ) -> None:
     class Broken(FakeCoordinator):
         @property
-        def duid_slug(self) -> str:  # type: ignore[override]
+        def duid_slug(self) -> str:  # type: ignore[override]  # a property in place of the attribute
             raise RuntimeError("no slug today")
 
         @duid_slug.setter
@@ -457,7 +487,7 @@ async def test_a_record_lookup_that_fails_gives_none_and_logs_the_type(
     def broken(flag: int) -> str:
         raise RuntimeError("secret-boom")
 
-    manager.source.map_name = broken  # type: ignore[method-assign]
+    manager.source.map_name = broken  # type: ignore[method-assign]  # replace the method on the instance
     assert manager.record_map_entity(1000, record_of(1)) is None
     assert messages(caplog, "Map entity for record") == [
         "Map entity for record 1000 of ...1234 unavailable: RuntimeError"

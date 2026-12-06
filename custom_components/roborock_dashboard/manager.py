@@ -91,9 +91,8 @@ class VacuumManager:
         self._handled = HandledEvents()
         self._rooms_error: str | None = None
         # What was last logged about the map entity: the error type of a failed
-        # read, or why no entity was found (``None`` when one was).
-        self._map_entity_error: str | None = None
-        self._map_entity_reason: str | None = None
+        # read, or the (entity, reason) result: one of the two is ``None``.
+        self._map_entity_logged: tuple[str | None, str | None] | str | None = None
         _LOGGER.debug("Manager created for vacuum %s", short_id(self.duid))
         _LOGGER.debug(
             "Vacuum %s reports a count of dust emptyings: %s",
@@ -246,16 +245,15 @@ class VacuumManager:
             entity_id, reason = self._map_entity(self.source.current_map_flag())
         except Exception as err:
             err_name = type(err).__name__
-            if err_name != self._map_entity_error:
-                self._map_entity_error = err_name
+            if err_name != self._map_entity_logged:
+                self._map_entity_logged = err_name
                 _LOGGER.debug("Map entity of %s unavailable: %s", short, err_name)
             return self.live.map_entity
-        self._map_entity_error = None
-        if entity_id != self.live.map_entity or reason != self._map_entity_reason:
+        if (entity_id, reason) != self._map_entity_logged:
+            self._map_entity_logged = (entity_id, reason)
             _LOGGER.debug(
                 "Map entity of %s: %s", short, "found" if entity_id else reason
             )
-        self._map_entity_reason = reason
         return entity_id
 
     def record_map_entity(
