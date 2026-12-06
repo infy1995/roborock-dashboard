@@ -127,13 +127,38 @@ function isNamedByError(event: TimelineEvent, events: TimelineEvent[]): boolean 
   );
 }
 
+/**
+ * A clean start with the fields of the clean starts without a kind sent in the
+ * same second; its own fields win. The robot sends field 8 (vacuum then mop) in
+ * such a separate event, and the Roborock app reads it from there; seen in the
+ * app's code only.
+ */
+function withStartParts(start: TimelineEvent, events: TimelineEvent[]): TimelineEvent {
+  // A clean start that is a head always has a kind (field 252).
+  if (start.type !== 'clean_start') {
+    return start;
+  }
+  const siblings = events.filter(
+    (event) =>
+      event !== start &&
+      event.type === 'clean_start' &&
+      event.time === start.time &&
+      event.values['252'] === undefined,
+  );
+  if (siblings.length === 0) {
+    return start;
+  }
+  const values = Object.assign({}, ...siblings.map((event) => event.values), start.values);
+  return { ...start, values };
+}
+
 /** The steps worth showing, under their big steps, oldest first. */
 export function groupSteps(events: TimelineEvent[]): StepGroup[] {
   const groups: StepGroup[] = [];
   let loweredSuction = false;
   for (const event of events) {
     if (isBig(event)) {
-      groups.push({ head: event, steps: [] });
+      groups.push({ head: withStartParts(event, events), steps: [] });
     } else if (isSmall(event) && !isNamedByError(event, events)) {
       // The robot repeats that it lowered the suction; once is enough.
       if (event.type === 'parameter_change' && event.values['221'] === 4) {

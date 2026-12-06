@@ -46,16 +46,16 @@ export function unpackMode(value: number): ModeValues {
 // mode (suction 106, water 204 or route 302) are each set by any one of the
 // fields. The app counts route 302 only on robots with a vibrating, spinning or
 // roller mop; the card's names follow the vibrating mop, so it counts it too.
-function isSmart({ suction, water, route }: Partial<ModeValues>): boolean {
+export function isSmart({ suction, water, route }: Partial<ModeValues>): boolean {
   return suction === 10 || water === 9 || route === 6;
 }
 
-function isCustom({ suction, water, route }: Partial<ModeValues>): boolean {
+export function isCustom({ suction, water, route }: Partial<ModeValues>): boolean {
   return suction === 6 || water === 4 || route === 2;
 }
 
-/** The flow of a mode, in the app's order. */
-function flowOf(mode: ModeValues): SettingsFlow {
+/** The flow of a mode, in the app's order; a missing order counts as 0. */
+export function flowOf(mode: Partial<ModeValues>): SettingsFlow {
   if (mode.sequence === 1) return 'vac_then_mop';
   if (isSmart(mode)) return 'smart';
   if (isCustom(mode)) return 'custom';
@@ -65,7 +65,7 @@ function flowOf(mode: ModeValues): SettingsFlow {
 }
 
 /** A whole number of a field; anything else counts as missing. */
-function field(values: Record<string, number>, key: string): number | undefined {
+export function field(values: Record<string, number>, key: string): number | undefined {
   const value = values[key];
   return Number.isInteger(value) ? value : undefined;
 }

@@ -10,6 +10,7 @@ import {
   type SettingsFlow,
   type SettingsStep,
 } from './settings';
+import { startView, type StartView } from './starts';
 import { isFailedWash, stateStep } from './steps';
 import { capitalize, DASH } from './values';
 
@@ -211,13 +212,21 @@ function settingsParts(values: Record<string, number | undefined>, t: Translate)
   });
 }
 
-function cleanSettings({ values }: TimelineEvent, t: Translate): string | null {
-  const parts = settingsParts(values, t);
-  if (values['6'] !== undefined) {
-    parts.push(t('detail.passes', { value: values['6'] }));
+/** The line under the start of a clean or a room: the mode, then its settings and passes. */
+function startDetail(
+  { values }: TimelineEvent,
+  view: StartView | null,
+  t: Translate,
+): string | null {
+  if (view === null) return null;
+  const parts: string[] = [];
+  if (view.flow !== null) parts.push(t(`flow.${view.flow}`));
+  if (view.settings) {
+    parts.push(...settingsParts(values, t));
+    // A count of 0 is left out, as in the app.
+    if (values['6'] > 0) parts.push(t('detail.passes', { value: values['6'] }));
   }
-  const text = parts.join(', ');
-  return text ? capitalize(text) : null;
+  return parts.length > 0 ? capitalize(parts.join(', ')) : null;
 }
 
 /** The title of a settings step the app shows; the voice wording if it was by voice. */
@@ -245,13 +254,16 @@ function settingsDetail(step: SettingsStep, t: Translate): string | null {
     case 'mode':
       return [flow(), ...newSettings(step, t)].join(', ');
     case 'params': {
-      // The line follows "Switch to", so it stays in lower case; a smart or
-      // custom mode is named alone.
+      // The line is in lower case; the switch text in front of it is
+      // capitalised, also when the Polish text has no words of its own. A smart
+      // or custom mode is named alone.
       const parts = step.flow === null ? newSettings(step, t) : [flow()];
-      return t('detail.switch_to', { settings: parts.join(', ') });
+      return capitalize(t('detail.switch_to', { settings: parts.join(', ') }));
     }
     case 'count':
-      return t('detail.switch_to', { settings: t('detail.times', { count: String(step.count) }) });
+      return capitalize(
+        t('detail.switch_to', { settings: t('detail.times', { count: String(step.count) }) }),
+      );
     case 'room':
       return null;
   }
@@ -262,7 +274,7 @@ export function stepDetail(event: TimelineEvent, t: Translate): string | null {
   const { type, values } = event;
   // The start of a clean holds what was asked for, the start of a room what it got.
   if (type === 'clean_start' || type === 'segment_clean_start') {
-    return cleanSettings(event, t);
+    return startDetail(event, startView(event), t);
   }
   if (type === 'parameter_set') {
     const step = settingsStep(values);

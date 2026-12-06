@@ -37,8 +37,10 @@ cleans, and otherwise the last one.
 - Below it the steps of the clean, with their times, running down in time: the
   oldest on top, the newest at the bottom. A step such as the start of a room
   carries the smaller steps that followed it. The start of a clean says what
-  kind it is (the whole home, a zone or chosen rooms) and the settings asked
-  for. The start of the room being cleaned reads "Kitchen, in progress".
+  kind it is (the whole home, a zone or chosen rooms), and a second line names
+  the cleaning mode asked for, then its suction, mop, route and passes. A start
+  in SmartPlan reads just "SmartPlan" and one with custom settings is named
+  alone; a pass count of 0 is left out. The start of the room being cleaned reads "Kitchen, in progress".
 - You see the latest of these groups with its four newest small steps. "Show
   earlier", above them, shows all steps, and the card grows to fit them. The
   same button then reads "Hide earlier" and folds the steps again. It is there
@@ -63,7 +65,9 @@ The dock's water steps have their own titles: the on-board dirty water tank
 draining, autonomous mop washing at the dock, and the robot water tank
 refilling. The names of the suction, mop and route settings follow the
 Roborock app for a model with a vibrating mop (water values 0 to 9 still come
-from that table); the app may word them differently for other models.
+from that table); the app may word them differently for other models. The
+Polish texts are the card's own wording, not the app's: one name for each mode
+everywhere, for example "Odkurzanie i mopowanie".
 
 A vacuum without the live clean timeline shows the headline and the summary
 line, and says that it reports no steps (see

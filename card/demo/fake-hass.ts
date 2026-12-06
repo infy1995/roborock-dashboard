@@ -87,7 +87,7 @@ function step(
 // steps under the current room than are shown at first.
 const events = [
   ...active.events,
-  step(1, 'clean_start', 25, { '252': 1 }),
+  step(1, 'clean_start', 25, { '252': 1, '3': 10, '4': 9, '5': 6 }),
   step(60, 'mop_wash_start', 52, { '521': 10 }),
   step(90, 'mop_wash_end', 53, { '531': 10 }),
   step(95, 'mop_wash_start', 52, { '521': 13 }),

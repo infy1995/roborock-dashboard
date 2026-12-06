@@ -32,6 +32,11 @@ changes bump the minor version.
   during a routine, which automations may notice. A very long timeline that
   cannot be read between two live updates can come a little after the clean or
   routine.
+- The start of a clean and of a room names the cleaning mode first, then the
+  suction, mop, route and passes; a start in SmartPlan reads just "SmartPlan",
+  one with custom settings is named alone, and a pass count of 0 is left out.
+  The Polish names of the settings read naturally (for example "Odkurzanie i
+  mopowanie", "tryb trasy: standardowy").
 
 ### Fixed
 
