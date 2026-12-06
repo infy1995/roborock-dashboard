@@ -269,4 +269,14 @@ dt {
   color: var(--secondary-text-color);
   font-size: 13px;
 }
+/* The steps of a past clean, below its facts. */
+.past-steps {
+  margin-top: 16px;
+}
+.past-steps .timeline {
+  margin-top: 4px;
+}
+.past-steps p {
+  margin-top: 4px;
+}
 `;

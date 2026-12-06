@@ -67,4 +67,13 @@ export interface RecordPayload extends RecordSummary {
   task_id: number | null;
   extra_time: number | null;
   sub_source: number | null;
+  /**
+   * What there is of the steps: `ready`, `pending`, `unavailable` or
+   * `unsupported`. Missing in an older integration.
+   */
+  timeline_status?: string;
+  /** The steps, as in the live payload; empty unless `ready`. */
+  events?: TimelineEvent[];
+  /** Room names of the map the clean was made on, keyed by room number. */
+  rooms?: Record<string, string>;
 }

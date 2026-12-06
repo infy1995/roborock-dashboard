@@ -15,6 +15,11 @@ export interface Handlers<T> {
 export const CONNECTION_LOST = 'connection_lost';
 /** `ERR_CONNECTION_LOST` of home-assistant-js-websocket. */
 const ERR_CONNECTION_LOST = 3;
+/**
+ * Codes that say Home Assistant was not there to answer: the integration is not
+ * loaded, or the connection was lost.
+ */
+export const AWAY: readonly string[] = ['unknown_command', CONNECTION_LOST];
 
 /**
  * The code of a rejected command; messages are not shown or logged. Home
@@ -112,15 +117,27 @@ export function subscribeHistory(
   return subscribe(connection, { type: SUBSCRIBE_HISTORY, entity_id: entityId, limit }, handlers);
 }
 
-/** Asks for one record. The returned function drops the answer. */
+/**
+ * Asks for one record. The returned function drops the answer. With `fetch` the
+ * integration may read what it lacks from the robot, and answers only then;
+ * without it, it answers from its history alone.
+ */
 export function requestRecord(
   hass: Hass,
   entityId: string,
   recordId: number,
   handlers: Handlers<RecordPayload>,
+  fetch = true,
 ): () => void {
   let ended = false;
-  hass.callWS<RecordPayload>({ type: RECORD, entity_id: entityId, record_id: recordId }).then(
+  const message = {
+    type: RECORD,
+    entity_id: entityId,
+    record_id: recordId,
+    // Left out when true, which is the default of the command.
+    ...(fetch ? {} : { fetch: false }),
+  };
+  hass.callWS<RecordPayload>(message).then(
     (payload) => {
       if (!ended) {
         handlers.data(payload);
