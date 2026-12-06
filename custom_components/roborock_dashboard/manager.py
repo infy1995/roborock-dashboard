@@ -343,8 +343,8 @@ class VacuumManager:
         is idle, and the caller abandons it.
         """
         task = self._history_task
-        if task is None:
-            return False
+        if task is None or task.done():
+            return False  # a finished one only awaits its done callback
         short = short_id(self.duid)
         kind = self.history.request_kind
         if now - self._history_started <= HISTORY_YIELD_SECONDS:
@@ -545,6 +545,7 @@ class VacuumManager:
     def _cancel_history(self, reason: str) -> None:
         """Abandon the history request in flight; it is asked again."""
         task, self._history_task = self._history_task, None
+        self._waited_for = None
         if task is not None:
             _LOGGER.debug(
                 "Abandoning the %s request of %s: %s",
@@ -558,8 +559,9 @@ class VacuumManager:
         if self._history_task is not task:
             return  # abandoned: whoever abandoned it goes on
         self._history_task = None
-        if self._stopped:
-            return
+        self._waited_for = None
+        if self._stopped or task.cancelled():
+            return  # nothing is due: a cancelled request is asked again later
         # A live read that waited for this request starts now, also the closing
         # read of a tail; ``_schedule`` checks whether one is due.
         try:

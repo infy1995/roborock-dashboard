@@ -385,3 +385,87 @@ async def test_request_id_none_is_not_yielded(
     assert manager._yielded == set()
     assert YIELDED.format("record", None) in caplog.messages
     held.set()
+
+
+async def test_a_done_history_task_does_not_make_a_live_read_wait(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    manager = setup.manager
+    task = asyncio.get_running_loop().create_future()
+    task.set_result(None)
+    manager._history_task = task  # type: ignore[assignment]  # done, callback pending
+    manager._history_started = setup.clock.now - 1000
+    caplog.clear()
+    assert manager._waits_for_history(setup.clock.now) is False
+    assert "waits for" not in caplog.text
+    assert "yielded" not in caplog.text
+    assert manager._yielded == set()
+    manager._history_task = None
+
+
+async def test_a_cancelled_history_task_schedules_nothing(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = setup.manager
+    calls: list[bool] = []
+    monkeypatch.setattr(manager, "_schedule", lambda force=False: calls.append(force))
+    held = asyncio.Event()
+    task = manager._start_history(held.wait())
+    manager._waited_for = task
+    task.cancel()
+    await asyncio.wait({task})
+    assert calls == []
+    assert manager._history_task is None
+    assert manager._waited_for is None
+
+
+async def test_the_wait_line_is_logged_again_for_a_new_request(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    manager = setup.manager
+    now = setup.clock.now
+    held = asyncio.Event()
+    first = manager._start_history(held.wait())
+    assert manager._waits_for_history(now) is True
+    assert manager._waited_for is first
+    # The request ends without a wait of its own; another one starts.
+    held.set()
+    await first
+    assert manager._waited_for is None
+    caplog.clear()
+    second = manager._start_history(asyncio.Event().wait())
+    assert manager._waits_for_history(now) is True
+    assert caplog.messages.count(WAITS.format("record")) == 1
+    # An abandoned request clears it too.
+    manager._cancel_history("test")
+    assert manager._waited_for is None
+    await asyncio.wait({second})
+    caplog.clear()
+    manager._start_history(asyncio.Event().wait())
+    assert manager._waits_for_history(now) is True
+    assert caplog.messages.count(WAITS.format("record")) == 1
+
+
+async def test_an_on_demand_timeline_read_yields_like_the_background(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    manager = setup.manager
+    setup.robot.ids = [OLDER]
+    assert await setup.poll(IDLE) == [f"record {OLDER}"]
+    assert manager.history.wants_timeline(OLDER)
+    setup.robot.current = make_timeline(2, NOW)
+    setup.robot.gate = asyncio.Event()
+    asked = asyncio.ensure_future(manager.async_get_record(OLDER))
+    await asyncio.sleep(0)
+    assert setup.robot.requests[-1] == f"timeline {OLDER}"
+    caplog.clear()
+    # Young: the live read of the clean waits for it.
+    assert await setup.poll(ACTIVE, seconds=5) == []
+    assert WAITS.format("past timeline") in caplog.messages
+    # Old: it yields, and the caller gets the record without its timeline.
+    assert await setup.poll(ACTIVE, seconds=26) == ["live"]
+    record = await asked
+    assert record is not None
+    assert YIELDED.format("past timeline", OLDER) in caplog.messages
+    assert manager._yielded == {OLDER}
+    assert manager.history.wants_timeline(OLDER)

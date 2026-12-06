@@ -137,7 +137,9 @@ which `_history_limits` passes as `skip`, so the history does not ask that id
 again in the background until the robot is idle (no clean and no tail; a routine
 then does not ask the same long timeline in every clean). On demand it may still
 be asked. A forced read (`async_refresh_live(force=True)`) cancels the request
-at once and adds nothing to `_yielded`.
+at once and adds nothing to `_yielded`. `_yielded` is forgotten only on an update
+where no clean and no tail is active, so idle gaps between the cleans of a routine
+without such an update keep the ids skipped.
 
 While a clean runs, the history reads finished cleans only: the manager passes
 `before`, the begin of the clean in progress, and `CleanHistory` leaves out ids
