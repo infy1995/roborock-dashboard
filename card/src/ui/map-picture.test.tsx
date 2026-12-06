@@ -193,6 +193,62 @@ describe('map picture, only while it can be seen', () => {
   });
 });
 
+describe('map picture proportions', () => {
+  /** The picture loads with the size it has. */
+  const loaded = (root: ParentNode, width: number, height: number) =>
+    act(() => {
+      const img = image(root)!;
+      Object.defineProperty(img, 'naturalWidth', { value: width, configurable: true });
+      Object.defineProperty(img, 'naturalHeight', { value: height, configurable: true });
+      img.dispatchEvent(new Event('load'));
+    });
+  const ratio = (root: ParentNode) =>
+    root.querySelector<HTMLElement>('.map-frame')!.style.getPropertyValue('--map-ratio');
+
+  it('leaves the frame at its default proportions before a picture loaded', async () => {
+    const root = await mount(<MapPicture picture={picture()} t={t} />);
+    expect(ratio(root)).toBe('');
+  });
+
+  it('gives the frame the proportions of the loaded picture', async () => {
+    const root = await mount(<MapPicture picture={picture()} t={t} />);
+    await loaded(root, 600, 1000);
+    expect(ratio(root)).toBe('600 / 1000');
+  });
+
+  it('ignores a picture that reports no size', async () => {
+    const root = await mount(<MapPicture picture={picture()} t={t} />);
+    await loaded(root, 0, 0);
+    expect(ratio(root)).toBe('');
+    await loaded(root, 600, 0);
+    expect(ratio(root)).toBe('');
+  });
+
+  it('keeps the proportions for a new picture and for the placeholder', async () => {
+    vi.stubGlobal('IntersectionObserver', FakeObserver);
+    const root = await mount(<MapPicture picture={picture('/a?_=1')} t={t} />);
+    await intersect(true);
+    await loaded(root, 600, 1000);
+    await mount(<MapPicture picture={picture('/a?_=2')} t={t} />, root);
+    expect(ratio(root)).toBe('600 / 1000');
+    // Out of view: the placeholder sits in a frame of the same proportions.
+    await intersect(false);
+    expect(image(root)).toBeNull();
+    expect(root.querySelector('.map-frame > .map-placeholder')).not.toBeNull();
+    expect(ratio(root)).toBe('600 / 1000');
+  });
+
+  it('keeps the frame empty after a failed load, whatever it held', async () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const root = await mount(<MapPicture picture={picture()} t={t} />);
+    await loaded(root, 600, 1000);
+    await act(() => {
+      image(root)!.dispatchEvent(new Event('error'));
+    });
+    expect(root.querySelector('.map-frame')?.innerHTML).toBe('');
+  });
+});
+
 describe('map picture and the connection', () => {
   const MAP = 'image.map';
   const states = (hass: ReturnType<typeof fakeHass>) => ({

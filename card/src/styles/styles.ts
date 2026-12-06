@@ -270,23 +270,29 @@ dt {
   color: var(--secondary-text-color);
   font-size: 13px;
 }
-/* The map of the vacuum or of a clean. The placeholder keeps its room while the
-   picture is not requested, so the page does not jump. */
+/* The map of the vacuum. The frame has the proportions of the picture (set from
+   the picture once it loaded, 4:3 before), and the placeholder fills it while
+   the picture is not requested, so the page does not jump. A very tall map is
+   capped at 28rem and shown whole, centred. */
 .map-frame {
+  box-sizing: border-box;
+  max-height: 28rem;
   margin-top: 16px;
+  aspect-ratio: var(--map-ratio, 4 / 3);
 }
 .map {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
   border-radius: 8px;
+  object-fit: contain;
 }
 /* A picture that failed to load leaves the frame empty: it takes no room. */
 .map-frame:empty {
   display: none;
 }
 .map-placeholder {
-  aspect-ratio: 4 / 3;
+  height: 100%;
   border-radius: 8px;
   background: var(--secondary-background-color);
 }
