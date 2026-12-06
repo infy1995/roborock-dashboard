@@ -278,8 +278,8 @@ function useListedAgain(
  * every history push that lists it (`pushed`: the latest one). Otherwise only a
  * failed first read is repeated. The integration may ask the robot only for the
  * first read, which the user caused by opening the record. A repetition of it
- * may only while the integration has not answered any of them (`AWAY`) and no
- * record is shown.
+ * may ask the robot only while the integration has not answered any of them
+ * (`AWAY`) and no record is shown.
  */
 export function useRecord(
   hass: Hass,

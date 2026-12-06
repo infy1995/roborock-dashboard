@@ -313,8 +313,8 @@ A stored record can change, so `useRecord` reads the open one again with every
 history push that lists it, also the one that the arrival of its timeline
 sends. Such a read sends `fetch: false`, so the integration answers it from its
 history alone. Only what the user caused may ask the robot: the first read of an
-opened record. For a record that lacks itself or its timeline in the history it
-is answered only after what is missing was read, with all pages of the timeline;
+opened record. For a record whose record or timeline the history lacks it is
+answered only after what is missing was read, with all pages of the timeline;
 the card has no timeout of its own and keeps loading unless a read for a push
 shows the record first. A failed first read is repeated with leave to ask only
 while the integration has answered none of them (`connection_lost`,
