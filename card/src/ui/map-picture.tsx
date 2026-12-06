@@ -29,10 +29,10 @@ export function MapPicture({
   if (picture === null) {
     return missing ? <p class="secondary">{t('map.unavailable')}</p> : null;
   }
-  return <Frame picture={picture} />;
+  return <Frame picture={picture} t={t} />;
 }
 
-function Frame({ picture }: { picture: Picture }) {
+function Frame({ picture, t }: { picture: Picture; t: Translate }) {
   const frame = useRef<HTMLDivElement>(null);
   const visible = useVisible(frame);
   const [failed, setFailed] = useState<string | null>(null);
@@ -42,7 +42,7 @@ function Frame({ picture }: { picture: Picture }) {
         <img
           class="map"
           src={picture.url}
-          alt={picture.name}
+          alt={t('map.alt', { name: picture.name })}
           onError={() => {
             // Not the URL: it holds the access token.
             console.debug('roborock-dashboard-card: the map picture could not be loaded');

@@ -1,5 +1,5 @@
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
-import { fakeConnection, fakeHass, settle, texts, VACUUM } from '../testing/fake-hass';
+import { fakeConnection, fakeHass, MAP, settle, texts, VACUUM } from '../testing/fake-hass';
 import { CARD_TYPE, RoborockDashboardCard } from './element';
 
 customElements.define(CARD_TYPE, RoborockDashboardCard);
@@ -90,6 +90,28 @@ describe('element', () => {
     expect(fake.subscriptions).toHaveLength(2);
     await settle(() => document.body.append(element));
     expect(fake.subscriptions).toHaveLength(4);
+  });
+
+  it('does not ask for the map with states kept from before it was detached', async () => {
+    const fake = fakeConnection();
+    const hass = fakeHass({ connection: fake.connection });
+    const { element, root } = await add(config, hass);
+    await settle(() => fake.latest('live').send(liveActive));
+    expect(root.querySelector('img.map')).not.toBeNull();
+    await settle(() => element.remove());
+    await settle(() => document.body.append(element));
+    await settle(() => fake.latest('live').send(liveActive));
+    // The token in these states may have rotated while the card was away.
+    expect(root.querySelector('img.map')).toBeNull();
+    // Home Assistant sends new states: the picture is current.
+    const fresh = {
+      ...hass.states,
+      [MAP]: { ...hass.states[MAP]!, attributes: { entity_picture: '/new?token=2' } },
+    };
+    await settle(() => {
+      element.hass = { ...hass, states: fresh };
+    });
+    expect(root.querySelector('img.map')?.getAttribute('src')).toContain('/new?token=2');
   });
 
   it('moves its subscriptions to another vacuum', async () => {

@@ -130,8 +130,18 @@ describe('mapPicture', () => {
   });
 
   it('counts a missing connected as connected', () => {
-    const hass = withMap('1', { entity_picture: PICTURE }, { connected: true });
+    const hass = withMap('1', { entity_picture: PICTURE });
+    expect(hass.connected).toBeUndefined();
     expect(mapPicture(hass, MAP)).not.toBeNull();
-    expect(mapPicture(withMap('1', { entity_picture: PICTURE }), MAP)).not.toBeNull();
+  });
+
+  it('gives nothing while the state is the one kept from before a reconnect', () => {
+    const before = withMap('1', { entity_picture: PICTURE });
+    const stale = before.states;
+    expect(mapPicture({ ...before, connected: true }, MAP, stale)).toBeNull();
+    // The state of another entity or a new object of this one is fresh.
+    const fresh = withMap('1', { entity_picture: `${PICTURE}2` });
+    expect(mapPicture(fresh, MAP, stale)).not.toBeNull();
+    expect(mapPicture(before, MAP, { ...stale, [MAP]: undefined })).not.toBeNull();
   });
 });

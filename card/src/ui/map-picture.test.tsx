@@ -64,7 +64,7 @@ describe('map picture', () => {
   it('shows the picture with the name of the map as its text', async () => {
     const root = await mount(<MapPicture picture={picture()} t={t} />);
     expect(image(root)?.getAttribute('src')).toBe('/api/image_proxy/image.map?token=a&_=1');
-    expect(image(root)?.alt).toBe('Downstairs');
+    expect(image(root)?.alt).toBe('Map: Downstairs');
   });
 
   it('shows nothing without a picture', async () => {

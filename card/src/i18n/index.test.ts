@@ -82,6 +82,8 @@ describe('i18n', () => {
     expect(t('notice.choose_vacuum')).toBe('Wybierz robota w edytorze karty.');
     expect(t('details.dust_emptying')).toBe('Opróżnianie kurzu');
     expect(t('map.unavailable')).toBe('Mapa tego sprzątania jest niedostępna.');
+    expect(t('map.alt', { name: 'Parter' })).toBe('Mapa: Parter');
+    expect(createTranslator('en')('map.alt', { name: 'Downstairs' })).toBe('Map: Downstairs');
     expect(createTranslator('en')('map.unavailable')).toBe(
       'The map of this clean is not available.',
     );

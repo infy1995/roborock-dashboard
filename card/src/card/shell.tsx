@@ -1,5 +1,5 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { mapPicture, type Hass } from '../data/hass';
 import { useHistory, useLive, useRecord } from '../data/hooks';
 import { formatPercent } from '../format/values';
@@ -18,8 +18,25 @@ export function Shell(props: {
   stateText: string;
   panels: readonly PanelDef[];
   t: Translate;
+  /** The `states` held when the card was detached; see `mapPicture`. */
+  stale?: Hass['states'];
 }) {
   const { hass, entityId, panels, t } = props;
+  // The states of the moment the connection came back: Home Assistant says
+  // `connected` before it has refreshed them, and an old picture token in them
+  // would be a failed login.
+  const stale = useRef(props.stale);
+  const latest = useRef(hass);
+  latest.current = hass;
+  const [, reconnected] = useState(0);
+  useEffect(() => {
+    const onReady = () => {
+      stale.current = latest.current.states;
+      reconnected((count) => count + 1);
+    };
+    hass.connection.addEventListener('ready', onReady);
+    return () => hass.connection.removeEventListener('ready', onReady);
+  }, [hass.connection]);
   const [limit, setLimit] = useState(HISTORY_PAGE);
   const [retries, setRetries] = useState(0);
   const [position, setPosition] = useState<{ panel: PanelId; recordId: number | null }>({
@@ -37,7 +54,7 @@ export function Shell(props: {
     retryMore: () => setRetries((old) => old + 1),
     useRecord: (recordId) =>
       useRecord(hass, entityId, recordId, history.status === 'ready' ? history.data : undefined),
-    mapPicture: (id) => mapPicture(hass, id),
+    mapPicture: (id) => mapPicture(hass, id, stale.current),
   };
   const available = (id: PanelId) => panels.some((panel) => panel.id === id);
   const nav: Nav = {

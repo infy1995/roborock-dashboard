@@ -281,6 +281,10 @@ dt {
   height: auto;
   border-radius: 8px;
 }
+/* A picture that failed to load leaves the frame empty: it takes no room. */
+.map-frame:empty {
+  display: none;
+}
 .map-placeholder {
   aspect-ratio: 4 / 3;
   border-radius: 8px;
@@ -300,6 +304,10 @@ dl + .secondary {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 16px;
     align-items: start;
+  }
+  /* Without the map, the steps are stacked alone, not left in half the width. */
+  .with-map:has(> .map-frame:empty) {
+    display: block;
   }
   /* Alone, as when there are no steps to show, the map takes the width. */
   .with-map > :only-child {

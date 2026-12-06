@@ -72,17 +72,21 @@ export function partsUp(hass: Hass, watched: string[]): string[] {
  * is frozen and a request with a token that is no longer valid counts as a
  * failed login there. The url carries the entity's state (the time of its last
  * image), because `entity_picture` changes only when the access token rotates.
+ * `stale` is the `states` the card held when the connection came back or when it
+ * was detached: `connected` is true again before the states are refreshed, so
+ * an entity that is still the same object there may hold an old token.
  */
 export function mapPicture(
   hass: Hass,
   entityId: string | null | undefined,
+  stale?: Hass['states'],
 ): { url: string; name: string } | null {
   if (hass.connected === false || !entityId) {
     return null;
   }
   const entity = hass.states[entityId];
   const picture = entity?.attributes.entity_picture;
-  if (!entity || !picture || entity.state === 'unavailable' || entity.state === 'unknown') {
+  if (stale?.[entityId] === entity || !entity || !picture || entity.state === 'unavailable' || entity.state === 'unknown') {
     return null;
   }
   const url = `${picture}${picture.includes('?') ? '&' : '?'}_=${encodeURIComponent(entity.state)}`;

@@ -396,7 +396,10 @@ Rules of the card:
   (`map_entity`). Panels get it as `mapPicture(entityId)` in `DashboardData`,
   made by the shell from `hass` (`mapPicture` in `card/src/data/hass.ts`): its
   url carries the entity's state, so a new image under the same token shows, and
-  it is null while `hass.connected` is false. The picture URL holds a token that
+  it is null while `hass.connected` is false and, after the connection came
+  back or the card was detached, until `hass.states` holds a new object for the
+  entity (`connected` turns true before the states are refreshed, so the old
+  object may hold an old token). The picture URL holds a token that
   core rotates, and a request with an old one is a failed login for Home
   Assistant, so `MapPicture` puts the `<img>` in the page only while the card is
   attached, in view and the tab is shown (`useVisible`), always with the URL of

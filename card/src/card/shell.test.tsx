@@ -156,8 +156,12 @@ describe('shell and the map', () => {
     },
   ];
 
-  async function card(connected?: boolean) {
-    const hass = fakeHass();
+  async function card(
+    connected?: boolean,
+    staleOf?: (hass: ReturnType<typeof fakeHass>) => ReturnType<typeof fakeHass>['states'],
+  ) {
+    const fake = fakeConnection();
+    const hass = fakeHass({ connection: fake.connection });
     hass.states['image.now'] = imageState('image.now', 'a');
     hass.states['image.history'] = imageState('image.history', 'b');
     hass.connected = connected;
@@ -169,10 +173,11 @@ describe('shell and the map', () => {
         stateText="Cleaning"
         panels={panels}
         t={createTranslator('en')}
+        stale={staleOf?.(hass)}
       />
     );
     const root = await mount(element(hass));
-    return { root, hass, element };
+    return { root, hass, element, fake };
   }
 
   const sources = (root: ParentNode) =>
@@ -197,6 +202,48 @@ describe('shell and the map', () => {
     expect(sources(root)).toEqual([]);
     await mount(element({ ...hass, connected: true }), root);
     expect(sources(root)).toEqual(['/api/image_proxy/image.now?token=a&_=2026-12-06']);
+  });
+
+  it('asks for no picture after a reconnect until the states are new', async () => {
+    const { root, hass, element, fake } = await card();
+    expect(sources(root)).toHaveLength(1);
+    // The connection is back and `connected` is true, but the states are the old ones.
+    await settle(() => fake.reconnect());
+    expect(sources(root)).toEqual([]);
+    await mount(element({ ...hass, connected: true }), root);
+    expect(sources(root)).toEqual([]);
+    // Home Assistant refreshed the states: the token may have changed.
+    const states = { ...hass.states, 'image.now': imageState('image.now', 'd') };
+    await mount(element({ ...hass, states, connected: true }), root);
+    expect(sources(root)).toEqual(['/api/image_proxy/image.now?token=d&_=2026-12-06']);
+  });
+
+  it('forgets the states of an earlier reconnect at the next one', async () => {
+    const { root, hass, element, fake } = await card();
+    await settle(() => fake.reconnect());
+    const states = { ...hass.states, 'image.now': imageState('image.now', 'd') };
+    await mount(element({ ...hass, states }), root);
+    expect(sources(root)).toHaveLength(1);
+    await settle(() => fake.reconnect());
+    expect(sources(root)).toEqual([]);
+  });
+
+  it('stops listening for the connection when it ends', async () => {
+    const { root, fake } = await card();
+    expect(fake.readyListeners.size).toBeGreaterThan(0);
+    await mount(null, root);
+    expect(fake.readyListeners.size).toBe(0);
+  });
+
+  it('asks for no picture of states that are kept from before it was detached', async () => {
+    const kept = await card(undefined, (hass) => hass.states);
+    expect(sources(kept.root)).toEqual([]);
+    // Home Assistant sends other objects for the entity: the picture is current.
+    const states = { ...kept.hass.states, 'image.now': imageState('image.now', 'e') };
+    await mount(kept.element({ ...kept.hass, states }), kept.root);
+    expect(sources(kept.root)).toEqual(['/api/image_proxy/image.now?token=e&_=2026-12-06']);
+    const other = await card(undefined, () => ({ 'image.now': imageState('image.now', 'a') }));
+    expect(sources(other.root)).toHaveLength(1);
   });
 
   it('follows a rotated token and a new image', async () => {

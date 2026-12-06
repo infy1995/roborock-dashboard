@@ -10,7 +10,15 @@ import { Shell } from './shell';
 export const CARD_TYPE = 'roborock-dashboard-card';
 export const CARD_TITLE = 'Roborock Dashboard';
 
-function Card({ hass, config }: { hass: Hass; config: CardConfig }) {
+function Card({
+  hass,
+  config,
+  stale,
+}: {
+  hass: Hass;
+  config: CardConfig;
+  stale: Hass['states'] | undefined;
+}) {
   const t = createTranslator(hass.language);
   const { entity } = config;
   const vacuum = entity ? vacuumView(hass, entity) : null;
@@ -24,7 +32,15 @@ function Card({ hass, config }: { hass: Hass; config: CardConfig }) {
           <Notice alert>{t('notice.entity_missing', { entity })}</Notice>
         ) : (
           // Keyed: another vacuum starts afresh.
-          <Shell key={entity} hass={hass} entityId={entity} {...vacuum} panels={PANELS} t={t} />
+          <Shell
+            key={entity}
+            hass={hass}
+            entityId={entity}
+            {...vacuum}
+            panels={PANELS}
+            t={t}
+            stale={stale}
+          />
         )}
       </ha-card>
     </>
@@ -35,6 +51,8 @@ function Card({ hass, config }: { hass: Hass; config: CardConfig }) {
 export class RoborockDashboardCard extends HTMLElement {
   private config: CardConfig | null = null;
   private _hass: Hass | null = null;
+  /** The states held when the card was detached; they may hold old picture tokens. */
+  private stale: Hass['states'] | undefined;
   private readonly root = this.attachShadow({ mode: 'open' });
 
   static getConfigForm() {
@@ -68,6 +86,7 @@ export class RoborockDashboardCard extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    this.stale = this._hass?.states;
     // Unmounting ends the subscriptions.
     render(null, this.root);
   }
@@ -75,7 +94,7 @@ export class RoborockDashboardCard extends HTMLElement {
   private update(): void {
     // A detached card renders nothing, so it cannot subscribe and be forgotten.
     if (this.isConnected && this.config && this._hass) {
-      render(<Card hass={this._hass} config={this.config} />, this.root);
+      render(<Card hass={this._hass} config={this.config} stale={this.stale} />, this.root);
     }
   }
 }

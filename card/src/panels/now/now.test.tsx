@@ -338,7 +338,7 @@ describe('now panel map', () => {
   it('shows the map while cleaning, below the summary and above the steps', async () => {
     const { root } = await show({ mapPicture: mapPicture() });
     expect(image(root)?.getAttribute('src')).toBe(picture.url);
-    expect(image(root)?.alt).toBe('Downstairs');
+    expect(image(root)?.alt).toBe('Map: Downstairs');
     const wrapper = root.querySelector('.with-map')!;
     expect(wrapper.firstElementChild).toBe(root.querySelector('.map-frame'));
     expect(wrapper.querySelector('.timeline')).not.toBeNull();
