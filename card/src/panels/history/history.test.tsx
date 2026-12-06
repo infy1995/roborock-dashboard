@@ -47,6 +47,7 @@ function element(data: Partial<DashboardData>, nav: Partial<Nav> = {}, language 
         loadMore: () => {},
         retryMore: () => {},
         useRecord: () => ready(full),
+        mapPicture: () => null,
         ...data,
       }}
       nav={{ panel: 'history', recordId: null, available: () => true, open: () => {}, ...nav }}
@@ -350,6 +351,90 @@ describe('history details', () => {
     expect(root.querySelector('dl')).toBeNull();
     await settle(() => button(root, 'Back')!.click());
     expect(open).toHaveBeenCalledWith('history', null);
+  });
+});
+
+describe('history details: map', () => {
+  const opened = { recordId: full.record_id };
+  const picture = { url: '/api/image_proxy/image.map?token=a&_=1', name: 'Downstairs' };
+  const detail = (changes: Partial<RecordPayload>, mapPicture?: DashboardData['mapPicture']) => ({
+    useRecord: () => ready<RecordPayload>({ ...full, ...changes }),
+    mapPicture: mapPicture ?? vi.fn(() => picture),
+  });
+  const image = (root: ParentNode) => root.querySelector<HTMLImageElement>('img.map');
+  const line = 'The map of this clean is not available.';
+
+  it('asks for the picture of the entity the record names and shows it above the steps', async () => {
+    const mapPicture = vi.fn(() => picture);
+    const { root } = await show(detail({ map_entity: 'image.floor_two' }, mapPicture), opened);
+    expect(mapPicture).toHaveBeenCalledWith('image.floor_two');
+    expect(image(root)?.getAttribute('src')).toBe(picture.url);
+    const wrapper = root.querySelector('.with-map')!;
+    expect(wrapper.firstElementChild).toBe(root.querySelector('.map-frame'));
+    expect(wrapper.querySelector('.past-steps')).not.toBeNull();
+    // Two grid items, the map and the steps, whatever the steps hold.
+    expect(wrapper.children).toHaveLength(2);
+    expect(root.querySelector('dl')!.nextElementSibling).toBe(wrapper);
+    expect(root.textContent).not.toContain(line);
+  });
+
+  it('shows the map without steps, as for a robot without timelines', async () => {
+    const { root } = await show(detail({ timeline_status: 'unsupported' }), opened);
+    expect(image(root)).not.toBeNull();
+    expect(root.querySelector('.past-steps')).toBeNull();
+  });
+
+  it('shows no wrapper class and no map without a picture', async () => {
+    const { root } = await show(detail({}, () => null), opened);
+    expect(root.querySelector('.with-map')).toBeNull();
+    expect(image(root)).toBeNull();
+  });
+
+  it.each([0, 2, 5])('says the map is not available for a null entity on map %i', async (flag) => {
+    const { root } = await show(detail({ map_entity: null, map_flag: flag }, () => null), opened);
+    expect(texts(root, 'p.secondary')).toContain(line);
+    expect(image(root)).toBeNull();
+    expect(root.querySelector('.with-map')).toBeNull();
+    // Below the facts, ahead of the steps.
+    expect(root.querySelector('dl')!.nextElementSibling?.textContent).toBe(line);
+    expect(root.querySelector('dl')!.nextElementSibling?.nextElementSibling).toBe(
+      root.querySelector('.past-steps'),
+    );
+  });
+
+  it.each([
+    ['no map flag', null],
+    ['the flag of no map', 63],
+    ['a negative flag', -1],
+  ])('says nothing for a null entity with %s', async (_name, flag) => {
+    const { root } = await show(detail({ map_entity: null, map_flag: flag }, () => null), opened);
+    expect(root.textContent).not.toContain(line);
+    expect(image(root)).toBeNull();
+  });
+
+  it('says nothing for an integration that sends no map entity', async () => {
+    const older: RecordPayload = { ...full, map_flag: 0 };
+    delete older.map_entity;
+    const { root } = await show(
+      { useRecord: () => ready(older), mapPicture: () => null },
+      opened,
+    );
+    expect(root.textContent).not.toContain(line);
+    expect(image(root)).toBeNull();
+  });
+
+  it('says nothing when the picture of an existing entity is only missing for now', async () => {
+    const { root } = await show(detail({ map_entity: 'image.floor_two' }, () => null), opened);
+    expect(root.textContent).not.toContain(line);
+  });
+
+  it('says it in Polish', async () => {
+    const { root } = await show(
+      detail({ map_entity: null, map_flag: 1 }, () => null),
+      opened,
+      'pl',
+    );
+    expect(root.textContent).toContain('Mapa tego sprzątania jest niedostępna.');
   });
 });
 

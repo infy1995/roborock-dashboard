@@ -20,6 +20,11 @@ export interface DashboardData {
   retryMore(): void;
   /** A hook: call it as one. */
   useRecord(recordId: number): Loadable<RecordPayload>;
+  /**
+   * The picture to show for an image entity, or null: no entity, no picture,
+   * or Home Assistant is not connected.
+   */
+  mapPicture(entityId: string | null | undefined): { url: string; name: string } | null;
 }
 
 export interface Nav {

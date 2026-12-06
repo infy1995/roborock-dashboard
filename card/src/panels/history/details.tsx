@@ -9,9 +9,13 @@ import { groupSteps } from '../../format/steps';
 import { DASH, formatArea, formatDuration } from '../../format/values';
 import type { MessageKey, Translate } from '../../i18n';
 import { focusIfLost } from '../../ui/focus';
+import { MapPicture } from '../../ui/map-picture';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { Timeline } from '../../ui/timeline';
 import { Interrupted } from './result';
+
+/** The map flag of a record that was made without a map. */
+const NO_MAP = 63;
 
 export function Details({ data, nav, t, language, recordId }: PanelProps & { recordId: number }) {
   const record = data.useRecord(recordId);
@@ -28,21 +32,35 @@ export function Details({ data, nav, t, language, recordId }: PanelProps & { rec
       ) : record.status === 'error' ? (
         <ErrorNotice code={record.code} record t={t} />
       ) : (
-        <Clean record={record.data} t={t} language={language} />
+        <Clean data={data} record={record.data} t={t} language={language} />
       )}
     </>
   );
 }
 
+/**
+ * Whether the clean was made on a real map the card has no picture of: the
+ * integration names no entity (an explicit null, as it also does for a record
+ * without a map). An older integration sends no field and shows nothing.
+ */
+function mapMissing(record: RecordPayload): boolean {
+  const { map_flag: flag } = record;
+  return record.map_entity === null && typeof flag === 'number' && flag >= 0 && flag !== NO_MAP;
+}
+
 function Clean({
+  data,
   record,
   t,
   language,
 }: {
+  data: PanelProps['data'];
   record: RecordPayload;
   t: Translate;
   language: string;
 }) {
+  const picture = data.mapPicture(record.map_entity);
+  const map = <MapPicture picture={picture} missing={mapMissing(record)} t={t} />;
   const count = (value: number | null) => (value === null ? DASH : String(value));
   // Without a count the robot only says whether it emptied the dust bin.
   const dust = (value: number | null) =>
@@ -85,7 +103,18 @@ function Clean({
           </div>
         ))}
       </dl>
-      <PastSteps record={record} t={t} />
+      {/* The map beside the steps in a wide card, above them in a narrow one. */}
+      {picture ? (
+        <div class="with-map">
+          {map}
+          <PastSteps record={record} t={t} />
+        </div>
+      ) : (
+        <>
+          {map}
+          <PastSteps record={record} t={t} />
+        </>
+      )}
     </>
   );
 }

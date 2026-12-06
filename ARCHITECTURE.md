@@ -326,7 +326,7 @@ their sources; their stand-in for `hass` is `card/src/testing/fake-hass.ts`.
 | `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`), their payload types (`card/src/data/types.ts`) and the hooks that hold the data (`card/src/data/hooks.ts`). |
 | `panels/now/` | The "Now" panel: the current clean, or the last one. |
 | `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one opened clean with its facts and timeline (`card/src/panels/history/details.tsx`), the choice between them (`card/src/panels/history/index.tsx`) and the mark of an interrupted clean (`card/src/panels/history/result.tsx`). |
-| `ui/` | Parts panels share: the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`) and keeping the keyboard focus (`card/src/ui/focus.ts`). |
+| `ui/` | Parts panels share: the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`) and whether the card can be seen (`card/src/ui/visible.ts`). |
 | `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`), which also gives a clean start the fields of the clean-start event sent in the same second. `card/src/format/settings.ts` decodes what a settings step changed, without texts. `card/src/format/starts.ts` decides what the start of a clean or a room shows, without texts. |
 | `i18n/` | The texts, in English and Polish. |
 | `styles/` | The styles of the shadow root. |
@@ -392,6 +392,16 @@ Rules of the card:
   variables of the theme.
 - The configuration is `type` and `entity`. Unknown keys are ignored, so later
   versions can add some without breaking dashboards.
+- The map is the picture of core's image entity that the payloads name
+  (`map_entity`). Panels get it as `mapPicture(entityId)` in `DashboardData`,
+  made by the shell from `hass` (`mapPicture` in `card/src/data/hass.ts`): its
+  url carries the entity's state, so a new image under the same token shows, and
+  it is null while `hass.connected` is false. The picture URL holds a token that
+  core rotates, and a request with an old one is a failed login for Home
+  Assistant, so `MapPicture` puts the `<img>` in the page only while the card is
+  attached, in view and the tab is shown (`useVisible`), always with the URL of
+  the latest state. It has no timers, no `fetch` and no retry of a failed image
+  until the URL changes; only the open panel is mounted.
 - The card's tests build on the payload examples in `tests/fixtures/websocket/`,
   which the integration's tests compare with what it sends.
 - A value the robot did not report shows as a dash, never as 0, and an unknown

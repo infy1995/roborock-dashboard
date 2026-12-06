@@ -20,6 +20,7 @@
   "now.hide_earlier": "Ukryj wcześniejsze",
   "now.no_live_timeline": "Ten model nie podaje kroków sprzątania.",
   "now.no_steps": "Robot nie podał jeszcze kroków.",
+  "map.unavailable": "Mapa tego sprzątania jest niedostępna.",
   "now.last_clean": "Ostatnie sprzątanie",
   "now.last_clean_ended": "{day}, koniec o {time}",
   "now.details": "Szczegóły",

@@ -1,6 +1,6 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
 import { useState } from 'preact/hooks';
-import type { Hass } from '../data/hass';
+import { mapPicture, type Hass } from '../data/hass';
 import { useHistory, useLive, useRecord } from '../data/hooks';
 import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
@@ -37,6 +37,7 @@ export function Shell(props: {
     retryMore: () => setRetries((old) => old + 1),
     useRecord: (recordId) =>
       useRecord(hass, entityId, recordId, history.status === 'ready' ? history.data : undefined),
+    mapPicture: (id) => mapPicture(hass, id),
   };
   const available = (id: PanelId) => panels.some((panel) => panel.id === id);
   const nav: Nav = {

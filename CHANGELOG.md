@@ -11,6 +11,8 @@ changes bump the minor version.
 
 ### Added
 
+- The card shows the map of the vacuum in "Now" and next to the steps of a past
+  clean.
 - The details of a past clean show its steps, read from the robot after each
   clean and kept with the history. Cleans already stored are filled in the
   background while the robot still remembers them. Needs a robot that reports

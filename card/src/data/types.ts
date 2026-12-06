@@ -21,6 +21,11 @@ export interface LivePayload {
   /** Room names of the current map, keyed by room number. */
   rooms: Record<string, string>;
   events: TimelineEvent[];
+  /**
+   * The entity id of the image entity of the current map; null when unknown.
+   * Missing in an older integration, which counts as null.
+   */
+  map_entity?: string | null;
 }
 
 export interface RecordSummary {
@@ -76,4 +81,9 @@ export interface RecordPayload extends RecordSummary {
   events?: TimelineEvent[];
   /** Room names of the map the clean was made on, keyed by room number. */
   rooms?: Record<string, string>;
+  /**
+   * The entity id of the image entity of the map the clean was made on; null
+   * when there is none. Missing in an older integration, which shows no map.
+   */
+  map_entity?: string | null;
 }

@@ -1,5 +1,5 @@
 import { fakeHass, VACUUM } from '../testing/fake-hass';
-import { findVacuum, partsUp, vacuumView, watchedEntities, type Hass } from './hass';
+import { findVacuum, mapPicture, partsUp, vacuumView, watchedEntities, type Hass } from './hass';
 
 const up = (hass: Hass) => partsUp(hass, watchedEntities(hass.entities, VACUUM));
 
@@ -77,5 +77,61 @@ describe('hass', () => {
       states: { 'sensor.loose': { entity_id: 'sensor.loose', state: '1', attributes: {} } },
     });
     expect(up(hass)).toEqual([]);
+  });
+});
+
+describe('mapPicture', () => {
+  const MAP = 'image.map';
+  const PICTURE = '/api/image_proxy/image.map?token=abc';
+  const withMap = (
+    state: string,
+    attributes: Record<string, string> = {},
+    extra: Partial<Hass> = {},
+  ) =>
+    fakeHass({
+      states: { ...fakeHass().states, [MAP]: { entity_id: MAP, state, attributes } },
+      ...extra,
+    });
+
+  it('gives the picture and the name of the entity', () => {
+    const hass = withMap('2026-12-06T10:00:00+00:00', {
+      entity_picture: PICTURE,
+      friendly_name: 'Downstairs',
+    });
+    expect(mapPicture(hass, MAP)).toEqual({
+      url: `${PICTURE}&_=2026-12-06T10%3A00%3A00%2B00%3A00`,
+      name: 'Downstairs',
+    });
+  });
+
+  it('starts the query with ? when the picture has none, and names it by its id', () => {
+    const hass = withMap('2026', { entity_picture: '/local/map.png' });
+    expect(mapPicture(hass, MAP)).toEqual({ url: '/local/map.png?_=2026', name: MAP });
+  });
+
+  it('changes the url with the state, so that a new image under one token shows', () => {
+    const first = mapPicture(withMap('one', { entity_picture: PICTURE }), MAP);
+    const second = mapPicture(withMap('two', { entity_picture: PICTURE }), MAP);
+    expect(first!.url).not.toBe(second!.url);
+  });
+
+  it.each([
+    ['no id', undefined, withMap('1', { entity_picture: PICTURE })],
+    ['a null id', null, withMap('1', { entity_picture: PICTURE })],
+    ['an empty id', '', withMap('1', { entity_picture: PICTURE })],
+    ['a missing state', 'image.gone', withMap('1', { entity_picture: PICTURE })],
+    ['an unavailable entity', MAP, withMap('unavailable', { entity_picture: PICTURE })],
+    ['an unknown entity', MAP, withMap('unknown', { entity_picture: PICTURE })],
+    ['no picture', MAP, withMap('1')],
+    ['an empty picture', MAP, withMap('1', { entity_picture: '' })],
+    ['a lost connection', MAP, withMap('1', { entity_picture: PICTURE }, { connected: false })],
+  ])('gives nothing for %s', (_name, id, hass) => {
+    expect(mapPicture(hass, id)).toBeNull();
+  });
+
+  it('counts a missing connected as connected', () => {
+    const hass = withMap('1', { entity_picture: PICTURE }, { connected: true });
+    expect(mapPicture(hass, MAP)).not.toBeNull();
+    expect(mapPicture(withMap('1', { entity_picture: PICTURE }), MAP)).not.toBeNull();
   });
 });

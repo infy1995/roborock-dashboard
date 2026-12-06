@@ -3,7 +3,7 @@
 export interface HassEntity {
   entity_id: string;
   state: string;
-  attributes: { friendly_name?: string };
+  attributes: { friendly_name?: string; entity_picture?: string };
 }
 
 export interface HassConnection {
@@ -26,6 +26,8 @@ export interface Hass {
   formatEntityState(state: HassEntity): string;
   callWS<T>(message: object): Promise<T>;
   connection: HassConnection;
+  /** False while the frontend has lost its connection; missing counts as connected. */
+  connected?: boolean;
 }
 
 /** The first vacuum of the core Roborock integration. */
@@ -62,6 +64,29 @@ export function partsUp(hass: Hass, watched: string[]): string[] {
     return state !== undefined && state !== 'unavailable';
   });
   return hass.config.components.includes(DOMAIN) ? [DOMAIN, ...up] : up;
+}
+
+/**
+ * The picture of an image entity, to be requested now, or null. Null while the
+ * connection is lost: Home Assistant is then restarting or reloading, the state
+ * is frozen and a request with a token that is no longer valid counts as a
+ * failed login there. The url carries the entity's state (the time of its last
+ * image), because `entity_picture` changes only when the access token rotates.
+ */
+export function mapPicture(
+  hass: Hass,
+  entityId: string | null | undefined,
+): { url: string; name: string } | null {
+  if (hass.connected === false || !entityId) {
+    return null;
+  }
+  const entity = hass.states[entityId];
+  const picture = entity?.attributes.entity_picture;
+  if (!entity || !picture || entity.state === 'unavailable' || entity.state === 'unknown') {
+    return null;
+  }
+  const url = `${picture}${picture.includes('?') ? '&' : '?'}_=${encodeURIComponent(entity.state)}`;
+  return { url, name: entity.attributes.friendly_name || entityId };
 }
 
 /** What the card shows of the vacuum entity; null if there is no such entity. */

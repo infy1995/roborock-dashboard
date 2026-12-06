@@ -76,11 +76,32 @@ line, and says that it reports no steps (see
 
 ### Between cleans
 
-The headline is the state of the vacuum, followed by the last clean in the
-[clean history](entities.md#clean-history): the area including repeated passes,
-the duration, the day and the time it ended. "Details" opens that clean in the
-history. While the history is still empty the card says so, or that older cleans
-are being loaded.
+The headline is the state of the vacuum, followed by the map and the last clean
+in the [clean history](entities.md#clean-history): the area including repeated
+passes, the duration, the day and the time it ended. "Details" opens that clean
+in the history. While the history is still empty the card says so, or that older
+cleans are being loaded.
+
+### Map
+
+"Now" shows the map of the vacuum: below the summary line while it cleans, and
+below the headline between cleans. Between cleans it is the vacuum's current
+map, not the map of the last clean. The picture is the one the core Roborock
+integration draws in its image entity of that map, so the card shows what Home
+Assistant shows there, and it changes when the integration draws a new one. In a
+wide card the map stands beside the steps, in a narrow one above them.
+
+The card asks for the picture only while it can be seen: the card is on the
+page, in view, in a tab that is shown and on a panel that is open, and Home
+Assistant is connected. The address of the picture carries a token that
+changes every few minutes, and a request with an old token counts in Home
+Assistant as a failed login, which can ban the address if you set a limit for
+that. The card therefore sends no request otherwise, and when it is seen again
+it asks for the current picture only. A map that cannot be loaded is left out.
+
+There is no map when the vacuum has no map yet, or when core's image entity of
+the map is disabled or not available (enable it under Settings > Devices &
+services > Roborock; see [Troubleshooting](troubleshooting.md)).
 
 ## History
 
@@ -111,6 +132,18 @@ interrupted. "Back" returns to the list; the opened clean stays open while you
 look at "Now". Open details follow the history: if the record changes, as after
 its [second read](entities.md#clean-history), they show the new values. A clean
 that cannot be read right now says so; go back and open it again later.
+
+### Map of a clean
+
+An opened clean shows the map it was made on, above its timeline, or beside it
+in a wide card, as [in "Now"](#map). It is the picture the core Roborock
+integration draws of that map now, so it shows the map as it looks today, not
+as it looked during the clean, and not the map the vacuum is on now if that is
+another floor. When a clean was made on a map that has no usable image entity,
+the card says "The map of this clean is not available." instead of showing
+another map. A clean with no map shows nothing, as does an older version of the
+integration that does not name the map. If core's image entity of the map is
+disabled, enable it to see the map (see [Troubleshooting](troubleshooting.md)).
 
 ### Timeline
 
@@ -190,7 +223,7 @@ Settings > Dashboards > Resources.
 
 Features arrive in later versions. Planned, not available yet:
 
-- the map of a clean shown from an image entity;
+- obstacles and clicks on the map;
 - statistics and consumables with the reset buttons of the core integration;
 - later, controls (cleaning modes, dock and other settings), each as its own
   reviewed step.

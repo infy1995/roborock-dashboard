@@ -9,6 +9,7 @@ import {
   VACUUM,
 } from '../testing/fake-hass';
 import { PANELS, type PanelDef, type PanelProps } from './panels';
+import { MapPicture } from '../ui/map-picture';
 import { Shell } from './shell';
 
 function History({ data, nav }: PanelProps) {
@@ -127,5 +128,81 @@ describe('shell', () => {
     expect(root.querySelector('.battery')?.textContent).toBe('Battery 82%');
     await settle(() => fake.latest('live').send({ battery: null }));
     expect(root.querySelector('.battery')?.textContent).toBe('Battery –');
+  });
+});
+
+describe('shell and the map', () => {
+  const imageState = (id: string, token: string) => ({
+    entity_id: id,
+    state: '2026-12-06',
+    attributes: { entity_picture: `/api/image_proxy/${id}?token=${token}` },
+  });
+
+  /** A Now panel and a History panel that each show a map of an image entity. */
+  const panels: PanelDef[] = [
+    {
+      id: 'now',
+      titleKey: 'panel.now',
+      component: ({ data, t }) => (
+        <MapPicture picture={data.mapPicture('image.now')} t={t} />
+      ),
+    },
+    {
+      id: 'history',
+      titleKey: 'panel.history',
+      component: ({ data, t }) => (
+        <MapPicture picture={data.mapPicture('image.history')} t={t} />
+      ),
+    },
+  ];
+
+  async function card(connected?: boolean) {
+    const hass = fakeHass();
+    hass.states['image.now'] = imageState('image.now', 'a');
+    hass.states['image.history'] = imageState('image.history', 'b');
+    hass.connected = connected;
+    const element = (current: typeof hass) => (
+      <Shell
+        hass={current}
+        entityId={VACUUM}
+        name="Robot"
+        stateText="Cleaning"
+        panels={panels}
+        t={createTranslator('en')}
+      />
+    );
+    const root = await mount(element(hass));
+    return { root, hass, element };
+  }
+
+  const sources = (root: ParentNode) =>
+    [...root.querySelectorAll('img.map')].map((image) => image.getAttribute('src'));
+
+  it('gives the panels the picture of the state in hass', async () => {
+    const { root } = await card();
+    expect(sources(root)).toEqual(['/api/image_proxy/image.now?token=a&_=2026-12-06']);
+  });
+
+  it('mounts only the open panel, so the map of another panel is not requested', async () => {
+    const { root } = await card();
+    expect(sources(root)).toEqual(['/api/image_proxy/image.now?token=a&_=2026-12-06']);
+    await settle(() => button(root, 'History')!.click());
+    expect(sources(root)).toEqual(['/api/image_proxy/image.history?token=b&_=2026-12-06']);
+    await settle(() => button(root, 'Now')!.click());
+    expect(sources(root)).toEqual(['/api/image_proxy/image.now?token=a&_=2026-12-06']);
+  });
+
+  it('shows no map while Home Assistant is disconnected, and the map again when it is back', async () => {
+    const { root, hass, element } = await card(false);
+    expect(sources(root)).toEqual([]);
+    await mount(element({ ...hass, connected: true }), root);
+    expect(sources(root)).toEqual(['/api/image_proxy/image.now?token=a&_=2026-12-06']);
+  });
+
+  it('follows a rotated token and a new image', async () => {
+    const { root, hass, element } = await card();
+    const states = { ...hass.states, 'image.now': { ...imageState('image.now', 'c'), state: 'new' } };
+    await mount(element({ ...hass, states }), root);
+    expect(sources(root)).toEqual(['/api/image_proxy/image.now?token=c&_=new']);
   });
 });

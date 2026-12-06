@@ -6,6 +6,7 @@ export const STYLES = `
   display: block;
 }
 ha-card {
+  container-type: inline-size;
   display: block;
   padding: 16px;
   color: var(--primary-text-color);
@@ -268,6 +269,42 @@ dl > div {
 dt {
   color: var(--secondary-text-color);
   font-size: 13px;
+}
+/* The map of the vacuum or of a clean. The placeholder keeps its room while the
+   picture is not requested, so the page does not jump. */
+.map-frame {
+  margin-top: 16px;
+}
+.map {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+.map-placeholder {
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  background: var(--secondary-background-color);
+}
+/* The line that says a clean's map is not available, below the facts. */
+dl + .secondary {
+  margin-top: 12px;
+}
+.with-map .secondary {
+  margin-top: 4px;
+}
+/* The map and the steps: stacked, the map first; side by side in a wide card. */
+@container (min-width: 560px) {
+  .with-map {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  /* Alone, as when there are no steps to show, the map takes the width. */
+  .with-map > :only-child {
+    grid-column: 1 / -1;
+  }
 }
 /* The steps of a past clean, below its facts. */
 .past-steps {
