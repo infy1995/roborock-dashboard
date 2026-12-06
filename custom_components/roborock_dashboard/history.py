@@ -241,19 +241,25 @@ class CleanHistory:
 
     @callback
     def async_note_wait(
-        self, reason: str, early: bool = False, before: int | None = None
+        self,
+        reason: str,
+        early: bool = False,
+        before: int | None = None,
+        skip: frozenset[int] = frozenset(),
     ) -> None:
         """Log why nothing pending is requested now, when the reason changes.
 
         ``early``: the dock still works, so records that wait for its end anyway
         (to be read again, or failed early) are left out, and where only
-        timelines wait, that work is the reason. ``before``: ids from it up are
-        not counted.
+        timelines wait, that work is the reason. ``before``: ids from it up, and
+        the ids in ``skip``, are not counted.
         """
-        count = len(self._allowed(self._due_pending(early), before))
-        again = 0 if early else len(self._allowed(self._rereads(), before))
+        count = len(self._allowed(self._due_pending(early), before, skip))
+        again = 0 if early else len(self._allowed(self._rereads(), before, skip))
         timelines = len(
-            self._allowed(self._timelines.pending(self._timeline_listed()), before)
+            self._allowed(
+                self._timelines.pending(self._timeline_listed()), before, skip
+            )
         )
         if early and not count:
             reason = _DOCK_WORKS
@@ -297,7 +303,7 @@ class CleanHistory:
             records, self._cache.known or set(), timelines, self._cache.fresh, again
         )
         if job is None:
-            self.async_note_wait("waiting for retry", early, before)
+            self.async_note_wait("waiting for retry", early, before, skip)
         return job
 
     async def async_fetch_next(
@@ -317,7 +323,7 @@ class CleanHistory:
             return None
         if self._lock.locked():
             self.async_note_wait(
-                f"{self.request_kind} request in flight", early, before
+                f"{self.request_kind} request in flight", early, before, skip
             )
             return None
         async with self._lock:
@@ -558,12 +564,18 @@ class CleanHistory:
         request was abandoned or the history stopped.
         """
         self._asks_timeline = timeline
-        self._request_id = record_id
         subject = "timeline of record" if timeline else "record"
         name = "clean timeline" if timeline else "clean record"
-        request = self.hass.async_create_background_task(
-            answer, f"{DOMAIN} {name} {short_id(self.duid)}"
-        )
+        try:
+            self._request_id = record_id
+            request = self.hass.async_create_background_task(
+                answer, f"{DOMAIN} {name} {short_id(self.duid)}"
+            )
+        except BaseException:
+            # No task will ever run it; do not leave the answer unawaited.
+            answer.close()
+            self._request_id = None
+            raise
         self._request = request
         try:
             await asyncio.wait({request})

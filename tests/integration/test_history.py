@@ -1948,6 +1948,64 @@ async def test_note_wait_counts_rereads_and_timelines_below_before(
     await history.async_stop()
 
 
+async def test_note_wait_counts_leave_out_skipped_ids(
+    hass: HomeAssistant, hass_storage: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    store_cached(hass_storage, ids(3), reread=[BASE + 2])
+    source = FakeRecords(*ids(4))
+    source.supports_history = True
+    history = await load(hass, source)
+    caplog.clear()
+    history.async_note_wait("records")
+    assert history_log(caplog) == [": 1 records pending, fetch waits: records"]
+    caplog.clear()
+    # Without the pending record, the reread of BASE + 2 is what waits.
+    history.async_note_wait("rereads", skip=frozenset({BASE + 4}))
+    assert history_log(caplog) == [": 1 records to read again, wait: rereads"]
+    caplog.clear()
+    # Without the reread too, the timelines of the other two wait.
+    history.async_note_wait("timelines", skip=frozenset({BASE + 4, BASE + 2}))
+    assert history_log(caplog) == [": 2 timelines pending, fetch waits: timelines"]
+    caplog.clear()
+    history.async_note_wait("none", skip=frozenset(ids(4)))
+    assert history_log(caplog) == []
+    await history.async_stop()
+
+
+async def test_the_wait_paths_pass_skip_on(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    source = FakeRecords(*ids(2))
+    history = await load(hass, source)
+    caplog.clear()
+    assert history.async_next_due(skip=frozenset(ids(2))) is None
+    assert history_log(caplog) == []
+    source.gate = asyncio.Event()
+    fetch = hass.async_create_task(history.async_fetch_next())
+    await asyncio.sleep(0)
+    caplog.clear()
+    assert await history.async_fetch_next(skip=frozenset(ids(2))) is None
+    assert history_log(caplog) == []
+    source.gate.set()
+    await fetch
+    await history.async_stop()
+
+
+async def test_request_id_is_none_when_the_task_cannot_be_created(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    history = await load(hass, FakeRecords(BASE + 1))
+
+    def broken(*args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("no task")
+
+    monkeypatch.setattr(hass, "async_create_background_task", broken)
+    with pytest.raises(RuntimeError):
+        await history.async_fetch_next()
+    assert history.request_id is None
+    await history.async_stop()
+
+
 async def timeline_source(gate: asyncio.Event) -> Any:
     source = FakeRecords(BASE + 1)
     source.supports_history = True
