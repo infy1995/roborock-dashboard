@@ -33,6 +33,7 @@ from tests.live_helpers import (
     FakeCoordinator,
     FakeStatus,
     make_properties_api,
+    make_timeline,
 )
 from tests.timeline_helpers import BASE
 
@@ -1908,6 +1909,92 @@ async def test_note_wait_counts_only_ids_below_before(
     caplog.clear()
     history.async_note_wait("another reason")
     assert history_log(caplog) == [": 3 records pending, fetch waits: another reason"]
+    await history.async_stop()
+
+
+async def test_next_due_leaves_out_a_skipped_record(hass: HomeAssistant) -> None:
+    history = await load(hass, FakeRecords(*ids(2)))
+    assert history.async_next_due(skip=frozenset({BASE + 2})) == HistoryJob(BASE + 1)
+    await history.async_stop()
+
+
+async def test_next_due_leaves_out_a_skipped_reread(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    store_cached(hass_storage, ids(3), reread=[BASE + 2])
+    history = await load(hass, FakeRecords(*ids(3)))
+    assert history.async_next_due() == HistoryJob(BASE + 2)
+    assert history.async_next_due(skip=frozenset({BASE + 2})) is None
+    await history.async_stop()
+
+
+async def test_note_wait_counts_rereads_and_timelines_below_before(
+    hass: HomeAssistant, hass_storage: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    store_cached(hass_storage, ids(3), reread=[BASE + 2])
+    source = FakeRecords(*ids(3))
+    source.supports_history = True
+    history = await load(hass, source)
+    caplog.clear()
+    history.async_note_wait("first")
+    assert history_log(caplog) == [": 1 records to read again, wait: first"]
+    caplog.clear()
+    # The reread is left out; only the timeline of BASE + 1 is below.
+    history.async_note_wait("second", before=BASE + 2)
+    assert history_log(caplog) == [": 1 timelines pending, fetch waits: second"]
+    caplog.clear()
+    history.async_note_wait("third", before=BASE + 1)
+    assert history_log(caplog) == []
+    await history.async_stop()
+
+
+async def timeline_source(gate: asyncio.Event) -> Any:
+    source = FakeRecords(BASE + 1)
+    source.supports_history = True
+
+    async def timeline(begin: int) -> Any:
+        await gate.wait()
+        return make_timeline(2, begin)
+
+    source.timeline = timeline
+    return source
+
+
+async def test_request_id_of_a_timeline_request(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    store_cached(hass_storage, ids(1))
+    gate = asyncio.Event()
+    history = await load(hass, await timeline_source(gate))
+    fetch = hass.async_create_task(history.async_fetch_next())
+    await asyncio.sleep(0)
+    assert history.request_id == BASE + 1
+    gate.set()
+    await fetch
+    assert history.request_id is None
+    await history.async_stop()
+
+
+async def test_request_id_is_none_after_an_abandoned_request(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    store_cached(hass_storage, ids(1))
+    history = await load(hass, await timeline_source(asyncio.Event()))
+    fetch = hass.async_create_task(history.async_fetch_next())
+    await asyncio.sleep(0)
+    assert history.request_id == BASE + 1
+    await history.async_stop()
+    await fetch
+    assert history.request_id is None
+
+
+async def test_request_id_is_none_after_a_failed_request(hass: HomeAssistant) -> None:
+    source = FakeRecords(BASE + 1)
+    source.failing.add(BASE + 1)
+    history = await load(hass, source)
+    assert await history.async_fetch_next() is None
+    assert source.calls == [BASE + 1]
+    assert history.request_id is None
     await history.async_stop()
 
 
