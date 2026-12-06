@@ -38,9 +38,10 @@ cleans, and otherwise the last one.
   oldest on top, the newest at the bottom. A step such as the start of a room
   carries the smaller steps that followed it. The start of a clean says what
   kind it is (the whole home, a zone or chosen rooms), and a second line names
-  the cleaning mode asked for, then its suction, mop, route and passes. A start
-  in SmartPlan reads just "SmartPlan" and one with custom settings is named
-  alone; a pass count of 0 is left out. The start of the room being cleaned reads "Kitchen, in progress".
+  the cleaning mode asked for, then its suction, mop, route and passes. The
+  start of a room gets the same second line. A start in SmartPlan reads just
+  "SmartPlan" and one with custom settings is named alone; a pass count of 0 is
+  left out. The start of the room being cleaned reads "Kitchen, in progress".
 - You see the latest of these groups with its four newest small steps. "Show
   earlier", above them, shows all steps, and the card grows to fit them. The
   same button then reads "Hide earlier" and folds the steps again. It is there

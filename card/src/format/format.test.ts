@@ -427,9 +427,20 @@ describe('detail lines', () => {
     );
     for (const id of [6, 1]) {
       const room = { ...kuchnia, '2': id, '6': 2 };
-      expect(detail('segment_clean_start', room)).toMatch(/, passes: 2$/);
-      expect(detail('segment_clean_start', room, pl)).toMatch(/, przejścia: 2$/);
+      expect(detail('segment_clean_start', room)).toBe(
+        'Vac & Mop, suction: max, mop: level 5 (low), route: standard, passes: 2',
+      );
+      expect(detail('segment_clean_start', room, pl)).toBe(
+        'Odkurzanie i mopowanie, tryb ssania: maksymalny, mop: poziom 5 (niski), ' +
+          'tryb trasy: standardowy, przejścia: 2',
+      );
     }
+  });
+
+  it('names water 7 as a custom mop value in Polish', () => {
+    expect(detail('segment_clean_start', { '4': 7 }, pl)).toBe(
+      'Odkurzanie i mopowanie, mop: własny',
+    );
   });
 
   it('names mop only with its settings', () => {

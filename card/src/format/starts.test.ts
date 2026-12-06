@@ -62,6 +62,7 @@ describe('startView', () => {
     });
     expect(clean({ '252': 1, '8': 0 })).toEqual({ flow: null, settings: true });
     // A smart mode is named before the order, a custom one after it.
+    expect(clean({ '8': 1, '3': 10 })).toEqual({ flow: 'smart', settings: false });
     expect(clean({ '8': 1, '3': 6 })).toEqual({ flow: 'vac_then_mop', settings: false });
     expect(room({ '8': 1, '3': 2 })).toEqual({ flow: 'vac_mop', settings: true });
     expect(room({ '8': 1 })).toEqual({ flow: null, settings: true });
