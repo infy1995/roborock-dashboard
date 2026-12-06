@@ -22,6 +22,13 @@ changes bump the minor version.
   timeline is read; `subscribe_history` also sends a message when a timeline
   arrives.
 
+### Changed
+
+- The history of finished cleans is now filled in while a later clean is
+  already running, so in a routine every clean shows up with its steps without
+  waiting for the whole routine. Clean finished events therefore fire per clean
+  during a routine, which automations may notice.
+
 ## [0.5.0] - 2026-12-05
 
 ### Added

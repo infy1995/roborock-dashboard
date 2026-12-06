@@ -25,6 +25,8 @@ goes into this file.
   missing timeline (all its pages), on demand, under the same gates as
   background reads. Requests to a robot stay few, and a vacuum has at most one
   in flight.
+- While a clean runs the history may read older, finished cleans; the clean in
+  progress is read only after it ended.
 - The card's own re-reads (after a history push, or a repeat of a read that the
   integration answered) send `fetch: false`; only opening a record may let the
   integration ask the robot, also when that read is repeated because the

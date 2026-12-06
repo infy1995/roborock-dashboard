@@ -1051,6 +1051,8 @@ async def test_one_record_request_per_core_update(hass: HomeAssistant) -> None:
 async def test_no_record_request_during_a_clean_and_its_tail(
     hass: HomeAssistant, clock: SimpleNamespace
 ) -> None:
+    # The live timeline has no begin here, so no id can be told older than the
+    # clean in progress: the history waits (`clean begin unknown`).
     manager, core, robot = make_manager(hass, [], status=FakeStatus(**ACTIVE))
     await manager.async_start()
     calls = listen(manager.history)
@@ -1400,7 +1402,7 @@ async def test_the_reasons_for_waiting_are_logged_when_they_change(
 
     assert waits() == [
         f": 2 records pending, fetch waits: {reason}"
-        for reason in ("clean active", "dock tail")
+        for reason in ("clean begin unknown", "dock tail")
     ]
 
     caplog.clear()
@@ -1475,15 +1477,18 @@ async def test_a_wait_is_logged_again_after_nothing_was_pending(
     caplog.clear()
     for listed in ([BASE], [BASE], [], [BASE]):
         source.ids = listed
-        history.async_note_wait("clean active")
-    assert history_log(caplog) == [": 1 records pending, fetch waits: clean active"] * 2
+        history.async_note_wait("clean begin unknown")
+    assert (
+        history_log(caplog)
+        == [": 1 records pending, fetch waits: clean begin unknown"] * 2
+    )
 
     for _ in range(4):
         await history.async_ensure(BASE)
         clock.now += 1800
     caplog.clear()
     assert await history.async_ensure(BASE) is None
-    history.async_note_wait("clean active")  # a given up record is not pending
+    history.async_note_wait("clean begin unknown")  # a given up record is not pending
     assert history_log(caplog) == [f": record {BASE} not requested: given up"]
     await history.async_stop()
 
@@ -1496,9 +1501,9 @@ async def test_nothing_due_starts_no_history_task(
     started: list[None] = []
     fetch_next = manager.history.async_fetch_next
 
-    async def counted(early: bool) -> Any:
+    async def counted(*args: Any) -> Any:
         started.append(None)
-        return await fetch_next(early)
+        return await fetch_next(*args)
 
     manager.history.async_fetch_next = counted
     for _ in range(4):
@@ -1904,8 +1909,10 @@ async def test_note_wait_counts_only_ids_below_before(
 ) -> None:
     history = await load(hass, FakeRecords(*ids(3)))
     caplog.clear()
-    history.async_note_wait("clean active", before=BASE + 3)
-    assert history_log(caplog) == [": 2 records pending, fetch waits: clean active"]
+    history.async_note_wait("clean begin unknown", before=BASE + 3)
+    assert history_log(caplog) == [
+        ": 2 records pending, fetch waits: clean begin unknown"
+    ]
     caplog.clear()
     history.async_note_wait("another reason")
     assert history_log(caplog) == [": 3 records pending, fetch waits: another reason"]

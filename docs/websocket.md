@@ -189,7 +189,13 @@ status says what there is.
 
 Nothing is requested while:
 
-- a clean is running, or reading after the last clean has not ended (see
+- a clean is running and its live timeline has not given the time it began yet,
+  or always during a clean on a robot without the live timeline (see
+  [Clean history](entities.md#clean-history));
+- the record is that of the clean in progress (its id, the time a clean began,
+  is not before the begin of the clean that runs now): it is read after the
+  clean ended. Older records and their timelines are read also during a clean;
+- reading after the last clean has not ended (see
   [When the timeline is read](entities.md#when-the-timeline-is-read)) and the
   live timeline has not yet reported the end of the task;
 - for a timeline: reading after the last clean has not ended, also once the task
