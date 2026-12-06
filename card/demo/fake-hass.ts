@@ -90,6 +90,7 @@ const events = [
   step(1, 'clean_start', 25, { '252': 1 }),
   step(60, 'mop_wash_start', 52, { '521': 10 }),
   step(90, 'mop_wash_end', 53, { '531': 10 }),
+  step(95, 'mop_wash_start', 52, { '521': 13 }),
   step(500, 'error', 31, { '311': 38 }),
   step(790, 'segment_skipped', 63, { '2': 18 }),
   step(850, 'parameter_set', 21),
@@ -100,7 +101,7 @@ const events = [
   .map((event) =>
     // The settings of the rooms, shown under their starts.
     event.type === 'segment_clean_start'
-      ? { ...event, values: { ...event.values, '3': 3, '4': 2, '5': 0, '6': 1 } }
+      ? { ...event, values: { ...event.values, '3': 3, '4': 35, '5': 0, '6': 1 } }
       : event,
   )
   .sort((a, b) => a.time - b.time)

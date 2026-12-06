@@ -31,6 +31,14 @@ changes bump the minor version.
   cannot be read between two live updates can come a little after the clean or
   routine.
 
+### Fixed
+
+- The timeline of a clean now shows the mop water level as a level (for example
+  "level 15 (medium)") like the app's icon, instead of a bare number, no longer
+  shows a number for a mop wash mode the app does not name, and titles the dock's
+  water steps (draining, mop washing at the dock, refilling). Suction mode 5 is
+  named "off (mop only)".
+
 ## [0.5.0] - 2026-12-05
 
 ### Added

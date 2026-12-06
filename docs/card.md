@@ -48,9 +48,15 @@ The robot reports far more steps than are worth reading, so the card follows
 what the Roborock app shows. It also points out problems, marked in your theme's
 warning colour: a robot error by name, a mop wash that did not finish with the
 reason, and a skipped room. Some steps carry a second line, such as the mop wash
-mode or the settings of a clean or a room. The names of the mop and route
-settings follow the Roborock app for a model with a vibrating mop; the app may
-word them differently for other models.
+mode or the settings of a clean or a room. The mop water of a room shows as a
+level of the robot's slider with its range name, for example "level 15
+(medium)", as the app's settings panel names it; a value outside the slider
+shows as before. A mop wash mode the app does not name gets no second line.
+The dock's water steps have their own titles: the on-board dirty water tank
+draining, autonomous mop washing at the dock, and the robot water tank
+refilling. The names of the suction and route settings follow the Roborock app
+for a model with a vibrating mop; the app may word them differently for other
+models.
 
 A vacuum without the live clean timeline shows the headline and the summary
 line, and says that it reports no steps (see
