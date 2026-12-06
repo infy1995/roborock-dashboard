@@ -185,12 +185,37 @@ async def test_clean_in_progress_id_is_not_requested(
         f"record {OLDER}",
         f"timeline {OLDER}",
     ]
-    assert await setup.manager.async_get_record(LATER) is None
+    # The robot lists the clean in progress only after its begin was taken.
+    setup.robot.ids.append(NOW)
+    sent = len(setup.robot.requests)
+    for record_id in (LATER, NOW):
+        assert await setup.manager.async_get_record(record_id) is None
+        assert (
+            f"Record {record_id} of ...1234 not requested: the clean in progress"
+            in caplog.messages
+        )
+    assert setup.robot.requests[sent:] == []
+    # The lasting reason is given also while another one holds requests back.
+    caplog.clear()
+    setup.core.last_update_success = False
+    assert await setup.manager.async_get_record(NOW) is None
+    assert caplog.messages == [
+        f"Record {NOW} of ...1234 not requested: the clean in progress"
+    ]
+    setup.core.last_update_success = True
+    # A stored record of that id (as if read before) gets no timeline either.
+    robot = setup.robot
+    robot.supports_history = False
+    assert await setup.manager.history.async_ensure(NOW) is not None
+    robot.supports_history = True
+    assert setup.manager.history.wants_timeline(NOW)
+    sent = len(robot.requests)
+    assert await setup.manager.async_get_record(NOW) is not None
     assert (
-        f"Record {LATER} of ...1234 not requested: the clean in progress"
+        f"Timeline of record {NOW} of ...1234 not requested: the clean in progress"
         in caplog.messages
     )
-    assert f"record {LATER}" not in setup.robot.requests
+    assert robot.requests[sent:] == []
 
 
 async def test_begin_unknown_waits_after_restart_mid_clean(
@@ -350,3 +375,28 @@ async def test_on_demand_timeline_of_the_clean_in_progress_is_refused(
         in caplog.messages
     )
     assert f"timeline {late}" not in setup.robot.requests
+
+
+async def test_the_previous_timeline_after_a_confirmed_start_sets_no_limit(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    robot = setup.robot
+    robot.current = make_timeline(2, PREV)
+    assert await setup.poll(ACTIVE) == ["live"]
+    assert await setup.poll(IDLE) == ["live"]  # its tail; the dock still works
+    # Core confirms the next clean at once, before the robot lists the first;
+    # the robot still answers with the first clean's timeline.
+    for _ in range(2):
+        assert await setup.poll(ACTIVE) == ["live"]
+    assert setup.manager._clean_begin is None
+    assert (
+        caplog.messages.count(
+            f"Live timeline of ...1234 begins at {PREV}, a finished clean; "
+            "the history waits"
+        )
+        == 1
+    )
+    robot.ids = [PREV]
+    robot.current = make_timeline(2, NOW)
+    assert await setup.poll(ACTIVE) == ["live", f"record {PREV}"]
+    assert setup.manager._clean_begin == NOW

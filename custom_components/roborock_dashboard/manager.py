@@ -70,6 +70,9 @@ class VacuumManager:
         self._clean_begin: int | None = None
         # The last begin of a live timeline not taken, as a finished clean's.
         self._refused_begin: int | None = None
+        # The begin of the live timeline known when this clean started (the
+        # previous clean's); a begin up to it is not this clean's.
+        self._begin_before_clean: int | None = None
         # Ids the history leaves out in the background; none so far.
         self._yielded: set[int] = set()
         self._handled = HandledEvents()
@@ -241,6 +244,7 @@ class VacuumManager:
                 activity.start_clean(self._handled.seen)
                 self._noted_old_timeline = False
                 self._forget_clean_begin()
+                self._begin_before_clean = self._handled.seen[0]
                 self.live = replace(
                     self.live,
                     timeline=CleanTimeline(None, []),
@@ -457,7 +461,7 @@ class VacuumManager:
         ``skip``. ``skip`` does not apply on demand: a user may ask for any id
         older than the clean in progress.
         """
-        return self._record_blocker() or self._in_progress(record_id)
+        return self._in_progress(record_id) or self._record_blocker()
 
     def _dock_work(self) -> str | None:
         return "the dock still works" if self._activity.in_tail else None
@@ -549,12 +553,13 @@ class VacuumManager:
         self._notify(fired)
 
     def _take_clean_begin(self, begin: int | None) -> None:
-        """Take the begin of a live timeline taken as this clean's, if it is.
+        """Note the begin of this clean's live timeline as the history limit.
 
         Only during a clean, and never a begin that is the id of a clean the
-        robot lists or the history holds: that clean is finished, so the robot
-        answered with its timeline still. The limit only goes up, so a late
-        answer of an earlier clean does not lower it; in a routine the next
+        robot lists or the history holds, nor one up to the begin of the live
+        timeline known when this clean started: that clean is finished, so the
+        robot answered with its timeline still. The limit only goes up, so a
+        late answer of an earlier clean does not lower it; in a routine the next
         clean may start with no idle update between them.
         """
         if (
@@ -563,7 +568,12 @@ class VacuumManager:
             or (self._clean_begin is not None and begin <= self._clean_begin)
         ):
             return
-        if self.history.get(begin) is not None or self.history.is_listed(begin):
+        previous = self._begin_before_clean
+        if (
+            (previous is not None and begin <= previous)
+            or self.history.get(begin) is not None
+            or self.history.is_listed(begin)
+        ):
             if begin != self._refused_begin:
                 self._refused_begin = begin
                 _LOGGER.debug(

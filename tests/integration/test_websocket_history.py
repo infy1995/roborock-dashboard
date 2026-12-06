@@ -503,6 +503,24 @@ async def test_websocket_record_during_clean(
     assert vacuum.robot.records == [BASE]
 
 
+async def test_websocket_timeline_of_an_older_record_during_clean(
+    vacuum: Vacuum, caplog: pytest.LogCaptureFixture
+) -> None:
+    features = vacuum.manager.coordinator.properties_api.device_features
+    features.is_clean_time_line_supported = True
+    await cache_without_timeline(vacuum)
+    vacuum.robot.timeline = page(0, 1, begin=BASE + 5000)
+    # The update that brings the begin may not read the timeline itself.
+    vacuum.manager.coordinator.last_update_success = False
+    await vacuum.poll(**ACTIVE)
+    vacuum.manager.coordinator.last_update_success = True
+    assert vacuum.robot.details == []
+    vacuum.robot.steps = {BASE: 3}
+    assert timeline_of(await record(vacuum)) == ("ready", 3)
+    assert f"Timeline of record {BASE} of ...1234 asked on demand" in caplog.text
+    assert (vacuum.robot.records, vacuum.robot.details) == ([BASE], [BASE])
+
+
 async def test_a_record_is_served_during_the_tail_once_the_task_ended(
     vacuum: Vacuum, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
 ) -> None:

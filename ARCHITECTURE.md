@@ -131,7 +131,8 @@ from it up (`_history_limits` also gives a `skip` set, empty for now). A record
 id equals the begin of its clean in the data of the Saros 10R; this is assumed
 for other models. `_clean_begin` is taken in `_refresh` from a live timeline
 accepted as this clean's (after the check for the previous timeline), never
-from a begin that is an id the robot lists or the history holds (the robot may
+from a begin that is an id the robot lists or the history holds, nor from one up
+to the begin of the live timeline known when the clean started (the robot may
 still answer with the finished clean's timeline), and only raises the limit, as
 the next clean of a routine may start without an idle update between. It is
 forgotten when a clean starts or ends. Until it is known (no live timeline yet,
