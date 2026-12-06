@@ -21,10 +21,50 @@ describe('settingsStep', () => {
       kind: 'mode',
       voice: false,
       flow: 'vac_mop',
-      to: null,
+      to: { suction: 2, water: 25, route: 0, sequence: 0 },
       count: null,
     });
     expect(settingsStep({ '211': 1, '212': 65938, '213': 71834 })?.flow).toBe('smart');
+  });
+
+  it('gives the new settings and passes of a new mode, but not of a smart or custom one', () => {
+    expect(settingsStep({ '6': 2, '212': 71834, '213': 65938 })).toMatchObject({
+      kind: 'mode',
+      to: { suction: 2, water: 25, route: 0 },
+      count: 2,
+    });
+    expect(settingsStep({ '6': 0, '212': 71834, '213': 65938 })?.count).toBeNull();
+    expect(settingsStep({ '6': 2, '212': 65938, '213': 71834 })).toMatchObject({
+      kind: 'mode',
+      flow: 'smart',
+      to: null,
+      count: null,
+    });
+    // Seen in the app's code only.
+    expect(settingsStep({ '6': 2, '212': 65938, '213': 0x10196 })).toMatchObject({
+      kind: 'mode',
+      flow: 'custom',
+      to: null,
+      count: null,
+    });
+    expect(settingsStep({ '6': 2, '212': 0x10002, '213': 0x14192 })).toMatchObject({
+      kind: 'mode',
+      flow: 'vac_then_mop',
+      to: { sequence: 1 },
+      count: 2,
+    });
+  });
+
+  // Seen in the app's code only.
+  it('names a smart or custom mode alone when only its settings change', () => {
+    // 71834 with water 25 in place of 9 is still smart by suction and route.
+    expect(settingsStep({ '6': 2, '212': 71834, '213': 72090 })).toEqual({
+      kind: 'params',
+      voice: false,
+      flow: 'smart',
+      to: null,
+      count: null,
+    });
   });
 
   it('gives the new settings when the flow stays the same', () => {
@@ -35,6 +75,8 @@ describe('settingsStep', () => {
       to: { suction: 4, water: 25, route: 0, sequence: 0 },
       count: null,
     });
+    // Field 6 is the count, not part of the packed mode.
+    expect(settingsStep({ '6': 3, '212': 65938, '213': 65940 })?.count).toBe(3);
   });
 
   // Seen in the app's code only, except vac_mop and smart with all three fields.
@@ -120,7 +162,7 @@ describe('settingsStep', () => {
       voice: false,
       flow: null,
       to: { suction: 4, water: 25, route: 0 },
-      count: null,
+      count: 2,
     });
     expect(settingsStep({ '3': 4 })).toMatchObject({ kind: 'params', to: { suction: 4 } });
   });

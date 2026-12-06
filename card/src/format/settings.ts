@@ -21,9 +21,12 @@ export type SettingsStep = {
   voice: boolean;
   /** The flow of the new mode, for `mode`. */
   flow: SettingsFlow | null;
-  /** The new settings, for `params`; a room start carries only those it changed. */
+  /**
+   * The new settings, for `params` and for a `mode` read from a packed mode
+   * that is neither smart nor custom; a room start carries only those it changed.
+   */
   to: Partial<ModeValues> | null;
-  /** The new number of passes, for `count`. */
+  /** The new number of passes, for `count`, and above 0 beside `to`. */
   count: number | null;
 };
 
@@ -73,12 +76,15 @@ function field(values: Record<string, number>, key: string): number | undefined 
  */
 export function settingsStep(values: Record<string, number>): SettingsStep | null {
   const voice = field(values, '211') === 2;
+  // The passes (field 6) shown beside new settings; 0 or missing is left out.
+  const passes = field(values, '6');
+  const count = passes !== undefined && passes > 0 ? passes : null;
   const step = (
     kind: SettingsStep['kind'],
     flow: SettingsFlow | null = null,
     to: Partial<ModeValues> | null = null,
-    count: number | null = null,
-  ): SettingsStep => ({ kind, voice: kind !== 'room' && voice, flow, to, count });
+    passesTo: number | null = null,
+  ): SettingsStep => ({ kind, voice: kind !== 'room' && voice, flow, to, count: passesTo });
 
   // Seen in the app's code only.
   if ((field(values, '214') ?? -1) >= 0) {
@@ -93,7 +99,14 @@ export function settingsStep(values: Record<string, number>): SettingsStep | nul
     }
     const mode = unpackMode(to);
     const flow = flowOf(mode);
-    return flow === flowOf(unpackMode(from)) ? step('params', null, mode) : step('mode', flow);
+    const kind = flow === flowOf(unpackMode(from)) ? 'params' : 'mode';
+    // The app shows a smart or custom mode as that mode alone, any other with
+    // its settings and passes. Smart or custom new settings in the same flow
+    // are seen in the app's code only.
+    if (flow === 'smart' || flow === 'custom') {
+      return step(kind, flow);
+    }
+    return step(kind, kind === 'mode' ? flow : null, mode, count);
   }
   // Field 8 and the settings of a room start below: seen in the app's code
   // only, except the count, which a robot sent.
@@ -111,7 +124,6 @@ export function settingsStep(values: Record<string, number>): SettingsStep | nul
   }
   if (isSmart(settings)) return step('mode', 'smart');
   if (isCustom(settings)) return step('mode', 'custom');
-  if (Object.keys(settings).length > 0) return step('params', null, settings);
-  const count = field(values, '6');
-  return count !== undefined && count > 0 ? step('count', null, null, count) : null;
+  if (Object.keys(settings).length > 0) return step('params', null, settings, count);
+  return count !== null ? step('count', null, null, count) : null;
 }

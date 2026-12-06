@@ -173,9 +173,12 @@ has names for:
 | `5` | Route preference |
 | `6` | Repeat |
 | `7` | Action status |
+| `8` | Clean sequence (1 is vacuum, then mop) |
 | `111`, `112` | Old and new state |
 | `113` | Source of the change |
-| `211` | Source of the parameters |
+| `211` | Source of the parameters (2 is voice) |
+| `212`, `213` | Previous and new cleaning mode, packed into one number |
+| `214` | The room's own cleaning mode |
 | `221`, `222` | Reason of a suction or mop change |
 | `251` | Start type |
 | `252` | Clean type |

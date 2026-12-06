@@ -227,17 +227,28 @@ function settingsTitle({ kind, voice }: SettingsStep, t: Translate): string {
   return t(voice ? `step.settings_${kind}_voice` : `step.settings_${kind}`);
 }
 
+/** The new settings of a settings step and its passes, in lower case. */
+function newSettings(step: SettingsStep, t: Translate): string[] {
+  const { suction, water, route }: Partial<ModeValues> = { ...step.to };
+  const parts = settingsParts({ '3': suction, '4': water, '5': route }, t);
+  if (step.count !== null) {
+    parts.push(t('detail.passes', { value: step.count }));
+  }
+  return parts;
+}
+
 /** What a settings step changed to: the new flow, settings or count. */
 function settingsDetail(step: SettingsStep, t: Translate): string | null {
+  // Where a step names a flow, it always has one.
+  const flow = () => t(`flow.${step.flow as SettingsFlow}`);
   switch (step.kind) {
     case 'mode':
-      // A mode step always names its flow.
-      return t(`flow.${step.flow as SettingsFlow}`);
+      return [flow(), ...newSettings(step, t)].join(', ');
     case 'params': {
-      // The line follows "Switch to", so it stays in lower case.
-      const { suction, water, route }: Partial<ModeValues> = { ...step.to };
-      const settings = settingsParts({ '3': suction, '4': water, '5': route }, t).join(', ');
-      return t('detail.switch_to', { settings });
+      // The line follows "Switch to", so it stays in lower case; a smart or
+      // custom mode is named alone.
+      const parts = step.flow === null ? newSettings(step, t) : [flow()];
+      return t('detail.switch_to', { settings: parts.join(', ') });
     }
     case 'count':
       return t('detail.switch_to', { settings: t('detail.times', { count: String(step.count) }) });
