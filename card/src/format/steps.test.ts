@@ -199,6 +199,77 @@ describe('groupSteps', () => {
   });
 });
 
+describe('groupSteps, the start of a clean', () => {
+  const at = (time: number, type: string, values: Record<string, number>): TimelineEvent => ({
+    time,
+    type,
+    raw_type: 0,
+    values,
+  });
+
+  it.each([false, true])(
+    'gives it the fields sent in the same second (head first: %s)',
+    (headFirst) => {
+      const sibling = at(100, 'clean_start', { '8': 1 });
+      const head = at(100, 'clean_start', { '252': 3, '3': 2 });
+      const groups = groupSteps(headFirst ? [head, sibling] : [sibling, head]);
+      expect(groups).toHaveLength(1);
+      expect(groups[0].head?.values).toEqual({ '8': 1, '252': 3, '3': 2 });
+      expect(groups[0].head?.time).toBe(100);
+    },
+  );
+
+  it('lets its own fields win', () => {
+    const sibling = at(100, 'clean_start', { '3': 4, '8': 1 });
+    const head = at(100, 'clean_start', { '252': 3, '3': 2 });
+    expect(groupSteps([sibling, head])[0].head?.values).toEqual({ '8': 1, '252': 3, '3': 2 });
+  });
+
+  it('does not merge a sibling one second apart', () => {
+    const sibling = at(99, 'clean_start', { '8': 1 });
+    const head = at(100, 'clean_start', { '252': 3, '3': 2 });
+    expect(groupSteps([sibling, head])).toEqual([{ head, steps: [] }]);
+  });
+
+  it('does not give a restarted clean the field 8 of the first start', () => {
+    const first = [at(100, 'clean_start', { '8': 1 }), at(100, 'clean_start', { '252': 3 })];
+    const second = at(500, 'clean_start', { '252': 3, '3': 2 });
+    const groups = groupSteps([...first, second]);
+    expect(groups[0].head?.values).toEqual({ '8': 1, '252': 3 });
+    expect(groups[1].head).toBe(second);
+  });
+
+  it('keeps the same object without a sibling', () => {
+    const head = at(100, 'clean_start', { '252': 3 });
+    expect(groupSteps([head])[0].head).toBe(head);
+  });
+
+  it('does not merge events of another type in the same second', () => {
+    const head = at(100, 'clean_start', { '252': 3 });
+    const others = [
+      at(100, 'segment_clean_start', { '2': 16, '3': 4 }),
+      at(100, 'mop_attach', { '7': 1 }),
+    ];
+    const groups = groupSteps([head, ...others]);
+    expect(groups[0].head).toBe(head);
+    expect(groups[1].head).toBe(others[0]);
+  });
+
+  it('does not merge a same-second start that has a kind of its own', () => {
+    const one = at(100, 'clean_start', { '252': 1, '3': 2 });
+    const two = at(100, 'clean_start', { '252': 3, '8': 1 });
+    const groups = groupSteps([one, two]);
+    expect(groups[0].head).toBe(one);
+    expect(groups[1].head).toBe(two);
+  });
+
+  it('never changes the start of a room', () => {
+    const sibling = at(100, 'clean_start', { '8': 1 });
+    const room = at(100, 'segment_clean_start', { '2': 16 });
+    expect(groupSteps([sibling, room])[0].head).toBe(room);
+  });
+});
+
 describe('isWarning', () => {
   it('marks a robot error and the return with a low battery', () => {
     expect(isWarning(event('state_change', { '112': 12 }))).toBe(true);
