@@ -30,6 +30,9 @@ STATE_CLEAN_PAUSE_MAX_SECONDS = 120
 RECORD_RETRY_SECONDS = 1800
 RECORD_MAX_RETRIES = 3
 HISTORY_SAVE_DELAY = 10
+# A live timeline read that is due waits for the history request in flight up
+# to this long after the request started; then the request yields to it.
+HISTORY_YIELD_SECONDS = 30
 # Entry data: the keys of the stored histories, to delete them on removal.
 CONF_HISTORY_KEYS = "history_keys"
 

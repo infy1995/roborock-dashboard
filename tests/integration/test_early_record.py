@@ -441,17 +441,29 @@ async def test_a_next_clean_starting_before_the_record_reads_it_once_its_begin_i
         setup.clock.now += 30
         setup.core.poll(**RETURNING)
         await asyncio.sleep(0)
-    # Clean B starts before the record of A arrived; the robot still answers
-    # with the timeline of A, so nothing is read.
-    assert await setup.poll(ACTIVE) == ["timeline"]
-    if pending == "request in flight":
-        assert "Abandoning the record request of ...1234: new clean" in caplog.text
-        source.record = answer
-        for _ in range(5):  # the abandoned request unwinds through two tasks
+    if pending == "not listed yet":
+        # Clean B starts before the record of A is listed; the robot still
+        # answers with the timeline of A, so nothing is read.
+        assert await setup.poll(ACTIVE) == ["timeline"]
+    else:
+        # Clean B starts while the record of A is asked: the request goes on
+        # and the live read waits for it, then follows at once.
+        sent = len(source.requests)
+        setup.clock.now += 30
+        setup.core.poll(**ACTIVE)
+        for _ in range(5):
             await asyncio.sleep(0)
+        assert source.requests[sent:] == []
+        assert "Abandoning" not in caplog.text
+        record_gate.set()
+        await setup.settle()
+        assert source.requests[sent:] == [f"record {NEW}", "timeline"]
+        assert calls == [(NEW, False)]
+        source.record = answer
     source.ids = [SEED, NEW]
     assert await setup.poll(ACTIVE) == ["timeline"]
-    assert source.records == []
+    # Read early in the tail of A, it is read again during B.
+    assert source.records == ([] if pending == "not listed yet" else [NEW])
     # B's own timeline gives its begin: A is older and read during B.
     source.current = timeline(START, STATE, begin=NEXT)
     assert await setup.poll(ACTIVE) == ["timeline", f"record {NEW}"]
@@ -645,7 +657,7 @@ async def test_reread_during_next_clean(
     assert calls == [(NEW, False)]
 
 
-async def test_a_new_clean_abandons_a_second_read_which_stays_pending(
+async def test_a_second_read_that_yields_to_the_live_timeline_stays_pending(
     setup: Setup,
 ) -> None:
     await early(setup)
@@ -661,9 +673,16 @@ async def test_a_new_clean_abandons_a_second_read_which_stays_pending(
     setup.core.poll(**IDLE)
     await asyncio.sleep(0)
     source.record = answer
-    await setup.poll(ACTIVE)
+    # A new clean lets it run, and the live read waits for it; after 30
+    # seconds the request yields to the live read.
+    setup.clock.now += 5
+    setup.core.poll(**ACTIVE)
+    await asyncio.sleep(0)
+    assert setup.manager._history_task is not None
+    await setup.poll(ACTIVE, seconds=31)
     for _ in range(5):  # the abandoned request unwinds through two tasks
         await asyncio.sleep(0)
+    assert setup.manager._yielded == {NEW}
     await setup.poll(RETURNING)
     assert await setup.poll(IDLE, seconds=OVER) == ["timeline", f"record {NEW}"]
 

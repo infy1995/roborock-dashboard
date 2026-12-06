@@ -122,12 +122,26 @@ the manager calls `async_fetch_next` while something is due (`async_next_due`),
 the begin of a clean in progress is known (if one is), the tail is over or the
 history gate is open, no other request of that vacuum is in flight and core's
 last update succeeded. At most one history request, for a record or for the
-timeline of a cached record, is sent per core update. A new clean or a live
-timeline read cancels the one in flight.
+timeline of a cached record, is sent per core update.
+
+A new clean does not cancel the history request in flight, and a scheduled live
+timeline read waits for it: `_schedule` returns nothing while the request is at
+most `HISTORY_YIELD_SECONDS` (30) old (`_history_started`, from
+`time.monotonic()`), and `_history_done` calls `_schedule` when the current
+request ends and the manager is not stopping, so a read that waited (also the
+closing read of a tail, as `final_pending` is kept) starts at once; a failure
+there is logged, never raised. The age is judged only on core updates and at the
+end of the request; there is no timer. A read due for an older request makes it
+yield: `_schedule` cancels it and adds its `request_id` (if any) to `_yielded`,
+which `_history_limits` passes as `skip`, so the history does not ask that id
+again in the background until the robot is idle (no clean and no tail; a routine
+then does not ask the same long timeline in every clean). On demand it may still
+be asked. A forced read (`async_refresh_live(force=True)`) cancels the request
+at once and adds nothing to `_yielded`.
 
 While a clean runs, the history reads finished cleans only: the manager passes
 `before`, the begin of the clean in progress, and `CleanHistory` leaves out ids
-from it up (`_history_limits` also gives a `skip` set, empty for now). A record
+from it up (and those in `skip`, see above). A record
 id equals the begin of its clean in the data of the Saros 10R; this is assumed
 for other models. `_clean_begin` is taken in `_refresh` from a live timeline
 accepted as this clean's (after the check for the previous timeline), never
@@ -206,9 +220,9 @@ starts nothing while the tail lasts, as no past timeline is asked then.
 and the same conditions; for a cached record it asks only for a timeline not
 read yet. It returns the record also when the timeline is refused or fails, and
 the manager answers with the record when the task is cancelled after it arrived.
-Such a request takes the same slot as one of the fill, so it is cancelled by the
-same events. It is the one request that core's updates do not trigger, and a
-client forbids it with `fetch: false`. Nothing is queued: a refused caller gets
+Such a request takes the same slot as one of the fill, so a live read waits for
+it and it yields or is cancelled the same way. It is the one request that core's
+updates do not trigger, and a client forbids it with `fetch: false`. Nothing is queued: a refused caller gets
 the cached record as it is, or `unavailable` without one, and asks again, for a
 timeline typically after the history push that its arrival sends.
 

@@ -694,7 +694,7 @@ async def test_one_request_in_flight_and_the_fill_waits_for_it(
     assert (answer["id"], answer["success"]) == (100, True)
 
 
-async def test_a_new_clean_abandons_an_on_demand_request(
+async def test_a_live_read_abandons_an_on_demand_request_after_30_seconds(
     vacuum: Vacuum, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
 ) -> None:
     vacuum.list(BASE)
@@ -710,10 +710,19 @@ async def test_a_new_clean_abandons_an_on_demand_request(
         if vacuum.robot.records:
             break
         await asyncio.sleep(0.001)
+    # A clean starts: the request goes on and the live read waits for it.
+    vacuum.manager.coordinator.poll(**ACTIVE)
+    await asyncio.sleep(0)
+    assert "Abandoning" not in caplog.text
+    clock.now += 31
     vacuum.manager.coordinator.poll(**ACTIVE)
     answer = await vacuum.client.receive_json()
     assert answer["error"]["code"] == "unavailable"
-    assert "Abandoning the record request of ...1234: new clean" in caplog.text
+    assert (
+        f"History of ...1234: the record request of {BASE} yielded to the live "
+        "timeline" in caplog.messages
+    )
+    assert "Abandoning the record request of ...1234: timeline read" in caplog.text
     # An abandoned request is no failure: it may be asked again at once when idle.
     vacuum.robot.gate = None
     await vacuum.poll(**IDLE)
@@ -1007,7 +1016,7 @@ async def test_an_abandoned_timeline_read_answers_with_the_record(
     vacuum.robot.detail_gate = asyncio.Event()
     await ask(vacuum, 100)
     await requested(vacuum.robot.details)
-    vacuum.manager.coordinator.poll(**ACTIVE)
+    await vacuum.manager.async_refresh_live(force=True)  # abandons the read
     answer = await vacuum.client.receive_json()
     assert answer["success"], answer
     assert answer["result"]["record_id"] == BASE

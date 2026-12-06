@@ -643,7 +643,16 @@ async def test_only_older_records_are_read_during_a_clean_seen_from_the_state(
     assert source.records == [OTHER + 10]
     core.poll(**PUSHED)
     await asyncio.sleep(0)
-    assert "Abandoning the record request of ...1234: new clean" in caplog.messages
+    # The clean lets the request run, and its first live read waits for it.
+    assert "Abandoning" not in caplog.text
+    assert manager._clean_begin is None
+    clock.now += 31
+    core.poll(**PUSHED)
+    await asyncio.sleep(0)
+    assert (
+        f"History of ...1234: the record request of {OTHER + 10} yielded to the "
+        "live timeline" in caplog.messages
+    )
     # The clean's own timeline gives its begin: the record of the clean in
     # progress is not requested, an older one is.
     assert manager._clean_begin == OTHER
