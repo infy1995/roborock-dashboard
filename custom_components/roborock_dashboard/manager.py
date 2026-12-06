@@ -238,7 +238,8 @@ class VacuumManager:
     def _read_map_entity(self) -> str | None:
         """Read the entity of the current map, logging on change or error.
 
-        A failure keeps the old value: it must not stop the status update.
+        A failure gives None: a map is never guessed, and it must not stop the
+        status update.
         """
         short = short_id(self.duid)
         try:
@@ -248,7 +249,7 @@ class VacuumManager:
             if err_name != self._map_entity_logged:
                 self._map_entity_logged = err_name
                 _LOGGER.debug("Map entity of %s unavailable: %s", short, err_name)
-            return self.live.map_entity
+            return None
         if (entity_id, reason) != self._map_entity_logged:
             self._map_entity_logged = (entity_id, reason)
             _LOGGER.debug(

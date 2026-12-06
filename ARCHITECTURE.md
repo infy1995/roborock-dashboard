@@ -287,7 +287,8 @@ confirms the map by the `map_flag` of core's own entity object, as a name
 can belong to another map (two maps of one name, names swapped); anything it
 cannot confirm is `None` with a logged reason, never another map's entity. The
 `unique_id` scheme is core's: the lookup is the one place to change when core
-moves to the map flag. The result is `LiveClean.map_entity` (current map, read
+moves to the map flag. A read that fails also gives `None`, never the previous
+entity (the map may have changed), and does not stop the status update. The result is `LiveClean.map_entity` (current map, read
 with the room names on every core update) and `map_entity` of a record
 (`record_map_entity`, the map the clean was made on), both sent to the card.
 

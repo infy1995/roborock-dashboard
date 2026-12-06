@@ -337,41 +337,40 @@ async def test_the_first_result_without_an_entity_is_logged(
     await manager.async_stop()
 
 
-async def test_a_failed_read_keeps_the_old_value_and_the_status_update(
+async def test_a_failed_read_gives_no_entity_and_keeps_the_status_update(
     hass: HomeAssistant,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    manager, core, _ = make_manager(hass, current=1)
-    down = register(hass, "Down")
-    core_images(monkeypatch, {down: image(1)})
+    manager, core, api = make_manager(hass, current=1)
+    down, up = register(hass, "Down"), register(hass, "Up")
+    core_images(monkeypatch, {down: image(1), up: image(2)})
     await manager.async_start()
+    assert manager.live.map_entity == down
 
     def broken() -> int:
         raise RuntimeError("secret-boom")
 
+    working = manager.source.current_map_flag
     manager.source.current_map_flag = broken  # type: ignore[method-assign]  # replace the method on the instance
+    # The map changed to 2, but it cannot be read: map 1's picture must not stay.
+    api.maps.current_map = 2
     core.poll(battery=40)
     core.poll(battery=41)
     assert manager.live.battery == 41
-    assert manager.live.map_entity == down
+    assert manager.live.map_entity is None
     assert messages(caplog, "Map entity of") == [
         "Map entity of ...1234: found",
         "Map entity of ...1234 unavailable: RuntimeError",
     ]
     assert "secret-boom" not in caplog.text
 
-    # A read that works again says what it reads, once, also if it is the result
-    # from before the error.
-    manager.source.current_map_flag = lambda: 1  # type: ignore[method-assign]  # replace the method on the instance
+    # A read that works again gives the entity of the map it reads, logged once.
+    manager.source.current_map_flag = working  # type: ignore[method-assign]  # replace the method on the instance
     core.poll(battery=42)
     core.poll(battery=43)
+    assert manager.live.map_entity == up
     assert messages(caplog, "Map entity of")[2:] == ["Map entity of ...1234: found"]
-    manager.source.current_map_flag = lambda: 2  # type: ignore[method-assign]  # replace the method on the instance
-    core.poll(battery=44)
-    assert messages(caplog, "Map entity of")[3:] == [
-        "Map entity of ...1234: not registered"
-    ]
     await manager.async_stop()
 
 
