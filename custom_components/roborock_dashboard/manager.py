@@ -271,7 +271,8 @@ class VacuumManager:
             entity_id, reason = self._map_entity(record.map_flag)
         except Exception as err:
             entity_id, reason = None, type(err).__name__
-        if entity_id is None:
+        # A record of no map (a flag that means none) is nothing to explain.
+        if entity_id is None and reason != "no map":
             _LOGGER.debug(
                 "Map entity for record %s of %s unavailable: %s",
                 record_id,

@@ -14,7 +14,10 @@ from custom_components.roborock_dashboard import manager as manager_module
 from custom_components.roborock_dashboard.const import DOMAIN, ROBOROCK_DOMAIN
 from custom_components.roborock_dashboard.manager import VacuumManager
 from custom_components.roborock_dashboard.parsing import CleanRecordDetail
-from custom_components.roborock_dashboard.source import CleanDataSource, RawCommandSource
+from custom_components.roborock_dashboard.source import (
+    CleanDataSource,
+    RawCommandSource,
+)
 from tests.live_helpers import (
     IDLE,
     FakeCoordinator,
@@ -113,9 +116,7 @@ def register(
     )
 
 
-def core_images(
-    monkeypatch: pytest.MonkeyPatch, *platforms: dict[str, object]
-) -> None:
+def core_images(monkeypatch: pytest.MonkeyPatch, *platforms: dict[str, object]) -> None:
     """Let core's platforms hold these entities, one image platform per dict."""
     found = [SimpleNamespace(domain="sensor", entities={"sensor.x": object()})]
     found += [SimpleNamespace(domain="image", entities=held) for held in platforms]
@@ -299,7 +300,9 @@ async def test_the_live_field_is_none_without_a_map(hass: HomeAssistant) -> None
 
 
 async def test_the_result_is_logged_once_per_change(
-    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     manager, core, api = make_manager(hass, current=1)
     down = register(hass, "Down")
@@ -335,7 +338,9 @@ async def test_the_first_result_without_an_entity_is_logged(
 
 
 async def test_a_failed_read_keeps_the_old_value_and_the_status_update(
-    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     manager, core, _ = make_manager(hass, current=1)
     down = register(hass, "Down")
@@ -356,19 +361,23 @@ async def test_a_failed_read_keeps_the_old_value_and_the_status_update(
     ]
     assert "secret-boom" not in caplog.text
 
-    # A read that works again is logged as the change it is.
+    # A read that works again with the same result logs nothing.
     manager.source.current_map_flag = lambda: 1  # type: ignore[method-assign]
     core.poll(battery=42)
     core.poll(battery=43)
     assert messages(caplog, "Map entity of")[2:] == []
     manager.source.current_map_flag = lambda: 2  # type: ignore[method-assign]
     core.poll(battery=44)
-    assert messages(caplog, "Map entity of")[2:] == ["Map entity of ...1234: not registered"]
+    assert messages(caplog, "Map entity of")[2:] == [
+        "Map entity of ...1234: not registered"
+    ]
     await manager.async_stop()
 
 
 async def test_a_failing_slug_does_not_reach_core(
-    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     class Broken(FakeCoordinator):
         @property
@@ -407,7 +416,9 @@ async def test_a_record_gets_the_entity_of_its_own_map_not_the_current_one(
 
 
 async def test_a_record_of_a_map_without_an_entity_gets_none_not_the_current_one(
-    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     manager, _, _ = make_manager(hass, current=1)
     down = register(hass, "Down")
@@ -429,14 +440,13 @@ async def test_a_record_without_a_map_is_not_logged(
     assert messages(caplog, "Map entity for record") == []
 
 
-async def test_a_record_of_the_no_map_flag_is_logged_as_no_map(
-    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+@pytest.mark.parametrize("flag", [63, -1])
+async def test_a_record_of_a_flag_that_means_no_map_is_not_logged(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture, flag: int
 ) -> None:
     manager, _, _ = make_manager(hass)
-    assert manager.record_map_entity(1000, record_of(63)) is None
-    assert messages(caplog, "Map entity for record") == [
-        "Map entity for record 1000 of ...1234 unavailable: no map"
-    ]
+    assert manager.record_map_entity(1000, record_of(flag)) is None
+    assert messages(caplog, "Map entity for record") == []
 
 
 async def test_a_record_lookup_that_fails_gives_none_and_logs_the_type(
