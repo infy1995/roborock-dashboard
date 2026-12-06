@@ -130,6 +130,43 @@ function historyPayload(scenario: Scenario, limit: number): HistoryPayload {
   };
 }
 
+/** Steps moved so that the first one is at the begin of a clean. */
+function stepsFrom(steps: TimelineEvent[], begin: string | null): TimelineEvent[] {
+  const by = begin === null ? 0 : Math.round(Date.parse(begin) / 1000) - steps[0].time;
+  return steps.map((event) => ({ ...event, time: event.time + by }));
+}
+
+// A zone clean: its zones are segments from 41 up, which the map has no name for.
+const zones = [
+  step(0, 'clean_start', 25, { '252': 2 }),
+  step(30, 'segment_clean_start', 42, { '2': 41 }),
+  step(300, 'segment_clean_start', 42, { '2': 42 }),
+  step(600, 'task_end', 56),
+];
+
+/** The timeline of the listed cleans besides the example: one of each kind. */
+function timeline(summary: RecordSummary): Partial<RecordPayload> {
+  const none = { events: [], rooms: {} };
+  if (summary.duration_s === null) {
+    return { ...none, timeline_status: 'unavailable' };
+  }
+  const index = older.findIndex((item) => item.record_id === summary.record_id);
+  // The interrupted example, then the first of the older cleans.
+  if (index < 0) {
+    return { ...none, timeline_status: 'pending' };
+  }
+  if (index === 0) {
+    return { timeline_status: 'ready', events: stepsFrom(zones, summary.begin), rooms: {} };
+  }
+  if (index === 1) {
+    return { ...none, timeline_status: 'ready' };
+  }
+  if (index === 2) {
+    return { ...none, timeline_status: 'unsupported' };
+  }
+  return { timeline_status: 'ready', events: stepsFrom(events, summary.begin) };
+}
+
 /** The example record for its own id; the other listed cleans borrow its details. */
 function recordPayload(id: number): RecordPayload {
   const summary = allRecords.find((item) => item.record_id === id);
@@ -137,11 +174,12 @@ function recordPayload(id: number): RecordPayload {
     throw { code: 'not_found' };
   }
   if (id === record.record_id) {
-    return { ...record, ...summary };
+    return { ...record, ...summary, events: stepsFrom(record.events!, summary.begin) };
   }
   return {
     ...record,
     ...summary,
+    ...timeline(summary),
     raw_start_type: null,
     raw_clean_type: null,
     raw_finish_reason: null,

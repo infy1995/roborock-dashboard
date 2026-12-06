@@ -1,13 +1,16 @@
-// One past clean: when it began, how it ended and what the robot recorded.
-import { useLayoutEffect, useRef } from 'preact/hooks';
+// One past clean: when it began, how it ended, what the robot recorded and its
+// steps.
+import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { RecordPayload } from '../../data/types';
 import { dayLabel, formatTime } from '../../format/dates';
-import { formatError, typeName } from '../../format/labels';
+import { formatError, typeName, withAreaNames } from '../../format/labels';
+import { groupSteps } from '../../format/steps';
 import { DASH, formatArea, formatDuration } from '../../format/values';
 import type { MessageKey, Translate } from '../../i18n';
 import { focusIfLost } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
+import { Timeline } from '../../ui/timeline';
 import { Interrupted } from './result';
 
 export function Details({ data, nav, t, language, recordId }: PanelProps & { recordId: number }) {
@@ -82,6 +85,37 @@ function Clean({
           </div>
         ))}
       </dl>
+      <PastSteps record={record} t={t} />
     </>
+  );
+}
+
+/** What the timeline of a record that has no steps to show says instead. */
+const NO_TIMELINE: Partial<Record<string, MessageKey>> = {
+  ready: 'details.no_steps',
+  pending: 'details.steps_pending',
+  unavailable: 'details.steps_unavailable',
+};
+
+/**
+ * The steps of the clean, all of them. Nothing for a robot without timelines of
+ * past cleans, and for a status this card does not know.
+ */
+function PastSteps({ record, t }: { record: RecordPayload; t: Translate }) {
+  const { timeline_status: status = 'unsupported', events } = record;
+  const groups = useMemo(() => groupSteps(events ?? []), [events]);
+  const message = NO_TIMELINE[status];
+  if (message === undefined) {
+    return null;
+  }
+  return (
+    <div class="past-steps">
+      <h3>{t('details.timeline')}</h3>
+      {status === 'ready' && groups.length > 0 ? (
+        <Timeline groups={groups} rooms={withAreaNames(record.rooms ?? {}, events!, t)} t={t} />
+      ) : (
+        <p class="secondary">{t(message)}</p>
+      )}
+    </div>
   );
 }

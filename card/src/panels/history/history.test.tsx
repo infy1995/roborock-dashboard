@@ -3,7 +3,12 @@ import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
 import record from '../../../../tests/fixtures/websocket/record.json';
 import { PANELS, type DashboardData, type Nav } from '../../card/panels';
 import { Shell } from '../../card/shell';
-import type { HistoryPayload, RecordPayload, RecordSummary } from '../../data/types';
+import type {
+  HistoryPayload,
+  RecordPayload,
+  RecordSummary,
+  TimelineEvent,
+} from '../../data/types';
 import { dayLabel, formatTime } from '../../format/dates';
 import { createTranslator } from '../../i18n';
 import {
@@ -20,7 +25,8 @@ import { HistoryPanel } from '.';
 const t = createTranslator('en');
 const fixture = history as HistoryPayload;
 const [completed, interrupted, empty] = fixture.records;
-const full = record as RecordPayload;
+// Through `unknown`: the values of the steps in a JSON file get a type each.
+const full = record as unknown as RecordPayload;
 
 const ready = <T,>(data: T) => ({ status: 'ready' as const, data });
 const page = (records: RecordSummary[], more: Partial<HistoryPayload> = {}) =>
@@ -347,6 +353,92 @@ describe('history details', () => {
   });
 });
 
+describe('history details: timeline', () => {
+  const opened = { recordId: full.record_id };
+  const detail = (changes: Partial<RecordPayload> = {}) => ({
+    useRecord: () => ready<RecordPayload>({ ...full, ...changes }),
+  });
+  const step = (after: number, type: string, values: Record<string, number> = {}) =>
+    ({ time: full.events![0].time + after, type, raw_type: 0, values }) as TimelineEvent;
+  const labels = (root: ParentNode) => texts(root, '.step-label');
+  /** What the section says in place of steps, if anything. */
+  const said = (root: ParentNode) => texts(root, '.past-steps > p');
+
+  it('shows the steps of a read timeline below the facts, under a heading', async () => {
+    const { root } = await show(detail(), opened);
+    expect(texts(root, 'h3')).toEqual(['Timeline']);
+    expect(root.querySelector('dl')!.nextElementSibling).toBe(root.querySelector('.past-steps'));
+    expect(labels(root)).toEqual(['Start: Kitchen', 'Unknown step (99)']);
+    expect(said(root)).toEqual([]);
+  });
+
+  it('shows the whole timeline, folds nothing and marks no current room', async () => {
+    const events = [16, 17, 18].flatMap((room, index) => [
+      step(index * 100, 'segment_clean_start', { '2': room }),
+      ...[1, 2, 3, 4, 5, 6].map((after) => step(index * 100 + after, 'mop_wash_start')),
+    ]);
+    const { root } = await show(detail({ events }), opened);
+    expect(labels(root)).toHaveLength(21);
+    expect([...root.querySelectorAll('button')].map((node) => node.textContent)).toEqual(['Back']);
+    expect(root.querySelector('[aria-current="step"]')).toBeNull();
+  });
+
+  it('names the areas of a zone clean', async () => {
+    const events = [41, 42].map((id) => step(id, 'segment_clean_start', { '2': id }));
+    const { root } = await show(detail({ events }), opened);
+    expect(labels(root)).toEqual(['Start: Area 1', 'Start: Area 2']);
+  });
+
+  it('numbers the rooms of a record that came without names', async () => {
+    const { root } = await show(detail({ rooms: undefined }), opened);
+    expect(labels(root)[0]).toBe('Start: Room 16');
+  });
+
+  it.each([
+    ['without events', []],
+    ['with none worth showing', [step(1, 'segment_clean_end', { '2': 16 })]],
+    ['that came without a list', undefined],
+  ])('says that the robot recorded no steps for a timeline %s', async (_name, events) => {
+    const { root } = await show(detail({ events }), opened);
+    expect(texts(root, 'h3')).toEqual(['Timeline']);
+    expect(said(root)).toEqual(['The robot recorded no steps for this clean.']);
+    expect(root.querySelector('.timeline')).toBeNull();
+  });
+
+  it.each([
+    ['pending', 'The timeline has not been read yet.', 'Przebieg nie jest jeszcze pobrany.'],
+    ['unavailable', 'The timeline is not available.', 'Przebieg jest niedostępny.'],
+  ])('says that the timeline is %s', async (timeline_status, english, polish) => {
+    // Whatever else came with the status is not shown.
+    const changes = detail({ timeline_status });
+    const { root } = await show(changes, opened);
+    expect(texts(root, 'h3')).toEqual(['Timeline']);
+    expect(said(root)).toEqual([english]);
+    expect(root.querySelector('.timeline')).toBeNull();
+    expect(root.querySelector('[role]')).toBeNull();
+    const other = await show(changes, opened, 'pl');
+    expect(texts(other.root, 'h3')).toEqual(['Przebieg']);
+    expect(said(other.root)).toEqual([polish]);
+  });
+
+  it('says in Polish that the robot recorded no steps', async () => {
+    const { root } = await show(detail({ events: [] }), opened, 'pl');
+    expect(said(root)).toEqual(['Robot nie zapisał kroków tego sprzątania.']);
+  });
+
+  it.each([
+    ['of a robot without them', 'unsupported'],
+    ['with a status the card does not know', 'archived'],
+    ['not told of', undefined],
+  ])('shows nothing about a timeline %s', async (_name, timeline_status) => {
+    const { root } = await show(detail({ timeline_status }), opened);
+    expect(root.querySelector('dl')).not.toBeNull();
+    expect(root.querySelector('h3')).toBeNull();
+    expect(root.querySelector('.past-steps')).toBeNull();
+    expect(root.querySelector('.timeline')).toBeNull();
+  });
+});
+
 describe('history focus', () => {
   const focused = () => document.activeElement;
 
@@ -534,6 +626,26 @@ describe('history in the card', () => {
     await send(some(3));
     expect(callWS).toHaveBeenCalledTimes(3);
     expect(fake.subscriptions.filter((s) => s.message.limit !== undefined)).toHaveLength(1);
+  });
+
+  it('fills in a pending timeline with a push, asking the robot nothing', async () => {
+    const { root, callWS, send } = await card();
+    const message = { type: 'roborock_dashboard/record', entity_id: VACUUM, record_id: 1700090000 };
+    const messages = () => (callWS.mock.calls as unknown[][]).map(([sent]) => sent);
+    callWS.mockImplementationOnce(() =>
+      Promise.resolve({ ...full, timeline_status: 'pending', events: [], rooms: {} }),
+    );
+    await settle(() => button(root, 'History')!.click());
+    await send(some(3));
+    await settle(() => rows(root)[0].click());
+    expect(root.textContent).toContain('The timeline has not been read yet.');
+    // A failed attempt sends no push: the view stays, and nothing asks on its own.
+    await settle();
+    expect(messages()).toStrictEqual([message]);
+    await send(some(3));
+    expect(messages()).toStrictEqual([message, { ...message, fetch: false }]);
+    expect(texts(root, '.step-label')[0]).toBe('Start: Kitchen');
+    expect(root.textContent).not.toContain('The timeline has not been read yet.');
   });
 
   it('opens a clean and keeps it open across tabs', async () => {

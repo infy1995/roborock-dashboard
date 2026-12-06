@@ -3,6 +3,7 @@
 // connection, on what is asked for and on the signs that asking again is due.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
+  AWAY,
   RECORD,
   requestRecord,
   SUBSCRIBE_HISTORY,
@@ -219,8 +220,9 @@ export function useHistory(
  * The record as read for the latest history push that lists it; null until such
  * a read answered, so what is shown meanwhile stays. The push that was there at
  * the start asks nothing: the first read covers it. A push without the record
- * asks nothing either, as the integration might then have to ask the robot. A
- * failed read is not repeated; the next push that lists the record asks again.
+ * asks nothing either. These reads happen by themselves, so they never let the
+ * integration ask the robot. A failed read is not repeated; the next push that
+ * lists the record asks again.
  */
 function useListedAgain(
   hass: Hass,
@@ -257,23 +259,27 @@ function useListedAgain(
       RECORD,
       'the history lists it anew',
     );
-    return requestRecord(latest.current, entityId, recordId, {
-      data: (data) => setAnswer({ connection, subject, data }),
-      error: (code) =>
+    const handlers = {
+      data: (data: RecordPayload) => setAnswer({ connection, subject, data }),
+      error: (code: string) =>
         console.debug(
           'roborock-dashboard-card: keeping what is shown of the record, reading it again failed: %s',
           code,
         ),
-    });
+    };
+    return requestRecord(latest.current, entityId, recordId, handlers, false);
   }, [connection, subject, listed]);
   return answer?.connection === connection && answer.subject === subject ? answer.data : null;
 }
 
 /**
  * One record. A stored one can change, as when the integration reads it once
- * more after the dock work, so it is read anew with every history push that
- * lists it (`pushed`: the latest one). Otherwise only a failed first read is
- * repeated.
+ * more after the dock work or its timeline arrives, so it is read anew with
+ * every history push that lists it (`pushed`: the latest one). Otherwise only a
+ * failed first read is repeated. The integration may ask the robot only for the
+ * first read, which the user caused by opening the record. A repetition of it
+ * may ask the robot only while the integration has not answered any of them
+ * (`AWAY`) and no record is shown.
  */
 export function useRecord(
   hass: Hass,
@@ -283,14 +289,39 @@ export function useRecord(
 ): Loadable<RecordPayload> {
   const latest = useRef(hass);
   latest.current = hass;
+  // A record is its own subject: another one must not show in its place.
+  const subject = `${entityId} ${recordId}`;
+  const { connection } = hass;
+  // Whether the integration has refused a first read of this record.
+  const opened = useRef({ connection, subject, refused: false });
+  if (opened.current.connection !== connection || opened.current.subject !== subject) {
+    opened.current = { connection, subject, refused: false };
+  }
+  // Whether a read for a push shows the record.
+  const shown = useRef(false);
   const first = useLoadable<RecordPayload>(hass, entityId, {
     command: RECORD,
-    // A record is its own subject: another one must not show in its place.
-    subject: `${entityId} ${recordId}`,
+    subject,
     detail: 0,
     standing: false,
-    start: (handlers) => requestRecord(latest.current, entityId, recordId, handlers),
+    start: (handlers) => {
+      const read = opened.current;
+      const error = (code: string) => {
+        read.refused ||= !AWAY.includes(code);
+        handlers.error(code);
+      };
+      // `start` runs in the effect of a render: `shown` holds that render's value.
+      const fetch = !read.refused && !shown.current;
+      return requestRecord(
+        latest.current,
+        entityId,
+        recordId,
+        { data: handlers.data, error },
+        fetch,
+      );
+    },
   });
   const again = useListedAgain(hass, entityId, recordId, pushed);
+  shown.current = again !== null;
   return again ? { status: 'ready', data: again } : first;
 }
