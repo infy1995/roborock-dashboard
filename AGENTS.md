@@ -117,7 +117,8 @@ A change that adds behaviour must be understandable from a debug log.
   installing. Developer notes go into `CONTRIBUTING.md` or `ARCHITECTURE.md`.
 - Commits and pull request titles follow
   [Conventional Commits](https://www.conventionalcommits.org/). Titles contain
-  no HTML.
+  no HTML. The `pr-title` check of CI fails a pull request whose title is not
+  such a line or contains `<` or `>`.
 - The description follows `.github/pull_request_template.md` (summary and
   checklist).
 - No attribution lines (such as `Co-Authored-By` or "Generated with") in commits
