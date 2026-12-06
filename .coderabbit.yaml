@@ -1,0 +1,5 @@
+# CodeRabbit reviews pull requests into `develop`; `main` only gets releases.
+reviews:
+  auto_review:
+    base_branches:
+      - develop
