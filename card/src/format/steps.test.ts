@@ -25,7 +25,10 @@ const SMALL: [string, Record<string, number>][] = [
   ['mop_attach', { '7': 1 }],
   ['mop_detach', { '7': 1 }],
   ['mop_change_end', { '572': 1 }],
-  ['parameter_set', {}],
+  ['parameter_set', { '211': 1, '212': 71834, '213': 65938 }],
+  ['parameter_set', { '211': 1, '212': 65938, '213': 65940 }],
+  ['parameter_set', { '6': 2, '211': 1 }],
+  ['parameter_set', { '214': 0 }],
   ['carpet_mop_lift', { '451': 1 }],
   ['carpet_chassis_lift', { '461': 1 }],
   ['segment_skipped', {}],
@@ -92,6 +95,10 @@ const HIDDEN: [string, Record<string, number>][] = [
   ['parameter_change', {}],
   ['parameter_change', { '221': 0 }],
   ['parameter_change', { '222': 4 }],
+  ['parameter_set', {}],
+  ['parameter_set', { '211': 1 }],
+  ['parameter_set', { '211': 1, '212': 65938, '213': 65938 }],
+  ['parameter_set', { '8': 0 }],
   ['mop_wash_end', {}],
   ['mop_wash_end', { '531': 0 }],
   ['mop_wash_check', {}],
@@ -172,6 +179,15 @@ describe('groupSteps', () => {
     ]);
     // Each call starts over.
     expect(groupSteps(events)).toEqual(groupSteps(events));
+  });
+
+  it('does not count a hidden settings step as a small step', () => {
+    const same = event('parameter_set', { '211': 1, '212': 65938, '213': 65938 });
+    const room = event('segment_clean_start', { '2': 16 });
+    const changed = event('parameter_set', { '211': 1, '212': 65938, '213': 65940 });
+    expect(groupSteps([same, room, event('parameter_set'), changed])).toEqual([
+      { head: room, steps: [changed] },
+    ]);
   });
 
   it('groups the example payload', () => {

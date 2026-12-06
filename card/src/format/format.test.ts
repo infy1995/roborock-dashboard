@@ -387,6 +387,85 @@ describe('detail lines', () => {
   });
 });
 
+describe('settings steps', () => {
+  const detail = (values: Record<string, number>, t = en) =>
+    stepDetail(event('parameter_set', values), t);
+  const mode = { '211': 1, '212': 71834, '213': 65938 };
+  const params = { '211': 1, '212': 65938, '213': 65940 };
+  const count = { '6': 2, '211': 1 };
+
+  it('words the three steps of a real clean as the app does, in Polish', () => {
+    expect(label('parameter_set', mode, pl)).toBe('Zmień tryb sprzątania ręcznie');
+    expect(detail(mode, pl)).toBe('Odk. i mop.');
+    expect(label('parameter_set', params, pl)).toBe('Zmień moc ssania i przepływ wody ręcznie');
+    expect(detail(params, pl)).toBe(
+      'Przełącz na tryb ssania: maksymalny, mop: poziom 5 (niski), tryb trasy: mop. ogólne',
+    );
+    expect(label('parameter_set', count, pl)).toBe('Zmień liczbę sprzątań ręcznie');
+    expect(detail(count, pl)).toBe('Przełącz na 2 raz(y)');
+  });
+
+  it('words them in English', () => {
+    expect(label('parameter_set', mode)).toBe('Switch cleaning mode manually');
+    expect(detail(mode)).toBe('Vac & Mop');
+    expect(label('parameter_set', params)).toBe('Switch suction power and water flow manually');
+    expect(detail(params)).toBe('Switch to suction: max, mop: level 5 (low), route: standard');
+    expect(label('parameter_set', count)).toBe('Switch cleaning count manually');
+    expect(detail(count)).toBe('Switch to 2 time(s)');
+  });
+
+  it('words the changes made by voice', () => {
+    const voice = (values: Record<string, number>) => ({ ...values, '211': 2 });
+    expect(label('parameter_set', voice(mode))).toBe('Switch cleaning mode via voice control');
+    expect(label('parameter_set', voice(params))).toBe(
+      'Switch suction power or water flow via voice control',
+    );
+    expect(label('parameter_set', voice(count))).toBe('Switch cleaning count via voice control');
+    expect(label('parameter_set', voice(count), pl)).toBe(
+      'Zmiana liczby czyszczeń za pomocą poleceń głosowych',
+    );
+    expect(label('parameter_set', voice(mode), pl)).toBe(
+      'Przełączanie trybu czyszczenia za pomocą poleceń głosowych',
+    );
+    expect(label('parameter_set', voice(params), pl)).toBe(
+      'Zmienianie siły ssania lub natężenia przepływu wody za pomocą poleceń głosowych',
+    );
+  });
+
+  it.each([
+    [{ '8': 1 }, 'Vac followed by Mop', 'Odkurzanie i mop'],
+    [{ '5': 6 }, 'SmartPlan', 'SmartPlan'],
+    [{ '4': 4 }, 'Customize', 'Dostosuj'],
+    [{ '212': 0x10192, '213': 0x10002 }, 'Vacuum', 'Odkurzaj'],
+    [{ '212': 0x10192, '213': 0x10195 }, 'Mop', 'Mopowanie'],
+  ])('names the flow of %j', (values, english, polish) => {
+    expect(detail(values)).toBe(english);
+    expect(detail(values, pl)).toBe(polish);
+  });
+
+  it('lists only the settings a room start changed', () => {
+    expect(label('parameter_set', { '3': 4 })).toBe(
+      'Switch suction power and water flow manually',
+    );
+    expect(detail({ '3': 4 })).toBe('Switch to suction: max');
+    expect(detail({ '4': 35, '5': 0 }, pl)).toBe(
+      'Przełącz na mop: poziom 15 (średni), tryb trasy: mop. ogólne',
+    );
+  });
+
+  it('titles a customised room mode without a detail', () => {
+    expect(label('parameter_set', { '214': 0, '211': 2 })).toBe('Customize room cleaning mode');
+    expect(label('parameter_set', { '214': 0 }, pl)).toBe('Dostosuj tryb sprzątania pokoju');
+    expect(detail({ '214': 0 })).toBeNull();
+  });
+
+  it('keeps the plain title and no detail for a step the app hides', () => {
+    expect(label('parameter_set')).toBe('Settings changed');
+    expect(detail({})).toBeNull();
+    expect(detail({ '212': 65938, '213': 65938 })).toBeNull();
+  });
+});
+
 describe('the start of a clean', () => {
   it.each([
     [1, 'Full cleaning started', 'Początek pełnego sprzątania'],

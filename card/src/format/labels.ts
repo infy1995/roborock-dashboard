@@ -4,6 +4,12 @@ import type { TimelineEvent } from '../data/types';
 import { hasMessage, type Translate } from '../i18n';
 // The names of python-roborock's `RoborockErrorCode`, keyed by code.
 import errorCodes from './error_codes.json';
+import {
+  settingsStep,
+  type ModeValues,
+  type SettingsFlow,
+  type SettingsStep,
+} from './settings';
 import { isFailedWash, stateStep } from './steps';
 import { capitalize, DASH } from './values';
 
@@ -132,6 +138,11 @@ export function eventLabel(
       if (hasMessage(key)) return t(key);
       break;
     }
+    case 'parameter_set': {
+      const step = settingsStep(values);
+      if (step !== null) return settingsTitle(step, t);
+      break;
+    }
     case 'parameter_change':
       if (values['221'] === 3) return t('step.pet_deep_clean');
       if (values['221'] === 4) return t('step.quiet_suction');
@@ -177,7 +188,7 @@ const WATER_RANGE_NAMES = [
 ] as const;
 
 /** The mop water of a room: a level of the slider, else the value's name or number. */
-function waterText(value: number, t: Translate): string {
+export function waterText(value: number, t: Translate): string {
   if (!Number.isInteger(value) || value < FIRST_WATER_VALUE || value > LAST_WATER_VALUE) {
     return valueText('water', value, t);
   }
@@ -192,15 +203,47 @@ const CLEAN_SETTINGS = [
   ['5', 'route', (code: number, t: Translate) => valueText('route', code, t)],
 ] as const;
 
+/** The suction, mop and route of fields 3 to 5, in lower case; those missing are left out. */
+function settingsParts(values: Record<string, number | undefined>, t: Translate): string[] {
+  return CLEAN_SETTINGS.flatMap(([field, name, text]) => {
+    const value = values[field];
+    return value === undefined ? [] : [t(`detail.${name}`, { value: text(value, t) })];
+  });
+}
+
 function cleanSettings({ values }: TimelineEvent, t: Translate): string | null {
-  const parts = CLEAN_SETTINGS.filter(([field]) => values[field] !== undefined).map(
-    ([field, name, text]) => t(`detail.${name}`, { value: text(values[field], t) }),
-  );
+  const parts = settingsParts(values, t);
   if (values['6'] !== undefined) {
     parts.push(t('detail.passes', { value: values['6'] }));
   }
   const text = parts.join(', ');
   return text ? capitalize(text) : null;
+}
+
+/** The title of a settings step the app shows; the voice wording if it was by voice. */
+function settingsTitle({ kind, voice }: SettingsStep, t: Translate): string {
+  // A room's own mode has one wording.
+  if (kind === 'room') return t('step.settings_room');
+  return t(voice ? `step.settings_${kind}_voice` : `step.settings_${kind}`);
+}
+
+/** What a settings step changed to: the new flow, settings or count. */
+function settingsDetail(step: SettingsStep, t: Translate): string | null {
+  switch (step.kind) {
+    case 'mode':
+      // A mode step always names its flow.
+      return t(`flow.${step.flow as SettingsFlow}`);
+    case 'params': {
+      // The line follows "Switch to", so it stays in lower case.
+      const { suction, water, route }: Partial<ModeValues> = { ...step.to };
+      const settings = settingsParts({ '3': suction, '4': water, '5': route }, t).join(', ');
+      return t('detail.switch_to', { settings });
+    }
+    case 'count':
+      return t('detail.switch_to', { settings: t('detail.times', { count: String(step.count) }) });
+    case 'room':
+      return null;
+  }
 }
 
 /** The line under a step: the mode of a dock action or the settings of a clean. */
@@ -209,6 +252,10 @@ export function stepDetail(event: TimelineEvent, t: Translate): string | null {
   // The start of a clean holds what was asked for, the start of a room what it got.
   if (type === 'clean_start' || type === 'segment_clean_start') {
     return cleanSettings(event, t);
+  }
+  if (type === 'parameter_set') {
+    const step = settingsStep(values);
+    return step === null ? null : settingsDetail(step, t);
   }
   if (type === 'mop_wash_start' && values['521'] !== undefined) {
     return knownWashMode(values['521'], t);

@@ -21,6 +21,7 @@ changes bump the minor version.
   robot). For a stored clean without its timeline, the reply can wait while the
   timeline is read; `subscribe_history` also sends a message when a timeline
   arrives.
+- Steps of a changed setting now say what changed, as in the app.
 
 ### Changed
 

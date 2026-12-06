@@ -22,7 +22,7 @@ const living: StepGroup = {
 const kitchen: StepGroup = {
   head: event('segment_clean_start', { '2': 16, '3': 3, '6': 2 }),
   steps: [
-    event('parameter_set'),
+    event('parameter_set', { '211': 1, '212': 71834, '213': 65938 }),
     event('mop_wash_start', { '521': 10 }),
     event('error', { '311': 38 }),
     event('segment_skipped', { '2': 17 }),
@@ -42,7 +42,7 @@ describe('timeline', () => {
       'Start: Living room',
       'Emptying the dust bin',
       'Start: Kitchen',
-      'Settings changed',
+      'Switch cleaning mode manually',
       'Mop wash',
       'Check the clean water tank',
       'Room skipped: Living room',
