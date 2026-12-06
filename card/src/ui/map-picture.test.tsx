@@ -72,20 +72,6 @@ describe('map picture', () => {
     expect(root.innerHTML).toBe('');
   });
 
-  it('says that the map is not available when the record names a map it has no picture of', async () => {
-    const root = await mount(<MapPicture picture={null} missing t={t} />);
-    expect(root.querySelector('p.secondary')?.textContent).toBe(
-      'The map of this clean is not available.',
-    );
-    expect(image(root)).toBeNull();
-  });
-
-  it('shows the picture and not the line when the map is there', async () => {
-    const root = await mount(<MapPicture picture={picture()} missing t={t} />);
-    expect(image(root)).not.toBeNull();
-    expect(root.querySelector('p')).toBeNull();
-  });
-
   it('hides a picture that fails to load and does not try again by itself', async () => {
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
     const root = await mount(<MapPicture picture={picture()} t={t} />);
@@ -204,12 +190,6 @@ describe('map picture, only while it can be seen', () => {
     await intersect(true);
     expect(image(root)).toBeNull();
     expect(requested).toEqual([]);
-  });
-
-  it('shows the missing line without waiting for the card to be seen', async () => {
-    const root = await mount(<MapPicture picture={null} missing t={t} />);
-    expect(root.querySelector('p.secondary')).not.toBeNull();
-    expect(FakeObserver.all).toHaveLength(0);
   });
 });
 

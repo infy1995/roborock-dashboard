@@ -9,9 +9,8 @@ export interface Picture {
 }
 
 /**
- * The map of the vacuum or of a clean: `picture` is what `mapPicture` of the
- * dashboard data gave, `missing` is true for a record that names a map the card
- * has no picture of. The picture URL carries a token that Home Assistant
+ * The map of the vacuum: `picture` is what `mapPicture` of the
+ * dashboard data gave. The picture URL carries a token that Home Assistant
  * rotates, and a request with an old token counts there as a failed login. So
  * the image is in the page only while the card can be seen, always with the
  * URL of the latest state, and a picture that failed is not asked for again
@@ -19,15 +18,13 @@ export interface Picture {
  */
 export function MapPicture({
   picture,
-  missing,
   t,
 }: {
   picture: Picture | null;
-  missing?: boolean;
   t: Translate;
 }) {
   if (picture === null) {
-    return missing ? <p class="secondary">{t('map.unavailable')}</p> : null;
+    return null;
   }
   return <Frame picture={picture} t={t} />;
 }

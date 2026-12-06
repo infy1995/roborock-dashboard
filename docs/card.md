@@ -133,17 +133,8 @@ look at "Now". Open details follow the history: if the record changes, as after
 its [second read](entities.md#clean-history), they show the new values. A clean
 that cannot be read right now says so; go back and open it again later.
 
-### Map of a clean
-
-An opened clean shows the map it was made on, above its timeline, or beside it
-in a wide card, as [in "Now"](#map). It is the picture the core Roborock
-integration draws of that map now, so it shows the map as it looks today, not
-as it looked during the clean, and not the map the vacuum is on now if that is
-another floor. When a clean was made on a map that has no usable image entity,
-the card says "The map of this clean is not available." instead of showing
-another map. A clean with no map shows nothing, as does an older version of the
-integration that does not name the map. If core's image entity of the map is
-disabled, enable it to see the map (see [Troubleshooting](troubleshooting.md)).
+The details show no map yet. Core's image entity always draws the map as it is
+now, not as it was during the clean, so a map there would mislead.
 
 ### Timeline
 

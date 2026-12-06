@@ -392,8 +392,10 @@ Rules of the card:
   variables of the theme.
 - The configuration is `type` and `entity`. Unknown keys are ignored, so later
   versions can add some without breaking dashboards.
-- The map is the picture of core's image entity that the payloads name
-  (`map_entity`). Panels get it as `mapPicture(entityId)` in `DashboardData`,
+- The map is the picture of core's image entity that the live payload names
+  (`map_entity`); only "Now" shows it. The record payload carries it too, but
+  the details of a clean do not render it: the image entity always draws the
+  current map, not the one of the clean. Panels get it as `mapPicture(entityId)` in `DashboardData`,
   made by the shell from `hass` (`mapPicture` in `card/src/data/hass.ts`): its
   url carries the entity's state, so a new image under the same token shows, and
   it is null while `hass.connected` is false and, after the connection came

@@ -83,7 +83,8 @@ export interface RecordPayload extends RecordSummary {
   rooms?: Record<string, string>;
   /**
    * The entity id of the image entity of the map the clean was made on; null
-   * when there is none. Missing in an older integration, which shows no map.
+   * when there is none. Missing in an older integration. The card does not show
+   * it yet: the image entity holds the current map, not that of the clean.
    */
   map_entity?: string | null;
 }

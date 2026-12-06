@@ -290,10 +290,6 @@ dt {
   border-radius: 8px;
   background: var(--secondary-background-color);
 }
-/* The line that says a clean's map is not available, below the facts. */
-dl + .secondary {
-  margin-top: 12px;
-}
 .with-map .secondary {
   margin-top: 4px;
 }
