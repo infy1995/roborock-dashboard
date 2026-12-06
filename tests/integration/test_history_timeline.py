@@ -673,6 +673,12 @@ class LiveRobot(FakeRobot):
     def room_names(self) -> dict[int, str]:
         return {}
 
+    def current_map_flag(self) -> int | None:
+        return None
+
+    def map_name(self, map_flag: int) -> str | None:
+        return None
+
 
 @pytest.mark.usefixtures("existing")
 async def test_the_timeline_of_a_clean_is_read_after_the_dock_work(

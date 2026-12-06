@@ -11,14 +11,21 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.entity_platform import async_get_platforms
 
 from .activity import CleanActivity, read_attr
-from .const import DOMAIN, HISTORY_YIELD_SECONDS, THROTTLE_SLACK_SECONDS
+from .const import (
+    DOMAIN,
+    HISTORY_YIELD_SECONDS,
+    ROBOROCK_DOMAIN,
+    THROTTLE_SLACK_SECONDS,
+)
 from .history import CleanHistory
 from .live import HandledEvents, LiveClean, current_room, status_fields
 from .options import live_interval, retention
 from .parsing import CleanRecordDetail, CleanTimeline, CleanTimelineEvent
-from .source import CleanDataSource, RawCommandSource
+from .source import NO_MAP, CleanDataSource, RawCommandSource
 from .util import short_id
 
 _LOGGER = logging.getLogger(__name__)
@@ -83,6 +90,9 @@ class VacuumManager:
         self._yielded: set[int] = set()
         self._handled = HandledEvents()
         self._rooms_error: str | None = None
+        # What was last logged about the map entity: the error type of a failed
+        # read, or the (entity, reason) result: one of the two is ``None``.
+        self._map_entity_logged: tuple[str | None, str | None] | str | None = None
         _LOGGER.debug("Manager created for vacuum %s", short_id(self.duid))
         _LOGGER.debug(
             "Vacuum %s reports a count of dust emptyings: %s",
@@ -180,6 +190,96 @@ class VacuumManager:
             )
             return {}
 
+    def _map_entity(  # noqa: PLR0911 - one return per reason
+        self, map_flag: int | None
+    ) -> tuple[str | None, str | None]:
+        """Find core's image entity of a map.
+
+        Returns ``(entity_id, None)`` or ``(None, reason)``. Core names the
+        entity by the map's name (``<duid slug>_map_<name>``), so the entity
+        found that way is confirmed by the ``map_flag`` that core's own
+        entity object holds: a map renamed, or two maps of one name, must never
+        give the picture of another floor. It only reads, and the source has no
+        ``hass``, which is why the lookup lives here. The ``unique_id`` scheme is
+        core's: this is the one place to change if core moves to the map flag.
+        Raises if something cannot be read.
+        """
+        if type(map_flag) is not int or map_flag < 0 or map_flag == NO_MAP:
+            return None, "no map"
+        name = self.source.map_name(map_flag)
+        if name is None:
+            return None, "unknown map"
+        slug = getattr(self.coordinator, "duid_slug", None)
+        if not isinstance(slug, str) or not slug:
+            return None, "no duid slug"
+        registry = er.async_get(self.hass)
+        entity_id = registry.async_get_entity_id(
+            "image", ROBOROCK_DOMAIN, f"{slug}_map_{name}"
+        )
+        if entity_id is None:
+            return None, "not registered"
+        if registry.entities[entity_id].disabled:
+            return None, "disabled"
+        # A user may have several Roborock entries: look in all image platforms.
+        entity = next(
+            (
+                platform.entities[entity_id]
+                for platform in async_get_platforms(self.hass, ROBOROCK_DOMAIN)
+                if platform.domain == "image" and entity_id in platform.entities
+            ),
+            None,
+        )
+        if entity is None:
+            return None, "not loaded"
+        if getattr(entity, "map_flag", None) != map_flag:
+            return None, "other map"
+        return entity_id, None
+
+    def _read_map_entity(self) -> str | None:
+        """Read the entity of the current map, logging on change or error.
+
+        A failure gives None: a map is never guessed, and it must not stop the
+        status update.
+        """
+        short = short_id(self.duid)
+        try:
+            entity_id, reason = self._map_entity(self.source.current_map_flag())
+        except Exception as err:
+            err_name = type(err).__name__
+            if err_name != self._map_entity_logged:
+                self._map_entity_logged = err_name
+                _LOGGER.debug("Map entity of %s unavailable: %s", short, err_name)
+            return None
+        if (entity_id, reason) != self._map_entity_logged:
+            self._map_entity_logged = (entity_id, reason)
+            _LOGGER.debug(
+                "Map entity of %s: %s", short, "found" if entity_id else reason
+            )
+        return entity_id
+
+    def record_map_entity(
+        self, record_id: int, record: CleanRecordDetail
+    ) -> str | None:
+        """Return the entity of the map a record was made on, if there is one.
+
+        Never the entity of the current map instead: the clean may be of another.
+        """
+        if record.map_flag is None:
+            return None
+        try:
+            entity_id, reason = self._map_entity(record.map_flag)
+        except Exception as err:
+            entity_id, reason = None, type(err).__name__
+        # A record of no map (a flag that means none) is nothing to explain.
+        if entity_id is None and reason != "no map":
+            _LOGGER.debug(
+                "Map entity for record %s of %s unavailable: %s",
+                record_id,
+                short_id(self.duid),
+                reason,
+            )
+        return entity_id
+
     def add_live_listener(self, listener: LiveListener) -> Callable[[], None]:
         """Call ``listener(live, new_events)`` after each live refresh.
 
@@ -210,6 +310,7 @@ class VacuumManager:
         self._unsubscribe_updates = self.coordinator.async_add_listener(self._on_update)
         supports_live = self.source.supports_live
         rooms = self._read_room_names()
+        map_entity = self._read_map_entity()
         self._observe_clean(time.monotonic())
         if self._activity.unconfirmed:
             # The robot may still answer with the timeline of the previous clean.
@@ -219,6 +320,7 @@ class VacuumManager:
             **self._status_fields(),
             supports_live=supports_live,
             rooms=rooms,
+            map_entity=map_entity,
         )
         _LOGGER.debug("Manager for %s started", short_id(self.duid))
         if self.live.active:
@@ -236,6 +338,7 @@ class VacuumManager:
             source_fields: dict[str, Any] = {
                 "supports_live": self.source.supports_live,
                 "rooms": self._read_room_names(),
+                "map_entity": self._read_map_entity(),
             }
             now = time.monotonic()
             activity = self._activity

@@ -53,6 +53,7 @@ difference. End it with the standard `unsubscribe_events` command, passing the
 | `begin` | integer or null | Start of the clean in the timeline (Unix time); null while the timeline is empty. |
 | `room_id` | integer or null | The room being cleaned: the last one entered or started and not yet finished. |
 | `rooms` | object | Room names from the current map, keyed by room number as a string (e.g. `{"16": "Kitchen"}`); empty if there are none. |
+| `map_entity` | string or null | The entity id of core's image entity of the current map, for example `image.saros_10r_downstairs`; null when it is unknown: no current map, a map core has no record of, or an image entity that is not registered (a renamed map), disabled, not loaded or that of another map (see [troubleshooting](troubleshooting.md#log-messages-to-look-for)). |
 | `events` | list | The steps of the timeline, in the order the robot sends them. |
 
 Each item of `events`:
@@ -155,6 +156,7 @@ null):
 | `timeline_status` | string | What there is of the steps of this clean, see below. |
 | `events` | list | The steps, in the order the robot sends them, each like an item of the [live payload](#live-payload); empty unless the status is `ready`. |
 | `rooms` | object | Room names of the map the clean was made on (`map_flag`), keyed by room number as a string, from the maps core holds, with the names that map has now; empty if the record names no map, the map is unknown or has no names, or they cannot be read. The names of the current map are never used instead. |
+| `map_entity` | string or null | The entity id of core's image entity of the map the clean was made on (`map_flag`), never that of the current map instead; null when it is unknown: the record names no map, core has no such map, or its image entity is not registered (a renamed map), disabled, not loaded or that of another map (see [troubleshooting](troubleshooting.md#log-messages-to-look-for)). |
 
 | `timeline_status` | Meaning |
 | --- | --- |

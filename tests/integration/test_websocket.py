@@ -46,6 +46,7 @@ KEYS = {
     "begin",
     "room_id",
     "rooms",
+    "map_entity",
     "events",
 }
 
@@ -95,6 +96,7 @@ async def test_live_returns_payload_for_vacuum_entity(
     )
     manager.live.room_id = 16
     manager.live.rooms = {16: "Kitchen"}
+    manager.live.map_entity = "image.kitchen_map"
 
     client = await hass_ws_client(hass)
     await client.send_json_auto_id(
@@ -114,6 +116,7 @@ async def test_live_returns_payload_for_vacuum_entity(
     assert result["begin"] == BASE
     assert result["room_id"] == 16
     assert result["rooms"] == {"16": "Kitchen"}
+    assert result["map_entity"] == "image.kitchen_map"
     assert [e["time"] for e in result["events"]] == [BASE + 1, BASE + 2]
     assert result["events"][1] == {
         "time": BASE + 2,
@@ -243,6 +246,7 @@ async def test_payload_of_an_empty_clean() -> None:
         "begin": None,
         "room_id": None,
         "rooms": {},
+        "map_entity": None,
         "events": [],
     }
 
@@ -494,6 +498,7 @@ async def test_live_websocket_fixtures_match_manager_payload(
     entry = await setup_ours(hass)
     manager = manager_of(entry, "a")
     manager.live.rooms = {16: "Kitchen", 17: "Living room"}
+    manager.live.map_entity = "image.saros_10r_downstairs"
     manager.live.room_id = 16
     manager.live.timeline = CleanTimeline(
         1700000000,
@@ -523,6 +528,7 @@ async def test_live_websocket_fixtures_match_manager_payload(
         state="charging",
         battery=100,
         rooms={16: "Kitchen", 17: "Living room"},
+        map_entity="image.saros_10r_downstairs",
     )
     await client.send_json_auto_id(
         {"type": "roborock_dashboard/live", "entity_id": vacuum_id}

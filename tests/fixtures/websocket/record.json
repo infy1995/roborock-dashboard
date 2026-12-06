@@ -66,5 +66,6 @@
   "rooms": {
     "16": "Kitchen",
     "17": "Living room"
-  }
+  },
+  "map_entity": "image.saros_10r_downstairs"
 }

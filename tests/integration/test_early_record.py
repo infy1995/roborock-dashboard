@@ -97,6 +97,12 @@ class Source:
     def record_ids(self) -> list[int]:
         return sorted(self.ids, reverse=True)
 
+    def current_map_flag(self) -> int | None:
+        return None
+
+    def map_name(self, map_flag: int) -> str | None:
+        return None
+
     async def live_timeline(self, current: CleanTimeline | None) -> CleanTimeline:
         self.requests.append("timeline")
         answer, fail = self.current, self.fail

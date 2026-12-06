@@ -36,15 +36,19 @@ def _coordinator(
     name: str | None = None,
     kind: type = RoborockDataUpdateCoordinator,
     properties_api: SimpleNamespace | None = None,
+    duid_slug: str | None = None,
 ) -> Mock:
     """Return a stand-in that core's ``isinstance`` checks accept as ``kind``.
 
     Its listeners and ``poll`` are those of a ``FakeCoordinator``.
     """
-    fake = FakeCoordinator(properties_api or make_properties_api(), duid, name)
+    fake = FakeCoordinator(
+        properties_api or make_properties_api(), duid, name, duid_slug
+    )
     return Mock(
         spec=kind,
         duid=fake.duid,
+        duid_slug=fake.duid_slug,
         device_info=fake.device_info,
         properties_api=fake.properties_api,
         listeners=fake.listeners,

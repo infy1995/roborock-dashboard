@@ -75,6 +75,12 @@ class Robot:
     def room_names(self) -> dict[int, str]:
         return {}
 
+    def current_map_flag(self) -> int | None:
+        return None
+
+    def map_name(self, map_flag: int) -> str | None:
+        return None
+
     async def live_timeline(self, current: CleanTimeline | None) -> CleanTimeline:
         self.requests.append("live")
         return self.current
