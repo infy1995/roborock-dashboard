@@ -252,6 +252,8 @@ async def test_a_task_end_during_an_active_clean_asks_for_nothing(
 ) -> None:
     setup.source.current = timeline(START, END)
     setup.source.ids = [NEW]
+    # NEW is not before BASE, the begin of the clean in progress, so it is not
+    # asked during the clean, also not on demand (`the clean in progress`).
     await setup.poll(ACTIVE)
     # The status turns idle while the read is answered, before any core update.
     status = setup.core.properties_api.status

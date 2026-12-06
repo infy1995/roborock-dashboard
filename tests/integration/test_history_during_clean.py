@@ -256,7 +256,9 @@ async def test_stale_live_timeline_does_not_set_before(
     robot.current = make_timeline(2, NOW)
     requests = await setup.poll(ACTIVE)
     assert requests[0] == "live"
-    assert requests[1:] in ([f"record {OLDER}"], [f"record {PREV}"])
+    # Of the first fill the newest goes first; a clean listed later is news.
+    first = PREV if stale == "listed" else OLDER
+    assert requests[1:] == [f"record {first}"]
     assert setup.manager._clean_begin == NOW
 
 

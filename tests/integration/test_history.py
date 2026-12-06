@@ -1051,6 +1051,8 @@ async def test_one_record_request_per_core_update(hass: HomeAssistant) -> None:
 async def test_no_record_request_during_a_clean_and_its_tail(
     hass: HomeAssistant, clock: SimpleNamespace
 ) -> None:
+    # The live timeline has no begin here, so no id can be told older than the
+    # clean in progress: the history waits (`clean begin unknown`).
     manager, core, robot = make_manager(hass, [], status=FakeStatus(**ACTIVE))
     await manager.async_start()
     calls = listen(manager.history)
