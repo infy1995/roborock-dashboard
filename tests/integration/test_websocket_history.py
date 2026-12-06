@@ -710,6 +710,7 @@ async def test_a_live_read_abandons_an_on_demand_request_after_30_seconds(
         if vacuum.robot.records:
             break
         await asyncio.sleep(0.001)
+    assert vacuum.robot.records, "the request never reached the robot"
     # A clean starts: the request goes on and the live read waits for it.
     vacuum.manager.coordinator.poll(**ACTIVE)
     await asyncio.sleep(0)
