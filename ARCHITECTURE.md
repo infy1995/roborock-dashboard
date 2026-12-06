@@ -104,7 +104,9 @@ followed by `clean_start` or `clean_resume`. A new clean or end closes it
 again. A read made during the clean never opens it.
 
 The source returns parsed models and reads room names from core's current map
-(`room_names()`, sending nothing; if that read fails, the old names are kept). The manager keeps them in `LiveClean`
+(`room_names()`, sending nothing; if that read fails, the old names are kept; the
+entity of the current map is read the same way, see
+[the data source seam](#the-data-source-seam)). The manager keeps them in `LiveClean`
 (`live.py`, which also works out which events are new) and calls its listeners
 with the state and those events. The listeners are the entities and the
 subscriptions of the `roborock_dashboard/subscribe_live` websocket command;
@@ -230,7 +232,8 @@ timeline typically after the history push that its arrival sends.
 
 The answer adds `dust_count_supported`, read from the source, `timeline_status`
 and the cached `events` (`websocket.py`), and the room names of the record's map
-(`record_rooms`); all are taken when answering and not stored with the record.
+(`record_rooms`) and the entity id of core's image entity of that map
+(`record_map_entity`); all are taken when answering and not stored with the record.
 
 ## History storage
 
@@ -266,7 +269,7 @@ Clean data (the live timeline, record ids, records, the timelines of past
 cleans, room names and what the robot supports) reaches the manager and the
 history only through `CleanDataSource`: `supports_live`, `supports_history`,
 `supports_dust_count`, `live_timeline`, `record_ids`, `record`, `timeline`,
-`room_names` and `rooms_of_map`. The seam does not cover the rest: `manager.py`
+`room_names`, `rooms_of_map`, `current_map_flag` and `map_name`. The seam does not cover the rest: `manager.py`
 reads core's status trait (through `activity.py` and `live.py`) and the
 coordinator's `last_update_success` itself, subscribes to the coordinator for
 its updates, and creates the `RawCommandSource`.
@@ -274,6 +277,19 @@ its updates, and creates the `RawCommandSource`.
 `room_names` names the rooms of the current map, for the live clean;
 `rooms_of_map` those of one cached map, for a past clean, which may be of another
 floor. Both send nothing.
+
+`current_map_flag` and `map_name` read the current map flag and a map's name from
+core's map traits, also without sending anything. The manager turns them into
+the `entity_id` of core's `image` entity of that map (`_map_entity`): the source
+has no `hass`, so the lookup is in the manager. It builds core's `unique_id`
+(`<duid slug>_map_<map name>`), finds the entity in the entity registry and
+confirms the map by the `map_flag` of core's own entity object, as a name
+can belong to another map (two maps of one name, names swapped); anything it
+cannot confirm is `None` with a logged reason, never another map's entity. The
+`unique_id` scheme is core's: the lookup is the one place to change when core
+moves to the map flag. The result is `LiveClean.map_entity` (current map, read
+with the room names on every core update) and `map_entity` of a record
+(`record_map_entity`, the map the clean was made on), both sent to the card.
 
 `timeline` reads the steps of one past clean, only on a robot with
 `supports_history`, which the raw source answers with true if the robot reports

@@ -113,6 +113,24 @@ class CleanDataSource(Protocol):
         """
         ...
 
+    def current_map_flag(self) -> int | None:
+        """Return the flag of the map core reports as the current one.
+
+        Reads what is already known and sends nothing. ``None`` without map data
+        or when the flag means no map. Raises if it cannot be read.
+        """
+        ...
+
+    def map_name(self, map_flag: int) -> str | None:
+        """Return the name core gives the map, as it names the map's entity.
+
+        Core's own fallback for a map without a name, ``Map <flag>``, applies.
+        Reads the maps already known and sends nothing. ``None`` for an unknown
+        flag, a flag that means no map, or without map data. Raises if it cannot
+        be read.
+        """
+        ...
+
 
 def _named_rooms(rooms: Any) -> dict[int, str]:
     """Return ``{segment_id: name}`` of the rooms of a map that have a name."""
@@ -258,3 +276,26 @@ class RawCommandSource:
         if maps is None:
             return {}
         return _named_rooms(getattr(maps.get(map_flag), "rooms", None))
+
+    def current_map_flag(self) -> int | None:
+        """Return the current map flag core reports; sends nothing."""
+        flag = getattr(getattr(self._api, "maps", None), "current_map", None)
+        # ``type`` rather than ``isinstance``: a boolean is not a flag.
+        if type(flag) is not int or flag < 0 or flag == NO_MAP:
+            return None
+        return flag
+
+    def map_name(self, map_flag: int) -> str | None:
+        """Return the name core names the entity of a map by; sends nothing."""
+        if map_flag < 0 or map_flag == NO_MAP:
+            return None
+        home = getattr(self._api, "home", None)
+        maps = getattr(home, "home_map_info", None)
+        if maps is None:
+            return None
+        info = maps.get(map_flag)
+        if info is None:
+            return None
+        name = getattr(info, "name", None)
+        # Core: ``map_name or f"Map {map_flag}"``.
+        return name if isinstance(name, str) and name else f"Map {map_flag}"

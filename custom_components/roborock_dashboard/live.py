@@ -23,6 +23,8 @@ class LiveClean:
     duration_s: int | None = None
     room_id: int | None = None
     rooms: dict[int, str] = field(default_factory=dict)
+    # The entity id of core's image entity of the current map, if known.
+    map_entity: str | None = None
 
 
 def status_fields(status: Any, active: bool, unconfirmed: bool) -> dict[str, Any]:

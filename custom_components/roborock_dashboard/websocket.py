@@ -92,12 +92,17 @@ def timeline_status(history: CleanHistory, record_id: int) -> str:
 
 
 def timeline_payload(manager: VacuumManager, entry: HistoryEntry) -> dict[str, Any]:
-    """Return the timeline of a clean and the room names that go with it."""
+    """Return the timeline of a clean, and the rooms and map that go with it.
+
+    ``map_entity`` is the entity id of core's image entity of the map the clean
+    was made on, ``None`` when there is none to name.
+    """
     history = manager.history
     return {
         "timeline_status": timeline_status(history, entry.record_id),
         "events": events_payload(history.timeline(entry.record_id) or ()),
         "rooms": rooms_payload(manager.record_rooms(entry.record_id, entry.record)),
+        "map_entity": manager.record_map_entity(entry.record_id, entry.record),
     }
 
 
@@ -128,6 +133,7 @@ def live_payload(live: LiveClean) -> dict[str, Any]:
         "begin": live.timeline.begin,
         "room_id": live.room_id,
         "rooms": rooms_payload(live.rooms),
+        "map_entity": live.map_entity,
         "events": events_payload(live.timeline.events),
     }
 

@@ -11,13 +11,14 @@ import pytest
 from homeassistant.components.websocket_api.const import DOMAIN as WS
 from homeassistant.const import EVENT_STATE_CHANGED
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import async_capture_events
 from roborock import RoborockStateCode
 from roborock.exceptions import RoborockException
 
 from custom_components.roborock_dashboard import history as history_module
 from custom_components.roborock_dashboard import manager as manager_module
-from custom_components.roborock_dashboard.const import DOMAIN
+from custom_components.roborock_dashboard.const import DOMAIN, ROBOROCK_DOMAIN
 from custom_components.roborock_dashboard.history_file import history_store_key
 from tests.entity_helpers import coordinator, entity_id, manager_of, setup_ours
 from tests.integration.test_websocket import _register_core_vacuum, _setup
@@ -63,6 +64,7 @@ DETAIL_KEYS = SUMMARY_KEYS | {
     "timeline_status",
     "events",
     "rooms",
+    "map_entity",
 }
 DOCKING = {**IDLE, "state": RoborockStateCode.emptying_the_bin}
 
@@ -158,14 +160,19 @@ class Robot:
         ]
 
 
-def home(maps: dict[int, dict[int, str]], current: int = 0) -> SimpleNamespace:
-    """Core's home trait with the rooms of the cached maps."""
+def home(
+    maps: dict[int, dict[int, str]],
+    current: int = 0,
+    names: dict[int, str] | None = None,
+) -> SimpleNamespace:
+    """Core's home trait with the rooms and names of the cached maps."""
     info = {
         flag: SimpleNamespace(
+            name=(names or {}).get(flag),
             rooms=[
                 SimpleNamespace(segment_id=segment, raw_name=name)
                 for segment, name in rooms.items()
-            ]
+            ],
         )
         for flag, rooms in maps.items()
     }
@@ -1181,7 +1188,10 @@ async def test_a_missing_record_asked_while_the_dock_works_comes_without_steps(
 
 
 async def test_history_and_record_fixtures_match_manager_payloads(
-    hass: HomeAssistant, make_roborock_entry, hass_ws_client
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_ws_client,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fixtures = Path(__file__).parents[1] / "fixtures" / "websocket"
     history_fixture = json.loads((fixtures / "history.json").read_text())
@@ -1244,9 +1254,28 @@ async def test_history_and_record_fixtures_match_manager_payloads(
     api.command.send.side_effect = send
     api.device_features.is_collect_dust_count_show_supported = True
     api.clean_summary.records = [1700090000, 1700007200, 1700000000]
-    api.home = home({0: {16: "Kitchen", 17: "Living room"}})
+    api.home = home({0: {16: "Kitchen", 17: "Living room"}}, names={0: "Downstairs"})
     core = make_roborock_entry([coordinator("a", properties_api=api)])
     vacuum_id = _register_core_vacuum(hass, core, "a", "Saros 10R")
+    # Core's image entity of the map the clean was made on, as core names it. The
+    # fixture holds its real entity id: a null would show no map in the card.
+    map_entity = (
+        er.async_get(hass)
+        .async_get_or_create(
+            "image",
+            ROBOROCK_DOMAIN,
+            "a_map_Downstairs",
+            suggested_object_id="saros_10r_downstairs",
+        )
+        .entity_id
+    )
+    assert map_entity == record_fixture["map_entity"]
+    image_platform = SimpleNamespace(
+        domain="image", entities={map_entity: SimpleNamespace(map_flag=0)}
+    )
+    monkeypatch.setattr(
+        manager_module, "async_get_platforms", lambda hass, domain: [image_platform]
+    )
     entry = await setup_ours(hass)
     core_coord = manager_of(entry, "a").coordinator
     for _ in range(6):
