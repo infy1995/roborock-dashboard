@@ -181,7 +181,7 @@ has names for:
 | `252` | Clean type |
 | `311`, `312` | Error code and sub-error code |
 | `422` | Room type |
-| `521`, `531` | Mop wash mode and reason the wash ended |
+| `521`, `531` | Mop wash mode (12 to 14 are dock steps: draining, washing, refilling) and reason the wash ended |
 | `542` | Reason for emptying the dust bin |
 
 Other keys can appear. Values are passed on as the robot sent them; one that is

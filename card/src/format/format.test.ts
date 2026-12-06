@@ -256,11 +256,99 @@ describe('detail lines', () => {
     expect(detail(type, { [field]: code }, pl)).toBe(polish);
   });
 
-  it('shows other modes as their number', () => {
-    expect(detail('mop_wash_start', { '521': 3 })).toBe('3');
-    expect(detail('mop_wash_start')).toBeNull();
+  it('shows other dust modes as their number', () => {
     expect(detail('dust_collection_start', { '541': 9 })).toBe('9');
     expect(detail('dust_collection_start')).toBeNull();
+  });
+
+  it.each([3, 6, 7, 9, 11, 99])('shows no detail for a wash mode the app does not name (%i)', (mode) => {
+    expect(detail('mop_wash_start', { '521': mode })).toBeNull();
+  });
+
+  it('shows no detail for a mop wash without a mode', () => {
+    expect(detail('mop_wash_start')).toBeNull();
+  });
+
+  it('titles the wash modes 12, 13 and 14', () => {
+    const titles = [
+      [12, 'On-board dirty water tank draining', 'Pokładowy zbiornik brudnej wody na osuszanie'],
+      [13, 'Autonomous mop washing at the dock', 'Automatyczne mycie mopa w stacji dokującej'],
+      [14, 'Robot water tank refilling', 'Uzupełnianie wody w zbiorniku na wodę robota'],
+    ] as const;
+    for (const [mode, english, polish] of titles) {
+      expect(label('mop_wash_start', { '521': mode })).toBe(english);
+      expect(label('mop_wash_start', { '521': mode }, pl)).toBe(polish);
+      expect(detail('mop_wash_start', { '521': mode })).toBeNull();
+    }
+    expect(label('mop_wash_start', { '521': 3 })).toBe('Mop wash');
+    expect(label('mop_wash_start', { '521': 3 }, pl)).toBe('Mycie mopa');
+    expect(label('mop_wash_start', { '521': 10 }, pl)).toBe('Mycie mopa');
+  });
+
+  it('names a water level of the slider', () => {
+    const values = { '3': 4, '4': 35, '5': 6 };
+    expect(detail('segment_clean_start', values)).toBe(
+      'Suction: max, mop: level 15 (medium), route: smart',
+    );
+    expect(detail('segment_clean_start', values, pl)).toBe(
+      'Tryb ssania: maksymalny, mop: poziom 15 (średni), tryb trasy: inteligentny',
+    );
+  });
+
+  it.each([
+    [21, 1, 'slight'],
+    [23, 3, 'slight'],
+    [24, 4, 'low'],
+    [27, 7, 'low'],
+    [28, 8, 'gentle'],
+    [32, 12, 'gentle'],
+    [33, 13, 'medium'],
+    [37, 17, 'medium'],
+    [38, 18, 'moderate'],
+    [42, 22, 'moderate'],
+    [43, 23, 'high'],
+    [47, 27, 'high'],
+    [48, 28, 'extreme'],
+    [50, 30, 'extreme'],
+  ])('names water %i as level %i (%s)', (value, level, name) => {
+    expect(detail('segment_clean_start', { '4': value })).toBe(`Mop: level ${level} (${name})`);
+  });
+
+  it.each([
+    [21, 'bardzo niski'],
+    [24, 'niski'],
+    [28, 'umiarkowanie niski'],
+    [33, 'średni'],
+    [38, 'umiarkowanie duży'],
+    [43, 'duży'],
+    [48, 'bardzo duży'],
+  ])('names the range of water %i in Polish', (value, name) => {
+    expect(detail('segment_clean_start', { '4': value }, pl)).toBe(
+      `Mop: poziom ${value - 20} (${name})`,
+    );
+  });
+
+  it('keeps the Polish name of water 7', () => {
+    expect(detail('segment_clean_start', { '4': 7 }, pl)).toBe('Mop: własne ustawienie');
+  });
+
+  it('leaves values outside the slider as they were', () => {
+    expect(detail('segment_clean_start', { '4': 20 })).toBe('Mop: 20');
+    expect(detail('segment_clean_start', { '4': 51 })).toBe('Mop: 51');
+    expect(detail('segment_clean_start', { '4': 7 })).toBe('Mop: custom');
+    expect(detail('segment_clean_start', { '4': 2 })).toBe('Mop: standard');
+    expect(detail('segment_clean_start', { '4': 0 })).toBe('Mop: off');
+    for (const value of [Number.NaN, -3, 25.5]) {
+      expect(() => detail('segment_clean_start', { '4': value })).not.toThrow();
+    }
+    expect(detail('segment_clean_start', { '4': -3 })).toBe('Mop: -3');
+  });
+
+  it('names suction 5 as off', () => {
+    expect(detail('segment_clean_start', { '3': 5 })).toBe('Suction: off (mop only)');
+    expect(detail('segment_clean_start', { '3': 5 }, pl)).toBe(
+      'Tryb ssania: wyłączony (tylko mopowanie)',
+    );
   });
 
   it('lists the settings of a room', () => {
@@ -281,8 +369,8 @@ describe('detail lines', () => {
   });
 
   it('shows unconfirmed settings as their number and leaves out missing ones', () => {
-    expect(detail('segment_clean_start', { '3': 42, '4': 25, '5': 9 })).toBe(
-      'Suction: 42, mop: 25, route: 9',
+    expect(detail('segment_clean_start', { '3': 42, '4': 51, '5': 9 })).toBe(
+      'Suction: 42, mop: 51, route: 9',
     );
     expect(detail('segment_clean_start', { '4': 0 }, pl)).toBe('Mop: wyłączony');
     expect(detail('segment_clean_start', { '2': 16 })).toBeNull();
