@@ -263,6 +263,9 @@ describe('detail lines', () => {
 
   it.each([3, 6, 7, 9, 11, 99])('shows no detail for a wash mode the app does not name (%i)', (mode) => {
     expect(detail('mop_wash_start', { '521': mode })).toBeNull();
+  });
+
+  it('shows no detail for a mop wash without a mode', () => {
     expect(detail('mop_wash_start')).toBeNull();
   });
 
@@ -278,6 +281,7 @@ describe('detail lines', () => {
       expect(detail('mop_wash_start', { '521': mode })).toBeNull();
     }
     expect(label('mop_wash_start', { '521': 3 })).toBe('Mop wash');
+    expect(label('mop_wash_start', { '521': 3 }, pl)).toBe('Mycie mopa');
     expect(label('mop_wash_start', { '521': 10 }, pl)).toBe('Mycie mopa');
   });
 
@@ -310,6 +314,24 @@ describe('detail lines', () => {
     expect(detail('segment_clean_start', { '4': value })).toBe(`Mop: level ${level} (${name})`);
   });
 
+  it.each([
+    [21, 'bardzo niski'],
+    [24, 'niski'],
+    [28, 'umiarkowanie niski'],
+    [33, 'średni'],
+    [38, 'umiarkowanie duży'],
+    [43, 'duży'],
+    [48, 'bardzo duży'],
+  ])('names the range of water %i in Polish', (value, name) => {
+    expect(detail('segment_clean_start', { '4': value }, pl)).toBe(
+      `Mop: poziom ${value - 20} (${name})`,
+    );
+  });
+
+  it('keeps the Polish name of water 7', () => {
+    expect(detail('segment_clean_start', { '4': 7 }, pl)).toBe('Mop: własne ustawienie');
+  });
+
   it('leaves values outside the slider as they were', () => {
     expect(detail('segment_clean_start', { '4': 20 })).toBe('Mop: 20');
     expect(detail('segment_clean_start', { '4': 51 })).toBe('Mop: 51');
@@ -325,7 +347,7 @@ describe('detail lines', () => {
   it('names suction 5 as off', () => {
     expect(detail('segment_clean_start', { '3': 5 })).toBe('Suction: off (mop only)');
     expect(detail('segment_clean_start', { '3': 5 }, pl)).toBe(
-      'Tryb ssania: wyłączone (tylko mopowanie)',
+      'Tryb ssania: wyłączony (tylko mopowanie)',
     );
   });
 
