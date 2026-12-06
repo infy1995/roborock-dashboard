@@ -4,6 +4,7 @@
 // docs/entities.md; a field of event type n has a number starting with n.
 import type { TimelineEvent } from '../data/types';
 import { hasMessage } from '../i18n';
+import { settingsStep } from './settings';
 
 export interface StepGroup {
   /** The big step; null for the small steps before the first one. */
@@ -80,7 +81,6 @@ function isSmall(event: TimelineEvent): boolean {
   switch (type) {
     case 'mop_wash_start':
     case 'dust_collection_start':
-    case 'parameter_set':
     case 'segment_skipped':
     case 'error':
       return true;
@@ -103,6 +103,9 @@ function isSmall(event: TimelineEvent): boolean {
       return [1, 2, 7, 16].includes(values['131']);
     case 'state_change':
       return stateStep(event) !== null;
+    case 'parameter_set':
+      // As in the app, a change to the same mode or without a setting is hidden.
+      return settingsStep(values) !== null;
     case 'parameter_change':
       return values['221'] === 3 || values['221'] === 4;
     default:

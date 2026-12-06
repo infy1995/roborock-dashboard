@@ -52,6 +52,13 @@ mode or the settings of a clean or a room. The mop water of a room shows as a
 level of the robot's slider with its range name, for example "level 15
 (medium)", as the app's settings panel names it; a value outside the slider
 shows its name or its number. A mop wash mode the app does not name gets no second line.
+A change of settings during a clean names what changed, as the app does: the
+cleaning mode (for example "Vac & Mop" or "SmartPlan"), the suction, mop and
+route it switched to, or the number of passes, and whether it was changed by
+hand or by voice. A switch to another mode lists the new mode's settings and
+passes after its name, except for a smart or custom mode, which is named alone.
+A change to exactly the same settings, and a change that carries no setting,
+are not shown.
 The dock's water steps have their own titles: the on-board dirty water tank
 draining, autonomous mop washing at the dock, and the robot water tank
 refilling. The names of the suction, mop and route settings follow the

@@ -93,7 +93,7 @@ const events = [
   step(95, 'mop_wash_start', 52, { '521': 13 }),
   step(500, 'error', 31, { '311': 38 }),
   step(790, 'segment_skipped', 63, { '2': 18 }),
-  step(850, 'parameter_set', 21),
+  step(850, 'parameter_set', 21, { '211': 1, '212': 71834, '213': 65938 }),
   step(880, 'carpet_mop_lift', 45, { '451': 1 }),
   step(900, 'mop_wash_start', 52, { '521': 2 }),
   step(920, 'dust_collection_start', 54, { '541': 4 }),
