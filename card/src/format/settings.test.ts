@@ -8,6 +8,7 @@ describe('unpackMode', () => {
     expect(unpackMode(0x14192)).toEqual({ suction: 2, water: 25, route: 0, sequence: 1 });
   });
 
+  // Seen in the app's code only.
   it('reads the older layout without the flag', () => {
     expect(unpackMode(0x192)).toEqual({ suction: 2, water: 9, route: 1, sequence: 0 });
     expect(unpackMode(0x1192)).toEqual({ suction: 2, water: 9, route: 1, sequence: 1 });
@@ -36,6 +37,7 @@ describe('settingsStep', () => {
     });
   });
 
+  // Seen in the app's code only, except vac_mop and smart with all three fields.
   it.each([
     [0x14192, 'vac_then_mop'],
     [0x1019a, 'smart'], // suction 10 only
@@ -43,6 +45,7 @@ describe('settingsStep', () => {
     [0x11812, 'smart'], // route 6 only
     [0x10196, 'custom'], // suction 6
     [0x10042, 'custom'], // water 4
+    [0x10992, 'custom'], // route 2
     [0x10002, 'vacuum'], // water 0
     [0x10195, 'mop'], // suction 5
     [0x10192, 'vac_mop'],
@@ -50,6 +53,16 @@ describe('settingsStep', () => {
     // From a mode whose flow differs from all of them.
     const from = to === 0x10002 ? 0x10192 : 0x10002;
     expect(settingsStep({ '212': from, '213': to })).toMatchObject({ kind: 'mode', flow });
+  });
+
+  // Seen in the app's code only.
+  it('takes a custom route alone for a custom mode', () => {
+    // 67986 is 65938 with route 2.
+    expect(settingsStep({ '211': 1, '212': 65938, '213': 67986 })).toMatchObject({
+      kind: 'mode',
+      flow: 'custom',
+    });
+    expect(settingsStep({ '5': 2 })).toMatchObject({ kind: 'mode', flow: 'custom' });
   });
 
   it('hides a change to the same mode', () => {

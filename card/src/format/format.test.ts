@@ -432,10 +432,12 @@ describe('settings steps', () => {
     );
   });
 
+  // Seen in the app's code only.
   it.each([
     [{ '8': 1 }, 'Vac followed by Mop', 'Odkurzanie i mop'],
     [{ '5': 6 }, 'SmartPlan', 'SmartPlan'],
     [{ '4': 4 }, 'Customize', 'Dostosuj'],
+    [{ '212': 65938, '213': 67986 }, 'Customize', 'Dostosuj'], // route 2 only
     [{ '212': 0x10192, '213': 0x10002 }, 'Vacuum', 'Odkurzaj'],
     [{ '212': 0x10192, '213': 0x10195 }, 'Mop', 'Mopowanie'],
   ])('names the flow of %j', (values, english, polish) => {
@@ -443,6 +445,7 @@ describe('settings steps', () => {
     expect(detail(values, pl)).toBe(polish);
   });
 
+  // Seen in the app's code only.
   it('lists only the settings a room start changed', () => {
     expect(label('parameter_set', { '3': 4 })).toBe(
       'Switch suction power and water flow manually',
@@ -453,6 +456,7 @@ describe('settings steps', () => {
     );
   });
 
+  // Seen in the app's code only.
   it('titles a customised room mode without a detail', () => {
     expect(label('parameter_set', { '214': 0, '211': 2 })).toBe('Customize room cleaning mode');
     expect(label('parameter_set', { '214': 0 }, pl)).toBe('Dostosuj tryb sprzątania pokoju');

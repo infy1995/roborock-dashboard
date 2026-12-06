@@ -40,14 +40,15 @@ export function unpackMode(value: number): ModeValues {
 }
 
 // The app's smart mode (suction 110, water 209 or route 306) and its customised
-// mode (suction 106 or water 204; route 302 only for mop kinds the card does
-// not know) are each set by any one of the fields.
+// mode (suction 106, water 204 or route 302) are each set by any one of the
+// fields. The app counts route 302 only on robots with a vibrating, spinning or
+// roller mop; the card's names follow the vibrating mop, so it counts it too.
 function isSmart({ suction, water, route }: Partial<ModeValues>): boolean {
   return suction === 10 || water === 9 || route === 6;
 }
 
-function isCustom({ suction, water }: Partial<ModeValues>): boolean {
-  return suction === 6 || water === 4;
+function isCustom({ suction, water, route }: Partial<ModeValues>): boolean {
+  return suction === 6 || water === 4 || route === 2;
 }
 
 /** The flow of a mode, in the app's order. */
