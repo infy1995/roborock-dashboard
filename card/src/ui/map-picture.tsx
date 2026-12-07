@@ -107,9 +107,13 @@ function Frame({
   const redraw = () => setDrawn((count) => count + 1);
   const shown = picture !== 'held' && visible ? picture : null;
   const current = () => readZoom(memory, entity);
-  const set = (next: Zoom) => {
+  const set = (next: Zoom, store = true) => {
     const before = current();
     if (next.scale === before.scale && next.x === before.x && next.y === before.y) {
+      // The end of a drag or a pinch stores the place the map already has.
+      if (store) {
+        writeZoom(memory, entity, next);
+      }
       return;
     }
     if ((next.scale === 1) !== (before.scale === 1)) {
@@ -126,7 +130,7 @@ function Frame({
     if (next.scale === 1 && view.current?.matches(':focus')) {
       reset.current?.focus({ preventScroll: true });
     }
-    writeZoom(memory, entity, next);
+    writeZoom(memory, entity, next, { store });
     redraw();
   };
   useZoomGestures(view, current, set, fixed);

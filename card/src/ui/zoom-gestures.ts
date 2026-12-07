@@ -40,11 +40,13 @@ function measure(touches: Touch[]): Fingers {
  * `view` is the box that shows the map; the gestures work while it holds the
  * image. `fixed`: the page does not scroll, so the wheel alone zooms, else only
  * with Ctrl, which is also how a browser reports a pinch on a touchpad.
+ * `set` stores the zoom unless told not to: a drag or a pinch is stored once, as
+ * it ends.
  */
 export function useZoomGestures(
   view: RefObject<HTMLElement | null>,
   current: () => Zoom,
-  set: (zoom: Zoom) => void,
+  set: (zoom: Zoom, store?: boolean) => void,
   fixed: boolean,
 ): void {
   // For the listeners, which stay while these change with every draw.
@@ -53,11 +55,11 @@ export function useZoomGestures(
   // The view is removed when a picture fails and is a new element with the next
   // one, so the listeners follow the element.
   const [element, setElement] = useState<HTMLElement | null>(null);
-  /** Ends the touch gesture of the listeners, if there is one. */
+  /** Ends the drag and the touch gesture of the listeners, if there is one. */
   const release = useRef<() => void>(undefined);
   useLayoutEffect(() => {
     setElement(view.current);
-    // The release of a finger on an image that left the page is not heard of.
+    // The release on an image that left the page is not heard of.
     if (!view.current?.querySelector('img')) {
       release.current?.();
     }
@@ -72,6 +74,29 @@ export function useZoomGestures(
     let held: Fingers | null = null;
     /** Whether the last press was of a finger, whose double tap is not a double click. */
     let tapped = false;
+    /** Whether a drag or a pinch moved the map and that is not stored yet. */
+    let unstored = false;
+    /** Moves the map while a drag or a pinch goes on. */
+    const move = (next: Zoom) => {
+      const { current, set } = latest.current;
+      const before = current();
+      set(next, false);
+      unstored ||= current() !== before;
+    };
+    /** Stores where a drag or a pinch left the map. */
+    const keep = () => {
+      if (unstored) {
+        unstored = false;
+        latest.current.set(latest.current.current());
+      }
+    };
+    /** However the drag ends, it ends here. */
+    const endDrag = () => {
+      if (drag) {
+        drag = null;
+        keep();
+      }
+    };
     const hasImage = () => element.querySelector('img') !== null;
     const onButtons = (target: EventTarget | null) =>
       (target as Element).closest('.map-controls') !== null;
@@ -114,21 +139,20 @@ export function useZoomGestures(
         return;
       }
       if ((event.buttons & 1) === 0 || !hasImage()) {
-        drag = null;
+        endDrag();
         return;
       }
-      const { current, set } = latest.current;
       const box = element.getBoundingClientRect();
       const by = {
         x: (event.clientX - drag.x) / box.width,
         y: (event.clientY - drag.y) / box.height,
       };
       drag = { pointer: drag.pointer, x: event.clientX, y: event.clientY };
-      set(panBy(current(), by));
+      move(panBy(latest.current.current(), by));
     };
     const onEnd = (event: PointerEvent) => {
       if (event.pointerId === drag?.pointer) {
-        drag = null;
+        endDrag();
       }
     };
     const onDoubleClick = (event: MouseEvent) => {
@@ -144,16 +168,24 @@ export function useZoomGestures(
       held = null;
       const { current, set } = latest.current;
       if (current().scale < NEARLY_WHOLE) {
+        unstored = false;
         set(WHOLE);
+      } else {
+        keep();
       }
     };
-    release.current = letGo;
+    /** For a gesture that is cut off: its release is not heard of. */
+    const cutOff = () => {
+      endDrag();
+      letGo();
+    };
+    release.current = cutOff;
     // For a new finger and for a move. The card takes two fingers, and one on a
     // zoomed map; the rest is the page's.
     const onTouch = (event: TouchEvent) => {
       if (event.type === 'touchstart') {
         // A pen is a pointer and a touch at once, and must move the map once.
-        drag = null;
+        endDrag();
       } else if (!held) {
         return;
       }
@@ -161,7 +193,7 @@ export function useZoomGestures(
       if (onButtons(event.target)) {
         return;
       }
-      const { current, set } = latest.current;
+      const { current } = latest.current;
       const fingers = onMap(event.touches);
       const wanted = fingers.length === 2 || (fingers.length === 1 && current().scale > 1);
       if (!hasImage() || !wanted) {
@@ -188,7 +220,7 @@ export function useZoomGestures(
           x: (held.x - box.left) / box.width,
           y: (held.y - box.top) / box.height,
         });
-        set(
+        move(
           panBy(zoomed, { x: (now.x - held.x) / box.width, y: (now.y - held.y) / box.height }),
         );
       }
@@ -223,7 +255,7 @@ export function useZoomGestures(
     return () => {
       listening.abort();
       // Also as the card leaves the page.
-      letGo();
+      cutOff();
     };
   }, [element]);
 }

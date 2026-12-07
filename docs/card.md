@@ -113,9 +113,14 @@ read, is shown whole.
 The three buttons in the lower right corner of the map zoom in, zoom out and
 show the whole map again; the map can be enlarged up to 5 times. While it is
 zoomed, the Tab key reaches the map as well, just before its buttons, and the
-arrow keys move it. The zoom stays when the map is redrawn and when you look at
-the history and back; reloading the page shows the whole map. Zooming enlarges
-the picture the card already has and asks Home Assistant for nothing.
+arrow keys move it. Zooming enlarges the picture the card already has and asks
+Home Assistant for nothing.
+
+The zoom is remembered: it stays when the map is redrawn, when you look at the
+history and back and when the page is loaded again. It is kept in the browser,
+so each device has its own, and for each map apart; showing the whole map
+forgets it. In a browser that does not let the card store anything, it lasts
+only until the page is loaded again.
 
 With a mouse, hold Ctrl and turn the wheel over the map to zoom at the pointer
 (a pinch on a touchpad does the same in most browsers), drag a zoomed map to

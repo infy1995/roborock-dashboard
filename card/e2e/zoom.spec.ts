@@ -171,6 +171,65 @@ test('the buttons lie inside the map of a narrow card', async ({ page }, testInf
   await shot(card, testInfo, 'zoomed-narrow');
 });
 
+// Each test has a browser context of its own, so none sees what another stored.
+test.describe('the zoom that is remembered', () => {
+  const tab = (card: Locator, name: 'Now' | 'History') =>
+    card.getByRole('button', { name, exact: true });
+
+  /** Zooms in and moves the map off the middle; returns where the image lies. */
+  async function zoomAndMove(page: Page, card: Locator) {
+    const image = card.locator('img.map');
+    const first = await placed(card, image);
+    await button(card, 'Zoom in').click();
+    await button(card, 'Zoom in').click();
+    await card.locator('.map-view').focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
+    await drawn(page);
+    const zoomed = await placed(card, image);
+    expect(zoomed.width).toBeGreaterThan(first.width * 2);
+    return { image, first, zoomed };
+  }
+
+  test('survives a reload and a look at the history, until the whole map', async ({ page }) => {
+    const card = await openDemo(page);
+    await loadedMap(card);
+    const { image, first, zoomed } = await zoomAndMove(page, card);
+    await page.reload();
+    await loadedMap(card);
+    await expect.poll(() => placed(card, image)).toEqual(zoomed);
+    await tab(card, 'History').click();
+    await expect(image).toHaveCount(0);
+    await tab(card, 'Now').click();
+    await loadedMap(card);
+    await expect.poll(() => placed(card, image)).toEqual(zoomed);
+    await button(card, 'Show the whole map').click();
+    await expect.poll(() => placed(card, image)).toEqual(first);
+    await page.reload();
+    await loadedMap(card);
+    await expect(button(card, 'Show the whole map')).toHaveAttribute('aria-disabled', 'true');
+    expect(await placed(card, image)).toEqual(first);
+  });
+
+  test('works without a storage, until the page is left', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', {
+        get() {
+          throw new DOMException('The storage is off', 'SecurityError');
+        },
+      });
+    });
+    const card = await openDemo(page);
+    await loadedMap(card);
+    const { image, zoomed } = await zoomAndMove(page, card);
+    await tab(card, 'History').click();
+    await expect(image).toHaveCount(0);
+    await tab(card, 'Now').click();
+    await loadedMap(card);
+    await expect.poll(() => placed(card, image)).toEqual(zoomed);
+  });
+});
+
 // Touches go through the DevTools protocol, so that the browser itself decides
 // whether they scroll the page, as it does for a finger.
 test.describe('fingers on the map', { tag: '@phone' }, () => {
@@ -274,6 +333,11 @@ test.describe('fingers on the map', { tag: '@phone' }, () => {
       .toBeLessThan(1);
     expect(Math.abs((await placed(card, image)).y - before.y + 40)).toBeLessThan(1);
     expect(await scrolled(page)).toBe(page0);
+    // The move is stored as the finger is lifted.
+    const moved = await placed(card, image);
+    await page.reload();
+    await loadedMap(card);
+    await expect.poll(() => placed(card, image)).toEqual(moved);
   });
 
   test('a double tap does not show the whole map again', async ({ page }) => {
@@ -414,6 +478,11 @@ test.describe('the mouse on the map', { tag: '@desktop' }, () => {
     await page.mouse.move(x - 100, y - 100, { steps: 5 });
     await drawn(page);
     expect(await box(image)).toEqual(released);
+    // The drag is stored as the button is released.
+    const dragged = await placed(card, image);
+    await page.reload();
+    await loadedMap(card);
+    await expect.poll(() => placed(card, image)).toEqual(dragged);
   });
 
   test('a double click shows the whole map again', async ({ page }) => {
