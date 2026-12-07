@@ -46,12 +46,16 @@ test('a lost connection holds the room of the map and keeps the steps unfolded',
   // Paused, so that the connection cannot return while its loss is looked at.
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
   await page.getByRole('button', { name: 'Lose connection' }).click();
+  // Nothing comes over a lost connection, also not from the demo's switch.
+  const next = page.getByRole('button', { name: 'Next update' });
+  await expect(next).toBeDisabled();
   await expect(card.locator('.map-placeholder')).toHaveCount(1);
   await expect(card.locator('img.map')).toHaveCount(0);
   expect((await frame.boundingBox())!.height).toBeCloseTo(before, 0);
   // The demo brings it back after 5 s.
   await page.clock.runFor(5000);
   await page.clock.resume();
+  await expect(next).toBeEnabled();
   // The demo's battery is one lower after a return: the new data has arrived.
   await expect(card.getByText(/Battery 81\s?%/)).toBeVisible();
   await loadedMap(card);

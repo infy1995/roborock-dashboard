@@ -163,12 +163,12 @@ function livePayload(scenario: Scenario, updated: boolean): LivePayload {
     return cleaning;
   }
   if (scenario === 'zone') {
-    // A zone clean in its second zone, after the next update one of a single
-    // zone; when it began is not known.
+    // A zone clean in its first zone, after the next update in its second; when
+    // it began is not known.
     const events = zones
-      .slice(0, updated ? 2 : -1)
+      .slice(0, updated ? -1 : 2)
       .map((event) => ({ ...event, time: event.time + liveShift }));
-    return { ...cleaning, room_id: updated ? 41 : 42, begin: null, events };
+    return { ...cleaning, room_id: updated ? 42 : 41, begin: null, events };
   }
   if (scenario === 'sparse') {
     // The next update: when the clean began.

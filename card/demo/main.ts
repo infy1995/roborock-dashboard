@@ -92,6 +92,7 @@ function start(): void {
   fake = created;
   log.textContent = '';
   lose.disabled = false;
+  next.disabled = false;
   card = document.createElement(CARD_TYPE) as RoborockDashboardCard;
   card.setConfig({ type: `custom:${CARD_TYPE}`, entity: fake.entityId });
   card.hass = fake.hass(switches.lang.value);
@@ -115,9 +116,11 @@ next.addEventListener('click', () => {
 lose.addEventListener('click', () => {
   const current = fake;
   lose.disabled = true;
+  next.disabled = true;
   current.loseConnection(() => {
     if (current === fake) {
       lose.disabled = false;
+      next.disabled = false;
       // As Home Assistant does after `ready`: new states, which the map waits for.
       card.hass = current.hass(switches.lang.value);
     }

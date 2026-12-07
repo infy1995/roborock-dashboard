@@ -50,10 +50,10 @@ test('a zone clean is headed by what it is', async ({ page }) => {
   await expect(card.getByRole('heading', { level: 2 })).toHaveText('Zone cleaning');
   // Without a start the summary names none.
   await expect(card.locator('.summary')).toHaveText('Cleaning, 14 m² in 18 min');
-  await expect(card.locator('[aria-current="step"] .step-label')).toHaveText('Area 2, in progress');
   // A single zone has no number.
-  await page.getByRole('button', { name: 'Next update' }).click();
   await expect(card.locator('[aria-current="step"] .step-label')).toHaveText('Area, in progress');
+  await page.getByRole('button', { name: 'Next update' }).click();
+  await expect(card.locator('[aria-current="step"] .step-label')).toHaveText('Area 2, in progress');
 });
 
 test('a robot that reports little gets no made-up numbers', async ({ page }) => {
@@ -99,8 +99,10 @@ test('a map picture that cannot be loaded gives its room back', async ({ page })
   });
   const card = await openDemo(page, { state: 'broken-map' });
   const frame = card.locator('.map-frame');
-  await expect(frame).toBeHidden();
+  // The failure first: before it there may be no frame, which counts as hidden.
+  await expect.poll(() => failures).toBe(1);
   await expect(frame).toHaveCount(1);
+  await expect(frame).toBeHidden();
   await expect(card.locator('img.map')).toHaveCount(0);
   await expectStepsAlone(card);
   await card.getByRole('button', { name: 'History', exact: true }).click();

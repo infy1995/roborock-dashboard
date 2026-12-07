@@ -132,11 +132,11 @@ that cannot be read, a timeline that arrives late, no vacuum or a missing one, a
 vacuum of another integration, an integration that does not answer), the
 language, the theme and the width. "Lose connection" cuts the connection for
 five seconds: what is asked meanwhile fails, and on its return the card
-subscribes again (the battery level drops by one). "Next update" sends what
-comes later in the states that change: the end of the clean, the time it began,
-a single zone, a map that loads, a timeline that arrived, an integration that
-answers. The address keeps the switches, for example
-`?state=cleaning&lang=pl&theme=dark&width=280px`.
+subscribes again (the battery level drops by one). "Next update", off while the
+connection is lost, sends what comes later in the states that change: the end of
+the clean, the time it began, a second zone, a map that loads, a timeline that
+arrived, an integration that answers. The address keeps the switches, for
+example `?state=cleaning&lang=pl&theme=dark&width=280px`.
 
 The theme colours are copies of Home Assistant's default theme and `ha-card` is
 a plain box, so check the final look in a real Home Assistant
@@ -150,8 +150,8 @@ in a desktop window and an emulated phone. They cover every screen, message and
 control of the card in the states of the demo page, with the keyboard focus, the
 language and theme, the layout at the widths Home Assistant gives the card, the
 map out of view and after a lost connection, and that the built bundle shows a
-card. The wording of the timeline steps and of their settings stays with the unit
-tests.
+card. The wording of the timeline steps and of their settings stays with the
+unit tests.
 
 They do not cover a real Home Assistant, the integration or a robot: all but the
 bundle test run against the demo page, and the widths are numbers measured once

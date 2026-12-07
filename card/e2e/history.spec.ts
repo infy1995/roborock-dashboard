@@ -1,6 +1,6 @@
 // The history and one clean of it, in every state a person can see them.
 import type { Locator, Page } from '@playwright/test';
-import { expect, openDemo, test } from './card';
+import { expect, openDemo, shot, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the days.
 const NOON = new Date('2026-06-15T12:00:00Z');
@@ -108,7 +108,7 @@ test('a completed clean shows all its facts and its steps', async ({ page }, tes
   ]);
   // All the steps of a past clean are there: nothing to unfold.
   await expect(card.locator('button.earlier')).toHaveCount(0);
-  await card.screenshot({ path: `e2e-screenshots/${testInfo.project.name}-clean.png` });
+  await shot(card, testInfo, 'clean');
 });
 
 test('an interrupted clean says so, and that its timeline is not read yet', async ({ page }) => {
@@ -165,11 +165,52 @@ test('a clean shows its error, and whether the dust bin was emptied', async ({ p
   await expect(fact(card, 'Dust emptying')).toHaveText('No');
 });
 
+/** Stops the clock of the page: from then on time passes only by `runFor`. */
+async function pause(page: Page) {
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+}
+
+/** The history, with the clock of the test, which stands still. */
+async function openHistoryPaused(page: Page, params: Parameters<typeof openDemo>[1]) {
+  await page.clock.install({ time: NOON });
+  const card = await openDemo(page, params);
+  await card.getByRole('button', { name: 'History', exact: true }).click();
+  await expect(card.locator('.record')).toHaveCount(20);
+  await pause(page);
+  return card;
+}
+
+// The same wait twice: it is long enough for an answer, as the first test shows.
+test('a clean is there a second after it was opened', async ({ page }) => {
+  const card = await openHistoryPaused(page, { state: 'idle' });
+  await card.locator('.record').nth(ROW.completed).click();
+  await page.clock.runFor(1000);
+  await expect(card.locator('dl')).toHaveCount(1);
+});
+
 test('a clean being read says that it is loading', async ({ page }) => {
-  const card = await openClean(page, ROW.completed, { state: 'record-loading' });
+  const card = await openHistoryPaused(page, { state: 'record-loading' });
+  await card.locator('.record').nth(ROW.completed).click();
+  await page.clock.runFor(1000);
   await expect(card.getByRole('status')).toHaveText('Loading…');
   await expect(card.getByRole('button', { name: 'Back', exact: true })).toBeVisible();
   await expect(card.locator('dl')).toHaveCount(0);
+});
+
+test('a clean opened without a connection is read when it returns', async ({ page }) => {
+  const card = await openHistoryPaused(page, { state: 'idle' });
+  await page.getByRole('button', { name: 'Lose connection' }).click();
+  await card.locator('.record').nth(ROW.completed).click();
+  await page.clock.runFor(1000);
+  await expect(card.getByRole('alert')).toHaveText(
+    'The data could not be loaded (connection_lost). The card waits for Home Assistant and ' +
+      'asks again by itself.',
+  );
+  await expect(card.locator('dl')).toHaveCount(0);
+  // The demo brings the connection back after 5 s.
+  await page.clock.runFor(5000);
+  await expect(fact(card, 'Area')).toHaveText('25 m²');
+  await expect(card.getByRole('alert')).toHaveCount(0);
 });
 
 test('a clean that is not found says so and leads back', async ({ page }) => {
@@ -220,7 +261,9 @@ test('the history says that it is loading, on both tabs', async ({ page }) => {
   const card = await openDemo(page, { state: 'history-loading' });
   await expect(card.getByRole('heading', { level: 2 })).toHaveText('Docked');
   await expect(card.getByRole('status')).toHaveText('Loading…');
-  await card.getByRole('button', { name: 'History', exact: true }).click();
+  const history = card.getByRole('button', { name: 'History', exact: true });
+  await history.click();
+  await expect(history).toHaveAttribute('aria-current', 'page');
   await expect(card.getByRole('status')).toHaveText('Loading…');
   await expect(card.locator('.record')).toHaveCount(0);
 });
@@ -230,20 +273,26 @@ test('a history that is not available says so, on both tabs', async ({ page }) =
   const message = 'The data is not available right now. Try again later.';
   await expect(card.getByRole('heading', { level: 2 })).toHaveText('Docked');
   await expect(card.getByRole('alert')).toHaveText(message);
-  await card.getByRole('button', { name: 'History', exact: true }).click();
+  const history = card.getByRole('button', { name: 'History', exact: true });
+  await history.click();
+  await expect(history).toHaveAttribute('aria-current', 'page');
   await expect(card.getByRole('alert')).toHaveText(message);
 });
 
 test('a first fill with nothing yet says that cleans are loading', async ({ page }) => {
   const card = await openDemo(page, { state: 'filling-empty' });
   await expect(card.getByRole('status')).toHaveText('Loading older cleans');
-  await card.getByRole('button', { name: 'History', exact: true }).click();
+  const history = card.getByRole('button', { name: 'History', exact: true });
+  await history.click();
+  await expect(history).toHaveAttribute('aria-current', 'page');
   await expect(card.getByRole('status')).toHaveText('Loading older cleans');
   await expect(card.getByText('No cleans yet')).toHaveCount(0);
 });
 
 test('an empty history says so in the list', async ({ page }) => {
   const card = await openHistory(page, { state: 'empty-history' });
+  const history = card.getByRole('button', { name: 'History', exact: true });
+  await expect(history).toHaveAttribute('aria-current', 'page');
   await expect(card.getByRole('status')).toHaveText(
     'No cleans yet. They appear here after the vacuum finishes one.',
   );
@@ -275,7 +324,7 @@ test('the history and a clean in Polish and the dark theme', async ({ page }, te
   await expect(card.locator('.day h3').first()).toHaveCSS('color', primary);
   await expect(row).toHaveCSS('color', primary);
   await expect(row.locator('time')).toHaveCSS('color', secondary);
-  await card.screenshot({ path: `e2e-screenshots/${testInfo.project.name}-history-pl-dark.png` });
+  await shot(card, testInfo, 'history-pl-dark');
   await row.click();
   await expect(card.getByRole('button', { name: 'Wstecz', exact: true })).toBeVisible();
   await expect(card.getByRole('heading', { level: 2 })).toHaveText('Dzisiaj, 08:45');
@@ -295,5 +344,5 @@ test('the history and a clean in Polish and the dark theme', async ({ page }, te
   await expect(card.getByRole('heading', { level: 3 })).toHaveText('Przebieg');
   await expect(card.locator('dt').first()).toHaveCSS('color', secondary);
   await expect(card.locator('dd').first()).toHaveCSS('color', primary);
-  await card.screenshot({ path: `e2e-screenshots/${testInfo.project.name}-clean-pl-dark.png` });
+  await shot(card, testInfo, 'clean-pl-dark');
 });
