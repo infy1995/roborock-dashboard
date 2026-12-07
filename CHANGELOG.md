@@ -70,6 +70,9 @@ changes bump the minor version.
   shows a number for a mop wash mode the app does not name, and titles the dock
   steps (draining, mop washing at the dock, refilling). Suction mode 5 is
   named "off (mop only)".
+- The release now includes the copyright and licence notice of Preact, which is
+  built into the card (`frontend/roborock-dashboard-card.licenses.md`). 0.5.0
+  lacked it.
 
 ## [0.5.0] - 2026-12-05
 

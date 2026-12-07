@@ -4,6 +4,7 @@
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD="$HOME/.cache/wsl-builds/roborock-dashboard"
 BUNDLE_REL="custom_components/roborock_dashboard/frontend/roborock-dashboard-card.js"
+LICENSES_REL="${BUNDLE_REL%.js}.licenses.md"
 export PATH="$HOME/.local/bin:$PATH"
 
 copy_card() {

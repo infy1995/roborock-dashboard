@@ -92,6 +92,13 @@ Open an issue at <https://github.com/infy1995/roborock-dashboard/issues>; see
 For security reports see
 [SECURITY.md](https://github.com/infy1995/roborock-dashboard/blob/main/SECURITY.md).
 
+## Built on
+
+- The [Roborock integration](https://github.com/home-assistant/core/tree/dev/homeassistant/components/roborock)
+  of Home Assistant core (Apache-2.0).
+- [python-roborock](https://github.com/Python-roborock/python-roborock)
+  (Apache-2.0).
+
 ## License and disclaimer
 
 MIT, see [LICENSE](https://github.com/infy1995/roborock-dashboard/blob/main/LICENSE).

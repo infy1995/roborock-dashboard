@@ -8,4 +8,5 @@ npm run verify
 # The folder is git-ignored, so a fresh checkout or worktree does not have it.
 mkdir -p "$REPO/$(dirname "$BUNDLE_REL")"
 cp "$BUILD/$BUNDLE_REL" "$REPO/$BUNDLE_REL"
+cp "$BUILD/$LICENSES_REL" "$REPO/$LICENSES_REL"
 echo "bundle updated: $BUNDLE_REL"
