@@ -1,4 +1,28 @@
 {
+  "common": {
+    "obstacle_wire": "Przewód",
+    "obstacle_cords": "Przewody/kable",
+    "obstacle_pet_waste": "Nieczystości zwierząt",
+    "obstacle_shoe": "Obuwie",
+    "obstacle_pedestal": "Stopień",
+    "obstacle_power_strip": "Listwa zasilania",
+    "obstacle_scale": "Waga",
+    "obstacle_fabric": "Materiał",
+    "obstacle_dustpan": "Szufelka",
+    "obstacle_crossbar_furniture": "Meble powodujące łatwe zablokowanie",
+    "obstacle_cat": "Kot",
+    "obstacle_dog": "Pies",
+    "obstacle_curled_fabric": "Tkanina / papierowe kulki",
+    "obstacle_floor_mirror": "Stojące lustro",
+    "obstacle_green_plant": "Roślinność",
+    "obstacle_hanger": "Wieszak",
+    "obstacle_plastic_bag": "Plastikowa torba",
+    "obstacle_carryout_bag": "Torba na zakupy",
+    "obstacle_card": "Karta",
+    "obstacle_obstacle": "Przeszkoda",
+    "obstacle_unknown": "Przeszkoda (kod {code})",
+    "photos_starred": "Zatrzymane"
+  },
   "config": {
     "step": {
       "user": {

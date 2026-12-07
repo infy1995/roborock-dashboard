@@ -12,7 +12,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 
 | Module | What it does |
 | --- | --- |
-| `__init__.py` | Setup and unload. Registers the card and the websocket commands once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded, reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted, and deletes the histories and photos when the integration is removed. |
+| `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo view once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded, reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted, and deletes the histories and photos when the integration is removed. |
 | `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for, and notifies its listeners of the live state. |
 | `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), expiring old photos, and the photo timeouts and failures counted for the Home Assistant run. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate. It sends nothing and does not log. |
@@ -26,6 +26,8 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `history_entry.py` | `HistoryEntry`: the summary and the result (completed or interrupted) of a cached record, which the "Clean finished" event and the websocket share. |
 | `history_file.py` | The persistence of a history: the store key, loading with validation, saving and removal of the `Store`. |
 | `photo_store.py` | `PhotoStore`, the saved obstacle photos of one vacuum: their files, the index of them and of the deleted ones, pruning, and the deletion of all of a vacuum's photos. |
+| `photo_view.py` | `PhotoView`, the HTTP view that serves one saved picture to a signed-in user, and `photo_url`, its path. |
+| `media_source.py` | The media source of the saved photos: their folders in Home Assistant's Media panel and the link a photo resolves to. |
 | `record_retries.py` | The failed requests, of records and of timelines apart: the retry delay and limit, and records that wait for the end of the dock work. |
 | `history_progress.py` | The log lines about how far a history is, written on change. |
 | `entity.py` | `DashboardEntity`, the base of the entities, linked to the vacuum device core registered, and `LiveDashboardEntity` for those following the live clean; adds the entities of each manager once that device exists. |
@@ -56,6 +58,7 @@ core Roborock coordinator
        -> CleanHistory -> CleanDataSource -> parsing -> Store
             -> "Clean finished" event entity, websocket
        -> PhotoCollector -> CleanDataSource -> PhotoStore (files and Store)
+            -> media source (Media panel), photo view (HTTP)
 ```
 
 ### Attaching
@@ -369,6 +372,26 @@ what goes in (see [Obstacle photos](#obstacle-photos)).
 - Changes run one at a time and to their end, also when the caller is cancelled,
   so that no picture is left that the index does not list.
 - `async_delete_photos` removes the folder and then the store of one vacuum.
+
+## Showing the photos
+
+Both read the stores of the loaded managers only (`manager.photos.store`, found
+by the vacuum's hash), so the photos of a vacuum that is gone are not shown, and
+an unreadable store shows none. Which pictures a photo has is what
+`PhotoStore.path` returns, not what its entry says: a starred photo may have
+lost files, and one with none is left out.
+
+- `PhotoView` (`photo_view.py`), registered once in `async_setup`, answers
+  `GET /api/roborock_dashboard/photo/<vacuum>/<uid>/<small or large>` with the
+  file the store names, as `Cache-Control: private`, or 404. It needs a signed-in
+  user or a path Home Assistant signed (`media_source/resolve_media` and media
+  players do that). No part of a request goes into a path of a file.
+- The media source (`media_source.py`, the manifest depends on `media_source`)
+  has the identifiers: none (one folder per vacuum with photos, named as its
+  device), `<vacuum>` ("Starred" if any, then a folder per local day),
+  `<vacuum>/starred`, `<vacuum>/day/<date>` and `<vacuum>/photo/<uid>`. A photo
+  resolves to the view's path of its large picture, else of the small one. The
+  obstacle names are the `common` translations in Home Assistant's language.
 
 ## The data source seam
 

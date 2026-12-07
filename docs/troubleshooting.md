@@ -12,6 +12,11 @@ logger:
     custom_components.roborock_dashboard: debug
 ```
 
+Debug logging of the `roborock` library (for example the one turned on for the
+core Roborock integration) writes the robot's photo ids and the keys of the
+photo requests into the log. Treat such a log as private: do not attach it to an
+issue.
+
 ## Log messages to look for
 
 Vacuums are named by the last four characters of their id (`...ABCD`).
@@ -118,6 +123,8 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Obstacle photo index 3fa9c1: 2 files of saved photos are missing`, `Obstacle photo index 3fa9c1: 2 entries without a file dropped` | Files the list names were gone at the load; photos without their small picture are forgotten unless starred. |
 | `Obstacle photo index 3fa9c1: deleting 2 unlisted files`, `Obstacle photo index 3fa9c1: 2 files not deleted: <error type>` | Files the list does not name (left by an interrupted write or delete) are removed, or could not be. |
 | `Deleted the obstacle photos 3fa9c1`, `Obstacle photos 3fa9c1 not deleted: <error type>`, `Not deleting obstacle photos: not a vacuum hash`, `Not loading obstacle photos: not a vacuum hash`, `Deleting the obstacle photos of 2 vacuums` | The photos were deleted with the integration, or could not be (the list is then kept with the files). |
+| `Obstacle photo not served: <reason>` | A request for a saved picture was answered with "not found": `unknown size`, `unknown vacuum` (not loaded), `no such file` (the photo was deleted or has no such picture) or the error type of reading the file. |
+| `Obstacle photos not browsed: unknown identifier`, `Obstacle photo not resolved: unknown identifier` | The [Media panel](photos.md#where-to-see-them), or something that plays media, asked for a folder or a photo that is not there, such as one deleted since the list was shown. |
 | `A clean history listener failed` | A subscriber of the history raised an error (logged with details, also without debug logging). |
 | `A clean history change listener failed` | A websocket subscriber of the history raised an error (logged with details, also without debug logging). |
 | `A live clean listener failed` | An entity or websocket subscriber raised an error (logged with details, also without debug logging). |
@@ -201,6 +208,10 @@ under `<config>/roborock_dashboard/photos/` (named by the vacuum's hash) and its
 file `<config>/.storage/roborock_dashboard.photos.<hash>`, both of them, then
 reload the integration. A list of photos without their folder stays unreadable
 on purpose, as the folder may only be missing for a while.
+
+**The Media panel shows no obstacle photos.** A vacuum has a folder only once a
+photo of it is saved, and none while its `Obstacle photo index` is unreadable;
+see the check above. Photos [expire](photos.md#how-long-they-stay).
 
 **The card is missing or reports an unknown card type.** Restart Home Assistant
 after installing, then reload the browser page. Check that the resource exists

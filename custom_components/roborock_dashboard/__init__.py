@@ -38,6 +38,7 @@ from .history_file import async_delete_history, history_store_key
 from .manager import VacuumManager
 from .options import photo_days, save_photos
 from .photo_store import PhotoStore, async_delete_photos, is_vacuum_hash, vacuum_hash
+from .photo_view import PhotoView
 from .photos import async_expire_photos, unix_now
 from .util import short_id
 from .websocket import async_register_commands
@@ -52,10 +53,11 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Serve the dashboard card once per Home Assistant start."""
+    """Serve the card, the commands and the photos once per Home Assistant start."""
     _LOGGER.debug("Setting up Roborock Dashboard (card registration)")
     await async_register_card(hass)
     async_register_commands(hass)
+    hass.http.register_view(PhotoView())
     return True
 
 
