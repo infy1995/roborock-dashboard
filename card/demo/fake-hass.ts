@@ -114,7 +114,9 @@ function livePayload(scenario: Scenario): LivePayload {
     return cleaning;
   }
   if (scenario === 'no-live') {
-    return { ...cleaning, supports_live: false, room_id: null, begin: null, events: [] };
+    // It keeps the steps, which the card must not show without live support, so
+    // that a card that does is seen.
+    return { ...cleaning, supports_live: false, room_id: null, begin: null };
   }
   return idle;
 }
@@ -192,14 +194,16 @@ function recordPayload(id: number): RecordPayload {
 /** The image entity the examples name as the map (`map_entity`). */
 const MAP = active.map_entity!;
 
-// A drawing that stands in for a map, as an inline picture. It ends with `#`,
-// so that the `?_=` the card appends to the address lands in the fragment.
+// A drawing that stands in for a map, as an inline picture, in the proportions
+// of the picture of core's map, which are not the 4:3 the card assumes before a
+// picture loaded. It ends with `#`, so that the `?_=` the card appends to the
+// address lands in the fragment.
 const MAP_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">' +
-  '<rect width="400" height="300" fill="#eceff1"/>' +
-  '<path d="M30 30h200v120H30zM230 30h140v120H230zM30 150h340v120H30z" fill="#fff" stroke="#90a4ae" stroke-width="4"/>' +
-  '<path d="M60 220C120 180 180 250 240 200S330 190 350 230" fill="none" stroke="#03a9f4" stroke-width="3"/>' +
-  '<circle cx="350" cy="230" r="9" fill="#03a9f4"/>' +
+  '<svg xmlns="http://www.w3.org/2000/svg" width="392" height="400" viewBox="0 0 392 400">' +
+  '<rect width="392" height="400" fill="#eceff1"/>' +
+  '<path d="M30 30h190v170H30zM220 30h142v170H220zM30 200h332v170H30z" fill="#fff" stroke="#90a4ae" stroke-width="4"/>' +
+  '<path d="M60 310C120 260 180 350 240 290S320 270 345 320" fill="none" stroke="#03a9f4" stroke-width="3"/>' +
+  '<circle cx="345" cy="320" r="9" fill="#03a9f4"/>' +
   '</svg>';
 const MAP_PICTURE = `data:image/svg+xml,${encodeURIComponent(MAP_SVG)}#`;
 

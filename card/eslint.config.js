@@ -3,7 +3,8 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'coverage'] },
+  // The report of the browser tests holds scripts of its own.
+  { ignores: ['dist', 'coverage', 'test-results', 'playwright-report', 'e2e-screenshots'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

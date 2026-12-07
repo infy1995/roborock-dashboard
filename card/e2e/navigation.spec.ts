@@ -1,0 +1,63 @@
+// Using the card: its tabs, buttons and keyboard focus, the language and theme.
+import { expect, loadedMap, openDemo, test } from './card';
+
+test('history shows 20 cleans, then all of them', async ({ page }) => {
+  const card = await openDemo(page);
+  await card.getByRole('button', { name: 'History', exact: true }).click();
+  await expect(card.locator('.record')).toHaveCount(20);
+  await card.getByRole('button', { name: 'Show older', exact: true }).click();
+  await expect(card.locator('.record')).toHaveCount(24);
+  await expect(card.getByRole('button', { name: 'Show older', exact: true })).toHaveCount(0);
+});
+
+test('a clean opens without a map and gives the focus back', async ({ page }) => {
+  const card = await openDemo(page);
+  await card.getByRole('button', { name: 'History', exact: true }).click();
+  await card.locator('.record').first().click();
+  await expect(card.getByRole('button', { name: 'Back', exact: true })).toBeFocused();
+  await expect(card.locator('dt', { hasText: 'Duration' })).toBeVisible();
+  await expect(card.locator('.map-frame')).toHaveCount(0);
+  await card.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(card.locator('.record').first()).toBeFocused();
+});
+
+test('"Details" of the last clean opens it in the history', async ({ page }) => {
+  const card = await openDemo(page, { state: 'idle' });
+  await card.getByRole('button', { name: 'Details', exact: true }).click();
+  await expect(card.getByRole('button', { name: 'History', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(card.locator('dt', { hasText: 'Duration' })).toBeVisible();
+});
+
+test('the map is back after a look at the history', async ({ page }) => {
+  const card = await openDemo(page);
+  const frame = await loadedMap(card);
+  const before = (await frame.boundingBox())!.height;
+  await card.getByRole('button', { name: 'History', exact: true }).click();
+  await expect(card.locator('.record').first()).toBeVisible();
+  await card.getByRole('button', { name: 'Now', exact: true }).click();
+  await loadedMap(card);
+  expect((await frame.boundingBox())!.height).toBeCloseTo(before, 0);
+});
+
+test('earlier steps unfold and fold', async ({ page }) => {
+  const card = await openDemo(page);
+  const steps = card.locator('.step');
+  const toggle = card.locator('button.earlier');
+  await expect(toggle).toHaveText('Show earlier');
+  const short = await steps.count();
+  await toggle.click();
+  await expect(toggle).toHaveText('Hide earlier');
+  expect(await steps.count()).toBeGreaterThan(short);
+  await toggle.click();
+  await expect(steps).toHaveCount(short);
+});
+
+test('speaks Polish and follows the dark theme', async ({ page }) => {
+  const card = await openDemo(page, { lang: 'pl', theme: 'dark' });
+  await expect(card.getByRole('button', { name: 'Historia', exact: true })).toBeVisible();
+  await expect(card.getByRole('heading', { level: 2 })).toHaveCSS('color', 'rgb(225, 225, 225)');
+  await expect(card.locator('.battery')).toHaveCSS('color', 'rgb(155, 155, 155)');
+});

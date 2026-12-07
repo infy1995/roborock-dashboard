@@ -117,6 +117,8 @@ lose.addEventListener('click', () => {
       card.hass = current.hass(switches.lang.value);
     }
   });
+  // As Home Assistant does while it has no connection.
+  card.hass = { ...current.hass(switches.lang.value), connected: false };
 });
 
 applyLook();

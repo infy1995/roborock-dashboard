@@ -4,6 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Roborock Dashboard card demo</title>
+    <!-- No icon to ask the server for, which would be an error on the page. -->
+    <link rel="icon" href="data:," />
     <style>
       body {
         margin: 0;
@@ -50,6 +52,11 @@
         Width
         <select id="width">
           <option value="100%">full</option>
+          <!-- What the views of Home Assistant give the card in a 1440 px window. -->
+          <option value="1184px">1184 px (panel)</option>
+          <option value="500px">500 px (sections)</option>
+          <option value="492px">492 px (masonry)</option>
+          <option value="372px">372 px (sidebar)</option>
           <option value="280px">280 px</option>
         </select>
       </label>

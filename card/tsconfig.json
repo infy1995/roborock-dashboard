@@ -15,5 +15,13 @@
     "jsxImportSource": "preact",
     "types": ["node", "vitest/globals"]
   },
-  "include": ["src", "demo", "vite.config.ts", "vite.demo.config.ts", "eslint.config.js"]
+  "include": [
+    "src",
+    "demo",
+    "e2e",
+    "playwright.config.ts",
+    "vite.config.ts",
+    "vite.demo.config.ts",
+    "eslint.config.js"
+  ]
 }
