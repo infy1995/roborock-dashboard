@@ -4,8 +4,25 @@ import type { Locator } from '@playwright/test';
 import { expect, loadedMap, openDemo, setWidth, shot, sticking, test } from './card';
 import { WIDTHS } from './widths';
 
-/** The frame has the picture's proportions, capped at 28rem. */
-async function expectProportions(frame: Locator) {
+/** The width of the picture of 392 x 400 at the cap of 28rem (448 px) of height. */
+const CAPPED_WIDTH = (448 * 392) / 400;
+
+/**
+ * The frame is as wide as its room, but no wider than the cap allows, and has
+ * the picture's proportions, capped at 28rem.
+ */
+async function expectProportions(card: Locator, form: 'stacked' | 'beside') {
+  const frame = card.locator('.map-frame');
+  await expect
+    .poll(async () => {
+      // `ha-card` has 16 px of padding and 1 px of border on each side; beside
+      // the steps, the map has one of two columns, 16 px apart.
+      const content = (await card.boundingBox())!.width - 34;
+      const room = form === 'beside' ? (content - 16) / 2 : content;
+      const { width } = (await frame.boundingBox())!;
+      return Math.abs(width - Math.min(room, CAPPED_WIDTH));
+    })
+    .toBeLessThanOrEqual(1);
   await expect
     .poll(async () => {
       const { width, height } = (await frame.boundingBox())!;
@@ -30,8 +47,8 @@ for (const { layout, width, form } of WIDTHS) {
   test(`cleaning in the ${layout} layout`, { tag: '@desktop' }, async ({ page }, testInfo) => {
     const card = await openDemo(page);
     await setWidth(page, width);
-    const frame = await loadedMap(card);
-    await expectProportions(frame);
+    await loadedMap(card);
+    await expectProportions(card, form);
     await expectForm(card, form);
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, `layout-${layout}`);
@@ -50,9 +67,10 @@ test('the form changes at 560 px of content', { tag: '@desktop' }, async ({ page
 
 test('cleaning at full width', async ({ page }, testInfo) => {
   const card = await openDemo(page);
-  const frame = await loadedMap(card);
-  await expectProportions(frame);
-  await expectForm(card, testInfo.project.name === 'phone' ? 'stacked' : 'beside');
+  await loadedMap(card);
+  const form = testInfo.project.name === 'phone' ? 'stacked' : 'beside';
+  await expectProportions(card, form);
+  await expectForm(card, form);
   expect(await sticking(card)).toEqual([]);
   await shot(card, testInfo, 'full-width');
 });
@@ -69,12 +87,12 @@ for (const screen of [
     await page.setViewportSize(screen);
     const card = await openDemo(page);
     await setWidth(page, screen.width - 256);
-    const frame = await loadedMap(card);
+    await loadedMap(card);
     // The page caps the width of the card at that of the window.
     expect((await card.boundingBox())!.width).toBe(screen.width - 256);
     await card.locator('button.earlier').click();
     await expect(card.locator('button.earlier')).toHaveText('Hide earlier');
-    await expectProportions(frame);
+    await expectProportions(card, 'beside');
     await expectForm(card, 'beside');
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, `monitor-${screen.width}x${screen.height}`);
@@ -85,14 +103,15 @@ for (const screen of [
 test('a narrow card keeps the proportions of the picture', async ({ page }) => {
   const card = await openDemo(page);
   await setWidth(page, 280);
-  await expectProportions(await loadedMap(card));
+  await loadedMap(card);
+  await expectProportions(card, 'stacked');
 });
 
 test('idle shows the map in its proportions above the last clean', async ({ page }, testInfo) => {
   const card = await openDemo(page, { state: 'idle' });
   await setWidth(page, 280);
   const frame = await loadedMap(card);
-  await expectProportions(frame);
+  await expectProportions(card, 'stacked');
   const section = card.locator('section');
   await expect(section).toBeVisible();
   const map = (await frame.boundingBox())!;
@@ -115,6 +134,7 @@ test('nothing sticks out at 280 px', async ({ page }, testInfo) => {
   await shot(card, testInfo, 'narrow-history');
   await card.locator('.record').first().click();
   await expect(card.locator('dt').first()).toBeVisible();
+  await expect(card.locator('.past-steps .step').first()).toBeVisible();
   expect(await sticking(card)).toEqual([]);
   await shot(card, testInfo, 'narrow-clean');
 });

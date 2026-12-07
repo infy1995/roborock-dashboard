@@ -2,6 +2,7 @@
 // a `hass` made here. Desktop only; see playwright.config.ts.
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import type { ConsoleMessage } from '@playwright/test';
 import { expect, test } from './card';
 
 const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
@@ -16,10 +17,10 @@ test('the built bundle shows a card', async ({ page }) => {
     throw new Error(`The card bundle is not built (npm run build): ${BUNDLE}`);
   }
   // Listening from before the page loads: the card says its version at once.
-  const info: string[] = [];
+  const info: ConsoleMessage[] = [];
   page.on('console', (message) => {
     if (message.type() === 'info') {
-      info.push(message.text());
+      info.push(message);
     }
   });
   await page.route('http://card.test/**', (route) =>
@@ -39,6 +40,8 @@ test('the built bundle shows a card', async ({ page }) => {
         hass: object;
       };
       card.setConfig({ type: `custom:${type}`, entity: 'vacuum.demo_robot' });
+      const counts = window as { recordRequests?: number };
+      counts.recordRequests = 0;
       card.hass = {
         states: {
           'vacuum.demo_robot': { entity_id: 'vacuum.demo_robot', state: 'docked', attributes: {} },
@@ -47,7 +50,11 @@ test('the built bundle shows a card', async ({ page }) => {
         config: { components: ['roborock_dashboard'] },
         language: 'en',
         formatEntityState: () => 'Docked',
-        callWS: () => Promise.reject(new Error('the card asked for a record')),
+        // Only a record is asked for this way, and none is open here.
+        callWS: () => {
+          counts.recordRequests! += 1;
+          return new Promise(() => {});
+        },
         connection: {
           addEventListener: () => {},
           removeEventListener: () => {},
@@ -83,6 +90,11 @@ test('the built bundle shows a card', async ({ page }) => {
   );
   expect(listed, 'entries in the card picker').toBe(1);
   const { version } = json(`${INTEGRATION}/manifest.json`);
-  // Not the whole line: Playwright leaves the `%s` of the message in its text.
-  expect(info.find((line) => line.startsWith('Roborock Dashboard card '))).toContain(version);
+  // The argument, not the text: Playwright leaves the `%s` of the message in it.
+  const said = info.find((message) => message.text().startsWith('Roborock Dashboard card '));
+  expect(await said?.args()[1]?.jsonValue(), 'the version in the console').toBe(version);
+  expect(
+    await page.evaluate(() => (window as { recordRequests?: number }).recordRequests),
+    'records asked for',
+  ).toBe(0);
 });
