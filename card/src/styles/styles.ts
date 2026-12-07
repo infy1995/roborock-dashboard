@@ -349,7 +349,8 @@ dt {
   grid-template-columns: 18rem minmax(0, 1fr);
   gap: 16px;
   align-items: start;
-  max-width: 100rem;
+  /* The list, the facts of 40rem, the timeline of 22rem and the two gaps. */
+  max-width: calc(80rem + 32px);
   margin: 0 auto;
 }
 .columns > .history {
@@ -368,10 +369,11 @@ dt {
 .columns > .history button:focus-visible {
   outline-offset: -2px;
 }
-/* A wide card: the steps of the clean in a column beside its facts. */
-.wide .clean:has(> .past-steps) {
+/* A wide card: the steps of the clean in a column right beside its facts, which
+   keep their width also without steps. */
+.wide .clean {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 22rem;
+  grid-template-columns: minmax(0, 40rem) minmax(0, 22rem);
   gap: 16px;
   align-items: start;
 }

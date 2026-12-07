@@ -24,12 +24,13 @@ interface DetailsProps extends PanelProps {
 export function Details({ data, nav, t, language, recordId, ask, back }: DetailsProps) {
   const record = data.useRecord(recordId, ask);
   const button = useRef<HTMLButtonElement>(null);
-  // Opening a clean in one column removes the row or button that had the focus.
+  // Opening a clean in one column removes the row or button that had the focus,
+  // and so does a card that becomes too narrow for the list.
   useLayoutEffect(() => {
     if (button.current) {
       focusIfLost(button.current);
     }
-  }, []);
+  }, [back]);
   return (
     <>
       {back && (

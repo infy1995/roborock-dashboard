@@ -19,9 +19,13 @@ export function HistoryPanel(props: PanelProps) {
     seen.current = recordId;
   }
   // The newest clean when the columns first needed one: it stays, also when a
-  // newer one arrives.
+  // newer one arrives, for as long as the list holds it.
   const preselected = useRef<number | null>(null);
-  if (columns && recordId === null && preselected.current === null) {
+  if (
+    columns &&
+    recordId === null &&
+    !history.data.records.some((record) => record.record_id === preselected.current)
+  ) {
     console.debug(
       'roborock-dashboard-card: showing the newest clean as stored, without asking the robot',
     );

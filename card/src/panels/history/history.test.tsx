@@ -793,6 +793,85 @@ describe('history in columns', () => {
     expect(said()).toHaveLength(1);
   });
 
+  it.each([
+    ['after an emptied history', [page([]).data, some([newer])]],
+    ['when another list takes its place', [some([newer])]],
+  ])('picks a clean anew when the preselected one is gone, %s', async (_name, pushes) => {
+    const { root, send, messages, said } = await wide(800);
+    await send();
+    for (const push of pushes) {
+      await send(push);
+    }
+    expect(current(root)).toEqual([newer.record_id]);
+    expect(messages().at(-1)).toStrictEqual(stored(newer));
+    expect(said()).toHaveLength(2);
+  });
+
+  it('gives "Back" the focus when the list that had it leaves', async () => {
+    const nav = { recordId: interrupted.record_id };
+    const root = await mount(element({}, nav, 'en', 'medium'));
+    rows(root)[2].focus();
+    await mount(element({}, nav, 'en', 'narrow'), root);
+    expect(rows(root)).toHaveLength(0);
+    expect(document.activeElement).toBe(button(root, 'Back'));
+  });
+
+  it('leaves a focus elsewhere when the list leaves', async () => {
+    const tab = document.body.appendChild(document.createElement('button'));
+    tab.focus();
+    const nav = { recordId: interrupted.record_id };
+    const root = await mount(element({}, nav, 'en', 'medium'));
+    await mount(element({}, nav, 'en', 'narrow'), root);
+    expect(button(root, 'Back')).toBeDefined();
+    expect(document.activeElement).toBe(tab);
+  });
+
+  describe('the row of the shown clean, when the list comes', () => {
+    const scrollTop = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+
+    // The list shows 100 px, the rows are 60 px high.
+    beforeEach(() => {
+      Object.defineProperty(Element.prototype, 'scrollTop', {
+        configurable: true,
+        writable: true,
+        value: 0,
+      });
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        const list = this.closest<HTMLElement>('.history')!;
+        const index = [...list.querySelectorAll('.record')].indexOf(this);
+        const top = index < 0 ? 0 : index * 60 - list.scrollTop;
+        return { top, bottom: top + (index < 0 ? 100 : 60) } as DOMRect;
+      });
+    });
+
+    afterEach(() => {
+      if (scrollTop) {
+        Object.defineProperty(Element.prototype, 'scrollTop', scrollTop);
+      } else {
+        delete (Element.prototype as { scrollTop?: number }).scrollTop;
+      }
+    });
+
+    const scrolledTo = async (record: RecordSummary, form: Form = 'medium') => {
+      const root = await mount(element({}, { recordId: record.record_id }, 'en', form));
+      return root.querySelector('.history')?.scrollTop;
+    };
+
+    it('is scrolled into view in the list', async () => {
+      expect(await scrolledTo(empty)).toBe(80);
+    });
+
+    it('stays where it is when it can be seen', async () => {
+      expect(await scrolledTo(completed)).toBe(0);
+    });
+
+    it('is not looked for when it is not listed', async () => {
+      expect(await scrolledTo(newer)).toBe(0);
+    });
+  });
+
   it('closes a preselected clean in a narrow card, and keeps an opened one', async () => {
     const { root, send, set } = await wide(800);
     await send();

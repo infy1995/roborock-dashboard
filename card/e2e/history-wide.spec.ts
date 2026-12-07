@@ -121,7 +121,56 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     const panel = (await card.locator('.history-panel').boundingBox())!;
     const facts = (await card.locator('.clean-facts').boundingBox())!;
     expect(facts.x).toBe(panel.x + 288 + 16);
-    expect(Math.abs(facts.width - (panel.width - 288 - 16))).toBeLessThanOrEqual(1);
+    // As wide as beside a timeline.
+    expect(facts.width).toBe(640);
+  });
+
+  // 976 px of content is the narrowest a wide card gets, on its way down.
+  test('three columns stand beside each other in a narrower wide card', async ({ page }) => {
+    const card = await openHistory(page);
+    await expect(card.locator('.past-steps .step')).toHaveCount(2);
+    for (const width of [1300, 1100, 1034, 1010]) {
+      await resize(page, width);
+      await expect(card.locator('.shell')).toHaveClass('shell wide');
+      const facts = (await card.locator('.clean-facts').boundingBox())!;
+      const steps = (await card.locator('.past-steps').boundingBox())!;
+      expect(Math.abs(steps.x - (facts.x + facts.width + 16))).toBeLessThanOrEqual(1);
+      expect(Math.abs(steps.y - facts.y)).toBeLessThanOrEqual(1);
+      expect(facts.width).toBeGreaterThanOrEqual(320);
+      expect(steps.width).toBeGreaterThanOrEqual(320);
+      expect(await sticking(card)).toEqual([]);
+    }
+  });
+
+  test('"Back" gets the focus when the list that had it leaves', async ({ page }) => {
+    const card = await openHistory(page);
+    const row = card.locator('.record').nth(ROW.zones);
+    await row.click();
+    await row.focus();
+    await setWidth(page, 500);
+    await expect(card.locator('.record')).toHaveCount(0);
+    await expect(back(card)).toBeFocused();
+  });
+
+  test('a reopened history shows the row of the opened clean', async ({ page }) => {
+    // Low, so that the list reaches below the window: the page must not move.
+    await page.setViewportSize({ width: 1440, height: 400 });
+    const card = await openHistory(page);
+    const list = card.locator('.history');
+    const row = card.locator('.record').nth(15);
+    await row.click();
+    await expect(row).toHaveAttribute('aria-current', 'true');
+    await card.getByRole('button', { name: 'Now', exact: true }).click();
+    await expect(list).toHaveCount(0);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await card.getByRole('button', { name: 'History', exact: true }).click();
+    await expect(row).toHaveAttribute('aria-current', 'true');
+    const frame = (await list.boundingBox())!;
+    const box = (await row.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(frame.y);
+    expect(box.y + box.height).toBeLessThanOrEqual(frame.y + frame.height + 1);
+    expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
   test('at 800 px the timeline is below the facts', async ({ page }, testInfo) => {

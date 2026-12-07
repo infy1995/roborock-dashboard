@@ -149,14 +149,16 @@ side by side:
 
 As with the [map](#map), the card returns to one column only 24 px below that
 width. The list scrolls by itself, at most as high as the window leaves, and
-stays where you scrolled it when a new clean arrives. On very wide screens the
-columns stop growing at 1600 px and stand in the middle.
+stays where you scrolled it when a new clean arrives; when you open the history
+again, it shows the row of the clean you opened. On very wide screens the columns
+stop growing at 1312 px and stand in the middle.
 
 Until you select a clean, the newest one is shown, and its row is marked. A clean
-that arrives later does not take its place. The card reads this clean from the
-history only and never makes the integration ask the robot for it: if its
-timeline has not been read yet, select its row to ask for it. When the card is
-narrowed to one column, that clean is closed again, while a clean you selected
+that arrives later does not take its place while the list holds the shown one. The
+card reads this clean from the history only and never makes the integration ask
+the robot for it: if its timeline has not been read yet, select its row to ask
+for it, which may show "Loading…" while the integration asks the robot. When the
+card is narrowed to one column, that clean is closed again, while a clean you selected
 stays open. While the history is loading, empty or cannot be loaded, there are no
 columns.
 

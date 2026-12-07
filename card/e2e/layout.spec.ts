@@ -164,7 +164,7 @@ for (const screen of [
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, `monitor-${screen.width}x${screen.height}`);
 
-    // The history in three columns, together at most 100rem wide and in the
+    // The history in three columns, together at most 82rem wide and in the
     // middle of the card, which has 16 px of padding and 1 px of border on each
     // side.
     const content = screen.width - 256 - 34;
@@ -172,9 +172,14 @@ for (const screen of [
     await expect(card.locator('.record').filter({ visible: true })).toHaveCount(20);
     expect((await card.boundingBox())!.width).toBe(screen.width - 256);
     await expectColumns(card, 'wide');
+    // The timeline stands right beside the facts that are read.
+    const read = (await card.locator('dl').boundingBox())!;
+    const steps = (await card.locator('.past-steps').boundingBox())!;
+    expect(steps.x - (read.x + read.width)).toBeLessThanOrEqual(32);
     const outer = (await card.boundingBox())!;
     const panel = (await card.locator('.history-panel').boundingBox())!;
-    expect(panel.width).toBe(Math.min(content, 1600));
+    // The list of 18rem, facts of 40rem, the timeline of 22rem and two gaps.
+    expect(panel.width).toBe(Math.min(content, 1312));
     expect(Math.abs(panel.x - outer.x - 17 - (content - panel.width) / 2)).toBeLessThanOrEqual(1);
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, `monitor-${screen.width}x${screen.height}-history`);

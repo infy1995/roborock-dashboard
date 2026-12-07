@@ -106,6 +106,18 @@ function Cleans({
       focusIfLost(row);
     }
   }, []);
+  // A list that comes with a clean beside it, as when the tab is opened again,
+  // shows the row of that clean. Not `scrollIntoView`, which also moves the page.
+  useLayoutEffect(() => {
+    const list = root.current!;
+    const row = list.querySelector(`[data-record="${selected}"]`);
+    if (row) {
+      const below = row.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom;
+      if (below > 0) {
+        list.scrollTop += below;
+      }
+    }
+  }, []);
   // The clean on top after the last render, and how far down the list it stood.
   const top = useRef<{ id: number; at: number } | null>(null);
   // A newer clean must not move a list that is scrolled. Not left to the browser:
