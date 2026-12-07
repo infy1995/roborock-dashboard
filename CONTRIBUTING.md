@@ -177,8 +177,10 @@ container (it needs Docker), so no browser is installed into WSL; arguments go t
 run. The script runs a copy outside the repository and prints where its
 screenshots and report are.
 
-In CI the `e2e` job uploads both as the artifact `card-browser-tests`, also when
-a test fails, and keeps it for 14 days.
+In CI the `e2e` job installs only Chromium's headless shell and relies on the
+system libraries of the runner image (no `--with-deps`, which runs apt). It
+uploads the screenshots and the report as the artifact `card-browser-tests`, also
+when a test fails, and keeps it for 14 days.
 
 The `e2e-updated` check of a pull request into `develop` fails when it changes
 `card/src/` (not counting `*.test.ts`, `*.test.tsx` and `card/src/testing/`) but
