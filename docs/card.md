@@ -136,6 +136,32 @@ older cleans cannot be loaded, the list stays, says that it may be out of date
 and offers "Try again". How many cleans are kept is set in the
 [options](entities.md#options).
 
+### Beside each other
+
+From 700 px inside the card, as in a panel view, the list and one clean stand
+side by side:
+
+| Width inside the card | Layout |
+| --- | --- |
+| below 700 px | The list, or the clean you selected, with "Back" to the list. |
+| 700 to 999 px | The list in a column on the left, the clean beside it with its [timeline](#timeline) below the details. |
+| from 1000 px | Three columns: the list, the details and the timeline. |
+
+As with the [map](#map), the card returns to one column only 24 px below that
+width. The list scrolls by itself, at most as high as the window leaves, and
+stays where you scrolled it when a new clean arrives. On very wide screens the
+columns stop growing at 1600 px and stand in the middle.
+
+Until you select a clean, the newest one is shown, and its row is marked. A clean
+that arrives later does not take its place. The card reads this clean from the
+history only and never makes the integration ask the robot for it: if its
+timeline has not been read yet, select its row to ask for it. When the card is
+narrowed to one column, that clean is closed again, while a clean you selected
+stays open. While the history is loading, empty or cannot be loaded, there are no
+columns.
+
+### Details of a clean
+
 Select a clean to see its details:
 
 | Detail | Meaning |
@@ -148,19 +174,20 @@ Select a clean to see its details:
 | Error | The robot error recorded for the clean by name, or "None". |
 
 Above them are the day and time the clean began and whether it was completed or
-interrupted. "Back" returns to the list; the opened clean stays open while you
-look at "Now". Open details follow the history: if the record changes, as after
-its [second read](entities.md#clean-history), they show the new values. A clean
-that cannot be read right now says so; go back and open it again later.
+interrupted. In one column "Back" returns to the list; the opened clean stays
+open while you look at "Now". Open details follow the history: if the record
+changes, as after its [second read](entities.md#clean-history), they show the new
+values. A clean that cannot be read right now says so; open it again later.
 
 The details show no map yet. Core's image entity always draws the map as it is
 now, not as it was during the clean, so a map there would mislead.
 
 ### Timeline
 
-Below the details, "Timeline" shows the steps of the clean, chosen and worded as
-[while the vacuum cleans](#while-the-vacuum-cleans), but all of them at once and
-with no room marked as being cleaned. In place of the steps it may say:
+"Timeline", below the details or, in a wide card, beside them, shows the steps of
+the clean, chosen and worded as [while the vacuum cleans](#while-the-vacuum-cleans),
+but all of them at once and with no room marked as being cleaned. In place of the
+steps it may say:
 
 | Text | Meaning |
 | --- | --- |
@@ -172,14 +199,15 @@ A robot without timelines of past cleans (see
 [Robot support](entities.md#robot-support)) has no such section.
 
 The [history](entities.md#clean-history) reads the timelines in the background.
-Opening a clean whose timeline is still missing also asks the robot for it,
+Selecting a clean whose timeline is still missing also asks the robot for it,
 unless [something stands in the way](websocket.md#what-is-read-from-the-robot),
-such as a running clean. The card shows "Loading…" while it waits for the
-answer, which can take a while. A change of the history can show the details
+such as a running clean; the newest clean that is
+[shown by itself](#beside-each-other) asks for nothing. The card shows "Loading…"
+while it waits for the answer, which can take a while. A change of the history can show the details
 before that, with "The timeline has not been read yet."; for a clean that was not
 stored yet that is what usually happens, as soon as the clean is stored. The card
-does not ask again on its own for a timeline that did not come: go back and open
-the clean again later.
+does not ask again on its own for a timeline that did not come: open the clean
+again later.
 
 ## Texts and values
 

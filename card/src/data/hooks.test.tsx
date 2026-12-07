@@ -690,7 +690,7 @@ describe('useRecord with the history', () => {
     'the history lists it anew',
   ];
 
-  function opened() {
+  function opened(ask?: boolean) {
     const fake = fakeConnection();
     const calls: { message: object; resolve(data: unknown): void; reject(error: unknown): void }[] =
       [];
@@ -701,7 +701,7 @@ describe('useRecord with the history', () => {
     const hass = (connection = fake.connection) => fakeHass({ connection, callWS });
     const seen: Loadable<RecordPayload>[] = [];
     function Probe(props: { hass: Hass; recordId: number; pushed?: HistoryPayload }) {
-      seen.push(useRecord(props.hass, VACUUM, props.recordId, props.pushed));
+      seen.push(useRecord(props.hass, VACUUM, props.recordId, props.pushed, ask));
       return null;
     }
     let container: HTMLElement | undefined;
@@ -757,6 +757,17 @@ describe('useRecord with the history', () => {
   });
 
   const messages = (hook: ReturnType<typeof opened>) => hook.calls.map((call) => call.message);
+
+  it('never asks the robot for a record read without leave, also when repeated', async () => {
+    silenceDebug();
+    const hook = opened(false);
+    await hook.show(push(5));
+    await settle(() => hook.calls[0].reject(LOST));
+    await settle(hook.fake.reconnect);
+    await hook.show(push(5, 4));
+    expect(hook.calls.length).toBeGreaterThanOrEqual(3);
+    expect(messages(hook)).toStrictEqual(hook.calls.map(() => fromHistory));
+  });
   /** Shows the record while the integration is still loading, then loaded. */
   async function comesUp(hook: ReturnType<typeof opened>, error: unknown) {
     await hook.show(push(4), 5, { ...hook.hass(), config: { components: [] } });

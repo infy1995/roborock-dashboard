@@ -24,6 +24,10 @@ changes bump the minor version.
   map it does not have yet, as during a restart, as a failed login. A picture
   that cannot be loaded is left out. The details of a past clean show no map
   yet, as the picture is always the current map.
+- From 700 px of width the card shows the history in columns: the list of
+  cleans, which scrolls by itself, beside the details of one clean, and from
+  1000 px its timeline in a third column. Until you select a clean the newest one
+  is shown as the history holds it, without asking the robot.
 - The details of a past clean show its steps, read from the robot after each
   clean and kept with the history. Cleans already stored are filled in the
   background while the robot still remembers them. Needs a robot that reports

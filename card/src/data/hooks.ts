@@ -277,15 +277,17 @@ function useListedAgain(
  * more after the dock work or its timeline arrives, so it is read anew with
  * every history push that lists it (`pushed`: the latest one). Otherwise only a
  * failed first read is repeated. The integration may ask the robot only for the
- * first read, which the user caused by opening the record. A repetition of it
- * may ask the robot only while the integration has not answered any of them
- * (`AWAY`) and no record is shown.
+ * first read, and only with `ask`: the user caused it by opening the record. A
+ * repetition of it may ask the robot only while the integration has not answered
+ * any of them (`AWAY`) and no record is shown. Without `ask`, which must not
+ * change while the record is read, no read ever does.
  */
 export function useRecord(
   hass: Hass,
   entityId: string,
   recordId: number,
   pushed?: HistoryPayload,
+  ask = true,
 ): Loadable<RecordPayload> {
   const latest = useRef(hass);
   latest.current = hass;
@@ -311,7 +313,7 @@ export function useRecord(
         handlers.error(code);
       };
       // `start` runs in the effect of a render: `shown` holds that render's value.
-      const fetch = !read.refused && !shown.current;
+      const fetch = ask && !read.refused && !shown.current;
       return requestRecord(
         latest.current,
         entityId,

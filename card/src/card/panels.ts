@@ -20,8 +20,12 @@ export interface DashboardData {
   loadMore(): void;
   /** Asks for `history` again, after older cleans could not be loaded. */
   retryMore(): void;
-  /** A hook: call it as one. */
-  useRecord(recordId: number): Loadable<RecordPayload>;
+  /**
+   * A hook: call it as one. With `ask` false the integration answers from its
+   * history alone; otherwise it may ask the robot, which only a clean that the
+   * user opened allows.
+   */
+  useRecord(recordId: number, ask?: boolean): Loadable<RecordPayload>;
   /**
    * The picture to show for an image entity; `held` while it must not be asked
    * for but comes back by itself (not connected, states not refreshed yet); null

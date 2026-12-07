@@ -1,8 +1,18 @@
 // Where the card puts its map, and the steps or the last clean beside or below
 // it, at the widths it is given, and that nothing of it is wider than the card.
-import type { Locator, Page } from '@playwright/test';
+import type { Locator } from '@playwright/test';
 import type { Form } from '../src/ui/form';
-import { expect, loadedMap, openDemo, setWidth, shot, sticking, test } from './card';
+import {
+  expect,
+  expectColumns,
+  loadedMap,
+  openDemo,
+  resize,
+  setWidth,
+  shot,
+  sticking,
+  test,
+} from './card';
 import { WIDTHS } from './widths';
 
 // The card shows 408 x 416 of the demo's picture of 520 x 480: the drawing and
@@ -60,18 +70,6 @@ async function expectForm(card: Locator, form: Form) {
       expect(Math.abs(beside.width - width)).toBeLessThanOrEqual(1);
     }
   }).toPass({ timeout: 5000 });
-}
-
-/**
- * Sets the width and lets two frames pass, so that the card has seen it and has
- * drawn: a form that is to stay would else be looked at before it could change.
- */
-async function resize(page: Page, px: number) {
-  await setWidth(page, px);
-  await page.evaluate(
-    () =>
-      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
-  );
 }
 
 /** The map of a monitor is well above 28rem and leaves room for what is above it. */
@@ -166,15 +164,18 @@ for (const screen of [
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, `monitor-${screen.width}x${screen.height}`);
 
-    // The history, as wide as the card: 16 px of padding and 1 px of border on
-    // each side.
+    // The history in three columns, together at most 100rem wide and in the
+    // middle of the card, which has 16 px of padding and 1 px of border on each
+    // side.
     const content = screen.width - 256 - 34;
-    const width = async (selector: string) =>
-      (await card.locator(selector).first().boundingBox())!.width;
     await card.getByRole('button', { name: 'History', exact: true }).click();
-    await expect(card.locator('.record').filter({ visible: true })).toHaveCount(20);
+    await expect(card.locator('.record')).toHaveCount(20);
     expect((await card.boundingBox())!.width).toBe(screen.width - 256);
-    expect(await width('.record')).toBe(content);
+    await expectColumns(card, 'wide');
+    const outer = (await card.boundingBox())!;
+    const panel = (await card.locator('.history-panel').boundingBox())!;
+    expect(panel.width).toBe(Math.min(content, 1600));
+    expect(Math.abs(panel.x - outer.x - 17 - (content - panel.width) / 2)).toBeLessThanOrEqual(1);
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, `monitor-${screen.width}x${screen.height}-history`);
 
@@ -187,7 +188,10 @@ for (const screen of [
     await expect(card.locator('.past-steps .step').filter({ visible: true })).toHaveCount(2);
     await expect(card.locator('.map-frame')).toHaveCount(0);
     expect((await card.boundingBox())!.width).toBe(screen.width - 256);
-    expect(await width('dl')).toBe(content);
+    await expectColumns(card, 'wide');
+    // The facts are not stretched beyond what can be read across: 40rem.
+    const facts = (await card.locator('.clean-facts').boundingBox())!;
+    expect((await card.locator('dl').boundingBox())!.width).toBe(Math.min(facts.width, 640));
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, `monitor-${screen.width}x${screen.height}-clean`);
   });

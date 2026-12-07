@@ -78,8 +78,10 @@ export function Shell(props: {
     stateText: props.stateText,
     loadMore: () => setLimit((old) => Math.min(old + HISTORY_PAGE, HISTORY_MAX)),
     retryMore: () => setRetries((old) => old + 1),
-    useRecord: (recordId) =>
-      useRecord(hass, entityId, recordId, history.status === 'ready' ? history.data : undefined),
+    useRecord: (recordId, ask) => {
+      const pushed = history.status === 'ready' ? history.data : undefined;
+      return useRecord(hass, entityId, recordId, pushed, ask);
+    },
     mapPicture: (id) => {
       // Logged here, once for each change of the reason.
       const stale = props.held ? hass.states : memory.stale;

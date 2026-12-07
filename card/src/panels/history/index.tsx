@@ -1,16 +1,51 @@
-// "History": the past cleans, or the one that was opened.
+// "History": the past cleans, and the one that was opened. A medium or wide card
+// shows the two side by side, with the newest clean until one is opened.
 import { useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import { Details } from './details';
-import { List } from './list';
+import { List, newestFirst } from './list';
 
 export function HistoryPanel(props: PanelProps) {
-  const { recordId } = props.nav;
-  // The clean seen last, so that the list can give its row the focus back.
+  const { form, nav } = props;
+  const { history } = props.data;
+  const { recordId } = nav;
+  const columns =
+    (form === 'medium' || form === 'wide') &&
+    history.status === 'ready' &&
+    history.data.records.length > 0;
+  // The clean opened last, so that the list can give its row the focus back.
   const seen = useRef<number | null>(null);
   if (recordId !== null) {
     seen.current = recordId;
-    return <Details key={recordId} {...props} recordId={recordId} />;
   }
-  return <List {...props} returnTo={seen.current} />;
+  // The newest clean when the columns first needed one: it stays, also when a
+  // newer one arrives.
+  const preselected = useRef<number | null>(null);
+  if (columns && recordId === null && preselected.current === null) {
+    console.debug(
+      'roborock-dashboard-card: showing the newest clean as stored, without asking the robot',
+    );
+    preselected.current = newestFirst(history.data.records)[0].record_id;
+  }
+  const shown = recordId ?? (columns ? preselected.current : null);
+  // Only a clean that the user opened may be asked of the robot.
+  const opened = recordId !== null;
+
+  // One tree in every form, and keys: a change of form remounts no clean.
+  return (
+    <div class={columns ? 'history-panel columns' : 'history-panel'}>
+      {(columns || recordId === null) && (
+        <List key="list" {...props} returnTo={seen.current} selected={columns ? shown : null} />
+      )}
+      {shown !== null && (
+        <Details
+          key={`${shown}:${opened}`}
+          {...props}
+          recordId={shown}
+          ask={opened}
+          back={!columns}
+        />
+      )}
+    </div>
+  );
 }

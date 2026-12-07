@@ -1,5 +1,5 @@
 // One past clean: when it began, how it ended, what the robot recorded and its
-// steps.
+// steps. A wide card puts the steps beside the rest.
 import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { RecordPayload } from '../../data/types';
@@ -13,16 +13,30 @@ import { ErrorNotice, Notice } from '../../ui/notice';
 import { Timeline } from '../../ui/timeline';
 import { Interrupted } from './result';
 
-export function Details({ data, nav, t, language, recordId }: PanelProps & { recordId: number }) {
-  const record = data.useRecord(recordId);
-  const back = useRef<HTMLButtonElement>(null);
-  // Opening a clean removes the row or button that had the focus.
-  useLayoutEffect(() => focusIfLost(back.current!), []);
+interface DetailsProps extends PanelProps {
+  recordId: number;
+  /** Whether the integration may ask the robot for what it lacks of the clean. */
+  ask: boolean;
+  /** Whether there is a way back to the list, which is not beside the clean. */
+  back: boolean;
+}
+
+export function Details({ data, nav, t, language, recordId, ask, back }: DetailsProps) {
+  const record = data.useRecord(recordId, ask);
+  const button = useRef<HTMLButtonElement>(null);
+  // Opening a clean in one column removes the row or button that had the focus.
+  useLayoutEffect(() => {
+    if (button.current) {
+      focusIfLost(button.current);
+    }
+  }, []);
   return (
     <>
-      <button ref={back} type="button" class="back" onClick={() => nav.open('history', null)}>
-        {t('details.back')}
-      </button>
+      {back && (
+        <button ref={button} type="button" class="back" onClick={() => nav.open('history', null)}>
+          {t('details.back')}
+        </button>
+      )}
       {record.status === 'loading' ? (
         <Notice>{t('notice.loading')}</Notice>
       ) : record.status === 'error' ? (
@@ -65,28 +79,30 @@ function Clean({
     ['details.error', formatError(record.error, t)],
   ];
   return (
-    <>
-      <h2>
-        {record.begin === null
-          ? DASH
-          : t('details.headline', {
-              day: dayLabel(record.begin, new Date(), t, language),
-              time: formatTime(record.begin),
-            })}
-      </h2>
-      <p class="result secondary">
-        {record.result === 'interrupted' ? <Interrupted t={t} /> : t('clean.completed')}
-      </p>
-      <dl>
-        {facts.map(([label, value]) => (
-          <div key={label}>
-            <dt>{t(label)}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
+    <div class="clean">
+      <div class="clean-facts">
+        <h2>
+          {record.begin === null
+            ? DASH
+            : t('details.headline', {
+                day: dayLabel(record.begin, new Date(), t, language),
+                time: formatTime(record.begin),
+              })}
+        </h2>
+        <p class="result secondary">
+          {record.result === 'interrupted' ? <Interrupted t={t} /> : t('clean.completed')}
+        </p>
+        <dl>
+          {facts.map(([label, value]) => (
+            <div key={label}>
+              <dt>{t(label)}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
       <PastSteps record={record} t={t} />
-    </>
+    </div>
   );
 }
 

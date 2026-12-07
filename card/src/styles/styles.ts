@@ -72,7 +72,7 @@ nav button[aria-current] {
 .panel {
   padding-top: 16px;
 }
-.summary, .panel > .secondary {
+.summary, .panel > .secondary, .clean-facts > .secondary {
   margin-top: 4px;
 }
 .notice {
@@ -253,6 +253,7 @@ ol, ul {
   margin-top: -8px;
 }
 dl {
+  max-width: 40rem;
   margin-top: 16px;
   border-top: 1px solid var(--divider-color);
 }
@@ -340,5 +341,41 @@ dt {
 }
 .past-steps p {
   margin-top: 4px;
+}
+/* The history in columns, in a medium or wide card: the list, which scrolls by
+   itself, beside the shown clean, whose row is marked. */
+.history-panel.columns {
+  display: grid;
+  grid-template-columns: 18rem minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  max-width: 100rem;
+  margin: 0 auto;
+}
+.columns > .history {
+  max-height: max(28rem, 100vh - 14rem);
+  overflow: auto;
+  /* The list keeps its place by itself (panels/history/list.tsx). */
+  overflow-anchor: none;
+}
+.columns .day h3, .columns .record, .columns > .history > .notice, .columns > .history > .action {
+  padding-left: 8px;
+}
+.columns .record[aria-current] {
+  box-shadow: inset 3px 0 0 var(--primary-color);
+}
+/* Inside the row, as the list cuts off what stands out of it. */
+.columns > .history button:focus-visible {
+  outline-offset: -2px;
+}
+/* A wide card: the steps of the clean in a column beside its facts. */
+.wide .clean:has(> .past-steps) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22rem;
+  gap: 16px;
+  align-items: start;
+}
+.wide .clean > .past-steps {
+  margin-top: 0;
 }
 `;

@@ -38,6 +38,7 @@ export const SCENARIOS = {
   'record-loading': 'Clean loading',
   'record-gone': 'Clean not found',
   'late-timeline': 'Timeline that arrives late',
+  'new-clean': 'Clean added to the history',
 };
 export type Scenario = keyof typeof SCENARIOS;
 
@@ -182,14 +183,28 @@ function livePayload(scenario: Scenario, updated: boolean): LivePayload {
   return idle;
 }
 
-function historyPayload(scenario: Scenario, limit: number): HistoryPayload {
+/** A clean that finished after the newest of the examples. */
+const added: RecordSummary = {
+  ...examples[0],
+  record_id: record.record_id + 3600,
+  begin: moved(examples[0].begin, 3600_000),
+  end: moved(examples[0].end, 3600_000),
+};
+
+/** `updated`: after "Next update". */
+function historyPayload(scenario: Scenario, limit: number, updated: boolean): HistoryPayload {
   if (scenario === 'empty-history' || scenario === 'filling-empty') {
     return { records: [], total: 0, complete: scenario === 'empty-history' };
   }
   if (scenario === 'sparse') {
     return { records: [blank], total: 1, complete: true };
   }
-  const records = scenario === 'first-fill' ? examples : allRecords;
+  const records =
+    scenario === 'first-fill'
+      ? examples
+      : scenario === 'new-clean' && updated
+        ? [added, ...allRecords]
+        : allRecords;
   return {
     records: records.slice(0, limit),
     total: records.length,
@@ -377,7 +392,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           type === SUBSCRIBE_LIVE
             ? // The battery drops with each return, to show that the card asked again.
               { ...live, battery: live.battery === null ? null : live.battery - returns }
-            : historyPayload(scenario, limit);
+            : historyPayload(scenario, limit, updated);
         callback(payload as T);
       };
       return answer(type, limit, () => {

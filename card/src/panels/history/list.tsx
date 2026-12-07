@@ -13,6 +13,12 @@ import { Interrupted } from './result';
 interface ListProps extends PanelProps {
   /** The clean whose row gets the focus back when the list returns. */
   returnTo: number | null;
+  /** The clean shown beside the list, whose row is marked. */
+  selected: number | null;
+}
+
+export function newestFirst(records: RecordSummary[]): RecordSummary[] {
+  return [...records].sort((a, b) => beganAt(b) - beganAt(a));
 }
 
 export function List(props: ListProps) {
@@ -30,11 +36,13 @@ function Row({
   record,
   t,
   language,
+  current,
   onOpen,
 }: {
   record: RecordSummary;
   t: Translate;
   language: string;
+  current: boolean;
   onOpen(): void;
 }) {
   const time = formatTime(record.begin);
@@ -49,6 +57,7 @@ function Row({
       type="button"
       class="record"
       data-record={record.record_id}
+      aria-current={current ? 'true' : undefined}
       // Only interrupted cleans are marked; the label names every result.
       aria-label={t('history.row', { time, clean, start, result })}
       onClick={onOpen}
@@ -82,11 +91,12 @@ function Cleans({
   t,
   language,
   returnTo,
+  selected,
   history,
   moreError,
 }: ListProps & { history: HistoryPayload; moreError: string | undefined }) {
   const { records, total, complete } = history;
-  const sorted = [...records].sort((a, b) => beganAt(b) - beganAt(a));
+  const sorted = newestFirst(records);
   const older = moreError !== undefined || records.length < total;
   const root = useRef<HTMLDivElement>(null);
   const rows = () => root.current!.querySelectorAll<HTMLButtonElement>('.record');
@@ -96,6 +106,24 @@ function Cleans({
       focusIfLost(row);
     }
   }, []);
+  // The clean on top after the last render, and how far down the list it stood.
+  const top = useRef<{ id: number; at: number } | null>(null);
+  // A newer clean must not move a list that is scrolled. Not left to the browser:
+  // Safari has no scroll anchoring.
+  useLayoutEffect(() => {
+    const list = root.current!;
+    const at = (row: Element) =>
+      row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+    const first = rows()[0];
+    const before = top.current;
+    if (before && list.scrollTop > 0 && Number(first?.dataset.record) !== before.id) {
+      const moved = list.querySelector(`[data-record="${before.id}"]`);
+      if (moved) {
+        list.scrollTop += at(moved) - before.at;
+      }
+    }
+    top.current = first ? { id: Number(first.dataset.record), at: at(first) } : null;
+  });
   // The oldest clean shown when older ones were asked for.
   const oldest = useRef<number | null>(null);
   useLayoutEffect(() => {
@@ -132,6 +160,7 @@ function Cleans({
                   record={record}
                   t={t}
                   language={language}
+                  current={record.record_id === selected}
                   onOpen={() => nav.open('history', record.record_id)}
                 />
               </li>

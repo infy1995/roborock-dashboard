@@ -17,9 +17,11 @@ import {
   fakeHass,
   mount,
   settle,
+  stubWidth,
   texts,
   VACUUM,
 } from '../../testing/fake-hass';
+import type { Form } from '../../ui/form';
 import { HistoryPanel } from '.';
 
 const t = createTranslator('en');
@@ -37,7 +39,12 @@ function at(record_id: number, ...time: [number, number, number, number, number]
   return { ...completed, record_id, begin: new Date(...time).toISOString() };
 }
 
-function element(data: Partial<DashboardData>, nav: Partial<Nav> = {}, language = 'en') {
+function element(
+  data: Partial<DashboardData>,
+  nav: Partial<Nav> = {},
+  language = 'en',
+  form: Form = 'narrow',
+) {
   return (
     <HistoryPanel
       data={{
@@ -54,7 +61,7 @@ function element(data: Partial<DashboardData>, nav: Partial<Nav> = {}, language 
       }}
       nav={{ panel: 'history', recordId: null, available: () => true, open: () => {}, ...nav }}
       t={createTranslator(language)}
-      form="narrow"
+      form={form}
       language={language}
     />
   );
@@ -82,6 +89,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   document.body.replaceChildren();
 });
 
@@ -222,7 +230,7 @@ describe('history details', () => {
   it('asks for the opened record and shows what it holds', async () => {
     const useRecord = vi.fn(() => ready(full));
     const { root } = await show({ useRecord }, opened);
-    expect(useRecord).toHaveBeenCalledWith(full.record_id);
+    expect(useRecord).toHaveBeenCalledWith(full.record_id, true);
     expect(root.querySelector('h2')?.textContent).toBe(
       `${day(full)}, ${formatTime(full.begin)}`,
     );
@@ -371,7 +379,9 @@ describe('history details: timeline', () => {
   it('shows the steps of a read timeline below the facts, under a heading', async () => {
     const { root } = await show(detail(), opened);
     expect(texts(root, 'h3')).toEqual(['Timeline']);
-    expect(root.querySelector('dl')!.nextElementSibling).toBe(root.querySelector('.past-steps'));
+    const parts = [...root.querySelector('.clean')!.children];
+    expect(parts.map((part) => part.className)).toEqual(['clean-facts', 'past-steps']);
+    expect(parts[0].lastElementChild).toBe(root.querySelector('dl'));
     expect(labels(root)).toEqual(['Start: Kitchen', 'Unknown step (99)']);
     expect(said(root)).toEqual([]);
   });
@@ -671,5 +681,275 @@ describe('history in the card', () => {
     await settle(() => button(root, 'Back')!.click());
     expect(rows(root)).toHaveLength(3);
     expect(document.activeElement).toBe(rows(root)[0]);
+  });
+});
+
+describe('history in columns', () => {
+  const PRESELECTED =
+    'roborock-dashboard-card: showing the newest clean as stored, without asking the robot';
+  const asked = (record: RecordSummary) => ({
+    type: 'roborock_dashboard/record',
+    entity_id: VACUUM,
+    record_id: record.record_id,
+  });
+  const stored = (record: RecordSummary) => ({ ...asked(record), fetch: false });
+  const some = (records = fixture.records) => ({
+    records,
+    total: records.length,
+    complete: true,
+  });
+  const newer = at(1_800_000_000, 2026, 11, 5, 17, 0);
+
+  /** The history tab of a card of this width, before its list arrived. */
+  async function wide(width: number) {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const resize = stubWidth(width);
+    const fake = fakeConnection();
+    const callWS = vi.fn(() => Promise.resolve(full));
+    const hass = fakeHass({
+      connection: fake.connection,
+      callWS: callWS as unknown as ReturnType<typeof fakeHass>['callWS'],
+    });
+    const root = await mount(
+      <Shell
+        hass={hass}
+        entityId={VACUUM}
+        name="Robot"
+        stateText="Charging"
+        panels={PANELS}
+        t={t}
+      />,
+    );
+    await settle(() => button(root, 'History')!.click());
+    const send = (data: HistoryPayload = some()) => settle(() => fake.latest('history').send(data));
+    const messages = () => (callWS.mock.calls as unknown[][]).map(([sent]) => sent);
+    const said = () => debug.mock.calls.filter(([text]) => text === PRESELECTED);
+    const set = async (next: number) => {
+      await resize.set(next);
+      await settle();
+    };
+    return { root, fake, callWS, send, messages, said, set };
+  }
+
+  const panel = (root: ParentNode) => root.querySelector('.history-panel')!;
+  const current = (root: ParentNode) =>
+    rows(root)
+      .filter((row) => row.getAttribute('aria-current') === 'true')
+      .map((row) => Number(row.dataset.record));
+
+  it.each([800, 1100])(
+    'shows the newest clean at %s px without letting the integration ask the robot',
+    async (width) => {
+      const { root, send, messages, said } = await wide(width);
+      // Not in the order of the payload: the one that began last.
+      await send(some([interrupted, completed, empty]));
+      expect(panel(root).classList.contains('columns')).toBe(true);
+      expect(rows(root)).toHaveLength(3);
+      expect(root.querySelector('.clean dl')).not.toBeNull();
+      expect(current(root)).toEqual([completed.record_id]);
+      expect(messages()).toStrictEqual([stored(completed)]);
+      expect(said()).toHaveLength(1);
+    },
+  );
+
+  it('never lets a repetition of that read ask the robot either', async () => {
+    const { root, fake, callWS, send, messages } = await wide(800);
+    callWS.mockImplementationOnce(() => Promise.reject({ error: { code: 3 } }));
+    await send();
+    await settle(fake.reconnect);
+    await send();
+    expect(root.querySelector('.clean dl')).not.toBeNull();
+    expect(messages().length).toBeGreaterThan(1);
+    for (const message of messages()) {
+      expect(message).toStrictEqual(stored(completed));
+    }
+  });
+
+  it('asks as before when the user opens the preselected clean', async () => {
+    const { root, send, messages } = await wide(800);
+    await send();
+    await settle(() => rows(root)[0].click());
+    expect(messages()).toStrictEqual([stored(completed), asked(completed)]);
+    expect(current(root)).toEqual([completed.record_id]);
+  });
+
+  it('shows another clean that is opened, and keeps the focus on its row', async () => {
+    const { root, send, messages } = await wide(800);
+    await send();
+    rows(root)[2].focus();
+    await settle(() => rows(root)[2].click());
+    expect(current(root)).toEqual([empty.record_id]);
+    expect(document.activeElement).toBe(rows(root)[2]);
+    expect(messages()).toStrictEqual([stored(completed), asked(empty)]);
+  });
+
+  it('keeps the preselection when a newer clean arrives', async () => {
+    const { root, send, messages, said } = await wide(800);
+    await send();
+    await send(some([newer, ...fixture.records]));
+    expect(rows(root)).toHaveLength(4);
+    expect(current(root)).toEqual([completed.record_id]);
+    expect(messages()).toStrictEqual([stored(completed), stored(completed)]);
+    expect(said()).toHaveLength(1);
+  });
+
+  it('closes a preselected clean in a narrow card, and keeps an opened one', async () => {
+    const { root, send, set } = await wide(800);
+    await send();
+    expect(root.querySelector('.clean')).not.toBeNull();
+    await set(400);
+    expect(root.querySelector('.clean')).toBeNull();
+    expect(rows(root)).toHaveLength(3);
+    expect(current(root)).toEqual([]);
+    expect(panel(root).classList.contains('columns')).toBe(false);
+    await set(800);
+    await settle(() => rows(root)[1].click());
+    await set(400);
+    expect(root.querySelector('.clean')).not.toBeNull();
+    expect(rows(root)).toHaveLength(0);
+    await settle(() => button(root, 'Back')!.click());
+    expect(root.querySelector('.clean')).toBeNull();
+    expect(document.activeElement).toBe(rows(root)[1]);
+  });
+
+  it('reads the record no second time between medium and wide', async () => {
+    const { root, send, messages, set } = await wide(800);
+    await send();
+    const clean = root.querySelector('.clean');
+    await set(1100);
+    await set(800);
+    expect(root.querySelector('.clean')).toBe(clean);
+    expect(messages()).toStrictEqual([stored(completed)]);
+  });
+
+  it('reads a preselected clean again after a narrow card, never asking the robot', async () => {
+    const { send, messages, said, set } = await wide(800);
+    await send();
+    await set(400);
+    await set(800);
+    expect(messages()).toStrictEqual([stored(completed), stored(completed)]);
+    expect(said()).toHaveLength(1);
+  });
+
+  it('keeps an opened clean through narrow and back with one command', async () => {
+    const { root, send, messages, said, set } = await wide(400);
+    await send();
+    await settle(() => rows(root)[1].click());
+    const clean = root.querySelector('.clean');
+    await set(800);
+    expect(root.querySelector('.clean')).toBe(clean);
+    expect(current(root)).toEqual([interrupted.record_id]);
+    await set(400);
+    expect(root.querySelector('.clean')).toBe(clean);
+    expect(messages()).toStrictEqual([asked(interrupted)]);
+    expect(said()).toEqual([]);
+  });
+
+  it('has no columns, and reads no clean, below 700 px', async () => {
+    const { root, send, messages, said } = await wide(699);
+    await send();
+    expect(panel(root).classList.contains('columns')).toBe(false);
+    expect(root.querySelector('.clean')).toBeNull();
+    expect(messages()).toEqual([]);
+    expect(said()).toEqual([]);
+  });
+
+  it.each([
+    ['loading', { status: 'loading' as const }],
+    ['rejected', { status: 'error' as const, code: 'unavailable' }],
+    ['empty', page([])],
+    ['still being filled', page([], { complete: false })],
+  ])('shows the history without columns while it is %s', async (_name, state) => {
+    const useRecord = vi.fn(() => ready(full));
+    const root = await mount(element({ history: state, useRecord }, {}, 'en', 'wide'));
+    expect(panel(root).classList.contains('columns')).toBe(false);
+    expect(root.querySelector('.clean')).toBeNull();
+    expect(useRecord).not.toHaveBeenCalled();
+  });
+
+  it('shows an opened clean alone, with a way back, while there is no list', async () => {
+    const history = { status: 'error' as const, code: 'unavailable' };
+    const nav = { recordId: full.record_id };
+    const root = await mount(element({ history }, nav, 'en', 'wide'));
+    expect(panel(root).classList.contains('columns')).toBe(false);
+    expect(root.querySelector('.history')).toBeNull();
+    expect(root.querySelector('[role]')).toBeNull();
+    expect(button(root, 'Back')).toBeDefined();
+  });
+
+  it('marks the shown row and offers no way back in columns', async () => {
+    const root = await mount(element({}, { recordId: interrupted.record_id }, 'en', 'medium'));
+    expect(current(root)).toEqual([interrupted.record_id]);
+    expect(button(root, 'Back')).toBeUndefined();
+    expect([...panel(root).children].map((child) => child.className)).toEqual(['history', 'clean']);
+  });
+
+  it('marks no row in one column', async () => {
+    const root = await mount(element({}, {}, 'en', 'split'));
+    expect(rows(root).map((row) => row.getAttribute('aria-current'))).toEqual([null, null, null]);
+  });
+
+  it('gives the row of a clean opened from elsewhere the focus', async () => {
+    await mount(element({}, { recordId: interrupted.record_id }, 'en', 'wide'));
+    expect(document.activeElement?.getAttribute('data-record')).toBe(
+      String(interrupted.record_id),
+    );
+  });
+
+  describe('the place in the list', () => {
+    /** The rows stand 50 px apart, below the top of the list less what is scrolled. */
+    function layOut() {
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        const list = this.closest<HTMLElement>('.history')!;
+        const index = [...list.querySelectorAll('.record')].indexOf(this);
+        return { top: index < 0 ? 0 : index * 50 - (list.scrollTop || 0) } as DOMRect;
+      });
+    }
+
+    async function scrolled(to: number, records = fixture.records) {
+      layOut();
+      const show = (next: RecordSummary[]) =>
+        element({ history: page(next, { total: 40 }) }, {}, 'en', 'medium');
+      const root = await mount(show(records));
+      // With no clean yet there are no columns, but the list is the same one.
+      const list = root.querySelector<HTMLElement>('.history')!;
+      Object.defineProperty(list, 'scrollTop', { writable: true, value: to });
+      return { list, update: (next: RecordSummary[]) => mount(show(next), root) };
+    }
+
+    it('keeps the place of a scrolled list when a newer clean arrives', async () => {
+      const { list, update } = await scrolled(40);
+      await update([newer, ...fixture.records]);
+      expect(list.scrollTop).toBe(90);
+    });
+
+    it('moves nothing for older cleans below, also ones that come with a newer one', async () => {
+      const { list, update } = await scrolled(40);
+      const older = at(9, 2023, 9, 1, 12, 0);
+      await update([...fixture.records, older]);
+      expect(list.scrollTop).toBe(40);
+      await update([newer, ...fixture.records, older, at(8, 2023, 8, 1, 12, 0)]);
+      expect(list.scrollTop).toBe(90);
+    });
+
+    it('leaves a list that is not scrolled at its top', async () => {
+      const { list, update } = await scrolled(0);
+      await update([newer, ...fixture.records]);
+      expect(list.scrollTop).toBe(0);
+    });
+
+    it('moves nothing when the clean on top is gone', async () => {
+      const { list, update } = await scrolled(40);
+      await update([interrupted, empty]);
+      expect(list.scrollTop).toBe(40);
+    });
+
+    it('copes with a list that had no clean yet', async () => {
+      const { list, update } = await scrolled(0, []);
+      await update(fixture.records);
+      expect(list.scrollTop).toBe(0);
+    });
   });
 });
