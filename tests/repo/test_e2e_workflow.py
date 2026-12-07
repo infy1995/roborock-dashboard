@@ -76,3 +76,8 @@ def test_inputs_come_from_the_api_not_from_the_pr_code() -> None:
     for part in ("/labels", "/files", "--jq '.user.login'"):
         assert part in run
     assert "python3 scripts/check_e2e.py" in run
+
+
+def test_a_moved_file_counts_under_its_old_path_too() -> None:
+    """A file moved out of card/src is a change of the card."""
+    assert "--jq '.[] | .filename, (.previous_filename // empty)'" in _job()

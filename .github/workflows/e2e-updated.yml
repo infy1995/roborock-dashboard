@@ -43,7 +43,7 @@ jobs:
           gh api --paginate "repos/$REPO/issues/$PR_NUMBER/labels" \
             --jq '.[].name' > "$RUNNER_TEMP/labels.txt"
           gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" \
-            --jq '.[].filename' > "$RUNNER_TEMP/files.txt"
+            --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/files.txt"
           gh api "repos/$REPO/pulls/$PR_NUMBER" \
             --jq '.user.login' > "$RUNNER_TEMP/author.txt"
           python3 scripts/check_e2e.py \

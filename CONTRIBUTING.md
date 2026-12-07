@@ -89,8 +89,8 @@ in strict mode; its settings are in `pyproject.toml` and its version is pinned i
 `requirements_test.txt`. Tests are not type-checked yet.
 
 CI (`.github/workflows`) runs ruff, mypy, the Python tests, the card checks and
-the [browser tests](#browser-tests) of the card. The hassfest and HACS validation workflows run only on GitHub; they cannot be
-run locally.
+the [browser tests](#browser-tests) of the card. The hassfest and HACS
+validation workflows run only on GitHub; they cannot be run locally.
 
 Optional [pre-commit](https://pre-commit.com/) hooks (`.pre-commit-config.yaml`)
 run ruff (with fixes), ruff format, mypy, `scripts/check_versions.py` and basic
