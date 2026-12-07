@@ -44,6 +44,7 @@ function element(
   nav: Partial<Nav> = {},
   language = 'en',
   form: Form = 'narrow',
+  fixed?: boolean,
 ) {
   return (
     <HistoryPanel
@@ -62,6 +63,7 @@ function element(
       nav={{ panel: 'history', recordId: null, available: () => true, open: () => {}, ...nav }}
       t={createTranslator(language)}
       form={form}
+      fixed={fixed}
       language={language}
     />
   );
@@ -1043,5 +1045,51 @@ describe('history in columns', () => {
       await update(fixture.records);
       expect(list.scrollTop).toBe(0);
     });
+  });
+});
+
+describe('history in a fixed card', () => {
+  /** The boxes that are regions, by their class, with their names. */
+  const regions = (root: ParentNode) =>
+    [...root.querySelectorAll('[role="region"]')].map((box) => [
+      box.className,
+      box.getAttribute('aria-label'),
+      box.getAttribute('tabindex'),
+    ]);
+
+  it.each<[Form, string, [string, string, string][]]>([
+    [
+      'wide',
+      'en',
+      [
+        ['history', 'List of cleans', '0'],
+        ['clean-facts', 'Clean', '0'],
+        ['past-steps', 'Timeline', '0'],
+      ],
+    ],
+    [
+      'wide',
+      'pl',
+      [
+        ['history', 'Lista sprzątań', '0'],
+        ['clean-facts', 'Sprzątanie', '0'],
+        ['past-steps', 'Przebieg', '0'],
+      ],
+    ],
+    // The facts and the timeline scroll together there.
+    [
+      'medium',
+      'en',
+      [
+        ['history', 'List of cleans', '0'],
+        ['clean', 'Clean', '0'],
+      ],
+    ],
+  ])('names what scrolls on its own in a %s card (%s)', async (form, language, expected) => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const root = await mount(element({}, {}, language, form, true));
+    expect(regions(root)).toEqual(expected);
+    await mount(element({}, {}, language, form, false), root);
+    expect(regions(root)).toEqual([]);
   });
 });

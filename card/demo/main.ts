@@ -35,7 +35,7 @@ class HaCard extends HTMLElement {
       :host {
         display: block;
         background: var(--card-background-color);
-        border: 1px solid var(--divider-color);
+        border: var(--ha-card-border-width, 1px) solid var(--divider-color);
         border-radius: 12px;
       }
     </style><slot></slot>`;
@@ -53,6 +53,7 @@ const switches = {
   lang: element<HTMLSelectElement>('lang'),
   theme: element<HTMLSelectElement>('theme'),
   width: element<HTMLSelectElement>('width'),
+  view: element<HTMLSelectElement>('view'),
 };
 
 for (const [value, label] of Object.entries(SCENARIOS)) {
@@ -77,9 +78,13 @@ function applyLook(): void {
   document.documentElement.style.colorScheme = switches.theme.value;
   document.documentElement.lang = switches.lang.value;
   stage.style.width = switches.width.value;
+  document.body.classList.toggle('panel', switches.view.value === 'panel');
   const query = Object.entries(switches).map(([name, select]) => [name, select.value]);
   history.replaceState(null, '', `?${new URLSearchParams(query)}`);
 }
+
+/** What Home Assistant tells a card of the view it is in. */
+const layout = () => (switches.view.value === 'panel' ? 'panel' : undefined);
 
 /** A new card and a new connection: each state starts afresh. */
 function start(): void {
@@ -95,6 +100,7 @@ function start(): void {
   next.disabled = false;
   card = document.createElement(CARD_TYPE) as RoborockDashboardCard;
   card.setConfig({ type: `custom:${CARD_TYPE}`, entity: fake.entityId });
+  card.layout = layout();
   card.hass = fake.hass(switches.lang.value);
   stage.replaceChildren(card);
 }
@@ -109,6 +115,10 @@ switches.lang.addEventListener('change', () => {
 });
 switches.theme.addEventListener('change', applyLook);
 switches.width.addEventListener('change', applyLook);
+switches.view.addEventListener('change', () => {
+  applyLook();
+  card.layout = layout();
+});
 next.addEventListener('click', () => {
   fake.next();
   card.hass = fake.hass(switches.lang.value);

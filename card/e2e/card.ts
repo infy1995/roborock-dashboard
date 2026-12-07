@@ -27,11 +27,19 @@ interface DemoParams {
   state: Scenario;
   lang: 'en' | 'pl';
   theme: 'light' | 'dark';
+  /** `panel`: the card as the panel view of Home Assistant gives it. */
+  view: 'card' | 'panel';
 }
 
 /** Opens the demo page, by default on a clean in progress, and returns the card. */
 export async function openDemo(page: Page, params: Partial<DemoParams> = {}): Promise<Locator> {
-  const wanted: DemoParams = { state: 'cleaning', lang: 'en', theme: 'light', ...params };
+  const wanted: DemoParams = {
+    state: 'cleaning',
+    lang: 'en',
+    theme: 'light',
+    view: 'card',
+    ...params,
+  };
   await page.goto(`/?${new URLSearchParams({ ...wanted, width: '100%' })}`);
   // The page keeps its default for a value it does not take.
   for (const [name, value] of Object.entries(wanted)) {

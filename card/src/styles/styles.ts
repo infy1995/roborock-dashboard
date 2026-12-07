@@ -1,5 +1,6 @@
 // The styles of the shadow root. Colours and fonts come from the theme of Home
 // Assistant only. Three text sizes: 22, 15 and 13 px. Nothing moves.
+import { TALL } from '../ui/form';
 
 export const STYLES = `
 :host {
@@ -379,5 +380,91 @@ dt {
 }
 .wide .clean > .past-steps {
   margin-top: 0;
+}
+/* The panel view (card/shell.tsx sets \`fixed\`): the card is as high as the window
+   below the header of Home Assistant, and what does not fit scrolls inside it,
+   each column on its own. */
+@media ${TALL} {
+  ha-card:has(> .shell.fixed) {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    height: calc(100dvh - var(--header-height, 56px) - var(--safe-area-inset-top, 0px) - var(--safe-area-inset-bottom, 0px) - var(--view-container-padding-top, 0px) - var(--view-container-padding-bottom, 0px));
+    overflow: hidden;
+  }
+  .shell.fixed {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+  /* Holds the columns; what has none, as a notice, scrolls in it. */
+  .fixed > .panel {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
+  }
+  .fixed > .panel > * {
+    flex: none;
+  }
+  .fixed > .panel > .now-columns, .fixed > .panel > .history-panel.columns {
+    flex: 1;
+    min-height: 0;
+  }
+  /* "Now": without a map the steps or the last clean fill the height alone. */
+  .fixed .now-columns {
+    display: flex;
+    flex-direction: column;
+  }
+  .shell.fixed .now-columns:has(> .map-frame:not(:empty)) {
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .fixed .now-columns > .steps, .fixed .now-columns > .beside {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+  /* The map as large as its column holds, by the width or by the height. */
+  .fixed .map-frame {
+    container-type: size;
+    min-height: 0;
+  }
+  .fixed .map-view {
+    width: min(100cqw, 100cqh * var(--map-w, 4) / var(--map-h, 3));
+  }
+  .fixed .history-panel.columns {
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    width: 100%;
+  }
+  .fixed .columns > .history {
+    max-height: none;
+    min-height: 0;
+  }
+  .medium.fixed .clean {
+    min-height: 0;
+    overflow: auto;
+  }
+  .wide.fixed .clean {
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    min-height: 0;
+  }
+  .wide.fixed .clean-facts, .wide.fixed .past-steps {
+    min-height: 0;
+    overflow: auto;
+  }
+  /* Inside what scrolls, which would cut off an outline that stands out. */
+  .fixed [role='region']:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: -2px;
+  }
+  .fixed > .panel button:focus-visible {
+    outline-offset: -2px;
+  }
 }
 `;

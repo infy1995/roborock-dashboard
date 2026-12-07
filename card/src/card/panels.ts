@@ -57,6 +57,8 @@ export interface PanelProps {
   language: string;
   /** The layout the width of the card has room for. */
   form: Form;
+  /** True in a panel view whose columns scroll on their own. */
+  fixed?: boolean;
 }
 
 export interface PanelDef {

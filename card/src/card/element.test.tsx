@@ -1,5 +1,13 @@
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
-import { fakeConnection, fakeHass, MAP, settle, texts, VACUUM } from '../testing/fake-hass';
+import {
+  fakeConnection,
+  fakeHass,
+  MAP,
+  settle,
+  stubWidth,
+  texts,
+  VACUUM,
+} from '../testing/fake-hass';
 import { CARD_TYPE, RoborockDashboardCard } from './element';
 
 customElements.define(CARD_TYPE, RoborockDashboardCard);
@@ -24,6 +32,7 @@ describe('element', () => {
   afterEach(async () => {
     await settle(() => document.body.replaceChildren());
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('renders an ha-card with its styles in a shadow root', async () => {
@@ -237,6 +246,39 @@ describe('element', () => {
     expect(element.hass).toBeNull();
     await settle(() => element.setConfig(config));
     expect(element.shadowRoot!.childNodes).toHaveLength(0);
+  });
+
+  it('is fixed in the panel view only, and not while it is previewed', async () => {
+    stubWidth(1200);
+    const { element, root } = await add(config);
+    const shell = () => root.querySelector('.shell')!.className;
+    const tell = (change: Partial<Pick<RoborockDashboardCard, 'layout' | 'preview'>>) =>
+      settle(() => Object.assign(element, change));
+    expect(shell()).toBe('shell wide');
+    await tell({ layout: 'panel' });
+    expect(shell()).toBe('shell wide fixed');
+    // The card editor.
+    await tell({ preview: true });
+    expect(shell()).toBe('shell wide');
+    await tell({ preview: false });
+    expect(shell()).toBe('shell wide fixed');
+    await tell({ layout: 'grid' });
+    expect(shell()).toBe('shell wide');
+    await tell({ layout: undefined });
+    expect(shell()).toBe('shell wide');
+  });
+
+  it('takes the layout before it has anything to show', async () => {
+    stubWidth(800);
+    const element = document.createElement(CARD_TYPE) as RoborockDashboardCard;
+    element.layout = 'panel';
+    element.preview = undefined;
+    await settle(() => {
+      element.setConfig(config);
+      element.hass = fakeHass();
+      document.body.append(element);
+    });
+    expect(element.shadowRoot!.querySelector('.shell')!.className).toBe('shell medium fixed');
   });
 
   it('has an editor form and a stub config', () => {

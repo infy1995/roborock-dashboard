@@ -498,3 +498,76 @@ describe('now panel without live data', () => {
     expect(root.querySelector('[role="alert"]')?.textContent).toBe(t('notice.not_found'));
   });
 });
+
+describe('now panel in a fixed card', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  const element = (live: LivePayload, fixed: boolean | undefined, language = 'en') => (
+    <NowPanel
+      data={{
+        live: ready(live),
+        history: list(records),
+        stateText: 'Cleaning',
+        loadMore: () => {},
+        retryMore: () => {},
+        useRecord: () => ({ status: 'loading' }),
+        mapPicture: () => null,
+        failedPictures: new Set(),
+        mapShape: {},
+      }}
+      nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
+      t={createTranslator(language)}
+      form="wide"
+      fixed={fixed}
+      language={language}
+    />
+  );
+
+  const region = (root: ParentNode, selector: string) => {
+    const box = root.querySelector(selector)!;
+    return ['tabindex', 'role', 'aria-label'].map((name) => box.getAttribute(name));
+  };
+
+  it.each([
+    ['.steps', active, 'en', 'Steps'],
+    ['.steps', active, 'pl', 'Kroki'],
+    ['.beside', idle, 'en', 'Last clean'],
+    ['.beside', idle, 'pl', 'Ostatnie sprzątanie'],
+  ])('names %s as a region the keyboard reaches (case %#)', async (selector, live, language, name) => {
+    const root = await mount(element(live, true, language));
+    expect(region(root, selector)).toEqual(['0', 'region', name]);
+    await mount(element(live, false, language), root);
+    expect(region(root, selector)).toEqual([null, null, null]);
+  });
+
+  it('follows new steps, and the card becoming fixed', async () => {
+    const set = vi.fn();
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(500);
+    const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+    Object.defineProperty(Element.prototype, 'scrollTop', {
+      configurable: true,
+      get: () => 0,
+      set,
+    });
+    onTestFinished(() => {
+      if (descriptor) {
+        Object.defineProperty(Element.prototype, 'scrollTop', descriptor);
+      } else {
+        delete (Element.prototype as { scrollTop?: number }).scrollTop;
+      }
+    });
+    const root = await mount(element(active, false));
+    expect(set.mock.calls).toEqual([[500]]);
+    // A new message of the integration with the same steps.
+    await mount(element({ ...active, events: [...active.events] }, false), root);
+    expect(set).toHaveBeenCalledTimes(1);
+    await mount(element(active, true), root);
+    expect(set).toHaveBeenCalledTimes(2);
+    const added = { ...active.events.at(-1)!, time: active.events.at(-1)!.time + 30 };
+    await mount(element({ ...active, events: [...active.events, added] }, true), root);
+    expect(set).toHaveBeenCalledTimes(3);
+  });
+});

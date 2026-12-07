@@ -8,6 +8,7 @@ import { formatArea, formatDuration } from '../../format/values';
 import type { Translate } from '../../i18n';
 import { focusIfLost } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
+import { scrollRegion } from '../../ui/region';
 import { Interrupted } from './result';
 
 interface ListProps extends PanelProps {
@@ -92,6 +93,7 @@ function Cleans({
   language,
   returnTo,
   selected,
+  fixed,
   history,
   moreError,
 }: ListProps & { history: HistoryPayload; moreError: string | undefined }) {
@@ -159,7 +161,7 @@ function Cleans({
   const now = new Date();
 
   return (
-    <div class="history" ref={root}>
+    <div class="history" ref={root} {...scrollRegion(fixed, t('region.list'))}>
       {!complete && <Notice>{t('history.loading_older')}</Notice>}
       {complete && records.length === 0 && <Notice>{t('history.empty')}</Notice>}
       {byDay(sorted).map((day) => (

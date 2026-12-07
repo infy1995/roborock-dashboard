@@ -326,7 +326,7 @@ their sources; their stand-in for `hass` is `card/src/testing/fake-hass.ts`.
 | `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`), their payload types (`card/src/data/types.ts`) and the hooks that hold the data (`card/src/data/hooks.ts`). |
 | `panels/now/` | The "Now" panel: the current clean, or the last one. |
 | `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one clean with its facts and timeline (`card/src/panels/history/details.tsx`), which of the two are shown (`card/src/panels/history/index.tsx`: one of them, or in a medium or wide card both side by side, with the newest clean until one is opened) and the mark of an interrupted clean (`card/src/panels/history/result.tsx`). |
-| `ui/` | Parts panels share: the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), which layout the width of the card has room for (`card/src/ui/form.ts`) and whether the card can be seen (`card/src/ui/visible.ts`). |
+| `ui/` | Parts panels share: the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`) and whether the card can be seen (`card/src/ui/visible.ts`). |
 | `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`), which also gives a clean start the fields of the clean-start event sent in the same second. `card/src/format/settings.ts` decodes what a settings step changed, without texts. `card/src/format/starts.ts` decides what the start of a clean or a room shows, without texts. |
 | `i18n/` | The texts, in English and Polish. |
 | `styles/` | The styles of the shadow root. |
@@ -349,6 +349,16 @@ column, and the one it keeps is keyed, so an opened clean is never mounted (and
 read) again for a change of form. Its list keeps the place it is scrolled to
 when a newer clean is added above, without relying on the browser's scroll
 anchoring.
+
+Home Assistant tells the element where it is (`layout`, `preview`). In a panel
+view, not previewed, a `medium` or `wide` card in a window at least 500 px high
+(`useTall`) is `fixed`: the wrapper gets that class, the panels the `fixed`
+property. The stylesheet then makes `ha-card` as high as the window below the
+header and the paddings of the view, and passes that height down, so that the
+columns scroll and not the page; the map is sized by its column with container
+units. The panels name the boxes that scroll as regions, and the steps of the
+running clean stay at their end until the user scrolls away from it
+(`useStickToEnd`). No height is computed in JavaScript.
 
 The card renews its subscriptions itself (`resubscribe: false`): the
 connection of Home Assistant would renew them, but drops one that is rejected,
@@ -452,7 +462,8 @@ Rules of the card:
 
 `card/demo/` is a page for looking at the card without Home Assistant
 ([CONTRIBUTING.md](CONTRIBUTING.md#card-demo)): `card/demo/index.html` with the
-switches, `card/demo/main.ts`, which mounts the real element, and
+switches (one of them shows the card as a panel view does),
+`card/demo/main.ts`, which mounts the real element, and
 `card/demo/fake-hass.ts`, its stand-in for `hass`, fed from the payload
 examples. `card/vite.demo.config.ts` serves it. It is not part of the bundle or
 of the coverage, but `npm run verify` type-checks and lints it.

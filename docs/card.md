@@ -102,7 +102,8 @@ The map is at most 448 px high; from 700 px inside the card it may use the
 height of the window less the room for what is above it, if that is more. So
 that a scrollbar cannot make the card jump to and fro, it returns to a narrower
 layout only 24 px below the width at which it took the wider one. Without a map
-the steps or the last clean take the whole width.
+the steps or the last clean take the whole width. In a
+[panel view](#panel-view) the map is as large as its column holds instead.
 
 If the picture has empty, transparent margins around the map, the card cuts them
 off, all but a small border, so the map is drawn as large as its room allows. A
@@ -210,6 +211,29 @@ before that, with "The timeline has not been read yet."; for a clean that was no
 stored yet that is what usually happens, as soon as the clean is stored. The card
 does not ask again on its own for a timeline that did not come: open the clean
 again later.
+
+## Panel view
+
+In a [panel view](https://www.home-assistant.io/dashboards/panel/) the card is
+the whole page. From 700 px inside the card, in a window at least 500 px high,
+it fills the window below the header of Home Assistant and the page does not
+scroll. What does not fit scrolls on its own:
+
+- "Now": the steps, or the last clean. The map is as large as its column holds
+  and stays wholly on the screen.
+- "History": the list of cleans and, from 1000 px, the details and the timeline
+  apart; below that the details and the timeline of a clean together.
+
+While the vacuum cleans, the steps stay at the newest one. Scroll up to read
+earlier steps and they stay where you left them; scroll back to the end to follow
+again. "Show earlier" does not scroll; if you have not scrolled the steps
+yourself, the next new step shows the end again.
+
+Each part that scrolls can be reached with the Tab key and scrolled with the
+arrow keys.
+
+Elsewhere the page scrolls as usual: in other views, in the card editor, in a
+narrower card and in a lower window.
 
 ## Texts and values
 

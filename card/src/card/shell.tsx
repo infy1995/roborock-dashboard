@@ -1,10 +1,10 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, useRecord } from '../data/hooks';
 import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
-import { useForm } from '../ui/form';
+import { useForm, useTall } from '../ui/form';
 import type { ShapeMemory } from '../ui/map-picture';
 import type { DashboardData, Nav, PanelDef, PanelId } from './panels';
 
@@ -36,6 +36,8 @@ export function Shell(props: {
   memory?: CardMemory;
   /** True while `hass` is the one held when the card was detached. */
   held?: boolean;
+  /** True where the card is the whole of a panel view. */
+  panel?: boolean;
 }) {
   const { hass, entityId, panels, t } = props;
   const own = useRef<CardMemory>(null);
@@ -52,6 +54,20 @@ export function Shell(props: {
   // The wrapper of all the shell draws, so its width is that of the content.
   const wrapper = useRef<HTMLDivElement>(null);
   const form = useForm(wrapper);
+  const tall = useTall();
+  // The card is then as high as the window, and its columns scroll on their own.
+  const fixed = !!props.panel && (form === 'medium' || form === 'wide') && tall;
+  const wasFixed = useRef(false);
+  useLayoutEffect(() => {
+    if (fixed !== wasFixed.current) {
+      wasFixed.current = fixed;
+      console.debug(
+        fixed
+          ? 'roborock-dashboard-card: the columns of the panel view scroll on their own'
+          : 'roborock-dashboard-card: the page scrolls',
+      );
+    }
+  }, [fixed]);
   const latest = useRef(hass);
   latest.current = hass;
   const [, reconnected] = useState(0);
@@ -113,7 +129,7 @@ export function Shell(props: {
   const Panel = panels.find((panel) => panel.id === position.panel)!.component;
 
   return (
-    <div class={`shell ${form}`} ref={wrapper}>
+    <div class={`shell ${form}${fixed ? ' fixed' : ''}`} ref={wrapper}>
       <header>
         <div class="name">{props.name}</div>
         {live.status === 'ready' && (
@@ -143,6 +159,7 @@ export function Shell(props: {
           t={t}
           language={hass.language}
           form={form}
+          fixed={fixed}
         />
       </div>
     </div>

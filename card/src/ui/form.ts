@@ -1,4 +1,5 @@
-// Which of four layouts the card has room for, by the width of its content.
+// Which of four layouts the card has room for, by the width of its content, and
+// whether the window is high enough for columns that scroll on their own.
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
 
@@ -53,4 +54,28 @@ export function useForm(ref: RefObject<HTMLElement | null>): Form {
   }, []);
 
   return form;
+}
+
+/** The window in which the columns of a panel view are high enough to use. */
+export const TALL = '(min-height: 500px)';
+
+/**
+ * Whether the window is that high; true where the browser cannot say, as the
+ * stylesheet asks the same.
+ */
+export function useTall(): boolean {
+  const [tall, setTall] = useState(true);
+
+  useLayoutEffect(() => {
+    if (typeof matchMedia === 'undefined') {
+      return;
+    }
+    const query = matchMedia(TALL);
+    const follow = () => setTall(query.matches);
+    query.addEventListener('change', follow);
+    follow();
+    return () => query.removeEventListener('change', follow);
+  }, []);
+
+  return tall;
 }

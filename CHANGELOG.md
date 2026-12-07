@@ -28,6 +28,11 @@ changes bump the minor version.
   cleans, which scrolls by itself, beside the details of one clean, and from
   1000 px its timeline in a third column. Until you select a clean the newest one
   is shown as the history holds it, without asking the robot.
+- In a panel view the card fills the window and the page no longer scrolls: the
+  steps, the list of cleans, the details and the timeline each scroll on their
+  own when they do not fit, the map stays on the screen, and the steps of a
+  running clean follow the newest one until you scroll up. A narrow card, a low
+  window and other views scroll as before.
 - The details of a past clean show its steps, read from the robot after each
   clean and kept with the history. Cleans already stored are filled in the
   background while the robot still remembers them. Needs a robot that reports

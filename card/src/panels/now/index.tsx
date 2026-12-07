@@ -3,6 +3,7 @@ import type { PanelProps } from '../../card/panels';
 import { capitalize, DASH } from '../../format/values';
 import { MapPicture } from '../../ui/map-picture';
 import { ErrorNotice, Notice } from '../../ui/notice';
+import { scrollRegion } from '../../ui/region';
 import { CurrentClean } from './current-clean';
 import { LastClean } from './last-clean';
 
@@ -28,7 +29,7 @@ export function NowPanel(props: PanelProps) {
           shape={data.mapShape}
           t={t}
         />
-        <div class="beside">
+        <div class="beside" {...scrollRegion(props.fixed, t('now.last_clean'))}>
           <LastClean {...props} />
         </div>
       </div>

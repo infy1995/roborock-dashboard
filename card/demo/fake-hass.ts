@@ -39,6 +39,7 @@ export const SCENARIOS = {
   'record-gone': 'Clean not found',
   'late-timeline': 'Timeline that arrives late',
   'new-clean': 'Clean added to the history',
+  'more-steps': 'Cleaning, with a step that arrives',
 };
 export type Scenario = keyof typeof SCENARIOS;
 
@@ -159,6 +160,12 @@ function livePayload(scenario: Scenario, updated: boolean): LivePayload {
   if (scenario === 'cleaning') {
     // The next update: the clean is over.
     return updated ? idle : cleaning;
+  }
+  if (scenario === 'more-steps') {
+    // The next update: one more step.
+    const last = cleaning.events.at(-1)!;
+    const added = { ...last, time: last.time + 30 };
+    return updated ? { ...cleaning, events: [...cleaning.events, added] } : cleaning;
   }
   if (scenario === 'no-map' || scenario === 'broken-map' || scenario === 'older-fails') {
     return cleaning;
