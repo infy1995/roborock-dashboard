@@ -39,6 +39,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/models.py` | Timeline models: `CleanTimelineEvent`, `CleanTimeline` and `TimelinePage`. |
 | `parsing/converter.py` | Turns a raw timeline response into a `TimelinePage`, and an event back into its raw form. |
 | `parsing/record.py` | `CleanRecordDetail` and its parser: record responses of the robot, multi-phase merging, and the dict form kept in the store. |
+| `parsing/obstacles.py` | The obstacles of the maps that have a photo (`ObstaclePhotoRef`, `obstacle_photo_refs`) and the translation keys of the obstacle types (`OBSTACLE_KEYS`). |
 
 Besides the code: `manifest.json` (dependencies and the one place of the
 version), `strings.json` with `translations/en.json` and `translations/pl.json`,
@@ -269,7 +270,9 @@ Clean data (the live timeline, record ids, records, the timelines of past
 cleans, room names and what the robot supports) reaches the manager and the
 history only through `CleanDataSource`: `supports_live`, `supports_history`,
 `supports_dust_count`, `live_timeline`, `record_ids`, `record`, `timeline`,
-`room_names`, `rooms_of_map`, `current_map_flag` and `map_name`. The seam does not cover the rest: `manager.py`
+`room_names`, `rooms_of_map`, `current_map_flag` and `map_name`, and for the
+obstacle photos `supports_photos`, `obstacle_photos`, `photo`, `large_photo` and
+`photos_enabled`. The seam does not cover the rest: `manager.py`
 reads core's status trait (through `activity.py` and `live.py`) and the
 coordinator's `last_update_success` itself, subscribes to the coordinator for
 its updates, and creates the `RawCommandSource`.
@@ -277,6 +280,17 @@ its updates, and creates the `RawCommandSource`.
 `room_names` names the rooms of the current map, for the live clean;
 `rooms_of_map` those of one cached map, for a past clean, which may be of another
 floor. Both send nothing.
+
+`obstacle_photos` reads the obstacles that have a photo from the maps core
+holds (`home_map_content`) and sends nothing. A photo is asked with the
+library's photo trait, which the robot has only with obstacle recognition
+(`supports_photos`; without it `PhotosUnsupported` and nothing is sent). One
+photo is two requests: `get_random_pkey` over the local connection when there is
+one, else MQTT, then `get_photo`, which goes over core's cloud connection only.
+`photo` asks for the small image through the trait; `large_photo` sends the same
+command with `type` 0 on the trait's channel, as the trait has no call for it.
+`photos_enabled` asks whether taking such photos is switched on in the app. An
+unanswered request is raised as `PhotoTimeout`. No module asks for a photo yet.
 
 `current_map_flag` and `map_name` read the current map flag and a map's name from
 core's map traits, also without sending anything. The manager turns them into

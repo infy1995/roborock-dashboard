@@ -1,5 +1,5 @@
-"""Pure parsing of clean timelines and clean records, shaped like a future
-python-roborock module.
+"""Pure parsing of clean timelines, clean records and the obstacles of the maps,
+shaped like a future python-roborock module.
 
 Must not import anything from Home Assistant.
 """
@@ -16,9 +16,11 @@ from .enums import (
     CleanTimelineField,
 )
 from .models import CleanTimeline, CleanTimelineEvent, TimelinePage
+from .obstacles import OBSTACLE_KEYS, ObstaclePhotoRef, obstacle_photo_refs
 from .record import CleanRecordDetail, CleanRecordParseError, parse_record_response
 
 __all__ = [
+    "OBSTACLE_KEYS",
     "CleanRecordDetail",
     "CleanRecordParseError",
     "CleanTimeline",
@@ -27,8 +29,10 @@ __all__ = [
     "CleanTimelineEventType",
     "CleanTimelineField",
     "CleanTimelineParseError",
+    "ObstaclePhotoRef",
     "TimelinePage",
     "event_to_raw",
+    "obstacle_photo_refs",
     "parse_event",
     "parse_record_response",
     "parse_timeline_page",

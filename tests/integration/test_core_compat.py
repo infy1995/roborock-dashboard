@@ -7,6 +7,15 @@ import re
 import pytest
 from homeassistant.components.roborock import image as image_module
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from roborock.devices.rpc import v1_channel
+from roborock.devices.traits.v1 import PropertiesApi
+from roborock.devices.traits.v1.home import HomeTrait
+from roborock.devices.traits.v1.obstacle_photos import (
+    ObstaclePhotoTrait,
+    parse_photo_data,
+)
+from roborock.roborock_typing import RoborockCommand
+from vacuum_map_parser_base.map_data import MapData
 
 coordinator_module = pytest.importorskip(
     "homeassistant.components.roborock.coordinator"
@@ -43,3 +52,22 @@ def test_core_v1_coordinator_notifies_listeners_on_polls_and_pushes() -> None:
     coordinator = coordinator_module.RoborockDataUpdateCoordinator
     assert issubclass(coordinator, DataUpdateCoordinator)
     assert "async_set_updated_data" in inspect.getsource(coordinator)
+
+
+def test_library_offers_the_obstacle_photos_as_the_source_reads_them() -> None:
+    assert hasattr(PropertiesApi, "obstacle_photos")
+    for name in ("get_photo", "get_enabled", "rpc_channel", "blob_rpc_channel"):
+        assert hasattr(ObstaclePhotoTrait, name), f"the photo trait lost {name}"
+    assert callable(parse_photo_data)
+    assert RoborockCommand.GET_PHOTO == "get_photo"
+    assert isinstance(HomeTrait.home_map_content, property)
+    # Set per instance, not on the class.
+    data = MapData()
+    assert hasattr(data, "obstacles_with_photo")
+    assert hasattr(data, "ignored_obstacles_with_photo")
+
+
+def test_library_still_words_a_timeout_as_the_source_expects() -> None:
+    # The library has no exception of its own for it on this path.
+    source = inspect.getsource(v1_channel)
+    assert 'RoborockException(f"Command timed out after' in source

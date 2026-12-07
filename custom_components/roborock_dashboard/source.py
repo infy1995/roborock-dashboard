@@ -1,19 +1,28 @@
 """Seam between the integration and where clean data comes from."""
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any, Protocol
+
+from roborock.devices.traits.v1.obstacle_photos import ObstaclePhoto, parse_photo_data
+from roborock.exceptions import RoborockException
+from roborock.roborock_typing import RoborockCommand
 
 from .parsing import (
     CleanRecordDetail,
     CleanTimeline,
     CleanTimelineEvent,
     CleanTimelineParseError,
+    ObstaclePhotoRef,
+    obstacle_photo_refs,
     parse_record_response,
     parse_timeline_page,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
+LARGE_PHOTO_TYPE = 0  # The app's large view; the library only asks for the small one.
 LIVE_COMMAND = "get_rt_clean_detail"
 MAX_PAGES = 20
 NO_MAP = 63  # The map flag of "no map".
@@ -27,6 +36,14 @@ class HistoryTimelineUnsupported(Exception):
 
 class LiveTimelineUnsupported(Exception):
     """The robot cannot report a live clean timeline."""
+
+
+class PhotosUnsupported(Exception):
+    """The robot cannot send photos of obstacles."""
+
+
+class PhotoTimeout(Exception):
+    """A request about the obstacle photos was not answered in time."""
 
 
 class TimelineIncomplete(Exception):
@@ -58,6 +75,11 @@ class CleanDataSource(Protocol):
     @property
     def supports_live(self) -> bool:
         """Whether the live timeline of a running clean can be read."""
+        ...
+
+    @property
+    def supports_photos(self) -> bool:
+        """Whether the photos of obstacles can be read."""
         ...
 
     async def live_timeline(self, current: CleanTimeline | None) -> CleanTimeline:
@@ -130,6 +152,50 @@ class CleanDataSource(Protocol):
         be read.
         """
         ...
+
+    def obstacle_photos(self) -> list[ObstaclePhotoRef]:
+        """Return the obstacles with a photo on the maps already known.
+
+        Sends nothing. Empty without map data. Raises if they cannot be read.
+        """
+        ...
+
+    async def photo(self, photo_id: str) -> bytes:
+        """Fetch the small image of one obstacle photo.
+
+        It takes two requests, one after the other: a key (``get_random_pkey``),
+        then the photo (``get_photo``), which goes over the cloud only. Without
+        ``supports_photos`` it raises ``PhotosUnsupported`` and sends nothing.
+        ``PhotoTimeout`` is raised if a request is not answered in time; other
+        errors of the requests pass through.
+        """
+        ...
+
+    async def large_photo(self, photo_id: str) -> bytes:
+        """Fetch the large image of one obstacle photo.
+
+        As ``photo``; ``ValueError`` is raised for an answer that is not bytes.
+        """
+        ...
+
+    async def photos_enabled(self) -> bool:
+        """Ask whether taking obstacle photos is switched on in the app.
+
+        One request. Errors as ``photo``.
+        """
+        ...
+
+
+@contextmanager
+def _timeouts_told_apart() -> Iterator[None]:
+    """Raise ``PhotoTimeout`` for the library's error of an unanswered request."""
+    try:
+        yield
+    except RoborockException as err:
+        # The library has no exception of its own for it, only these words.
+        if "timed out" not in str(err):
+            raise
+        raise PhotoTimeout("a photo request timed out") from err
 
 
 def _named_rooms(rooms: Any) -> dict[int, str]:
@@ -299,3 +365,41 @@ class RawCommandSource:
         name = getattr(info, "name", None)
         # Core: ``map_name or f"Map {map_flag}"``.
         return name if isinstance(name, str) and name else f"Map {map_flag}"
+
+    @property
+    def supports_photos(self) -> bool:
+        return getattr(self._api, "obstacle_photos", None) is not None
+
+    def obstacle_photos(self) -> list[ObstaclePhotoRef]:
+        """Return the photos of the maps core holds; sends nothing."""
+        home = getattr(self._api, "home", None)
+        return obstacle_photo_refs(getattr(home, "home_map_content", None))
+
+    def _photo_trait(self) -> Any:
+        if not self.supports_photos:
+            raise PhotosUnsupported("robot has no obstacle photos")
+        return self._api.obstacle_photos
+
+    async def photo(self, photo_id: str) -> bytes:
+        trait = self._photo_trait()
+        with _timeouts_told_apart():
+            photo: ObstaclePhoto = await trait.get_photo(photo_id)
+        return photo.image_content
+
+    async def large_photo(self, photo_id: str) -> bytes:
+        trait = self._photo_trait()
+        with _timeouts_told_apart():
+            # The trait's own channel, which adds what a blob request needs.
+            response = await trait.rpc_channel.send_command(
+                RoborockCommand.GET_PHOTO,
+                params={"img_id": photo_id, "type": LARGE_PHOTO_TYPE},
+            )
+        if not isinstance(response, bytes):
+            raise ValueError(f"get_photo answered with {type(response).__name__}")
+        return parse_photo_data(response)
+
+    async def photos_enabled(self) -> bool:
+        trait = self._photo_trait()
+        with _timeouts_told_apart():
+            enabled: bool = await trait.get_enabled()
+        return enabled
