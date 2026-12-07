@@ -39,9 +39,10 @@ export function Shell(props: {
   const own = useRef<CardMemory>(null);
   const memory = props.memory ?? (own.current ??= newCardMemory());
   // The states of the time without a connection: Home Assistant says `connected`
-  // before it has refreshed them, and an old picture token in them would be a
-  // failed login. They are kept while disconnected and when `ready` is heard, so
-  // the card is safe whichever of that and a connected render comes first.
+  // before it has refreshed them, and a picture asked for from them may not
+  // exist yet, which counts as a failed login. They are kept while disconnected
+  // and when `ready` is heard, so the card is safe whichever of that and a
+  // connected render comes first.
   if (hass.connected === false) {
     memory.stale = hass.states;
   }

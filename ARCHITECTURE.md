@@ -415,9 +415,11 @@ Rules of the card:
   proportions of the map) is held by the element. While the picture comes back by
   itself (not connected, waiting for a new state) `mapPicture` says `held` and
   an empty frame keeps its room. The shell logs why there is no picture, once
-  for each change of the reason (`mapSkipReason`). The picture URL holds a token that
-  core rotates, and a request with an old one is a failed login for Home
-  Assistant, so `MapPicture` puts the `<img>` in the page only while the card is
+  for each change of the reason (`mapSkipReason`). Core's image view answers a
+  request for an entity it does not have (a restart, a reload) with 401, which
+  counts as a failed login; waiting for a new state of the entity guards against
+  that. A token it no longer knows only gets 403, which is not counted but would
+  leave the picture out; `TOKEN_SAFE_MS` guards against that. `MapPicture` puts the `<img>` in the page only while the card is
   attached, in view and the tab is shown (`useVisible`), always with the URL of
   the latest state. It has no timers, no `fetch` and no retry of a failed image
   until the URL changes; only the open panel is mounted.

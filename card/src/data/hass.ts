@@ -77,12 +77,12 @@ export function isTemporary(reason: string): boolean {
 /**
  * Why the picture of an image entity must not be requested now, in words for
  * the log, or null if it may. Not while the connection is lost: Home Assistant
- * is then restarting or reloading, the state is frozen and a request with a
- * token that is no longer valid counts as a failed login there. `stale` is the
+ * is then restarting or reloading, the state is frozen, and a request for a
+ * picture it does not have yet counts as a failed login there. `stale` is the
  * `states` the card held while disconnected, when the connection came back or
  * when it was detached: `connected` is true again before the states are
- * refreshed, so an entity that is still the same object there may hold an old
- * token.
+ * refreshed, so an entity that is still the same object there may not exist
+ * yet and holds an old token.
  */
 export function mapSkipReason(
   hass: Hass,

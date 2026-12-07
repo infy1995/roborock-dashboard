@@ -10,11 +10,11 @@ export interface Picture {
 
 /**
  * The map of the vacuum: `picture` is what `mapPicture` of the
- * dashboard data gave. The picture URL carries a token that Home Assistant
- * rotates, and a request with an old token counts there as a failed login. So
- * the image is in the page only while the card can be seen, always with the
- * URL of the latest state, and a picture that failed is not asked for again
- * until its URL changes.
+ * dashboard data gave. Home Assistant refuses an old token of the picture URL,
+ * and counts a request for a picture it does not have, as during a restart, as
+ * a failed login. So the image is in the page only while the card can be seen,
+ * always with the URL of the latest state, and a picture that failed is not
+ * asked for again until its URL changes.
  */
 export function MapPicture({
   picture,

@@ -93,11 +93,13 @@ wide card the map stands beside the steps, in a narrow one above them.
 
 The card asks for the picture only while it can be seen: the card is on the
 page, in view, in a tab that is shown and on a panel that is open, and Home
-Assistant is connected. The address of the picture carries a token that
-changes every few minutes, and a request with an old token counts in Home
-Assistant as a failed login, which can ban the address if you set a limit for
-that. The card therefore sends no request otherwise, and when it is seen again
-it asks for the current picture only. A map that cannot be loaded is left out.
+Assistant is connected. While Home Assistant restarts or the Roborock
+integration reloads, it does not have the map for a moment, and it counts a
+request for it then as a failed login, which can ban the address if you set a
+limit for that. The address of the picture also carries a token that changes
+every few minutes, and an old one is refused. The card therefore sends no
+request otherwise, and when it is seen again it asks for the current picture
+only. A map that cannot be loaded is left out.
 
 There is no map when the vacuum has no map yet, or when core's image entity of
 the map is disabled or not available (enable it under Settings > Devices &
