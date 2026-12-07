@@ -40,8 +40,8 @@ gallery of the dashboard card, which is not there yet.
 
 Every user who can sign in to your Home Assistant can see the photos. Without
 signing in, a picture is served only through a link that Home Assistant signed
-for it, for example to show it on a media player; such a link stops working
-after 24 hours.
+for it. The links Home Assistant makes to show or play a photo, for example on a
+media player, stop working after 24 hours.
 
 ## Where the files are
 
@@ -58,6 +58,9 @@ home.
   [Keep photos for](entities.md#options): 7 unless you change it, from 1 to 90.
 - At most 500 unstarred photos are kept for each vacuum; the oldest go first.
   Starred photos do not expire and do not count.
+- Old photos are deleted with the updates of the core Roborock integration. For a
+  vacuum that stays offline that is only once it answers again, or when Home
+  Assistant restarts or the integration reloads.
 - A deleted photo is not saved again.
 - Turning "Save obstacle photos" off asks for no more photos. The saved ones
   stay in the Media panel until they expire.

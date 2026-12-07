@@ -13,6 +13,7 @@ import pytest
 from homeassistant.components.roborock.coordinator import (
     RoborockDataUpdateCoordinator,
 )
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -41,6 +42,7 @@ from custom_components.roborock_dashboard.photo_store import (
 )
 from custom_components.roborock_dashboard.photos import PhotoRun
 from custom_components.roborock_dashboard.source import PhotoTimeout
+from tests import photo_helpers
 from tests.live_helpers import (
     ACTIVE,
     IDLE,
@@ -1014,3 +1016,90 @@ async def test_options_log_names_the_photo_options(
     await hass.async_block_till_done()
     assert "save_obstacle_photos=True" in caplog.text
     assert "photo_retention_days=30" in caplog.text
+
+
+def _noted_entry(hass: HomeAssistant, *vacuums: str) -> MockConfigEntry:
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_PHOTO_KEYS: list(vacuums)})
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def test_old_photos_expire_without_a_loaded_core_entry(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """As after the removal of core's integration: the setup is never ready."""
+    old, new = uid(0), uid(1)
+    photo_helpers.seed(
+        hass,
+        hass_storage,
+        [
+            photo_helpers.photo(old, photo_helpers.seen_at(60, 12, 0)),
+            photo_helpers.photo(new, photo_helpers.seen_at(1, 12, 0)),
+        ],
+        vacuum=VACUUM,
+    )
+    entry = _noted_entry(hass, VACUUM)
+
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    folder = photo_helpers.folder(hass, VACUUM)
+    assert [path.name for path in folder.iterdir()] == [f"{new}-small.jpg"]
+    stored = hass_storage[f"{DOMAIN}.photos.{VACUUM}"]["data"]
+    assert stored["gone"] == [old]
+    assert f"Obstacle photos of {VACUUM[:6]}: 1 expired and deleted" in caplog.messages
+
+
+async def test_every_setup_works_on_the_same_photo_store(
+    hass: HomeAssistant, make_roborock_entry
+) -> None:
+    entry = _noted_entry(hass, VACUUM)
+    with patch(f"{PACKAGE}.PhotoStore", side_effect=PhotoStore) as made:
+        assert not await hass.config_entries.async_setup(entry.entry_id)
+        await hass.config_entries.async_reload(entry.entry_id)
+        assert entry.state is ConfigEntryState.SETUP_RETRY
+        make_roborock_entry([vacuum_core()])
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    made.assert_called_once_with(hass, VACUUM)
+
+
+async def test_a_reload_keeps_the_store_a_manager_made(
+    hass: HomeAssistant, make_roborock_entry
+) -> None:
+    """A vacuum seen for the first time: its manager makes the store."""
+    make_roborock_entry([vacuum_core()])
+    entry = _noted_entry(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    store = entry.runtime_data[0].photos.store
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.runtime_data[0].photos.store is store
+
+
+@pytest.mark.parametrize("core_loaded", [True, False])
+async def test_photos_that_cannot_be_loaded_do_not_fail_the_setup(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    caplog: pytest.LogCaptureFixture,
+    core_loaded: bool,
+) -> None:
+    if core_loaded:
+        make_roborock_entry([vacuum_core()])
+    entry = _noted_entry(hass, VACUUM)
+
+    with patch.object(PhotoStore, "async_load", side_effect=RuntimeError("secret")):
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    expected = ConfigEntryState.LOADED if core_loaded else ConfigEntryState.SETUP_RETRY
+    assert entry.state is expected
+    assert f"Obstacle photos {VACUUM[:6]} not loaded: RuntimeError" in caplog.messages
+    assert "secret" not in caplog.text

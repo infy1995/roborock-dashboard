@@ -20,6 +20,7 @@ from homeassistant.helpers.dispatcher import (
     async_dispatcher_send,
 )
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.util.hass_dict import HassKey
 
 from .card import async_register_card
 from .const import (
@@ -49,6 +50,9 @@ type DashboardConfigEntry = ConfigEntry[list[VacuumManager]]
 
 PLATFORMS = [Platform.EVENT, Platform.SENSOR]
 
+# The photo store of each vacuum hash; see ``_async_load_photos``.
+_PHOTO_STORES: HassKey[dict[str, PhotoStore]] = HassKey(f"{DOMAIN}_photo_stores")
+
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
@@ -69,6 +73,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
     entry (loaded or not, present now or added later) and attaches a manager
     to each V1 coordinator, both the ones that exist now and the ones that follow.
     """
+    # Photos of every vacuum the entry noted, also of one that is gone, expire.
+    # Before anything can end the setup: without core's entry it is never ready.
+    photo_stores = await _async_load_photos(hass, entry)
     core_entries = hass.config_entries.async_entries(ROBOROCK_DOMAIN)
     _LOGGER.debug(
         "Setting up entry %s; core Roborock entries: %d (loaded: %d)",
@@ -86,8 +93,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
     managers: list[VacuumManager] = []
     reload_on_unload: set[str] = set()
     active = True
-    # Photos of every vacuum the entry noted, also of one that is gone, expire.
-    photo_stores = await _async_load_photos(hass, entry)
 
     @callback
     def deactivate() -> None:
@@ -123,9 +128,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
             reload_on_unload.add(core_entry.entry_id)
             core_entry.async_on_unload(reload_this_entry)
         # The store the setup loaded, if any: never two at work on one vacuum.
-        manager = VacuumManager(
-            hass, entry, coordinator, photo_stores.get(vacuum_hash(coordinator.duid))
-        )
+        vacuum = vacuum_hash(coordinator.duid)
+        manager = VacuumManager(hass, entry, coordinator, photo_stores.get(vacuum))
+        # A later setup takes the one a new vacuum's manager made.
+        hass.data.setdefault(_PHOTO_STORES, {})[vacuum] = manager.photos.store
         managers.append(manager)
         _LOGGER.debug(
             "Attached V1 coordinator %s of core entry %s",
@@ -205,18 +211,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
 async def _async_load_photos(
     hass: HomeAssistant, entry: DashboardConfigEntry
 ) -> dict[str, PhotoStore]:
-    """Load and prune the photos of every vacuum the entry noted.
+    """Load and prune the photos of every vacuum the entry noted; never raises.
 
     Return the stores by vacuum hash: a manager attached later takes its own
-    from here, so that no second store is at work on the same files.
+    from here. A vacuum has one store for the whole Home Assistant run, also over
+    retried setups and reloads, so that no second one is at work on its files.
     """
+    known = hass.data.setdefault(_PHOTO_STORES, {})
     stores: dict[str, PhotoStore] = {}
     for vacuum in entry.data.get(CONF_PHOTO_KEYS, []):
         if not is_vacuum_hash(vacuum):
             _LOGGER.debug("Not loading obstacle photos: not a vacuum hash")
             continue
-        store = stores[vacuum] = PhotoStore(hass, vacuum)
-        await store.async_load()
+        if (store := known.get(vacuum)) is None:
+            store = known[vacuum] = PhotoStore(hass, vacuum)
+        stores[vacuum] = store
+        try:
+            await store.async_load()
+        except Exception as err:
+            _LOGGER.debug(
+                "Obstacle photos %s not loaded: %s", vacuum[:6], type(err).__name__
+            )
+            continue
         await async_expire_photos(
             store, unix_now(), photo_days(entry.options), vacuum[:6]
         )

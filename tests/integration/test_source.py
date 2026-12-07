@@ -763,6 +763,15 @@ async def test_large_photo_asks_type_zero() -> None:
     )
 
 
+@pytest.mark.parametrize("method", ["photo", "large_photo"])
+@pytest.mark.parametrize("answer", [b"", photo_block(3, b"")])
+async def test_an_empty_photo_is_an_error(method: str, answer: bytes) -> None:
+    """The library takes only bytes that begin as a PNG or a JPEG."""
+    api, _, _ = make_photo_api(answer)
+    with pytest.raises(RoborockException):
+        await getattr(RawCommandSource(api), method)("p1")
+
+
 @pytest.mark.parametrize("answer", [None, {"result": "ok"}, "ok", ["ok"]])
 async def test_large_photo_needs_bytes(answer: object) -> None:
     api, _, _ = make_photo_api(answer)

@@ -301,10 +301,13 @@ unless it still runs, whether saving is on or off: photos older than the option
 for the store (`async_flush`), so that no write is under way when it returns.
 
 The setup loads and prunes the store of every vacuum hash in the entry data
-(`photo_keys`, noted with the history keys) before it attaches the managers,
-so the photos of a vacuum that is gone still expire, and hands each manager the
-store of its vacuum from there: there is never a second store at work on the
-same files. Removing the integration deletes the photos of every noted hash
+(`photo_keys`, noted with the history keys) before anything else, also before
+it gives up as not ready, so the photos of a vacuum that is gone still expire
+when core's integration is gone too. A load that fails is logged and does not
+fail the setup. It then hands each manager the store of its vacuum. The stores
+are kept in `hass.data`, one per vacuum for the Home Assistant run (also over
+retried setups and reloads, and one a new vacuum's manager made), so there is
+never a second store at work on the same files. Removing the integration deletes the photos of every noted hash
 after the managers stopped: `async_remove_entry` stops them itself, as Home
 Assistant removes an entry also when its unload failed.
 
