@@ -326,7 +326,7 @@ their sources; their stand-in for `hass` is `card/src/testing/fake-hass.ts`.
 | `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`), their payload types (`card/src/data/types.ts`) and the hooks that hold the data (`card/src/data/hooks.ts`). |
 | `panels/now/` | The "Now" panel: the current clean, or the last one. |
 | `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one opened clean with its facts and timeline (`card/src/panels/history/details.tsx`), the choice between them (`card/src/panels/history/index.tsx`) and the mark of an interrupted clean (`card/src/panels/history/result.tsx`). |
-| `ui/` | Parts panels share: the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`) and keeping the keyboard focus (`card/src/ui/focus.ts`). |
+| `ui/` | Parts panels share: the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`) and whether the card can be seen (`card/src/ui/visible.ts`). |
 | `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`), which also gives a clean start the fields of the clean-start event sent in the same second. `card/src/format/settings.ts` decodes what a settings step changed, without texts. `card/src/format/starts.ts` decides what the start of a clean or a room shows, without texts. |
 | `i18n/` | The texts, in English and Polish. |
 | `styles/` | The styles of the shadow root. |
@@ -392,6 +392,37 @@ Rules of the card:
   variables of the theme.
 - The configuration is `type` and `entity`. Unknown keys are ignored, so later
   versions can add some without breaking dashboards.
+- The map is the picture of core's image entity that the live payload names
+  (`map_entity`); only "Now" shows it. The record payload carries it too, but
+  the details of a clean do not render it: the image entity always draws the
+  current map, not the one of the clean. Panels get it as `mapPicture(entityId)` in `DashboardData`,
+  made by the shell from `hass` (`mapPicture` in `card/src/data/hass.ts`): its
+  url carries the entity's state, so a new image under the same token shows, and
+  it is not asked for while `hass.connected` is false and, after the connection
+  was lost, until `hass.states` holds a new object for the entity (`connected`
+  turns true before the states are refreshed, so the old object may hold an old
+  token). The shell keeps those states while disconnected and when it hears
+  `ready`, so the card is safe whichever of that and a connected render comes
+  first. Home Assistant pushes `hass` to the shown view only, and none while
+  nothing changes. A card back on its view therefore asks with the `hass` it held
+  only if that is no older than `TOKEN_SAFE_MS` (4 minutes; the token rotates
+  every 5 and the one before still works), else it waits for a new one. As a
+  connection lost meanwhile would go unnoticed, the element module counts the
+  `disconnected` events of each connection, with one listener for all cards (one
+  per card would keep a discarded card alive); a card that sees a new count when
+  it is back keeps the states as above. What outlives
+  the shell (`CardMemory`: those states, the URLs that failed to load, the
+  proportions of the map) is held by the element. While the picture comes back by
+  itself (not connected, waiting for a new state) `mapPicture` says `held` and
+  an empty frame keeps its room. The shell logs why there is no picture, once
+  for each change of the reason (`mapSkipReason`). Core's image view answers a
+  request for an entity it does not have (a restart, a reload) with 401, which
+  counts as a failed login; waiting for a new state of the entity guards against
+  that. A token it no longer knows only gets 403, which is not counted but would
+  leave the picture out; `TOKEN_SAFE_MS` guards against that. `MapPicture` puts the `<img>` in the page only while the card is
+  attached, in view and the tab is shown (`useVisible`), always with the URL of
+  the latest state. It has no timers, no `fetch` and no retry of a failed image
+  until the URL changes; only the open panel is mounted.
 - The card's tests build on the payload examples in `tests/fixtures/websocket/`,
   which the integration's tests compare with what it sends.
 - A value the robot did not report shows as a dash, never as 0, and an unknown

@@ -6,6 +6,7 @@ import { formatTime } from '../../format/dates';
 import { isArea, roomName, withAreaNames } from '../../format/labels';
 import { groupSteps } from '../../format/steps';
 import { capitalize, DASH, formatArea, formatDuration } from '../../format/values';
+import { MapPicture } from '../../ui/map-picture';
 import { Timeline } from '../../ui/timeline';
 
 /** The small steps of the current room shown without asking. */
@@ -35,23 +36,35 @@ export function CurrentClean(props: PanelProps & { live: LivePayload }) {
   const headline = inArea ? t('now.zone_cleaning') : roomName(live.room_id, rooms, t);
   const title = headline ?? state;
   const summary = summaryText(props, state);
+  const picture = data.mapPicture(live.map_entity);
+  const steps = !live.supports_live ? (
+    <p class="secondary">{t('now.no_live_timeline')}</p>
+  ) : groups.length === 0 ? (
+    <p class="secondary">{t('now.no_steps')}</p>
+  ) : (
+    <Timeline
+      groups={groups}
+      rooms={rooms}
+      t={t}
+      currentRoom={live.room_id}
+      recent={RECENT_STEPS}
+    />
+  );
   return (
     <>
       <h2>{title}</h2>
       {summary !== title && <p class="summary">{summary}</p>}
-      {!live.supports_live ? (
-        <p class="secondary">{t('now.no_live_timeline')}</p>
-      ) : groups.length === 0 ? (
-        <p class="secondary">{t('now.no_steps')}</p>
-      ) : (
-        <Timeline
-          groups={groups}
-          rooms={rooms}
+      {/* The map beside the steps in a wide card, above them in a narrow one.
+          The same tree with and without a map, so the steps keep their state. */}
+      <div class={picture ? 'with-map' : undefined}>
+        <MapPicture
+          picture={picture}
+          failed={data.failedPictures}
+          ratio={data.mapRatio}
           t={t}
-          currentRoom={live.room_id}
-          recent={RECENT_STEPS}
         />
-      )}
+        <div class="steps">{steps}</div>
+      </div>
     </>
   );
 }

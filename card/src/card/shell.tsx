@@ -1,6 +1,6 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
-import { useState } from 'preact/hooks';
-import type { Hass } from '../data/hass';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, useRecord } from '../data/hooks';
 import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
@@ -11,6 +11,18 @@ const HISTORY_PAGE = 20;
 /** The most the integration serves. */
 const HISTORY_MAX = 1000;
 
+/** What a card keeps of its map for as long as its element lives. */
+export interface CardMemory {
+  /** The `states` of a time without a connection; see `mapSkipReason`. */
+  stale?: Hass['states'];
+  /** So that a picture that failed is not asked for again, also on another view. */
+  failedPictures: Set<string>;
+  /** The proportions of the map that was shown last. */
+  mapRatio: { current?: string };
+}
+
+export const newCardMemory = (): CardMemory => ({ failedPictures: new Set(), mapRatio: {} });
+
 export function Shell(props: {
   hass: Hass;
   entityId: string;
@@ -18,8 +30,34 @@ export function Shell(props: {
   stateText: string;
   panels: readonly PanelDef[];
   t: Translate;
+  /** Kept by the element, so that it outlives the shell; else the shell's own. */
+  memory?: CardMemory;
+  /** True while `hass` is the one held when the card was detached. */
+  held?: boolean;
 }) {
   const { hass, entityId, panels, t } = props;
+  const own = useRef<CardMemory>(null);
+  const memory = props.memory ?? (own.current ??= newCardMemory());
+  // The states of the time without a connection: Home Assistant says `connected`
+  // before it has refreshed them, and a picture asked for from them may not
+  // exist yet, which counts as a failed login. They are kept while disconnected
+  // and when `ready` is heard, so the card is safe whichever of that and a
+  // connected render comes first.
+  if (hass.connected === false) {
+    memory.stale = hass.states;
+  }
+  const skipped = useRef<string | null>(null);
+  const latest = useRef(hass);
+  latest.current = hass;
+  const [, reconnected] = useState(0);
+  useEffect(() => {
+    const onReady = () => {
+      memory.stale = latest.current.states;
+      reconnected((count) => count + 1);
+    };
+    hass.connection.addEventListener('ready', onReady);
+    return () => hass.connection.removeEventListener('ready', onReady);
+  }, [hass.connection]);
   const [limit, setLimit] = useState(HISTORY_PAGE);
   const [retries, setRetries] = useState(0);
   const [position, setPosition] = useState<{ panel: PanelId; recordId: number | null }>({
@@ -37,6 +75,19 @@ export function Shell(props: {
     retryMore: () => setRetries((old) => old + 1),
     useRecord: (recordId) =>
       useRecord(hass, entityId, recordId, history.status === 'ready' ? history.data : undefined),
+    mapPicture: (id) => {
+      // Logged here, once for each change of the reason.
+      const stale = props.held ? hass.states : memory.stale;
+      const reason = mapSkipReason(hass, id, stale);
+      if (reason !== skipped.current && reason !== null) {
+        console.debug('roborock-dashboard-card: no map: %s', reason);
+      }
+      skipped.current = reason;
+      // A map that comes back by itself keeps its room.
+      return id && reason !== null && isTemporary(reason) ? 'held' : mapPicture(hass, id, stale);
+    },
+    failedPictures: memory.failedPictures,
+    mapRatio: memory.mapRatio,
   };
   const available = (id: PanelId) => panels.some((panel) => panel.id === id);
   const nav: Nav = {

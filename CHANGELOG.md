@@ -11,6 +11,16 @@ changes bump the minor version.
 
 ### Added
 
+- The card shows the current map of the vacuum in "Now", above the steps of a
+  running clean and above the last clean when idle; on a wide card it sits
+  beside them. It is the picture of the map that the Roborock integration of
+  Home Assistant already draws (rooms, the robot and its path), so that map's
+  image entity must be enabled. The card asks for the picture only while it can
+  be seen and Home Assistant is connected, and after a reconnect it waits for a
+  fresh state of the map first, because Home Assistant counts a request for a
+  map it does not have yet, as during a restart, as a failed login. A picture
+  that cannot be loaded is left out. The details of a past clean show no map
+  yet, as the picture is always the current map.
 - The details of a past clean show its steps, read from the robot after each
   clean and kept with the history. Cleans already stored are filled in the
   background while the robot still remembers them. Needs a robot that reports

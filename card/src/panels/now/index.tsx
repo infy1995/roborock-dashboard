@@ -1,6 +1,7 @@
 // "Now": the current clean while the vacuum cleans, otherwise the last one.
 import type { PanelProps } from '../../card/panels';
 import { capitalize, DASH } from '../../format/values';
+import { MapPicture } from '../../ui/map-picture';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { CurrentClean } from './current-clean';
 import { LastClean } from './last-clean';
@@ -19,6 +20,12 @@ export function NowPanel(props: PanelProps) {
   ) : (
     <>
       <h2>{capitalize(stateText ?? DASH)}</h2>
+      <MapPicture
+        picture={data.mapPicture(live.data.map_entity)}
+        failed={data.failedPictures}
+        ratio={data.mapRatio}
+        t={t}
+      />
       <LastClean {...props} />
     </>
   );

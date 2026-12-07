@@ -189,6 +189,20 @@ function recordPayload(id: number): RecordPayload {
   };
 }
 
+/** The image entity the examples name as the map (`map_entity`). */
+const MAP = active.map_entity!;
+
+// A drawing that stands in for a map, as an inline picture. It ends with `#`,
+// so that the `?_=` the card appends to the address lands in the fragment.
+const MAP_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">' +
+  '<rect width="400" height="300" fill="#eceff1"/>' +
+  '<path d="M30 30h200v120H30zM230 30h140v120H230zM30 150h340v120H30z" fill="#fff" stroke="#90a4ae" stroke-width="4"/>' +
+  '<path d="M60 220C120 180 180 250 240 200S330 190 350 230" fill="none" stroke="#03a9f4" stroke-width="3"/>' +
+  '<circle cx="350" cy="230" r="9" fill="#03a9f4"/>' +
+  '</svg>';
+const MAP_PICTURE = `data:image/svg+xml,${encodeURIComponent(MAP_SVG)}#`;
+
 const STATE_TEXTS: Record<string, Record<string, string>> = {
   en: { cleaning: 'Cleaning', docked: 'Docked' },
   pl: { cleaning: 'Sprzątanie', docked: 'Zadokowany' },
@@ -197,7 +211,7 @@ const STATE_TEXTS: Record<string, Record<string, string>> = {
 export function createFakeHass(scenario: Scenario, report: (text: string) => void) {
   let lost = false;
   let returns = 0;
-  const listeners = new Set<() => void>();
+  const listeners = { ready: new Set<() => void>(), disconnected: new Set<() => void>() };
 
   /** The code Home Assistant rejects a command with in this scenario, if it does. */
   const refusal = () =>
@@ -232,11 +246,11 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   }
 
   const connection: HassConnection = {
-    addEventListener: (_type, listener) => {
-      listeners.add(listener);
+    addEventListener: (type, listener) => {
+      listeners[type].add(listener);
     },
-    removeEventListener: (_type, listener) => {
-      listeners.delete(listener);
+    removeEventListener: (type, listener) => {
+      listeners[type].delete(listener);
     },
     subscribeMessage<T>(callback: (message: T) => void, message: object) {
       const { type, limit = 50 } = message as { type: string; limit?: number };
@@ -263,6 +277,11 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       states: {
         [VACUUM]: { entity_id: VACUUM, state, attributes: { friendly_name: 'Demo robot' } },
         [OTHER]: { entity_id: OTHER, state, attributes: { friendly_name: 'Other vacuum' } },
+        [MAP]: {
+          entity_id: MAP,
+          state: new Date(now).toISOString(),
+          attributes: { friendly_name: 'Downstairs', entity_picture: MAP_PICTURE },
+        },
       },
       entities: {
         [VACUUM]: { entity_id: VACUUM, platform: 'roborock', device_id: 'demo' },
@@ -297,11 +316,12 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   function loseConnection(returned: () => void): void {
     lost = true;
     report(`connection lost; back in ${LOST_MS / 1000} s`);
+    listeners.disconnected.forEach((listener) => listener());
     setTimeout(() => {
       lost = false;
       returns += 1;
       report('connection back (ready)');
-      listeners.forEach((listener) => listener());
+      listeners.ready.forEach((listener) => listener());
       returned();
     }, LOST_MS);
   }

@@ -33,6 +33,9 @@ async function show(data: Partial<DashboardData>, nav: Partial<Nav> = {}, langua
         loadMore: () => {},
         retryMore: () => {},
         useRecord: () => ({ status: 'loading' }),
+        mapPicture: () => null,
+        failedPictures: new Set(),
+        mapRatio: {},
         ...data,
       }}
       nav={{ panel: 'now', recordId: null, available: () => true, open, ...nav }}
@@ -66,6 +69,9 @@ describe('now panel while cleaning', () => {
           loadMore: () => {},
           retryMore: () => {},
           useRecord: () => ({ status: 'loading' }),
+          mapPicture: () => null,
+          failedPictures: new Set(),
+          mapRatio: {},
         }}
         nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
         t={t}
@@ -319,6 +325,126 @@ describe('now panel between cleans', () => {
     expect(headline(root)).toBe('Charging');
     expect(texts(root, '[role]')).toEqual([text]);
     expect(button(root, 'Details')).toBeUndefined();
+  });
+});
+
+describe('now panel map', () => {
+  const picture = { url: '/api/image_proxy/image.map?token=a&_=1', name: 'Downstairs' };
+  const mapPicture = () => vi.fn<DashboardData['mapPicture']>(() => picture);
+  const image = (root: ParentNode) => root.querySelector<HTMLImageElement>('img.map');
+
+  it('asks for the picture of the entity the live data names', async () => {
+    const asked = mapPicture();
+    await show({ mapPicture: asked, live: ready({ ...active, map_entity: 'image.map' }) });
+    expect(asked).toHaveBeenCalledWith('image.map');
+  });
+
+  it('shows the map while cleaning, below the summary and above the steps', async () => {
+    const { root } = await show({ mapPicture: mapPicture() });
+    expect(image(root)?.getAttribute('src')).toBe(picture.url);
+    expect(image(root)?.alt).toBe('Map: Downstairs');
+    const wrapper = root.querySelector('.with-map')!;
+    expect(wrapper.firstElementChild).toBe(root.querySelector('.map-frame'));
+    expect(wrapper.querySelector('.timeline')).not.toBeNull();
+    expect(root.querySelector('.summary')!.nextElementSibling).toBe(wrapper);
+  });
+
+  it('keeps the map and the steps as two items, also with the button for earlier steps', async () => {
+    const small: TimelineEvent[] = [1, 2, 3, 4, 5].map((n) => ({
+      time: begin + 1000 + n,
+      type: 'unknown',
+      raw_type: 100 + n,
+      values: {},
+    }));
+    const { root } = await show({
+      mapPicture: mapPicture(),
+      live: ready({ ...active, events: [...active.events, ...small] }),
+    });
+    expect(button(root, 'Show earlier')).toBeDefined();
+    const wrapper = root.querySelector('.with-map')!;
+    expect(wrapper.children).toHaveLength(2);
+    expect(wrapper.children[1].querySelector('.earlier')).not.toBeNull();
+    expect(wrapper.children[1].querySelector('.timeline')).not.toBeNull();
+  });
+
+  it('keeps the line about missing steps as the second item beside the map', async () => {
+    const { root } = await show({
+      mapPicture: mapPicture(),
+      live: ready({ ...active, events: [] }),
+    });
+    const wrapper = root.querySelector('.with-map')!;
+    expect(wrapper.children).toHaveLength(2);
+    expect(wrapper.querySelector('p.secondary')?.textContent).toBe(t('now.no_steps'));
+  });
+
+  it('keeps the earlier steps open and the focus while the map goes and comes back', async () => {
+    const small: TimelineEvent[] = [1, 2, 3, 4, 5].map((n) => ({
+      time: begin + 1000 + n,
+      type: 'unknown',
+      raw_type: 100 + n,
+      values: {},
+    }));
+    const live = ready({ ...active, events: [...active.events, ...small] });
+    const failedPictures = new Set<string>();
+    const element = (current: { url: string; name: string } | null) => (
+      <NowPanel
+        data={{
+          live,
+          history: list(records),
+          stateText: 'Cleaning',
+          loadMore: () => {},
+          retryMore: () => {},
+          useRecord: () => ({ status: 'loading' }),
+          mapPicture: () => current,
+          failedPictures,
+          mapRatio: {},
+        }}
+        nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
+        t={t}
+        language="en"
+      />
+    );
+    const root = await mount(element(picture));
+    await settle(() => button(root, 'Show earlier')!.click());
+    const toggle = button(root, 'Hide earlier')!;
+    toggle.focus();
+    await mount(element(null), root);
+    expect(image(root)).toBeNull();
+    await mount(element(picture), root);
+    expect(image(root)).not.toBeNull();
+    expect(button(root, 'Hide earlier')).toBe(toggle);
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it('shows the map while idle, above the last clean', async () => {
+    const { root } = await show({
+      live: ready(idle),
+      mapPicture: mapPicture(),
+      stateText: 'Charging',
+    });
+    expect(image(root)).not.toBeNull();
+    expect(root.querySelector('h2')!.nextElementSibling).toBe(root.querySelector('.map-frame'));
+    expect(root.querySelector('.map-frame')!.nextElementSibling).toBe(
+      root.querySelector('section'),
+    );
+  });
+
+  it('keeps the steps without a wrapper class when there is no picture', async () => {
+    const { root } = await show({});
+    expect(image(root)).toBeNull();
+    expect(root.querySelector('.map-frame')).toBeNull();
+    expect(root.querySelector('.with-map')).toBeNull();
+    expect(root.querySelector('.timeline')).not.toBeNull();
+    expect(root.querySelector('.timeline')!.parentElement?.className).toBe('steps');
+  });
+
+  it('shows no map and no line when the live data names none', async () => {
+    const asked = vi.fn<DashboardData['mapPicture']>((id) => (id ? picture : null));
+    const { root } = await show({ mapPicture: asked, live: ready({ ...active, map_entity: null }) });
+    expect(asked).toHaveBeenCalledWith(null);
+    expect(image(root)).toBeNull();
+    expect(root.querySelector('.with-map')).toBeNull();
+    expect(texts(root, 'p.secondary')).toEqual([]);
   });
 });
 

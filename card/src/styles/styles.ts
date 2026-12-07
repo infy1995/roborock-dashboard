@@ -6,6 +6,7 @@ export const STYLES = `
   display: block;
 }
 ha-card {
+  container-type: inline-size;
   display: block;
   padding: 16px;
   color: var(--primary-text-color);
@@ -268,6 +269,48 @@ dl > div {
 dt {
   color: var(--secondary-text-color);
   font-size: 13px;
+}
+/* The map of the vacuum. The frame has the proportions of the picture (set from
+   the picture once it loaded, 4:3 before), and the placeholder fills it while
+   the picture is not requested, so the page does not jump. A very tall map is
+   capped at 28rem and shown whole, centred. */
+.map-frame {
+  box-sizing: border-box;
+  max-height: 28rem;
+  margin-top: 16px;
+  aspect-ratio: var(--map-ratio, 4 / 3);
+}
+.map {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  object-fit: contain;
+}
+/* A picture that failed to load leaves the frame empty: it takes no room. */
+.map-frame:empty {
+  display: none;
+}
+.map-placeholder {
+  height: 100%;
+  border-radius: 8px;
+  background: var(--secondary-background-color);
+}
+.steps > .secondary {
+  margin-top: 4px;
+}
+/* The map and the steps: stacked, the map first; side by side in a wide card. */
+@container (min-width: 560px) {
+  .with-map {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  /* Without the map, the steps are stacked alone, not left in half the width. */
+  .with-map:has(> .map-frame:empty) {
+    display: block;
+  }
 }
 /* The steps of a past clean, below its facts. */
 .past-steps {

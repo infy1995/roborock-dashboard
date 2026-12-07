@@ -113,6 +113,8 @@ lose.addEventListener('click', () => {
   current.loseConnection(() => {
     if (current === fake) {
       lose.disabled = false;
+      // As Home Assistant does after `ready`: new states, which the map waits for.
+      card.hass = current.hass(switches.lang.value);
     }
   });
 });

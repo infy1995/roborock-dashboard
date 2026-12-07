@@ -18,12 +18,14 @@ export interface FakeSubscription {
 export function fakeConnection() {
   const subscriptions: FakeSubscription[] = [];
   const readyListeners = new Set<() => void>();
+  const disconnectedListeners = new Set<() => void>();
+  const listeners = { ready: readyListeners, disconnected: disconnectedListeners };
   const connection: HassConnection = {
-    addEventListener: (_type, listener) => {
-      readyListeners.add(listener);
+    addEventListener: (type, listener) => {
+      listeners[type].add(listener);
     },
-    removeEventListener: (_type, listener) => {
-      readyListeners.delete(listener);
+    removeEventListener: (type, listener) => {
+      listeners[type].delete(listener);
     },
     subscribeMessage<T>(
       callback: (message: T) => void,
@@ -53,15 +55,36 @@ export function fakeConnection() {
   };
   /** The connection came back after it was lost. */
   const reconnect = () => readyListeners.forEach((listener) => listener());
-  return { connection, subscriptions, latest, reconnect, readyListeners };
+  /** The connection is lost. */
+  const lose = () => disconnectedListeners.forEach((listener) => listener());
+  return {
+    connection,
+    subscriptions,
+    latest,
+    reconnect,
+    readyListeners,
+    lose,
+    disconnectedListeners,
+  };
 }
 
 export const VACUUM = 'vacuum.robot';
+/** The image entity of a map, as core's Roborock integration registers it. */
+export const MAP = 'image.saros_10r_downstairs';
 
 export function fakeHass(overrides: Partial<Hass> = {}): Hass {
   return {
     states: {
       [VACUUM]: { entity_id: VACUUM, state: 'cleaning', attributes: { friendly_name: 'Robot' } },
+      [MAP]: {
+        entity_id: MAP,
+        // An image entity's state is the time of its last image.
+        state: '2026-12-06T10:00:00+00:00',
+        attributes: {
+          friendly_name: 'Downstairs',
+          entity_picture: `/api/image_proxy/${MAP}?token=test`,
+        },
+      },
     },
     entities: { [VACUUM]: { entity_id: VACUUM, platform: 'roborock' } },
     config: { components: ['roborock_dashboard'] },

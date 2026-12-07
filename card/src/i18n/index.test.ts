@@ -81,5 +81,7 @@ describe('i18n', () => {
     expect(t('history.loading_older')).toBe('Wczytuję starsze sprzątania');
     expect(t('notice.choose_vacuum')).toBe('Wybierz robota w edytorze karty.');
     expect(t('details.dust_emptying')).toBe('Opróżnianie kurzu');
+    expect(t('map.alt', { name: 'Parter' })).toBe('Mapa: Parter');
+    expect(createTranslator('en')('map.alt', { name: 'Downstairs' })).toBe('Map: Downstairs');
   });
 });

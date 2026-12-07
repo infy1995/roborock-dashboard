@@ -20,6 +20,7 @@
   "now.hide_earlier": "Hide earlier",
   "now.no_live_timeline": "This model does not report cleaning steps.",
   "now.no_steps": "No steps reported yet.",
+  "map.alt": "Map: {name}",
   "now.last_clean": "Last clean",
   "now.last_clean_ended": "{day}, ended at {time}",
   "now.details": "Details",
