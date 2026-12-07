@@ -48,19 +48,21 @@ export async function setWidth(page: Page, px: number): Promise<void> {
 }
 
 /**
- * Waits for the map of the demo and for the card to draw again with the
- * proportions of the picture, so that it can be measured. Returns its frame.
+ * Waits for the map of the demo and for the card to draw again with the area it
+ * shows of the picture, so that it can be measured. Returns its frame.
  */
 export async function loadedMap(card: Locator): Promise<Locator> {
-  await expect(card.locator('img.map')).toHaveJSProperty('naturalWidth', 392);
-  const frame = card.locator('.map-frame');
-  await expect(frame).toHaveAttribute('style', /392 \/ 400/);
-  return frame;
+  await expect(card.locator('img.map')).toHaveJSProperty('naturalWidth', 520);
+  const view = card.locator('.map-view');
+  await expect(view).toHaveAttribute('style', /--map-w: ?408;/);
+  await expect(view).toHaveAttribute('style', /--map-h: ?416;/);
+  return card.locator('.map-frame');
 }
 
 /**
  * `tag.class` of every element of the card that ends right of the card itself,
- * looked for in its shadow roots and in those below them.
+ * looked for in its shadow roots and in those below them. What an ancestor clips
+ * does not count: the picture of the map is wider than the view that shows it.
  */
 export function sticking(card: Locator): Promise<string[]> {
   return card.evaluate((host) => {
@@ -69,7 +71,13 @@ export function sticking(card: Locator): Promise<string[]> {
     const look = (root: ShadowRoot) => {
       for (const element of root.querySelectorAll('*')) {
         const { width, right } = element.getBoundingClientRect();
-        if (width > 0 && right > limit) {
+        let shown = right;
+        for (let up = element.parentElement; up; up = up.parentElement) {
+          if (getComputedStyle(up).overflowX !== 'visible') {
+            shown = Math.min(shown, up.getBoundingClientRect().right);
+          }
+        }
+        if (width > 0 && shown > limit) {
           found.push([element.tagName.toLowerCase(), ...element.classList].join('.'));
         }
         if (element.shadowRoot) {

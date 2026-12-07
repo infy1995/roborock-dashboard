@@ -91,6 +91,11 @@ integration draws in its image entity of that map, so the card shows what Home
 Assistant shows there, and it changes when the integration draws a new one. In a
 wide card the map stands beside the steps, in a narrow one above them.
 
+The picture is transparent around the map. The card shows the map with a small
+margin and leaves out the rest, so the map is drawn as large as its room allows.
+A picture that has no such margins, or that the browser does not let the card
+read, is shown whole.
+
 The card asks for the picture only while it can be seen: the card is on the
 page, in view, in a tab that is shown and on a panel that is open, and Home
 Assistant is connected. While Home Assistant restarts or the Roborock

@@ -4,29 +4,32 @@ import type { Locator } from '@playwright/test';
 import { expect, loadedMap, openDemo, setWidth, shot, sticking, test } from './card';
 import { WIDTHS } from './widths';
 
-/** The width of the picture of 392 x 400 at the cap of 28rem (448 px) of height. */
-const CAPPED_WIDTH = (448 * 392) / 400;
+// The card shows 408 x 416 of the demo's picture of 520 x 480: the drawing and
+// a margin around it.
+
+/** The width of that area at the cap of 28rem (448 px) of height. */
+const CAPPED_WIDTH = (448 * 408) / 416;
 
 /**
- * The frame is as wide as its room, but no wider than the cap allows, and has
- * the picture's proportions, capped at 28rem.
+ * The view of the map is as wide as its room, but no wider than the cap allows,
+ * and has the proportions of the shown area, capped at 28rem.
  */
 async function expectProportions(card: Locator, form: 'stacked' | 'beside') {
-  const frame = card.locator('.map-frame');
+  const view = card.locator('.map-view');
   await expect
     .poll(async () => {
       // `ha-card` has 16 px of padding and 1 px of border on each side; beside
       // the steps, the map has one of two columns, 16 px apart.
       const content = (await card.boundingBox())!.width - 34;
       const room = form === 'beside' ? (content - 16) / 2 : content;
-      const { width } = (await frame.boundingBox())!;
+      const { width } = (await view.boundingBox())!;
       return Math.abs(width - Math.min(room, CAPPED_WIDTH));
     })
     .toBeLessThanOrEqual(1);
   await expect
     .poll(async () => {
-      const { width, height } = (await frame.boundingBox())!;
-      return Math.abs(height - Math.min((width * 400) / 392, 448));
+      const { width, height } = (await view.boundingBox())!;
+      return Math.abs(height - Math.min((width * 416) / 408, 448));
     })
     .toBeLessThanOrEqual(1);
 }
@@ -123,6 +126,17 @@ for (const screen of [
     await shot(card, testInfo, `monitor-${screen.width}x${screen.height}-clean`);
   });
 }
+
+test('the map shows its content, not the margins of the picture', async ({ page }) => {
+  const card = await openDemo(page);
+  await loadedMap(card);
+  const view = (await card.locator('.map-view').boundingBox())!;
+  const image = (await card.locator('img.map').boundingBox())!;
+  // The picture is 520 wide, of which the view shows 408, from 56, 32.
+  expect(Math.abs(image.width - (view.width * 520) / 408)).toBeLessThanOrEqual(1);
+  expect(Math.abs(image.x - (view.x - (view.width * 56) / 408))).toBeLessThanOrEqual(1);
+  expect(Math.abs(image.y - (view.y - (view.height * 32) / 416))).toBeLessThanOrEqual(1);
+});
 
 // Above about 473 px of card the cap of 28rem hides the ratio.
 test('a narrow card keeps the proportions of the picture', async ({ page }) => {

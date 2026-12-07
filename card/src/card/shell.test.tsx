@@ -152,14 +152,14 @@ describe('shell and the map', () => {
       id: 'now',
       titleKey: 'panel.now',
       component: ({ data, t }) => (
-        <MapPicture picture={data.mapPicture('image.now')} failed={data.failedPictures} ratio={data.mapRatio} t={t} />
+        <MapPicture picture={data.mapPicture('image.now')} failed={data.failedPictures} shape={data.mapShape} t={t} />
       ),
     },
     {
       id: 'history',
       titleKey: 'panel.history',
       component: ({ data, t }) => (
-        <MapPicture picture={data.mapPicture('image.history')} failed={data.failedPictures} ratio={data.mapRatio} t={t} />
+        <MapPicture picture={data.mapPicture('image.history')} failed={data.failedPictures} shape={data.mapShape} t={t} />
       ),
     },
   ];
@@ -220,7 +220,9 @@ describe('shell and the map', () => {
       await mount(element({ ...hass, connected }), root);
       expect(root.querySelector('.map-frame')).toBe(frame);
       expect(frame.querySelector('.map-placeholder')).not.toBeNull();
-      expect(frame.style.getPropertyValue('--map-ratio')).toBe('600 / 1000');
+      const view = frame.querySelector<HTMLElement>('.map-view')!;
+      expect(view.style.getPropertyValue('--map-w')).toBe('600');
+      expect(view.style.getPropertyValue('--map-h')).toBe('1000');
       expect(sources(root)).toEqual([]);
     }
   });
@@ -241,7 +243,7 @@ describe('shell and the map', () => {
               <MapPicture
                 picture={data.mapPicture(null)}
                 failed={data.failedPictures}
-                ratio={data.mapRatio}
+                shape={data.mapShape}
                 t={t}
               />
             ),

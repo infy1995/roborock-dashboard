@@ -270,21 +270,28 @@ dt {
   color: var(--secondary-text-color);
   font-size: 13px;
 }
-/* The map of the vacuum. The frame has the proportions of the picture (set from
-   the picture once it loaded, 4:3 before), and the placeholder fills it while
-   the picture is not requested, so the page does not jump. A very tall map is
-   capped at 28rem and shown whole, centred. */
+/* The map of the vacuum. The view has the proportions of the area of the picture
+   that holds the map (set from the picture once it loaded, 4:3 before), and the
+   picture is placed so that this area fills it. The placeholder fills the view
+   while the picture is not requested, so the page does not jump. A very tall map
+   is made narrower to stay within --map-max-height, and centred. */
 .map-frame {
-  box-sizing: border-box;
-  max-height: 28rem;
   margin-top: 16px;
-  aspect-ratio: var(--map-ratio, 4 / 3);
+}
+.map-view {
+  position: relative;
+  overflow: hidden;
+  margin: 0 auto;
+  border-radius: 8px;
+  aspect-ratio: var(--map-w, 4) / var(--map-h, 3);
+  width: min(100%, calc(var(--map-max-height, 28rem) * var(--map-w, 4) / var(--map-h, 3)));
 }
 .map {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: 8px;
+  position: absolute;
+  top: var(--img-top, 0);
+  left: var(--img-left, 0);
+  width: var(--img-width, 100%);
+  height: var(--img-height, 100%);
   object-fit: contain;
 }
 /* A picture that failed to load leaves the frame empty: it takes no room. */
@@ -293,7 +300,6 @@ dt {
 }
 .map-placeholder {
   height: 100%;
-  border-radius: 8px;
   background: var(--secondary-background-color);
 }
 .steps > .secondary {

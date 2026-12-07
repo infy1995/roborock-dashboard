@@ -60,7 +60,7 @@ export function CurrentClean(props: PanelProps & { live: LivePayload }) {
         <MapPicture
           picture={picture}
           failed={data.failedPictures}
-          ratio={data.mapRatio}
+          shape={data.mapShape}
           t={t}
         />
         <div class="steps">{steps}</div>

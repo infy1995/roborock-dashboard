@@ -4,6 +4,7 @@ import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass'
 import { useHistory, useLive, useRecord } from '../data/hooks';
 import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
+import type { ShapeMemory } from '../ui/map-picture';
 import type { DashboardData, Nav, PanelDef, PanelId } from './panels';
 
 /** Cleans asked for at first, and with every step back in time. */
@@ -17,11 +18,11 @@ export interface CardMemory {
   stale?: Hass['states'];
   /** So that a picture that failed is not asked for again, also on another view. */
   failedPictures: Set<string>;
-  /** The proportions of the map that was shown last. */
-  mapRatio: { current?: string };
+  /** The shape of the map that was shown last. */
+  mapShape: ShapeMemory;
 }
 
-export const newCardMemory = (): CardMemory => ({ failedPictures: new Set(), mapRatio: {} });
+export const newCardMemory = (): CardMemory => ({ failedPictures: new Set(), mapShape: {} });
 
 export function Shell(props: {
   hass: Hass;
@@ -87,7 +88,7 @@ export function Shell(props: {
       return id && reason !== null && isTemporary(reason) ? 'held' : mapPicture(hass, id, stale);
     },
     failedPictures: memory.failedPictures,
-    mapRatio: memory.mapRatio,
+    mapShape: memory.mapShape,
   };
   const available = (id: PanelId) => panels.some((panel) => panel.id === id);
   const nav: Nav = {

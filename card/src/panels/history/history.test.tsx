@@ -49,7 +49,7 @@ function element(data: Partial<DashboardData>, nav: Partial<Nav> = {}, language 
         useRecord: () => ready(full),
         mapPicture: () => null,
         failedPictures: new Set(),
-        mapRatio: {},
+        mapShape: {},
         ...data,
       }}
       nav={{ panel: 'history', recordId: null, available: () => true, open: () => {}, ...nav }}

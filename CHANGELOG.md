@@ -36,6 +36,8 @@ changes bump the minor version.
 
 ### Changed
 
+- The card shows the map without the empty margins of its picture, so the map
+  is larger.
 - The history of finished cleans is now filled in while a later clean is
   already running, so in a routine every clean shows up with its steps without
   waiting for the whole routine. Clean finished events therefore fire per clean

@@ -199,7 +199,9 @@ describe('element', () => {
       await card.attach(5 * MINUTE);
       // The placeholder has the proportions before anything is requested.
       const frame = card.root.querySelector<HTMLElement>('.map-frame')!;
-      expect(frame.style.getPropertyValue('--map-ratio')).toBe('600 / 1000');
+      const view = frame.querySelector<HTMLElement>('.map-view')!;
+      expect(view.style.getPropertyValue('--map-w')).toBe('600');
+      expect(view.style.getPropertyValue('--map-h')).toBe('1000');
       await card.push();
       await settle(() => {
         card.image()!.dispatchEvent(new Event('error'));

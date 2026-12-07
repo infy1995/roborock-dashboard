@@ -6,7 +6,7 @@ import type { HistoryPayload, LivePayload, RecordPayload } from '../data/types';
 import type { MessageKey, Translate } from '../i18n';
 import { HistoryPanel } from '../panels/history';
 import { NowPanel } from '../panels/now';
-import type { Picture } from '../ui/map-picture';
+import type { Picture, ShapeMemory } from '../ui/map-picture';
 
 export type PanelId = 'now' | 'history';
 
@@ -29,8 +29,8 @@ export interface DashboardData {
   mapPicture(entityId: string | null | undefined): Picture | 'held' | null;
   /** The urls of pictures that failed to load, kept for the life of the card. */
   failedPictures: Set<string>;
-  /** The proportions of the map shown last, kept for the life of the card. */
-  mapRatio: { current?: string };
+  /** The shape of the map shown last, kept for the life of the card. */
+  mapShape: ShapeMemory;
 }
 
 export interface Nav {
