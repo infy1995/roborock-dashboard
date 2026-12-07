@@ -1,5 +1,6 @@
 // The styles of the shadow root. Colours and fonts come from the theme of Home
 // Assistant only. Three text sizes: 22, 15 and 13 px. Nothing moves.
+import { TALL } from '../ui/form';
 
 export const STYLES = `
 :host {
@@ -72,7 +73,7 @@ nav button[aria-current] {
 .panel {
   padding-top: 16px;
 }
-.summary, .panel > .secondary {
+.summary, .panel > .secondary, .clean-facts > .secondary {
   margin-top: 4px;
 }
 .notice {
@@ -86,7 +87,7 @@ section {
 section p {
   margin-top: 4px;
 }
-h2 + .notice {
+h2 + .notice, h2 + .now-columns > .beside:first-child > .notice {
   margin-top: 8px;
 }
 ol, ul {
@@ -253,6 +254,7 @@ ol, ul {
   margin-top: -8px;
 }
 dl {
+  max-width: 40rem;
   margin-top: 16px;
   border-top: 1px solid var(--divider-color);
 }
@@ -268,5 +270,326 @@ dl > div {
 dt {
   color: var(--secondary-text-color);
   font-size: 13px;
+}
+/* The map of the vacuum. The view, which a zoomed map fills, is as wide as the
+   frame and has the proportions of the area of the picture that holds the map
+   (set from the picture once it loaded, 4:3 before), but is no higher than
+   --map-max-height. In it the whole map (.map-zoom) keeps those proportions and
+   lies in the middle; the picture is placed so that this area fills it. The
+   placeholder takes the place of the map while the picture is not requested, so
+   the page does not jump. */
+.map-frame {
+  margin-top: 16px;
+}
+.map-view {
+  position: relative;
+  /* \`clip\`, as the browser may still scroll \`hidden\`, past where a zoom ends;
+     a browser too old for it keeps the zoomed map inside with \`hidden\`. */
+  overflow: hidden;
+  overflow: clip;
+  border-radius: 8px;
+  /* The whole map is sized by the view (ui/room.ts measures the same). */
+  container-type: size;
+  width: 100%;
+  aspect-ratio: var(--map-w, 4) / var(--map-h, 3);
+  max-height: var(--map-max-height, 28rem);
+  /* High enough for the buttons in its corner, also with a very low map, which
+     then lies in its middle. */
+  min-height: calc(32px + 2 * 8px);
+  /* A drag and a double click are for the map, not for selecting. */
+  -webkit-user-select: none;
+  user-select: none;
+  /* One finger scrolls the page; a pinch is for the map, not to zoom the page. */
+  touch-action: pan-x pan-y;
+}
+/* Zoomed, the map can be dragged, also by one finger (ui/zoom-gestures.ts). */
+.map-view.zoomed {
+  cursor: grab;
+  touch-action: none;
+}
+.map-view.zoomed:active {
+  cursor: grabbing;
+}
+.map {
+  position: absolute;
+  top: var(--img-top, 0);
+  left: var(--img-left, 0);
+  width: var(--img-width, 100%);
+  height: var(--img-height, 100%);
+  object-fit: contain;
+}
+/* The whole map, as large as the view holds it, in its middle. Not centred by a
+   transform, which a zoom sets. */
+.map-zoom, .map-placeholder {
+  position: absolute;
+  inset: 0;
+  width: min(100cqw, 100cqh * var(--map-w, 4) / var(--map-h, 3));
+  height: min(100cqh, 100cqw * var(--map-h, 3) / var(--map-w, 4));
+  margin: auto;
+}
+/* The layer a zoom transforms, with the picture in it; the buttons stay as they
+   are. No \`will-change\`, which would draw the enlarged picture blurred. */
+.map-zoom {
+  transform-origin: 0 0;
+}
+/* The whole map keeps the round corners; zoomed, it fills the view, which
+   clips it with its own. */
+.map-view:not(.zoomed) .map-zoom {
+  border-radius: inherit;
+  overflow: clip;
+}
+.map-controls {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  /* In a view narrower than the three side by side. */
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  /* Not the one of a map to drag, between the buttons. */
+  cursor: default;
+}
+.map-controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--divider-color);
+  border-radius: 8px;
+  background: var(--card-background-color);
+  color: var(--primary-text-color);
+  font-size: 22px;
+  line-height: 1;
+}
+.map-controls button[aria-disabled] {
+  color: var(--disabled-text-color, var(--secondary-text-color));
+  opacity: 0.6;
+  cursor: default;
+}
+.map-controls svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+/* Drawn over the picture, which would cover an outline inside the view; one
+   outside it could be cut off by a column that scrolls. */
+.map-view:focus-visible {
+  outline: none;
+}
+.map-view:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--primary-color);
+  border-radius: inherit;
+  pointer-events: none;
+}
+/* A picture that failed to load leaves the frame empty: it takes no room. */
+.map-frame:empty {
+  display: none;
+}
+.map-placeholder {
+  border-radius: inherit;
+  background: var(--secondary-background-color);
+}
+.steps > .secondary {
+  margin-top: 4px;
+}
+/* "Now": the map, then the steps or the last clean. Stacked in a narrow card,
+   beside each other otherwise; in a wide one the second column has a fixed width
+   and the map gets the rest. Without a map (none, or a picture that failed) the
+   other one is not left in half the width. The form is a class of the shell,
+   which measures the card (ui/form.ts). */
+.split .now-columns:has(> .map-frame:not(:empty)),
+.medium .now-columns:has(> .map-frame:not(:empty)),
+.wide .now-columns:has(> .map-frame:not(:empty)) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.wide .now-columns:has(> .map-frame:not(:empty)) {
+  grid-template-columns: minmax(0, 1fr) 22rem;
+}
+/* A notice starts level with the map beside it. */
+.split .map-frame:not(:empty) + .beside > .notice,
+.medium .map-frame:not(:empty) + .beside > .notice,
+.wide .map-frame:not(:empty) + .beside > .notice {
+  margin-top: 16px;
+}
+/* A larger card may show a taller map: as high as the window leaves below the
+   header of Home Assistant and what the card has above the map, at least 28rem. */
+.medium, .wide {
+  --map-max-height: max(28rem, 100dvh - 14rem);
+}
+/* The steps of a past clean, below its facts. */
+.past-steps {
+  margin-top: 16px;
+}
+.past-steps .timeline {
+  margin-top: 4px;
+}
+.past-steps p {
+  margin-top: 4px;
+}
+/* The history in columns, in a medium or wide card: the list, which scrolls by
+   itself, beside the shown clean, whose row is marked. */
+.history-panel.columns {
+  display: grid;
+  grid-template-columns: 18rem minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+/* The facts fill their column; however wide it is, a value stays near its
+   label. */
+.columns dl {
+  max-width: none;
+}
+.columns dl > div {
+  grid-template-columns: minmax(0, min(40%, 16rem)) minmax(0, 1fr);
+}
+.columns > .history {
+  /* As high as the map may be, but never higher than the window. */
+  max-height: min(100dvh, max(28rem, 100dvh - 14rem));
+  overflow: auto;
+  /* The list keeps its place by itself (panels/history/list.tsx). */
+  overflow-anchor: none;
+}
+.columns .day h3, .columns .record, .columns > .history > .notice, .columns > .history > .action {
+  padding-left: 8px;
+}
+.columns .record[aria-current] {
+  box-shadow: inset 3px 0 0 var(--primary-color);
+}
+/* Inside the row, as the list cuts off what stands out of it. */
+.columns > .history button:focus-visible {
+  outline-offset: -2px;
+}
+/* A wide card: the facts of the clean and its steps in two columns of equal
+   width, which the facts keep also without steps. */
+.wide .clean {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.wide .clean > .past-steps {
+  margin-top: 0;
+}
+/* The panel view (card/shell.tsx sets \`fixed\`): the card is as high as the window
+   below the header of Home Assistant, and what does not fit scrolls inside it,
+   each column on its own. */
+@media ${TALL} {
+  ha-card:has(> .shell.fixed) {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    height: calc(100dvh - var(--header-height, 56px) - var(--safe-area-inset-top, 0px) - var(--safe-area-inset-bottom, 0px) - var(--view-container-padding-top, 0px) - var(--view-container-padding-bottom, 0px));
+    overflow: hidden;
+  }
+  .shell.fixed {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+  /* Holds the columns; what has none, as a notice, scrolls in it. */
+  .fixed > .panel {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
+  }
+  .fixed > .panel > * {
+    flex: none;
+  }
+  /* Under a very long headline they keep a usable height and the panel scrolls. */
+  .fixed > .panel > .now-columns, .fixed > .panel > .history-panel.columns {
+    flex: 1;
+    min-height: 12rem;
+  }
+  /* "Now": without a map the steps or the last clean fill the height alone. */
+  .fixed .now-columns {
+    display: flex;
+    flex-direction: column;
+  }
+  .shell.fixed .now-columns:has(> .map-frame:not(:empty)) {
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .fixed .now-columns > .steps, .fixed .now-columns > .beside {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+  /* The view fills its column, and the map in it is as large as that holds, by
+     the width or by the height. */
+  .fixed .map-frame {
+    container-type: size;
+    min-height: 0;
+  }
+  .fixed .map-view {
+    height: 100cqh;
+    aspect-ratio: auto;
+    max-height: none;
+  }
+  .fixed .history-panel.columns {
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .fixed .columns > .history {
+    max-height: none;
+    min-height: 0;
+  }
+  .medium.fixed .clean {
+    min-height: 0;
+    overflow: auto;
+  }
+  .wide.fixed .clean {
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    min-height: 0;
+  }
+  .wide.fixed .clean-facts, .wide.fixed .past-steps {
+    min-height: 0;
+    overflow: auto;
+  }
+  /* Inside what scrolls, which would cut off an outline that stands out. */
+  .fixed [role='region']:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: -2px;
+  }
+  .fixed > .panel button:focus-visible {
+    outline-offset: -2px;
+  }
+}
+/* A browser without container units cannot size the map in a wider view: the
+   view is then as large as the map, in the middle of its frame. Last, so that it
+   also overrides the rules of a fixed card, which would leave the view without a
+   height. The map is as wide as the view and keeps its proportions by its
+   padding, which counts in the width of the view, so that it lies in the middle
+   of a view that is higher only for the buttons. */
+@supports not (width: 1cqw) {
+  .map-view {
+    width: min(100%, calc(var(--map-max-height, 28rem) * var(--map-w, 4) / var(--map-h, 3)));
+    margin: 0 auto;
+  }
+  .fixed .map-view {
+    aspect-ratio: var(--map-w, 4) / var(--map-h, 3);
+  }
+  .map-zoom, .map-placeholder {
+    width: 100%;
+    height: 0;
+    padding-bottom: calc(100% * var(--map-h, 3) / var(--map-w, 4));
+  }
 }
 `;

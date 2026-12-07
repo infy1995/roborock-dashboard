@@ -13,6 +13,9 @@ export default defineConfig(({ command }) => ({
     // CI and the release workflow build it).
     outDir: '../custom_components/roborock_dashboard/frontend',
     emptyOutDir: false,
+    // The licences of the bundled packages ask for their notices in every copy;
+    // this file ships with the bundle (checked by check-licenses.mjs).
+    license: { fileName: 'roborock-dashboard-card.licenses.md' },
     lib: {
       entry: 'src/main.tsx',
       name: 'RoborockDashboardCard',
@@ -29,6 +32,7 @@ export default defineConfig(({ command }) => ({
     include: ['src/**/*.test.{ts,tsx}'],
     environment: 'jsdom',
     globals: true,
+    setupFiles: ['src/testing/setup.ts'],
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],

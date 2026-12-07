@@ -1,5 +1,13 @@
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
-import { fakeConnection, fakeHass, settle, texts, VACUUM } from '../testing/fake-hass';
+import {
+  fakeConnection,
+  fakeHass,
+  MAP,
+  settle,
+  stubWidth,
+  texts,
+  VACUUM,
+} from '../testing/fake-hass';
 import { CARD_TYPE, RoborockDashboardCard } from './element';
 
 customElements.define(CARD_TYPE, RoborockDashboardCard);
@@ -24,6 +32,7 @@ describe('element', () => {
   afterEach(async () => {
     await settle(() => document.body.replaceChildren());
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('renders an ha-card with its styles in a shadow root', async () => {
@@ -92,6 +101,126 @@ describe('element', () => {
     expect(fake.subscriptions).toHaveLength(4);
   });
 
+  describe('the map across a view switch', () => {
+    const MINUTE = 60_000;
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** A card showing its map, and the steps of a view switch. */
+    async function withMap(fake = fakeConnection()) {
+      const hass = fakeHass({ connection: fake.connection });
+      const { element, root } = await add(config, hass);
+      await settle(() => fake.latest('live').send(liveActive));
+      const image = () => root.querySelector<HTMLImageElement>('img.map');
+      const detach = () => settle(() => element.remove());
+      /** Back after `away`; Home Assistant pushes nothing by itself. */
+      const attach = async (away = 0) => {
+        vi.setSystemTime(Date.now() + away);
+        await settle(() => document.body.append(element));
+        await settle(() => fake.latest('live').send(liveActive));
+      };
+      /** Home Assistant pushes a new `hass`; without states it holds the same. */
+      const push = (states = hass.states) =>
+        settle(() => {
+          element.hass = { ...hass, states };
+        });
+      const redrawn = () => ({ ...hass.states, [MAP]: { ...hass.states[MAP]! } });
+      return { fake, root, image, detach, attach, push, redrawn };
+    }
+
+    it('shows the map at once after a short absence', async () => {
+      const card = await withMap();
+      await card.detach();
+      await card.attach(4 * MINUTE);
+      expect(card.image()).not.toBeNull();
+    });
+
+    it('asks for nothing with a hass kept for long, until a new one arrives', async () => {
+      const card = await withMap();
+      await card.detach();
+      await card.attach(4 * MINUTE + 1);
+      // The token may have been rotated twice by now.
+      expect(card.image()).toBeNull();
+      expect(card.root.querySelector('.map-placeholder')).not.toBeNull();
+      // The same image entity object: nothing happened to it.
+      await card.push();
+      expect(card.image()).not.toBeNull();
+    });
+
+    it('counts the age of a hass from the first time the card left with it', async () => {
+      const card = await withMap();
+      await card.detach();
+      await card.attach(3 * MINUTE);
+      await card.detach();
+      await card.attach(3 * MINUTE);
+      expect(card.image()).toBeNull();
+    });
+
+    it('waits for a new state of the map after the connection was lost while away', async () => {
+      const card = await withMap();
+      await card.detach();
+      await settle(() => card.fake.lose());
+      await card.attach();
+      expect(card.image()).toBeNull();
+      await card.push();
+      expect(card.image()).toBeNull();
+      await card.push(card.redrawn());
+      expect(card.image()).not.toBeNull();
+    });
+
+    it('remembers the reconnect it saw before a view switch', async () => {
+      const card = await withMap();
+      await settle(() => card.fake.reconnect());
+      await card.detach();
+      await card.attach();
+      expect(card.image()).toBeNull();
+      await card.push(card.redrawn());
+      expect(card.image()).not.toBeNull();
+    });
+
+    it('listens once to a connection, however many cards come and go', async () => {
+      const fake = fakeConnection();
+      const first = await withMap(fake);
+      const second = await withMap(fake);
+      for (let round = 0; round < 3; round += 1) {
+        await first.detach();
+        await second.detach();
+        await first.attach();
+        await second.attach();
+      }
+      await first.detach();
+      expect(fake.disconnectedListeners.size).toBe(1);
+    });
+
+    it('keeps the failed picture and the proportions of the map', async () => {
+      const card = await withMap();
+      const img = card.image()!;
+      Object.defineProperty(img, 'naturalWidth', { value: 600 });
+      Object.defineProperty(img, 'naturalHeight', { value: 1000 });
+      await settle(() => {
+        img.dispatchEvent(new Event('load'));
+      });
+      await card.detach();
+      await card.attach(5 * MINUTE);
+      // The placeholder has the proportions before anything is requested.
+      const frame = card.root.querySelector<HTMLElement>('.map-frame')!;
+      const view = frame.querySelector<HTMLElement>('.map-view')!;
+      expect(view.style.getPropertyValue('--map-w')).toBe('600');
+      expect(view.style.getPropertyValue('--map-h')).toBe('1000');
+      await card.push();
+      await settle(() => {
+        card.image()!.dispatchEvent(new Event('error'));
+      });
+      await card.detach();
+      await card.attach();
+      expect(card.image()).toBeNull();
+    });
+  });
+
   it('moves its subscriptions to another vacuum', async () => {
     const fake = fakeConnection();
     const states = {
@@ -117,6 +246,39 @@ describe('element', () => {
     expect(element.hass).toBeNull();
     await settle(() => element.setConfig(config));
     expect(element.shadowRoot!.childNodes).toHaveLength(0);
+  });
+
+  it('is fixed in the panel view only, and not while it is previewed', async () => {
+    stubWidth(1200);
+    const { element, root } = await add(config);
+    const shell = () => root.querySelector('.shell')!.className;
+    const tell = (change: Partial<Pick<RoborockDashboardCard, 'layout' | 'preview'>>) =>
+      settle(() => Object.assign(element, change));
+    expect(shell()).toBe('shell wide');
+    await tell({ layout: 'panel' });
+    expect(shell()).toBe('shell wide fixed');
+    // The card editor.
+    await tell({ preview: true });
+    expect(shell()).toBe('shell wide');
+    await tell({ preview: false });
+    expect(shell()).toBe('shell wide fixed');
+    await tell({ layout: 'grid' });
+    expect(shell()).toBe('shell wide');
+    await tell({ layout: undefined });
+    expect(shell()).toBe('shell wide');
+  });
+
+  it('takes the layout before it has anything to show', async () => {
+    stubWidth(800);
+    const element = document.createElement(CARD_TYPE) as RoborockDashboardCard;
+    element.layout = 'panel';
+    element.preview = undefined;
+    await settle(() => {
+      element.setConfig(config);
+      element.hass = fakeHass();
+      document.body.append(element);
+    });
+    expect(element.shadowRoot!.querySelector('.shell')!.className).toBe('shell medium fixed');
   });
 
   it('has an editor form and a stub config', () => {

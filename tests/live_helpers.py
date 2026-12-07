@@ -65,8 +65,11 @@ class FakeCoordinator:
         properties_api: SimpleNamespace,
         duid: str = "a",
         name: str | None = None,
+        duid_slug: Any = None,
     ) -> None:
         self.duid = duid
+        # Core's slug of the device id, the first part of its unique ids.
+        self.duid_slug = duid if duid_slug is None else duid_slug
         self.device_info = core_device_info(duid, name)
         self.properties_api = properties_api
         self.last_update_success = True
@@ -93,10 +96,19 @@ class FakeCoordinator:
 
 
 def make_properties_api(
-    status: FakeStatus | None = None, *, live: bool = True
+    status: FakeStatus | None = None,
+    *,
+    live: bool = True,
+    maps: SimpleNamespace | None = None,
+    home: SimpleNamespace | None = None,
 ) -> SimpleNamespace:
-    """Return a fake ``properties_api`` whose command channel is an AsyncMock."""
-    return SimpleNamespace(
+    """Return a fake ``properties_api`` whose command channel is an AsyncMock.
+
+    ``live`` sets the "clean timeline" feature, which also allows reading the
+    timelines of past cleans (``supports_history``). ``maps`` and ``home`` are
+    core's map traits, left out when not given.
+    """
+    api = SimpleNamespace(
         status=status if status is not None else FakeStatus(),
         command=SimpleNamespace(send=AsyncMock(return_value={})),
         clean_summary=SimpleNamespace(records=None),
@@ -105,6 +117,28 @@ def make_properties_api(
             is_clean_history_time_line_supported=False,
         ),
     )
+    if maps is not None:
+        api.maps = maps
+    if home is not None:
+        api.home = home
+    return api
+
+
+def map_traits(
+    current: object, names: dict[int, object] | None = None
+) -> dict[str, SimpleNamespace]:
+    """Return core's map traits as ``make_properties_api`` takes them.
+
+    ``current`` is the current map flag, ``names`` the name of each known map.
+    """
+    return {
+        "maps": SimpleNamespace(current_map=current),
+        "home": SimpleNamespace(
+            home_map_info={
+                flag: SimpleNamespace(name=name) for flag, name in (names or {}).items()
+            }
+        ),
+    }
 
 
 ACTIVE = {

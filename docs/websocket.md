@@ -53,6 +53,7 @@ difference. End it with the standard `unsubscribe_events` command, passing the
 | `begin` | integer or null | Start of the clean in the timeline (Unix time); null while the timeline is empty. |
 | `room_id` | integer or null | The room being cleaned: the last one entered or started and not yet finished. |
 | `rooms` | object | Room names from the current map, keyed by room number as a string (e.g. `{"16": "Kitchen"}`); empty if there are none. |
+| `map_entity` | string or null | The entity id of core's image entity of the current map, for example `image.saros_10r_downstairs`; null when it is unknown: no current map, a map core has no record of, or an image entity that is not registered (a renamed map), disabled, not loaded or that of another map (see [troubleshooting](troubleshooting.md#log-messages-to-look-for)). |
 | `events` | list | The steps of the timeline, in the order the robot sends them. |
 
 Each item of `events`:
@@ -120,10 +121,12 @@ which the event keeps; a
 
 Returns an empty result, then sends an event message with the same payload as
 `roborock_dashboard/history`, at once and whenever the cached cleans or
-`complete` change. A change of a cached record counts also when no field of its
-summary differs: a client that shows a [record](#roborock_dashboardrecord) listed
-in the message can read it again, which is answered from the history. It sends
-nothing to the robot. End it with `unsubscribe_events`.
+`complete` change. The arrival of a clean's timeline sends it too, though the
+payload reads the same. A change of a cached record counts also when no field of
+its summary differs: a client that shows a [record](#roborock_dashboardrecord) listed
+in the message can read it again, with `"fetch": false` to have it answered from
+the history alone. The subscription sends nothing to the robot. End it with
+`unsubscribe_events`.
 
 ## `roborock_dashboard/record`
 
@@ -131,8 +134,12 @@ nothing to the robot. End it with `unsubscribe_events`.
 {"id": 4, "type": "roborock_dashboard/record", "entity_id": "vacuum.my_vacuum", "record_id": 1700000000}
 ```
 
-Returns one clean: the fields of its summary, plus the other fields of the
-robot's record, as it reported them (integers, or null):
+`fetch` is optional, true if left out. With `"fetch": false` the command sends
+nothing to the robot and answers from the history alone.
+
+Returns one clean: the fields of its summary, its [timeline](#timeline-of-a-record),
+plus the other fields of the robot's record, as it reported them (integers, or
+null):
 
 | Fields | Meaning |
 | --- | --- |
@@ -142,29 +149,75 @@ robot's record, as it reported them (integers, or null):
 | `dust_count_supported` | True if `dust_collection_status` is the number of dust emptyings on this vacuum; otherwise a value above 0 only means that the dust bin was emptied. Read from the vacuum's features when asked, without a request; not part of the stored record. |
 | `avoid_count`, `wash_count`, `wash_time`, `clean_mop`, `dust_collection_status`, `map_flag`, `manual_replenish`, `dirty_replenish`, `is_replenish`, `has_omission`, `task_id`, `extra_time`, `sub_source` | Further values of the record, passed on without interpretation. |
 
-A stored record is answered from the history, without a request to the robot,
-whatever the robot is doing. The record of a new clean read while the dock was
-still working is [read once more](entities.md#clean-history) later, so its
-values can change. Otherwise the record is read from the robot with
-one request, if the robot's list of past cleans holds the id. It is then stored,
-unless it is older than the cleans the history keeps.
+### Timeline of a record
 
-The command answers `unavailable` without a request while:
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `timeline_status` | string | What there is of the steps of this clean, see below. |
+| `events` | list | The steps, in the order the robot sends them, each like an item of the [live payload](#live-payload); empty unless the status is `ready`. |
+| `rooms` | object | Room names of the map the clean was made on (`map_flag`), keyed by room number as a string, from the maps core holds, with the names that map has now; empty if the record names no map, the map is unknown or has no names, or they cannot be read. The names of the current map are never used instead. |
+| `map_entity` | string or null | The entity id of core's image entity of the map the clean was made on (`map_flag`), never that of the current map instead; null when it is unknown: the record names no map, core has no such map, or its image entity is not registered (a renamed map), disabled, not loaded or that of another map (see [troubleshooting](troubleshooting.md#log-messages-to-look-for)). |
 
-- a clean is running, or reading after the last clean has not ended (see
+| `timeline_status` | Meaning |
+| --- | --- |
+| `ready` | The timeline was read. It may have no steps. |
+| `pending` | Not read yet. Also while the robot's list of past cleans is empty or cannot be read. |
+| `unavailable` | It will not be read: the record is not kept in the history, the robot's list no longer holds it, or reading it was given up after four failed attempts until Home Assistant restarts. |
+| `unsupported` | The robot reports no [timelines of past cleans](entities.md#robot-support). |
+
+A stored timeline stays `ready`, whatever the robot lists or supports now. A
+`pending` one is filled in by the [history](entities.md#clean-history) or by a
+later request; its arrival sends a message to
+[`subscribe_history`](#roborock_dashboardsubscribe_history), after which the
+record can be read again. A failed attempt sends none, also the last one.
+
+### What is read from the robot
+
+A stored record that has its timeline, or will not get one, is answered from the
+history, without a request to the robot, whatever the robot is doing. The record
+of a new clean read while the dock was still working is
+[read once more](entities.md#clean-history) later, so its values can change.
+
+Otherwise, unless `fetch` is false, what is missing is read from the robot, if
+the robot's list of past cleans holds the id, and the answer waits for that:
+
+- a record that is not stored, with one request. It is then stored, unless it is
+  older than the cleans the history keeps. If it is stored and the robot reports
+  history timelines, its timeline is read right after;
+- the timeline of a stored record, with all its pages.
+
+A record is answered also if reading its timeline fails or is abandoned; the
+status says what there is.
+
+Nothing is requested while:
+
+- a clean is running and its live timeline has not given the time it began yet,
+  or always during a clean on a robot without the live timeline (see
+  [Clean history](entities.md#clean-history));
+- the record is that of the clean in progress (its id, the time a clean began,
+  is not before the begin of the clean that runs now): it is read after the
+  clean ended. Older records and their timelines are read also during a clean;
+- reading after the last clean has not ended (see
   [When the timeline is read](entities.md#when-the-timeline-is-read)) and the
   live timeline has not yet reported the end of the task;
-- another request to this vacuum is in flight: a timeline read, or a record,
-  whether asked by the history or by a client;
+- for a timeline: reading after the last clean has not ended, also once the task
+  ended;
+- another request to this vacuum is in flight: a live timeline read, or a record
+  or past timeline, whether asked by the history or by a client;
 - the last update of the core Roborock integration failed;
-- the record failed before and its retry is not due (30 minutes), or it was
-  given up after four failed attempts until Home Assistant restarts;
+- the record, or the timeline, failed before and its retry is not due (30
+  minutes), or it was given up after four failed attempts until Home Assistant
+  restarts (records and timelines are counted apart);
 - the integration is starting or stopping.
 
-It answers `unavailable` too when the request fails, which counts as one of
+A stored record is then answered as it is. For one that is not stored, the
+command answers `unavailable`, as it does with `"fetch": false`. It answers
+`unavailable` too when the request for the record fails, which counts as one of
 those attempts (except while the dock still works: such a record then stays
-`unavailable` until that work is over), or is abandoned because a clean starts, the timeline is read or
-the integration stops. Requests are not queued, so ask again later.
+`unavailable` until that work is over), or is abandoned because the live timeline
+is due and the request has run for more than 30 seconds (a live read due earlier
+waits for it), or the integration stops. A clean that starts does not abandon it.
+Requests are not queued, so ask again later.
 
 ## Errors
 
@@ -172,11 +225,11 @@ the integration stops. Requests are not queued, so ask again later.
 | --- | --- |
 | `not_found` ("Vacuum not found") | The entity does not exist, has no device, or its device is not a vacuum this integration currently manages (for example while the integration is not loaded). |
 | `not_found` ("Record not found") | `record` only: the id is neither stored nor in the robot's list of past cleans. |
-| `unavailable` ("Record not available now; try again later") | `record` only: the record cannot be read now (see above). |
-| `invalid_format` | The request is malformed, for example `entity_id` is missing or not an entity id (Home Assistant's standard check), `limit` is out of range or `record_id` is not an integer. |
+| `unavailable` ("Record not available now; try again later") | `record` only: the record is not stored and cannot be read now, or `fetch` is false (see above). |
+| `invalid_format` | The request is malformed, for example `entity_id` is missing or not an entity id (Home Assistant's standard check), `limit` is out of range, `record_id` is not an integer or `fetch` is not a boolean. |
 
 The [debug log](troubleshooting.md#log-messages-to-look-for) says why a record
-was not read.
+or its timeline was not read.
 
 The history and record results hold no device ids.
 

@@ -25,7 +25,10 @@ const SMALL: [string, Record<string, number>][] = [
   ['mop_attach', { '7': 1 }],
   ['mop_detach', { '7': 1 }],
   ['mop_change_end', { '572': 1 }],
-  ['parameter_set', {}],
+  ['parameter_set', { '211': 1, '212': 71834, '213': 65938 }],
+  ['parameter_set', { '211': 1, '212': 65938, '213': 65940 }],
+  ['parameter_set', { '6': 2, '211': 1 }],
+  ['parameter_set', { '214': 0 }],
   ['carpet_mop_lift', { '451': 1 }],
   ['carpet_chassis_lift', { '461': 1 }],
   ['segment_skipped', {}],
@@ -92,6 +95,10 @@ const HIDDEN: [string, Record<string, number>][] = [
   ['parameter_change', {}],
   ['parameter_change', { '221': 0 }],
   ['parameter_change', { '222': 4 }],
+  ['parameter_set', {}],
+  ['parameter_set', { '211': 1 }],
+  ['parameter_set', { '211': 1, '212': 65938, '213': 65938 }],
+  ['parameter_set', { '8': 0 }],
   ['mop_wash_end', {}],
   ['mop_wash_end', { '531': 0 }],
   ['mop_wash_check', {}],
@@ -174,12 +181,92 @@ describe('groupSteps', () => {
     expect(groupSteps(events)).toEqual(groupSteps(events));
   });
 
+  it('does not count a hidden settings step as a small step', () => {
+    const same = event('parameter_set', { '211': 1, '212': 65938, '213': 65938 });
+    const room = event('segment_clean_start', { '2': 16 });
+    const changed = event('parameter_set', { '211': 1, '212': 65938, '213': 65940 });
+    expect(groupSteps([same, room, event('parameter_set'), changed])).toEqual([
+      { head: room, steps: [changed] },
+    ]);
+  });
+
   it('groups the example payload', () => {
     const { events } = live as unknown as LivePayload;
     expect(groupSteps(events)).toEqual([
       { head: events[1], steps: [] },
       { head: events[3], steps: [events[4]] },
     ]);
+  });
+});
+
+describe('groupSteps, the start of a clean', () => {
+  const at = (time: number, type: string, values: Record<string, number>): TimelineEvent => ({
+    time,
+    type,
+    raw_type: 0,
+    values,
+  });
+
+  it.each([false, true])(
+    'gives it the fields sent in the same second (head first: %s)',
+    (headFirst) => {
+      const sibling = at(100, 'clean_start', { '8': 1 });
+      const head = at(100, 'clean_start', { '252': 3, '3': 2 });
+      const groups = groupSteps(headFirst ? [head, sibling] : [sibling, head]);
+      expect(groups).toHaveLength(1);
+      expect(groups[0].head?.values).toEqual({ '8': 1, '252': 3, '3': 2 });
+      expect(groups[0].head?.time).toBe(100);
+    },
+  );
+
+  it('lets its own fields win', () => {
+    const sibling = at(100, 'clean_start', { '3': 4, '8': 1 });
+    const head = at(100, 'clean_start', { '252': 3, '3': 2 });
+    expect(groupSteps([sibling, head])[0].head?.values).toEqual({ '8': 1, '252': 3, '3': 2 });
+  });
+
+  it('does not merge a sibling one second apart', () => {
+    const sibling = at(99, 'clean_start', { '8': 1 });
+    const head = at(100, 'clean_start', { '252': 3, '3': 2 });
+    expect(groupSteps([sibling, head])).toEqual([{ head, steps: [] }]);
+  });
+
+  it('does not give a restarted clean the field 8 of the first start', () => {
+    const first = [at(100, 'clean_start', { '8': 1 }), at(100, 'clean_start', { '252': 3 })];
+    const second = at(500, 'clean_start', { '252': 3, '3': 2 });
+    const groups = groupSteps([...first, second]);
+    expect(groups[0].head?.values).toEqual({ '8': 1, '252': 3 });
+    expect(groups[1].head).toBe(second);
+  });
+
+  it('keeps the same object without a sibling', () => {
+    const head = at(100, 'clean_start', { '252': 3 });
+    expect(groupSteps([head])[0].head).toBe(head);
+  });
+
+  it('does not merge events of another type in the same second', () => {
+    const head = at(100, 'clean_start', { '252': 3 });
+    const others = [
+      at(100, 'segment_clean_start', { '2': 16, '3': 4 }),
+      at(100, 'mop_attach', { '7': 1 }),
+    ];
+    const groups = groupSteps([head, ...others]);
+    expect(groups[0].head).toBe(head);
+    expect(groups[1].head).toBe(others[0]);
+  });
+
+  it('does not merge a same-second start that has a kind of its own', () => {
+    const one = at(100, 'clean_start', { '252': 1, '3': 2 });
+    const two = at(100, 'clean_start', { '252': 3, '8': 1 });
+    const groups = groupSteps([one, two]);
+    expect(groups[0].head).toBe(one);
+    expect(groups[1].head).toBe(two);
+  });
+
+  it('never changes the start of a room', () => {
+    const sibling = at(100, 'clean_start', { '8': 1 });
+    const room = at(100, 'segment_clean_start', { '2': 16 });
+    expect(groupSteps([sibling, room])[0].head).toBe(room);
   });
 });
 

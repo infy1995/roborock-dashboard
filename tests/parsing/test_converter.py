@@ -7,6 +7,7 @@ from roborock import RoborockStateCode
 import custom_components.roborock_dashboard.parsing as parsing_pkg
 from custom_components.roborock_dashboard.parsing.converter import (
     CleanTimelineParseError,
+    event_to_raw,
     parse_event,
     parse_timeline_page,
 )
@@ -54,6 +55,34 @@ def test_parse_event_skips_non_int_values_and_non_numeric_keys() -> None:
         {"t": 1, "i": 11, "e": '{"1":72,"2":"x","3":1.5,"4":true,"abc":3,"5":null}'}
     )
     assert event.values == {1: 72}
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {"t": 1_700_000_005, "i": 11, "e": '{"111":8,"112":33,"1":72}'},
+        {"t": 1_700_000_006, "i": 41},
+        {"t": 1_700_000_007, "i": 9998, "e": '{"5":1}'},
+    ],
+    ids=["with values", "without values", "unknown type"],
+)
+def test_event_to_raw_is_read_back_by_parse_event(raw: dict[str, object]) -> None:
+    event = parse_event(raw)
+    assert parse_event(event_to_raw(event)) == event
+
+
+def test_event_to_raw_has_the_shape_of_the_robot() -> None:
+    raw = event_to_raw(parse_event({"t": 5, "i": 9998, "e": '{"1":72}'}))
+    assert set(raw) == {"t", "i", "e"}
+    assert (raw["t"], raw["i"]) == (5, 9998)
+    values = raw["e"]
+    assert isinstance(values, str)
+    assert json.loads(values) == {"1": 72}
+
+
+def test_parsing_exports_event_to_raw() -> None:
+    assert parsing_pkg.event_to_raw is event_to_raw
+    assert "event_to_raw" in parsing_pkg.__all__
 
 
 def test_parse_page_from_fixture() -> None:
@@ -124,6 +153,27 @@ def test_parse_page_errors_mention_the_field(response: object, field: str) -> No
 def test_parse_event_rejects_non_dict() -> None:
     with pytest.raises(CleanTimelineParseError, match="event"):
         parse_event("nope")
+
+
+@pytest.mark.parametrize("value", [2**63, -(2**63) - 1, 10**30])
+@pytest.mark.parametrize("field", ["t", "i"])
+def test_parse_event_rejects_integers_beyond_64_bits(field: str, value: int) -> None:
+    with pytest.raises(CleanTimelineParseError, match=f"'{field}'") as err:
+        parse_event({"t": 1, "i": 11} | {field: value})
+    assert str(value) not in str(err.value)
+
+
+@pytest.mark.parametrize("value", [2**63 - 1, -(2**63)])
+def test_parse_event_accepts_the_64_bit_limits(value: int) -> None:
+    event = parse_event({"t": value, "i": value})
+    assert (event.time, event.raw_type) == (value, value)
+
+
+def test_values_beyond_64_bits_are_left_out() -> None:
+    limits = {"1": 2**63 - 1, "2": -(2**63)}
+    junk = {"3": 2**63, "4": -(2**63) - 1, "5": 10**30}
+    event = parse_event({"t": 1, "i": 11, "e": json.dumps(limits | junk)})
+    assert event.values == {1: 2**63 - 1, 2: -(2**63)}
 
 
 def test_error_message_does_not_leak_payload() -> None:

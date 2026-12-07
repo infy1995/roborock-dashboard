@@ -17,7 +17,8 @@ This is an early version. For every vacuum:
 
 Also included is a dashboard card that shows the current clean with its steps,
 or the last clean while the vacuum does not clean, and the history of past
-cleans with the details of each. More features arrive in later versions.
+cleans with the details and, if the robot reports them, the steps of each. More
+features arrive in later versions.
 
 ## Requirements
 
@@ -91,8 +92,16 @@ Open an issue at <https://github.com/infy1995/roborock-dashboard/issues>; see
 For security reports see
 [SECURITY.md](https://github.com/infy1995/roborock-dashboard/blob/main/SECURITY.md).
 
+## Built on
+
+- The [Roborock integration](https://github.com/home-assistant/core/tree/dev/homeassistant/components/roborock)
+  of Home Assistant core (Apache-2.0).
+- [python-roborock](https://github.com/Python-roborock/python-roborock)
+  (Apache-2.0).
+
 ## License and disclaimer
 
 MIT, see [LICENSE](https://github.com/infy1995/roborock-dashboard/blob/main/LICENSE).
 This project is unofficial and is not affiliated with, endorsed by, or
 sponsored by Roborock.
+This project is developed with the help of AI, under the author's supervision.

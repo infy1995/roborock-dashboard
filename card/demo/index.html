@@ -4,15 +4,19 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Roborock Dashboard card demo</title>
+    <!-- No icon to ask the server for, which would be an error on the page. -->
+    <link rel="icon" href="data:," />
     <style>
       body {
         margin: 0;
         padding: 16px;
         background: var(--primary-background-color);
-        color: var(--primary-text-color);
         font-family: Roboto, Noto, 'Segoe UI', sans-serif;
       }
+      /* The text colour is not set on `body`: the card would inherit it, and one
+         that sets no colour of its own would look right all the same. */
       .switches {
+        color: var(--primary-text-color);
         display: flex;
         flex-wrap: wrap;
         gap: 8px 16px;
@@ -27,35 +31,65 @@
       #stage {
         max-width: 100%;
       }
+      /* As the panel view of Home Assistant: a header of 56px, here with the
+         switches, and below it the card without anything around it. */
+      body.panel {
+        padding: 0;
+        --ha-card-border-width: 0;
+      }
+      body.panel .bar {
+        box-sizing: border-box;
+        height: 56px;
+        overflow: auto;
+        padding: 4px 8px;
+      }
+      body.panel #log {
+        margin: 4px 0 0;
+      }
     </style>
   </head>
   <body>
-    <div class="switches">
-      <label>State <select id="state"></select></label>
-      <label>
-        Language
-        <select id="lang">
-          <option value="en">en</option>
-          <option value="pl">pl</option>
-        </select>
-      </label>
-      <label>
-        Theme
-        <select id="theme">
-          <option value="light">light</option>
-          <option value="dark">dark</option>
-        </select>
-      </label>
-      <label>
-        Width
-        <select id="width">
-          <option value="100%">full</option>
-          <option value="280px">280 px</option>
-        </select>
-      </label>
-      <button id="lose" type="button">Lose connection</button>
+    <div class="bar">
+      <div class="switches">
+        <label>State <select id="state"></select></label>
+        <label>
+          Language
+          <select id="lang">
+            <option value="en">en</option>
+            <option value="pl">pl</option>
+          </select>
+        </label>
+        <label>
+          Theme
+          <select id="theme">
+            <option value="light">light</option>
+            <option value="dark">dark</option>
+          </select>
+        </label>
+        <label>
+          Width
+          <select id="width">
+            <option value="100%">full</option>
+            <!-- What the views of Home Assistant give the card in a 1440 px window. -->
+            <option value="1184px">1184 px (panel)</option>
+            <option value="500px">500 px (sections)</option>
+            <option value="492px">492 px (masonry)</option>
+            <option value="372px">372 px (sidebar)</option>
+            <option value="280px">280 px</option>
+          </select>
+        </label>
+        <label>
+          View
+          <select id="view">
+            <option value="card">card</option>
+            <option value="panel">panel</option>
+          </select>
+        </label>
+        <button id="lose" type="button">Lose connection</button>
+        <button id="next" type="button">Next update</button>
+      </div>
+      <p id="log" role="status"></p>
     </div>
-    <p id="log" role="status"></p>
     <div id="stage"></div>
     <script type="module" src="./main.ts"></script>
   </body>

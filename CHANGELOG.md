@@ -9,6 +9,48 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-07
+
+### Added
+
+- **Map of your vacuum in the card.** "Now" shows the current map with the
+  rooms, the robot and its path. It needs the map image entity of the Roborock
+  integration to be enabled (Settings > Devices & services > Roborock). Past
+  cleans show no map yet.
+- **Zoom and move the map** with the buttons, the keyboard, a mouse or your
+  fingers. Your browser remembers the zoom of each map.
+- **Steps of past cleans.** Open a clean in the history to see what happened,
+  step by step. The steps are saved after each clean, and older cleans are filled
+  in as long as the robot still remembers them. Not every robot reports them.
+- **More room on wide screens.** The map is bigger, and the history shows the
+  list of cleans, the details and the steps next to each other.
+- **Panel view fills the window** on a large enough screen: the page does not
+  scroll, the map stays in sight, long lists scroll on their own, and the steps
+  of a running clean follow the newest one until you scroll up.
+- Websocket API: `roborock_dashboard/record` also returns `timeline_status`,
+  `events` and `rooms`, and takes an optional `fetch` (`false` does not ask the
+  robot; otherwise the reply can wait while a missing timeline is read).
+  `subscribe_history` also sends a message when a timeline arrives.
+
+### Changed
+
+- In a routine, each clean appears in the history, with its steps, while the
+  next one is already running. **Check your automations:** "clean finished"
+  events now fire as each clean ends, not after the whole routine. A very long
+  list of steps can arrive a little later.
+- The steps read more like the Roborock app: a start names the cleaning mode
+  first (or just "SmartPlan"), a changed setting says what changed, and settings
+  steps that changed nothing are hidden. The Polish names sound more natural.
+
+### Fixed
+
+- Steps show the mop water level as a level (for example "level 15 (medium)")
+  instead of a bare number, no longer show a number for an unnamed mop wash
+  mode, give the dock steps a title (draining, mop washing, refilling) and name
+  suction mode 5 "off (mop only)".
+- The download now includes the licence notice of Preact, which is part of the
+  card. 0.5.0 lacked it.
+
 ## [0.5.0] - 2026-12-05
 
 ### Added

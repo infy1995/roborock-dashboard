@@ -11,13 +11,14 @@ import pytest
 from homeassistant.components.websocket_api.const import DOMAIN as WS
 from homeassistant.const import EVENT_STATE_CHANGED
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import async_capture_events
 from roborock import RoborockStateCode
 from roborock.exceptions import RoborockException
 
 from custom_components.roborock_dashboard import history as history_module
 from custom_components.roborock_dashboard import manager as manager_module
-from custom_components.roborock_dashboard.const import DOMAIN
+from custom_components.roborock_dashboard.const import DOMAIN, ROBOROCK_DOMAIN
 from custom_components.roborock_dashboard.history_file import history_store_key
 from tests.entity_helpers import coordinator, entity_id, manager_of, setup_ours
 from tests.integration.test_websocket import _register_core_vacuum, _setup
@@ -60,6 +61,10 @@ DETAIL_KEYS = SUMMARY_KEYS | {
     "raw_start_type",
     "raw_clean_type",
     "raw_finish_reason",
+    "timeline_status",
+    "events",
+    "rooms",
+    "map_entity",
 }
 DOCKING = {**IDLE, "state": RoborockStateCode.emptying_the_bin}
 
@@ -95,8 +100,26 @@ class Robot:
         self.flags: dict[int, int | None] = {}
         # The mop washes a record reports, if it reports them.
         self.washes: dict[int, int] = {}
+        # The map flag a record reports, if it reports one.
+        self.map_flags: dict[int, int] = {}
+        # The begins whose past timeline was asked, in order.
+        self.details: list[int] = []
+        # The number of steps of a past timeline, if it has any.
+        self.steps: dict[int, int] = {}
+        self.detail_gate: asyncio.Event | None = None
+        self.detail_failing = False
 
     async def send(self, command: str, params: Any) -> Any:
+        if command == "get_clean_detail":
+            begin = params["begin"]
+            self.details.append(begin)
+            if self.detail_gate is not None:
+                await self.detail_gate.wait()
+            if self.detail_failing:
+                raise RoborockException("SECRET-TOKEN-1f9d")
+            if (count := self.steps.get(begin)) is None:
+                return {}  # a past clean without steps
+            return page(0, count, begin=begin) | {"duid": DUID}
         if command != "get_clean_record":
             if self.timeline_gate is not None:
                 await self.timeline_gate.wait()
@@ -111,8 +134,14 @@ class Robot:
         washes = (
             {"wash_count": self.washes[params[0]]} if params[0] in self.washes else {}
         )
+        flag = (
+            {"map_flag": self.map_flags[params[0]]}
+            if params[0] in self.map_flags
+            else {}
+        )
         return [
             washes
+            | flag
             | {
                 "begin": begin,
                 "end": begin + 600,
@@ -129,6 +158,25 @@ class Robot:
                 "duid": DUID,
             }
         ]
+
+
+def home(
+    maps: dict[int, dict[int, str]],
+    current: int = 0,
+    names: dict[int, str] | None = None,
+) -> SimpleNamespace:
+    """Core's home trait with the rooms and names of the cached maps."""
+    info = {
+        flag: SimpleNamespace(
+            name=(names or {}).get(flag),
+            rooms=[
+                SimpleNamespace(segment_id=segment, raw_name=name)
+                for segment, name in rooms.items()
+            ],
+        )
+        for flag, rooms in maps.items()
+    }
+    return SimpleNamespace(home_map_info=info, current_map_data=info.get(current))
 
 
 class Vacuum:
@@ -182,6 +230,12 @@ async def vacuum(hass: HomeAssistant, make_roborock_entry, hass_ws_client) -> Va
     return Vacuum(hass, await hass_ws_client(hass), manager, robot, core_vacuum)
 
 
+def records_only(vacuum: Vacuum) -> None:
+    """A robot without either timeline feature: every request is for a record."""
+    features = vacuum.manager.coordinator.properties_api.device_features
+    features.is_clean_time_line_supported = False
+
+
 def ids(count: int) -> list[int]:
     return [BASE + number * 1000 for number in range(1, count + 1)]
 
@@ -197,6 +251,7 @@ async def test_history_lists_summaries_newest_first_with_limit(
     vacuum: Vacuum,
 ) -> None:
     first, second, third = ids(3)
+    records_only(vacuum)
     # The order is that of the begins, not of the ids.
     vacuum.robot.begins = {first: third + 500}
     vacuum.list(first, second, third)
@@ -231,6 +286,7 @@ async def test_history_lists_summaries_newest_first_with_limit(
 
 
 async def test_history_default_limit_is_50(vacuum: Vacuum) -> None:
+    records_only(vacuum)
     vacuum.manager.history.retention = 100
     vacuum.list(*ids(51))
     for _ in range(51):
@@ -423,17 +479,53 @@ def refusal(record_id: int, reason: str) -> str:
     return f"Record {record_id} of ...1234 not requested: {reason}"
 
 
-async def test_no_request_during_a_clean_or_the_dock_tail(
+async def test_no_request_while_the_clean_begin_is_unknown_or_in_the_dock_tail(
     vacuum: Vacuum, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
 ) -> None:
     vacuum.list(BASE)
-    await vacuum.poll(**ACTIVE)
+    await vacuum.poll(**ACTIVE)  # the live timeline has no begin yet
     assert await vacuum.error(BASE) == "unavailable"
-    assert refusal(BASE, "clean active") in caplog.text
+    assert refusal(BASE, "clean begin unknown") in caplog.text
     await vacuum.poll(**DOCKING)
     assert await vacuum.error(BASE) == "unavailable"
     assert refusal(BASE, "dock tail") in caplog.text
     assert vacuum.robot.records == []
+
+
+async def test_websocket_record_during_clean(
+    vacuum: Vacuum, caplog: pytest.LogCaptureFixture
+) -> None:
+    features = vacuum.manager.coordinator.properties_api.device_features
+    features.is_clean_time_line_supported = True
+    begin = BASE + 5000
+    vacuum.robot.timeline = page(0, 1, begin=begin)
+    await vacuum.poll(**ACTIVE)  # the live timeline gives the begin of the clean
+    vacuum.list(BASE, begin + 10)
+    result = await record(vacuum)
+    assert (result["record_id"], timeline_of(result)) == (BASE, ("ready", 0))
+    assert f"Record {BASE} of ...1234 asked on demand" in caplog.text
+    assert (vacuum.robot.records, vacuum.robot.details) == ([BASE], [BASE])
+    assert await vacuum.error(begin + 10) == "unavailable"
+    assert refusal(begin + 10, "the clean in progress") in caplog.text
+    assert vacuum.robot.records == [BASE]
+
+
+async def test_websocket_timeline_of_an_older_record_during_clean(
+    vacuum: Vacuum, caplog: pytest.LogCaptureFixture
+) -> None:
+    features = vacuum.manager.coordinator.properties_api.device_features
+    features.is_clean_time_line_supported = True
+    await cache_without_timeline(vacuum)
+    vacuum.robot.timeline = page(0, 1, begin=BASE + 5000)
+    # The update that brings the begin may not read the timeline itself.
+    vacuum.manager.coordinator.last_update_success = False
+    await vacuum.poll(**ACTIVE)
+    vacuum.manager.coordinator.last_update_success = True
+    assert vacuum.robot.details == []
+    vacuum.robot.steps = {BASE: 3}
+    assert timeline_of(await record(vacuum)) == ("ready", 3)
+    assert f"Timeline of record {BASE} of ...1234 asked on demand" in caplog.text
+    assert (vacuum.robot.records, vacuum.robot.details) == ([BASE], [BASE])
 
 
 async def test_a_record_is_served_during_the_tail_once_the_task_ended(
@@ -482,7 +574,8 @@ async def test_a_second_read_updates_the_history_and_leaves_the_event_alone(
     vacuum.robot.durations[second] = 160
     vacuum.robot.flags[second] = 1
     clock.now += 200
-    await vacuum.poll(**IDLE)
+    await vacuum.poll(**IDLE)  # the timeline of the new clean goes first
+    await vacuum.poll()
     assert vacuum.robot.records == [first, second, second]
     assert [c for c in changes if c.data["entity_id"] == target] == []
     assert hass.states.get(target) is fired
@@ -515,7 +608,10 @@ async def test_a_second_read_is_pushed_when_only_the_record_differs(
 
     vacuum.robot.washes[second] = 2
     clock.now += 200
-    await vacuum.poll(**IDLE)
+    await vacuum.poll(**IDLE)  # the timeline of the new clean: a change too
+    assert (await vacuum.client.receive_json())["event"] == initial
+    assert vacuum.robot.records == [first, second]
+    await vacuum.poll()
     pushed = await vacuum.client.receive_json()
     assert pushed["type"] == "event"
     assert pushed["event"] == initial
@@ -605,7 +701,7 @@ async def test_one_request_in_flight_and_the_fill_waits_for_it(
     assert (answer["id"], answer["success"]) == (100, True)
 
 
-async def test_a_new_clean_abandons_an_on_demand_request(
+async def test_a_live_read_abandons_an_on_demand_request_after_30_seconds(
     vacuum: Vacuum, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
 ) -> None:
     vacuum.list(BASE)
@@ -621,10 +717,20 @@ async def test_a_new_clean_abandons_an_on_demand_request(
         if vacuum.robot.records:
             break
         await asyncio.sleep(0.001)
+    assert vacuum.robot.records, "the request never reached the robot"
+    # A clean starts: the request goes on and the live read waits for it.
+    vacuum.manager.coordinator.poll(**ACTIVE)
+    await asyncio.sleep(0)
+    assert "Abandoning" not in caplog.text
+    clock.now += 31
     vacuum.manager.coordinator.poll(**ACTIVE)
     answer = await vacuum.client.receive_json()
     assert answer["error"]["code"] == "unavailable"
-    assert "Abandoning the record request of ...1234: new clean" in caplog.text
+    assert (
+        f"History of ...1234: the record request of {BASE} yielded to the live "
+        "timeline" in caplog.messages
+    )
+    assert "Abandoning the record request of ...1234: timeline read" in caplog.text
     # An abandoned request is no failure: it may be asked again at once when idle.
     vacuum.robot.gate = None
     await vacuum.poll(**IDLE)
@@ -648,12 +754,20 @@ async def test_no_request_while_the_history_is_not_ready(
 
 
 async def test_payloads_hold_no_device_id(hass: HomeAssistant, vacuum: Vacuum) -> None:
-    vacuum.list(BASE)
+    vacuum.list(BASE, BASE + 10)
+    vacuum.robot.steps = {BASE: 2}
+    await vacuum.poll()  # caches BASE + 10, without its timeline
+    vacuum.manager.coordinator.last_update_success = False
+    pending = await vacuum.send("record", record_id=BASE + 10)
+    assert pending["result"]["timeline_status"] == "pending"
+    vacuum.manager.coordinator.last_update_success = True
     messages = [
+        pending,
         await vacuum.send("record", record_id=BASE),
         await vacuum.send("history"),
         await vacuum.send("record", record_id=BASE + 1),
     ]
+    assert messages[1]["result"]["events"]
     text = json.dumps(messages)
     assert DUID not in text
     assert history_store_key(DUID).removeprefix(f"{DOMAIN}.history.") not in text
@@ -670,6 +784,7 @@ async def test_history_commands_need_authentication(
 async def test_subscribe_history_sends_initial_updates_and_respects_limit(
     vacuum: Vacuum,
 ) -> None:
+    records_only(vacuum)
     vacuum.list(BASE + 20, BASE + 10, BASE)
     await vacuum.poll()  # fetches BASE + 20
     assert vacuum.robot.records == [BASE + 20]
@@ -744,8 +859,339 @@ async def test_subscribe_history_survives_a_manager_reload(
     assert pushed["event"]["total"] == 0
 
 
+# --- the timeline of a record -------------------------------------------------
+
+
+async def cache_without_timeline(vacuum: Vacuum, record_id: int = BASE) -> None:
+    """Let the fill read the record; its timeline would take another update."""
+    vacuum.list(record_id)
+    await vacuum.poll()
+    assert vacuum.manager.history.get(record_id) is not None
+    assert vacuum.robot.details == []
+
+
+async def record(vacuum: Vacuum, record_id: int = BASE, **data: Any) -> dict[str, Any]:
+    message = await vacuum.send("record", record_id=record_id, **data)
+    assert message["success"], message
+    return message["result"]
+
+
+def timeline_of(result: dict[str, Any]) -> tuple[str, int]:
+    return result["timeline_status"], len(result["events"])
+
+
+async def ask(vacuum: Vacuum, message_id: int, record_id: int = BASE) -> None:
+    """Send a record command without waiting for its answer."""
+    await vacuum.client.send_json(
+        {
+            "id": message_id,
+            "type": "roborock_dashboard/record",
+            "entity_id": vacuum.entity,
+            "record_id": record_id,
+        }
+    )
+
+
+async def requested(requests: list[int]) -> None:
+    """Wait until a request reached the robot."""
+    for _ in range(1000):
+        if requests:
+            return
+        await asyncio.sleep(0.001)
+    raise AssertionError("no request")
+
+
+def api_of(vacuum: Vacuum) -> Any:
+    return vacuum.manager.coordinator.properties_api
+
+
+def not_asked(record_id: int, reason: str) -> str:
+    return f"Timeline of record {record_id} of ...1234 not requested: {reason}"
+
+
+def task_ended() -> dict[str, Any]:
+    """A live timeline that reports the end of the task."""
+    live = page(0, 1)
+    live["events"].append(event(BASE + 1, 12))
+    live["num"] = 2
+    return live
+
+
+async def test_a_ready_record_carries_its_steps_and_rooms(vacuum: Vacuum) -> None:
+    api_of(vacuum).home = home({0: {16: "Kitchen"}})
+    vacuum.robot.map_flags = {BASE: 0}
+    vacuum.robot.steps = {BASE: 2}
+    await cache_without_timeline(vacuum)
+    await vacuum.poll()  # the fill reads the timeline
+    result = await record(vacuum)
+    assert result["timeline_status"] == "ready"
+    step = {"type": "state_change", "raw_type": 11, "values": {"1": 72}}
+    assert result["events"] == [{"time": BASE} | step, {"time": BASE + 1} | step]
+    assert result["rooms"] == {"16": "Kitchen"}
+    assert (vacuum.robot.records, vacuum.robot.details) == ([BASE], [BASE])
+
+
+async def test_a_timeline_without_steps_is_ready(vacuum: Vacuum) -> None:
+    vacuum.list(BASE)
+    assert timeline_of(await record(vacuum)) == ("ready", 0)
+
+
+async def test_a_missing_record_and_its_timeline_come_in_one_request(
+    vacuum: Vacuum,
+) -> None:
+    vacuum.list(BASE)
+    vacuum.robot.steps = {BASE: 3}
+    assert timeline_of(await record(vacuum)) == ("ready", 3)
+    assert (vacuum.robot.records, vacuum.robot.details) == ([BASE], [BASE])
+
+
+async def test_opening_a_record_without_timeline_reads_it(
+    vacuum: Vacuum, caplog: pytest.LogCaptureFixture
+) -> None:
+    await cache_without_timeline(vacuum)
+    vacuum.robot.steps = {BASE: 3}
+    assert timeline_of(await record(vacuum)) == ("ready", 3)
+    assert f"Timeline of record {BASE} of ...1234 asked on demand" in caplog.text
+    assert timeline_of(await record(vacuum)) == ("ready", 3)
+    assert f"Record {BASE} of ...1234 served from the history" in caplog.text
+    assert (vacuum.robot.records, vacuum.robot.details) == ([BASE], [BASE])
+
+
+async def test_without_fetch_nothing_is_sent(
+    vacuum: Vacuum, caplog: pytest.LogCaptureFixture
+) -> None:
+    await cache_without_timeline(vacuum)
+    result = await record(vacuum, fetch=False)
+    assert (result["record_id"], timeline_of(result)) == (BASE, ("pending", 0))
+    assert not_asked(BASE, "the client asked for no request") in caplog.text
+    vacuum.list(BASE, BASE + 10)
+    for record_id, code in ((BASE + 10, "unavailable"), (BASE + 20, "not_found")):
+        message = await vacuum.send("record", record_id=record_id, fetch=False)
+        assert message["error"]["code"] == code
+    assert refusal(BASE + 10, "the client asked for no request") in caplog.text
+    assert (vacuum.robot.records, vacuum.robot.details) == ([BASE], [])
+
+
+@pytest.mark.parametrize("value", ["no", 0, None])
+async def test_fetch_has_to_be_a_boolean(vacuum: Vacuum, value: Any) -> None:
+    vacuum.list(BASE)
+    message = await vacuum.send("record", record_id=BASE, fetch=value)
+    assert message["error"]["code"] == "invalid_format"
+    assert vacuum.robot.records == []
+
+
+@pytest.mark.parametrize(
+    ("update_ok", "values", "reason"),
+    [(False, {}, "last core update failed"), (True, ACTIVE, "clean begin unknown")],
+)
+async def test_a_blocked_vacuum_serves_the_cached_record_as_pending(
+    vacuum: Vacuum,
+    caplog: pytest.LogCaptureFixture,
+    update_ok: bool,
+    values: dict[str, Any],
+    reason: str,
+) -> None:
+    await cache_without_timeline(vacuum)
+    vacuum.manager.coordinator.last_update_success = update_ok
+    if values:
+        await vacuum.poll(**values)
+    assert timeline_of(await record(vacuum)) == ("pending", 0)
+    assert vacuum.robot.details == []
+    assert not_asked(BASE, reason) in caplog.text
+
+
+async def test_a_second_client_gets_the_record_while_its_timeline_is_read(
+    vacuum: Vacuum, caplog: pytest.LogCaptureFixture
+) -> None:
+    await cache_without_timeline(vacuum)
+    vacuum.robot.detail_gate = asyncio.Event()
+    await ask(vacuum, 100)
+    await requested(vacuum.robot.details)
+    await ask(vacuum, 101)
+    second = await vacuum.client.receive_json()
+    assert (second["id"], timeline_of(second["result"])) == (101, ("pending", 0))
+    assert not_asked(BASE, "past timeline request in flight") in caplog.text
+    vacuum.robot.detail_gate.set()
+    first = await vacuum.client.receive_json()
+    assert (first["id"], timeline_of(first["result"])) == (100, ("ready", 0))
+    assert vacuum.robot.details == [BASE]
+
+
+async def test_an_abandoned_timeline_read_answers_with_the_record(
+    vacuum: Vacuum,
+) -> None:
+    await cache_without_timeline(vacuum)
+    vacuum.robot.detail_gate = asyncio.Event()
+    await ask(vacuum, 100)
+    await requested(vacuum.robot.details)
+    await vacuum.manager.async_refresh_live(force=True)  # abandons the read
+    answer = await vacuum.client.receive_json()
+    assert answer["success"], answer
+    assert answer["result"]["record_id"] == BASE
+    assert timeline_of(answer["result"]) == ("pending", 0)
+
+
+async def test_a_failed_timeline_is_pending_until_it_is_given_up(
+    vacuum: Vacuum, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    await cache_without_timeline(vacuum)
+    vacuum.robot.detail_failing = True
+    assert timeline_of(await record(vacuum)) == ("pending", 0)
+    assert timeline_of(await record(vacuum)) == ("pending", 0)  # waits
+    assert vacuum.robot.details == [BASE]
+    assert f"timeline of record {BASE} not requested: waiting for retry" in caplog.text
+    statuses = []
+    for _ in range(4):
+        clock.now += 1800
+        statuses.append((await record(vacuum))["timeline_status"])
+    assert statuses == ["pending", "pending", "unavailable", "unavailable"]
+    assert vacuum.robot.details == [BASE] * 4
+    assert "SECRET" not in caplog.text
+
+
+async def test_a_robot_without_history_timelines_is_unsupported(
+    vacuum: Vacuum,
+) -> None:
+    records_only(vacuum)
+    vacuum.list(BASE)
+    assert timeline_of(await record(vacuum)) == ("unsupported", 0)
+    assert timeline_of(await record(vacuum)) == ("unsupported", 0)
+    assert vacuum.robot.details == []
+
+
+async def test_a_record_that_is_not_kept_has_no_timeline(vacuum: Vacuum) -> None:
+    vacuum.manager.history.retention = 1
+    first, second = ids(2)
+    vacuum.list(first, second)
+    await vacuum.poll()  # the newest fills the cache
+    assert timeline_of(await record(vacuum, first)) == ("unavailable", 0)
+    assert vacuum.robot.details == []
+
+
+async def test_a_record_the_robot_no_longer_lists_has_no_timeline(
+    vacuum: Vacuum,
+) -> None:
+    await cache_without_timeline(vacuum)
+    vacuum.list(BASE + 10)
+    assert timeline_of(await record(vacuum)) == ("unavailable", 0)
+    assert vacuum.robot.details == []
+
+
+@pytest.mark.parametrize("unreadable", [False, True], ids=["empty", "unreadable"])
+async def test_without_a_list_a_timeline_stays_pending(
+    vacuum: Vacuum, unreadable: bool
+) -> None:
+    await cache_without_timeline(vacuum)
+    if unreadable:
+        api_of(vacuum).clean_summary = None
+    else:
+        vacuum.list()
+    assert timeline_of(await record(vacuum)) == ("pending", 0)
+    assert vacuum.robot.details == []
+
+
+async def test_a_record_of_another_map_gets_the_names_of_that_map(
+    vacuum: Vacuum,
+) -> None:
+    api_of(vacuum).home = home({0: {16: "Kitchen"}, 1: {16: "Attic"}}, current=0)
+    vacuum.robot.map_flags = {BASE: 1}
+    vacuum.list(BASE)
+    assert (await record(vacuum))["rooms"] == {"16": "Attic"}
+
+
+@pytest.mark.parametrize("flags", [{}, {BASE: 7}], ids=["no flag", "unknown flag"])
+async def test_without_a_known_map_there_are_no_room_names(
+    vacuum: Vacuum, flags: dict[int, int]
+) -> None:
+    api_of(vacuum).home = home({0: {16: "Kitchen"}})
+    vacuum.robot.map_flags = flags
+    vacuum.list(BASE)
+    assert (await record(vacuum))["rooms"] == {}
+
+
+async def test_room_names_that_cannot_be_read_are_left_out(
+    vacuum: Vacuum, caplog: pytest.LogCaptureFixture
+) -> None:
+    api_of(vacuum).home = SimpleNamespace(home_map_info="SECRET-HOME")
+    vacuum.robot.map_flags = {BASE: 0}
+    vacuum.list(BASE)
+    assert (await record(vacuum))["rooms"] == {}
+    line = f"Room names for record {BASE} of ...1234 unavailable: AttributeError"
+    assert caplog.messages.count(line) == 1
+    assert "SECRET" not in caplog.text
+
+
+async def test_the_history_subscription_pushes_when_a_timeline_arrives(
+    vacuum: Vacuum,
+) -> None:
+    await cache_without_timeline(vacuum)
+    await vacuum.client.send_json_auto_id(
+        {"type": "roborock_dashboard/subscribe_history", "entity_id": vacuum.entity}
+    )
+    assert (await vacuum.client.receive_json())["success"]
+    initial = (await vacuum.client.receive_json())["event"]
+    await vacuum.poll()  # the fill reads the timeline
+    assert (await vacuum.client.receive_json())["event"] == initial
+    assert timeline_of(await record(vacuum, fetch=False)) == ("ready", 0)
+
+
+async def test_a_closed_gate_serves_the_cached_record_as_pending(
+    vacuum: Vacuum, caplog: pytest.LogCaptureFixture
+) -> None:
+    await cache_without_timeline(vacuum)
+    await vacuum.poll(**ACTIVE)
+    await vacuum.poll(**DOCKING)  # the live timeline reports no end of the task
+    assert timeline_of(await record(vacuum)) == ("pending", 0)
+    assert vacuum.robot.details == []
+    assert not_asked(BASE, "dock tail") in caplog.text
+
+
+async def test_no_timeline_is_asked_while_the_dock_works(
+    vacuum: Vacuum, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    first, second = ids(2)
+    await cache_without_timeline(vacuum, first)
+    await vacuum.poll(**ACTIVE)
+    vacuum.robot.timeline = task_ended()
+    vacuum.list(first, second)
+    await vacuum.poll(**DOCKING)  # the gate opens; the new record is read early
+    assert vacuum.robot.records == [first, second]
+    await vacuum.client.send_json_auto_id(
+        {"type": "roborock_dashboard/subscribe_history", "entity_id": vacuum.entity}
+    )
+    assert (await vacuum.client.receive_json())["success"]
+    initial = (await vacuum.client.receive_json())["event"]
+
+    for record_id in (second, first):
+        assert timeline_of(await record(vacuum, record_id)) == ("pending", 0)
+        assert not_asked(record_id, "the dock still works") in caplog.text
+    assert vacuum.robot.details == []
+    assert "asked on demand" not in caplog.text
+
+    clock.now += 200
+    await vacuum.poll(**IDLE)  # the tail ends; the fill reads the new timeline
+    assert vacuum.robot.details == [second]
+    pushed = await vacuum.client.receive_json()
+    assert pushed["event"] == initial
+    assert timeline_of(await record(vacuum, second, fetch=False)) == ("ready", 0)
+
+
+async def test_a_missing_record_asked_while_the_dock_works_comes_without_steps(
+    vacuum: Vacuum,
+) -> None:
+    await vacuum.poll(**ACTIVE)
+    vacuum.robot.timeline = task_ended()
+    await vacuum.poll(**DOCKING)  # the task ended; nothing is listed yet
+    vacuum.list(BASE)
+    assert timeline_of(await record(vacuum)) == ("pending", 0)
+    assert (vacuum.robot.records, vacuum.robot.details) == ([BASE], [])
+
+
 async def test_history_and_record_fixtures_match_manager_payloads(
-    hass: HomeAssistant, make_roborock_entry, hass_ws_client
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_ws_client,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fixtures = Path(__file__).parents[1] / "fixtures" / "websocket"
     history_fixture = json.loads((fixtures / "history.json").read_text())
@@ -790,17 +1236,46 @@ async def test_history_and_record_fixtures_match_manager_payloads(
         },
     }
 
+    steps = [
+        {"t": 1700090000, "i": 25, "e": "{}"},
+        {"t": 1700090060, "i": 42, "e": '{"2":16}'},
+        {"t": 1700090840, "i": 43, "e": '{"2":16}'},
+        {"t": 1700090900, "i": 99, "e": '{"1":82}'},
+    ]
+
     async def send(command: str, params: Any) -> Any:
         if command == "get_clean_record":
             return raw_records[params[0]]
+        if command == "get_clean_detail" and params["begin"] == 1700090000:
+            return {"begin": 1700090000, "from": 0, "num": len(steps), "events": steps}
         return {}
 
     api = make_properties_api(FakeStatus(**IDLE))
     api.command.send.side_effect = send
     api.device_features.is_collect_dust_count_show_supported = True
     api.clean_summary.records = [1700090000, 1700007200, 1700000000]
+    api.home = home({0: {16: "Kitchen", 17: "Living room"}}, names={0: "Downstairs"})
     core = make_roborock_entry([coordinator("a", properties_api=api)])
     vacuum_id = _register_core_vacuum(hass, core, "a", "Saros 10R")
+    # Core's image entity of the map the clean was made on, as core names it. The
+    # fixture holds its real entity id: a null would show no map in the card.
+    map_entity = (
+        er.async_get(hass)
+        .async_get_or_create(
+            "image",
+            ROBOROCK_DOMAIN,
+            "a_map_Downstairs",
+            suggested_object_id="saros_10r_downstairs",
+        )
+        .entity_id
+    )
+    assert map_entity == record_fixture["map_entity"]
+    image_platform = SimpleNamespace(
+        domain="image", entities={map_entity: SimpleNamespace(map_flag=0)}
+    )
+    monkeypatch.setattr(
+        manager_module, "async_get_platforms", lambda hass, domain: [image_platform]
+    )
     entry = await setup_ours(hass)
     core_coord = manager_of(entry, "a").coordinator
     for _ in range(6):

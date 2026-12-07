@@ -21,9 +21,16 @@ goes into this file.
 - No second connection and no account or credentials of our own: reads go over
   the core Roborock integration's objects.
 - No polling timers of our own: work is triggered by core's updates. A
-  user-initiated websocket request may also fetch one missing record on demand,
-  under the same gates as background reads. Requests to a robot stay few, and a
-  vacuum has at most one in flight.
+  user-initiated websocket request may also fetch one missing record, and its
+  missing timeline (all its pages), on demand, under the same gates as
+  background reads. Requests to a robot stay few, and a vacuum has at most one
+  in flight.
+- While a clean runs the history may read older, finished cleans; the clean in
+  progress is read only after it ended.
+- The card's own re-reads (after a history push, or a repeat of a read that the
+  integration answered) send `fetch: false`; only opening a record may let the
+  integration ask the robot, also when that read is repeated because the
+  integration never answered it.
 - Do not put device ids into anything persisted (store keys and contents, entry
   data); use a hash. The one existing exception is the entity `unique_id`, which
   contains the full device id (`duid`) and must not be changed.
@@ -74,6 +81,14 @@ A change that adds behaviour must be understandable from a debug log.
   `scripts/wsl_test.sh` runs only the Python tests, from a copy of the working
   tree outside the repository. The pre-commit hooks (in WSL:
   `scripts/wsl_precommit.sh`) run the Python checks; they are optional.
+- The browser tests live with the card, in `card/e2e/`; the `e2e` job of CI runs
+  them (in WSL: `scripts/wsl_e2e.sh`, see
+  [Browser tests](CONTRIBUTING.md#browser-tests)). A pull request that changes
+  what the card shows or does adds or updates a spec in `card/e2e/` (the
+  `no-e2e` label only when there is nothing to see). Behaviour that needs a real
+  browser (layout, scrolling, focus) gets a spec there.
+- A new browser test is shown to fail with the behaviour broken before it is
+  trusted.
 - The built card bundle is never committed; CI and the release workflow build it.
 - Fixtures hold no real data; see
   [tests/fixtures/README.md](tests/fixtures/README.md).
@@ -88,10 +103,11 @@ A change that adds behaviour must be understandable from a debug log.
   another branch than `develop`, and it is not merged back.
 - Pull requests into `develop` are squash-merged: the title becomes the commit,
   with an empty body.
-- A release is first a pull request into `develop` that only bumps the version,
-  then a pull request from `develop` into `main`, both titled
-  `chore(release): X.Y.Z`. The one into `main` is merged with a merge commit,
-  never squashed or rebased. See [Releasing](CONTRIBUTING.md#releasing).
+- A release is first a pull request into `develop` that only bumps the version
+  and tidies the release's changelog entries for users, then a pull request
+  from `develop` into `main`, both titled `chore(release): X.Y.Z`. The one into
+  `main` is merged with a merge commit, never squashed or rebased. See
+  [Releasing](CONTRIBUTING.md#releasing).
 
 ## Pull requests and commits
 
@@ -110,7 +126,8 @@ A change that adds behaviour must be understandable from a debug log.
   installing. Developer notes go into `CONTRIBUTING.md` or `ARCHITECTURE.md`.
 - Commits and pull request titles follow
   [Conventional Commits](https://www.conventionalcommits.org/). Titles contain
-  no HTML.
+  no HTML. The `pr-title` check of CI fails a pull request whose title is not
+  such a line or contains `<` or `>`.
 - The description follows `.github/pull_request_template.md` (summary and
   checklist).
 - No attribution lines (such as `Co-Authored-By` or "Generated with") in commits
@@ -119,7 +136,15 @@ A change that adds behaviour must be understandable from a debug log.
 ## Review
 
 Besides correctness, a review checks that the pull request keeps the rules
-above, in particular: tests and coverage, debug logging, a changelog entry where
-users need one (otherwise the `no-changelog` label and no entry), documentation,
-and up-to-date `AGENTS.md` and `ARCHITECTURE.md`. A missing one is an important
-finding.
+above, in particular: tests and coverage, a spec in `card/e2e/` for a change of
+what the card shows or does (otherwise the `no-e2e` label), debug logging, a
+changelog entry where users need one (otherwise the `no-changelog` label and no
+entry), documentation, and up-to-date `AGENTS.md` and `ARCHITECTURE.md`. A
+missing one is an important finding.
+
+Every reviewer, person or agent, reads
+the review checklist in `.claude/skills/review-checklist/SKILL.md` before
+reviewing, goes through all of its checks and ends the report with its table. A
+report that leaves a check unanswered is not a finished review. Whoever asks
+for a review names the checklist in the request and sends back a report without
+the table.

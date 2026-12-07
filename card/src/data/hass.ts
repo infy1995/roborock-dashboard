@@ -3,7 +3,7 @@
 export interface HassEntity {
   entity_id: string;
   state: string;
-  attributes: { friendly_name?: string };
+  attributes: { friendly_name?: string; entity_picture?: string };
 }
 
 export interface HassConnection {
@@ -12,9 +12,9 @@ export interface HassConnection {
     message: object,
     options?: { resubscribe?: boolean },
   ): Promise<() => Promise<void>>;
-  /** `ready` fires each time the connection is back after it was lost. */
-  addEventListener(type: 'ready', listener: () => void): void;
-  removeEventListener(type: 'ready', listener: () => void): void;
+  /** `disconnected` fires when the connection is lost, `ready` each time it is back. */
+  addEventListener(type: 'ready' | 'disconnected', listener: () => void): void;
+  removeEventListener(type: 'ready' | 'disconnected', listener: () => void): void;
 }
 
 export interface Hass {
@@ -26,6 +26,8 @@ export interface Hass {
   formatEntityState(state: HassEntity): string;
   callWS<T>(message: object): Promise<T>;
   connection: HassConnection;
+  /** False while the frontend has lost its connection; missing counts as connected. */
+  connected?: boolean;
 }
 
 /** The first vacuum of the core Roborock integration. */
@@ -62,6 +64,68 @@ export function partsUp(hass: Hass, watched: string[]): string[] {
     return state !== undefined && state !== 'unavailable';
   });
   return hass.config.components.includes(DOMAIN) ? [DOMAIN, ...up] : up;
+}
+
+const NOT_CONNECTED = 'not connected';
+const WAITING = 'waiting for a new state after a reconnect or a reattach';
+
+/** Whether a reason of `mapSkipReason` passes by itself, so the map comes back. */
+export function isTemporary(reason: string): boolean {
+  return reason === NOT_CONNECTED || reason === WAITING;
+}
+
+/**
+ * Why the picture of an image entity must not be requested now, in words for
+ * the log, or null if it may. Not while the connection is lost: Home Assistant
+ * is then restarting or reloading, the state is frozen, and a request for a
+ * picture it does not have yet counts as a failed login there. `stale` is the
+ * `states` the card held while disconnected, when the connection came back or
+ * when it was detached: `connected` is true again before the states are
+ * refreshed, so an entity that is still the same object there may not exist
+ * yet and holds an old token.
+ */
+export function mapSkipReason(
+  hass: Hass,
+  entityId: string | null | undefined,
+  stale?: Hass['states'],
+): string | null {
+  if (hass.connected === false) {
+    return NOT_CONNECTED;
+  }
+  if (!entityId) {
+    return 'no map entity named';
+  }
+  const entity = hass.states[entityId];
+  if (!entity) {
+    return 'the map entity is not in Home Assistant';
+  }
+  if (stale?.[entityId] === entity) {
+    return WAITING;
+  }
+  if (entity.state === 'unavailable' || entity.state === 'unknown') {
+    return 'the map entity is unavailable';
+  }
+  return entity.attributes.entity_picture ? null : 'the map entity has no picture';
+}
+
+/**
+ * The picture of an image entity, to be requested now, or null (see
+ * `mapSkipReason`). The url carries the entity's state (the time of its last
+ * image), because `entity_picture` changes only when the access token rotates.
+ */
+export function mapPicture(
+  hass: Hass,
+  entityId: string | null | undefined,
+  stale?: Hass['states'],
+): { url: string; name: string } | null {
+  if (mapSkipReason(hass, entityId, stale) !== null) {
+    return null;
+  }
+  // Without a reason to skip, the entity and its picture are there.
+  const { state, attributes } = hass.states[entityId!]!;
+  const picture = attributes.entity_picture!;
+  const url = `${picture}${picture.includes('?') ? '&' : '?'}_=${encodeURIComponent(state)}`;
+  return { url, name: attributes.friendly_name || entityId! };
 }
 
 /** What the card shows of the vacuum entity; null if there is no such entity. */

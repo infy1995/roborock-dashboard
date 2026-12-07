@@ -36,15 +36,19 @@ def _coordinator(
     name: str | None = None,
     kind: type = RoborockDataUpdateCoordinator,
     properties_api: SimpleNamespace | None = None,
+    duid_slug: str | None = None,
 ) -> Mock:
     """Return a stand-in that core's ``isinstance`` checks accept as ``kind``.
 
     Its listeners and ``poll`` are those of a ``FakeCoordinator``.
     """
-    fake = FakeCoordinator(properties_api or make_properties_api(), duid, name)
+    fake = FakeCoordinator(
+        properties_api or make_properties_api(), duid, name, duid_slug
+    )
     return Mock(
         spec=kind,
         duid=fake.duid,
+        duid_slug=fake.duid_slug,
         device_info=fake.device_info,
         properties_api=fake.properties_api,
         listeners=fake.listeners,
@@ -656,12 +660,13 @@ async def test_reload_keeps_the_history_and_fetches_only_what_is_missing(
     history = entry.runtime_data[0].history
     assert history.retention == 50
     assert [r.begin for r in history.records()] == [1_700_000_002]
-    await _update(hass, vacuum)
-    await _update(hass, vacuum)
-    assert [call.args[1] for call in api.command.send.await_args_list] == [
-        [1_700_000_002],
-        [1_700_000_001],
-    ]
+    for _ in range(3):  # the timeline of the newer one, then the older record
+        await _update(hass, vacuum)
+    assert [
+        call.args[1]
+        for call in api.command.send.await_args_list
+        if call.args[0] == "get_clean_record"
+    ] == [[1_700_000_002], [1_700_000_001]]
 
 
 async def test_removing_the_entry_deletes_the_histories(

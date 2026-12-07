@@ -11,17 +11,27 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.entity_platform import async_get_platforms
 
 from .activity import CleanActivity, read_attr
-from .const import DOMAIN, THROTTLE_SLACK_SECONDS
+from .const import (
+    DOMAIN,
+    HISTORY_YIELD_SECONDS,
+    ROBOROCK_DOMAIN,
+    THROTTLE_SLACK_SECONDS,
+)
 from .history import CleanHistory
 from .live import HandledEvents, LiveClean, current_room, status_fields
 from .options import live_interval, retention
 from .parsing import CleanRecordDetail, CleanTimeline, CleanTimelineEvent
-from .source import CleanDataSource, RawCommandSource
+from .source import NO_MAP, CleanDataSource, RawCommandSource
 from .util import short_id
 
 _LOGGER = logging.getLogger(__name__)
+
+# Why nothing is requested for a client that wants the history only.
+_NOT_TO_FETCH = "the client asked for no request"
 
 type LiveListener = Callable[[LiveClean, tuple[CleanTimelineEvent, ...]], None]
 
@@ -53,21 +63,46 @@ class VacuumManager:
         self._task: asyncio.Task[None] | None = None
         # The history request in flight, if any; never alongside a refresh.
         self._history_task: asyncio.Task[Any] | None = None
+        # When the history request in flight started (``time.monotonic()``).
+        self._history_started = 0.0
+        # The history request a due live read was last logged as waiting for.
+        self._waited_for: asyncio.Task[Any] | None = None
         # Set when an attempt starts, so failed attempts are throttled too.
         self._last_refresh: float | None = None
         # Whether the timeline request in flight delivered a timeline.
         self._delivered = False
         # Whether the history sent its request since the last core update.
-        self._record_sent = False
+        self._history_sent = False
         # Whether an answer with the previous timeline was logged for this clean.
         self._noted_old_timeline = False
+        # The begin of the clean in progress, from its own live timeline: ids
+        # from it up belong to that clean and are not requested. ``None`` while
+        # unknown, and without a clean.
+        self._clean_begin: int | None = None
+        # The last begin of a live timeline not taken, as a finished clean's.
+        self._refused_begin: int | None = None
+        # The begin of the live timeline known when this clean started (the
+        # previous clean's); a begin up to it is not this clean's.
+        self._begin_before_clean: int | None = None
+        # Ids whose history request yielded to a live read: the history leaves
+        # them out in the background until the robot is idle, so a routine does
+        # not ask the same long timeline again in every clean.
+        self._yielded: set[int] = set()
         self._handled = HandledEvents()
         self._rooms_error: str | None = None
+        # What was last logged about the map entity: the error type of a failed
+        # read, or the (entity, reason) result: one of the two is ``None``.
+        self._map_entity_logged: tuple[str | None, str | None] | str | None = None
         _LOGGER.debug("Manager created for vacuum %s", short_id(self.duid))
         _LOGGER.debug(
             "Vacuum %s reports a count of dust emptyings: %s",
             short_id(self.duid),
             self.source.supports_dust_count,
+        )
+        _LOGGER.debug(
+            "Vacuum %s reports history timelines: %s",
+            short_id(self.duid),
+            self.source.supports_history,
         )
 
     @property
@@ -137,6 +172,114 @@ class VacuumManager:
             _LOGGER.debug("Room names of %s: %d", short_id(self.duid), len(rooms))
         return rooms
 
+    def record_rooms(self, record_id: int, record: CleanRecordDetail) -> dict[int, str]:
+        """Return the room names of the map a record was made on, if known.
+
+        Never those of the current map instead: the clean may be of another one.
+        """
+        if record.map_flag is None:
+            return {}
+        try:
+            return self.source.rooms_of_map(record.map_flag)
+        except Exception as err:
+            _LOGGER.debug(
+                "Room names for record %s of %s unavailable: %s",
+                record_id,
+                short_id(self.duid),
+                type(err).__name__,
+            )
+            return {}
+
+    def _map_entity(  # noqa: PLR0911 - one return per reason
+        self, map_flag: int | None
+    ) -> tuple[str | None, str | None]:
+        """Find core's image entity of a map.
+
+        Returns ``(entity_id, None)`` or ``(None, reason)``. Core names the
+        entity by the map's name (``<duid slug>_map_<name>``), so the entity
+        found that way is confirmed by the ``map_flag`` that core's own
+        entity object holds: a map renamed, or two maps of one name, must never
+        give the picture of another floor. It only reads, and the source has no
+        ``hass``, which is why the lookup lives here. The ``unique_id`` scheme is
+        core's: this is the one place to change if core moves to the map flag.
+        Raises if something cannot be read.
+        """
+        if type(map_flag) is not int or map_flag < 0 or map_flag == NO_MAP:
+            return None, "no map"
+        name = self.source.map_name(map_flag)
+        if name is None:
+            return None, "unknown map"
+        slug = getattr(self.coordinator, "duid_slug", None)
+        if not isinstance(slug, str) or not slug:
+            return None, "no duid slug"
+        registry = er.async_get(self.hass)
+        entity_id = registry.async_get_entity_id(
+            "image", ROBOROCK_DOMAIN, f"{slug}_map_{name}"
+        )
+        if entity_id is None:
+            return None, "not registered"
+        if registry.entities[entity_id].disabled:
+            return None, "disabled"
+        # A user may have several Roborock entries: look in all image platforms.
+        entity = next(
+            (
+                platform.entities[entity_id]
+                for platform in async_get_platforms(self.hass, ROBOROCK_DOMAIN)
+                if platform.domain == "image" and entity_id in platform.entities
+            ),
+            None,
+        )
+        if entity is None:
+            return None, "not loaded"
+        if getattr(entity, "map_flag", None) != map_flag:
+            return None, "other map"
+        return entity_id, None
+
+    def _read_map_entity(self) -> str | None:
+        """Read the entity of the current map, logging on change or error.
+
+        A failure gives None: a map is never guessed, and it must not stop the
+        status update.
+        """
+        short = short_id(self.duid)
+        try:
+            entity_id, reason = self._map_entity(self.source.current_map_flag())
+        except Exception as err:
+            err_name = type(err).__name__
+            if err_name != self._map_entity_logged:
+                self._map_entity_logged = err_name
+                _LOGGER.debug("Map entity of %s unavailable: %s", short, err_name)
+            return None
+        if (entity_id, reason) != self._map_entity_logged:
+            self._map_entity_logged = (entity_id, reason)
+            _LOGGER.debug(
+                "Map entity of %s: %s", short, "found" if entity_id else reason
+            )
+        return entity_id
+
+    def record_map_entity(
+        self, record_id: int, record: CleanRecordDetail
+    ) -> str | None:
+        """Return the entity of the map a record was made on, if there is one.
+
+        Never the entity of the current map instead: the clean may be of another.
+        """
+        if record.map_flag is None:
+            return None
+        try:
+            entity_id, reason = self._map_entity(record.map_flag)
+        except Exception as err:
+            entity_id, reason = None, type(err).__name__
+        # A record of no map (a flag that means none) is nothing to explain.
+        if entity_id is None and reason != "no map":
+            _LOGGER.debug(
+                "Map entity for record %s of %s unavailable: %s",
+                record_id,
+                short_id(self.duid),
+                reason,
+            )
+        return entity_id
+
     def add_live_listener(self, listener: LiveListener) -> Callable[[], None]:
         """Call ``listener(live, new_events)`` after each live refresh.
 
@@ -167,6 +310,7 @@ class VacuumManager:
         self._unsubscribe_updates = self.coordinator.async_add_listener(self._on_update)
         supports_live = self.source.supports_live
         rooms = self._read_room_names()
+        map_entity = self._read_map_entity()
         self._observe_clean(time.monotonic())
         if self._activity.unconfirmed:
             # The robot may still answer with the timeline of the previous clean.
@@ -176,6 +320,7 @@ class VacuumManager:
             **self._status_fields(),
             supports_live=supports_live,
             rooms=rooms,
+            map_entity=map_entity,
         )
         _LOGGER.debug("Manager for %s started", short_id(self.duid))
         if self.live.active:
@@ -187,12 +332,13 @@ class VacuumManager:
         """Track the status after a core update (runs on the event loop)."""
         if self._stopped:
             return
-        self._record_sent = False
+        self._history_sent = False
         try:
             # What may fail is read before the activity moves on.
             source_fields: dict[str, Any] = {
                 "supports_live": self.source.supports_live,
                 "rooms": self._read_room_names(),
+                "map_entity": self._read_map_entity(),
             }
             now = time.monotonic()
             activity = self._activity
@@ -201,11 +347,13 @@ class VacuumManager:
             fields = {**self._status_fields(), **source_fields}
             if active and not was_active:
                 # A new clean must not inherit the previous clean's events, so
-                # abandon a request that would still deliver them.
+                # abandon a read that would still deliver them. A history
+                # request goes on: it is for a finished clean.
                 self._cancel_refresh()
-                self._cancel_history("new clean")
                 activity.start_clean(self._handled.seen)
                 self._noted_old_timeline = False
+                self._forget_clean_begin()
+                self._begin_before_clean = self._handled.seen[0]
                 self.live = replace(
                     self.live,
                     timeline=CleanTimeline(None, []),
@@ -215,8 +363,11 @@ class VacuumManager:
                 self._handled.baseline_pending = False
             elif was_active and not active:
                 activity.end_clean(now)
+                self._forget_clean_begin()
             elif activity.in_tail:
                 activity.follow_tail(self.coordinator.properties_api.status, now)
+            if not active and not activity.in_tail:
+                self._forget_yielded()
             changed = any(
                 getattr(self.live, key) != value for key, value in fields.items()
             )
@@ -265,9 +416,14 @@ class VacuumManager:
             and now - self._last_refresh < self.live_interval - THROTTLE_SLACK_SECONDS
         ):
             return None
+        # Before the throttle slot and the closing read are taken: a read that
+        # waits is still due when the history request ends.
+        if not force and self._waits_for_history(now):
+            return None
         self._last_refresh = now
         self._activity.final_pending = False
-        # One request per vacuum at a time, and the timeline goes first.
+        # One request per vacuum at a time: a forced read, or one the history
+        # request yielded to, abandons it.
         self._cancel_history("timeline read")
         self._delivered = False
         task = self.entry.async_create_background_task(
@@ -280,6 +436,47 @@ class VacuumManager:
             self._task = task
             task.add_done_callback(self._refresh_done)
         return task
+
+    def _waits_for_history(self, now: float) -> bool:
+        """Whether a due live read waits for the history request in flight.
+
+        It waits while the request is at most ``HISTORY_YIELD_SECONDS`` old,
+        judged on core updates and when the request ends; no timer. An older
+        request yields: its id is left out in the background until the robot
+        is idle, and the caller abandons it.
+        """
+        task = self._history_task
+        if task is None or task.done():
+            return False  # a finished one only awaits its done callback
+        short = short_id(self.duid)
+        kind = self.history.request_kind
+        if now - self._history_started <= HISTORY_YIELD_SECONDS:
+            if self._waited_for is not task:
+                self._waited_for = task
+                _LOGGER.debug(
+                    "Live timeline of %s waits for the %s request", short, kind
+                )
+            return True
+        record_id = self.history.request_id
+        if record_id is not None:
+            self._yielded.add(record_id)
+        _LOGGER.debug(
+            "History of %s: the %s request of %s yielded to the live timeline",
+            short,
+            kind,
+            record_id,
+        )
+        return False
+
+    def _forget_yielded(self) -> None:
+        """The robot is idle: the ids that yielded may be asked again."""
+        if self._yielded:
+            _LOGGER.debug(
+                "History of %s: idle again; %d records that yielded are asked again",
+                short_id(self.duid),
+                len(self._yielded),
+            )
+            self._yielded.clear()
 
     def _cancel_refresh(self) -> None:
         """Abandon the request in flight; its result is never stored."""
@@ -311,22 +508,24 @@ class VacuumManager:
                 )
 
     def _record_blocker(self) -> str | None:  # noqa: PLR0911 - one return per reason
-        """Why no record may be requested from the robot now, if anything.
+        """Why the history may send no request to the robot now, if anything.
 
-        Not during a clean, nor in the tail after it until the timeline reported
+        Not during a clean whose begin is not known yet (so no id can be told
+        older than it), nor in the tail after a clean until the timeline reported
         the end of the task, not while another request is in flight, and not when
-        core's last update failed.
+        core's last update failed. During a clean with a known begin only older
+        ids may be asked; ``_history_limits`` says which.
         """
         if self._stopped:
             return "stopping"
-        if self._activity.was_active:
-            return "clean active"
+        if self._activity.was_active and self._clean_begin is None:
+            return "clean begin unknown"
         if self._activity.waits_for_dock:
             return "dock tail"
         if self._task is not None:
             return "timeline request in flight"
         if self._history_task is not None:
-            return "record request in flight"
+            return f"{self.history.request_kind} request in flight"
         if read_attr(self.coordinator, "last_update_success") is False:
             # The robot is likely unreachable; do not spend one of the attempts.
             return "last core update failed"
@@ -335,45 +534,105 @@ class VacuumManager:
     def _schedule_history(self) -> None:
         """Let the history send one request, if one is due and the robot is free.
 
-        Called on core updates and after a timeline read, at most one request per
-        update. While the tail lasts, what is fetched is early: the history
-        reads it again later.
+        Called on core updates and after a timeline read, at most one request (a
+        record or a past timeline) per update. While the tail lasts, what is
+        fetched is early: the history reads such a record again later, and no
+        past timeline yet.
         """
         early = self._activity.in_tail
+        before, skip = self._history_limits()
         if (reason := self._record_blocker()) is not None:
-            self.history.async_note_wait(reason, early)
-        elif self._record_sent:
-            self.history.async_note_wait("one record request per core update", early)
-        elif self.history.async_next_due(early) is not None:
-            self._record_sent = True
-            self._start_history(self.history.async_fetch_next(early))
+            self.history.async_note_wait(reason, early, before)
+        elif self._history_sent:
+            self.history.async_note_wait(
+                "one record request per core update", early, before
+            )
+        elif self.history.async_next_due(early, before, skip) is not None:
+            self._history_sent = True
+            self._start_history(self.history.async_fetch_next(early, before, skip))
 
-    async def async_get_record(self, record_id: int) -> CleanRecordDetail | None:
+    def _history_limits(self) -> tuple[int | None, frozenset[int]]:
+        """Return the ids the history leaves out: from ``before`` up, and ``skip``.
+
+        ``before`` is the begin of the clean in progress (a record id equals the
+        begin of its clean), ``None`` without a clean.
+        """
+        return self._clean_begin, frozenset(self._yielded)
+
+    def _in_progress(self, record_id: int) -> str | None:
+        """Why an id may not be asked: it is that of the clean in progress."""
+        before = self._history_limits()[0]
+        if before is not None and record_id >= before:
+            return "the clean in progress"
+        return None
+
+    async def async_get_record(
+        self, record_id: int, fetch: bool = True
+    ) -> CleanRecordDetail | None:
         """Return a record asked for by a user: cached, else read from the robot.
 
-        A request is sent under the same conditions as those of the history fill
-        and counts as the one request of this vacuum, so a new clean, a timeline
-        read or a stop abandons it. None if the record cannot be had now. Raises
-        ``RecordNotListed`` for an id that is neither cached nor listed.
+        With ``fetch``, what is missing is read from the robot: the record, or the
+        timeline of a cached one. A request is sent under the same conditions as
+        those of the history fill and counts as the one request of this vacuum, so
+        a live read it yields to, a forced one or a stop abandons it. A cached record is
+        returned whatever becomes of its timeline. None if the record cannot be
+        had now. Raises ``RecordNotListed`` for an id that is neither cached nor
+        listed. The id of the clean in progress is never requested.
         """
         short = short_id(self.duid)
         if (record := self.history.get(record_id)) is not None:
+            if self.history.wants_timeline(record_id):
+                # No past timeline while the dock works, though a record may be.
+                reason = (
+                    (self._on_demand_blocker(record_id) or self._dock_work())
+                    if fetch
+                    else _NOT_TO_FETCH
+                )
+                if reason is None:
+                    _LOGGER.debug(
+                        "Timeline of record %s of %s asked on demand", record_id, short
+                    )
+                    return await self._ensure_record(record_id)
+                _LOGGER.debug(
+                    "Timeline of record %s of %s not requested: %s",
+                    record_id,
+                    short,
+                    reason,
+                )
             _LOGGER.debug("Record %s of %s served from the history", record_id, short)
             return record
         if not self.history.is_listed(record_id):
             _LOGGER.debug("Record %s of %s not listed by the robot", record_id, short)
             raise RecordNotListed
-        if (reason := self._record_blocker()) is not None:
+        reason = self._on_demand_blocker(record_id) if fetch else _NOT_TO_FETCH
+        if reason is not None:
             _LOGGER.debug("Record %s of %s not requested: %s", record_id, short, reason)
             return None
         _LOGGER.debug("Record %s of %s asked on demand", record_id, short)
+        return await self._ensure_record(record_id)
+
+    def _on_demand_blocker(self, record_id: int) -> str | None:
+        """Why a request for this id, asked on demand, may not be sent now.
+
+        Checked before any request: ``async_ensure`` takes no ``before`` or
+        ``skip``. ``skip`` does not apply on demand: a user may ask for any id
+        older than the clean in progress.
+        """
+        return self._in_progress(record_id) or self._record_blocker()
+
+    def _dock_work(self) -> str | None:
+        return "the dock still works" if self._activity.in_tail else None
+
+    async def _ensure_record(self, record_id: int) -> CleanRecordDetail | None:
+        """Run the history job for a record asked for on demand."""
         task = self._start_history(
             self.history.async_ensure(record_id, early=self._activity.in_tail)
         )
         # Waiting this way, a caller that goes away leaves the request running,
         # and an abandoned request does not cancel the caller.
         await asyncio.wait({task})
-        return None if task.cancelled() else task.result()
+        # The record may have arrived before its timeline read was abandoned.
+        return self.history.get(record_id) if task.cancelled() else task.result()
 
     def _start_history[T](self, request: Coroutine[Any, Any, T]) -> asyncio.Task[T]:
         """Start the one history request of this vacuum."""
@@ -382,21 +641,40 @@ class VacuumManager:
         )
         if not task.done():
             self._history_task = task
+            self._history_started = time.monotonic()
             task.add_done_callback(self._history_done)
         return task
 
     def _cancel_history(self, reason: str) -> None:
-        """Abandon the history request in flight; the record is asked again."""
+        """Abandon the history request in flight; it is asked again."""
         task, self._history_task = self._history_task, None
+        self._waited_for = None
         if task is not None:
             _LOGGER.debug(
-                "Abandoning the record request of %s: %s", short_id(self.duid), reason
+                "Abandoning the %s request of %s: %s",
+                self.history.request_kind,
+                short_id(self.duid),
+                reason,
             )
             task.cancel()
 
     def _history_done(self, task: asyncio.Task[Any]) -> None:
-        if self._history_task is task:
-            self._history_task = None
+        if self._history_task is not task:
+            return  # abandoned: whoever abandoned it goes on
+        self._history_task = None
+        self._waited_for = None
+        if self._stopped or task.cancelled():
+            return  # nothing is due: a cancelled request is asked again later
+        # A live read that waited for this request starts now, also the closing
+        # read of a tail; ``_schedule`` checks whether one is due.
+        try:
+            self._schedule()
+        except Exception as err:  # as in a core update: log, never raise
+            _LOGGER.debug(
+                "Live timeline read of %s after the history request skipped: %s",
+                short_id(self.duid),
+                type(err).__name__,
+            )
 
     async def _refresh(self) -> None:
         """Fetch the live timeline and publish it; failures keep the old state."""
@@ -428,6 +706,7 @@ class VacuumManager:
                     short_id(self.duid),
                 )
             return
+        self._take_clean_begin(timeline.begin)
         fired = self._handled.take_new(timeline)
         self.live = replace(
             self.live,
@@ -445,6 +724,49 @@ class VacuumManager:
             len(fired),
         )
         self._notify(fired)
+
+    def _take_clean_begin(self, begin: int | None) -> None:
+        """Note the begin of this clean's live timeline as the history limit.
+
+        Only during a clean, and never a begin that is the id of a clean the
+        robot lists or the history holds, nor one up to the begin of the live
+        timeline known when this clean started: that clean is finished, so the
+        robot answered with its timeline still. The limit only goes up, so a
+        late answer of an earlier clean does not lower it; in a routine the next
+        clean may start with no idle update between them.
+        """
+        if (
+            begin is None
+            or not self._activity.was_active
+            or (self._clean_begin is not None and begin <= self._clean_begin)
+        ):
+            return
+        previous = self._begin_before_clean
+        if (
+            (previous is not None and begin <= previous)
+            or self.history.get(begin) is not None
+            or self.history.is_listed(begin)
+        ):
+            if begin != self._refused_begin:
+                self._refused_begin = begin
+                _LOGGER.debug(
+                    "Live timeline of %s begins at %s, a finished clean; "
+                    "the history waits",
+                    short_id(self.duid),
+                    begin,
+                )
+            return
+        self._clean_begin = begin
+        _LOGGER.debug(
+            "History of %s: records from %s on belong to the clean in progress",
+            short_id(self.duid),
+            begin,
+        )
+
+    def _forget_clean_begin(self) -> None:
+        """A clean started or ended: the begin of the clean in progress is unknown."""
+        self._clean_begin = None
+        self._refused_begin = None
 
     def _notify(self, fired: tuple[CleanTimelineEvent, ...]) -> None:
         for listener in tuple(self._listeners):

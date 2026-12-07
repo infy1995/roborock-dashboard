@@ -4,7 +4,7 @@ import historyExample from '../../tests/fixtures/websocket/history.json';
 import activeExample from '../../tests/fixtures/websocket/live_active.json';
 import idleExample from '../../tests/fixtures/websocket/live_idle.json';
 import recordExample from '../../tests/fixtures/websocket/record.json';
-import { RECORD, SUBSCRIBE_LIVE } from '../src/data/client';
+import { RECORD, SUBSCRIBE_HISTORY, SUBSCRIBE_LIVE } from '../src/data/client';
 import type { Hass, HassConnection } from '../src/data/hass';
 import type {
   HistoryPayload,
@@ -24,6 +24,22 @@ export const SCENARIOS = {
   'missing-entity': 'Wrong entity: missing',
   'other-vacuum': 'Wrong entity: not Roborock',
   'no-integration': 'Integration not answering',
+  'no-entity': 'No vacuum chosen',
+  zone: 'Zone cleaning',
+  sparse: 'Robot that reports little',
+  'no-map': 'No map',
+  'broken-map': 'Map picture that fails',
+  'filling-empty': 'First fill, nothing yet',
+  'history-loading': 'History loading',
+  'history-unavailable': 'History unavailable',
+  unavailable: 'Data unavailable',
+  failed: 'Command failed',
+  'older-fails': 'Older cleans fail once',
+  'record-loading': 'Clean loading',
+  'record-gone': 'Clean not found',
+  'late-timeline': 'Timeline that arrives late',
+  'new-clean': 'Clean added to the history',
+  'more-steps': 'Cleaning, with a step that arrives',
 };
 export type Scenario = keyof typeof SCENARIOS;
 
@@ -68,6 +84,9 @@ const older: RecordSummary[] = Array.from({ length: 21 }, (_, index) => {
     start_type: ['app', 'schedule', 'button'][index % 3],
     clean_type: ['all_zone', 'select_zone'][index % 2],
     finish_reason: source.result === 'completed' ? 'finished_cleaning' : 'manual_interrupt',
+    // Cleans of an hour and more, the first of which met a problem.
+    ...(index === 3 && { duration_s: 3600, error: 5 }),
+    ...(index === 4 && { duration_s: 5400 }),
   };
 });
 
@@ -87,12 +106,13 @@ function step(
 // steps under the current room than are shown at first.
 const events = [
   ...active.events,
-  step(1, 'clean_start', 25, { '252': 1 }),
+  step(1, 'clean_start', 25, { '252': 1, '3': 10, '4': 9, '5': 6 }),
   step(60, 'mop_wash_start', 52, { '521': 10 }),
   step(90, 'mop_wash_end', 53, { '531': 10 }),
+  step(95, 'mop_wash_start', 52, { '521': 13 }),
   step(500, 'error', 31, { '311': 38 }),
   step(790, 'segment_skipped', 63, { '2': 18 }),
-  step(850, 'parameter_set', 21),
+  step(850, 'parameter_set', 21, { '211': 1, '212': 71834, '213': 65938 }),
   step(880, 'carpet_mop_lift', 45, { '451': 1 }),
   step(900, 'mop_wash_start', 52, { '521': 2 }),
   step(920, 'dust_collection_start', 54, { '541': 4 }),
@@ -100,7 +120,7 @@ const events = [
   .map((event) =>
     // The settings of the rooms, shown under their starts.
     event.type === 'segment_clean_start'
-      ? { ...event, values: { ...event.values, '3': 3, '4': 2, '5': 0, '6': 1 } }
+      ? { ...event, values: { ...event.values, '3': 3, '4': 35, '5': 0, '6': 1 } }
       : event,
   )
   .sort((a, b) => a.time - b.time)
@@ -108,21 +128,90 @@ const events = [
 
 const cleaning: LivePayload = { ...active, begin: active.begin! + liveShift, events };
 
-function livePayload(scenario: Scenario): LivePayload {
+/** The example clean in progress, as a robot that reports little tells of it. */
+const sparse: LivePayload = {
+  ...cleaning,
+  battery: null,
+  area_m2: null,
+  duration_s: null,
+  begin: null,
+  room_id: null,
+  events: [],
+};
+
+/** A record of which nothing was reported. */
+const blank: RecordSummary = {
+  record_id: record.record_id,
+  begin: null,
+  end: null,
+  duration_s: null,
+  area_m2: null,
+  cleaned_area_m2: null,
+  clean_times: null,
+  start_type: null,
+  clean_type: null,
+  finish_reason: null,
+  error: null,
+  result: 'completed',
+};
+
+/** `updated`: after "Next update". */
+function livePayload(scenario: Scenario, updated: boolean): LivePayload {
   if (scenario === 'cleaning') {
+    // The next update: the clean is over.
+    return updated ? idle : cleaning;
+  }
+  if (scenario === 'more-steps') {
+    // The next update: one more step.
+    const last = cleaning.events.at(-1)!;
+    const added = { ...last, time: last.time + 30 };
+    return updated ? { ...cleaning, events: [...cleaning.events, added] } : cleaning;
+  }
+  if (scenario === 'no-map' || scenario === 'broken-map' || scenario === 'older-fails') {
     return cleaning;
   }
+  if (scenario === 'zone') {
+    // A zone clean in its first zone, after the next update in its second; when
+    // it began is not known.
+    const events = zones
+      .slice(0, updated ? -1 : 2)
+      .map((event) => ({ ...event, time: event.time + liveShift }));
+    return { ...cleaning, room_id: updated ? 42 : 41, begin: null, events };
+  }
+  if (scenario === 'sparse') {
+    // The next update: when the clean began.
+    return updated ? { ...sparse, begin: cleaning.begin } : sparse;
+  }
   if (scenario === 'no-live') {
-    return { ...cleaning, supports_live: false, room_id: null, begin: null, events: [] };
+    // It keeps the steps, which the card must not show without live support, so
+    // that a card that does is seen.
+    return { ...cleaning, supports_live: false, room_id: null, begin: null };
   }
   return idle;
 }
 
-function historyPayload(scenario: Scenario, limit: number): HistoryPayload {
-  if (scenario === 'empty-history') {
-    return { records: [], total: 0, complete: true };
+/** A clean that finished after the newest of the examples. */
+const added: RecordSummary = {
+  ...examples[0],
+  record_id: record.record_id + 3600,
+  begin: moved(examples[0].begin, 3600_000),
+  end: moved(examples[0].end, 3600_000),
+};
+
+/** `updated`: after "Next update". */
+function historyPayload(scenario: Scenario, limit: number, updated: boolean): HistoryPayload {
+  if (scenario === 'empty-history' || scenario === 'filling-empty') {
+    return { records: [], total: 0, complete: scenario === 'empty-history' };
   }
-  const records = scenario === 'first-fill' ? examples : allRecords;
+  if (scenario === 'sparse') {
+    return { records: [blank], total: 1, complete: true };
+  }
+  const records =
+    scenario === 'first-fill'
+      ? examples
+      : scenario === 'new-clean' && updated
+        ? [added, ...allRecords]
+        : allRecords;
   return {
     records: records.slice(0, limit),
     total: records.length,
@@ -130,25 +219,101 @@ function historyPayload(scenario: Scenario, limit: number): HistoryPayload {
   };
 }
 
+/** Steps moved so that the first one is at the begin of a clean. */
+function stepsFrom(steps: TimelineEvent[], begin: string | null): TimelineEvent[] {
+  const by = begin === null ? 0 : Math.round(Date.parse(begin) / 1000) - steps[0].time;
+  return steps.map((event) => ({ ...event, time: event.time + by }));
+}
+
+// A zone clean: its zones are segments from 41 up, which the map has no name for.
+const zones = [
+  step(0, 'clean_start', 25, { '252': 2 }),
+  step(30, 'segment_clean_start', 42, { '2': 41 }),
+  step(300, 'segment_clean_start', 42, { '2': 42 }),
+  step(600, 'task_end', 56),
+];
+
+/** The timeline of the listed cleans besides the example: one of each kind. */
+function timeline(summary: RecordSummary): Partial<RecordPayload> {
+  const none = { events: [], rooms: {} };
+  if (summary.duration_s === null) {
+    return { ...none, timeline_status: 'unavailable' };
+  }
+  const index = older.findIndex((item) => item.record_id === summary.record_id);
+  // The interrupted example, then the first of the older cleans.
+  if (index < 0) {
+    return { ...none, timeline_status: 'pending' };
+  }
+  if (index === 0) {
+    return { timeline_status: 'ready', events: stepsFrom(zones, summary.begin), rooms: {} };
+  }
+  if (index === 1) {
+    return { ...none, timeline_status: 'ready' };
+  }
+  if (index === 2) {
+    return { ...none, timeline_status: 'unsupported' };
+  }
+  return { timeline_status: 'ready', events: stepsFrom(events, summary.begin) };
+}
+
 /** The example record for its own id; the other listed cleans borrow its details. */
-function recordPayload(id: number): RecordPayload {
-  const summary = allRecords.find((item) => item.record_id === id);
+function recordPayload(scenario: Scenario, updated: boolean, id: number): RecordPayload {
+  if (scenario === 'sparse') {
+    return {
+      ...record,
+      ...blank,
+      raw_start_type: null,
+      raw_clean_type: null,
+      raw_finish_reason: null,
+      wash_count: null,
+      dust_collection_status: null,
+      events: [],
+    };
+  }
+  if (scenario === 'late-timeline' && !updated) {
+    return { ...recordPayload('idle', false, id), timeline_status: 'pending', events: [] };
+  }
+  const listed = scenario === 'new-clean' && updated ? [added, ...allRecords] : allRecords;
+  const summary = listed.find((item) => item.record_id === id);
   if (!summary) {
     throw { code: 'not_found' };
   }
   if (id === record.record_id) {
-    return { ...record, ...summary };
+    return { ...record, ...summary, events: stepsFrom(record.events!, summary.begin) };
   }
   return {
     ...record,
     ...summary,
+    ...timeline(summary),
     raw_start_type: null,
     raw_clean_type: null,
     raw_finish_reason: null,
     wash_count: summary.duration_s === null ? null : record.wash_count,
     dust_collection_status: summary.duration_s === null ? null : record.dust_collection_status,
+    // Two cleans of a robot that only says whether it emptied the dust bin.
+    ...(id === older[3].record_id && { dust_count_supported: false, dust_collection_status: 1 }),
+    ...(id === older[4].record_id && { dust_count_supported: false, dust_collection_status: 0 }),
   };
 }
+
+/** The image entity the examples name as the map (`map_entity`). */
+const MAP = active.map_entity!;
+
+// A drawing that stands in for a map, as an inline picture: 392 x 400 inside a
+// picture of 520 x 480 that is transparent around it, which the card leaves out.
+// Neither has the 4:3 the card assumes before a picture loaded. It ends with `#`,
+// so that the `?_=` the card appends to the address lands in the fragment.
+const MAP_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="520" height="480" viewBox="0 0 520 480">' +
+  '<g transform="translate(64 40)">' +
+  '<rect width="392" height="400" fill="#eceff1"/>' +
+  '<path d="M30 30h190v170H30zM220 30h142v170H220zM30 200h332v170H30z" fill="#fff" stroke="#90a4ae" stroke-width="4"/>' +
+  '<path d="M60 310C120 260 180 350 240 290S320 270 345 320" fill="none" stroke="#03a9f4" stroke-width="3"/>' +
+  '<circle cx="345" cy="320" r="9" fill="#03a9f4"/>' +
+  '</g></svg>';
+const MAP_PICTURE = `data:image/svg+xml,${encodeURIComponent(MAP_SVG)}#`;
+// No image: it fails to load, without a request that the browser would report.
+const BROKEN_PICTURE = 'data:image/png;base64,AAAA#';
 
 const STATE_TEXTS: Record<string, Record<string, string>> = {
   en: { cleaning: 'Cleaning', docked: 'Docked' },
@@ -158,19 +323,47 @@ const STATE_TEXTS: Record<string, Record<string, string>> = {
 export function createFakeHass(scenario: Scenario, report: (text: string) => void) {
   let lost = false;
   let returns = 0;
-  const listeners = new Set<() => void>();
+  let updated = false;
+  let refusedOlder = false;
+  /** The subscriptions that were confirmed, to be told of an update. */
+  const subscribed = new Set<() => void>();
+  const listeners = { ready: new Set<() => void>(), disconnected: new Set<() => void>() };
+
+  /** Whether the integration is there: in one scenario only after "Next update". */
+  const loaded = () => scenario !== 'no-integration' || updated;
 
   /** The code Home Assistant rejects a command with in this scenario, if it does. */
-  const refusal = () =>
-    scenario === 'no-integration'
-      ? 'unknown_command'
-      : scenario === 'other-vacuum'
-        ? 'not_found'
+  function refusal(type: string, limit: number): string | null {
+    if (!loaded()) {
+      return 'unknown_command';
+    }
+    if (scenario === 'other-vacuum' || (scenario === 'record-gone' && type === RECORD)) {
+      return 'not_found';
+    }
+    if (scenario === 'history-unavailable' && type === SUBSCRIBE_HISTORY) {
+      return 'unavailable';
+    }
+    // The first request for more than the first page of the history.
+    if (scenario === 'older-fails' && type === SUBSCRIBE_HISTORY && limit > 20 && !refusedOlder) {
+      refusedOlder = true;
+      return 'unavailable';
+    }
+    return scenario === 'unavailable'
+      ? 'unavailable'
+      : scenario === 'failed'
+        ? 'unknown_error'
         : null;
+  }
 
-  /** Answers after a moment; never while loading, and not over a lost connection. */
-  function answer<T>(make: () => T): Promise<T> {
-    if (scenario === 'loading') {
+  /** Whether a command is never answered, so that waiting for it can be looked at. */
+  const silent = (type: string) =>
+    scenario === 'loading' ||
+    (scenario === 'history-loading' && type === SUBSCRIBE_HISTORY) ||
+    (scenario === 'record-loading' && type === RECORD);
+
+  /** Answers after a moment; not over a lost connection. */
+  function answer<T>(type: string, limit: number, make: () => T): Promise<T> {
+    if (silent(type)) {
       return new Promise(() => {});
     }
     return new Promise((resolve, reject) => {
@@ -180,7 +373,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             // As home-assistant-js-websocket rejects for a lost connection.
             throw { error: { code: 3 } };
           }
-          const code = refusal();
+          const code = refusal(type, limit);
           if (code) {
             throw { code };
           }
@@ -193,52 +386,71 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   }
 
   const connection: HassConnection = {
-    addEventListener: (_type, listener) => {
-      listeners.add(listener);
+    addEventListener: (type, listener) => {
+      listeners[type].add(listener);
     },
-    removeEventListener: (_type, listener) => {
-      listeners.delete(listener);
+    removeEventListener: (type, listener) => {
+      listeners[type].delete(listener);
     },
     subscribeMessage<T>(callback: (message: T) => void, message: object) {
       const { type, limit = 50 } = message as { type: string; limit?: number };
-      return answer(() => {
-        const live = livePayload(scenario);
+      const push = () => {
+        const live = livePayload(scenario, updated);
         const payload =
           type === SUBSCRIBE_LIVE
             ? // The battery drops with each return, to show that the card asked again.
-              { ...live, battery: live.battery! - returns }
-            : historyPayload(scenario, limit);
+              { ...live, battery: live.battery === null ? null : live.battery - returns }
+            : historyPayload(scenario, limit, updated);
+        callback(payload as T);
+      };
+      return answer(type, limit, () => {
         // Home Assistant confirms the subscription before the first message.
-        setTimeout(() => callback(payload as T));
+        setTimeout(push);
+        subscribed.add(push);
         report(`answered ${type}`);
-        return () => Promise.resolve();
+        return () => {
+          subscribed.delete(push);
+          return Promise.resolve();
+        };
       });
     },
   };
 
-  const state = scenario === 'cleaning' || scenario === 'no-live' ? 'cleaning' : 'docked';
-
   /** A new object each time, as Home Assistant replaces `hass`. */
   function hass(language: string): Hass {
+    const state =
+      scenario === 'no-live' || livePayload(scenario, updated).active ? 'cleaning' : 'docked';
+    const broken = scenario === 'broken-map' && !updated;
     return {
       states: {
         [VACUUM]: { entity_id: VACUUM, state, attributes: { friendly_name: 'Demo robot' } },
         [OTHER]: { entity_id: OTHER, state, attributes: { friendly_name: 'Other vacuum' } },
+        ...(scenario !== 'no-map' && {
+          [MAP]: {
+            entity_id: MAP,
+            // The time of the picture: a new one has a new address.
+            state: new Date(updated ? now + 1000 : now).toISOString(),
+            attributes: {
+              friendly_name: 'Downstairs',
+              entity_picture: broken ? BROKEN_PICTURE : MAP_PICTURE,
+            },
+          },
+        }),
       },
       entities: {
         [VACUUM]: { entity_id: VACUUM, platform: 'roborock', device_id: 'demo' },
         [OTHER]: { entity_id: OTHER, platform: 'other', device_id: 'other' },
       },
-      config: { components: scenario === 'no-integration' ? [] : ['roborock_dashboard'] },
+      config: { components: loaded() ? ['roborock_dashboard'] : [] },
       language,
       formatEntityState: (entity) => STATE_TEXTS[language]?.[entity.state] ?? entity.state,
       callWS<T>(message: object) {
         const { type, record_id } = message as { type: string; record_id: number };
-        return answer(() => {
+        return answer(type, 0, () => {
           if (type !== RECORD) {
             throw { code: 'unknown_command' };
           }
-          const payload = recordPayload(record_id) as T;
+          const payload = recordPayload(scenario, updated, record_id) as T;
           report(`answered ${type} ${record_id}`);
           return payload;
         });
@@ -252,20 +464,32 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       ? 'vacuum.no_such_robot'
       : scenario === 'other-vacuum'
         ? OTHER
-        : VACUUM;
+        : scenario === 'no-entity'
+          ? ''
+          : VACUUM;
 
   /** Loses the connection and, a few seconds later, brings it back (`ready`). */
   function loseConnection(returned: () => void): void {
     lost = true;
     report(`connection lost; back in ${LOST_MS / 1000} s`);
+    listeners.disconnected.forEach((listener) => listener());
     setTimeout(() => {
       lost = false;
       returns += 1;
       report('connection back (ready)');
-      listeners.forEach((listener) => listener());
+      listeners.ready.forEach((listener) => listener());
       returned();
     }, LOST_MS);
   }
 
-  return { entityId, hass, loseConnection };
+  /**
+   * What Home Assistant tells by itself in time: the next state of the
+   * scenario, sent to the subscriptions. The caller also sets a new `hass`.
+   */
+  function next(): void {
+    updated = true;
+    subscribed.forEach((push) => push());
+  }
+
+  return { entityId, hass, loseConnection, next };
 }

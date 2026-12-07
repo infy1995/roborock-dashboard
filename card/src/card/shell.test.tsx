@@ -1,15 +1,22 @@
+import { render } from 'preact';
+import liveActive from '../../../tests/fixtures/websocket/live_active.json';
+import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import { createTranslator } from '../i18n';
 import {
   button,
   fakeConnection,
   fakeHass,
+  MAP,
   mount,
   settle,
+  stubWidth,
   texts,
   VACUUM,
 } from '../testing/fake-hass';
 import { PANELS, type PanelDef, type PanelProps } from './panels';
-import { Shell } from './shell';
+import { MapPicture } from '../ui/map-picture';
+import { newCardMemory, Shell } from './shell';
+import { STYLES } from '../styles/styles';
 
 function History({ data, nav }: PanelProps) {
   const record = data.useRecord(7);
@@ -127,5 +134,406 @@ describe('shell', () => {
     expect(root.querySelector('.battery')?.textContent).toBe('Battery 82%');
     await settle(() => fake.latest('live').send({ battery: null }));
     expect(root.querySelector('.battery')?.textContent).toBe('Battery –');
+  });
+});
+
+describe('shell and the form', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('names the form of its width on its wrapper and to the panel', async () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const width = stubWidth(600);
+    const { root } = await show([
+      { id: 'now', titleKey: 'panel.now', component: ({ form }) => <p>form {form}</p> },
+    ]);
+    const shell = root.querySelector('.shell')!;
+    expect(root.children).toHaveLength(1);
+    expect([...shell.children].map((child) => child.tagName)).toEqual(['HEADER', 'NAV', 'DIV']);
+    expect(shell.className).toBe('shell split');
+    expect(shell.querySelector('.panel')?.textContent).toBe('form split');
+    await width.set(1100);
+    expect(shell.className).toBe('shell wide');
+    expect(shell.querySelector('.panel')?.textContent).toBe('form wide');
+  });
+
+  // A new element would ask for the picture again.
+  it.each([
+    ['cleaning', liveActive],
+    ['idle', liveIdle],
+  ])('keeps the image of the map when the form changes (%s)', async (_name, live) => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const width = stubWidth(600);
+    const { root, fake } = await show(PANELS);
+    await settle(() => fake.latest('live').send({ ...live, map_entity: MAP }));
+    const image = root.querySelector('img.map');
+    expect(image).not.toBeNull();
+    await width.set(1100);
+    expect(root.querySelector('.shell')!.className).toBe('shell wide');
+    expect(root.querySelector('img.map')).toBe(image);
+  });
+});
+
+describe('shell and the map', () => {
+  // The card logs why it shows no map.
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const imageState = (id: string, token: string) => ({
+    entity_id: id,
+    state: '2026-12-06',
+    attributes: { entity_picture: `/api/image_proxy/${id}?token=${token}` },
+  });
+
+  /** A Now panel and a History panel that each show a map of an image entity. */
+  const panels: PanelDef[] = [
+    {
+      id: 'now',
+      titleKey: 'panel.now',
+      component: ({ data, t }) => (
+        <MapPicture picture={data.mapPicture('image.now')} failed={data.failedPictures} shape={data.mapShape} t={t} entity="image.map" zoom={data.mapZoom} fixed={false} />
+      ),
+    },
+    {
+      id: 'history',
+      titleKey: 'panel.history',
+      component: ({ data, t }) => (
+        <MapPicture picture={data.mapPicture('image.history')} failed={data.failedPictures} shape={data.mapShape} t={t} entity="image.map" zoom={data.mapZoom} fixed={false} />
+      ),
+    },
+  ];
+
+  async function card(
+    connected?: boolean,
+    staleOf?: (hass: ReturnType<typeof fakeHass>) => ReturnType<typeof fakeHass>['states'],
+  ) {
+    const fake = fakeConnection();
+    const hass = fakeHass({ connection: fake.connection });
+    hass.states['image.now'] = imageState('image.now', 'a');
+    hass.states['image.history'] = imageState('image.history', 'b');
+    hass.connected = connected;
+    const memory = staleOf && { ...newCardMemory(), stale: staleOf(hass) };
+    const element = (current: typeof hass) => (
+      <Shell
+        hass={current}
+        entityId={VACUUM}
+        name="Robot"
+        stateText="Cleaning"
+        panels={panels}
+        t={createTranslator('en')}
+        memory={memory}
+      />
+    );
+    const root = await mount(element(hass));
+    return { root, hass, element, fake };
+  }
+
+  const sources = (root: ParentNode) =>
+    [...root.querySelectorAll('img.map')].map((image) => image.getAttribute('src'));
+
+  it('gives the panels the picture of the state in hass', async () => {
+    const { root } = await card();
+    expect(sources(root)).toEqual(['/api/image_proxy/image.now?token=a&_=2026-12-06']);
+  });
+
+  it('mounts only the open panel, so the map of another panel is not requested', async () => {
+    const { root } = await card();
+    expect(sources(root)).toEqual(['/api/image_proxy/image.now?token=a&_=2026-12-06']);
+    await settle(() => button(root, 'History')!.click());
+    expect(sources(root)).toEqual(['/api/image_proxy/image.history?token=b&_=2026-12-06']);
+    await settle(() => button(root, 'Now')!.click());
+    expect(sources(root)).toEqual(['/api/image_proxy/image.now?token=a&_=2026-12-06']);
+  });
+
+  it('keeps the zoom of the map over a look at another panel', async () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const { root } = await card();
+    await settle(() => {
+      root.querySelector('img.map')!.dispatchEvent(new Event('load'));
+    });
+    await settle(() => root.querySelector<HTMLElement>('[aria-label="Zoom in"]')!.click());
+    await settle(() => button(root, 'History')!.click());
+    await settle(() => button(root, 'Now')!.click());
+    expect(root.querySelector<HTMLElement>('.map-zoom')!.style.transform).toBe(
+      'translate(-25%, -25%) scale(1.5)',
+    );
+    vi.restoreAllMocks();
+  });
+
+  it('keeps the frame of the map, with its proportions, while it may not be asked for', async () => {
+    const { root, hass, element } = await card();
+    const img = root.querySelector('img.map')!;
+    Object.defineProperty(img, 'naturalWidth', { value: 600 });
+    Object.defineProperty(img, 'naturalHeight', { value: 1000 });
+    await settle(() => {
+      img.dispatchEvent(new Event('load'));
+    });
+    const frame = root.querySelector<HTMLElement>('.map-frame')!;
+    for (const connected of [false, true]) {
+      // Lost, then back with the old states: both are temporary.
+      await mount(element({ ...hass, connected }), root);
+      expect(root.querySelector('.map-frame')).toBe(frame);
+      expect(frame.querySelector('.map-placeholder')).not.toBeNull();
+      const view = frame.querySelector<HTMLElement>('.map-view')!;
+      expect(view.style.getPropertyValue('--map-w')).toBe('600');
+      expect(view.style.getPropertyValue('--map-h')).toBe('1000');
+      expect(sources(root)).toEqual([]);
+    }
+  });
+
+  it('keeps no frame when no map is named', async () => {
+    const hass = fakeHass({ connected: false });
+    const root = await mount(
+      <Shell
+        hass={hass}
+        entityId={VACUUM}
+        name="Robot"
+        stateText="Cleaning"
+        panels={[
+          {
+            id: 'now',
+            titleKey: 'panel.now',
+            component: ({ data, t }) => (
+              <MapPicture
+                picture={data.mapPicture(null)}
+                failed={data.failedPictures}
+                shape={data.mapShape}
+                entity=""
+                zoom={data.mapZoom}
+                fixed={false}
+                t={t}
+              />
+            ),
+          },
+        ]}
+        t={createTranslator('en')}
+      />,
+    );
+    expect(root.querySelector('.map-frame')).toBeNull();
+  });
+
+  it('shows no map with the old states, also before the card hears that it is back', async () => {
+    const { root, hass, element, fake } = await card();
+    expect(sources(root)).toHaveLength(1);
+    await mount(element({ ...hass, connected: false }), root);
+    expect(sources(root)).toEqual([]);
+    // `connected` again with the old states, here before the card hears `ready`.
+    await mount(element({ ...hass, connected: true }), root);
+    expect(sources(root)).toEqual([]);
+    // The card hears `ready`.
+    await settle(() => fake.reconnect());
+    expect(sources(root)).toEqual([]);
+    const states = { ...hass.states, 'image.now': imageState('image.now', 'f') };
+    await mount(element({ ...hass, states, connected: true }), root);
+    expect(sources(root)).toEqual(['/api/image_proxy/image.now?token=f&_=2026-12-06']);
+  });
+
+  it('does not ask again for a picture that failed, also after another panel', async () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const { root, hass, element } = await card();
+    await settle(() => {
+      root.querySelector('img.map')!.dispatchEvent(new Event('error'));
+    });
+    expect(sources(root)).toEqual([]);
+    await settle(() => button(root, 'History')!.click());
+    expect(sources(root)).toHaveLength(1);
+    await settle(() => button(root, 'Now')!.click());
+    expect(sources(root)).toEqual([]);
+    // A changed url is asked for.
+    const states = { ...hass.states, 'image.now': imageState('image.now', 'g') };
+    await mount(element({ ...hass, states }), root);
+    expect(sources(root)).toEqual(['/api/image_proxy/image.now?token=g&_=2026-12-06']);
+    vi.restoreAllMocks();
+  });
+
+  it('logs why there is no map, once for each change of the reason', async () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const said = () =>
+      debug.mock.calls
+        .filter(([text]) => String(text).includes('no map'))
+        .map(([text, reason]) => [text, reason]);
+    const line = (reason: string) => ['roborock-dashboard-card: no map: %s', reason];
+    const { root, hass, element } = await card();
+    expect(said()).toEqual([]);
+    await mount(element({ ...hass, connected: false }), root);
+    await mount(element({ ...hass, connected: false }), root);
+    expect(said()).toEqual([line('not connected')]);
+    await mount(element({ ...hass, connected: true }), root);
+    await mount(element({ ...hass, connected: true }), root);
+    const waiting = 'waiting for a new state after a reconnect or a reattach';
+    expect(said()).toEqual([line('not connected'), line(waiting)]);
+    const fresh = { ...hass.states, 'image.now': imageState('image.now', 'h') };
+    await mount(element({ ...hass, states: fresh }), root);
+    expect(said()).toHaveLength(2);
+    // The same reason after the map was shown is said again.
+    await mount(element({ ...hass, states: fresh, connected: false }), root);
+    expect(said()).toEqual([line('not connected'), line(waiting), line('not connected')]);
+    // No address and no token in anything the card logged.
+    expect(JSON.stringify(debug.mock.calls)).not.toMatch(/token|image_proxy/);
+    vi.restoreAllMocks();
+  });
+
+  it('asks for no picture after a reconnect until the states are new', async () => {
+    const { root, hass, element, fake } = await card();
+    expect(sources(root)).toHaveLength(1);
+    // The connection is back and `connected` is true, but the states are the old ones.
+    await settle(() => fake.reconnect());
+    expect(sources(root)).toEqual([]);
+    await mount(element({ ...hass, connected: true }), root);
+    expect(sources(root)).toEqual([]);
+    // Home Assistant refreshed the states: the token may have changed.
+    const states = { ...hass.states, 'image.now': imageState('image.now', 'd') };
+    await mount(element({ ...hass, states, connected: true }), root);
+    expect(sources(root)).toEqual(['/api/image_proxy/image.now?token=d&_=2026-12-06']);
+  });
+
+  it('forgets the states of an earlier reconnect at the next one', async () => {
+    const { root, hass, element, fake } = await card();
+    await settle(() => fake.reconnect());
+    const states = { ...hass.states, 'image.now': imageState('image.now', 'd') };
+    await mount(element({ ...hass, states }), root);
+    expect(sources(root)).toHaveLength(1);
+    await settle(() => fake.reconnect());
+    expect(sources(root)).toEqual([]);
+  });
+
+  it('stops listening for the connection when it ends', async () => {
+    const { root, fake } = await card();
+    expect(fake.readyListeners.size).toBeGreaterThan(0);
+    await mount(null, root);
+    expect(fake.readyListeners.size).toBe(0);
+  });
+
+  it('asks for no picture of states that are kept from before it was detached', async () => {
+    const kept = await card(undefined, (hass) => hass.states);
+    expect(sources(kept.root)).toEqual([]);
+    // Home Assistant sends other objects for the entity: the picture is current.
+    const states = { ...kept.hass.states, 'image.now': imageState('image.now', 'e') };
+    await mount(kept.element({ ...kept.hass, states }), kept.root);
+    expect(sources(kept.root)).toEqual(['/api/image_proxy/image.now?token=e&_=2026-12-06']);
+    const other = await card(undefined, () => ({ 'image.now': imageState('image.now', 'a') }));
+    expect(sources(other.root)).toHaveLength(1);
+  });
+
+  it('follows a rotated token and a new image', async () => {
+    const { root, hass, element } = await card();
+    const states = { ...hass.states, 'image.now': { ...imageState('image.now', 'c'), state: 'new' } };
+    await mount(element({ ...hass, states }), root);
+    expect(sources(root)).toEqual(['/api/image_proxy/image.now?token=c&_=new']);
+  });
+});
+
+describe('shell in the panel view', () => {
+  const FIXED = ['roborock-dashboard-card: the columns of the panel view scroll on their own'];
+  const SCROLLS = ['roborock-dashboard-card: the page scrolls'];
+  let debug: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
+  });
+
+  /** The lines about what scrolls. */
+  const logged = () =>
+    (debug.mock.calls as unknown[][]).filter((call) => [FIXED[0], SCROLLS[0]].includes(call[0] as string));
+
+  const probe: PanelDef[] = [
+    { id: 'now', titleKey: 'panel.now', component: ({ fixed }) => <p>fixed {String(fixed)}</p> },
+  ];
+
+  const shell = (panel: boolean) => (
+    <Shell
+      hass={fakeHass()}
+      entityId={VACUUM}
+      name="Robot"
+      stateText="Cleaning"
+      panels={probe}
+      t={createTranslator('en')}
+      panel={panel}
+    />
+  );
+
+  /** Stands in for the question whether the window is high enough. */
+  function stubHeight(tall: boolean) {
+    const listeners = new Set<() => void>();
+    const query = {
+      matches: tall,
+      addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+    };
+    const matchMedia = vi.fn(() => query);
+    vi.stubGlobal('matchMedia', matchMedia);
+    return {
+      matchMedia,
+      listeners,
+      set: (next: boolean) =>
+        settle(() => {
+          query.matches = next;
+          listeners.forEach((listener) => listener());
+        }),
+    };
+  }
+
+  it('is fixed in a medium and a wide card, and says so on each change', async () => {
+    const width = stubWidth(600);
+    const root = await mount(shell(true));
+    const wrapper = root.querySelector('.shell')!;
+    const check = async (px: number, classes: string) => {
+      await width.set(px);
+      expect(wrapper.className).toBe(classes);
+      expect(root.querySelector('.panel')?.textContent).toBe(
+        `fixed ${classes.endsWith('fixed')}`,
+      );
+    };
+    await check(600, 'shell split');
+    expect(logged()).toEqual([]);
+    await check(800, 'shell medium fixed');
+    await check(1100, 'shell wide fixed');
+    expect(logged()).toEqual([FIXED]);
+    await check(400, 'shell narrow');
+    expect(logged()).toEqual([FIXED, SCROLLS]);
+  });
+
+  it('is not fixed outside the panel view', async () => {
+    stubWidth(1100);
+    const root = await mount(shell(false));
+    expect(root.querySelector('.shell')!.className).toBe('shell wide');
+    expect(logged()).toEqual([]);
+    await mount(shell(true), root);
+    expect(root.querySelector('.shell')!.className).toBe('shell wide fixed');
+    await mount(shell(false), root);
+    expect(logged()).toEqual([FIXED, SCROLLS]);
+  });
+
+  it('is fixed only in a window high enough for the columns', async () => {
+    stubWidth(1100);
+    const height = stubHeight(false);
+    const root = await mount(shell(true));
+    await settle();
+    const wrapper = root.querySelector('.shell')!;
+    expect(height.matchMedia).toHaveBeenCalledWith('(min-height: 500px)');
+    expect(wrapper.className).toBe('shell wide');
+    expect(logged()).toEqual([]);
+    await height.set(true);
+    expect(wrapper.className).toBe('shell wide fixed');
+    await height.set(false);
+    expect(wrapper.className).toBe('shell wide');
+    expect(logged()).toEqual([FIXED, SCROLLS]);
+    await settle(() => render(null, root));
+    expect(height.listeners.size).toBe(0);
+  });
+
+  it('has the styles of a fixed card inside the same height', () => {
+    expect(STYLES).toContain('@media (min-height: 500px)');
   });
 });

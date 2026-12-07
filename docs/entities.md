@@ -173,18 +173,22 @@ has names for:
 | `5` | Route preference |
 | `6` | Repeat |
 | `7` | Action status |
+| `8` | Clean sequence (1 is vacuum, then mop) |
 | `111`, `112` | Old and new state |
 | `113` | Source of the change |
-| `211` | Source of the parameters |
+| `211` | Source of the parameters (2 is voice) |
+| `212`, `213` | Previous and new cleaning mode, packed into one number |
+| `214` | The room's own cleaning mode |
 | `221`, `222` | Reason of a suction or mop change |
 | `251` | Start type |
 | `252` | Clean type |
 | `311`, `312` | Error code and sub-error code |
 | `422` | Room type |
-| `521`, `531` | Mop wash mode and reason the wash ended |
+| `521`, `531` | Mop wash mode (12 to 14 are dock steps: draining, washing, refilling) and reason the wash ended |
 | `542` | Reason for emptying the dust bin |
 
-Other keys can appear. Values are passed on as the robot sent them.
+Other keys can appear. Values are passed on as the robot sent them; one that is
+not an integer or does not fit in 64 bits (signed) is left out.
 
 ## When a clean starts
 
@@ -263,7 +267,8 @@ These are about the timeline entities; for finished cleans see
 
 ## Clean history
 
-The integration keeps the records of finished cleans of every vacuum. The
+The integration keeps the records of finished cleans of every vacuum, on a robot
+that [supports it](#robot-support) each with the timeline of its steps. The
 [Clean finished](#clean-finished-event-entity) entity announces the new ones and
 the [websocket API](websocket.md#roborock_dashboardhistory) lists them, and the
 [dashboard card](card.md#history) shows them.
@@ -274,18 +279,30 @@ How the history is filled:
   record the history lacks is asked from the robot: first the new cleans, oldest
   first, then those of the first fill (and others that are not new), newest
   first.
-- At most one record is asked per vacuum for every update from the core
-  integration, and only while no clean is running. After a clean it also waits
-  until reading the timeline has ended (see
+- At most one record or timeline is asked per vacuum for every update from the
+  core integration. While a clean runs, only older, finished cleans are asked,
+  so in a routine each clean is stored, with its steps, while the next one
+  runs; the clean in progress is asked only after it ended. Which cleans are
+  older is known from the live timeline of the clean in progress, which gives
+  the time it began: the id of a record is the time its clean began (seen on the
+  Saros 10R and assumed for other models). Until that read has given it (also
+  after a restart in the middle of a clean), and on a robot without the live
+  timeline, nothing is asked while a clean runs. After a clean it also
+  waits until reading the timeline has ended (see
   [When the timeline is read](#when-the-timeline-is-read)), unless the live
   timeline has already reported the end of the task. A record may be asked right
   after a timeline read, without waiting for the next update.
   Nothing is asked when the last update of the core integration failed.
-  A record request still waiting for its answer is abandoned when a clean starts
-  or the timeline is read, and asked again later.
+  A request of the history still waiting for its answer goes on when a clean
+  starts, and a read of the live timeline waits for it. Only a request that has
+  run for more than 30 seconds when the live timeline is due (a long timeline
+  with many pages) is abandoned for it; that clean is then not asked again in
+  the background until the robot is idle after the clean or routine, so its
+  timeline can come a little after the clean.
 - A client of the [websocket API](websocket.md#roborock_dashboardrecord) can ask
-  for a listed record that is not stored yet. It is then read at once, under the
-  same conditions and never beside another request.
+  for a listed record that is not stored yet, or for a stored one whose timeline
+  is missing. What is missing is then read at once, under the same conditions and
+  never beside another request.
 - The record of a new clean asked while reading after a clean had not ended (by
   the history or by a client) may have been taken before the robot finished it.
   It is asked once more after the dock work, at the time the record would have
@@ -293,19 +310,32 @@ How the history is filled:
   the first fill, are not. Missing records that are due go first (one that waits
   for its retry or is given up does not hold the second read back), and the
   second read counts as one of the requests above. The stored record is replaced
-  without announcing a new clean. If that request fails, the stored record is kept and the request
-  is retried like any other. If a new clean starts first, it waits until that
-  clean is over. It survives a restart, and is dropped if the record is no longer
+  without announcing a new clean. If that request fails, the stored record is
+  kept and the request is retried like any other. If a new clean starts first, it
+  is made during that clean, once its live timeline gave the time it began. It
+  survives a restart, and is dropped if the record is no longer
   kept or the robot no longer lists it. After a restart or reload while the dock
   still works, that work is not recognised, so a pending second read runs at
   once and can be as early as the first one.
 - The first fill therefore takes a while: a robot keeps about 20 cleans, which
-  is about 10 to 20 minutes of idle time.
+  is about 10 to 20 minutes of idle time, about twice that with timelines.
+- The timeline of a past clean is asked once and then kept with the record. That
+  of a new clean comes right after its record, before further records; during
+  the first fill, records and timelines are asked in turns, newest first. A
+  timeline is never asked while the dock still works after a clean, so for a
+  clean whose record was read then, it follows once that work is over, before
+  the second read of the record. After an update of the integration, the
+  timelines of the records already stored are filled in the same way, behind new
+  cleans and second reads, without any event. Only cleans the robot still lists
+  get one.
+- A timeline is kept only as a whole. One without steps is kept too and not
+  asked again.
 - A request that fails while reading after a clean has not ended is not
   counted. That record is not asked again until the dock work is over, and then
   without waiting.
 - A record the robot fails to deliver is asked again after 30 minutes at the
-  earliest, at most three more times until Home Assistant restarts.
+  earliest, at most three more times until Home Assistant restarts. The same
+  applies to a timeline, counted apart: the record stays as it is.
 - The history tells cleans that are new from those that are not. The ones the
   robot already listed when the history was first created are not new; a clean
   that finishes later is, also if it finished while Home Assistant was not
@@ -319,10 +349,10 @@ How it is stored:
   the vacuum id, so the id itself is not in the file name or in Home Assistant's
   messages about the file. The integration's debug log names the file of each
   vacuum when it loads its history.
-- It holds the newest records, as many as the option "Cleans to keep per vacuum"
-  says. This can be more than the robot keeps: records the robot has dropped
-  stay until newer ones push them out. Lowering the option deletes the oldest
-  ones.
+- It holds the newest records, with their timelines, as many as the option
+  "Cleans to keep per vacuum" says. This can be more than the robot keeps:
+  records the robot has dropped stay until newer ones push them out. Lowering the
+  option deletes the oldest ones.
 - Changes are written a few seconds after they happen. When the integration is
   unloaded or reloaded, a history that changed since its start is written once
   more before the unload ends.
@@ -342,9 +372,15 @@ How it is stored:
 
 The live timeline needs a robot that reports the "clean timeline" feature
 (feature bit 91). It is verified only on a Roborock Saros 10R. On other robots
-the timeline entities stay empty (`supports_live` is false) and no timeline
-requests are sent. The clean history and the "Clean finished" entity do not
-depend on that feature.
+the timeline entities stay empty (`supports_live` is false) and no live
+timeline requests are sent. The clean history and the "Clean finished" entity do
+not depend on that feature.
+
+The timelines of past cleans in the [clean history](#clean-history) need either
+the "clean timeline" feature (`is_clean_time_line_supported` in
+`python-roborock`) or the robot's history timeline feature
+(`is_clean_history_time_line_supported`). A robot with neither gets records
+only.
 
 ## Options
 

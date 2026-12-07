@@ -2,8 +2,10 @@
 
 import importlib
 import inspect
+import re
 
 import pytest
+from homeassistant.components.roborock import image as image_module
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 coordinator_module = pytest.importorskip(
@@ -17,6 +19,15 @@ def test_core_coordinator_exposes_expected_attributes() -> None:
         assert attribute in source, f"core coordinator no longer provides {attribute}"
     # The v1 list lives on the runtime_data container, a property in current core.
     assert isinstance(coordinator_module.RoborockCoordinators.v1, property)
+
+
+def test_core_names_the_image_entity_of_a_map_as_the_lookup_expects() -> None:
+    # The manager finds the entity by core's unique_id and confirms the map by
+    # the ``map_flag`` of the entity object; both are core's own scheme.
+    source = inspect.getsource(image_module)
+    assert re.search(r"duid_slug\}_map_\{map_name\}", source)
+    assert re.search(r"self\.map_flag\s*=\s*map_flag", source)
+    assert re.search(r"map_name\s*=\s*map_name or f.Map \{map_flag\}", source)
 
 
 def test_core_still_announces_new_coordinators_by_dispatcher_signal() -> None:

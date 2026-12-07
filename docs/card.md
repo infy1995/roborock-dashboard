@@ -37,8 +37,11 @@ cleans, and otherwise the last one.
 - Below it the steps of the clean, with their times, running down in time: the
   oldest on top, the newest at the bottom. A step such as the start of a room
   carries the smaller steps that followed it. The start of a clean says what
-  kind it is (the whole home, a zone or chosen rooms) and the settings asked
-  for. The start of the room being cleaned reads "Kitchen, in progress".
+  kind it is (the whole home, a zone or chosen rooms), and a second line names
+  the cleaning mode asked for, then its suction, mop, route and passes. The
+  start of a room gets the same second line. A start in SmartPlan reads just
+  "SmartPlan" and one with custom settings is named alone; a pass count of 0 is
+  left out. The start of the room being cleaned reads "Kitchen, in progress".
 - You see the latest of these groups with its four newest small steps. "Show
   earlier", above them, shows all steps, and the card grows to fit them. The
   same button then reads "Hide earlier" and folds the steps again. It is there
@@ -48,9 +51,24 @@ The robot reports far more steps than are worth reading, so the card follows
 what the Roborock app shows. It also points out problems, marked in your theme's
 warning colour: a robot error by name, a mop wash that did not finish with the
 reason, and a skipped room. Some steps carry a second line, such as the mop wash
-mode or the settings of a clean or a room. The names of the mop and route
-settings follow the Roborock app for a model with a vibrating mop; the app may
-word them differently for other models.
+mode or the settings of a clean or a room. The mop water of a room shows as a
+level of the robot's slider with its range name, for example "level 15
+(medium)", as the app's settings panel names it; a value outside the slider
+shows its name or its number. A mop wash mode the app does not name gets no second line.
+A change of settings during a clean names what changed, as the app does: the
+cleaning mode (for example "Vac & Mop" or "SmartPlan"), the suction, mop and
+route it switched to, or the number of passes, and whether it was changed by
+hand or by voice. A switch to another mode lists the new mode's settings and
+passes after its name, except for a smart or custom mode, which is named alone.
+A change to exactly the same settings, and a change that carries no setting,
+are not shown.
+The dock's water steps have their own titles: the on-board dirty water tank
+draining, autonomous mop washing at the dock, and the robot water tank
+refilling. The names of the suction, mop and route settings follow the
+Roborock app for a model with a vibrating mop (water values 0 to 9 still come
+from that table); the app may word them differently for other models. The
+Polish texts are the card's own wording, not the app's: one name for each mode
+everywhere, for example "Odkurzanie i mopowanie".
 
 A vacuum without the live clean timeline shows the headline and the summary
 line, and says that it reports no steps (see
@@ -58,11 +76,84 @@ line, and says that it reports no steps (see
 
 ### Between cleans
 
-The headline is the state of the vacuum, followed by the last clean in the
-[clean history](entities.md#clean-history): the area including repeated passes,
-the duration, the day and the time it ended. "Details" opens that clean in the
-history. While the history is still empty the card says so, or that older cleans
-are being loaded.
+The headline is the state of the vacuum, followed by the [map](#map) and the
+last clean in the [clean history](entities.md#clean-history): the area including
+repeated passes, the duration, the day and the time it ended. "Details" opens
+that clean in the history. While the history is still empty the card says so, or
+that older cleans are being loaded.
+
+### Map
+
+"Now" shows the map of the vacuum: below the summary line while it cleans, and
+below the headline between cleans. Between cleans it is the vacuum's current
+map, not the map of the last clean. The picture is the one the core Roborock
+integration draws in its image entity of that map, so the card shows what Home
+Assistant shows there, and it changes when the integration draws a new one.
+
+Where the map stands goes by the width of the card, not of the screen:
+
+| Width inside the card | Layout |
+| --- | --- |
+| below 560 px (a phone, most columns of a dashboard) | The map above the steps or the last clean. |
+| 560 to 999 px | The map beside them, in two equal columns. |
+| from 1000 px (for example a panel view on a monitor) | A large map, with the steps or the last clean in a narrow column on its right. |
+
+The map is at most 448 px high; from 700 px inside the card it may use the
+height of the window less the room for what is above it, if that is more. So
+that a scrollbar cannot make the card jump to and fro, it returns to a narrower
+layout only 24 px below the width at which it took the wider one. Without a map
+the steps or the last clean take the whole width. In a
+[panel view](#panel-view) the map is as large as its column holds instead.
+
+If the picture has empty, transparent margins around the map, the card cuts them
+off, all but a small border, so the map is drawn as large as its room allows. A
+picture without such margins, or one that the browser does not let the card
+read, is shown whole.
+
+The three buttons in the lower right corner of the frame around the map zoom in,
+zoom out and show the whole map again; the map can be enlarged up to 5 times.
+The frame is as wide as the map's place on the card (in a
+[panel view](#panel-view) as high as its column too); the whole map lies in the
+middle of it, and a zoomed one spreads into the empty sides. It can be moved as
+far as its edges reach the frame, and not at all along a side on which it is
+still smaller than the frame. While it is zoomed, the Tab key reaches the map as
+well, just before its buttons, and the arrow keys move it by a tenth of the
+frame. Zooming enlarges the picture the card already has and asks Home
+Assistant for nothing.
+
+The zoom is remembered: it stays when the map is redrawn, when you look at the
+history and back and when the page is loaded again. It is kept in the browser,
+so each device has its own, and for each map apart; showing the whole map
+forgets it. A frame of another size, as after turning a phone, shows the same
+place as far as it can and keeps it. In a browser that does not let the card
+store anything, it lasts only until the page is loaded again.
+
+With a mouse, hold Ctrl and turn the wheel over the frame to zoom at the pointer
+(a pinch on a touchpad does the same in most browsers), drag a zoomed map to
+move it and double-click it to show the whole map again; a click that ends in a
+drag is not a double-click. Without Ctrl the wheel scrolls the page as usual,
+except in a [panel view](#panel-view) whose columns scroll on their own: there
+the page does not scroll, and the wheel alone zooms the map, though turning it
+sideways does not.
+
+On a touch screen, pinch the map with two fingers to zoom and move it, and drag
+a zoomed map with one finger. One finger on the whole map scrolls the page as
+usual, and a pinch on the map does not zoom the page. A double tap does nothing;
+to show the whole map again, pinch it back or use its button.
+
+The card asks for the picture only while it can be seen: the card is on the
+page, in view, in a tab that is shown and on a panel that is open, and Home
+Assistant is connected. While Home Assistant restarts or the Roborock
+integration reloads, it does not have the map for a moment, and it counts a
+request for it then as a failed login, which can ban the address if you set a
+limit for that. The address of the picture also carries a token that changes
+every few minutes, and an old one is refused. The card therefore sends no
+request otherwise, and when it is seen again it asks for the current picture
+only. A map that cannot be loaded is left out.
+
+There is no map when the vacuum has no map yet, or when core's image entity of
+the map is disabled or not available (enable it under Settings > Devices &
+services > Roborock; see [Troubleshooting](troubleshooting.md)).
 
 ## History
 
@@ -77,6 +168,34 @@ older cleans cannot be loaded, the list stays, says that it may be out of date
 and offers "Try again". How many cleans are kept is set in the
 [options](entities.md#options).
 
+### Beside each other
+
+From 700 px inside the card, as in a panel view, the list and one clean stand
+side by side:
+
+| Width inside the card | Layout |
+| --- | --- |
+| below 700 px | The list, or the clean you selected, with "Back" to the list. |
+| 700 to 999 px | The list in a column on the left, the clean beside it with its [timeline](#timeline) below the details. |
+| from 1000 px | Three columns: the list, then the details and the timeline in equal halves of the rest. |
+
+As with the [map](#map), the card returns to one column only 24 px below that
+width. The list scrolls by itself, at most as high as the [map](#map) may be and
+never higher than the window, and stays where you scrolled it when a new clean
+arrives; when you open the history again, it shows the row of the clean you
+opened.
+
+Until you select a clean, the newest one is shown, and its row is marked. A clean
+that arrives later does not take its place while the list holds the shown one. The
+card reads this clean from the history only and never makes the integration ask
+the robot for it: if its timeline has not been read yet, select its row to ask
+for it, which may show "Loading…" while the integration asks the robot. When the
+card is narrowed to one column, that clean is closed again, while a clean you selected
+stays open. While the history is loading, empty or cannot be loaded, there are no
+columns.
+
+### Details of a clean
+
 Select a clean to see its details:
 
 | Detail | Meaning |
@@ -89,19 +208,73 @@ Select a clean to see its details:
 | Error | The robot error recorded for the clean by name, or "None". |
 
 Above them are the day and time the clean began and whether it was completed or
-interrupted. "Back" returns to the list; the opened clean stays open while you
-look at "Now". Open details follow the history: if the record changes, as after
-its [second read](entities.md#clean-history), they show the new values. A clean
-that cannot be read right now says so; go back and open it again later. The
-steps of past cleans are not shown yet.
+interrupted. In one column "Back" returns to the list; the opened clean stays
+open while you look at "Now". Open details follow the history: if the record
+changes, as after its [second read](entities.md#clean-history), they show the new
+values. A clean that cannot be read right now says so; open it again later.
+
+The details show no map yet. Core's image entity always draws the map as it is
+now, not as it was during the clean, so a map there would mislead.
+
+### Timeline
+
+"Timeline", below the details or, in a wide card, beside them, shows the steps of
+the clean, chosen and worded as [while the vacuum cleans](#while-the-vacuum-cleans),
+but all of them at once and with no room marked as being cleaned. In place of the
+steps it may say:
+
+| Text | Meaning |
+| --- | --- |
+| The robot recorded no steps for this clean. | The timeline was read and holds no step the card shows. |
+| The timeline has not been read yet. | It can still be read. The open clean shows it when it arrives. |
+| The timeline is not available. | It will not be read, for example because the robot no longer remembers the clean or reading it failed too often (see [Timeline of a record](websocket.md#timeline-of-a-record)). |
+
+A robot without timelines of past cleans (see
+[Robot support](entities.md#robot-support)) has no such section.
+
+The [history](entities.md#clean-history) reads the timelines in the background.
+Selecting a clean whose timeline is still missing also asks the robot for it,
+unless [something stands in the way](websocket.md#what-is-read-from-the-robot),
+such as a running clean; the newest clean that is
+[shown by itself](#beside-each-other) asks for nothing. The card shows "Loading…"
+while it waits for the answer, which can take a while. A change of the history can show the details
+before that, with "The timeline has not been read yet."; for a clean that was not
+stored yet that is what usually happens, as soon as the clean is stored. The card
+does not ask again on its own for a timeline that did not come: open the clean
+again later.
+
+## Panel view
+
+In a [panel view](https://www.home-assistant.io/dashboards/panel/) the card is
+the whole page. From 700 px inside the card, in a window at least 500 px high,
+it fills the window below the header of Home Assistant and the page does not
+scroll. What does not fit scrolls on its own:
+
+- "Now": the steps, or the last clean. The frame of the map fills its column,
+  and the whole map in it is as large as the column holds and stays wholly on
+  the screen.
+- "History": the list of cleans and, from 1000 px, the details and the timeline
+  apart; below that the details and the timeline of a clean together.
+
+While the vacuum cleans, the steps stay at the newest one. Scroll up to read
+earlier steps and they stay where you left them; scroll back to the end to follow
+again. "Show earlier" does not scroll; if you have not scrolled the steps
+yourself, the next new step shows the end again.
+
+Each part that scrolls can be reached with the Tab key and scrolled with the
+arrow keys.
+
+Elsewhere the page scrolls as usual: in other views, in the card editor, in a
+narrower card and in a lower window.
 
 ## Texts and values
 
 - The card is in Polish if Home Assistant is, otherwise in English. The state of
   the vacuum is worded as Home Assistant words it.
 - Colours and fonts come from your theme.
-- Room names come from the current map of the vacuum. A room without a name
-  there, for example of another floor, is shown by its number ("Room 16").
+- Room names of the current clean come from the current map of the vacuum, those
+  of a past clean from the map it was made on, with the names that map has now. A
+  room without a name there is shown by its number ("Room 16").
 - In the steps of a zone clean the zones read "Area", or "Area 1", "Area 2" and
   so on when the clean has more than one, as in the Roborock app.
 - A value the robot did not report shows as "–". A step or a code the card does
@@ -147,8 +320,7 @@ Settings > Dashboards > Resources.
 
 Features arrive in later versions. Planned, not available yet:
 
-- a timeline of the steps for each past clean;
-- the map of a clean shown from an image entity;
+- obstacles and clicks on the map;
 - statistics and consumables with the reset buttons of the core integration;
 - later, controls (cleaning modes, dock and other settings), each as its own
   reviewed step.

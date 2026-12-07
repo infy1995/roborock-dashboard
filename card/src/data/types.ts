@@ -21,6 +21,11 @@ export interface LivePayload {
   /** Room names of the current map, keyed by room number. */
   rooms: Record<string, string>;
   events: TimelineEvent[];
+  /**
+   * The entity id of the image entity of the current map; null when unknown.
+   * Missing in an older integration, which counts as null.
+   */
+  map_entity?: string | null;
 }
 
 export interface RecordSummary {
@@ -67,4 +72,19 @@ export interface RecordPayload extends RecordSummary {
   task_id: number | null;
   extra_time: number | null;
   sub_source: number | null;
+  /**
+   * What there is of the steps: `ready`, `pending`, `unavailable` or
+   * `unsupported`. Missing in an older integration.
+   */
+  timeline_status?: string;
+  /** The steps, as in the live payload; empty unless `ready`. */
+  events?: TimelineEvent[];
+  /** Room names of the map the clean was made on, keyed by room number. */
+  rooms?: Record<string, string>;
+  /**
+   * The entity id of the image entity of the map the clean was made on; null
+   * when there is none. Missing in an older integration. The card does not show
+   * it yet: the image entity holds the current map, not that of the clean.
+   */
+  map_entity?: string | null;
 }

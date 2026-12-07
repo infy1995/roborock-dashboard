@@ -88,9 +88,9 @@ reason on the same line.
 in strict mode; its settings are in `pyproject.toml` and its version is pinned in
 `requirements_test.txt`. Tests are not type-checked yet.
 
-CI (`.github/workflows`) runs ruff, mypy, the Python tests and the card checks.
-The hassfest and HACS validation workflows run only on GitHub; they cannot be
-run locally.
+CI (`.github/workflows`) runs ruff, mypy, the Python tests, the card checks and
+the [browser tests](#browser-tests) of the card. The hassfest and HACS
+validation workflows run only on GitHub; they cannot be run locally.
 
 Optional [pre-commit](https://pre-commit.com/) hooks (`.pre-commit-config.yaml`)
 run ruff (with fixes), ruff format, mypy, `scripts/check_versions.py` and basic
@@ -125,18 +125,69 @@ and open <http://127.0.0.1:5180>; edits show up at once. In WSL,
 repository, so restart it to pick up edits; stop it with Ctrl+C. Its copy is
 not the one of `wsl_card.sh`, so both can run at once.
 
-The switches above the card pick the state (cleaning, idle, no live support,
-loading, first fill, empty history, a missing entity, a vacuum of another
-integration, an integration that does not answer), the language, the theme and
-the width (full or 280 px). "Lose connection" cuts the connection for five
-seconds: what is asked meanwhile fails, and on its return the card subscribes
-again (the battery level drops by one). The address keeps the switches, for
+The switches above the card pick the state (cleaning, idle, a zone clean, a
+robot that reports little, no live support, no map or a broken one, loading and
+failing requests, the first fill and an empty history, older cleans or one clean
+that cannot be read, a timeline that arrives late, no vacuum or a missing one, a
+vacuum of another integration, an integration that does not answer), the
+language, the theme, the width and the view (`card`, or `panel` for the card as
+the panel view of Home Assistant gives it). "Lose connection" cuts the
+connection for five seconds: what is asked meanwhile fails, and on its return
+the card subscribes again (the battery level drops by one). "Next update", off
+while the connection is lost, sends what comes later in the states that change:
+the end of the clean, the time it began, a second zone, a map that loads, a timeline that
+arrived, an integration that answers. The address keeps the switches, for
 example `?state=cleaning&lang=pl&theme=dark&width=280px`.
 
 The theme colours are copies of Home Assistant's default theme and `ha-card` is
 a plain box, so check the final look in a real Home Assistant
 ([dev/README.md](dev/README.md)). The demo is not part of the card bundle or of
 the test coverage; `npm run verify` type-checks and lints it.
+
+### Browser tests
+
+The specs in `card/e2e/` use the card in a real browser (Playwright, Chromium),
+in a desktop window and an emulated phone. They cover every screen, message and
+control of the card in the states of the demo page, with the keyboard focus, the
+language and theme, the layout at the widths Home Assistant gives the card, the
+map out of view and after a lost connection, and that the built bundle shows a
+card. The wording of the timeline steps and of their settings stays with the
+unit tests.
+
+They do not cover a real Home Assistant, the integration or a robot: all but the
+bundle test run against the demo page, and the widths are numbers measured once
+(`card/e2e/widths.ts`). Other browser engines and real phones are not covered
+either. The screenshots are saved to be looked at; nothing is compared with
+them.
+
+Run them with
+
+```bash
+cd card && npm ci && npx playwright install --with-deps chromium && npm run e2e
+```
+
+`npm run e2e` builds the bundle first; what follows `--` goes to
+`playwright test`, for example `npm run e2e -- layout`. The screenshots are in
+`card/e2e-screenshots`, the report in `card/playwright-report`.
+
+In WSL, `wsl -- bash -l scripts/wsl_e2e.sh` runs them in the Playwright
+container (it needs Docker), so no browser is installed into WSL; arguments go to
+`playwright test`. The image follows the version of `@playwright/test` in
+`card/package-lock.json`, so an update of it downloads a new image on the next
+run. The script runs a copy outside the repository and prints where its
+screenshots and report are.
+
+In CI the `e2e` job installs only Chromium's headless shell and relies on the
+system libraries of the runner image (no `--with-deps`, which runs apt). It
+uploads the screenshots and the report as the artifact `card-browser-tests`, also
+when a test fails, and keeps it for 14 days.
+
+The `e2e-updated` check of a pull request into `develop` fails when it changes
+`card/src/` (not counting `*.test.ts`, `*.test.tsx` and `card/src/testing/`) but
+nothing in `card/e2e/`. Add or update a spec; only when there is nothing to see,
+add the `no-e2e` label instead (adding or removing it runs the check again). Pull
+requests of `dependabot[bot]` pass. The check takes its script from the base
+branch, so a change to `scripts/check_e2e.py` takes effect after it is merged.
 
 ## Rules
 
@@ -213,7 +264,12 @@ under `## [Unreleased]` in `CHANGELOG.md`:
    `## [Unreleased]` on top and prints the commit message. It refuses, and
    changes nothing, when `## [Unreleased]` has no entries: with nothing for
    users there is nothing to release.
-2. Review the changes to `CHANGELOG.md` and `manifest.json`.
+2. Tidy the new section of `CHANGELOG.md` for its readers: the entries were
+   written one pull request at a time and become the release notes. Keep them
+   short and in plain words, say what the user gets and what to watch out for,
+   put entries about the same thing together and leave the details to `docs/`.
+   Drop nothing a user needs to know. Then review the changes to
+   `CHANGELOG.md` and `manifest.json`.
 3. Commit as `chore(release): 0.2.0`, open a pull request into `develop` with
    that title and squash-merge it.
 4. Open a pull request from `develop` into `main`, titled
@@ -256,7 +312,13 @@ PR titles, because it could break the collapsed layout. Pull requests into
 `develop` are squash-merged, so each PR title becomes one commit and one line in
 that list (the release's own pull requests can show up there too); write PR
 titles as Conventional Commit lines (for example
-`feat: add the current clean card`); the commit body stays empty and the
+`feat: add the current clean card`), with a type from the Conventional
+Commits list (`feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`,
+`build`, `ci`, `chore`, `revert`), an optional scope and no `<` or `>`: the
+`pr-title` workflow
+([`.github/workflows/pr-title.yml`](.github/workflows/pr-title.yml)) fails the
+pull request otherwise, and fixing the title re-runs it. It is a third-party
+action pinned to a commit. The commit body stays empty and the
 description stays on the pull request page. HACS installs the zip
 (`zip_release` in `hacs.json`), so the bundle never has to be committed.
 

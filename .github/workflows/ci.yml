@@ -54,3 +54,33 @@ jobs:
           cache-dependency-path: card/package-lock.json
       - run: npm ci
       - run: npm run verify
+
+  e2e:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: card
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: card/package-lock.json
+      - run: npm ci
+      # No `--with-deps`: the runner image has the libraries the headless shell
+      # needs, and apt on the runner can take minutes. If an image drops one,
+      # put it back or run the job in the mcr.microsoft.com/playwright image.
+      - run: npx playwright install --only-shell chromium
+      - run: npm run e2e
+      # Also after a failure, which is when the report is needed.
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: card-browser-tests
+          path: |
+            card/e2e-screenshots
+            card/playwright-report
+          retention-days: 14

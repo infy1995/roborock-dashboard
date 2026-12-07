@@ -48,6 +48,22 @@ describe('i18n', () => {
     expect(t('detail.passes', { value: 2 })).toBe('przejścia: 2');
   });
 
+  it('holds the Polish names of settings', () => {
+    const t = createTranslator('pl');
+    expect(t('detail.times', { count: 2 })).toBe('przejścia: 2');
+    expect(t('step.settings_count')).toBe('Ręczna zmiana liczby przejść');
+    // Values that can no longer appear alone at a start: a smart or custom
+    // mode is named as a mode there.
+    expect(t('suction.6')).toBe('własny');
+    expect(t('suction.10')).toBe('inteligentny');
+    expect(t('water.4')).toBe('własny');
+    expect(t('water.9')).toBe('inteligentny');
+    expect(t('route.2')).toBe('własny');
+    expect(t('route.6')).toBe('inteligentny');
+    expect(t('water.5')).toBe('minimalny');
+    expect(t('water.6')).toBe('maksymalny');
+  });
+
   it('holds the wording of the design', () => {
     const t = createTranslator('pl');
     expect(
@@ -65,5 +81,7 @@ describe('i18n', () => {
     expect(t('history.loading_older')).toBe('Wczytuję starsze sprzątania');
     expect(t('notice.choose_vacuum')).toBe('Wybierz robota w edytorze karty.');
     expect(t('details.dust_emptying')).toBe('Opróżnianie kurzu');
+    expect(t('map.alt', { name: 'Parter' })).toBe('Mapa: Parter');
+    expect(createTranslator('en')('map.alt', { name: 'Downstairs' })).toBe('Map: Downstairs');
   });
 });

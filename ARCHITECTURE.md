@@ -18,11 +18,13 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, and which timeline events are new. |
 | `options.py` | The numbers of the options flow, read with their defaults and limits. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel. |
-| `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: what is requested next, sending one record request, second reads of early records and notifying listeners. |
-| `history_cache.py` | `HistoryCache`, the records, silent ids and second reads held in memory: which ids belong in it, their request order and pruning. |
+| `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: sending one request at a time (a record or its timeline), by the fill or on demand, second reads of early records and notifying listeners. |
+| `history_jobs.py` | The order of the requests: which record or timeline comes next. |
+| `history_cache.py` | `HistoryCache`, the records, their timelines, silent ids and second reads held in memory: which ids belong in it, the request order of missing records and pruning. |
+| `history_timelines.py` | `HistoryTimelines`: which cached records still lack their timeline, and the failed reads of those. |
 | `history_entry.py` | `HistoryEntry`: the summary and the result (completed or interrupted) of a cached record, which the "Clean finished" event and the websocket share. |
 | `history_file.py` | The persistence of a history: the store key, loading with validation, saving and removal of the `Store`. |
-| `record_retries.py` | The failed record requests: the retry delay and limit, and records that wait for the end of the dock work. |
+| `record_retries.py` | The failed requests, of records and of timelines apart: the retry delay and limit, and records that wait for the end of the dock work. |
 | `history_progress.py` | The log lines about how far a history is, written on change. |
 | `entity.py` | `DashboardEntity`, the base of the entities, linked to the vacuum device core registered, and `LiveDashboardEntity` for those following the live clean; adds the entities of each manager once that device exists. |
 | `event.py` | The event entities: "Clean timeline", one event per new timeline step, and "Clean finished", one per clean newly added to the history. |
@@ -35,7 +37,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/__init__.py` | The public names of the parsing package. |
 | `parsing/enums.py` | Timeline event types, payload field numbers and change sources; unlisted codes become `unknown`. |
 | `parsing/models.py` | Timeline models: `CleanTimelineEvent`, `CleanTimeline` and `TimelinePage`. |
-| `parsing/converter.py` | Turns a raw timeline response into a `TimelinePage`. |
+| `parsing/converter.py` | Turns a raw timeline response into a `TimelinePage`, and an event back into its raw form. |
 | `parsing/record.py` | `CleanRecordDetail` and its parser: record responses of the robot, multi-phase merging, and the dict form kept in the store. |
 
 Besides the code: `manifest.json` (dependencies and the one place of the
@@ -102,7 +104,9 @@ followed by `clean_start` or `clean_resume`. A new clean or end closes it
 again. A read made during the clean never opens it.
 
 The source returns parsed models and reads room names from core's current map
-(`room_names()`, sending nothing; if that read fails, the old names are kept). The manager keeps them in `LiveClean`
+(`room_names()`, sending nothing; if that read fails, the old names are kept; the
+entity of the current map is read the same way, see
+[the data source seam](#the-data-source-seam)). The manager keeps them in `LiveClean`
 (`live.py`, which also works out which events are new) and calls its listeners
 with the state and those events. The listeners are the entities and the
 subscriptions of the `roborock_dashboard/subscribe_live` websocket command;
@@ -115,11 +119,46 @@ which returns nothing.
 ### Clean history
 
 Each manager owns a `CleanHistory`. It has no triggers of its own: from the
-same coordinator listener, and right after a timeline read that delivered, the
-manager calls `async_fetch_next` while a record is due, no clean is active, the
-tail is over or the history gate is open, no other request of that vacuum is in
-flight and core's last update succeeded. At most one record is requested per
-core update. A new clean or a timeline read cancels a record request in flight.
+same coordinator listener, and right after a live timeline read that delivered,
+the manager calls `async_fetch_next` while something is due (`async_next_due`),
+the begin of a clean in progress is known (if one is), the tail is over or the
+history gate is open, no other request of that vacuum is in flight and core's
+last update succeeded. At most one history request, for a record or for the
+timeline of a cached record, is sent per core update.
+
+A new clean does not cancel the history request in flight, and a scheduled live
+timeline read waits for it: `_schedule` returns nothing while the request is at
+most `HISTORY_YIELD_SECONDS` (30) old (`_history_started`, from
+`time.monotonic()`), and `_history_done` calls `_schedule` when the current
+request ends and the manager is not stopping, so a read that waited (also the
+closing read of a tail, as `final_pending` is kept) starts at once; a failure
+there is logged, never raised. The age is judged only on core updates and at the
+end of the request; there is no timer. A read due for an older request makes it
+yield: `_schedule` cancels it and adds its `request_id` (if any) to `_yielded`,
+which `_history_limits` passes as `skip`, so the history does not ask that id
+again in the background until the robot is idle (no clean and no tail; a routine
+then does not ask the same long timeline in every clean). On demand it may still
+be asked. A forced read (`async_refresh_live(force=True)`) cancels the request
+at once and adds nothing to `_yielded`. `_yielded` is forgotten only on an update
+where no clean and no tail is active, so idle gaps between the cleans of a routine
+without such an update keep the ids skipped.
+
+While a clean runs, the history reads finished cleans only: the manager passes
+`before`, the begin of the clean in progress, and `CleanHistory` leaves out ids
+from it up (and those in `skip`, see above). A record
+id equals the begin of its clean in the data of the Saros 10R; this is assumed
+for other models. `_clean_begin` is taken in `_refresh` from a live timeline
+accepted as this clean's (after the check for the previous timeline), never
+from a begin that is an id the robot lists or the history holds, nor from one up
+to the begin of the live timeline known when the clean started (the robot may
+still answer with the finished clean's timeline), and only raises the limit, as
+the next clean of a routine may start without an idle update between. It is
+forgotten when a clean starts or ends. Until it is known (no live timeline yet,
+also after a restart in the middle of a clean, or a robot without live support)
+the history waits (`clean begin unknown`); Home Assistant's clock is no guard.
+`async_get_record` refuses an id from `before` up before any request (`the
+clean in progress`), for a record and for a timeline; `async_ensure` takes no
+limits.
 
 A request made while the tail still lasts is `early` (`async_fetch_next` and
 `async_ensure` take the flag from the manager). A failed early request counts no
@@ -130,6 +169,30 @@ it again. `_replace` then updates the cache and, if the record differs, tells
 only the change listeners (the history subscriptions, also when no field of the
 summary differs): nothing is announced, and the "Clean finished" entity keeps
 what it fired with.
+
+On a robot with `supports_history`, each cached record that the robot lists
+gets its timeline, read once with `source.timeline` by the record's own `begin`
+(by the id if it has none) and stored under the record id. `history_jobs.py`
+orders the requests. What is blocked by a retry delay or given up is left out
+and holds nothing back:
+
+1. timelines of new records read in this run, oldest first;
+2. missing records to be announced, oldest first;
+3. while a silent record is missing: such records and the remaining timelines
+   together, newest first, so that a clean of the backlog gets its record, then
+   its timeline;
+4. the second reads;
+5. the remaining timelines, newest first.
+
+An early request is never for a timeline or a second read: steps 1, 4 and 5 are
+skipped and step 3 holds records only. A timeline is thus read after the dock
+work (that of an early record before its second read), and never again. Reading
+it takes all pages in one job; cancelled or failed, nothing of it is kept.
+Failed timelines have a `RecordRetries` of their own, with the same delay and
+limit as records. `complete`, the record listeners and what is silent concern
+records only; the change listeners also hear of an added timeline. An empty or
+unreadable list of the robot says nothing: nothing is requested and nothing is
+forgotten.
 
 The ids of past cleans come from `record_ids()`, which reads core's clean
 summary and sends nothing. `add_listener` reports added records, with `silent`
@@ -146,17 +209,31 @@ last event.
 
 The websocket command `roborock_dashboard/history` only reads the cache, and
 `roborock_dashboard/subscribe_history` pushes the same summary list whenever
-`add_change_listener` sees a change in the cached records or `complete` (sharing
-the reload-following logic with `subscribe_live`).
-`roborock_dashboard/record` goes through the manager (`async_get_record`): a
-cached record is answered at once; otherwise the manager checks the conditions
-of the fill (`_record_blocker`, without the limit per update) and calls the
-history's `async_ensure`, which adds that the history is ready and idle and that
-the id is listed and not waiting for a retry or for the end of the dock work.
-Such a request takes the same slot as one of the fill, so it is cancelled by the
-same events. It is the one request that core's updates do not trigger. Nothing is
-queued: a refused caller asks again. The answer adds `dust_count_supported`,
-read from the source when answering and not stored with the record.
+`add_change_listener` sees a change in the cached records, their timelines or
+`complete` (sharing the reload-following logic with `subscribe_live`).
+`roborock_dashboard/record` goes through the manager (`async_get_record`). A
+cached record whose timeline is not wanted (read, given up, unlisted or not
+supported) is answered at once. For a missing record, or a cached one that wants
+its timeline, the manager checks the conditions of the fill (`_record_blocker`,
+without the limit per update, and that the id is below the begin of a clean in
+progress) and calls the history's `async_ensure`, which adds
+that the history is ready and idle and that the id is listed and not waiting for
+a retry or for the end of the dock work. For a cached record the manager also
+starts nothing while the tail lasts, as no past timeline is asked then.
+`async_ensure` follows a fetched record with its timeline, under the same lock
+and the same conditions; for a cached record it asks only for a timeline not
+read yet. It returns the record also when the timeline is refused or fails, and
+the manager answers with the record when the task is cancelled after it arrived.
+Such a request takes the same slot as one of the fill, so a live read waits for
+it and it yields or is cancelled the same way. It is the one request that core's
+updates do not trigger, and a client forbids it with `fetch: false`. Nothing is queued: a refused caller gets
+the cached record as it is, or `unavailable` without one, and asks again, for a
+timeline typically after the history push that its arrival sends.
+
+The answer adds `dust_count_supported`, read from the source, `timeline_status`
+and the cached `events` (`websocket.py`), and the room names of the record's map
+(`record_rooms`) and the entity id of core's image entity of that map
+(`record_map_entity`); all are taken when answering and not stored with the record.
 
 ## History storage
 
@@ -172,25 +249,62 @@ read from the source when answering and not stored with the record.
   the ids that are never announced as new, and the ids to be read again
   (`reread`; optional, as older files lack it, so the version did not change).
   The newest records are kept, as many as the retention option says.
+- An item may hold the `timeline` of its record, its events in the robot's shape
+  (`event_to_raw`); an empty list is a timeline without steps. It is optional,
+  so the version did not change, and lives exactly as long as the record. A
+  timeline that cannot be parsed is dropped alone and counts as not read.
 - The version is `STORAGE_VERSION`. A store of another version, or one that
   cannot be read, is left untouched and nothing is saved in that run; content
   that is not a history is replaced.
 - Failed requests are counted in memory for the Home Assistant run, so a reload
-  does not reset the retry limit.
+  does not reset the retry limit. Timelines are counted under a key derived from
+  the store key.
 - The entry data lists the keys (`history_keys`) so that `async_remove_entry`
   can delete the stores. A change of the entry data alone does not reload the
   integration.
 
 ## The data source seam
 
-Clean data (the live timeline, record ids, records, room names and what the
-robot supports) reaches the manager and the history only through
-`CleanDataSource`: `supports_live`, `supports_history`, `supports_dust_count`,
-`live_timeline`, `record_ids`, `record` and `room_names`. The seam does not
-cover the rest: `manager.py` reads core's status
-trait (through `activity.py` and `live.py`) and the coordinator's
-`last_update_success` itself, subscribes to the coordinator for its updates,
-and creates the `RawCommandSource`.
+Clean data (the live timeline, record ids, records, the timelines of past
+cleans, room names and what the robot supports) reaches the manager and the
+history only through `CleanDataSource`: `supports_live`, `supports_history`,
+`supports_dust_count`, `live_timeline`, `record_ids`, `record`, `timeline`,
+`room_names`, `rooms_of_map`, `current_map_flag` and `map_name`. The seam does not cover the rest: `manager.py`
+reads core's status trait (through `activity.py` and `live.py`) and the
+coordinator's `last_update_success` itself, subscribes to the coordinator for
+its updates, and creates the `RawCommandSource`.
+
+`room_names` names the rooms of the current map, for the live clean;
+`rooms_of_map` those of one cached map, for a past clean, which may be of another
+floor. Both send nothing.
+
+`current_map_flag` and `map_name` read the current map flag and a map's name from
+core's map traits, also without sending anything. The manager turns them into
+the `entity_id` of core's `image` entity of that map (`_map_entity`): the source
+has no `hass`, so the lookup is in the manager. It builds core's `unique_id`
+(`<duid slug>_map_<map name>`), finds the entity in the entity registry and
+confirms the map by the `map_flag` of core's own entity object, as a name
+can belong to another map (two maps of one name, names swapped); anything it
+cannot confirm is `None` with a logged reason, never another map's entity. The
+`unique_id` scheme is core's: the lookup is the one place to change when core
+moves to the map flag. A read that fails also gives `None`, never the previous
+entity (the map may have changed), and does not stop the status update. The result is `LiveClean.map_entity` (current map, read
+with the room names on every core update) and `map_entity` of a record
+(`record_map_entity`, the map the clean was made on), both sent to the card.
+
+`timeline` reads the steps of one past clean, only on a robot with
+`supports_history`, which the raw source answers with true if the robot reports
+the history timeline feature or the "clean timeline" feature of `supports_live`.
+It takes the record's own `begin` as the robot reported it, not the id the
+record was requested by. It reads all pages in one call and returns the whole
+timeline, which may have no steps, or raises: it never returns a part. A page
+that announces no more ends the timeline. An empty answer `{}` to the first
+request is a timeline without steps. An answer with content but without `events`
+is a page only if its `num` is 0. The raw source gives up (`TimelineIncomplete`)
+when a page asks to clear (`need_clear`), a later page belongs to another clean,
+a page does not continue where the last one ended or does not hold as many steps
+as its `num`, an empty page or an empty answer follows or announces more, or
+there is no end within `MAX_PAGES` pages.
 
 When `python-roborock` offers traits for clean data, a source built on them
 replaces `RawCommandSource` where the manager creates it; status and update
@@ -203,17 +317,20 @@ upstream or give way to the library's models.
 
 `card/` is a Preact and TypeScript project built with Vite
 (`card/vite.config.ts`) into `frontend/` inside the integration, which is not
-committed. `card/src/main.tsx` registers the custom element. Tests sit next to
-their sources; their stand-in for `hass` is `card/src/testing/fake-hass.ts`.
+committed. Beside the bundle the build writes the licence notices of the bundled
+packages, which ship in the release zip; `card/check-licenses.mjs` fails the
+build without them. `card/src/main.tsx` registers the custom element. Tests sit
+next to their sources; their stand-in for `hass` is
+`card/src/testing/fake-hass.ts`.
 
 | Folder in `card/src/` | What it holds |
 | --- | --- |
 | `card/` | The custom element (`card/src/card/element.tsx`), the configuration and editor form (`card/src/card/config.ts`), the header and tabs (`card/src/card/shell.tsx`) and the panel registry (`card/src/card/panels.ts`). |
 | `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`), their payload types (`card/src/data/types.ts`) and the hooks that hold the data (`card/src/data/hooks.ts`). |
 | `panels/now/` | The "Now" panel: the current clean, or the last one. |
-| `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one opened clean (`card/src/panels/history/details.tsx`), the choice between them (`card/src/panels/history/index.tsx`) and the mark of an interrupted clean (`card/src/panels/history/result.tsx`). |
-| `ui/` | Parts panels share: the time line of steps, oldest on top, folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`) and keeping the keyboard focus (`card/src/ui/focus.ts`). |
-| `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`). |
+| `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one clean with its facts and timeline (`card/src/panels/history/details.tsx`), which of the two are shown (`card/src/panels/history/index.tsx`: one of them, or in a medium or wide card both side by side, with the newest clean until one is opened) and the mark of an interrupted clean (`card/src/panels/history/result.tsx`). |
+| `ui/` | Parts panels share: the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), the arithmetic of a zoomed map (`card/src/ui/zoom.ts`), what the mouse and fingers do with it (`card/src/ui/zoom-gestures.ts`) and where the zoom of each map is kept (`card/src/ui/zoom-store.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`) and whether the card can be seen (`card/src/ui/visible.ts`). |
+| `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`), which also gives a clean start the fields of the clean-start event sent in the same second. `card/src/format/settings.ts` decodes what a settings step changed, without texts. `card/src/format/starts.ts` decides what the start of a clean or a room shows, without texts. |
 | `i18n/` | The texts, in English and Polish. |
 | `styles/` | The styles of the shadow root. |
 
@@ -222,6 +339,29 @@ takes the live clean and the history from the hooks and hands them to the open
 panel. A hook subscribes once per connection and entity, however often Home
 Assistant replaces `hass`, and ends the subscription when the card is removed or
 its entity changes, also one that is not confirmed yet.
+
+The layout goes by the width of the card, which the shell measures on its own
+wrapper (`useForm`, with a `ResizeObserver`) and turns into one of four forms:
+`narrow`, `split`, `medium` and `wide`. A form is left only a little below the
+width it is entered at, and a card without a width (a hidden tab) keeps its
+form; without a `ResizeObserver` it stays `narrow`. The form is a class of the
+wrapper and the `form` property of the panels. A panel renders the same tree in
+every form, so that nothing loses its state when the width changes, and the
+stylesheet places it. The history leaves out the part that has no room in one
+column, and the one it keeps is keyed, so an opened clean is never mounted (and
+read) again for a change of form. Its list keeps the place it is scrolled to
+when a newer clean is added above, without relying on the browser's scroll
+anchoring.
+
+Home Assistant tells the element where it is (`layout`, `preview`). In a panel
+view, not previewed, a `medium` or `wide` card in a window at least 500 px high
+(`useTall`) is `fixed`: the wrapper gets that class, the panels the `fixed`
+property. The stylesheet then makes `ha-card` as high as the window below the
+header and the paddings of the view, and passes that height down, so that the
+columns scroll and not the page; the view of the map fills its column, and the
+map in it is sized with container units. The panels name the boxes that scroll
+as regions, and the steps of the running clean stay at their end until the user
+scrolls away from it (`useStickToEnd`). No height is computed in JavaScript.
 
 The card renews its subscriptions itself (`resubscribe: false`): the
 connection of Home Assistant would renew them, but drops one that is rejected,
@@ -247,10 +387,22 @@ reload of the integration the server moves it to the new manager
 ([docs/websocket.md](docs/websocket.md#reloads)).
 
 A stored record can change, so `useRecord` reads the open one again with every
-history push that lists it. The integration answers that from its history; a
-record that a push does not list is never asked because of it, as that could
-send a request to the robot. What is shown stays while the read is on its way
-and if it fails; it is not repeated before the next such push.
+history push that lists it, also the one that the arrival of its timeline
+sends. Such a read sends `fetch: false`, so the integration answers it from its
+history alone. Only what the user caused may ask the robot: the first read of an
+opened record. The newest clean that the history shows by itself in columns was
+not opened: it is read with `ask` false, so each of its reads, also every
+repetition, sends `fetch: false`. For a record whose record or timeline the
+history lacks it is answered only after what is missing was read, with all pages
+of the timeline; the card has no timeout of its own and keeps loading unless a
+read for a push shows the record first. A failed first read is repeated with leave to ask only
+while the integration has answered none of them (`connection_lost`,
+`unknown_command`) and no read for a push shows the record; after any other code,
+such as `unavailable`, the repetitions send `fetch: false`. A record that a push
+does not list is never read because of it. What is shown
+stays while the read is on its way and if it fails; it is not repeated before
+the next such push. A failed attempt at a timeline sends no push, so a view can
+stay `pending`; the card neither repeats the read nor uses a timer.
 
 Rules of the card:
 
@@ -258,12 +410,92 @@ Rules of the card:
   new folder and a new entry, without changes to the other panels.
 - Panels do not call `hass`; they get their data from `data/` through the shell.
 - Panels do not import each other; what they share goes into `ui/` or `format/`.
+- The card's own re-reads (after a history push, or a repeat of a read that the
+  integration answered) send `fetch: false`; only opening a record may let the
+  integration ask the robot, also when that read is repeated because the
+  integration never answered it. A record the card shows without the user having
+  opened it is read with `fetch: false` only.
 - Texts live only in `i18n/`; the states of the vacuum are worded by Home
   Assistant.
 - The card renders in a shadow root, and its colours and fonts come from the
   variables of the theme.
 - The configuration is `type` and `entity`. Unknown keys are ignored, so later
   versions can add some without breaking dashboards.
+- The map is the picture of core's image entity that the live payload names
+  (`map_entity`); only "Now" shows it. The record payload carries it too, but
+  the details of a clean do not render it: the image entity always draws the
+  current map, not the one of the clean. Panels get it as `mapPicture(entityId)` in `DashboardData`,
+  made by the shell from `hass` (`mapPicture` in `card/src/data/hass.ts`): its
+  url carries the entity's state, so a new image under the same token shows, and
+  it is not asked for while `hass.connected` is false and, after the connection
+  was lost, until `hass.states` holds a new object for the entity (`connected`
+  turns true before the states are refreshed, so the old object may hold an old
+  token). The shell keeps those states while disconnected and when it hears
+  `ready`, so the card is safe whichever of that and a connected render comes
+  first. Home Assistant pushes `hass` to the shown view only, and none while
+  nothing changes. A card back on its view therefore asks with the `hass` it held
+  only if that is no older than `TOKEN_SAFE_MS` (4 minutes; the token rotates
+  every 5 and the one before still works), else it waits for a new one. As a
+  connection lost meanwhile would go unnoticed, the element module counts the
+  `disconnected` events of each connection, with one listener for all cards (one
+  per card would keep a discarded card alive); a card that sees a new count when
+  it is back keeps the states as above. What outlives the shell (`CardMemory`:
+  those states, the URLs that failed to load, the shape of the map, the zoom of
+  each map by its entity id) is held by the element. While the picture comes
+  back by itself (not connected, waiting for a new state) `mapPicture` says
+  `held` and an empty frame keeps its room. The shell logs why there is no
+  picture, once for each change of the reason (`mapSkipReason`). Core's image
+  view answers a request for an entity it does not have (a restart, a reload)
+  with 401, which counts as a failed login; waiting for a new state of the
+  entity guards against that. A token it no longer knows only gets 403, which is
+  not counted but would leave the picture out; `TOKEN_SAFE_MS` guards against
+  that. `MapPicture` puts the `<img>` in the page only while the card is
+  attached, in view and the tab is shown (`useVisible`), always with the URL of
+  the latest state. It has no timers, no `fetch` and no retry of a failed image
+  until the URL changes; only the open panel is mounted. The picture may be
+  transparent around the map, so when it loads `mapShape` reads the pixels of
+  that same image on a canvas and the view shows the opaque area with a small
+  margin; a picture that cannot be read or has no such margins is shown whole,
+  with a logged reason. `MapPicture` gives the sizes to the stylesheet as custom
+  properties only. The view (`.map-view`, which clips) is as wide as its frame,
+  as high as the map's proportions allow under `--map-max-height` and, where the
+  card is `fixed`, as high as its column, but never lower than its buttons need;
+  the whole map (`.map-zoom`) keeps its proportions in the middle of it, sized
+  with container units (in a browser without them the view is only as large as
+  the map, or higher for the buttons, and the map's padding keeps its
+  proportions). A zoom is a CSS transform
+  of that layer around the image, so it keeps the element and its URL and
+  requests nothing; its buttons lie in the corner of the view, outside that
+  layer. The zoom (`card/src/ui/zoom.ts`) counts in fractions of the whole map:
+  `useSize` (`card/src/ui/room.ts`) follows the size of the view with a
+  `ResizeObserver`, and `roomOf` says how many times as wide or as high as the
+  map it is (1 without an observer or a size). The kept zoom is clamped by that
+  room only for what is shown, and every change starts from what is shown: on an
+  axis where the map is not larger than the view it stays in the middle, else
+  it moves until its edge meets that of the view. A new size of the view thus
+  changes only what is shown and writes nothing. `useZoomGestures` listens on
+  the view itself, with `addEventListener` as the wheel and touch listeners must
+  not be passive, and follows the element, which is a new one after a picture
+  that failed. It takes the wheel without Ctrl only where the card is `fixed`,
+  as the page then does not scroll, and never one turned sideways. A double
+  click shows the whole map unless its last press dragged. The mouse and a pen
+  come as pointer events, fingers as touch events (a pen sends both, so a touch
+  ends its pointer drag). It takes two fingers, and one on a zoomed map, and
+  stops those events there, so that nothing above the card takes them for a
+  swipe; `touch-action` of the view says the same to the browser. A pinch moves
+  the point of the map the fingers held to where they are now in one step
+  (`pinch`), clamped once, so that a zoom that reaches an edge keeps the
+  movement. The frame of the map is keyed by its entity id: another map is a new
+  frame, so a gesture of the last one is cut off and stored under that map and
+  never moves the new one, while a new picture of the same map keeps the
+  elements. The zoom is
+  also kept in the browser's
+  `localStorage`, under the entity id of the map (`card/src/ui/zoom-store.ts`);
+  the whole map removes the item. A drag or a pinch is stored once, as it ends or
+  is cut off, as its last move left it (not clamped again to a view that changed
+  its size since), every other change at once. What changes nothing writes nothing, so
+  that it does not undo what a second card or tab of the map stored. The storage
+  is read once for each map, and where it fails the zoom stays in memory.
 - The card's tests build on the payload examples in `tests/fixtures/websocket/`,
   which the integration's tests compare with what it sends.
 - A value the robot did not report shows as a dash, never as 0, and an unknown
@@ -272,10 +504,19 @@ Rules of the card:
 
 `card/demo/` is a page for looking at the card without Home Assistant
 ([CONTRIBUTING.md](CONTRIBUTING.md#card-demo)): `card/demo/index.html` with the
-switches, `card/demo/main.ts`, which mounts the real element, and
+switches (one of them shows the card as a panel view does),
+`card/demo/main.ts`, which mounts the real element, and
 `card/demo/fake-hass.ts`, its stand-in for `hass`, fed from the payload
 examples. `card/vite.demo.config.ts` serves it. It is not part of the bundle or
 of the coverage, but `npm run verify` type-checks and lints it.
+
+`card/e2e/` holds the browser tests of the card
+([CONTRIBUTING.md](CONTRIBUTING.md#browser-tests)): the specs, what they share
+(`card/e2e/card.ts`) and the widths of Home Assistant's view layouts
+(`card/e2e/widths.ts`). `card/playwright.config.ts` starts the demo for them and
+sets the desktop and phone projects; the spec of the bundle loads the built file
+on a page of its own. They add nothing to the coverage, but `npm run verify`
+type-checks and lints them.
 
 ## Scripts
 
@@ -285,9 +526,11 @@ of the coverage, but `npm run verify` type-checks and lints it.
 | `scripts/wsl_precommit.sh` | Runs the hooks of `.pre-commit-config.yaml` on all files in WSL. |
 | `scripts/wsl_card.sh` | Lints, tests and builds the card in WSL, using `scripts/card_common.sh`. |
 | `scripts/wsl_demo.sh` | Serves the card demo in WSL, from a copy of its own. |
+| `scripts/wsl_e2e.sh` | Runs the browser tests of the card in WSL, in the Playwright container, from a copy of its own. |
 | `scripts/bump_version.py` | Bumps the version and rolls the changelog. |
 | `scripts/check_versions.py` | Checks that manifest, changelog and tag agree. |
 | `scripts/check_changelog.py` | The pull request check for a changelog entry. |
+| `scripts/check_e2e.py` | The pull request check that a change of the card updates its browser tests. |
 | `scripts/version_changed.py` | Tells the release workflow whether the version was bumped. |
 | `scripts/changelog_section.py` | Extracts the changelog section of a release. |
 | `scripts/release_notes.py` | Composes the release body. |

@@ -1,0 +1,102 @@
+---
+name: review-checklist
+description: Use when reviewing a change, a branch or a pull request of this repository, also your own before opening it.
+---
+
+# Review checklist
+
+First review the change as you normally would, for correctness and the rules in
+[AGENTS.md](../../../AGENTS.md), and report whatever you find. Then go through
+these six checks: the kinds of problems that reviews here have passed and that
+were found later. They add to the review and do not limit what you look for.
+
+Passing tests and full coverage answer none of them. Answer each one by trying
+it: run or write a throwaway case, break a line, open the browser. Where you can
+only read the code, say so. A reviewer changes nothing in the branch under
+review: try things in a copy, or undo them.
+
+## The checks
+
+### 1. Something changes while an operation is running
+
+For every request, gesture, timer or callback the change touches, list what can
+change before it ends: the entity or map, the size of the view or window, the
+connection, a read that fails, data that empties and comes back, an unmount.
+Try each one. The result must belong to what is current, and a value stored at
+the end must be the one the user chose.
+
+Found before: after a failed read, the map of another floor stayed; a drag begun
+on one map saved to the next.
+
+### 2. What the user loses when the view is rebuilt
+
+For every condition, key or layout switch around something with its own state,
+set the state first: expand, scroll, focus, select, let an image fail. Then flip
+the condition and see what is left.
+
+Found before: the steps folded and lost focus when the map disappeared; new rows
+moved what the user was reading.
+
+### 3. Incomplete data taken as complete
+
+For every input from a robot, from storage or from the server, feed it cut off,
+empty, duplicated and with a count that does not match. Check data loaded from
+storage as well as freshly read data.
+
+Found before: an empty second page stored a cut-off timeline as the whole one.
+
+### 4. A test that passes with the behaviour broken
+
+For every new or changed test, break the behaviour it names (remove the line,
+hard-code the value) and see it fail. Check also:
+
+- the starting state lets the wrong thing happen (a map at 1× cannot zoom out);
+- the input differs from the default the code could have hard-coded;
+- it counts at the boundary the behaviour crosses (`hass.callWS`, not network
+  requests);
+- it reaches the limit it names, not only the middle of the range;
+- it waits for a signal, not for a fixed time.
+
+### 5. The extremes
+
+Try the smallest and largest size and value, and a computation while its limit
+is active: bound a result once, at the end. Check layout in a real browser, also
+a fallback for older browsers; reading the style text checks nothing.
+
+Found before: a pinch drifted because the zoom was bounded halfway; buttons were
+cut off on a wide, low map.
+
+### 6. A promise nothing keeps
+
+For each new or changed sentence in `README.md`, `docs/`, `CHANGELOG.md`,
+`ARCHITECTURE.md` or a docstring, find the code that makes it true, also when
+something fails. Use the new behaviour in the card demo, and run a changed
+script with the options it accepts.
+
+Found before: the changelog named a rule the card did not follow; the demo
+listed a clean that could not be opened.
+
+## The report
+
+Every review report ends with this table, all six rows filled. "Does not apply"
+needs its reason. A report without it is not a finished review.
+
+| Check | What I tried | Result |
+| --- | --- | --- |
+| 1 Changes while running | | |
+| 2 Lost on rebuild | | |
+| 3 Incomplete data | | |
+| 4 Tests that cannot fail | | |
+| 5 Extremes | | |
+| 6 Promises | | |
+
+Under the table, list under **Not checked** everything you did not try and why,
+such as a demo you did not open or a case you only read; write "nothing" if
+there is none. Whoever asked for the review gets each item checked, or says
+that it is left out.
+
+## Keeping it useful
+
+When a real problem gets through a review, sharpen the check that should have
+caught it, in the pull request that fixes the problem. Add a new check only for
+a kind none of these covers.
