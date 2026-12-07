@@ -83,6 +83,10 @@ export function pinch(
   room: Point = NO_ROOM,
 ): Zoom {
   const { scale } = clamp({ ...zoom, scale: zoom.scale * factor });
+  if (scale === zoom.scale) {
+    // As a movement only, so that fingers that stay leave the map exactly there.
+    return panBy(zoom, { x: now.x - held.x, y: now.y - held.y }, room);
+  }
   const centre = (old: number, from: number, to: number) =>
     old + (from - 0.5) / zoom.scale - (to - 0.5) / scale;
   const x = centre(zoom.x, held.x, now.x);

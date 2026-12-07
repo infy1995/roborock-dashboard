@@ -792,6 +792,33 @@ describe('map zoom gestures and what is stored', () => {
     expect(localStorage.getItem(KEY)).toBe(other);
   });
 
+  // In floating point, a way there and back from where the fingers are would not
+  // end exactly where it began.
+  it.each<[string, Zoom, Finger[], Finger[]]>([
+    ['a finger that rests', { scale: 2, x: 0.41, y: 0.5 }, [[1, 40, 50]], [[1, 40, 50]]],
+    [
+      'fingers that spread at the most, around a point that stays',
+      { scale: 5, x: 0.57, y: 0.5 },
+      [
+        [1, 30, 50],
+        [2, 50, 50],
+      ],
+      [
+        [1, 20, 50],
+        [2, 60, 50],
+      ],
+    ],
+  ])('neither moves nor stores the map with %s', async (_, at, down, moved) => {
+    const root = await shown({ at });
+    const written = writes();
+    await touch(image(root), 'touchstart', down);
+    const move = await touch(image(root), 'touchmove', moved);
+    await touch(image(root), 'touchend', moved);
+    expect(move.defaultPrevented).toBe(true);
+    expect(zoom()).toEqual(at);
+    expect(written).not.toHaveBeenCalled();
+  });
+
   it('forgets the zoom once when a pinch ends exactly whole', async () => {
     localStorage.setItem(KEY, JSON.stringify(TWICE));
     const root = await shown({ at: TWICE });
