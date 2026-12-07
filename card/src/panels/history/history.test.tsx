@@ -1092,4 +1092,11 @@ describe('history in a fixed card', () => {
     await mount(element({}, {}, language, form, false), root);
     expect(regions(root)).toEqual([]);
   });
+
+  // The panel of the card scrolls then, not the list.
+  it('names nothing without columns', async () => {
+    const root = await mount(element({ history: page([]) }, {}, 'en', 'wide', true));
+    expect(root.querySelector('.history')).not.toBeNull();
+    expect(regions(root)).toEqual([]);
+  });
 });

@@ -35,16 +35,26 @@ export function HistoryPanel(props: PanelProps) {
   // Only a clean that the user opened may be asked of the robot.
   const opened = recordId !== null;
 
+  // Without columns nothing here scrolls on its own: the panel of the card does.
+  const fixed = props.fixed && columns;
+
   // One tree in every form, and keys: a change of form remounts no clean.
   return (
     <div class={columns ? 'history-panel columns' : 'history-panel'}>
       {(columns || recordId === null) && (
-        <List key="list" {...props} returnTo={seen.current} selected={columns ? shown : null} />
+        <List
+          key="list"
+          {...props}
+          fixed={fixed}
+          returnTo={seen.current}
+          selected={columns ? shown : null}
+        />
       )}
       {shown !== null && (
         <Details
           key={`${shown}:${opened}`}
           {...props}
+          fixed={fixed}
           recordId={shown}
           ask={opened}
           back={!columns}
