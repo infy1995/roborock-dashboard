@@ -331,7 +331,7 @@ dt {
 /* A larger card may show a taller map: as high as the window leaves below the
    header of Home Assistant and what the card has above the map, at least 28rem. */
 .medium, .wide {
-  --map-max-height: max(28rem, 100vh - 14rem);
+  --map-max-height: max(28rem, 100dvh - 14rem);
 }
 /* The steps of a past clean, below its facts. */
 .past-steps {
@@ -355,7 +355,8 @@ dt {
   margin: 0 auto;
 }
 .columns > .history {
-  max-height: max(28rem, 100vh - 14rem);
+  /* As high as the map may be, but never higher than the window. */
+  max-height: min(100dvh, max(28rem, 100dvh - 14rem));
   overflow: auto;
   /* The list keeps its place by itself (panels/history/list.tsx). */
   overflow-anchor: none;
@@ -410,9 +411,10 @@ dt {
   .fixed > .panel > * {
     flex: none;
   }
+  /* Under a very long headline they keep a usable height and the panel scrolls. */
   .fixed > .panel > .now-columns, .fixed > .panel > .history-panel.columns {
     flex: 1;
-    min-height: 0;
+    min-height: 12rem;
   }
   /* "Now": without a map the steps or the last clean fill the height alone. */
   .fixed .now-columns {

@@ -149,10 +149,11 @@ side by side:
 | from 1000 px | Three columns: the list, the details and the timeline. |
 
 As with the [map](#map), the card returns to one column only 24 px below that
-width. The list scrolls by itself, at most as high as the window leaves, and
-stays where you scrolled it when a new clean arrives; when you open the history
-again, it shows the row of the clean you opened. On very wide screens the columns
-stop growing at 1312 px and stand in the middle.
+width. The list scrolls by itself, at most as high as the [map](#map) may be and
+never higher than the window, and stays where you scrolled it when a new clean
+arrives; when you open the history again, it shows the row of the clean you
+opened. On very wide screens the columns stop growing at 1312 px and stand in the
+middle.
 
 Until you select a clean, the newest one is shown, and its row is marked. A clean
 that arrives later does not take its place while the list holds the shown one. The

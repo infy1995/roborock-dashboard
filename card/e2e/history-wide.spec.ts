@@ -94,6 +94,19 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
   });
 
+  test('the list is no taller than a low window', async ({ page }) => {
+    // A phone on its side, lower than the 28rem the list may else be.
+    await page.setViewportSize({ width: 844, height: 390 });
+    const card = await openHistory(page);
+    await expect(card.locator('.shell')).toHaveClass('shell medium');
+    await expect(card.locator('.record')).toHaveCount(20);
+    const list = card.locator('.history');
+    await expect.poll(async () => (await list.boundingBox())!.height).toBe(390);
+    expect(await list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
+      true,
+    );
+  });
+
   test('a newer clean does not move a scrolled list', async ({ page }) => {
     const card = await openHistory(page, { state: 'new-clean' });
     const list = card.locator('.history');

@@ -130,11 +130,12 @@ robot that reports little, no live support, no map or a broken one, loading and
 failing requests, the first fill and an empty history, older cleans or one clean
 that cannot be read, a timeline that arrives late, no vacuum or a missing one, a
 vacuum of another integration, an integration that does not answer), the
-language, the theme and the width. "Lose connection" cuts the connection for
-five seconds: what is asked meanwhile fails, and on its return the card
-subscribes again (the battery level drops by one). "Next update", off while the
-connection is lost, sends what comes later in the states that change: the end of
-the clean, the time it began, a second zone, a map that loads, a timeline that
+language, the theme, the width and the view (`card`, or `panel` for the card as
+the panel view of Home Assistant gives it). "Lose connection" cuts the
+connection for five seconds: what is asked meanwhile fails, and on its return
+the card subscribes again (the battery level drops by one). "Next update", off
+while the connection is lost, sends what comes later in the states that change:
+the end of the clean, the time it began, a second zone, a map that loads, a timeline that
 arrived, an integration that answers. The address keeps the switches, for
 example `?state=cleaning&lang=pl&theme=dark&width=280px`.
 
