@@ -466,14 +466,14 @@ Rules of the card:
   does not scroll, and never one turned sideways. A double click shows the whole
   map unless its last press dragged. The mouse and a pen come as pointer events,
   fingers as touch events (a pen sends both, so a touch ends its pointer drag).
-  It takes two fingers, and one on a zoomed map, and stops those events there, so that nothing
-  above the card takes them for a swipe; `touch-action` of the view says the same
-  to the browser. The zoom is also kept in the browser's `localStorage`, under the
-  entity id of the map (`card/src/ui/zoom-store.ts`); the whole map removes the
-  item. A drag or a pinch is stored once, as it ends or is cut off, every other
-  change at once. What changes nothing writes nothing, so that it does not undo
-  what a second card or tab of the map stored. The storage is read once for each
-  map, and where it fails the zoom stays in memory.
+  It takes two fingers, and one on a zoomed map, and stops those events there, so
+  that nothing above the card takes them for a swipe; `touch-action` of the view
+  says the same to the browser. The zoom is also kept in the browser's
+  `localStorage`, under the entity id of the map (`card/src/ui/zoom-store.ts`);
+  the whole map removes the item. A drag or a pinch is stored once, as it ends or
+  is cut off, every other change at once. What changes nothing writes nothing, so
+  that it does not undo what a second card or tab of the map stored. The storage
+  is read once for each map, and where it fails the zoom stays in memory.
 - The card's tests build on the payload examples in `tests/fixtures/websocket/`,
   which the integration's tests compare with what it sends.
 - A value the robot did not report shows as a dash, never as 0, and an unknown

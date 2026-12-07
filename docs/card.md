@@ -124,10 +124,11 @@ only until the page is loaded again.
 
 With a mouse, hold Ctrl and turn the wheel over the map to zoom at the pointer
 (a pinch on a touchpad does the same in most browsers), drag a zoomed map to
-move it and double-click it to show the whole map again. Without Ctrl the wheel
-scrolls the page as usual, except in a [panel view](#panel-view) whose columns
-scroll on their own: there the page does not scroll, and the wheel alone zooms
-the map.
+move it and double-click it to show the whole map again; a click that ends in a
+drag is not a double-click. Without Ctrl the wheel scrolls the page as usual,
+except in a [panel view](#panel-view) whose columns scroll on their own: there
+the page does not scroll, and the wheel alone zooms the map, though turning it
+sideways does not.
 
 On a touch screen, pinch the map with two fingers to zoom and move it, and drag
 a zoomed map with one finger. One finger on the whole map scrolls the page as
