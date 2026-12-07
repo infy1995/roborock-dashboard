@@ -195,6 +195,21 @@ async def test_adding_a_known_photo_changes_nothing(
     assert _files(tmp_path) == {f"{UID}-small.jpg": JPEG}
 
 
+async def test_only_a_photo_uid_is_added(hass: HomeAssistant, tmp_path: Path) -> None:
+    """Anything else would leave the folder, or make the index unreadable."""
+    store = await _loaded(hass)
+    await store.async_add(UID, 49, JPEG, NOW)
+
+    for uid in ("p2", "../../x", ""):
+        with pytest.raises(ValueError, match="not a photo uid"):
+            await store.async_add(uid, 49, JPEG, NOW)
+
+    assert _files(tmp_path) == {f"{UID}-small.jpg": JPEG}
+    again = await _loaded(hass)
+    assert again.readable
+    assert [photo.uid for photo in again.photos()] == [UID]
+
+
 async def test_prune_by_age_and_count(
     hass: HomeAssistant, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

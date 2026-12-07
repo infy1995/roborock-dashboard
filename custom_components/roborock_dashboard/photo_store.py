@@ -211,8 +211,11 @@ class PhotoStore:
         """Save the small picture of a new photo.
 
         A saved or deleted photo is left as it is. Raises ``OSError`` when it
-        cannot be written.
+        cannot be written, and ``ValueError`` for a ``uid`` that ``photo_uid``
+        did not make: it names the file, and the index is only read with such.
         """
+        if not _is_uid(uid):
+            raise ValueError("not a photo uid")
 
         async def add() -> None:
             if not self._readable or self.knows(uid):
