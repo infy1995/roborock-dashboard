@@ -62,7 +62,7 @@ home.
 - Turning "Save obstacle photos" off asks for no more photos. The saved ones
   stay in the Media panel until they expire.
 - The photos of a vacuum that is no longer in Home Assistant are not shown in
-  the Media panel. They expire like the others; they are deleted when Home
-  Assistant restarts or the integration reloads.
+  the Media panel. They expire like the others, but the expired ones are deleted
+  only when Home Assistant restarts or the integration reloads.
 - Removing the integration deletes all of them, starred ones too. Backups made
   before keep their copies.

@@ -180,7 +180,7 @@ async def test_view_refuses_a_path_out_of_the_folder(
 
     response = await client.get(f"/api/roborock_dashboard/photo/{VACUUM}/{tail}")
     # Home Assistant's own filter answers 400 before any view sees such a path.
-    assert response.status in (HTTPStatus.BAD_REQUEST, HTTPStatus.NOT_FOUND)
+    assert response.status == HTTPStatus.BAD_REQUEST
     assert b"not for anyone" not in await response.read()
 
 
