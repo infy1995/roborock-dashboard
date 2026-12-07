@@ -667,6 +667,12 @@ describe('map picture zoom', () => {
       size = { width: 0, height: 0 };
       const root = await shownAt(AT);
       expect(transformOf(root)).toBe('translate(0%, 0%) scale(2)');
+      // A view with the shape of the map: a tenth of it is a twentieth of the map.
+      await key(view(root), 'ArrowRight');
+      const moved = zoomMemory.places.get('image.map')!;
+      expect(moved.scale).toBe(2);
+      expect(moved.x).toBeCloseTo(0.3);
+      expect(moved.y).toBe(0.25);
     });
 
     it('goes by the shape of the loaded picture', async () => {
@@ -692,9 +698,10 @@ describe('map picture zoom', () => {
     });
 
     it('stores where a change leaves the map, within the view', async () => {
-      const root = await shownAt({ scale: 1.5, x: 0.5, y: 0.5 });
+      // Kept off the middle, which this view does not show.
+      const root = await shownAt({ scale: 1.5, x: 0.3, y: 0.5 });
       await press(root, 'Zoom in');
-      // 2.25 times: the map is still narrower than the view.
+      // 2.25 times: the map is still narrower than the view, so in its middle.
       expect(zoomMemory.places.get('image.map')).toEqual({ scale: 2.25, x: 0.5, y: 0.5 });
       expect(JSON.parse(localStorage.getItem('roborock-dashboard-card:map-zoom:image.map')!)).toEqual({
         scale: 2.25,
