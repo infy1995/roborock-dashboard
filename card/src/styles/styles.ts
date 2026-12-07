@@ -283,7 +283,9 @@ dt {
 }
 .map-view {
   position: relative;
-  /* Not \`hidden\`, which the browser may still scroll, past where a zoom ends. */
+  /* \`clip\`, as the browser may still scroll \`hidden\`, past where a zoom ends;
+     a browser too old for it keeps the zoomed map inside with \`hidden\`. */
+  overflow: hidden;
   overflow: clip;
   border-radius: 8px;
   /* The whole map is sized by the view (ui/room.ts measures the same). */
