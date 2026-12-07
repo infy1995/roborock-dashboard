@@ -350,9 +350,14 @@ dt {
   grid-template-columns: 18rem minmax(0, 1fr);
   gap: 16px;
   align-items: start;
-  /* The list, the facts of 40rem, the timeline of 22rem and the two gaps. */
-  max-width: calc(80rem + 32px);
-  margin: 0 auto;
+}
+/* The facts fill their column; however wide it is, a value stays near its
+   label. */
+.columns dl {
+  max-width: none;
+}
+.columns dl > div {
+  grid-template-columns: minmax(0, min(40%, 16rem)) minmax(0, 1fr);
 }
 .columns > .history {
   /* As high as the map may be, but never higher than the window. */
@@ -371,11 +376,11 @@ dt {
 .columns > .history button:focus-visible {
   outline-offset: -2px;
 }
-/* A wide card: the steps of the clean in a column right beside its facts, which
-   keep their width also without steps. */
+/* A wide card: the facts of the clean and its steps in two columns of equal
+   width, which the facts keep also without steps. */
 .wide .clean {
   display: grid;
-  grid-template-columns: minmax(0, 40rem) minmax(0, 22rem);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
@@ -441,7 +446,6 @@ dt {
   .fixed .history-panel.columns {
     grid-template-rows: minmax(0, 1fr);
     align-items: stretch;
-    width: 100%;
   }
   .fixed .columns > .history {
     max-height: none;

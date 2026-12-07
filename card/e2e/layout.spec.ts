@@ -164,23 +164,23 @@ for (const screen of [
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, `monitor-${screen.width}x${screen.height}`);
 
-    // The history in three columns, together at most 82rem wide and in the
-    // middle of the card, which has 16 px of padding and 1 px of border on each
-    // side.
+    // The history in three columns over the whole card, which has 16 px of
+    // padding and 1 px of border on each side.
     const content = screen.width - 256 - 34;
     await card.getByRole('button', { name: 'History', exact: true }).click();
     await expect(card.locator('.record').filter({ visible: true })).toHaveCount(20);
     expect((await card.boundingBox())!.width).toBe(screen.width - 256);
     await expectColumns(card, 'wide');
-    // The timeline stands right beside the facts that are read.
-    const read = (await card.locator('dl').boundingBox())!;
-    const steps = (await card.locator('.past-steps').boundingBox())!;
-    expect(steps.x - (read.x + read.width)).toBeLessThanOrEqual(32);
     const outer = (await card.boundingBox())!;
     const panel = (await card.locator('.history-panel').boundingBox())!;
-    // The list of 18rem, facts of 40rem, the timeline of 22rem and two gaps.
-    expect(panel.width).toBe(Math.min(content, 1312));
-    expect(Math.abs(panel.x - outer.x - 17 - (content - panel.width) / 2)).toBeLessThanOrEqual(1);
+    expect(panel.width).toBe(content);
+    expect(panel.x).toBe(outer.x + 17);
+    // The list of 18rem and two gaps; the facts and the timeline share the rest.
+    const half = (content - 288 - 32) / 2;
+    for (const column of ['.clean-facts', '.past-steps']) {
+      const box = (await card.locator(column).boundingBox())!;
+      expect(Math.abs(box.width - half)).toBeLessThanOrEqual(1);
+    }
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, `monitor-${screen.width}x${screen.height}-history`);
 
@@ -194,9 +194,13 @@ for (const screen of [
     await expect(card.locator('.map-frame')).toHaveCount(0);
     expect((await card.boundingBox())!.width).toBe(screen.width - 256);
     await expectColumns(card, 'wide');
-    // The facts are not stretched beyond what can be read across: 40rem.
+    // The facts fill their column, and a value stays near its label however
+    // wide that is: at most 16rem and the gap of 12 px from where it starts.
     const facts = (await card.locator('.clean-facts').boundingBox())!;
-    expect((await card.locator('dl').boundingBox())!.width).toBe(Math.min(facts.width, 640));
+    expect((await card.locator('dl').boundingBox())!.width).toBe(facts.width);
+    const label = (await card.locator('dt').first().boundingBox())!;
+    const value = (await card.locator('dd').first().boundingBox())!;
+    expect(value.x - label.x).toBeLessThanOrEqual(268);
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, `monitor-${screen.width}x${screen.height}-clean`);
   });

@@ -78,8 +78,8 @@ export async function setNarrow(page: Page, card: Locator): Promise<void> {
 
 /**
  * The history in columns: the list of 18rem and, 16 px right of it, the clean,
- * whose timeline is a column of 22rem right of the facts in a wide card and below
- * them otherwise. Tried until it holds, as the card learns its width only after
+ * whose timeline is a column as wide as the facts, right of them, in a wide card
+ * and below them otherwise. Tried until it holds, as the card learns its width only after
  * it was drawn.
  */
 export async function expectColumns(card: Locator, form: 'medium' | 'wide'): Promise<void> {
@@ -93,7 +93,7 @@ export async function expectColumns(card: Locator, form: 'medium' | 'wide'): Pro
     if (form === 'wide') {
       expect(Math.abs(steps.x - (facts.x + facts.width + 16))).toBeLessThanOrEqual(1);
       expect(Math.abs(steps.y - facts.y)).toBeLessThanOrEqual(1);
-      expect(steps.width).toBe(352);
+      expect(Math.abs(steps.width - facts.width)).toBeLessThanOrEqual(1);
     } else {
       expect(steps.x).toBe(facts.x);
       expect(steps.y).toBeGreaterThanOrEqual(facts.y + facts.height);

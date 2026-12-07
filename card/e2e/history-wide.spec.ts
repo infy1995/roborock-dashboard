@@ -135,7 +135,7 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     const facts = (await card.locator('.clean-facts').boundingBox())!;
     expect(facts.x).toBe(panel.x + 288 + 16);
     // As wide as beside a timeline.
-    expect(facts.width).toBe(640);
+    expect(Math.abs(facts.width - (panel.width - 288 - 32) / 2)).toBeLessThanOrEqual(1);
   });
 
   // 976 px of content is the narrowest a wide card gets, on its way down.
@@ -151,6 +151,7 @@ test.describe('in columns', { tag: '@desktop' }, () => {
       expect(Math.abs(steps.y - facts.y)).toBeLessThanOrEqual(1);
       expect(facts.width).toBeGreaterThanOrEqual(320);
       expect(steps.width).toBeGreaterThanOrEqual(320);
+      expect(Math.abs(steps.width - facts.width)).toBeLessThanOrEqual(1);
       expect(await sticking(card)).toEqual([]);
     }
   });
