@@ -559,6 +559,15 @@ describe('map picture zoom', () => {
     }
   });
 
+  it('moves that focus without scrolling the page to the button', async () => {
+    const root = await shown();
+    await press(root, 'Zoom in');
+    view(root).focus();
+    const focus = vi.spyOn(control(root, 'Show the whole map'), 'focus');
+    await press(root, 'Zoom out');
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+  });
+
   it('moves no focus that was not on the view at a reset', async () => {
     const root = await shown();
     await press(root, 'Zoom in');

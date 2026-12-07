@@ -1,5 +1,5 @@
-// Zooming and moving the map with the mouse: the wheel, dragging and a double
-// click.
+// Zooming and moving the map with the mouse (the wheel, dragging and a double
+// click) and by touch (a pinch, and one finger on a zoomed map).
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { panBy, WHOLE, zoomAt, type Zoom } from './zoom';
@@ -8,6 +8,28 @@ import { panBy, WHOLE, zoomAt, type Zoom } from './zoom';
 const MOST = 25;
 /** The pixels a wheel that counts in lines or pages means by one of them. */
 const LINE = 16;
+
+/**
+ * One or two fingers on the map: which, the point between them and how far they
+ * are apart, which is 0 for one.
+ */
+interface Fingers {
+  ids: string;
+  x: number;
+  y: number;
+  span: number;
+}
+
+function measure(touches: Touch[]): Fingers {
+  const first = touches[0]!;
+  const second = touches[1] ?? first;
+  return {
+    ids: touches.map((touch) => touch.identifier).join(),
+    x: (first.clientX + second.clientX) / 2,
+    y: (first.clientY + second.clientY) / 2,
+    span: Math.hypot(second.clientX - first.clientX, second.clientY - first.clientY),
+  };
+}
 
 /**
  * `view` is the box that shows the map; the gestures work while it holds the
@@ -33,9 +55,18 @@ export function useZoomGestures(
     }
     /** The pointer that drags the map, and where it was last. */
     let drag: { pointer: number; x: number; y: number } | null = null;
+    /** The fingers that zoom or move the map, as they were last. */
+    let held: Fingers | null = null;
+    /** Whether the last press was of a finger, whose double tap is not a double click. */
+    let tapped = false;
     const hasImage = () => element.querySelector('img') !== null;
-    const onButtons = (event: Event) =>
-      (event.target as Element).closest('.map-controls') !== null;
+    const onButtons = (target: EventTarget | null) =>
+      (target as Element).closest('.map-controls') !== null;
+    /** The fingers that started on the map, at most the two that count. */
+    const onMap = (touches: TouchList) =>
+      Array.from(touches)
+        .filter(({ target }) => element.contains(target as Node) && !onButtons(target))
+        .slice(0, 2);
     const onWheel = (event: WheelEvent) => {
       const { current, set, fixed } = latest.current;
       if (!hasImage() || !(event.ctrlKey || fixed)) {
@@ -53,8 +84,9 @@ export function useZoomGestures(
       );
     };
     const onDown = (event: PointerEvent) => {
-      // A finger is left to the page.
-      if (event.button !== 0 || event.pointerType === 'touch' || onButtons(event)) {
+      tapped = event.pointerType === 'touch';
+      // A finger is for the touch events below.
+      if (event.button !== 0 || tapped || onButtons(event.target)) {
         return;
       }
       if (!hasImage() || latest.current.current().scale === 1) {
@@ -81,21 +113,81 @@ export function useZoomGestures(
       drag = { pointer: drag.pointer, x: event.clientX, y: event.clientY };
       set(panBy(current(), by));
     };
-    const onEnd = () => {
-      drag = null;
+    const onEnd = (event: PointerEvent) => {
+      if (event.pointerId === drag?.pointer) {
+        drag = null;
+      }
     };
     const onDoubleClick = (event: MouseEvent) => {
-      if (hasImage() && !onButtons(event)) {
+      if (hasImage() && !tapped && !onButtons(event.target)) {
         latest.current.set(WHOLE);
       }
+    };
+    // For a new finger and for a move. The card takes two fingers, and one on a
+    // zoomed map; the rest is the page's.
+    const onTouch = (event: TouchEvent) => {
+      if (event.type === 'touchstart') {
+        // A pen is a pointer and a touch at once, and must move the map once.
+        drag = null;
+      } else if (!held) {
+        return;
+      }
+      // A tap on a button has to stay a click.
+      if (onButtons(event.target)) {
+        return;
+      }
+      const { current, set } = latest.current;
+      const fingers = onMap(event.touches);
+      const wanted = fingers.length === 2 || (fingers.length === 1 && current().scale > 1);
+      if (!hasImage() || !wanted) {
+        held = null;
+        return;
+      }
+      if (!event.cancelable) {
+        console.debug(
+          'roborock-dashboard-card: the page is scrolling, so the touch does not move the map',
+        );
+        held = null;
+        return;
+      }
+      // Not for the page, and not for a swipe to another view above the card.
+      event.preventDefault();
+      event.stopPropagation();
+      const now = measure(fingers);
+      // A new finger, or others than before, only start from where they are,
+      // without a jump.
+      if (event.type === 'touchmove' && held?.ids === now.ids) {
+        const box = element.getBoundingClientRect();
+        // The point between the fingers stays between them.
+        const zoomed = zoomAt(current(), held.span > 0 ? now.span / held.span : 1, {
+          x: (held.x - box.left) / box.width,
+          y: (held.y - box.top) / box.height,
+        });
+        set(
+          panBy(zoomed, { x: (now.x - held.x) / box.width, y: (now.y - held.y) / box.height }),
+        );
+      }
+      held = now;
+    };
+    const onLift = (event: TouchEvent) => {
+      if (!held || onButtons(event.target)) {
+        return;
+      }
+      event.stopPropagation();
+      const left = onMap(event.touches);
+      held = event.type === 'touchend' && left.length > 0 ? measure(left) : null;
     };
     const listening = new AbortController();
     const { signal } = listening;
     // Not passive, so that the page can be kept from scrolling.
     element.addEventListener('wheel', onWheel, { passive: false, signal });
+    element.addEventListener('touchstart', onTouch, { passive: false, signal });
+    element.addEventListener('touchmove', onTouch, { passive: false, signal });
+    element.addEventListener('touchend', onLift, { signal });
+    element.addEventListener('touchcancel', onLift, { signal });
     element.addEventListener('pointerdown', onDown, { signal });
     element.addEventListener('pointermove', onMove, { signal });
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
       element.addEventListener(type, onEnd, { signal });
     }
     element.addEventListener('dblclick', onDoubleClick, { signal });

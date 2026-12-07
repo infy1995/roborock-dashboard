@@ -124,6 +124,11 @@ scrolls the page as usual, except in a [panel view](#panel-view) whose columns
 scroll on their own: there the page does not scroll, and the wheel alone zooms
 the map.
 
+On a touch screen, pinch the map with two fingers to zoom and move it, and drag
+a zoomed map with one finger. One finger on the whole map scrolls the page as
+usual, and a pinch on the map does not zoom the page. A double tap does nothing;
+to show the whole map again, pinch it back or use its button.
+
 The card asks for the picture only while it can be seen: the card is on the
 page, in view, in a tab that is shown and on a panel that is open, and Home
 Assistant is connected. While Home Assistant restarts or the Roborock

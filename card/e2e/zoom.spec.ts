@@ -171,6 +171,126 @@ test('the buttons lie inside the map of a narrow card', async ({ page }, testInf
   await shot(card, testInfo, 'zoomed-narrow');
 });
 
+// Touches go through the DevTools protocol, so that the browser itself decides
+// whether they scroll the page, as it does for a finger.
+test.describe('fingers on the map', { tag: '@phone' }, () => {
+  type At = [x: number, y: number];
+
+  async function open(page: Page) {
+    const card = await openDemo(page);
+    await loadedMap(card);
+    const frame = card.locator('.map-view');
+    // Room to scroll to both sides of the map.
+    await page.evaluate(() => {
+      document.body.style.paddingBlock = '600px';
+    });
+    await frame.evaluate((view) => view.scrollIntoView({ block: 'center' }));
+    const session = await page.context().newCDPSession(page);
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', fingers: At[]) =>
+      session.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: fingers.map(([x, y], id) => ({ x, y, id })),
+      });
+    /** Puts the fingers down, moves them in steps and lifts them. */
+    const swipe = async (from: At[], to: At[]) => {
+      await send('touchStart', from);
+      for (let step = 1; step <= 10; step += 1) {
+        await send(
+          'touchMove',
+          from.map(([x, y], id) => [
+            x + ((to[id]![0] - x) * step) / 10,
+            y + ((to[id]![1] - y) * step) / 10,
+          ]),
+        );
+      }
+      await send('touchEnd', []);
+      await drawn(page);
+    };
+    const { x, y, width, height } = await box(frame);
+    return {
+      card,
+      frame,
+      image: card.locator('img.map'),
+      swipe,
+      /** The middle of the view, away from the buttons. */
+      middle: { x: x + width / 2, y: y + height / 2 },
+    };
+  }
+
+  const scrolled = (page: Page) => page.evaluate(() => window.scrollY);
+
+  test('one finger over the whole map scrolls the page', async ({ page }) => {
+    const { image, swipe, middle } = await open(page);
+    const { width } = await box(image);
+    const before = await scrolled(page);
+    await swipe([[middle.x, middle.y]], [[middle.x, middle.y - 100]]);
+    await expect.poll(() => scrolled(page)).toBeGreaterThan(before + 50);
+    expect((await box(image)).width).toBe(width);
+  });
+
+  test('a pinch zooms the map, and neither zooms nor scrolls the page', async ({ page }) => {
+    const { image, swipe, middle } = await open(page);
+    const first = await box(image);
+    const before = await scrolled(page);
+    // In the capture phase: the card keeps these events from what is above it.
+    await page.evaluate(() => {
+      const heard: Event[] = [];
+      Object.assign(window, { moves: heard });
+      window.addEventListener('touchmove', (event) => heard.push(event), { capture: true });
+    });
+    const { x, y } = middle;
+    await swipe(
+      [
+        [x - 40, y],
+        [x + 40, y],
+      ],
+      [
+        [x - 80, y],
+        [x + 80, y],
+      ],
+    );
+    await expect
+      .poll(async () => Math.abs((await box(image)).width - first.width * 2))
+      .toBeLessThan(4);
+    const prevented = await page.evaluate(() =>
+      (window as unknown as { moves: Event[] }).moves.map((event) => event.defaultPrevented),
+    );
+    expect(prevented.length).toBeGreaterThan(0);
+    expect(prevented).not.toContain(false);
+    expect(await scrolled(page)).toBe(before);
+    expect(await page.evaluate(() => window.visualViewport!.scale)).toBe(1);
+  });
+
+  test('one finger moves a zoomed map, and not the page', async ({ page }) => {
+    const { card, frame, image, swipe, middle } = await open(page);
+    await button(card, 'Zoom in').tap();
+    await button(card, 'Zoom in').tap();
+    await expect(frame).toHaveClass('map-view zoomed');
+    const before = await placed(card, image);
+    const page0 = await scrolled(page);
+    await swipe([[middle.x, middle.y]], [[middle.x - 40, middle.y - 40]]);
+    await expect
+      .poll(async () => Math.abs((await placed(card, image)).x - before.x + 40))
+      .toBeLessThan(1);
+    expect(Math.abs((await placed(card, image)).y - before.y + 40)).toBeLessThan(1);
+    expect(await scrolled(page)).toBe(page0);
+  });
+
+  test('a double tap does not show the whole map again', async ({ page }) => {
+    const { card, image, swipe, middle } = await open(page);
+    const first = await box(image);
+    await button(card, 'Zoom in').tap();
+    const at: At = [middle.x, middle.y];
+    await swipe([at], [at]);
+    await swipe([at], [at]);
+    // The next press goes on from where the map was, so a reset would show.
+    await button(card, 'Zoom in').tap();
+    await expect
+      .poll(async () => Math.abs((await box(image)).width - first.width * 2.25))
+      .toBeLessThanOrEqual(1);
+  });
+});
+
 test.describe('the mouse on the map', { tag: '@desktop' }, () => {
   /** What the page heard of the wheel, after the card did. */
   const wheels = (page: Page) =>

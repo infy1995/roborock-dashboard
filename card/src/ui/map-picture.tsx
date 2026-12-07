@@ -123,7 +123,7 @@ function Frame({
     // there: a double click can come before the picture loaded. `matches` and not
     // `activeElement`, which in a shadow root is not seen from outside.
     if (next.scale === 1 && view.current!.matches(':focus')) {
-      reset.current?.focus();
+      reset.current?.focus({ preventScroll: true });
     }
     writeZoom(memory, entity, next);
     redraw();

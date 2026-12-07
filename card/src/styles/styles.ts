@@ -290,10 +290,13 @@ dt {
   /* A drag and a double click are for the map, not for selecting. */
   -webkit-user-select: none;
   user-select: none;
+  /* One finger scrolls the page; a pinch is for the map, not to zoom the page. */
+  touch-action: pan-x pan-y;
 }
-/* Zoomed, the map can be dragged (ui/zoom-gestures.ts). */
+/* Zoomed, the map can be dragged, also by one finger (ui/zoom-gestures.ts). */
 .map-view.zoomed {
   cursor: grab;
+  touch-action: none;
 }
 .map-view.zoomed:active {
   cursor: grabbing;
