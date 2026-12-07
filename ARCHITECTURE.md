@@ -403,10 +403,14 @@ Rules of the card:
   turns true before the states are refreshed, so the old object may hold an old
   token). The shell keeps those states while disconnected and when it hears
   `ready`, so the card is safe whichever of that and a connected render comes
-  first. Home Assistant pushes `hass` to the shown view only, so a detached card
-  asks for nothing with the `hass` it held, until any new one arrives; as a
-  connection lost meanwhile would go unnoticed, the element listens for
-  `disconnected` while detached and then keeps the states as above. What outlives
+  first. Home Assistant pushes `hass` to the shown view only, and none while
+  nothing changes. A card back on its view therefore asks with the `hass` it held
+  only if that is no older than `TOKEN_SAFE_MS` (4 minutes; the token rotates
+  every 5 and the one before still works), else it waits for a new one. As a
+  connection lost meanwhile would go unnoticed, the element module counts the
+  `disconnected` events of each connection, with one listener for all cards (one
+  per card would keep a discarded card alive); a card that sees a new count when
+  it is back keeps the states as above. What outlives
   the shell (`CardMemory`: those states, the URLs that failed to load, the
   proportions of the map) is held by the element. While the picture comes back by
   itself (not connected, waiting for a new state) `mapPicture` says `held` and

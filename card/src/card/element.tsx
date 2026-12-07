@@ -10,6 +10,37 @@ import { newCardMemory, Shell, type CardMemory } from './shell';
 export const CARD_TYPE = 'roborock-dashboard-card';
 export const CARD_TITLE = 'Roborock Dashboard';
 
+/**
+ * Home Assistant rotates the token of a picture every 5 minutes and still
+ * accepts the one before, so a `hass` this old can still be asked with. It is
+ * pushed to the shown view only, and not at all while nothing changes.
+ */
+const TOKEN_SAFE_MS = 4 * 60_000;
+
+/** How often a connection was lost. */
+interface Losses {
+  lost: number;
+}
+
+const connections = new WeakMap<HassConnection, Losses>();
+
+/**
+ * The count of one connection, with one listener for all cards: a listener of
+ * each card would keep a card that is never attached again alive.
+ */
+function lossesOf(connection: HassConnection): Losses {
+  let losses = connections.get(connection);
+  if (!losses) {
+    const created = { lost: 0 };
+    connection.addEventListener('disconnected', () => {
+      created.lost += 1;
+    });
+    connections.set(connection, created);
+    losses = created;
+  }
+  return losses;
+}
+
 function Card({
   hass,
   config,
@@ -56,16 +87,10 @@ export class RoborockDashboardCard extends HTMLElement {
   private _hass: Hass | null = null;
   /** What the card keeps of its map, also while it is detached. */
   private readonly memory = newCardMemory();
-  /**
-   * The `hass` held when the card was detached. Home Assistant pushes to the
-   * view that is shown only, so no picture is asked for with this one.
-   */
-  private atDetach: Hass | null = null;
-  /** Watched while detached: a connection lost then would go unnoticed. */
-  private watched: HassConnection | undefined;
-  private readonly onLost = () => {
-    this.memory.stale = this._hass!.states;
-  };
+  /** The `hass` the card was detached with, since when, and the losses then. */
+  private away: { hass: Hass; since: number; losses: Losses; lost: number } | null = null;
+  /** A `hass` kept for so long that no picture is asked for with it. */
+  private outdated: Hass | null = null;
   private readonly root = this.attachShadow({ mode: 'open' });
 
   static getConfigForm() {
@@ -82,10 +107,6 @@ export class RoborockDashboardCard extends HTMLElement {
   }
 
   set hass(hass: Hass) {
-    // Detached, nothing renders to keep the states of a lost connection.
-    if (!this.isConnected && hass.connected === false) {
-      this.memory.stale = hass.states;
-    }
     this._hass = hass;
     this.update();
   }
@@ -99,14 +120,25 @@ export class RoborockDashboardCard extends HTMLElement {
   }
 
   connectedCallback(): void {
-    this.watched?.removeEventListener('disconnected', this.onLost);
+    const { away } = this;
+    if (away) {
+      // Lost while away: the states may be those of before.
+      if (away.losses.lost !== away.lost) {
+        this.memory.stale = this._hass!.states;
+      }
+      this.outdated = Date.now() - away.since > TOKEN_SAFE_MS ? away.hass : null;
+    }
     this.update();
   }
 
   disconnectedCallback(): void {
-    this.atDetach = this._hass;
-    this.watched = this._hass?.connection;
-    this.watched?.addEventListener('disconnected', this.onLost);
+    const hass = this._hass;
+    if (hass) {
+      const losses = lossesOf(hass.connection);
+      // Left twice with the same `hass`: it is as old as the first time.
+      const since = this.away?.hass === hass ? this.away.since : Date.now();
+      this.away = { hass, since, losses, lost: losses.lost };
+    }
     // Unmounting ends the subscriptions.
     render(null, this.root);
   }
@@ -114,12 +146,14 @@ export class RoborockDashboardCard extends HTMLElement {
   private update(): void {
     // A detached card renders nothing, so it cannot subscribe and be forgotten.
     if (this.isConnected && this.config && this._hass) {
+      // From the first time on, so that no loss is missed.
+      lossesOf(this._hass.connection);
       render(
         <Card
           hass={this._hass}
           config={this.config}
           memory={this.memory}
-          held={this._hass === this.atDetach}
+          held={this._hass === this.outdated}
         />,
         this.root,
       );
