@@ -111,6 +111,35 @@ export async function settle(change: () => void = () => {}): Promise<void> {
   });
 }
 
+/**
+ * Gives every element a width of `width` px, which jsdom does not lay out, and
+ * stands in for `ResizeObserver`; `set` changes the width and reports it. The
+ * test undoes it with `vi.restoreAllMocks` and `vi.unstubAllGlobals`.
+ */
+export function stubWidth(width: number) {
+  let current = width;
+  const observing = new Set<() => void>();
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => current);
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly report: () => void) {}
+      observe() {
+        observing.add(this.report);
+      }
+      disconnect() {
+        observing.delete(this.report);
+      }
+    },
+  );
+  return {
+    async set(next: number): Promise<void> {
+      current = next;
+      await act(() => observing.forEach((report) => report()));
+    },
+  };
+}
+
 export function texts(root: ParentNode, selector: string): string[] {
   return [...root.querySelectorAll(selector)].map((node) => node.textContent!);
 }

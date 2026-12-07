@@ -326,7 +326,7 @@ their sources; their stand-in for `hass` is `card/src/testing/fake-hass.ts`.
 | `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`), their payload types (`card/src/data/types.ts`) and the hooks that hold the data (`card/src/data/hooks.ts`). |
 | `panels/now/` | The "Now" panel: the current clean, or the last one. |
 | `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one opened clean with its facts and timeline (`card/src/panels/history/details.tsx`), the choice between them (`card/src/panels/history/index.tsx`) and the mark of an interrupted clean (`card/src/panels/history/result.tsx`). |
-| `ui/` | Parts panels share: the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`) and whether the card can be seen (`card/src/ui/visible.ts`). |
+| `ui/` | Parts panels share: the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), which layout the width of the card has room for (`card/src/ui/form.ts`) and whether the card can be seen (`card/src/ui/visible.ts`). |
 | `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`), which also gives a clean start the fields of the clean-start event sent in the same second. `card/src/format/settings.ts` decodes what a settings step changed, without texts. `card/src/format/starts.ts` decides what the start of a clean or a room shows, without texts. |
 | `i18n/` | The texts, in English and Polish. |
 | `styles/` | The styles of the shadow root. |
@@ -336,6 +336,15 @@ takes the live clean and the history from the hooks and hands them to the open
 panel. A hook subscribes once per connection and entity, however often Home
 Assistant replaces `hass`, and ends the subscription when the card is removed or
 its entity changes, also one that is not confirmed yet.
+
+The layout goes by the width of the card, which the shell measures on its own
+wrapper (`useForm`, with a `ResizeObserver`) and turns into one of four forms:
+`narrow`, `split`, `medium` and `wide`. A form is left only a little below the
+width it is entered at, and a card without a width (a hidden tab) keeps its
+form; without a `ResizeObserver` it stays `narrow`. The form is a class of the
+wrapper and the `form` property of the panels. A panel renders the same tree in
+every form, so that nothing loses its state when the width changes, and the
+stylesheet places it.
 
 The card renews its subscriptions itself (`resubscribe: false`): the
 connection of Home Assistant would renew them, but drops one that is rejected,

@@ -54,6 +54,7 @@ function element(data: Partial<DashboardData>, nav: Partial<Nav> = {}, language 
       }}
       nav={{ panel: 'history', recordId: null, available: () => true, open: () => {}, ...nav }}
       t={createTranslator(language)}
+      form="narrow"
       language={language}
     />
   );

@@ -40,6 +40,7 @@ async function show(data: Partial<DashboardData>, nav: Partial<Nav> = {}, langua
       }}
       nav={{ panel: 'now', recordId: null, available: () => true, open, ...nav }}
       t={createTranslator(language)}
+      form="narrow"
       language={language}
     />,
   );
@@ -75,6 +76,7 @@ describe('now panel while cleaning', () => {
         }}
         nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
         t={t}
+        form="narrow"
         language="en"
       />
     );
@@ -343,7 +345,7 @@ describe('now panel map', () => {
     const { root } = await show({ mapPicture: mapPicture() });
     expect(image(root)?.getAttribute('src')).toBe(picture.url);
     expect(image(root)?.alt).toBe('Map: Downstairs');
-    const wrapper = root.querySelector('.with-map')!;
+    const wrapper = root.querySelector('.now-columns')!;
     expect(wrapper.firstElementChild).toBe(root.querySelector('.map-frame'));
     expect(wrapper.querySelector('.timeline')).not.toBeNull();
     expect(root.querySelector('.summary')!.nextElementSibling).toBe(wrapper);
@@ -361,7 +363,7 @@ describe('now panel map', () => {
       live: ready({ ...active, events: [...active.events, ...small] }),
     });
     expect(button(root, 'Show earlier')).toBeDefined();
-    const wrapper = root.querySelector('.with-map')!;
+    const wrapper = root.querySelector('.now-columns')!;
     expect(wrapper.children).toHaveLength(2);
     expect(wrapper.children[1].querySelector('.earlier')).not.toBeNull();
     expect(wrapper.children[1].querySelector('.timeline')).not.toBeNull();
@@ -372,7 +374,7 @@ describe('now panel map', () => {
       mapPicture: mapPicture(),
       live: ready({ ...active, events: [] }),
     });
-    const wrapper = root.querySelector('.with-map')!;
+    const wrapper = root.querySelector('.now-columns')!;
     expect(wrapper.children).toHaveLength(2);
     expect(wrapper.querySelector('p.secondary')?.textContent).toBe(t('now.no_steps'));
   });
@@ -401,6 +403,7 @@ describe('now panel map', () => {
         }}
         nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
         t={t}
+        form="narrow"
         language="en"
       />
     );
@@ -423,17 +426,53 @@ describe('now panel map', () => {
       stateText: 'Charging',
     });
     expect(image(root)).not.toBeNull();
-    expect(root.querySelector('h2')!.nextElementSibling).toBe(root.querySelector('.map-frame'));
-    expect(root.querySelector('.map-frame')!.nextElementSibling).toBe(
-      root.querySelector('section'),
-    );
+    const columns = root.querySelector('.now-columns')!;
+    expect(root.querySelector('h2')!.nextElementSibling).toBe(columns);
+    expect(columns.children).toHaveLength(2);
+    expect(columns.firstElementChild).toBe(root.querySelector('.map-frame'));
+    expect(columns.lastElementChild!.className).toBe('beside');
+    expect(columns.lastElementChild!.firstElementChild).toBe(root.querySelector('section'));
   });
 
-  it('keeps the steps without a wrapper class when there is no picture', async () => {
+  it('keeps one tree while idle, with and without a picture', async () => {
+    const element = (current: { url: string; name: string } | null) => (
+      <NowPanel
+        data={{
+          live: ready(idle),
+          history: list(records),
+          stateText: 'Charging',
+          loadMore: () => {},
+          retryMore: () => {},
+          useRecord: () => ({ status: 'loading' }),
+          mapPicture: () => current,
+          failedPictures: new Set(),
+          mapShape: {},
+        }}
+        nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
+        t={t}
+        form="narrow"
+        language="en"
+      />
+    );
+    const root = await mount(element(null));
+    const beside = root.querySelector('.now-columns > .beside')!;
+    const details = button(root, 'Details')!;
+    details.focus();
+    expect(root.querySelector('.now-columns')!.children).toHaveLength(1);
+    for (const current of [picture, null]) {
+      await mount(element(current), root);
+      expect(root.querySelector('.now-columns > .beside')).toBe(beside);
+      expect(button(root, 'Details')).toBe(details);
+      expect(document.activeElement).toBe(details);
+    }
+  });
+
+  it('keeps the steps alone in the columns when there is no picture', async () => {
     const { root } = await show({});
     expect(image(root)).toBeNull();
     expect(root.querySelector('.map-frame')).toBeNull();
-    expect(root.querySelector('.with-map')).toBeNull();
+    const columns = root.querySelector('.now-columns')!;
+    expect([...columns.children].map((child) => child.className)).toEqual(['steps']);
     expect(root.querySelector('.timeline')).not.toBeNull();
     expect(root.querySelector('.timeline')!.parentElement?.className).toBe('steps');
   });
@@ -443,7 +482,7 @@ describe('now panel map', () => {
     const { root } = await show({ mapPicture: asked, live: ready({ ...active, map_entity: null }) });
     expect(asked).toHaveBeenCalledWith(null);
     expect(image(root)).toBeNull();
-    expect(root.querySelector('.with-map')).toBeNull();
+    expect(root.querySelector('.now-columns')!.children).toHaveLength(1);
     expect(texts(root, 'p.secondary')).toEqual([]);
   });
 });

@@ -1,0 +1,56 @@
+// Which of four layouts the card has room for, by the width of its content.
+import type { RefObject } from 'preact';
+import { useLayoutEffect, useState } from 'preact/hooks';
+
+export type Form = 'narrow' | 'split' | 'medium' | 'wide';
+
+const FORMS: readonly Form[] = ['narrow', 'split', 'medium', 'wide'];
+/** The width in px from which each of them has room. */
+const FROM = [0, 560, 700, 1000];
+/**
+ * A form is left only this far below that width, so that a scrollbar of the
+ * page (about 15 px) cannot make the card flip between two forms.
+ */
+const HOLD = 24;
+
+const roomFor = (width: number) => FROM.filter((from) => width >= from).length - 1;
+
+/** The form for a width; `current` is the one the card has. */
+export function formFor(width: number, current: Form = 'narrow'): Form {
+  const held = Math.min(FORMS.indexOf(current), roomFor(width + HOLD));
+  return FORMS[Math.max(roomFor(width), held)];
+}
+
+/**
+ * The form of the element in `ref`, `narrow` until it has been measured and
+ * where the browser cannot report sizes. An element without a width, as in a
+ * hidden tab, keeps its form.
+ */
+export function useForm(ref: RefObject<HTMLElement | null>): Form {
+  const [form, setForm] = useState<Form>('narrow');
+
+  // Before the first paint, so that a wide card is not drawn narrow first.
+  useLayoutEffect(() => {
+    if (typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const element = ref.current!;
+    let current: Form = 'narrow';
+    const measure = () => {
+      // Not the bounding box, which a dialog that zooms in would scale.
+      const width = element.clientWidth;
+      const next = width > 0 ? formFor(width, current) : current;
+      if (next !== current) {
+        console.debug('roborock-dashboard-card: the card is %s wide', next);
+        current = next;
+        setForm(next);
+      }
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    measure();
+    return () => observer.disconnect();
+  }, []);
+
+  return form;
+}

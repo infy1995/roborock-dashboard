@@ -55,8 +55,9 @@ export function CurrentClean(props: PanelProps & { live: LivePayload }) {
       <h2>{title}</h2>
       {summary !== title && <p class="summary">{summary}</p>}
       {/* The map beside the steps in a wide card, above them in a narrow one.
-          The same tree with and without a map, so the steps keep their state. */}
-      <div class={picture ? 'with-map' : undefined}>
+          The same tree with and without a map and in every form, so the steps
+          keep their state; the stylesheet places it. */}
+      <div class="now-columns">
         <MapPicture
           picture={picture}
           failed={data.failedPictures}

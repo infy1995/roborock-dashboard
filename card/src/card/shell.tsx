@@ -4,6 +4,7 @@ import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass'
 import { useHistory, useLive, useRecord } from '../data/hooks';
 import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
+import { useForm } from '../ui/form';
 import type { ShapeMemory } from '../ui/map-picture';
 import type { DashboardData, Nav, PanelDef, PanelId } from './panels';
 
@@ -48,6 +49,9 @@ export function Shell(props: {
     memory.stale = hass.states;
   }
   const skipped = useRef<string | null>(null);
+  // The wrapper of all the shell draws, so its width is that of the content.
+  const wrapper = useRef<HTMLDivElement>(null);
+  const form = useForm(wrapper);
   const latest = useRef(hass);
   latest.current = hass;
   const [, reconnected] = useState(0);
@@ -107,7 +111,7 @@ export function Shell(props: {
   const Panel = panels.find((panel) => panel.id === position.panel)!.component;
 
   return (
-    <>
+    <div class={`shell ${form}`} ref={wrapper}>
       <header>
         <div class="name">{props.name}</div>
         {live.status === 'ready' && (
@@ -130,8 +134,15 @@ export function Shell(props: {
       </nav>
       <div class="panel">
         {/* Keyed, because each panel has hooks of its own. */}
-        <Panel key={position.panel} data={data} nav={nav} t={t} language={hass.language} />
+        <Panel
+          key={position.panel}
+          data={data}
+          nav={nav}
+          t={t}
+          language={hass.language}
+          form={form}
+        />
       </div>
-    </>
+    </div>
   );
 }

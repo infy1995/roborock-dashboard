@@ -76,11 +76,11 @@ line, and says that it reports no steps (see
 
 ### Between cleans
 
-The headline is the state of the vacuum, followed by the map and the last clean
-in the [clean history](entities.md#clean-history): the area including repeated
-passes, the duration, the day and the time it ended. "Details" opens that clean
-in the history. While the history is still empty the card says so, or that older
-cleans are being loaded.
+The headline is the state of the vacuum, followed by the [map](#map) and the
+last clean in the [clean history](entities.md#clean-history): the area including
+repeated passes, the duration, the day and the time it ended. "Details" opens
+that clean in the history. While the history is still empty the card says so, or
+that older cleans are being loaded.
 
 ### Map
 
@@ -88,8 +88,21 @@ cleans are being loaded.
 below the headline between cleans. Between cleans it is the vacuum's current
 map, not the map of the last clean. The picture is the one the core Roborock
 integration draws in its image entity of that map, so the card shows what Home
-Assistant shows there, and it changes when the integration draws a new one. In a
-wide card the map stands beside the steps, in a narrow one above them.
+Assistant shows there, and it changes when the integration draws a new one.
+
+Where the map stands goes by the width of the card, not of the screen:
+
+| Width inside the card | Layout |
+| --- | --- |
+| below 560 px (a phone, most columns of a dashboard) | The map above the steps or the last clean. |
+| 560 to 999 px | The map beside them, in two equal columns. |
+| from 1000 px (for example a panel view on a monitor) | A large map, with the steps or the last clean in a narrow column on its right. |
+
+The map is at most 448 px high; in a card of 700 px and wider it may use the
+height of the window less the room for what is above it, if that is more. So
+that a scrollbar cannot make the card jump to and fro, it returns to a narrower
+layout only 24 px below the width at which it took the wider one. Without a map
+the steps or the last clean take the whole width.
 
 If the picture has empty, transparent margins around the map, the card cuts them
 off, all but a small border, so the map is drawn as large as its room allows. A

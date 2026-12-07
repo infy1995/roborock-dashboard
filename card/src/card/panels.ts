@@ -6,6 +6,7 @@ import type { HistoryPayload, LivePayload, RecordPayload } from '../data/types';
 import type { MessageKey, Translate } from '../i18n';
 import { HistoryPanel } from '../panels/history';
 import { NowPanel } from '../panels/now';
+import type { Form } from '../ui/form';
 import type { Picture, ShapeMemory } from '../ui/map-picture';
 
 export type PanelId = 'now' | 'history';
@@ -50,6 +51,8 @@ export interface PanelProps {
   nav: Nav;
   t: Translate;
   language: string;
+  /** The layout the width of the card has room for. */
+  form: Form;
 }
 
 export interface PanelDef {

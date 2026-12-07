@@ -20,13 +20,18 @@ export function NowPanel(props: PanelProps) {
   ) : (
     <>
       <h2>{capitalize(stateText ?? DASH)}</h2>
-      <MapPicture
-        picture={data.mapPicture(live.data.map_entity)}
-        failed={data.failedPictures}
-        shape={data.mapShape}
-        t={t}
-      />
-      <LastClean {...props} />
+      {/* As while cleaning, with the last clean where the steps are. */}
+      <div class="now-columns">
+        <MapPicture
+          picture={data.mapPicture(live.data.map_entity)}
+          failed={data.failedPictures}
+          shape={data.mapShape}
+          t={t}
+        />
+        <div class="beside">
+          <LastClean {...props} />
+        </div>
+      </div>
     </>
   );
 }

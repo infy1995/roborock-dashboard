@@ -12,8 +12,10 @@ changes bump the minor version.
 ### Added
 
 - The card shows the current map of the vacuum in "Now", above the steps of a
-  running clean and above the last clean when idle; on a wide card it sits
-  beside them. It is the picture of the map that the Roborock integration of
+  running clean and above the last clean when idle. On a wide card it sits
+  beside them, and from 1000 px of width, as in a panel view on a monitor, it
+  grows with the window while the steps or the last clean stand in a column on
+  its right. It is the picture of the map that the Roborock integration of
   Home Assistant already draws (rooms, the robot and its path), so that map's
   image entity must be enabled. It is shown without the empty margins of its
   picture. The card asks for the picture only while it can

@@ -6,7 +6,6 @@ export const STYLES = `
   display: block;
 }
 ha-card {
-  container-type: inline-size;
   display: block;
   padding: 16px;
   color: var(--primary-text-color);
@@ -87,7 +86,7 @@ section {
 section p {
   margin-top: 4px;
 }
-h2 + .notice {
+h2 + .notice, h2 + .now-columns > .beside:first-child > .notice {
   margin-top: 8px;
 }
 ol, ul {
@@ -305,18 +304,32 @@ dt {
 .steps > .secondary {
   margin-top: 4px;
 }
-/* The map and the steps: stacked, the map first; side by side in a wide card. */
-@container (min-width: 560px) {
-  .with-map {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 16px;
-    align-items: start;
-  }
-  /* Without the map, the steps are stacked alone, not left in half the width. */
-  .with-map:has(> .map-frame:empty) {
-    display: block;
-  }
+/* "Now": the map, then the steps or the last clean. Stacked in a narrow card,
+   beside each other otherwise; in a wide one the second column has a fixed width
+   and the map gets the rest. Without a map (none, or a picture that failed) the
+   other one is not left in half the width. The form is a class of the shell,
+   which measures the card (ui/form.ts). */
+.split .now-columns:has(> .map-frame:not(:empty)),
+.medium .now-columns:has(> .map-frame:not(:empty)),
+.wide .now-columns:has(> .map-frame:not(:empty)) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.wide .now-columns:has(> .map-frame:not(:empty)) {
+  grid-template-columns: minmax(0, 1fr) 22rem;
+}
+/* A notice starts level with the map beside it. */
+.split .map-frame:not(:empty) + .beside > .notice,
+.medium .map-frame:not(:empty) + .beside > .notice,
+.wide .map-frame:not(:empty) + .beside > .notice {
+  margin-top: 16px;
+}
+/* A larger card may show a taller map: as high as the window leaves below the
+   header of Home Assistant and what the card has above the map, at least 28rem. */
+.medium, .wide {
+  --map-max-height: max(28rem, 100vh - 14rem);
 }
 /* The steps of a past clean, below its facts. */
 .past-steps {

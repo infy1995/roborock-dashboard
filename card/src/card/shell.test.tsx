@@ -5,6 +5,7 @@ import {
   fakeHass,
   mount,
   settle,
+  stubWidth,
   texts,
   VACUUM,
 } from '../testing/fake-hass';
@@ -128,6 +129,29 @@ describe('shell', () => {
     expect(root.querySelector('.battery')?.textContent).toBe('Battery 82%');
     await settle(() => fake.latest('live').send({ battery: null }));
     expect(root.querySelector('.battery')?.textContent).toBe('Battery –');
+  });
+});
+
+describe('shell and the form', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('names the form of its width on its wrapper and to the panel', async () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const width = stubWidth(600);
+    const { root } = await show([
+      { id: 'now', titleKey: 'panel.now', component: ({ form }) => <p>form {form}</p> },
+    ]);
+    const shell = root.querySelector('.shell')!;
+    expect(root.children).toHaveLength(1);
+    expect([...shell.children].map((child) => child.tagName)).toEqual(['HEADER', 'NAV', 'DIV']);
+    expect(shell.className).toBe('shell split');
+    expect(shell.querySelector('.panel')?.textContent).toBe('form split');
+    await width.set(1100);
+    expect(shell.className).toBe('shell wide');
+    expect(shell.querySelector('.panel')?.textContent).toBe('form wide');
   });
 });
 
