@@ -1,0 +1,51 @@
+name: Browser tests updated
+
+# Only into develop: a release only carries what passed there.
+on:
+  pull_request:
+    branches: [develop]
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+concurrency:
+  group: e2e-updated-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  e2e-updated:
+    name: e2e-updated
+    runs-on: ubuntu-latest
+    steps:
+      # The script comes from the base branch: the pull request can change it,
+      # and its code must never run in this job.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          sparse-checkout: scripts/check_e2e.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Check that a change of the card updates the browser tests
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ ! -f scripts/check_e2e.py ]; then
+            echo "::notice::The base branch has no scripts/check_e2e.py yet; nothing to check."
+            exit 0
+          fi
+          gh api --paginate "repos/$REPO/issues/$PR_NUMBER/labels" \
+            --jq '.[].name' > "$RUNNER_TEMP/labels.txt"
+          gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" \
+            --jq '.[].filename' > "$RUNNER_TEMP/files.txt"
+          gh api "repos/$REPO/pulls/$PR_NUMBER" \
+            --jq '.user.login' > "$RUNNER_TEMP/author.txt"
+          python3 scripts/check_e2e.py \
+            "$RUNNER_TEMP/labels.txt" "$RUNNER_TEMP/files.txt" \
+            "$RUNNER_TEMP/author.txt"

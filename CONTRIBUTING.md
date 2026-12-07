@@ -173,6 +173,13 @@ screenshots and report are.
 In CI the `e2e` job uploads both as the artifact `card-browser-tests`, also when
 a test fails, and keeps it for 14 days.
 
+The `e2e-updated` check of a pull request into `develop` fails when it changes
+`card/src/` (not counting `*.test.ts`, `*.test.tsx` and `card/src/testing/`) but
+nothing in `card/e2e/`. Add or update a spec; only when there is nothing to see,
+add the `no-e2e` label instead (adding or removing it runs the check again). Pull
+requests of `dependabot[bot]` pass. The check takes its script from the base
+branch, so a change to `scripts/check_e2e.py` takes effect after it is merged.
+
 ## Rules
 
 The rules for changes (coverage, checks, commits, changelog, private data) are
