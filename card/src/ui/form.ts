@@ -41,7 +41,7 @@ export function useForm(ref: RefObject<HTMLElement | null>): Form {
       const width = element.clientWidth;
       const next = width > 0 ? formFor(width, current) : current;
       if (next !== current) {
-        console.debug('roborock-dashboard-card: the card is %s wide', next);
+        console.debug('roborock-dashboard-card: the card has the %s form', next);
         current = next;
         setForm(next);
       }

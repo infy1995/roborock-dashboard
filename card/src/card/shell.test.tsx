@@ -1,8 +1,11 @@
+import liveActive from '../../../tests/fixtures/websocket/live_active.json';
+import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import { createTranslator } from '../i18n';
 import {
   button,
   fakeConnection,
   fakeHass,
+  MAP,
   mount,
   settle,
   stubWidth,
@@ -152,6 +155,22 @@ describe('shell and the form', () => {
     await width.set(1100);
     expect(shell.className).toBe('shell wide');
     expect(shell.querySelector('.panel')?.textContent).toBe('form wide');
+  });
+
+  // A new element would ask for the picture again.
+  it.each([
+    ['cleaning', liveActive],
+    ['idle', liveIdle],
+  ])('keeps the image of the map when the form changes (%s)', async (_name, live) => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const width = stubWidth(600);
+    const { root, fake } = await show(PANELS);
+    await settle(() => fake.latest('live').send({ ...live, map_entity: MAP }));
+    const image = root.querySelector('img.map');
+    expect(image).not.toBeNull();
+    await width.set(1100);
+    expect(root.querySelector('.shell')!.className).toBe('shell wide');
+    expect(root.querySelector('img.map')).toBe(image);
   });
 });
 

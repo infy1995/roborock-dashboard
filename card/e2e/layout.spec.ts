@@ -125,6 +125,10 @@ for (const { name, steps } of BOUNDARIES) {
     for (const [width, form] of steps) {
       await resize(page, width);
       await expectForm(card, form);
+      // The one place where a medium card is measured: its map may be taller.
+      if (form === 'medium') {
+        await expectProportions(card, form);
+      }
     }
   });
 }

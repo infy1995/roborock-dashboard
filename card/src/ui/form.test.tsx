@@ -51,7 +51,7 @@ describe('useForm', () => {
     return <div ref={ref}>{useForm(ref as RefObject<HTMLElement | null>)}</div>;
   }
 
-  const line = (form: Form) => ['roborock-dashboard-card: the card is %s wide', form];
+  const line = (form: Form) => ['roborock-dashboard-card: the card has the %s form', form];
 
   it('measures before the first paint and follows the width, logging each change', async () => {
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
