@@ -26,13 +26,15 @@ const GAP = 16;
 const BESIDE = '.now-columns > .steps, .now-columns > .beside';
 
 /**
- * The view of the map is as wide as its room, but no wider than the cap of its
- * height allows, and has the proportions of the shown area, capped likewise. The
+ * The whole map is as wide as its room, but no wider than the cap of its height
+ * allows, and has the proportions of the shown area. The view around it is as
+ * wide as the room and as high as the map, and the map lies in its middle. The
  * cap is 28rem (448 px), in a medium or wide card the window less 14rem (224 px)
  * if that is more.
  */
 async function expectProportions(card: Locator, form: Form) {
   const view = card.locator('.map-view');
+  const map = card.locator('.map-zoom');
   const high = card.page().viewportSize()!.height;
   const cap = form === 'medium' || form === 'wide' ? Math.max(448, high - 224) : 448;
   await expect
@@ -41,14 +43,17 @@ async function expectProportions(card: Locator, form: Form) {
       const content = (await card.boundingBox())!.width - 34;
       const room =
         form === 'narrow' ? content : form === 'wide' ? content - SIDE - GAP : (content - GAP) / 2;
-      const { width } = (await view.boundingBox())!;
-      return Math.abs(width - Math.min(room, (cap * 408) / 416));
-    })
-    .toBeLessThanOrEqual(1);
-  await expect
-    .poll(async () => {
-      const { width, height } = (await view.boundingBox())!;
-      return Math.abs(height - Math.min((width * 416) / 408, cap));
+      const outer = (await view.boundingBox())!;
+      const inner = (await map.boundingBox())!;
+      const width = Math.min(room, (cap * 408) / 416);
+      return Math.max(
+        Math.abs(inner.width - width),
+        Math.abs(inner.height - (width * 416) / 408),
+        Math.abs(outer.width - room),
+        Math.abs(outer.height - inner.height),
+        Math.abs(inner.x + inner.width / 2 - (outer.x + outer.width / 2)),
+        Math.abs(inner.y + inner.height / 2 - (outer.y + outer.height / 2)),
+      );
     })
     .toBeLessThanOrEqual(1);
 }
@@ -223,9 +228,9 @@ for (const screen of [
 test('the map shows its content, not the margins of the picture', async ({ page }) => {
   const card = await openDemo(page);
   await loadedMap(card);
-  const view = (await card.locator('.map-view').boundingBox())!;
+  const view = (await card.locator('.map-zoom').boundingBox())!;
   const image = (await card.locator('img.map').boundingBox())!;
-  // The picture is 520 wide, of which the view shows 408, from 56, 32.
+  // The picture is 520 wide, of which the whole map shows 408, from 56, 32.
   expect(Math.abs(image.width - (view.width * 520) / 408)).toBeLessThanOrEqual(1);
   expect(Math.abs(image.x - (view.x - (view.width * 56) / 408))).toBeLessThanOrEqual(1);
   expect(Math.abs(image.y - (view.y - (view.height * 32) / 416))).toBeLessThanOrEqual(1);

@@ -69,6 +69,9 @@ export function CurrentClean(props: PanelProps & { live: LivePayload }) {
           picture={picture}
           failed={data.failedPictures}
           shape={data.mapShape}
+          entity={live.map_entity ?? ''}
+          zoom={data.mapZoom}
+          fixed={!!props.fixed}
           t={t}
         />
         <div class="steps" ref={column} {...scrollRegion(props.fixed, t('region.steps'))}>

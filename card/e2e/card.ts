@@ -56,15 +56,20 @@ export async function setWidth(page: Page, px: number): Promise<void> {
 }
 
 /**
- * Sets the width and lets two frames pass, so that the card has seen it and has
- * drawn: a form that is to stay would else be looked at before it could change.
+ * Lets two frames pass, so that the card has drawn what it was told: what is to
+ * stay would else be looked at before it could change.
  */
-export async function resize(page: Page, px: number): Promise<void> {
-  await setWidth(page, px);
+export async function drawn(page: Page): Promise<void> {
   await page.evaluate(
     () =>
       new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
   );
+}
+
+/** Sets the width and waits until the card has seen it and has drawn. */
+export async function resize(page: Page, px: number): Promise<void> {
+  await setWidth(page, px);
+  await drawn(page);
 }
 
 /**

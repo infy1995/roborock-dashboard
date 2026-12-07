@@ -27,6 +27,9 @@ export function NowPanel(props: PanelProps) {
           picture={data.mapPicture(live.data.map_entity)}
           failed={data.failedPictures}
           shape={data.mapShape}
+          entity={live.data.map_entity ?? ''}
+          zoom={data.mapZoom}
+          fixed={!!props.fixed}
           t={t}
         />
         <div class="beside" {...scrollRegion(props.fixed, t('now.last_clean'))}>

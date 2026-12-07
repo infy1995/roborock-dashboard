@@ -271,21 +271,44 @@ dt {
   color: var(--secondary-text-color);
   font-size: 13px;
 }
-/* The map of the vacuum. The view has the proportions of the area of the picture
-   that holds the map (set from the picture once it loaded, 4:3 before), and the
-   picture is placed so that this area fills it. The placeholder fills the view
-   while the picture is not requested, so the page does not jump. A very tall map
-   is made narrower to stay within --map-max-height, and centred. */
+/* The map of the vacuum. The view, which a zoomed map fills, is as wide as the
+   frame and has the proportions of the area of the picture that holds the map
+   (set from the picture once it loaded, 4:3 before), but is no higher than
+   --map-max-height. In it the whole map (.map-zoom) keeps those proportions and
+   lies in the middle; the picture is placed so that this area fills it. The
+   placeholder takes the place of the map while the picture is not requested, so
+   the page does not jump. */
 .map-frame {
   margin-top: 16px;
 }
 .map-view {
   position: relative;
+  /* \`clip\`, as the browser may still scroll \`hidden\`, past where a zoom ends;
+     a browser too old for it keeps the zoomed map inside with \`hidden\`. */
   overflow: hidden;
-  margin: 0 auto;
+  overflow: clip;
   border-radius: 8px;
+  /* The whole map is sized by the view (ui/room.ts measures the same). */
+  container-type: size;
+  width: 100%;
   aspect-ratio: var(--map-w, 4) / var(--map-h, 3);
-  width: min(100%, calc(var(--map-max-height, 28rem) * var(--map-w, 4) / var(--map-h, 3)));
+  max-height: var(--map-max-height, 28rem);
+  /* High enough for the buttons in its corner, also with a very low map, which
+     then lies in its middle. */
+  min-height: calc(32px + 2 * 8px);
+  /* A drag and a double click are for the map, not for selecting. */
+  -webkit-user-select: none;
+  user-select: none;
+  /* One finger scrolls the page; a pinch is for the map, not to zoom the page. */
+  touch-action: pan-x pan-y;
+}
+/* Zoomed, the map can be dragged, also by one finger (ui/zoom-gestures.ts). */
+.map-view.zoomed {
+  cursor: grab;
+  touch-action: none;
+}
+.map-view.zoomed:active {
+  cursor: grabbing;
 }
 .map {
   position: absolute;
@@ -295,12 +318,85 @@ dt {
   height: var(--img-height, 100%);
   object-fit: contain;
 }
+/* The whole map, as large as the view holds it, in its middle. Not centred by a
+   transform, which a zoom sets. */
+.map-zoom, .map-placeholder {
+  position: absolute;
+  inset: 0;
+  width: min(100cqw, 100cqh * var(--map-w, 4) / var(--map-h, 3));
+  height: min(100cqh, 100cqw * var(--map-h, 3) / var(--map-w, 4));
+  margin: auto;
+}
+/* The layer a zoom transforms, with the picture in it; the buttons stay as they
+   are. No \`will-change\`, which would draw the enlarged picture blurred. */
+.map-zoom {
+  transform-origin: 0 0;
+}
+/* The whole map keeps the round corners; zoomed, it fills the view, which
+   clips it with its own. */
+.map-view:not(.zoomed) .map-zoom {
+  border-radius: inherit;
+  overflow: clip;
+}
+.map-controls {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  /* In a view narrower than the three side by side. */
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  /* Not the one of a map to drag, between the buttons. */
+  cursor: default;
+}
+.map-controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--divider-color);
+  border-radius: 8px;
+  background: var(--card-background-color);
+  color: var(--primary-text-color);
+  font-size: 22px;
+  line-height: 1;
+}
+.map-controls button[aria-disabled] {
+  color: var(--disabled-text-color, var(--secondary-text-color));
+  opacity: 0.6;
+  cursor: default;
+}
+.map-controls svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+/* Drawn over the picture, which would cover an outline inside the view; one
+   outside it could be cut off by a column that scrolls. */
+.map-view:focus-visible {
+  outline: none;
+}
+.map-view:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--primary-color);
+  border-radius: inherit;
+  pointer-events: none;
+}
 /* A picture that failed to load leaves the frame empty: it takes no room. */
 .map-frame:empty {
   display: none;
 }
 .map-placeholder {
-  height: 100%;
+  border-radius: inherit;
   background: var(--secondary-background-color);
 }
 .steps > .secondary {
@@ -435,13 +531,16 @@ dt {
     min-height: 0;
     overflow: auto;
   }
-  /* The map as large as its column holds, by the width or by the height. */
+  /* The view fills its column, and the map in it is as large as that holds, by
+     the width or by the height. */
   .fixed .map-frame {
     container-type: size;
     min-height: 0;
   }
   .fixed .map-view {
-    width: min(100cqw, 100cqh * var(--map-w, 4) / var(--map-h, 3));
+    height: 100cqh;
+    aspect-ratio: auto;
+    max-height: none;
   }
   .fixed .history-panel.columns {
     grid-template-rows: minmax(0, 1fr);
@@ -471,6 +570,26 @@ dt {
   }
   .fixed > .panel button:focus-visible {
     outline-offset: -2px;
+  }
+}
+/* A browser without container units cannot size the map in a wider view: the
+   view is then as large as the map, in the middle of its frame. Last, so that it
+   also overrides the rules of a fixed card, which would leave the view without a
+   height. The map is as wide as the view and keeps its proportions by its
+   padding, which counts in the width of the view, so that it lies in the middle
+   of a view that is higher only for the buttons. */
+@supports not (width: 1cqw) {
+  .map-view {
+    width: min(100%, calc(var(--map-max-height, 28rem) * var(--map-w, 4) / var(--map-h, 3)));
+    margin: 0 auto;
+  }
+  .fixed .map-view {
+    aspect-ratio: var(--map-w, 4) / var(--map-h, 3);
+  }
+  .map-zoom, .map-placeholder {
+    width: 100%;
+    height: 0;
+    padding-bottom: calc(100% * var(--map-h, 3) / var(--map-w, 4));
   }
 }
 `;

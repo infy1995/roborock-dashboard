@@ -57,18 +57,26 @@ async function expectStill(page: Page, card: Locator) {
   expect(await sticking(card)).toEqual([]);
 }
 
-/** The whole map is in the window, as large as one side of its column allows. */
+/**
+ * The view of the map fills its column, in the window, and the whole map lies in
+ * its middle, as large as one side of the column allows.
+ */
 async function expectMapInside(page: Page, card: Locator) {
   const view = (await card.locator('.map-view').boundingBox())!;
+  const map = (await card.locator('.map-zoom').boundingBox())!;
   const frame = (await card.locator('.map-frame').boundingBox())!;
   const { width, height } = page.viewportSize()!;
   expect(view.x).toBeGreaterThanOrEqual(0);
   expect(view.x + view.width).toBeLessThanOrEqual(width);
   expect(view.y).toBeGreaterThanOrEqual(56);
   expect(view.y + view.height).toBeLessThanOrEqual(height);
-  expect(Math.abs(view.width / view.height - 408 / 416)).toBeLessThan(0.01);
-  const room = Math.min(frame.width - view.width, frame.height - view.height);
+  expect(Math.abs(view.width - frame.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(view.height - frame.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(map.width / map.height - 408 / 416)).toBeLessThan(0.01);
+  const room = Math.min(view.width - map.width, view.height - map.height);
   expect(Math.abs(room)).toBeLessThanOrEqual(1);
+  expect(Math.abs(map.x + map.width / 2 - (view.x + view.width / 2))).toBeLessThanOrEqual(1);
+  expect(Math.abs(map.y + map.height / 2 - (view.y + view.height / 2))).toBeLessThanOrEqual(1);
 }
 
 for (const screen of [

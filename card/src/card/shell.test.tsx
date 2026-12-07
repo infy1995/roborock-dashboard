@@ -197,14 +197,14 @@ describe('shell and the map', () => {
       id: 'now',
       titleKey: 'panel.now',
       component: ({ data, t }) => (
-        <MapPicture picture={data.mapPicture('image.now')} failed={data.failedPictures} shape={data.mapShape} t={t} />
+        <MapPicture picture={data.mapPicture('image.now')} failed={data.failedPictures} shape={data.mapShape} t={t} entity="image.map" zoom={data.mapZoom} fixed={false} />
       ),
     },
     {
       id: 'history',
       titleKey: 'panel.history',
       component: ({ data, t }) => (
-        <MapPicture picture={data.mapPicture('image.history')} failed={data.failedPictures} shape={data.mapShape} t={t} />
+        <MapPicture picture={data.mapPicture('image.history')} failed={data.failedPictures} shape={data.mapShape} t={t} entity="image.map" zoom={data.mapZoom} fixed={false} />
       ),
     },
   ];
@@ -251,6 +251,21 @@ describe('shell and the map', () => {
     expect(sources(root)).toEqual(['/api/image_proxy/image.now?token=a&_=2026-12-06']);
   });
 
+  it('keeps the zoom of the map over a look at another panel', async () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const { root } = await card();
+    await settle(() => {
+      root.querySelector('img.map')!.dispatchEvent(new Event('load'));
+    });
+    await settle(() => root.querySelector<HTMLElement>('[aria-label="Zoom in"]')!.click());
+    await settle(() => button(root, 'History')!.click());
+    await settle(() => button(root, 'Now')!.click());
+    expect(root.querySelector<HTMLElement>('.map-zoom')!.style.transform).toBe(
+      'translate(-25%, -25%) scale(1.5)',
+    );
+    vi.restoreAllMocks();
+  });
+
   it('keeps the frame of the map, with its proportions, while it may not be asked for', async () => {
     const { root, hass, element } = await card();
     const img = root.querySelector('img.map')!;
@@ -289,6 +304,9 @@ describe('shell and the map', () => {
                 picture={data.mapPicture(null)}
                 failed={data.failedPictures}
                 shape={data.mapShape}
+                entity=""
+                zoom={data.mapZoom}
+                fixed={false}
                 t={t}
               />
             ),

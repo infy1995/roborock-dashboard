@@ -329,7 +329,7 @@ next to their sources; their stand-in for `hass` is
 | `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`), their payload types (`card/src/data/types.ts`) and the hooks that hold the data (`card/src/data/hooks.ts`). |
 | `panels/now/` | The "Now" panel: the current clean, or the last one. |
 | `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one clean with its facts and timeline (`card/src/panels/history/details.tsx`), which of the two are shown (`card/src/panels/history/index.tsx`: one of them, or in a medium or wide card both side by side, with the newest clean until one is opened) and the mark of an interrupted clean (`card/src/panels/history/result.tsx`). |
-| `ui/` | Parts panels share: the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`) and whether the card can be seen (`card/src/ui/visible.ts`). |
+| `ui/` | Parts panels share: the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), the arithmetic of a zoomed map (`card/src/ui/zoom.ts`), what the mouse and fingers do with it (`card/src/ui/zoom-gestures.ts`) and where the zoom of each map is kept (`card/src/ui/zoom-store.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`) and whether the card can be seen (`card/src/ui/visible.ts`). |
 | `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`), which also gives a clean start the fields of the clean-start event sent in the same second. `card/src/format/settings.ts` decodes what a settings step changed, without texts. `card/src/format/starts.ts` decides what the start of a clean or a room shows, without texts. |
 | `i18n/` | The texts, in English and Polish. |
 | `styles/` | The styles of the shadow root. |
@@ -358,10 +358,10 @@ view, not previewed, a `medium` or `wide` card in a window at least 500 px high
 (`useTall`) is `fixed`: the wrapper gets that class, the panels the `fixed`
 property. The stylesheet then makes `ha-card` as high as the window below the
 header and the paddings of the view, and passes that height down, so that the
-columns scroll and not the page; the map is sized by its column with container
-units. The panels name the boxes that scroll as regions, and the steps of the
-running clean stay at their end until the user scrolls away from it
-(`useStickToEnd`). No height is computed in JavaScript.
+columns scroll and not the page; the view of the map fills its column, and the
+map in it is sized with container units. The panels name the boxes that scroll
+as regions, and the steps of the running clean stay at their end until the user
+scrolls away from it (`useStickToEnd`). No height is computed in JavaScript.
 
 The card renews its subscriptions itself (`resubscribe: false`): the
 connection of Home Assistant would renew them, but drops one that is rejected,
@@ -439,16 +439,17 @@ Rules of the card:
   connection lost meanwhile would go unnoticed, the element module counts the
   `disconnected` events of each connection, with one listener for all cards (one
   per card would keep a discarded card alive); a card that sees a new count when
-  it is back keeps the states as above. What outlives
-  the shell (`CardMemory`: those states, the URLs that failed to load, the
-  shape of the map) is held by the element. While the picture comes back by
-  itself (not connected, waiting for a new state) `mapPicture` says `held` and
-  an empty frame keeps its room. The shell logs why there is no picture, once
-  for each change of the reason (`mapSkipReason`). Core's image view answers a
-  request for an entity it does not have (a restart, a reload) with 401, which
-  counts as a failed login; waiting for a new state of the entity guards against
-  that. A token it no longer knows only gets 403, which is not counted but would
-  leave the picture out; `TOKEN_SAFE_MS` guards against that. `MapPicture` puts the `<img>` in the page only while the card is
+  it is back keeps the states as above. What outlives the shell (`CardMemory`:
+  those states, the URLs that failed to load, the shape of the map, the zoom of
+  each map by its entity id) is held by the element. While the picture comes
+  back by itself (not connected, waiting for a new state) `mapPicture` says
+  `held` and an empty frame keeps its room. The shell logs why there is no
+  picture, once for each change of the reason (`mapSkipReason`). Core's image
+  view answers a request for an entity it does not have (a restart, a reload)
+  with 401, which counts as a failed login; waiting for a new state of the
+  entity guards against that. A token it no longer knows only gets 403, which is
+  not counted but would leave the picture out; `TOKEN_SAFE_MS` guards against
+  that. `MapPicture` puts the `<img>` in the page only while the card is
   attached, in view and the tab is shown (`useVisible`), always with the URL of
   the latest state. It has no timers, no `fetch` and no retry of a failed image
   until the URL changes; only the open panel is mounted. The picture may be
@@ -456,7 +457,45 @@ Rules of the card:
   that same image on a canvas and the view shows the opaque area with a small
   margin; a picture that cannot be read or has no such margins is shown whole,
   with a logged reason. `MapPicture` gives the sizes to the stylesheet as custom
-  properties only.
+  properties only. The view (`.map-view`, which clips) is as wide as its frame,
+  as high as the map's proportions allow under `--map-max-height` and, where the
+  card is `fixed`, as high as its column, but never lower than its buttons need;
+  the whole map (`.map-zoom`) keeps its proportions in the middle of it, sized
+  with container units (in a browser without them the view is only as large as
+  the map, or higher for the buttons, and the map's padding keeps its
+  proportions). A zoom is a CSS transform
+  of that layer around the image, so it keeps the element and its URL and
+  requests nothing; its buttons lie in the corner of the view, outside that
+  layer. The zoom (`card/src/ui/zoom.ts`) counts in fractions of the whole map:
+  `useSize` (`card/src/ui/room.ts`) follows the size of the view with a
+  `ResizeObserver`, and `roomOf` says how many times as wide or as high as the
+  map it is (1 without an observer or a size). The kept zoom is clamped by that
+  room only for what is shown, and every change starts from what is shown: on an
+  axis where the map is not larger than the view it stays in the middle, else
+  it moves until its edge meets that of the view. A new size of the view thus
+  changes only what is shown and writes nothing. `useZoomGestures` listens on
+  the view itself, with `addEventListener` as the wheel and touch listeners must
+  not be passive, and follows the element, which is a new one after a picture
+  that failed. It takes the wheel without Ctrl only where the card is `fixed`,
+  as the page then does not scroll, and never one turned sideways. A double
+  click shows the whole map unless its last press dragged. The mouse and a pen
+  come as pointer events, fingers as touch events (a pen sends both, so a touch
+  ends its pointer drag). It takes two fingers, and one on a zoomed map, and
+  stops those events there, so that nothing above the card takes them for a
+  swipe; `touch-action` of the view says the same to the browser. A pinch moves
+  the point of the map the fingers held to where they are now in one step
+  (`pinch`), clamped once, so that a zoom that reaches an edge keeps the
+  movement. The frame of the map is keyed by its entity id: another map is a new
+  frame, so a gesture of the last one is cut off and stored under that map and
+  never moves the new one, while a new picture of the same map keeps the
+  elements. The zoom is
+  also kept in the browser's
+  `localStorage`, under the entity id of the map (`card/src/ui/zoom-store.ts`);
+  the whole map removes the item. A drag or a pinch is stored once, as it ends or
+  is cut off, as its last move left it (not clamped again to a view that changed
+  its size since), every other change at once. What changes nothing writes nothing, so
+  that it does not undo what a second card or tab of the map stored. The storage
+  is read once for each map, and where it fails the zoom stays in memory.
 - The card's tests build on the payload examples in `tests/fixtures/websocket/`,
   which the integration's tests compare with what it sends.
 - A value the robot did not report shows as a dash, never as 0, and an unknown

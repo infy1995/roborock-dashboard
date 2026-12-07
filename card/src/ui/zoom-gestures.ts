@@ -1,0 +1,307 @@
+// Zooming and moving the map with the mouse (the wheel, dragging and a double
+// click) and by touch (a pinch, and one finger on a zoomed map).
+import type { RefObject } from 'preact';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { panBy, pinch, same, WHOLE, zoomAt, type Point, type Zoom } from './zoom';
+
+/** The most of a turn of the wheel that counts at once, in pixels. */
+const MOST = 25;
+/** The pixels a wheel that counts in lines or pages means by one of them. */
+const LINE = 16;
+/**
+ * The scale below which a touch leaves the map whole: it looks whole, but would
+ * keep one finger from scrolling the page.
+ */
+const NEARLY_WHOLE = 1.05;
+/** How far a press may stray, in pixels, and still be a click. */
+const STILL = 4;
+
+/**
+ * One or two fingers on the map: which, the point between them and how far they
+ * are apart, which is 0 for one.
+ */
+interface Fingers {
+  ids: string;
+  x: number;
+  y: number;
+  span: number;
+}
+
+function measure(touches: Touch[]): Fingers {
+  const first = touches[0]!;
+  const second = touches[1] ?? first;
+  return {
+    ids: touches.map((touch) => touch.identifier).join(),
+    x: (first.clientX + second.clientX) / 2,
+    y: (first.clientY + second.clientY) / 2,
+    span: Math.hypot(second.clientX - first.clientX, second.clientY - first.clientY),
+  };
+}
+
+/**
+ * `view` is the box that shows the map; the gestures work while it holds the
+ * image. `fixed`: the page does not scroll, so the wheel alone zooms, else only
+ * with Ctrl, which is also how a browser reports a pinch on a touchpad.
+ * `set` stores a zoom it changes unless told not to: a drag or a pinch is stored
+ * once, as it ends, by `store`, which stores where its last move left the map.
+ * `room`: how many times as wide and as high as the whole map, in its middle,
+ * the view is; the gestures count in fractions of that map, also beside it.
+ */
+export function useZoomGestures(
+  view: RefObject<HTMLElement | null>,
+  current: () => Zoom,
+  set: (zoom: Zoom, store?: boolean) => void,
+  store: () => void,
+  fixed: boolean,
+  room: Point,
+): void {
+  // For the listeners, which stay while these change with every draw.
+  const latest = useRef({ current, set, store, fixed, room });
+  latest.current = { current, set, store, fixed, room };
+  // The view is removed when a picture fails and is a new element with the next
+  // one, so the listeners follow the element.
+  const [element, setElement] = useState<HTMLElement | null>(null);
+  /** Ends the drag and the touch gesture of the listeners, if there is one. */
+  const release = useRef<() => void>(undefined);
+  useLayoutEffect(() => {
+    setElement(view.current);
+    // The release on an image that left the page is not heard of.
+    if (!view.current?.querySelector('img')) {
+      release.current?.();
+    }
+  });
+  useLayoutEffect(() => {
+    if (!element) {
+      return;
+    }
+    /** The pointer that drags the map, and where it was last. */
+    let drag: { pointer: number; x: number; y: number } | null = null;
+    /** The fingers that zoom or move the map, as they were last. */
+    let held: Fingers | null = null;
+    /** Whether the last press was of a finger, whose double tap is not a double click. */
+    let tapped = false;
+    /** Where the last press began, and whether it strayed from there. */
+    let start = { x: 0, y: 0 };
+    let strayed = false;
+    /** Whether a drag or a pinch moved the map and that is not stored yet. */
+    let unstored = false;
+    /** Moves the map while a drag or a pinch goes on. */
+    const move = (next: Zoom) => {
+      const { current, set } = latest.current;
+      const before = current();
+      set(next, false);
+      unstored ||= !same(current(), before);
+    };
+    /** Where the whole map lies on the screen: in the middle of the view. */
+    const area = () => {
+      const box = element.getBoundingClientRect();
+      const { room } = latest.current;
+      const width = box.width / room.x;
+      const height = box.height / room.y;
+      return {
+        left: box.left + (box.width - width) / 2,
+        top: box.top + (box.height - height) / 2,
+        width,
+        height,
+      };
+    };
+    /** Stores where a drag or a pinch left the map. */
+    const keep = () => {
+      if (unstored) {
+        unstored = false;
+        latest.current.store();
+      }
+    };
+    /** However the drag ends, it ends here. */
+    const endDrag = () => {
+      if (drag) {
+        drag = null;
+        keep();
+      }
+    };
+    const hasImage = () => element.querySelector('img') !== null;
+    const onButtons = (target: EventTarget | null) =>
+      (target as Element).closest('.map-controls') !== null;
+    /** The fingers that started on the map, at most the two that count. */
+    const onMap = (touches: TouchList) =>
+      Array.from(touches)
+        .filter(({ target }) => element.contains(target as Node) && !onButtons(target))
+        .slice(0, 2);
+    const onWheel = (event: WheelEvent) => {
+      const { current, set, fixed } = latest.current;
+      if (!hasImage() || !(event.ctrlKey || fixed)) {
+        return;
+      }
+      // A wheel turned sideways is not for zooming; with Ctrl, any wheel is.
+      const sideways = event.deltaY === 0 || Math.abs(event.deltaX) > Math.abs(event.deltaY);
+      if (!event.ctrlKey && sideways) {
+        return;
+      }
+      // Also where nothing changes, else the browser would zoom the page.
+      event.preventDefault();
+      const delta = event.deltaMode === 0 ? event.deltaY : event.deltaY * LINE;
+      const map = area();
+      set(
+        zoomAt(
+          current(),
+          Math.exp(-Math.min(MOST, Math.max(-MOST, delta)) / 100),
+          { x: (event.clientX - map.left) / map.width, y: (event.clientY - map.top) / map.height },
+          latest.current.room,
+        ),
+      );
+    };
+    const onDown = (event: PointerEvent) => {
+      tapped = event.pointerType === 'touch';
+      start = { x: event.clientX, y: event.clientY };
+      strayed = false;
+      // A finger is for the touch events below.
+      if (event.button !== 0 || tapped || onButtons(event.target)) {
+        return;
+      }
+      if (!hasImage() || latest.current.current().scale === 1) {
+        return;
+      }
+      drag = { pointer: event.pointerId, x: event.clientX, y: event.clientY };
+      // Its moves and its release are then heard outside the map too.
+      element.setPointerCapture(event.pointerId);
+    };
+    const onMove = (event: PointerEvent) => {
+      if (event.pointerId !== drag?.pointer) {
+        return;
+      }
+      if ((event.buttons & 1) === 0 || !hasImage()) {
+        endDrag();
+        return;
+      }
+      strayed ||= Math.hypot(event.clientX - start.x, event.clientY - start.y) > STILL;
+      const map = area();
+      const by = {
+        x: (event.clientX - drag.x) / map.width,
+        y: (event.clientY - drag.y) / map.height,
+      };
+      drag = { pointer: drag.pointer, x: event.clientX, y: event.clientY };
+      move(panBy(latest.current.current(), by, latest.current.room));
+    };
+    const onEnd = (event: PointerEvent) => {
+      if (event.pointerId === drag?.pointer) {
+        endDrag();
+      }
+    };
+    const onDoubleClick = (event: MouseEvent) => {
+      if (!hasImage() || tapped || onButtons(event.target)) {
+        return;
+      }
+      // The browser counts a drag that follows a click as a double click too.
+      if (strayed) {
+        console.debug(
+          'roborock-dashboard-card: the double click ended a drag, so the map stays zoomed',
+        );
+        return;
+      }
+      latest.current.set(WHOLE);
+    };
+    /** However the touch gesture ends, it ends here. */
+    const letGo = () => {
+      if (!held) {
+        return;
+      }
+      held = null;
+      if (latest.current.current().scale < NEARLY_WHOLE) {
+        move(WHOLE);
+      }
+      keep();
+    };
+    /** For a gesture that is cut off: its release is not heard of. */
+    const cutOff = () => {
+      if (drag || held) {
+        console.debug('roborock-dashboard-card: a drag or a pinch of the map was cut off');
+      }
+      endDrag();
+      letGo();
+    };
+    release.current = cutOff;
+    // For a new finger and for a move. The card takes two fingers, and one on a
+    // zoomed map; the rest is the page's.
+    const onTouch = (event: TouchEvent) => {
+      if (event.type === 'touchstart') {
+        // A pen is a pointer and a touch at once, and must move the map once.
+        endDrag();
+      } else if (!held) {
+        return;
+      }
+      // A tap on a button has to stay a click.
+      if (onButtons(event.target)) {
+        return;
+      }
+      const { current } = latest.current;
+      const fingers = onMap(event.touches);
+      const wanted = fingers.length === 2 || (fingers.length === 1 && current().scale > 1);
+      if (!hasImage() || !wanted) {
+        letGo();
+        return;
+      }
+      if (!event.cancelable) {
+        console.debug(
+          'roborock-dashboard-card: the page is scrolling, so the touch does not move the map',
+        );
+        letGo();
+        return;
+      }
+      // Not for the page, and not for a swipe to another view above the card.
+      event.preventDefault();
+      event.stopPropagation();
+      const now = measure(fingers);
+      // A new finger, or others than before, only start from where they are,
+      // without a jump.
+      if (event.type === 'touchmove' && held?.ids === now.ids) {
+        const map = area();
+        const at = (fingers: Fingers) => ({
+          x: (fingers.x - map.left) / map.width,
+          y: (fingers.y - map.top) / map.height,
+        });
+        // The point between the fingers stays between them.
+        move(
+          pinch(
+            current(),
+            held.span > 0 ? now.span / held.span : 1,
+            at(held),
+            at(now),
+            latest.current.room,
+          ),
+        );
+      }
+      held = now;
+    };
+    const onLift = (event: TouchEvent) => {
+      if (!held || onButtons(event.target)) {
+        return;
+      }
+      event.stopPropagation();
+      const left = onMap(event.touches);
+      if (event.type === 'touchend' && left.length > 0) {
+        held = measure(left);
+      } else {
+        letGo();
+      }
+    };
+    const listening = new AbortController();
+    const { signal } = listening;
+    // Not passive, so that the page can be kept from scrolling.
+    element.addEventListener('wheel', onWheel, { passive: false, signal });
+    element.addEventListener('touchstart', onTouch, { passive: false, signal });
+    element.addEventListener('touchmove', onTouch, { passive: false, signal });
+    element.addEventListener('touchend', onLift, { signal });
+    element.addEventListener('touchcancel', onLift, { signal });
+    element.addEventListener('pointerdown', onDown, { signal });
+    element.addEventListener('pointermove', onMove, { signal });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+      element.addEventListener(type, onEnd, { signal });
+    }
+    element.addEventListener('dblclick', onDoubleClick, { signal });
+    return () => {
+      listening.abort();
+      // Also as the card leaves the page.
+      cutOff();
+    };
+  }, [element]);
+}

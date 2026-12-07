@@ -24,6 +24,8 @@ changes bump the minor version.
   map it does not have yet, as during a restart, as a failed login. A picture
   that cannot be loaded is left out. The details of a past clean show no map
   yet, as the picture is always the current map.
+- The map can be zoomed and moved, with its buttons, the keyboard, a mouse or
+  by touch. The browser remembers the zoom of each map.
 - From 700 px of width the card shows the history in columns: the list of
   cleans, which scrolls by itself, beside the details of one clean, and from
   1000 px its timeline in a third column, as wide as the details. Until you

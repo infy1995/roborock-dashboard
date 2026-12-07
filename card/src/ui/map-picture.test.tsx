@@ -1,8 +1,10 @@
 import { act } from 'preact/test-utils';
 import { mapPicture } from '../data/hass';
 import { createTranslator } from '../i18n';
+import { STYLES } from '../styles/styles';
 import { fakeHass, mount } from '../testing/fake-hass';
 import { MapPicture, type ShapeMemory } from './map-picture';
+import type { ZoomMemory } from './zoom-store';
 
 const t = createTranslator('en');
 const picture = (url = '/api/image_proxy/image.map?token=a&_=1') => ({ url, name: 'Downstairs' });
@@ -12,6 +14,9 @@ let requested: string[];
 /** The urls that failed, as the card keeps them. */
 let failed: Set<string>;
 let shapeMemory: ShapeMemory;
+let zoomMemory: ZoomMemory;
+/** The properties of the zoom, for the map of these tests. */
+const zoomProps = () => ({ entity: 'image.map', zoom: zoomMemory, fixed: false });
 const srcDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!;
 
 class FakeObserver {
@@ -46,6 +51,7 @@ beforeEach(() => {
   requested = [];
   failed = new Set();
   shapeMemory = {};
+  zoomMemory = { places: new Map() };
   FakeObserver.all = [];
   Object.defineProperty(HTMLImageElement.prototype, 'src', {
     configurable: true,
@@ -67,26 +73,26 @@ afterEach(() => {
 
 describe('map picture', () => {
   it('shows the picture with the name of the map as its text', async () => {
-    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} t={t} />);
+    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);
     expect(image(root)?.getAttribute('src')).toBe('/api/image_proxy/image.map?token=a&_=1');
     expect(image(root)?.alt).toBe('Map: Downstairs');
   });
 
   it('shows nothing without a picture', async () => {
-    const root = await mount(<MapPicture picture={null} failed={failed} shape={shapeMemory} t={t} />);
+    const root = await mount(<MapPicture picture={null} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);
     expect(root.innerHTML).toBe('');
   });
 
   it('hides a picture that fails to load and does not try again by itself', async () => {
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
-    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} t={t} />);
+    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);
     await act(() => {
       image(root)!.dispatchEvent(new Event('error'));
     });
     expect(image(root)).toBeNull();
     expect(root.querySelector('.map-frame')?.innerHTML).toBe('');
     // The same picture again, as when the state changes in another way.
-    await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} t={t} />, root);
+    await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />, root);
     expect(image(root)).toBeNull();
     expect(requested).toHaveLength(1);
     // Said once, and without the address, which holds the access token.
@@ -98,17 +104,17 @@ describe('map picture', () => {
 
   it('tries a refreshed picture again after a failure', async () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
-    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} t={t} />);
+    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);
     await act(() => {
       image(root)!.dispatchEvent(new Event('error'));
     });
-    await mount(<MapPicture picture={picture('/new?_=2')} failed={failed} shape={shapeMemory} t={t} />, root);
+    await mount(<MapPicture picture={picture('/new?_=2')} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />, root);
     expect(image(root)?.getAttribute('src')).toBe('/new?_=2');
   });
 
   it('follows the picture while it is visible', async () => {
-    const root = await mount(<MapPicture picture={picture('/a?_=1')} failed={failed} shape={shapeMemory} t={t} />);
-    await mount(<MapPicture picture={picture('/a?_=2')} failed={failed} shape={shapeMemory} t={t} />, root);
+    const root = await mount(<MapPicture picture={picture('/a?_=1')} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);
+    await mount(<MapPicture picture={picture('/a?_=2')} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />, root);
     expect(image(root)?.getAttribute('src')).toBe('/a?_=2');
   });
 });
@@ -119,7 +125,7 @@ describe('map picture, only while it can be seen', () => {
   });
 
   it('requests nothing until the browser says the card is in view', async () => {
-    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} t={t} />);
+    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);
     expect(image(root)).toBeNull();
     expect(root.querySelector('.map-placeholder')).not.toBeNull();
     expect(requested).toEqual([]);
@@ -129,7 +135,7 @@ describe('map picture, only while it can be seen', () => {
   });
 
   it('watches the card with one observer and stops with it', async () => {
-    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} t={t} />);
+    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);
     expect(FakeObserver.all).toHaveLength(1);
     expect(FakeObserver.all[0].observed).toHaveLength(1);
     await mount(null, root);
@@ -141,7 +147,7 @@ describe('map picture, only while it can be seen', () => {
   });
 
   it('removes the picture when the card leaves the view', async () => {
-    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} t={t} />);
+    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);
     await intersect(true);
     await intersect(false);
     expect(image(root)).toBeNull();
@@ -149,12 +155,12 @@ describe('map picture, only while it can be seen', () => {
   });
 
   it('requests only the current url after it was hidden while the state changed', async () => {
-    const root = await mount(<MapPicture picture={picture('/a?token=old&_=1')} failed={failed} shape={shapeMemory} t={t} />);
+    const root = await mount(<MapPicture picture={picture('/a?token=old&_=1')} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);
     await intersect(true);
     await intersect(false);
     // The token rotates and the map is redrawn while the card is out of view.
-    await mount(<MapPicture picture={picture('/a?token=mid&_=2')} failed={failed} shape={shapeMemory} t={t} />, root);
-    await mount(<MapPicture picture={picture('/a?token=new&_=3')} failed={failed} shape={shapeMemory} t={t} />, root);
+    await mount(<MapPicture picture={picture('/a?token=mid&_=2')} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />, root);
+    await mount(<MapPicture picture={picture('/a?token=new&_=3')} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />, root);
     expect(requested).toEqual(['/a?token=old&_=1']);
     await intersect(true);
     expect(requested).toEqual(['/a?token=old&_=1', '/a?token=new&_=3']);
@@ -162,24 +168,24 @@ describe('map picture, only while it can be seen', () => {
   });
 
   it('removes the picture while the tab is hidden and brings it back when shown', async () => {
-    const root = await mount(<MapPicture picture={picture('/a?_=1')} failed={failed} shape={shapeMemory} t={t} />);
+    const root = await mount(<MapPicture picture={picture('/a?_=1')} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);
     await intersect(true);
     await setVisibility('hidden');
     expect(image(root)).toBeNull();
-    await mount(<MapPicture picture={picture('/a?_=2')} failed={failed} shape={shapeMemory} t={t} />, root);
+    await mount(<MapPicture picture={picture('/a?_=2')} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />, root);
     expect(requested).toEqual(['/a?_=1']);
     await setVisibility('visible');
     expect(image(root)?.getAttribute('src')).toBe('/a?_=2');
   });
 
   it('requests nothing while the card is detached from the page, and again once it is attached', async () => {
-    const root = await mount(<MapPicture picture={picture('/a?_=1')} failed={failed} shape={shapeMemory} t={t} />);
+    const root = await mount(<MapPicture picture={picture('/a?_=1')} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);
     await intersect(true);
     expect(requested).toEqual(['/a?_=1']);
     root.remove();
     // Detached, it gets the news of the observer, or a new state.
     await intersect(false);
-    await mount(<MapPicture picture={picture('/a?_=2')} failed={failed} shape={shapeMemory} t={t} />, root);
+    await mount(<MapPicture picture={picture('/a?_=2')} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />, root);
     expect(image(root)).toBeNull();
     // Attached, the browser says it is in view; the card already holds the current state.
     document.body.append(root);
@@ -189,7 +195,7 @@ describe('map picture, only while it can be seen', () => {
   });
 
   it('does not take the browser report for the card being attached', async () => {
-    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} t={t} />);
+    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);
     root.remove();
     // A report that the card is in view, though it is detached.
     await intersect(true);
@@ -235,7 +241,7 @@ describe('map picture proportions', () => {
 
   it('shows the area with the map: its size, and where the picture lies in it', async () => {
     readable({ x: 64, y: 40, width: 392, height: 400 });
-    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} t={t} />);
+    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);
     await loaded(root, 520, 480);
     expect(view(root).querySelector('img.map')).not.toBeNull();
     expect(property(root, '--map-w')).toBe('408');
@@ -250,9 +256,9 @@ describe('map picture proportions', () => {
   });
 
   it('says once why the map is shown whole, and again for another reason', async () => {
-    const root = await mount(<MapPicture picture={picture('/a?_=1')} failed={failed} shape={shapeMemory} t={t} />);
+    const root = await mount(<MapPicture picture={picture('/a?_=1')} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);
     await loaded(root, 600, 1000);
-    await mount(<MapPicture picture={picture('/a?_=2')} failed={failed} shape={shapeMemory} t={t} />, root);
+    await mount(<MapPicture picture={picture('/a?_=2')} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />, root);
     await loaded(root, 600, 1000);
     const line = (reason: string) => ['roborock-dashboard-card: the map is shown whole: %s', reason];
     expect(wholeLines(vi.mocked(console.debug))).toEqual([line('it cannot be read')]);
@@ -266,7 +272,7 @@ describe('map picture proportions', () => {
 
   it('says the same reason again after a picture that was cropped', async () => {
     const empty = { x: 0, y: 0, width: 0, height: 0 };
-    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} t={t} />);
+    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);
     readable(empty);
     await loaded(root, 600, 1000);
     readable({ x: 100, y: 100, width: 200, height: 200 });
@@ -278,18 +284,18 @@ describe('map picture proportions', () => {
   });
 
   it('leaves the frame at its default proportions before a picture loaded', async () => {
-    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} t={t} />);
+    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);
     expect(ratio(root)).toBe('');
   });
 
   it('gives the frame the proportions of the loaded picture', async () => {
-    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} t={t} />);
+    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);
     await loaded(root, 600, 1000);
     expect(ratio(root)).toBe('600 / 1000');
   });
 
   it('ignores a picture that reports no size', async () => {
-    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} t={t} />);
+    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);
     await loaded(root, 0, 0);
     expect(ratio(root)).toBe('');
     await loaded(root, 600, 0);
@@ -298,10 +304,10 @@ describe('map picture proportions', () => {
 
   it('keeps the proportions for a new picture and for the placeholder', async () => {
     vi.stubGlobal('IntersectionObserver', FakeObserver);
-    const root = await mount(<MapPicture picture={picture('/a?_=1')} failed={failed} shape={shapeMemory} t={t} />);
+    const root = await mount(<MapPicture picture={picture('/a?_=1')} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);
     await intersect(true);
     await loaded(root, 600, 1000);
-    await mount(<MapPicture picture={picture('/a?_=2')} failed={failed} shape={shapeMemory} t={t} />, root);
+    await mount(<MapPicture picture={picture('/a?_=2')} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />, root);
     expect(ratio(root)).toBe('600 / 1000');
     // Out of view: the placeholder sits in a frame of the same proportions.
     await intersect(false);
@@ -312,7 +318,7 @@ describe('map picture proportions', () => {
 
   it('keeps the frame empty after a failed load, whatever it held', async () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
-    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} t={t} />);
+    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);
     await loaded(root, 600, 1000);
     await act(() => {
       image(root)!.dispatchEvent(new Event('error'));
@@ -321,10 +327,28 @@ describe('map picture proportions', () => {
   });
 });
 
+describe('map picture without container units', () => {
+  it('has a view as large as the map, also where the card is fixed', () => {
+    const fallback = STYLES.indexOf('@supports not (width: 1cqw)');
+    // After the rules of a fixed card, which it has to override.
+    expect(fallback).toBeGreaterThan(STYLES.indexOf('@media (min-height: 500px)'));
+    const rules = STYLES.slice(fallback);
+    expect(rules).toContain('.map-view {\n    width: min(100%, ');
+    expect(rules).toContain('.fixed .map-view {\n    aspect-ratio: var(--map-w, 4)');
+    expect(rules).toContain(
+      '.map-zoom, .map-placeholder {\n    width: 100%;\n    height: 0;\n    padding-bottom: calc(100% * var(--map-h, 3) / var(--map-w, 4));',
+    );
+  });
+
+  it('has a view high enough for the buttons in its corner, whatever the map', () => {
+    expect(STYLES).toContain('min-height: calc(32px + 2 * 8px);');
+  });
+});
+
 describe('map picture held back for now', () => {
   it('keeps the placeholder and never an image, in view or not', async () => {
     const root = await mount(
-      <MapPicture picture="held" failed={failed} shape={shapeMemory} t={t} />,
+      <MapPicture picture="held" failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />,
     );
     expect(root.querySelector('.map-frame > .map-view > .map-placeholder')).not.toBeNull();
     expect(image(root)).toBeNull();
@@ -346,29 +370,389 @@ describe('map picture and the connection', () => {
   it('has no picture to show while Home Assistant is disconnected, and has it back after', async () => {
     const base = fakeHass();
     const lost = fakeHass({ states: states(base), connected: false });
-    const root = await mount(<MapPicture picture={mapPicture(lost, MAP)} failed={failed} shape={shapeMemory} t={t} />);
+    const root = await mount(<MapPicture picture={mapPicture(lost, MAP)} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);
     expect(image(root)).toBeNull();
     expect(requested).toEqual([]);
     const back = fakeHass({ states: states(base), connected: true });
-    await mount(<MapPicture picture={mapPicture(back, MAP)} failed={failed} shape={shapeMemory} t={t} />, root);
+    await mount(<MapPicture picture={mapPicture(back, MAP)} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />, root);
     expect(image(root)?.getAttribute('src')).toBe('/api/image_proxy/image.map?token=a&_=2026-12-06');
   });
 
   it('removes a shown picture when the connection is lost', async () => {
     const base = fakeHass();
     const root = await mount(
-      <MapPicture picture={mapPicture(fakeHass({ states: states(base) }), MAP)} failed={failed} shape={shapeMemory} t={t} />,
+      <MapPicture picture={mapPicture(fakeHass({ states: states(base) }), MAP)} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />,
     );
     expect(image(root)).not.toBeNull();
     await mount(
       <MapPicture
         picture={mapPicture(fakeHass({ states: states(base), connected: false }), MAP)}
         failed={failed}
-        shape={shapeMemory}
+        shape={shapeMemory} {...zoomProps()}
         t={t}
       />,
       root,
     );
     expect(image(root)).toBeNull();
+  });
+});
+
+describe('map picture zoom', () => {
+  const ZOOMED = ['roborock-dashboard-card: the map is zoomed'];
+  const AGAIN = ['roborock-dashboard-card: the map is whole again'];
+  /** What was logged about the zoom. */
+  let logged: unknown[][];
+
+  beforeEach(() => {
+    logged = [];
+    vi.spyOn(console, 'debug').mockImplementation((...line: unknown[]) => {
+      if (/is zoomed|whole again/.test(String(line[0]))) {
+        logged.push(line);
+      }
+    });
+  });
+
+  const element = (url = '/a?_=1', entity = 'image.map') => (
+    <MapPicture
+      picture={picture(url)}
+      failed={failed}
+      shape={shapeMemory}
+      t={t}
+      {...zoomProps()}
+      entity={entity}
+    />
+  );
+  const load = (root: ParentNode) =>
+    act(() => {
+      image(root)!.dispatchEvent(new Event('load'));
+    });
+  async function shown() {
+    const root = await mount(element());
+    await load(root);
+    return root;
+  }
+  const view = (root: ParentNode) => root.querySelector<HTMLElement>('.map-view')!;
+  const control = (root: ParentNode, name: string) =>
+    root.querySelector<HTMLButtonElement>(`.map-controls button[aria-label="${name}"]`)!;
+  const labels = (root: ParentNode) =>
+    [...root.querySelectorAll('button')].map((node) => node.getAttribute('aria-label'));
+  const press = (root: ParentNode, name: string) =>
+    act(() => {
+      control(root, name).click();
+    });
+  const transformOf = (root: ParentNode) =>
+    root.querySelector<HTMLElement>('.map-zoom')!.style.transform;
+  const disabled = (root: ParentNode) =>
+    ['Zoom in', 'Zoom out', 'Show the whole map'].filter(
+      (name) => control(root, name).getAttribute('aria-disabled') === 'true',
+    );
+  /** The attributes the keyboard needs of the view. */
+  const keyboard = (root: ParentNode) =>
+    ['tabindex', 'role', 'aria-label'].map((name) => view(root).getAttribute(name));
+  /** Presses a key and says whether the card took it. */
+  async function key(target: Element, name: string, more: KeyboardEventInit = {}) {
+    const event = new KeyboardEvent('keydown', {
+      key: name,
+      bubbles: true,
+      cancelable: true,
+      ...more,
+    });
+    await act(() => {
+      target.dispatchEvent(event);
+    });
+    return event.defaultPrevented;
+  }
+
+  it('has its three buttons once the picture is loaded', async () => {
+    const root = await mount(element());
+    expect(labels(root)).toEqual([]);
+    await load(root);
+    expect(labels(root)).toEqual(['Zoom in', 'Zoom out', 'Show the whole map']);
+    expect(root.querySelector('.map-view > .map-zoom > img.map')).not.toBeNull();
+    expect(root.querySelector('.map-view > .map-controls')).not.toBeNull();
+    expect(transformOf(root)).toBe('');
+    // A new picture in the same image keeps them, and a focus on one of them.
+    control(root, 'Zoom in').focus();
+    await mount(element('/a?_=2'), root);
+    expect(document.activeElement).toBe(control(root, 'Zoom in'));
+  });
+
+  it('has no buttons on a placeholder, nor before the picture that comes back loaded', async () => {
+    const root = await shown();
+    await setVisibility('hidden');
+    expect(labels(root)).toEqual([]);
+    await setVisibility('visible');
+    expect(labels(root)).toEqual([]);
+    await load(root);
+    expect(labels(root)).toHaveLength(3);
+  });
+
+  it('has no buttons on a picture that failed', async () => {
+    const root = await shown();
+    await act(() => {
+      image(root)!.dispatchEvent(new Event('error'));
+    });
+    expect(labels(root)).toEqual([]);
+  });
+
+  it('only transforms the loaded picture', async () => {
+    const root = await shown();
+    const before = image(root);
+    await press(root, 'Zoom in');
+    expect(transformOf(root)).toBe('translate(-25%, -25%) scale(1.5)');
+    expect(image(root)).toBe(before);
+    expect(requested).toHaveLength(1);
+    await press(root, 'Zoom out');
+    expect(transformOf(root)).toBe('');
+    await press(root, 'Zoom in');
+    await press(root, 'Zoom in');
+    await press(root, 'Show the whole map');
+    expect(transformOf(root)).toBe('');
+  });
+
+  it('marks the buttons that would change nothing, which then change nothing', async () => {
+    const root = await shown();
+    expect(disabled(root)).toEqual(['Zoom out', 'Show the whole map']);
+    await press(root, 'Zoom out');
+    await press(root, 'Show the whole map');
+    expect(transformOf(root)).toBe('');
+    // Not `disabled`, which would lose the focus.
+    expect(root.querySelector('button[disabled]')).toBeNull();
+    for (let count = 0; count < 4; count += 1) {
+      await press(root, 'Zoom in');
+    }
+    expect(disabled(root)).toEqual(['Zoom in']);
+    const most = transformOf(root);
+    expect(most).toContain('scale(5)');
+    await press(root, 'Zoom in');
+    expect(transformOf(root)).toBe(most);
+  });
+
+  it('is a group the keyboard reaches only while it is zoomed', async () => {
+    const root = await shown();
+    expect(keyboard(root)).toEqual([null, null, null]);
+    expect(await key(view(root), 'ArrowLeft')).toBe(false);
+    await press(root, 'Zoom in');
+    expect(keyboard(root)).toEqual(['0', 'group', 'Map, zoomed']);
+    await press(root, 'Show the whole map');
+    expect(keyboard(root)).toEqual([null, null, null]);
+  });
+
+  it('moves what is seen by a tenth of the view with the arrow keys', async () => {
+    zoomMemory.places.set('image.map', { scale: 2, x: 0.5, y: 0.5 });
+    const root = await shown();
+    // The map moves against the arrow, by 10% of the view.
+    for (const [name, expected] of [
+      ['ArrowLeft', 'translate(-40%, -50%) scale(2)'],
+      ['ArrowRight', 'translate(-50%, -50%) scale(2)'],
+      ['ArrowRight', 'translate(-60%, -50%) scale(2)'],
+      ['ArrowUp', 'translate(-60%, -40%) scale(2)'],
+      ['ArrowDown', 'translate(-60%, -50%) scale(2)'],
+    ]) {
+      expect(await key(view(root), name)).toBe(true);
+      expect(transformOf(root)).toBe(expected);
+    }
+  });
+
+  it('leaves other keys, keys with a modifier and those of the buttons alone', async () => {
+    const root = await shown();
+    await press(root, 'Zoom in');
+    const before = transformOf(root);
+    expect(await key(view(root), 'PageDown')).toBe(false);
+    // Alt and an arrow go back and forth in the history of the browser.
+    for (const modifier of ['altKey', 'ctrlKey', 'metaKey']) {
+      expect(await key(view(root), 'ArrowLeft', { [modifier]: true })).toBe(false);
+    }
+    expect(await key(control(root, 'Zoom in'), 'ArrowLeft')).toBe(false);
+    expect(transformOf(root)).toBe(before);
+  });
+
+  it('keeps the focus on the "whole map" button when the view loses its own', async () => {
+    const root = await shown();
+    for (const name of ['Show the whole map', 'Zoom out']) {
+      await press(root, 'Zoom in');
+      view(root).focus();
+      expect(document.activeElement).toBe(view(root));
+      await press(root, name);
+      expect(document.activeElement).toBe(control(root, 'Show the whole map'));
+    }
+  });
+
+  it('moves that focus without scrolling the page to the button', async () => {
+    const root = await shown();
+    await press(root, 'Zoom in');
+    view(root).focus();
+    const focus = vi.spyOn(control(root, 'Show the whole map'), 'focus');
+    await press(root, 'Zoom out');
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+  });
+
+  it('moves no focus that was not on the view at a reset', async () => {
+    const root = await shown();
+    await press(root, 'Zoom in');
+    control(root, 'Zoom out').focus();
+    await press(root, 'Zoom out');
+    expect(document.activeElement).toBe(control(root, 'Zoom out'));
+  });
+
+  it('keeps the zoom while the tab is hidden and for a new picture', async () => {
+    const root = await shown();
+    await press(root, 'Zoom in');
+    const zoomed = transformOf(root);
+    await setVisibility('hidden');
+    // Nothing to move or to reach while there is no picture.
+    expect(keyboard(root)).toEqual([null, null, null]);
+    await setVisibility('visible');
+    expect(transformOf(root)).toBe(zoomed);
+    await mount(element('/a?_=2'), root);
+    await load(root);
+    expect(transformOf(root)).toBe(zoomed);
+  });
+
+  it('keeps the zoom of each map apart', async () => {
+    const root = await shown();
+    await press(root, 'Zoom in');
+    await mount(element('/b?_=1', 'image.other'), root);
+    expect(transformOf(root)).toBe('');
+    await mount(element('/a?_=1'), root);
+    expect(transformOf(root)).toBe('translate(-25%, -25%) scale(1.5)');
+  });
+
+  describe('in a view with room to spare', () => {
+    /** The size of every element, as the stand-in for `ResizeObserver` reports it. */
+    let size: { width: number; height: number };
+    const observing = new Set<() => void>();
+    const AT = { scale: 2, x: 0.25, y: 0.25 };
+
+    beforeEach(() => {
+      // Four times as wide as high, so three times as wide as a map of 4:3.
+      size = { width: 400, height: 100 };
+      observing.clear();
+      vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => size.width);
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(() => size.height);
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(private readonly report: () => void) {}
+          observe() {
+            observing.add(this.report);
+          }
+          disconnect() {
+            observing.delete(this.report);
+          }
+        },
+      );
+    });
+
+    const resize = (width: number, height: number) =>
+      act(() => {
+        size = { width, height };
+        observing.forEach((report) => report());
+      });
+
+    async function shownAt(at: { scale: number; x: number; y: number }) {
+      zoomMemory.places.set('image.map', at);
+      return shown();
+    }
+
+    it('keeps the map in the middle where it does not fill the view, and stores nothing', async () => {
+      const written = vi.spyOn(Storage.prototype, 'setItem');
+      const root = await shownAt(AT);
+      expect(transformOf(root)).toBe('translate(-50%, 0%) scale(2)');
+      expect(zoomMemory.places.get('image.map')).toEqual(AT);
+      expect(written).not.toHaveBeenCalled();
+    });
+
+    it('follows a new size of the view, and keeps the place it was given', async () => {
+      const written = vi.spyOn(Storage.prototype, 'setItem');
+      const root = await shownAt(AT);
+      // Now four times as high as a map of 4:3 that is as wide as the view.
+      await resize(100, 300);
+      expect(transformOf(root)).toBe('translate(0%, -50%) scale(2)');
+      // The same size again, and one that is only lower: twice as high as the map.
+      await resize(100, 300);
+      await resize(100, 150);
+      expect(transformOf(root)).toBe('translate(0%, -50%) scale(2)');
+      // No size, as in a hidden tab: the last one stays.
+      await resize(0, 0);
+      expect(transformOf(root)).toBe('translate(0%, -50%) scale(2)');
+      await resize(400, 100);
+      expect(transformOf(root)).toBe('translate(-50%, 0%) scale(2)');
+      expect(zoomMemory.places.get('image.map')).toEqual(AT);
+      expect(written).not.toHaveBeenCalled();
+    });
+
+    it('measures nothing in a view without a size', async () => {
+      size = { width: 0, height: 0 };
+      const root = await shownAt(AT);
+      expect(transformOf(root)).toBe('translate(0%, 0%) scale(2)');
+      // A view with the shape of the map: a tenth of it is a twentieth of the map.
+      await key(view(root), 'ArrowRight');
+      const moved = zoomMemory.places.get('image.map')!;
+      expect(moved.scale).toBe(2);
+      expect(moved.x).toBeCloseTo(0.3);
+      expect(moved.y).toBe(0.25);
+    });
+
+    it('goes by the shape of the loaded picture', async () => {
+      zoomMemory.places.set('image.map', { scale: 5, x: 0.2, y: 0.5 });
+      const root = await mount(element());
+      // Not loaded yet: a map of 4:3, which is wider than the view at 5 times.
+      expect(transformOf(root)).toBe('translate(-100%, -200%) scale(5)');
+      await act(() => {
+        const img = image(root)!;
+        Object.defineProperty(img, 'naturalWidth', { value: 600, configurable: true });
+        Object.defineProperty(img, 'naturalHeight', { value: 1000, configurable: true });
+        img.dispatchEvent(new Event('load'));
+      });
+      // A map of 3:5, which is not.
+      expect(transformOf(root)).toBe('translate(-200%, -200%) scale(5)');
+    });
+
+    it('moves by a tenth of the view with the arrow keys', async () => {
+      const root = await shownAt({ scale: 5, x: 0.5, y: 0.5 });
+      await key(view(root), 'ArrowLeft');
+      await key(view(root), 'ArrowUp');
+      expect(transformOf(root)).toBe('translate(-170%, -190%) scale(5)');
+    });
+
+    it('stores where a change leaves the map, within the view', async () => {
+      // Kept off the middle, which this view does not show.
+      const root = await shownAt({ scale: 1.5, x: 0.3, y: 0.5 });
+      await press(root, 'Zoom in');
+      // 2.25 times: the map is still narrower than the view, so in its middle.
+      expect(zoomMemory.places.get('image.map')).toEqual({ scale: 2.25, x: 0.5, y: 0.5 });
+      expect(JSON.parse(localStorage.getItem('roborock-dashboard-card:map-zoom:image.map')!)).toEqual({
+        scale: 2.25,
+        x: 0.5,
+        y: 0.5,
+      });
+    });
+
+    it('measures the view that a new picture brings after one that failed', async () => {
+      const root = await shownAt(AT);
+      await act(() => {
+        image(root)!.dispatchEvent(new Event('error'));
+      });
+      expect(observing.size).toBe(0);
+      await mount(element('/b?_=2'), root);
+      await load(root);
+      expect(observing.size).toBe(1);
+      await resize(100, 300);
+      expect(transformOf(root)).toBe('translate(0%, -50%) scale(2)');
+    });
+  });
+
+  it('says when it leaves the whole map and when it is back, not at each step', async () => {
+    const root = await shown();
+    await press(root, 'Zoom out');
+    expect(logged).toEqual([]);
+    await press(root, 'Zoom in');
+    await press(root, 'Zoom in');
+    await key(view(root), 'ArrowLeft');
+    await press(root, 'Zoom out');
+    expect(logged).toEqual([ZOOMED]);
+    await press(root, 'Zoom out');
+    expect(logged).toEqual([ZOOMED, AGAIN]);
   });
 });
