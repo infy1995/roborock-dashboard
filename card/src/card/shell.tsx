@@ -1,6 +1,6 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { mapPicture, type Hass } from '../data/hass';
+import { mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, useRecord } from '../data/hooks';
 import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
@@ -22,10 +22,17 @@ export function Shell(props: {
   stale?: Hass['states'];
 }) {
   const { hass, entityId, panels, t } = props;
-  // The states of the moment the connection came back: Home Assistant says
-  // `connected` before it has refreshed them, and an old picture token in them
-  // would be a failed login.
+  // The states of the time without a connection: Home Assistant says `connected`
+  // before it has refreshed them, and an old picture token in them would be a
+  // failed login. Its own `ready` listener may render with them before the card
+  // hears of it, so they are kept already while disconnected.
   const stale = useRef(props.stale);
+  if (hass.connected === false) {
+    stale.current = hass.states;
+  }
+  // Per card, so that another panel does not ask again for a picture that failed.
+  const failedPictures = useRef(new Set<string>()).current;
+  const skipped = useRef<string | null>(null);
   const latest = useRef(hass);
   latest.current = hass;
   const [, reconnected] = useState(0);
@@ -54,7 +61,16 @@ export function Shell(props: {
     retryMore: () => setRetries((old) => old + 1),
     useRecord: (recordId) =>
       useRecord(hass, entityId, recordId, history.status === 'ready' ? history.data : undefined),
-    mapPicture: (id) => mapPicture(hass, id, stale.current),
+    mapPicture: (id) => {
+      // Logged here, once for each change of the reason.
+      const reason = mapSkipReason(hass, id, stale.current);
+      if (reason !== skipped.current && reason !== null) {
+        console.debug('roborock-dashboard-card: no map: %s', reason);
+      }
+      skipped.current = reason;
+      return mapPicture(hass, id, stale.current);
+    },
+    failedPictures,
   };
   const available = (id: PanelId) => panels.some((panel) => panel.id === id);
   const nav: Nav = {

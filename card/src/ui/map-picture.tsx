@@ -18,21 +18,33 @@ export interface Picture {
  */
 export function MapPicture({
   picture,
+  failed,
   t,
 }: {
   picture: Picture | null;
+  /** The urls that failed to load, held by the card; this adds to it. */
+  failed: Set<string>;
   t: Translate;
 }) {
   if (picture === null) {
     return null;
   }
-  return <Frame picture={picture} t={t} />;
+  return <Frame picture={picture} failed={failed} t={t} />;
 }
 
-function Frame({ picture, t }: { picture: Picture; t: Translate }) {
+function Frame({
+  picture,
+  failed,
+  t,
+}: {
+  picture: Picture;
+  failed: Set<string>;
+  t: Translate;
+}) {
   const frame = useRef<HTMLDivElement>(null);
   const visible = useVisible(frame);
-  const [failed, setFailed] = useState<string | null>(null);
+  // Draws again once a url was added to `failed`.
+  const [, setFailures] = useState(0);
   // The proportions of the last picture that loaded, for the frame and for the
   // placeholder that holds its room while the picture is not requested.
   const [ratio, setRatio] = useState<string | null>(null);
@@ -42,7 +54,7 @@ function Frame({ picture, t }: { picture: Picture; t: Translate }) {
       ref={frame}
       style={ratio === null ? undefined : ({ '--map-ratio': ratio } as Record<string, string>)}
     >
-      {failed === picture.url ? null : visible ? (
+      {failed.has(picture.url) ? null : visible ? (
         <img
           class="map"
           src={picture.url}
@@ -56,7 +68,8 @@ function Frame({ picture, t }: { picture: Picture; t: Translate }) {
           onError={() => {
             // Not the URL: it holds the access token.
             console.debug('roborock-dashboard-card: the map picture could not be loaded');
-            setFailed(picture.url);
+            failed.add(picture.url);
+            setFailures((count) => count + 1);
           }}
         />
       ) : (

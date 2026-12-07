@@ -20,7 +20,11 @@ export function NowPanel(props: PanelProps) {
   ) : (
     <>
       <h2>{capitalize(stateText ?? DASH)}</h2>
-      <MapPicture picture={data.mapPicture(live.data.map_entity)} t={t} />
+      <MapPicture
+        picture={data.mapPicture(live.data.map_entity)}
+        failed={data.failedPictures}
+        t={t}
+      />
       <LastClean {...props} />
     </>
   );

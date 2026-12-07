@@ -48,6 +48,7 @@ function element(data: Partial<DashboardData>, nav: Partial<Nav> = {}, language 
         retryMore: () => {},
         useRecord: () => ready(full),
         mapPicture: () => null,
+        failedPictures: new Set(),
         ...data,
       }}
       nav={{ panel: 'history', recordId: null, available: () => true, open: () => {}, ...nav }}

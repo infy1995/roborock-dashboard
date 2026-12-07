@@ -34,6 +34,7 @@ async function show(data: Partial<DashboardData>, nav: Partial<Nav> = {}, langua
         retryMore: () => {},
         useRecord: () => ({ status: 'loading' }),
         mapPicture: () => null,
+        failedPictures: new Set(),
         ...data,
       }}
       nav={{ panel: 'now', recordId: null, available: () => true, open, ...nav }}
@@ -68,6 +69,7 @@ describe('now panel while cleaning', () => {
           retryMore: () => {},
           useRecord: () => ({ status: 'loading' }),
           mapPicture: () => null,
+          failedPictures: new Set(),
         }}
         nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
         t={t}
@@ -373,6 +375,44 @@ describe('now panel map', () => {
     expect(wrapper.querySelector('p.secondary')?.textContent).toBe(t('now.no_steps'));
   });
 
+  it('keeps the earlier steps open and the focus while the map goes and comes back', async () => {
+    const small: TimelineEvent[] = [1, 2, 3, 4, 5].map((n) => ({
+      time: begin + 1000 + n,
+      type: 'unknown',
+      raw_type: 100 + n,
+      values: {},
+    }));
+    const live = ready({ ...active, events: [...active.events, ...small] });
+    const failedPictures = new Set<string>();
+    const element = (current: { url: string; name: string } | null) => (
+      <NowPanel
+        data={{
+          live,
+          history: list(records),
+          stateText: 'Cleaning',
+          loadMore: () => {},
+          retryMore: () => {},
+          useRecord: () => ({ status: 'loading' }),
+          mapPicture: () => current,
+          failedPictures,
+        }}
+        nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
+        t={t}
+        language="en"
+      />
+    );
+    const root = await mount(element(picture));
+    await settle(() => button(root, 'Show earlier')!.click());
+    const toggle = button(root, 'Hide earlier')!;
+    toggle.focus();
+    await mount(element(null), root);
+    expect(image(root)).toBeNull();
+    await mount(element(picture), root);
+    expect(image(root)).not.toBeNull();
+    expect(button(root, 'Hide earlier')).toBe(toggle);
+    expect(document.activeElement).toBe(toggle);
+  });
+
   it('shows the map while idle, above the last clean', async () => {
     const { root } = await show({
       live: ready(idle),
@@ -392,8 +432,7 @@ describe('now panel map', () => {
     expect(root.querySelector('.map-frame')).toBeNull();
     expect(root.querySelector('.with-map')).toBeNull();
     expect(root.querySelector('.timeline')).not.toBeNull();
-    // The steps stay where they were: no extra element around them.
-    expect(root.querySelector('.timeline')!.parentElement).toBe(root);
+    expect(root.querySelector('.timeline')!.parentElement?.className).toBe('steps');
   });
 
   it('shows no map and no line when the live data names none', async () => {

@@ -1,5 +1,5 @@
 import { fakeHass, VACUUM } from '../testing/fake-hass';
-import { findVacuum, mapPicture, partsUp, vacuumView, watchedEntities, type Hass } from './hass';
+import { findVacuum, mapPicture, mapSkipReason, partsUp, vacuumView, watchedEntities, type Hass } from './hass';
 
 const up = (hass: Hass) => partsUp(hass, watchedEntities(hass.entities, VACUUM));
 
@@ -127,6 +127,25 @@ describe('mapPicture', () => {
     ['a lost connection', MAP, withMap('1', { entity_picture: PICTURE }, { connected: false })],
   ])('gives nothing for %s', (_name, id, hass) => {
     expect(mapPicture(hass, id)).toBeNull();
+  });
+
+  it.each([
+    ['not connected', MAP, withMap('1', { entity_picture: PICTURE }, { connected: false })],
+    ['no map entity named', null, withMap('1', { entity_picture: PICTURE })],
+    ['the map entity is not in Home Assistant', 'image.gone', withMap('1')],
+    ['the map entity is unavailable', MAP, withMap('unavailable', { entity_picture: PICTURE })],
+    ['the map entity is unavailable', MAP, withMap('unknown', { entity_picture: PICTURE })],
+    ['the map entity has no picture', MAP, withMap('1')],
+    [null, MAP, withMap('1', { entity_picture: PICTURE })],
+  ])('tells why there is no picture: %s', (reason, id, hass) => {
+    expect(mapSkipReason(hass, id)).toBe(reason);
+  });
+
+  it('tells that it waits for a new state', () => {
+    const hass = withMap('1', { entity_picture: PICTURE });
+    expect(mapSkipReason(hass, MAP, hass.states)).toBe(
+      'waiting for a new state after a reconnect or a reattach',
+    );
   });
 
   it('counts a missing connected as connected', () => {

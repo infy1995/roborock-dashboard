@@ -401,7 +401,12 @@ Rules of the card:
   it is null while `hass.connected` is false and, after the connection came
   back or the card was detached, until `hass.states` holds a new object for the
   entity (`connected` turns true before the states are refreshed, so the old
-  object may hold an old token). The picture URL holds a token that
+  object may hold an old token). The shell therefore keeps the states already
+  while disconnected, as Home Assistant's own `ready` listener runs before the
+  card's, and the element does so for what it is sent while detached. The shell
+  logs why there is no picture, once for each change of the reason
+  (`mapSkipReason`), and holds the URLs that failed to load
+  (`failedPictures`) for the life of the card. The picture URL holds a token that
   core rotates, and a request with an old one is a failed login for Home
   Assistant, so `MapPicture` puts the `<img>` in the page only while the card is
   attached, in view and the tab is shown (`useVisible`), always with the URL of

@@ -114,6 +114,30 @@ describe('element', () => {
     expect(root.querySelector('img.map')?.getAttribute('src')).toContain('/new?token=2');
   });
 
+  it('waits for new states after a reconnect that happened while it was detached', async () => {
+    const fake = fakeConnection();
+    const hass = fakeHass({ connection: fake.connection });
+    const { element, root } = await add(config, hass);
+    await settle(() => element.remove());
+    const withToken = (token: string) => ({
+      ...hass.states,
+      [MAP]: { ...hass.states[MAP]!, attributes: { entity_picture: `/map?token=${token}` } },
+    });
+    // New states while away, then the connection is lost and comes back.
+    const later = withToken('later');
+    await settle(() => {
+      element.hass = { ...hass, states: later, connected: false };
+      element.hass = { ...hass, states: later, connected: true };
+    });
+    await settle(() => document.body.append(element));
+    await settle(() => fake.latest('live').send(liveActive));
+    expect(root.querySelector('img.map')).toBeNull();
+    await settle(() => {
+      element.hass = { ...hass, states: withToken('fresh'), connected: true };
+    });
+    expect(root.querySelector('img.map')?.getAttribute('src')).toContain('token=fresh');
+  });
+
   it('moves its subscriptions to another vacuum', async () => {
     const fake = fakeConnection();
     const states = {

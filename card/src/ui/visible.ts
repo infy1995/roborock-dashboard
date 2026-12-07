@@ -15,7 +15,10 @@ export function useVisible(ref: RefObject<Element | null>): boolean {
   const inView = useRef(typeof IntersectionObserver === 'undefined');
 
   const check = () =>
-    setVisible(ref.current!.isConnected && inView.current && document.visibilityState === 'visible');
+    // The ref may be cleared before the cleanup that stops the reports.
+    setVisible(
+      ref.current?.isConnected === true && inView.current && document.visibilityState === 'visible',
+    );
 
   // Every render: a card attached again is not announced to the observer of a
   // page that never saw it leave, but it gets a new state to render.

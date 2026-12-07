@@ -25,6 +25,8 @@ export interface DashboardData {
    * or Home Assistant is not connected.
    */
   mapPicture(entityId: string | null | undefined): { url: string; name: string } | null;
+  /** The urls of pictures that failed to load, kept for the life of the card. */
+  failedPictures: Set<string>;
 }
 
 export interface Nav {

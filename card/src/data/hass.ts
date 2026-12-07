@@ -67,30 +67,57 @@ export function partsUp(hass: Hass, watched: string[]): string[] {
 }
 
 /**
- * The picture of an image entity, to be requested now, or null. Null while the
- * connection is lost: Home Assistant is then restarting or reloading, the state
- * is frozen and a request with a token that is no longer valid counts as a
- * failed login there. The url carries the entity's state (the time of its last
+ * Why the picture of an image entity must not be requested now, in words for
+ * the log, or null if it may. Not while the connection is lost: Home Assistant
+ * is then restarting or reloading, the state is frozen and a request with a
+ * token that is no longer valid counts as a failed login there. `stale` is the
+ * `states` the card held while disconnected, when the connection came back or
+ * when it was detached: `connected` is true again before the states are
+ * refreshed, so an entity that is still the same object there may hold an old
+ * token.
+ */
+export function mapSkipReason(
+  hass: Hass,
+  entityId: string | null | undefined,
+  stale?: Hass['states'],
+): string | null {
+  if (hass.connected === false) {
+    return 'not connected';
+  }
+  if (!entityId) {
+    return 'no map entity named';
+  }
+  const entity = hass.states[entityId];
+  if (!entity) {
+    return 'the map entity is not in Home Assistant';
+  }
+  if (stale?.[entityId] === entity) {
+    return 'waiting for a new state after a reconnect or a reattach';
+  }
+  if (entity.state === 'unavailable' || entity.state === 'unknown') {
+    return 'the map entity is unavailable';
+  }
+  return entity.attributes.entity_picture ? null : 'the map entity has no picture';
+}
+
+/**
+ * The picture of an image entity, to be requested now, or null (see
+ * `mapSkipReason`). The url carries the entity's state (the time of its last
  * image), because `entity_picture` changes only when the access token rotates.
- * `stale` is the `states` the card held when the connection came back or when it
- * was detached: `connected` is true again before the states are refreshed, so
- * an entity that is still the same object there may hold an old token.
  */
 export function mapPicture(
   hass: Hass,
   entityId: string | null | undefined,
   stale?: Hass['states'],
 ): { url: string; name: string } | null {
-  if (hass.connected === false || !entityId) {
+  if (mapSkipReason(hass, entityId, stale) !== null) {
     return null;
   }
-  const entity = hass.states[entityId];
-  const picture = entity?.attributes.entity_picture;
-  if (stale?.[entityId] === entity || !entity || !picture || entity.state === 'unavailable' || entity.state === 'unknown') {
-    return null;
-  }
-  const url = `${picture}${picture.includes('?') ? '&' : '?'}_=${encodeURIComponent(entity.state)}`;
-  return { url, name: entity.attributes.friendly_name || entityId };
+  // Without a reason to skip, the entity and its picture are there.
+  const { state, attributes } = hass.states[entityId!]!;
+  const picture = attributes.entity_picture!;
+  const url = `${picture}${picture.includes('?') ? '&' : '?'}_=${encodeURIComponent(state)}`;
+  return { url, name: attributes.friendly_name || entityId! };
 }
 
 /** What the card shows of the vacuum entity; null if there is no such entity. */

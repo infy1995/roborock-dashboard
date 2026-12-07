@@ -132,6 +132,14 @@ describe('shell', () => {
 });
 
 describe('shell and the map', () => {
+  // The card logs why it shows no map.
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   const imageState = (id: string, token: string) => ({
     entity_id: id,
     state: '2026-12-06',
@@ -144,14 +152,14 @@ describe('shell and the map', () => {
       id: 'now',
       titleKey: 'panel.now',
       component: ({ data, t }) => (
-        <MapPicture picture={data.mapPicture('image.now')} t={t} />
+        <MapPicture picture={data.mapPicture('image.now')} failed={data.failedPictures} t={t} />
       ),
     },
     {
       id: 'history',
       titleKey: 'panel.history',
       component: ({ data, t }) => (
-        <MapPicture picture={data.mapPicture('image.history')} t={t} />
+        <MapPicture picture={data.mapPicture('image.history')} failed={data.failedPictures} t={t} />
       ),
     },
   ];
@@ -197,11 +205,65 @@ describe('shell and the map', () => {
     expect(sources(root)).toEqual(['/api/image_proxy/image.now?token=a&_=2026-12-06']);
   });
 
-  it('shows no map while Home Assistant is disconnected, and the map again when it is back', async () => {
-    const { root, hass, element } = await card(false);
+  it('shows no map with the old states in the order Home Assistant reconnects', async () => {
+    const { root, hass, element, fake } = await card();
+    expect(sources(root)).toHaveLength(1);
+    await mount(element({ ...hass, connected: false }), root);
     expect(sources(root)).toEqual([]);
+    // Home Assistant's own listener runs first: `connected`, with the old states.
     await mount(element({ ...hass, connected: true }), root);
-    expect(sources(root)).toEqual(['/api/image_proxy/image.now?token=a&_=2026-12-06']);
+    expect(sources(root)).toEqual([]);
+    // Only then the card hears `ready`.
+    await settle(() => fake.reconnect());
+    expect(sources(root)).toEqual([]);
+    const states = { ...hass.states, 'image.now': imageState('image.now', 'f') };
+    await mount(element({ ...hass, states, connected: true }), root);
+    expect(sources(root)).toEqual(['/api/image_proxy/image.now?token=f&_=2026-12-06']);
+  });
+
+  it('does not ask again for a picture that failed, also after another panel', async () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const { root, hass, element } = await card();
+    await settle(() => {
+      root.querySelector('img.map')!.dispatchEvent(new Event('error'));
+    });
+    expect(sources(root)).toEqual([]);
+    await settle(() => button(root, 'History')!.click());
+    expect(sources(root)).toHaveLength(1);
+    await settle(() => button(root, 'Now')!.click());
+    expect(sources(root)).toEqual([]);
+    // A changed url is asked for.
+    const states = { ...hass.states, 'image.now': imageState('image.now', 'g') };
+    await mount(element({ ...hass, states }), root);
+    expect(sources(root)).toEqual(['/api/image_proxy/image.now?token=g&_=2026-12-06']);
+    vi.restoreAllMocks();
+  });
+
+  it('logs why there is no map, once for each change of the reason', async () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const said = () =>
+      debug.mock.calls
+        .filter(([text]) => String(text).includes('no map'))
+        .map(([text, reason]) => [text, reason]);
+    const line = (reason: string) => ['roborock-dashboard-card: no map: %s', reason];
+    const { root, hass, element } = await card();
+    expect(said()).toEqual([]);
+    await mount(element({ ...hass, connected: false }), root);
+    await mount(element({ ...hass, connected: false }), root);
+    expect(said()).toEqual([line('not connected')]);
+    await mount(element({ ...hass, connected: true }), root);
+    await mount(element({ ...hass, connected: true }), root);
+    const waiting = 'waiting for a new state after a reconnect or a reattach';
+    expect(said()).toEqual([line('not connected'), line(waiting)]);
+    const fresh = { ...hass.states, 'image.now': imageState('image.now', 'h') };
+    await mount(element({ ...hass, states: fresh }), root);
+    expect(said()).toHaveLength(2);
+    // The same reason after the map was shown is said again.
+    await mount(element({ ...hass, states: fresh, connected: false }), root);
+    expect(said()).toEqual([line('not connected'), line(waiting), line('not connected')]);
+    // No address and no token in anything the card logged.
+    expect(JSON.stringify(debug.mock.calls)).not.toMatch(/token|image_proxy/);
+    vi.restoreAllMocks();
   });
 
   it('asks for no picture after a reconnect until the states are new', async () => {

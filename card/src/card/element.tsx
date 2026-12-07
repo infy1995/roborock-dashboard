@@ -51,7 +51,10 @@ function Card({
 export class RoborockDashboardCard extends HTMLElement {
   private config: CardConfig | null = null;
   private _hass: Hass | null = null;
-  /** The states held when the card was detached; they may hold old picture tokens. */
+  /**
+   * The states held when the card was detached, or sent to it detached without
+   * a connection; they may hold old picture tokens.
+   */
   private stale: Hass['states'] | undefined;
   private readonly root = this.attachShadow({ mode: 'open' });
 
@@ -69,6 +72,10 @@ export class RoborockDashboardCard extends HTMLElement {
   }
 
   set hass(hass: Hass) {
+    // Detached, nothing renders to keep the states of a lost connection.
+    if (!this.isConnected && hass.connected === false) {
+      this.stale = hass.states;
+    }
     this._hass = hass;
     this.update();
   }

@@ -296,7 +296,7 @@ dt {
   border-radius: 8px;
   background: var(--secondary-background-color);
 }
-.with-map .secondary {
+.steps > .secondary {
   margin-top: 4px;
 }
 /* The map and the steps: stacked, the map first; side by side in a wide card. */
