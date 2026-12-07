@@ -18,6 +18,65 @@ const placed = async (card: Locator, found: Locator) => {
 const button = (card: Locator, name: 'Zoom in' | 'Zoom out' | 'Show the whole map') =>
   card.getByRole('button', { name, exact: true });
 
+/**
+ * Gives the map entity of the demo an opaque picture of `width` x `height`, which
+ * the card shows whole, and waits until the card has its shape.
+ */
+async function showPicture(card: Locator, width: number, height: number) {
+  await card.evaluate(
+    (element: RoborockDashboardCard, [wide, high]) => {
+      const svg =
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${wide}" height="${high}">` +
+        `<rect width="${wide}" height="${high}" fill="teal"/></svg>`;
+      const states = Object.entries(element.hass!.states).map(([id, state]) => [
+        id,
+        id.startsWith('image.')
+          ? {
+              ...state,
+              attributes: {
+                ...state!.attributes,
+                entity_picture: `data:image/svg+xml,${encodeURIComponent(svg)}#`,
+              },
+            }
+          : state,
+      ]);
+      element.hass = { ...element.hass!, states: Object.fromEntries(states) };
+    },
+    [width, height],
+  );
+  const shape = new RegExp(`--map-w: ?${width};`);
+  await expect(card.locator('.map-view')).toHaveAttribute('style', shape);
+}
+
+/** The sides of a box on the page. */
+const sides = async (found: Locator) => {
+  const { x, y, width, height } = await box(found);
+  return { left: x, top: y, right: x + width, bottom: y + height, width, height };
+};
+
+/**
+ * How far the whole map, or the layer of a zoomed one, lies from where it
+ * should: within the view on each axis where it is larger, up to the edges,
+ * and in the middle where it is not. 0 where all is right.
+ */
+async function misplaced(card: Locator) {
+  const view = await sides(card.locator('.map-view'));
+  const layer = await sides(card.locator('.map-zoom'));
+  const axis = (start: 'left' | 'top', end: 'right' | 'bottom', size: 'width' | 'height') =>
+    layer[size] > view[size] + 0.5
+      ? Math.max(0, layer[start] - view[start], view[end] - layer[end])
+      : Math.abs(layer[start] + layer[end] - view[start] - view[end]) / 2;
+  return Math.max(axis('left', 'right', 'width'), axis('top', 'bottom', 'height'));
+}
+
+/** Presses a key on the focused view as often as given, and lets the card draw. */
+async function pressMany(card: Locator, key: string, times: number) {
+  for (let count = 0; count < times; count += 1) {
+    await card.page().keyboard.press(key);
+  }
+  await drawn(card.page());
+}
+
 for (const view of ['card', 'panel'] as const) {
   test.describe(`the zoom of the map in the ${view} view`, () => {
     test('enlarges the loaded picture within its frame, and back', async ({ page }, testInfo) => {
@@ -56,8 +115,12 @@ for (const view of ['card', 'panel'] as const) {
       const frame = card.locator('.map-view');
       const first = await box(image);
       await button(card, 'Zoom in').focus();
+      // Twice, so that the map is wider than the view, which may be wider than it.
       await page.keyboard.press('Enter');
-      await expect.poll(async () => (await box(image)).width).toBeGreaterThan(first.width);
+      await page.keyboard.press('Enter');
+      await expect
+        .poll(async () => (await box(image)).width)
+        .toBeGreaterThan(first.width * 2.2);
       // The view stands before its buttons in the order of the Tab key.
       await page.keyboard.press('Shift+Tab');
       await expect(frame).toBeFocused();
@@ -108,34 +171,17 @@ test('the view of the map cannot be scrolled', async ({ page }) => {
 });
 
 // A very tall map in a low window of the panel view is narrower than the three
-// buttons are side by side.
+// buttons are side by side; they stay in the corner of the view, which is not.
 test('all buttons stay usable on a very narrow map', { tag: '@desktop' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 520 });
   const card = await openDemo(page, { view: 'panel' });
   await loadedMap(card);
-  await card.evaluate((element: RoborockDashboardCard) => {
-    const svg =
-      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="1000">' +
-      '<rect width="200" height="1000" fill="teal"/></svg>';
-    const states = Object.entries(element.hass!.states).map(([id, state]) => [
-      id,
-      id.startsWith('image.')
-        ? {
-            ...state,
-            attributes: {
-              ...state!.attributes,
-              entity_picture: `data:image/svg+xml,${encodeURIComponent(svg)}#`,
-            },
-          }
-        : state,
-    ]);
-    element.hass = { ...element.hass!, states: Object.fromEntries(states) };
-  });
+  await showPicture(card, 200, 1000);
   const frame = card.locator('.map-view');
-  await expect(frame).toHaveAttribute('style', /--map-w: ?200;/);
   // Narrow enough to matter: three buttons in a row take 112 px with their margin.
-  await expect.poll(async () => (await box(frame)).width).toBeLessThan(112);
+  await expect.poll(async () => (await box(card.locator('.map-zoom'))).width).toBeLessThan(112);
   const view = await box(frame);
+  expect(Math.abs(view.width - (await box(card.locator('.map-frame'))).width)).toBeLessThan(1);
   for (const name of ['Zoom in', 'Zoom out', 'Show the whole map'] as const) {
     const found = await box(button(card, name));
     expect(found.width).toBe(32);
@@ -170,6 +216,88 @@ test('the buttons lie inside the map of a narrow card', async ({ page }, testInf
   expect(await sticking(card)).toEqual([]);
   await shot(card, testInfo, 'zoomed-narrow');
 });
+
+// A map twice as high as wide is higher than the view of the card: the view
+// still fills the width of its frame, and in the panel view its height too.
+for (const view of ['card', 'panel'] as const) {
+  test.describe(`a tall map in the ${view} view`, () => {
+    async function open(page: Page) {
+      const card = await openDemo(page, { view });
+      await loadedMap(card);
+      await showPicture(card, 300, 600);
+      return card;
+    }
+
+    test('lies whole in the middle of a view that fills its frame, and fills it zoomed', async ({
+      page,
+    }, testInfo) => {
+      const card = await open(page);
+      const frame = await sides(card.locator('.map-frame'));
+      const seen = await sides(card.locator('.map-view'));
+      expect(Math.abs(seen.width - frame.width)).toBeLessThan(1);
+      if (view === 'panel' && testInfo.project.name === 'desktop') {
+        await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
+        expect(Math.abs(seen.height - frame.height)).toBeLessThan(1);
+      }
+      // Whole, the map is as high as the view and keeps its shape.
+      const map = await sides(card.locator('.map-zoom'));
+      expect(Math.abs(map.height - seen.height)).toBeLessThan(1);
+      expect(Math.abs(map.width - map.height / 2)).toBeLessThan(1);
+      expect(map.width).toBeLessThan(seen.width - 10);
+      expect(await misplaced(card)).toBeLessThan(1);
+      // At 5 times it is wider than the view and covers it.
+      for (let count = 0; count < 4; count += 1) {
+        await button(card, 'Zoom in').click();
+      }
+      await expect(button(card, 'Zoom in')).toHaveAttribute('aria-disabled', 'true');
+      await drawn(page);
+      // Measured again: a click may have scrolled the page.
+      const layer = await sides(card.locator('.map-zoom'));
+      const zoomed = await sides(card.locator('.map-view'));
+      expect(layer.left).toBeLessThanOrEqual(zoomed.left + 0.5);
+      expect(layer.top).toBeLessThanOrEqual(zoomed.top + 0.5);
+      expect(layer.right).toBeGreaterThanOrEqual(zoomed.right - 0.5);
+      expect(layer.bottom).toBeGreaterThanOrEqual(zoomed.bottom - 0.5);
+      expect(await sticking(card)).toEqual([]);
+      await shot(card, testInfo, `tall-zoomed-${view}`);
+    });
+
+    test('moves only as far as the view lets it, and not where it is narrower', async ({
+      page,
+    }, testInfo) => {
+      const card = await open(page);
+      const frame = card.locator('.map-view');
+      const layer = card.locator('.map-zoom');
+      await button(card, 'Zoom in').click();
+      await button(card, 'Zoom in').click();
+      await frame.focus();
+      await drawn(page);
+      // At 2.25 times the map is narrower than the view of a wide card, and wider
+      // than that of a phone; it is higher than either.
+      const narrower = (await box(layer)).width < (await box(frame)).width;
+      expect(narrower).toBe(testInfo.project.name === 'desktop');
+      for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
+        await pressMany(card, key, 15);
+        expect(await misplaced(card), key).toBeLessThan(1);
+      }
+      /** How far an edge of the map is from that of the view; a click may scroll both. */
+      const apart = async (side: 'left' | 'top' | 'right' | 'bottom') =>
+        Math.abs((await sides(layer))[side] - (await sides(frame))[side]);
+      // Up to the edges, and so as far as the map goes.
+      expect(await apart('bottom')).toBeLessThan(1);
+      await pressMany(card, 'ArrowUp', 15);
+      expect(await apart('top')).toBeLessThan(1);
+      // Wider than the view at 5 times: up to its edges.
+      await button(card, 'Zoom in').click();
+      await button(card, 'Zoom in').click();
+      await frame.focus();
+      await pressMany(card, 'ArrowLeft', 30);
+      expect(await apart('left')).toBeLessThan(1);
+      await pressMany(card, 'ArrowRight', 30);
+      expect(await apart('right')).toBeLessThan(1);
+    });
+  });
+}
 
 // Each test has a browser context of its own, so none sees what another stored.
 test.describe('the zoom that is remembered', () => {
@@ -394,7 +522,7 @@ test.describe('the mouse on the map', { tag: '@desktop' }, () => {
   }
 
   test('Ctrl and the wheel zoom around the pointer, and the page not', async ({ page }) => {
-    const { image, frame } = await open(page);
+    const { card, image, frame } = await open(page);
     const first = await box(image);
     const view = await box(frame);
     // A quarter in from the top left, so that "around the pointer" shows.
@@ -404,27 +532,52 @@ test.describe('the mouse on the map', { tag: '@desktop' }, () => {
       const { x, y, width, height } = await box(image);
       return { x: (at.x - x) / width, y: (at.y - y) / height };
     };
-    const point = await under();
     await page.mouse.move(at.x, at.y);
     // Downwards on the whole map: nothing to zoom, and not for the browser.
     await turn(page, 100, true);
     expect(await box(image)).toEqual(first);
+    // Zoomed in so far that the map is larger than the view, which is wider than
+    // the whole map: else it stays in the middle of the view.
+    await button(card, 'Zoom in').click();
+    await button(card, 'Zoom in').click();
+    await expect
+      .poll(async () => Math.abs((await box(image)).width - first.width * 2.25))
+      .toBeLessThanOrEqual(1);
+    await page.mouse.move(at.x, at.y);
+    const point = await under();
     await turn(page, -100, true);
     await expect
-      .poll(async () => Math.abs((await box(image)).width - first.width * Math.exp(0.25)))
+      .poll(async () => Math.abs((await box(image)).width - first.width * 2.25 * Math.exp(0.25)))
       .toBeLessThanOrEqual(1);
     expect((await under()).x).toBeCloseTo(point.x, 2);
     expect((await under()).y).toBeCloseTo(point.y, 2);
     // To the most, 5 times, and once more.
-    for (let count = 0; count < 7; count += 1) {
+    for (let count = 0; count < 4; count += 1) {
       await turn(page, -100, true);
     }
     await expect
       .poll(async () => Math.abs((await box(image)).width - first.width * 5))
       .toBeLessThanOrEqual(1);
     expect(await wheels(page)).toEqual(
-      Array.from({ length: 9 }, () => ({ ctrlKey: true, defaultPrevented: true })),
+      Array.from({ length: 6 }, () => ({ ctrlKey: true, defaultPrevented: true })),
     );
+  });
+
+  test('the wheel and a double click work beside the whole map too', async ({ page }) => {
+    const { card, image, frame } = await open(page, 'panel');
+    const first = await placed(card, image);
+    const map = await box(card.locator('.map-zoom'));
+    const view = await box(frame);
+    // The view is wider than the map, and the pointer between their left edges.
+    expect(map.x - view.x).toBeGreaterThan(40);
+    const at = { x: view.x + 20, y: view.y + view.height / 2 };
+    await page.mouse.move(at.x, at.y);
+    await turn(page, -100);
+    await expect
+      .poll(async () => Math.abs((await box(image)).width - first.width * Math.exp(0.25)))
+      .toBeLessThanOrEqual(1);
+    await page.mouse.dblclick(at.x, at.y);
+    await expect.poll(() => placed(card, image)).toEqual(first);
   });
 
   test('a plain wheel over the map scrolls the page of the card view', async ({ page }) => {

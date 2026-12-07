@@ -2,7 +2,7 @@
 // click) and by touch (a pinch, and one finger on a zoomed map).
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { panBy, WHOLE, zoomAt, type Zoom } from './zoom';
+import { panBy, same, WHOLE, zoomAt, type Point, type Zoom } from './zoom';
 
 /** The most of a turn of the wheel that counts at once, in pixels. */
 const MOST = 25;
@@ -43,7 +43,9 @@ function measure(touches: Touch[]): Fingers {
  * image. `fixed`: the page does not scroll, so the wheel alone zooms, else only
  * with Ctrl, which is also how a browser reports a pinch on a touchpad.
  * `set` stores a zoom it changes unless told not to: a drag or a pinch is stored
- * once, as it ends, by `store`, which stores the zoom there is.
+ * once, as it ends, by `store`, which stores the zoom there is. `room`: how many
+ * times as wide and as high as the whole map, in its middle, the view is; the
+ * gestures count in fractions of that map, also beside it.
  */
 export function useZoomGestures(
   view: RefObject<HTMLElement | null>,
@@ -51,10 +53,11 @@ export function useZoomGestures(
   set: (zoom: Zoom, store?: boolean) => void,
   store: () => void,
   fixed: boolean,
+  room: Point,
 ): void {
   // For the listeners, which stay while these change with every draw.
-  const latest = useRef({ current, set, store, fixed });
-  latest.current = { current, set, store, fixed };
+  const latest = useRef({ current, set, store, fixed, room });
+  latest.current = { current, set, store, fixed, room };
   // The view is removed when a picture fails and is a new element with the next
   // one, so the listeners follow the element.
   const [element, setElement] = useState<HTMLElement | null>(null);
@@ -87,7 +90,20 @@ export function useZoomGestures(
       const { current, set } = latest.current;
       const before = current();
       set(next, false);
-      unstored ||= current() !== before;
+      unstored ||= !same(current(), before);
+    };
+    /** Where the whole map lies on the screen: in the middle of the view. */
+    const area = () => {
+      const box = element.getBoundingClientRect();
+      const { room } = latest.current;
+      const width = box.width / room.x;
+      const height = box.height / room.y;
+      return {
+        left: box.left + (box.width - width) / 2,
+        top: box.top + (box.height - height) / 2,
+        width,
+        height,
+      };
     };
     /** Stores where a drag or a pinch left the map. */
     const keep = () => {
@@ -124,12 +140,14 @@ export function useZoomGestures(
       // Also where nothing changes, else the browser would zoom the page.
       event.preventDefault();
       const delta = event.deltaMode === 0 ? event.deltaY : event.deltaY * LINE;
-      const box = element.getBoundingClientRect();
+      const map = area();
       set(
-        zoomAt(current(), Math.exp(-Math.min(MOST, Math.max(-MOST, delta)) / 100), {
-          x: (event.clientX - box.left) / box.width,
-          y: (event.clientY - box.top) / box.height,
-        }),
+        zoomAt(
+          current(),
+          Math.exp(-Math.min(MOST, Math.max(-MOST, delta)) / 100),
+          { x: (event.clientX - map.left) / map.width, y: (event.clientY - map.top) / map.height },
+          latest.current.room,
+        ),
       );
     };
     const onDown = (event: PointerEvent) => {
@@ -156,13 +174,13 @@ export function useZoomGestures(
         return;
       }
       strayed ||= Math.hypot(event.clientX - start.x, event.clientY - start.y) > STILL;
-      const box = element.getBoundingClientRect();
+      const map = area();
       const by = {
-        x: (event.clientX - drag.x) / box.width,
-        y: (event.clientY - drag.y) / box.height,
+        x: (event.clientX - drag.x) / map.width,
+        y: (event.clientY - drag.y) / map.height,
       };
       drag = { pointer: drag.pointer, x: event.clientX, y: event.clientY };
-      move(panBy(latest.current.current(), by));
+      move(panBy(latest.current.current(), by, latest.current.room));
     };
     const onEnd = (event: PointerEvent) => {
       if (event.pointerId === drag?.pointer) {
@@ -233,15 +251,17 @@ export function useZoomGestures(
       // A new finger, or others than before, only start from where they are,
       // without a jump.
       if (event.type === 'touchmove' && held?.ids === now.ids) {
-        const box = element.getBoundingClientRect();
+        const map = area();
+        const { room } = latest.current;
         // The point between the fingers stays between them.
-        const zoomed = zoomAt(current(), held.span > 0 ? now.span / held.span : 1, {
-          x: (held.x - box.left) / box.width,
-          y: (held.y - box.top) / box.height,
-        });
-        move(
-          panBy(zoomed, { x: (now.x - held.x) / box.width, y: (now.y - held.y) / box.height }),
+        const zoomed = zoomAt(
+          current(),
+          held.span > 0 ? now.span / held.span : 1,
+          { x: (held.x - map.left) / map.width, y: (held.y - map.top) / map.height },
+          room,
         );
+        const by = { x: (now.x - held.x) / map.width, y: (now.y - held.y) / map.height };
+        move(panBy(zoomed, by, room));
       }
       held = now;
     };

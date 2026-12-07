@@ -18,6 +18,8 @@ describe('zoom', () => {
   it('keeps the scale within its limits and the view within the map', () => {
     expectZoom(clamp({ scale: 9, x: 0, y: 1 }), 5, 0.1, 0.9);
     expect(clamp({ scale: 0.5, x: 0.2, y: 0.2 })).toStrictEqual(WHOLE);
+    // A view with the shape of the map, the default.
+    expectZoom(clamp({ scale: 4, x: 0, y: 1 }, { x: 1, y: 1 }), 4, 0.125, 0.875);
   });
 
   it('takes a scale that is all but at a limit as the limit', () => {
@@ -40,6 +42,38 @@ describe('zoom', () => {
   it('moves the map, but not out of its frame', () => {
     expectZoom(panBy({ scale: 2, x: 0.5, y: 0.5 }, { x: 0.5, y: 0 }), 2, 0.25, 0.5);
     expectZoom(panBy({ scale: 2, x: 0.5, y: 0.5 }, { x: 9, y: -9 }), 2, 0.25, 0.75);
+  });
+
+  it('lets a view with room to spare show the map up to its edges, and no further', () => {
+    // Three times as wide as the map: at 4 times, the map is wider than the view.
+    expectZoom(clamp({ scale: 4, x: 0, y: 0 }, { x: 3, y: 1 }), 4, 0.375, 0.125);
+    expectZoom(clamp({ scale: 4, x: 1, y: 1 }, { x: 3, y: 1 }), 4, 0.625, 0.875);
+    expectZoom(clamp({ scale: 4, x: 0.45, y: 0.3 }, { x: 3, y: 1 }), 4, 0.45, 0.3);
+    expectZoom(clamp({ scale: 4, x: 0.1, y: 0.1 }, { x: 1, y: 2 }), 4, 0.125, 0.25);
+  });
+
+  it('keeps a map in the middle of a view it does not fill', () => {
+    expectZoom(clamp({ scale: 2, x: 0.2, y: 0.2 }, { x: 3, y: 1 }), 2, 0.5, 0.25);
+    // Exactly as wide as the view, and all but that.
+    expectZoom(clamp({ scale: 3, x: 0.2, y: 0.5 }, { x: 3, y: 1 }), 3, 0.5, 0.5);
+    expect(clamp({ scale: 3, x: 0.2, y: 0.5 }, { x: 3 - 1e-12, y: 1 }).x).toBe(0.5);
+  });
+
+  it('keeps a point outside the map, in the room beside it, where it is', () => {
+    const room = { x: 2, y: 1 };
+    const at = { x: -0.25, y: 0.5 };
+    const before = { scale: 2, x: 0.5, y: 0.5 };
+    const after = zoomAt(before, 2, at, room);
+    // The point of the map under `at`, before and after.
+    expect(after.x + (at.x - 0.5) / after.scale).toBeCloseTo(before.x + (at.x - 0.5) / 2);
+    expectZoom(after, 4, 0.3125, 0.5);
+    // Where the map is no wider than the view, it stays in the middle.
+    expectZoom(zoomAt(WHOLE, 1.5, at, room), 1.5, 0.5, 0.5);
+  });
+
+  it('moves the map within the view with room to spare', () => {
+    expectZoom(panBy({ scale: 4, x: 0.5, y: 0.5 }, { x: 9, y: -9 }, { x: 2, y: 1 }), 4, 0.25, 0.875);
+    expectZoom(panBy({ scale: 1.5, x: 0.5, y: 0.5 }, { x: 9, y: 0 }, { x: 2, y: 1 }), 1.5, 0.5, 0.5);
   });
 
   it('is a transform of the layer, from its top left corner', () => {

@@ -111,18 +111,24 @@ picture without such margins, or one that the browser does not let the card
 read, is shown whole.
 
 The three buttons in the lower right corner of the map zoom in, zoom out and
-show the whole map again; the map can be enlarged up to 5 times. While it is
-zoomed, the Tab key reaches the map as well, just before its buttons, and the
-arrow keys move it. Zooming enlarges the picture the card already has and asks
-Home Assistant for nothing.
+show the whole map again; the map can be enlarged up to 5 times. The map is
+shown in a frame as wide as its place on the card (in a
+[panel view](#panel-view) as high as its column too); the whole map lies in the
+middle of it, and a zoomed one spreads into the empty sides. It can be moved as
+far as its edges reach the frame, and not at all along a side on which it is
+still smaller than the frame. While it is zoomed, the Tab key reaches the map as
+well, just before its buttons, and the arrow keys move it by a tenth of the
+frame. Zooming enlarges the picture the card already has and asks Home
+Assistant for nothing.
 
 The zoom is remembered: it stays when the map is redrawn, when you look at the
 history and back and when the page is loaded again. It is kept in the browser,
 so each device has its own, and for each map apart; showing the whole map
-forgets it. In a browser that does not let the card store anything, it lasts
-only until the page is loaded again.
+forgets it. A frame of another size, as after turning a phone, shows the same
+place as far as it can and keeps it. In a browser that does not let the card
+store anything, it lasts only until the page is loaded again.
 
-With a mouse, hold Ctrl and turn the wheel over the map to zoom at the pointer
+With a mouse, hold Ctrl and turn the wheel over the frame to zoom at the pointer
 (a pinch on a touchpad does the same in most browsers), drag a zoomed map to
 move it and double-click it to show the whole map again; a click that ends in a
 drag is not a double-click. Without Ctrl the wheel scrolls the page as usual,
@@ -244,8 +250,9 @@ the whole page. From 700 px inside the card, in a window at least 500 px high,
 it fills the window below the header of Home Assistant and the page does not
 scroll. What does not fit scrolls on its own:
 
-- "Now": the steps, or the last clean. The map is as large as its column holds
-  and stays wholly on the screen.
+- "Now": the steps, or the last clean. The frame of the map fills its column,
+  and the whole map in it is as large as the column holds and stays wholly on
+  the screen.
 - "History": the list of cleans and, from 1000 px, the details and the timeline
   apart; below that the details and the timeline of a clean together.
 

@@ -4,8 +4,20 @@ import type { ComponentChildren, RefObject } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import type { Translate } from '../i18n';
 import { mapShape, type MapShape, type Whole } from './map-shape';
+import { roomOf, useSize } from './room';
 import { useVisible } from './visible';
-import { MAX_SCALE, panBy, STEP, transform, WHOLE, zoomAt, type Point, type Zoom } from './zoom';
+import {
+  clamp,
+  MAX_SCALE,
+  panBy,
+  same,
+  STEP,
+  transform,
+  WHOLE,
+  zoomAt,
+  type Point,
+  type Zoom,
+} from './zoom';
 import { useZoomGestures } from './zoom-gestures';
 import { readZoom, writeZoom, type ZoomMemory } from './zoom-store';
 
@@ -22,8 +34,10 @@ export interface ShapeMemory {
   whole?: Whole;
 }
 
-/** The middle of the view, which the buttons zoom at. */
+/** The middle of the map, and so of the view, which the buttons zoom at. */
 const MIDDLE: Point = { x: 0.5, y: 0.5 };
+/** The proportions of the map before a picture loaded, as in the stylesheet. */
+const FIRST_SHAPE = { width: 4, height: 3 };
 
 /** How an arrow key moves the map: what is seen goes a tenth of the view its way. */
 const ARROWS: Record<string, Point | undefined> = {
@@ -106,12 +120,16 @@ function Frame({
   const [, setDrawn] = useState(0);
   const redraw = () => setDrawn((count) => count + 1);
   const shown = picture !== 'held' && visible ? picture : null;
-  const current = () => readZoom(memory, entity);
+  // The view fills its frame, so it may be wider or higher than the map. Its size
+  // only changes what is seen of the zoom that is kept, which stays as it is.
+  const room = roomOf(useSize(view), shape.current?.box ?? FIRST_SHAPE);
+  /** The zoom as it is seen, which every change starts from. */
+  const current = () => clamp(readZoom(memory, entity), room);
   const set = (next: Zoom, store = true) => {
     const before = current();
     // Nothing is written then: a second card or tab of this map may have stored
     // another zoom since.
-    if (next.scale === before.scale && next.x === before.x && next.y === before.y) {
+    if (same(next, before)) {
       return;
     }
     if ((next.scale === 1) !== (before.scale === 1)) {
@@ -131,7 +149,7 @@ function Frame({
     writeZoom(memory, entity, next, { store });
     redraw();
   };
-  useZoomGestures(view, current, set, () => writeZoom(memory, entity, current()), fixed);
+  useZoomGestures(view, current, set, () => writeZoom(memory, entity, current()), fixed, room);
   const zoom = current();
   const onKeyDown = (event: KeyboardEvent) => {
     const by = ARROWS[event.key];
@@ -139,7 +157,8 @@ function Frame({
     const own = event.target === event.currentTarget;
     if (by && own && !event.altKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
-      set(panBy(current(), by));
+      // A tenth of the view, which is wider or higher than the map by its room.
+      set(panBy(current(), { x: by.x * room.x, y: by.y * room.y }, room));
     }
   };
   // The keyboard reaches the map only while there is something to move.
@@ -165,14 +184,14 @@ function Frame({
                   <Control
                     label={t('map.zoom_in')}
                     off={zoom.scale === MAX_SCALE}
-                    onClick={() => set(zoomAt(current(), STEP, MIDDLE))}
+                    onClick={() => set(zoomAt(current(), STEP, MIDDLE, room))}
                   >
                     +
                   </Control>
                   <Control
                     label={t('map.zoom_out')}
                     off={zoom.scale === 1}
-                    onClick={() => set(zoomAt(current(), 1 / STEP, MIDDLE))}
+                    onClick={() => set(zoomAt(current(), 1 / STEP, MIDDLE, room))}
                   >
                     −
                   </Control>

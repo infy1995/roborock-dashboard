@@ -358,8 +358,8 @@ view, not previewed, a `medium` or `wide` card in a window at least 500 px high
 (`useTall`) is `fixed`: the wrapper gets that class, the panels the `fixed`
 property. The stylesheet then makes `ha-card` as high as the window below the
 header and the paddings of the view, and passes that height down, so that the
-columns scroll and not the page; the map is sized by its column with container
-units. The panels name the boxes that scroll as regions, and the steps of the
+columns scroll and not the page; the view of the map fills its column, and the
+map in it is sized with container units. The panels name the boxes that scroll as regions, and the steps of the
 running clean stay at their end until the user scrolls away from it
 (`useStickToEnd`). No height is computed in JavaScript.
 
@@ -457,9 +457,20 @@ Rules of the card:
   that same image on a canvas and the view shows the opaque area with a small
   margin; a picture that cannot be read or has no such margins is shown whole,
   with a logged reason. `MapPicture` gives the sizes to the stylesheet as custom
-  properties only. A zoom is a CSS transform of the layer around that image, so
-  it keeps the element and its URL and requests nothing; its buttons lie over
-  the view, outside that layer. `useZoomGestures` listens on the view itself,
+  properties only. The view (`.map-view`, which clips) is as wide as its frame,
+  as high as the map's proportions allow under `--map-max-height` and, where the
+  card is `fixed`, as high as its column; the whole map (`.map-zoom`) keeps its
+  proportions in the middle of it, sized with container units. A zoom is a CSS
+  transform of that layer around the image, so it keeps the element and its URL
+  and requests nothing; its buttons lie in the corner of the view, outside that
+  layer. The zoom (`card/src/ui/zoom.ts`) counts in fractions of the whole map:
+  `useSize` (`card/src/ui/room.ts`) follows the size of the view with a
+  `ResizeObserver`, and `roomOf` says how many times as wide or as high as the
+  map it is (1 without an observer or a size). The kept zoom is clamped by that
+  room only for what is shown, and every change starts from what is shown: on an
+  axis where the map is not larger than the view it stays in the middle, else
+  it moves until its edge meets that of the view. A new size of the view thus
+  changes only what is shown and writes nothing. `useZoomGestures` listens on the view itself,
   with `addEventListener` as the wheel and touch listeners must not be passive,
   and follows the element, which is a new one after a picture that failed. It
   takes the wheel without Ctrl only where the card is `fixed`, as the page then

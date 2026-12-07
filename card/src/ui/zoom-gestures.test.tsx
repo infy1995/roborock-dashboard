@@ -864,3 +864,91 @@ describe('map zoom gestures and what is stored', () => {
     expect(stored()).toBeNull();
   });
 });
+
+describe('map zoom gestures in a view with room to spare', () => {
+  // A square map in a view of 300 x 100: the map is the 100 x 100 in its middle.
+  beforeEach(() => {
+    starts.clear();
+    shape = { current: { width: 100, height: 100, box: { x: 0, y: 0, width: 100, height: 100 } } };
+    vi.mocked(Element.prototype.getBoundingClientRect).mockReturnValue(
+      new DOMRect(0, 0, 300, 100),
+    );
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(300);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(100);
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** The point of the map at `x`, `y` of the view, in fractions of the map. */
+  const under = (x: number, y: number) => ({
+    x: zoom().x + ((x - 100) / 100 - 0.5) / zoom().scale,
+    y: zoom().y + (y / 100 - 0.5) / zoom().scale,
+  });
+
+  it('zooms around the pointer, in fractions of the map', async () => {
+    const root = await shown({ at: { scale: 3.5, x: 0.5, y: 0.5 } });
+    const before = under(100, 0);
+    await wheel(image(root), { ctrlKey: true, deltaY: -100, clientX: 100, clientY: 0 });
+    expect(zoom().scale).toBeCloseTo(3.5 * Math.exp(0.25));
+    expect(under(100, 0).x).toBeCloseTo(before.x);
+    expect(under(100, 0).y).toBeCloseTo(before.y);
+  });
+
+  it('zooms with the pointer beside the map, which stays in the middle', async () => {
+    const root = await shown();
+    const taken = await wheel(view(root), { ctrlKey: true, deltaY: -100, clientX: 10, clientY: 0 });
+    expect(taken).toBe(true);
+    expect(zoom().scale).toBeCloseTo(Math.exp(0.25));
+    // Narrower than the view: in its middle. Higher: the top stays at the top.
+    expect(zoom().x).toBe(0.5);
+    expect(zoom().y).toBeCloseTo(0.5 / Math.exp(0.25));
+  });
+
+  it('drags the map by as much as the pointer, until its edge meets that of the view', async () => {
+    const root = await shown({ at: { scale: 4, x: 0.5, y: 0.5 } });
+    await pointer(image(root), 'pointerdown', { x: 150, y: 50 });
+    // A tenth of the map, which is a fortieth of it at 4 times.
+    await pointer(view(root), 'pointermove', { x: 160, y: 50 });
+    expect(zoom().x).toBeCloseTo(0.475);
+    // Far to the right: the left edge of the map at that of the view.
+    await pointer(view(root), 'pointermove', { x: 900, y: 50 });
+    expect(zoom()).toEqual({ scale: 4, x: 0.375, y: 0.5 });
+  });
+
+  it('keeps a place the view cannot show after a drag that moves nothing', async () => {
+    // Closer to the edge than the view lets the map come.
+    const at = { scale: 4, x: 0.2, y: 0.5 };
+    const root = await shown({ at });
+    const written = vi.spyOn(Storage.prototype, 'setItem');
+    await pointer(image(root), 'pointerdown', { x: 150, y: 50 });
+    await pointer(view(root), 'pointermove', { x: 150, y: 50 });
+    await pointer(view(root), 'pointerup');
+    expect(written).not.toHaveBeenCalled();
+    expect(zoom()).toEqual(at);
+  });
+
+  it('zooms by a pinch beside the map, around the middle of the fingers', async () => {
+    const root = await shown({ at: { scale: 4, x: 0.5, y: 0.5 } });
+    await touch(view(root), 'touchstart', [
+      [1, 0, 50],
+      [2, 100, 50],
+    ]);
+    const before = under(50, 50);
+    await touch(view(root), 'touchmove', [
+      [1, -12.5, 50],
+      [2, 112.5, 50],
+    ]);
+    expect(zoom().scale).toBeCloseTo(5);
+    expect(under(50, 50).x).toBeCloseTo(before.x);
+    expect(zoom().y).toBe(0.5);
+  });
+});

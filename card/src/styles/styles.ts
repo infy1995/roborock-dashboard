@@ -271,11 +271,13 @@ dt {
   color: var(--secondary-text-color);
   font-size: 13px;
 }
-/* The map of the vacuum. The view has the proportions of the area of the picture
-   that holds the map (set from the picture once it loaded, 4:3 before), and the
-   picture is placed so that this area fills it. The placeholder fills the view
-   while the picture is not requested, so the page does not jump. A very tall map
-   is made narrower to stay within --map-max-height, and centred. */
+/* The map of the vacuum. The view, which a zoomed map fills, is as wide as the
+   frame and has the proportions of the area of the picture that holds the map
+   (set from the picture once it loaded, 4:3 before), but is no higher than
+   --map-max-height. In it the whole map (.map-zoom) keeps those proportions and
+   lies in the middle; the picture is placed so that this area fills it. The
+   placeholder takes the place of the map while the picture is not requested, so
+   the page does not jump. */
 .map-frame {
   margin-top: 16px;
 }
@@ -283,10 +285,12 @@ dt {
   position: relative;
   /* Not \`hidden\`, which the browser may still scroll, past where a zoom ends. */
   overflow: clip;
-  margin: 0 auto;
   border-radius: 8px;
+  /* The whole map is sized by the view (ui/room.ts measures the same). */
+  container-type: size;
+  width: 100%;
   aspect-ratio: var(--map-w, 4) / var(--map-h, 3);
-  width: min(100%, calc(var(--map-max-height, 28rem) * var(--map-w, 4) / var(--map-h, 3)));
+  max-height: var(--map-max-height, 28rem);
   /* A drag and a double click are for the map, not for selecting. */
   -webkit-user-select: none;
   user-select: none;
@@ -309,11 +313,18 @@ dt {
   height: var(--img-height, 100%);
   object-fit: contain;
 }
+/* The whole map, as large as the view holds it, in its middle. Not centred by a
+   transform, which a zoom sets. */
+.map-zoom, .map-placeholder {
+  position: absolute;
+  inset: 0;
+  width: min(100cqw, 100cqh * var(--map-w, 4) / var(--map-h, 3));
+  height: min(100cqh, 100cqw * var(--map-h, 3) / var(--map-w, 4));
+  margin: auto;
+}
 /* The layer a zoom transforms, with the picture in it; the buttons stay as they
    are. No \`will-change\`, which would draw the enlarged picture blurred. */
 .map-zoom {
-  position: absolute;
-  inset: 0;
   transform-origin: 0 0;
 }
 .map-controls {
@@ -321,7 +332,7 @@ dt {
   right: 8px;
   bottom: 8px;
   display: flex;
-  /* A very tall map can be narrower than the three side by side. */
+  /* In a view narrower than the three side by side. */
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 4px;
@@ -374,7 +385,7 @@ dt {
   display: none;
 }
 .map-placeholder {
-  height: 100%;
+  border-radius: inherit;
   background: var(--secondary-background-color);
 }
 .steps > .secondary {
@@ -509,13 +520,16 @@ dt {
     min-height: 0;
     overflow: auto;
   }
-  /* The map as large as its column holds, by the width or by the height. */
+  /* The view fills its column, and the map in it is as large as that holds, by
+     the width or by the height. */
   .fixed .map-frame {
     container-type: size;
     min-height: 0;
   }
   .fixed .map-view {
-    width: min(100cqw, 100cqh * var(--map-w, 4) / var(--map-h, 3));
+    height: 100cqh;
+    aspect-ratio: auto;
+    max-height: none;
   }
   .fixed .history-panel.columns {
     grid-template-rows: minmax(0, 1fr);
