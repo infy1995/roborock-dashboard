@@ -359,9 +359,9 @@ view, not previewed, a `medium` or `wide` card in a window at least 500 px high
 property. The stylesheet then makes `ha-card` as high as the window below the
 header and the paddings of the view, and passes that height down, so that the
 columns scroll and not the page; the view of the map fills its column, and the
-map in it is sized with container units. The panels name the boxes that scroll as regions, and the steps of the
-running clean stay at their end until the user scrolls away from it
-(`useStickToEnd`). No height is computed in JavaScript.
+map in it is sized with container units. The panels name the boxes that scroll
+as regions, and the steps of the running clean stay at their end until the user
+scrolls away from it (`useStickToEnd`). No height is computed in JavaScript.
 
 The card renews its subscriptions itself (`resubscribe: false`): the
 connection of Home Assistant would renew them, but drops one that is rejected,
@@ -439,17 +439,17 @@ Rules of the card:
   connection lost meanwhile would go unnoticed, the element module counts the
   `disconnected` events of each connection, with one listener for all cards (one
   per card would keep a discarded card alive); a card that sees a new count when
-  it is back keeps the states as above. What outlives
-  the shell (`CardMemory`: those states, the URLs that failed to load, the
-  shape of the map, the zoom of each map by its entity id) is held by the
-  element. While the picture comes back by
-  itself (not connected, waiting for a new state) `mapPicture` says `held` and
-  an empty frame keeps its room. The shell logs why there is no picture, once
-  for each change of the reason (`mapSkipReason`). Core's image view answers a
-  request for an entity it does not have (a restart, a reload) with 401, which
-  counts as a failed login; waiting for a new state of the entity guards against
-  that. A token it no longer knows only gets 403, which is not counted but would
-  leave the picture out; `TOKEN_SAFE_MS` guards against that. `MapPicture` puts the `<img>` in the page only while the card is
+  it is back keeps the states as above. What outlives the shell (`CardMemory`:
+  those states, the URLs that failed to load, the shape of the map, the zoom of
+  each map by its entity id) is held by the element. While the picture comes
+  back by itself (not connected, waiting for a new state) `mapPicture` says
+  `held` and an empty frame keeps its room. The shell logs why there is no
+  picture, once for each change of the reason (`mapSkipReason`). Core's image
+  view answers a request for an entity it does not have (a restart, a reload)
+  with 401, which counts as a failed login; waiting for a new state of the
+  entity guards against that. A token it no longer knows only gets 403, which is
+  not counted but would leave the picture out; `TOKEN_SAFE_MS` guards against
+  that. `MapPicture` puts the `<img>` in the page only while the card is
   attached, in view and the tab is shown (`useVisible`), always with the URL of
   the latest state. It has no timers, no `fetch` and no retry of a failed image
   until the URL changes; only the open panel is mounted. The picture may be
@@ -460,9 +460,10 @@ Rules of the card:
   properties only. The view (`.map-view`, which clips) is as wide as its frame,
   as high as the map's proportions allow under `--map-max-height` and, where the
   card is `fixed`, as high as its column; the whole map (`.map-zoom`) keeps its
-  proportions in the middle of it, sized with container units. A zoom is a CSS
-  transform of that layer around the image, so it keeps the element and its URL
-  and requests nothing; its buttons lie in the corner of the view, outside that
+  proportions in the middle of it, sized with container units (in a browser
+  without them the view is only as large as the map). A zoom is a CSS transform
+  of that layer around the image, so it keeps the element and its URL and
+  requests nothing; its buttons lie in the corner of the view, outside that
   layer. The zoom (`card/src/ui/zoom.ts`) counts in fractions of the whole map:
   `useSize` (`card/src/ui/room.ts`) follows the size of the view with a
   `ResizeObserver`, and `roomOf` says how many times as wide or as high as the
@@ -470,16 +471,17 @@ Rules of the card:
   room only for what is shown, and every change starts from what is shown: on an
   axis where the map is not larger than the view it stays in the middle, else
   it moves until its edge meets that of the view. A new size of the view thus
-  changes only what is shown and writes nothing. `useZoomGestures` listens on the view itself,
-  with `addEventListener` as the wheel and touch listeners must not be passive,
-  and follows the element, which is a new one after a picture that failed. It
-  takes the wheel without Ctrl only where the card is `fixed`, as the page then
-  does not scroll, and never one turned sideways. A double click shows the whole
-  map unless its last press dragged. The mouse and a pen come as pointer events,
-  fingers as touch events (a pen sends both, so a touch ends its pointer drag).
-  It takes two fingers, and one on a zoomed map, and stops those events there, so
-  that nothing above the card takes them for a swipe; `touch-action` of the view
-  says the same to the browser. The zoom is also kept in the browser's
+  changes only what is shown and writes nothing. `useZoomGestures` listens on
+  the view itself, with `addEventListener` as the wheel and touch listeners must
+  not be passive, and follows the element, which is a new one after a picture
+  that failed. It takes the wheel without Ctrl only where the card is `fixed`,
+  as the page then does not scroll, and never one turned sideways. A double
+  click shows the whole map unless its last press dragged. The mouse and a pen
+  come as pointer events, fingers as touch events (a pen sends both, so a touch
+  ends its pointer drag). It takes two fingers, and one on a zoomed map, and
+  stops those events there, so that nothing above the card takes them for a
+  swipe; `touch-action` of the view says the same to the browser. The zoom is
+  also kept in the browser's
   `localStorage`, under the entity id of the map (`card/src/ui/zoom-store.ts`);
   the whole map removes the item. A drag or a pinch is stored once, as it ends or
   is cut off, every other change at once. What changes nothing writes nothing, so

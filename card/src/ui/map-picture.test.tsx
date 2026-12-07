@@ -1,6 +1,7 @@
 import { act } from 'preact/test-utils';
 import { mapPicture } from '../data/hass';
 import { createTranslator } from '../i18n';
+import { STYLES } from '../styles/styles';
 import { fakeHass, mount } from '../testing/fake-hass';
 import { MapPicture, type ShapeMemory } from './map-picture';
 import type { ZoomMemory } from './zoom-store';
@@ -323,6 +324,18 @@ describe('map picture proportions', () => {
       image(root)!.dispatchEvent(new Event('error'));
     });
     expect(root.querySelector('.map-frame')?.innerHTML).toBe('');
+  });
+});
+
+describe('map picture without container units', () => {
+  it('has a view as large as the map, also where the card is fixed', () => {
+    const fallback = STYLES.indexOf('@supports not (width: 1cqw)');
+    // After the rules of a fixed card, which it has to override.
+    expect(fallback).toBeGreaterThan(STYLES.indexOf('@media (min-height: 500px)'));
+    const rules = STYLES.slice(fallback);
+    expect(rules).toContain('.map-view {\n    width: min(100%, ');
+    expect(rules).toContain('.fixed .map-view {\n    aspect-ratio: var(--map-w, 4)');
+    expect(rules).toContain('.map-zoom, .map-placeholder {\n    width: 100%;\n    height: 100%;');
   });
 });
 

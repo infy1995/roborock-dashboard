@@ -327,6 +327,12 @@ dt {
 .map-zoom {
   transform-origin: 0 0;
 }
+/* The whole map keeps the round corners; zoomed, it fills the view, which
+   clips it with its own. */
+.map-view:not(.zoomed) .map-zoom {
+  border-radius: inherit;
+  overflow: clip;
+}
 .map-controls {
   position: absolute;
   right: 8px;
@@ -559,6 +565,23 @@ dt {
   }
   .fixed > .panel button:focus-visible {
     outline-offset: -2px;
+  }
+}
+/* A browser without container units cannot size the map in a wider view: the
+   view is then as large as the map, in the middle of its frame. Last, so that it
+   also overrides the rules of a fixed card, which would leave the view without a
+   height. */
+@supports not (width: 1cqw) {
+  .map-view {
+    width: min(100%, calc(var(--map-max-height, 28rem) * var(--map-w, 4) / var(--map-h, 3)));
+    margin: 0 auto;
+  }
+  .fixed .map-view {
+    aspect-ratio: var(--map-w, 4) / var(--map-h, 3);
+  }
+  .map-zoom, .map-placeholder {
+    width: 100%;
+    height: 100%;
   }
 }
 `;

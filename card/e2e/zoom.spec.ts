@@ -88,6 +88,13 @@ for (const view of ['card', 'panel'] as const) {
       const kept = await placed(card, frame);
       const src = await image.getAttribute('src');
       await image.evaluate((element) => Object.assign(element, { seenBefore: true }));
+      // The whole map has the round corners of the view, which is wider than it.
+      const corners = () =>
+        card.locator('.map-zoom').evaluate((layer) => {
+          const { borderTopLeftRadius, overflow } = getComputedStyle(layer);
+          return [borderTopLeftRadius, overflow];
+        });
+      await expect.poll(corners).toEqual(['8px', 'clip']);
       const requests: string[] = [];
       page.on('request', (request) => requests.push(request.url()));
       await button(card, 'Zoom in').click();
@@ -96,6 +103,8 @@ for (const view of ['card', 'panel'] as const) {
         .poll(async () => Math.abs((await box(image)).width - first.width * 2.25))
         .toBeLessThanOrEqual(1);
       expect(await placed(card, frame)).toEqual(kept);
+      // Zoomed, only the view clips.
+      await expect.poll(corners).toEqual(['0px', 'visible']);
       // The same element with the same `src`: that is what shows that the picture
       // is not asked for again, as the demo's is a data: URL, which makes no
       // request to hear of. Nothing else is asked for either.
@@ -106,6 +115,7 @@ for (const view of ['card', 'panel'] as const) {
       await shot(card, testInfo, `zoomed-${view}`);
       await button(card, 'Show the whole map').click();
       await expect.poll(() => placed(card, image)).toEqual(first);
+      await expect.poll(corners).toEqual(['8px', 'clip']);
     });
 
     test('moves with the arrow keys', async ({ page }) => {
