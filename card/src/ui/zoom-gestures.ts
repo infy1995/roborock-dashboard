@@ -2,7 +2,7 @@
 // click) and by touch (a pinch, and one finger on a zoomed map).
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { panBy, same, WHOLE, zoomAt, type Point, type Zoom } from './zoom';
+import { panBy, pinch, same, WHOLE, zoomAt, type Point, type Zoom } from './zoom';
 
 /** The most of a turn of the wheel that counts at once, in pixels. */
 const MOST = 25;
@@ -43,9 +43,9 @@ function measure(touches: Touch[]): Fingers {
  * image. `fixed`: the page does not scroll, so the wheel alone zooms, else only
  * with Ctrl, which is also how a browser reports a pinch on a touchpad.
  * `set` stores a zoom it changes unless told not to: a drag or a pinch is stored
- * once, as it ends, by `store`, which stores the zoom there is. `room`: how many
- * times as wide and as high as the whole map, in its middle, the view is; the
- * gestures count in fractions of that map, also beside it.
+ * once, as it ends, by `store`, which stores where its last move left the map.
+ * `room`: how many times as wide and as high as the whole map, in its middle,
+ * the view is; the gestures count in fractions of that map, also beside it.
  */
 export function useZoomGestures(
   view: RefObject<HTMLElement | null>,
@@ -213,6 +213,9 @@ export function useZoomGestures(
     };
     /** For a gesture that is cut off: its release is not heard of. */
     const cutOff = () => {
+      if (drag || held) {
+        console.debug('roborock-dashboard-card: a drag or a pinch of the map was cut off');
+      }
       endDrag();
       letGo();
     };
@@ -252,16 +255,20 @@ export function useZoomGestures(
       // without a jump.
       if (event.type === 'touchmove' && held?.ids === now.ids) {
         const map = area();
-        const { room } = latest.current;
+        const at = (fingers: Fingers) => ({
+          x: (fingers.x - map.left) / map.width,
+          y: (fingers.y - map.top) / map.height,
+        });
         // The point between the fingers stays between them.
-        const zoomed = zoomAt(
-          current(),
-          held.span > 0 ? now.span / held.span : 1,
-          { x: (held.x - map.left) / map.width, y: (held.y - map.top) / map.height },
-          room,
+        move(
+          pinch(
+            current(),
+            held.span > 0 ? now.span / held.span : 1,
+            at(held),
+            at(now),
+            latest.current.room,
+          ),
         );
-        const by = { x: (now.x - held.x) / map.width, y: (now.y - held.y) / map.height };
-        move(panBy(zoomed, by, room));
       }
       held = now;
     };

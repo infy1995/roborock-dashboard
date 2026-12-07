@@ -39,12 +39,13 @@ const element = ({
   url = '/a?_=1',
   fixed = false,
   picture,
-}: { url?: string; fixed?: boolean; picture?: Picture | 'held' } = {}) => (
+  entity = 'image.map',
+}: { url?: string; fixed?: boolean; picture?: Picture | 'held'; entity?: string } = {}) => (
   <MapPicture
     picture={picture ?? { url, name: 'Downstairs' }}
     failed={failed}
     shape={shape}
-    entity="image.map"
+    entity={entity}
     zoom={memory}
     fixed={fixed}
     t={t}
@@ -146,6 +147,10 @@ describe('map zoom with the wheel', () => {
     const root = await shown({ at: TWICE });
     await wheel(image(root), { ctrlKey: true, deltaY: 100 });
     expect(zoom().scale).toBeCloseTo(2 * Math.exp(-0.25));
+    // From just above it, a full turn ends exactly there, wherever it was.
+    memory.places.set('image.map', { scale: 1.1, x: 0.46, y: 0.53 });
+    await wheel(image(root), { ctrlKey: true, deltaY: 100 });
+    expect(zoom()).toEqual(WHOLE);
   });
 
   it('leaves a wheel without Ctrl to the page', async () => {
@@ -348,6 +353,38 @@ describe('map zoom by touch', () => {
       [2, 250, 25],
     ]);
     expect(zoom()).toEqual({ scale: 2, x: 0.25, y: 0.625 });
+  });
+
+  it('keeps the point the fingers held under them, also where a zoom alone would stop at an edge', async () => {
+    // At the left edge of the map, the fingers pinch it to half from the right
+    // edge of the view to its left edge: the point they held, a quarter in, is
+    // then in the middle of what is seen.
+    const root = await shown({ at: { scale: 4, x: 0.125, y: 0.5 } });
+    await touch(image(root), 'touchstart', [
+      [1, 150, 50],
+      [2, 250, 50],
+    ]);
+    await touch(image(root), 'touchmove', [
+      [1, -25, 50],
+      [2, 25, 50],
+    ]);
+    expect(zoom()).toEqual({ scale: 2, x: 0.5, y: 0.5 });
+  });
+
+  it('moves the map with fingers that move apart at the largest zoom, by their movement only', async () => {
+    const root = await shown({ at: { scale: 5, x: 0.5, y: 0.5 } });
+    await touch(image(root), 'touchstart', [
+      [1, 50, 50],
+      [2, 150, 50],
+    ]);
+    await touch(image(root), 'touchmove', [
+      [1, 20, 50],
+      [2, 220, 50],
+    ]);
+    // The point between them moved by 20 px, a tenth of the map: a fiftieth at 5 times.
+    expect(zoom().scale).toBe(5);
+    expect(zoom().x).toBeCloseTo(0.48);
+    expect(zoom().y).toBe(0.5);
   });
 
   it('only moves it while the two fingers started at one point', async () => {
@@ -775,6 +812,65 @@ describe('map zoom gestures and what is stored', () => {
     expect(stored()).toBeNull();
   });
 
+  describe('when the map changes in the middle of a gesture', () => {
+    const OTHER: Zoom = { scale: 2, x: 0.3, y: 0.5 };
+    const otherMap = () => element({ url: '/b?_=1', entity: 'image.other' });
+
+    it('stores the drag under the map it moved, and does not move the new one', async () => {
+      memory.places.set('image.other', OTHER);
+      const { root, written } = await dragged();
+      const left = zoom();
+      await mount(otherMap(), root);
+      expect(written).toHaveBeenCalledTimes(1);
+      expect(stored()).toEqual(left);
+      expect(console.debug).toHaveBeenCalledWith(
+        'roborock-dashboard-card: a drag or a pinch of the map was cut off',
+      );
+      await pointer(view(root), 'pointermove', { x: 100 });
+      await pointer(view(root), 'pointerup');
+      expect(memory.places.get('image.other')).toEqual(OTHER);
+      expect(zoom()).toEqual(left);
+      expect(written).toHaveBeenCalledTimes(1);
+    });
+
+    it('stores a touch under the map it moved, and does not move the new one', async () => {
+      memory.places.set('image.other', OTHER);
+      const root = await shown({ at: TWICE });
+      const written = writes();
+      await touch(image(root), 'touchstart', [[1, 10, 10]]);
+      await touch(image(root), 'touchmove', [[1, 60, 10]]);
+      await mount(otherMap(), root);
+      expect(written).toHaveBeenCalledTimes(1);
+      expect(stored()).toEqual({ scale: 2, x: 0.375, y: 0.5 });
+      const move = await touch(view(root), 'touchmove', [[1, 110, 10]]);
+      expect(move.defaultPrevented).toBe(false);
+      expect(memory.places.get('image.other')).toEqual(OTHER);
+    });
+
+    it('goes on with a new picture of the same map, in the same image', async () => {
+      const { root, written } = await dragged();
+      const before = image(root);
+      await mount(element({ url: '/a?_=2' }), root);
+      expect(image(root)).toBe(before);
+      await pointer(view(root), 'pointermove', { x: 60 });
+      expect(zoom().x).toBeCloseTo(0.35);
+      expect(written).not.toHaveBeenCalled();
+      await pointer(view(root), 'pointerup');
+      expect(written).toHaveBeenCalledTimes(1);
+      expect(console.debug).not.toHaveBeenCalledWith(
+        'roborock-dashboard-card: a drag or a pinch of the map was cut off',
+      );
+    });
+  });
+
+  it('says nothing of a gesture cut off when the card leaves the page without one', async () => {
+    const root = await shown({ at: TWICE });
+    await act(() => render(null, root));
+    expect(console.debug).not.toHaveBeenCalledWith(
+      'roborock-dashboard-card: a drag or a pinch of the map was cut off',
+    );
+  });
+
   it('shows what a drag left after the card is made anew in the middle of it', async () => {
     const { root, written } = await dragged();
     await act(() => render(null, root));
@@ -934,6 +1030,39 @@ describe('map zoom gestures in a view with room to spare', () => {
     await pointer(view(root), 'pointerup');
     expect(written).not.toHaveBeenCalled();
     expect(zoom()).toEqual(at);
+  });
+
+  it('stores where the last move of a drag left the map, whatever size the view has since', async () => {
+    let resized = () => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(report: () => void) {
+          resized = report;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const root = await shown({ at: { scale: 4, x: 0.4, y: 0.5 } });
+    await pointer(image(root), 'pointerdown', { x: 150, y: 50 });
+    await pointer(view(root), 'pointermove', { x: 140, y: 50 });
+    const moved = { scale: 4, x: 0.425, y: 0.5 };
+    expect(zoom().x).toBeCloseTo(moved.x);
+    // Five times as wide as the map: at 4 times it is narrower, so in the middle.
+    vi.mocked(Element.prototype.getBoundingClientRect).mockReturnValue(
+      new DOMRect(0, 0, 500, 100),
+    );
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(500);
+    await act(() => resized());
+    expect(root.querySelector<HTMLElement>('.map-zoom')!.style.transform).toBe(
+      'translate(-150%, -150%) scale(4)',
+    );
+    await pointer(view(root), 'pointerup');
+    const kept = JSON.parse(localStorage.getItem('roborock-dashboard-card:map-zoom:image.map')!) as Zoom;
+    expect(kept.scale).toBe(4);
+    expect(kept.x).toBeCloseTo(moved.x);
+    expect(kept.y).toBe(0.5);
   });
 
   it('zooms by a pinch beside the map, around the middle of the fingers', async () => {

@@ -75,7 +75,9 @@ export function MapPicture({
   if (picture === null) {
     return null;
   }
-  return <Frame picture={picture} {...rest} />;
+  // Another map is another frame: a drag or a pinch of the last one ends there,
+  // stored under that map, and does not move the new one.
+  return <Frame key={rest.entity} picture={picture} {...rest} />;
 }
 
 /**
@@ -149,7 +151,10 @@ function Frame({
     writeZoom(memory, entity, next, { store });
     redraw();
   };
-  useZoomGestures(view, current, set, () => writeZoom(memory, entity, current()), fixed, room);
+  // A drag or a pinch is stored where its last move left the map, also when the
+  // view has changed its size since, which alone changes nothing stored.
+  const store = () => writeZoom(memory, entity, readZoom(memory, entity));
+  useZoomGestures(view, current, set, store, fixed, room);
   const zoom = current();
   const onKeyDown = (event: KeyboardEvent) => {
     const by = ARROWS[event.key];

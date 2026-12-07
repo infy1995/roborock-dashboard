@@ -293,6 +293,9 @@ dt {
   width: 100%;
   aspect-ratio: var(--map-w, 4) / var(--map-h, 3);
   max-height: var(--map-max-height, 28rem);
+  /* High enough for the buttons in its corner, also with a very low map, which
+     then lies in its middle. */
+  min-height: calc(32px + 2 * 8px);
   /* A drag and a double click are for the map, not for selecting. */
   -webkit-user-select: none;
   user-select: none;
@@ -572,7 +575,9 @@ dt {
 /* A browser without container units cannot size the map in a wider view: the
    view is then as large as the map, in the middle of its frame. Last, so that it
    also overrides the rules of a fixed card, which would leave the view without a
-   height. */
+   height. The map is as wide as the view and keeps its proportions by its
+   padding, which counts in the width of the view, so that it lies in the middle
+   of a view that is higher only for the buttons. */
 @supports not (width: 1cqw) {
   .map-view {
     width: min(100%, calc(var(--map-max-height, 28rem) * var(--map-w, 4) / var(--map-h, 3)));
@@ -583,7 +588,8 @@ dt {
   }
   .map-zoom, .map-placeholder {
     width: 100%;
-    height: 100%;
+    height: 0;
+    padding-bottom: calc(100% * var(--map-h, 3) / var(--map-w, 4));
   }
 }
 `;

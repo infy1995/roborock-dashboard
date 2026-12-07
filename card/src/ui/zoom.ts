@@ -69,6 +69,27 @@ export function panBy(zoom: Zoom, by: Point, room: Point = NO_ROOM): Zoom {
   return clamp({ scale, x: zoom.x - by.x / scale, y: zoom.y - by.y / scale }, room);
 }
 
+/**
+ * Zooms by `factor` and moves the point of the map that was at `held` to `now`,
+ * fractions of the map that may lie beside it, as two fingers do: once, so that
+ * a zoom that would end beyond an edge does not lose the movement. At a limit of
+ * the scale only the movement counts.
+ */
+export function pinch(
+  zoom: Zoom,
+  factor: number,
+  held: Point,
+  now: Point,
+  room: Point = NO_ROOM,
+): Zoom {
+  const { scale } = clamp({ ...zoom, scale: zoom.scale * factor });
+  const centre = (old: number, from: number, to: number) =>
+    old + (from - 0.5) / zoom.scale - (to - 0.5) / scale;
+  const x = centre(zoom.x, held.x, now.x);
+  const y = centre(zoom.y, held.y, now.y);
+  return clamp({ scale, x, y }, room);
+}
+
 /** Whether two zooms show the same. */
 export const same = (one: Zoom, other: Zoom): boolean =>
   one.scale === other.scale && one.x === other.x && one.y === other.y;

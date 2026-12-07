@@ -1,4 +1,4 @@
-import { clamp, MAX_SCALE, panBy, STEP, transform, WHOLE, zoomAt, type Zoom } from './zoom';
+import { clamp, MAX_SCALE, panBy, pinch, STEP, transform, WHOLE, zoomAt, type Zoom } from './zoom';
 
 const mid = { x: 0.5, y: 0.5 };
 
@@ -74,6 +74,31 @@ describe('zoom', () => {
   it('moves the map within the view with room to spare', () => {
     expectZoom(panBy({ scale: 4, x: 0.5, y: 0.5 }, { x: 9, y: -9 }, { x: 2, y: 1 }), 4, 0.25, 0.875);
     expectZoom(panBy({ scale: 1.5, x: 0.5, y: 0.5 }, { x: 9, y: 0 }, { x: 2, y: 1 }), 1.5, 0.5, 0.5);
+  });
+
+  it('pinches: the point under the held fingers goes to where they are now', () => {
+    // Zoomed out from the left edge while the fingers move from the right edge to
+    // the left one: the point of the map they held, 0.25, is under them, in the
+    // middle of what is seen, as a zoom and then a move, each kept within the
+    // map, would not have it.
+    const edge = { scale: 4, x: 0.125, y: 0.5 };
+    expectZoom(pinch(edge, 0.5, { x: 1, y: 0.5 }, { x: 0, y: 0.5 }), 2, 0.5, 0.5);
+    const before = { scale: 2, x: 0.4, y: 0.6 };
+    // Fingers that only spread zoom as at the point between them.
+    const at = { x: 0.3, y: 0.7 };
+    expect(pinch(before, 1.5, at, at)).toEqual(zoomAt(before, 1.5, at));
+    // Fingers that only move, or at a limit of the scale, move the map.
+    const by = { x: 0.1, y: -0.2 };
+    const now = { x: at.x + by.x, y: at.y + by.y };
+    const moved = panBy(before, by);
+    expectZoom(pinch(before, 1, at, now), moved.scale, moved.x, moved.y);
+    const most = { scale: 5, x: 0.4, y: 0.6 };
+    const movedMost = panBy(most, by);
+    expectZoom(pinch(most, 2, at, now), 5, movedMost.x, movedMost.y);
+    expect(pinch(WHOLE, 0.5, at, now)).toStrictEqual(WHOLE);
+    // Within the room of the view.
+    const wide = { x: 2, y: 1 };
+    expectZoom(pinch({ scale: 4, x: 0.5, y: 0.5 }, 1, mid, { x: 9, y: 0.5 }, wide), 4, 0.25, 0.5);
   });
 
   it('is a transform of the layer, from its top left corner', () => {

@@ -335,7 +335,13 @@ describe('map picture without container units', () => {
     const rules = STYLES.slice(fallback);
     expect(rules).toContain('.map-view {\n    width: min(100%, ');
     expect(rules).toContain('.fixed .map-view {\n    aspect-ratio: var(--map-w, 4)');
-    expect(rules).toContain('.map-zoom, .map-placeholder {\n    width: 100%;\n    height: 100%;');
+    expect(rules).toContain(
+      '.map-zoom, .map-placeholder {\n    width: 100%;\n    height: 0;\n    padding-bottom: calc(100% * var(--map-h, 3) / var(--map-w, 4));',
+    );
+  });
+
+  it('has a view high enough for the buttons in its corner, whatever the map', () => {
+    expect(STYLES).toContain('min-height: calc(32px + 2 * 8px);');
   });
 });
 

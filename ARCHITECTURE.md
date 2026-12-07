@@ -459,9 +459,11 @@ Rules of the card:
   with a logged reason. `MapPicture` gives the sizes to the stylesheet as custom
   properties only. The view (`.map-view`, which clips) is as wide as its frame,
   as high as the map's proportions allow under `--map-max-height` and, where the
-  card is `fixed`, as high as its column; the whole map (`.map-zoom`) keeps its
-  proportions in the middle of it, sized with container units (in a browser
-  without them the view is only as large as the map). A zoom is a CSS transform
+  card is `fixed`, as high as its column, but never lower than its buttons need;
+  the whole map (`.map-zoom`) keeps its proportions in the middle of it, sized
+  with container units (in a browser without them the view is only as large as
+  the map, or higher for the buttons, and the map's padding keeps its
+  proportions). A zoom is a CSS transform
   of that layer around the image, so it keeps the element and its URL and
   requests nothing; its buttons lie in the corner of the view, outside that
   layer. The zoom (`card/src/ui/zoom.ts`) counts in fractions of the whole map:
@@ -480,11 +482,18 @@ Rules of the card:
   come as pointer events, fingers as touch events (a pen sends both, so a touch
   ends its pointer drag). It takes two fingers, and one on a zoomed map, and
   stops those events there, so that nothing above the card takes them for a
-  swipe; `touch-action` of the view says the same to the browser. The zoom is
+  swipe; `touch-action` of the view says the same to the browser. A pinch moves
+  the point of the map the fingers held to where they are now in one step
+  (`pinch`), clamped once, so that a zoom that reaches an edge keeps the
+  movement. The frame of the map is keyed by its entity id: another map is a new
+  frame, so a gesture of the last one is cut off and stored under that map and
+  never moves the new one, while a new picture of the same map keeps the
+  elements. The zoom is
   also kept in the browser's
   `localStorage`, under the entity id of the map (`card/src/ui/zoom-store.ts`);
   the whole map removes the item. A drag or a pinch is stored once, as it ends or
-  is cut off, every other change at once. What changes nothing writes nothing, so
+  is cut off, as its last move left it (not clamped again to a view that changed
+  its size since), every other change at once. What changes nothing writes nothing, so
   that it does not undo what a second card or tab of the map stored. The storage
   is read once for each map, and where it fails the zoom stays in memory.
 - The card's tests build on the payload examples in `tests/fixtures/websocket/`,

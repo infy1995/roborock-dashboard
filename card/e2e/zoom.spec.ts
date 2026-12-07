@@ -48,6 +48,34 @@ async function showPicture(card: Locator, width: number, height: number) {
   await expect(card.locator('.map-view')).toHaveAttribute('style', shape);
 }
 
+/**
+ * Counts from now on what the card asks of Home Assistant: commands and
+ * subscriptions, on the objects it has, as a new `hass` would draw the card anew.
+ */
+async function countHassCalls(card: Locator) {
+  await card.evaluate((element: RoborockDashboardCard) => {
+    const hass = element.hass!;
+    const calls: string[] = [];
+    Object.assign(window, { hassCalls: calls });
+    const { connection } = hass;
+    const callWS = hass.callWS.bind(hass);
+    const subscribeMessage = connection.subscribeMessage.bind(connection);
+    const typeOf = (message: object) => (message as { type: string }).type;
+    hass.callWS = ((message: object) => {
+      calls.push(`callWS ${typeOf(message)}`);
+      return callWS(message);
+    }) as typeof callWS;
+    connection.subscribeMessage = ((...args: Parameters<typeof subscribeMessage>) => {
+      calls.push(`subscribeMessage ${typeOf(args[1])}`);
+      return subscribeMessage(...args);
+    }) as typeof subscribeMessage;
+  });
+}
+
+/** What the card asked of Home Assistant since `countHassCalls`. */
+const hassCalls = (card: Locator) =>
+  card.page().evaluate(() => (window as unknown as { hassCalls: string[] }).hassCalls);
+
 /** The sides of a box on the page. */
 const sides = async (found: Locator) => {
   const { x, y, width, height } = await box(found);
@@ -97,6 +125,9 @@ for (const view of ['card', 'panel'] as const) {
       await expect.poll(corners).toEqual(['8px', 'clip']);
       const requests: string[] = [];
       page.on('request', (request) => requests.push(request.url()));
+      // The demo answers Home Assistant in the page, which the browser does not
+      // see: what the card asks of it is counted where it is asked.
+      await countHassCalls(card);
       await button(card, 'Zoom in').click();
       await button(card, 'Zoom in').click();
       await expect
@@ -116,6 +147,11 @@ for (const view of ['card', 'panel'] as const) {
       await button(card, 'Show the whole map').click();
       await expect.poll(() => placed(card, image)).toEqual(first);
       await expect.poll(corners).toEqual(['8px', 'clip']);
+      expect(await hassCalls(card)).toEqual([]);
+      // What is counted: a clean of the history asks for its record.
+      await card.getByRole('button', { name: 'History', exact: true }).click();
+      await card.locator('button.record').nth(1).click();
+      await expect.poll(async () => (await hassCalls(card)).length).toBeGreaterThan(0);
     });
 
     test('moves with the arrow keys', async ({ page }) => {
@@ -206,6 +242,120 @@ test('all buttons stay usable on a very narrow map', { tag: '@desktop' }, async 
   await expect.poll(async () => (await box(image)).width).toBeGreaterThan(first.width);
   await button(card, 'Zoom out').click();
   await expect.poll(async () => (await box(image)).width).toBe(first.width);
+});
+
+// A map forty times as wide as high would make a view lower than the buttons in
+// its corner: the view is high enough for them, and the map keeps its shape in
+// its middle.
+for (const view of ['card', 'panel'] as const) {
+  test(`all buttons stay usable on a very low map in the ${view} view`, async ({
+    page,
+  }, testInfo) => {
+    const card = await openDemo(page, { view });
+    await loadedMap(card);
+    await showPicture(card, 2000, 50);
+    const frame = card.locator('.map-view');
+    const seen = await box(frame);
+    for (const name of ['Zoom in', 'Zoom out', 'Show the whole map'] as const) {
+      const found = await box(button(card, name));
+      expect(found.height).toBe(32);
+      expect(found.y).toBeGreaterThanOrEqual(seen.y);
+      expect(found.y + found.height).toBeLessThanOrEqual(seen.y + seen.height);
+    }
+    const map = await box(card.locator('.map-zoom'));
+    expect(Math.abs(map.width / map.height - 40)).toBeLessThan(1);
+    expect(await misplaced(card)).toBeLessThan(1);
+    await shot(card, testInfo, `low-map-${view}`);
+  });
+}
+
+/**
+ * Makes the stylesheet of the card what a browser without container units uses:
+ * without what it does not know (container units, `container-type` and `clip`)
+ * and with the rules it has for itself.
+ */
+async function withoutContainerUnits(card: Locator) {
+  const left = await card.evaluate((host) => {
+    const style = [...host.shadowRoot!.querySelectorAll('style')].find((found) =>
+      found.textContent!.includes('@supports not (width: 1cqw)'),
+    )!;
+    // The text itself, which the card would not write again.
+    const text = style.firstChild as Text;
+    text.data = text.data
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace('@supports not (width: 1cqw)', '@supports (width: 1cqw)')
+      .replace(/[^;{}]*(\dcq(w|h|i|b|min|max)\b|container-type|overflow: clip)[^;{}]*;/g, '');
+    // Nothing of that is left but the condition of the rules for such a browser.
+    const rest = text.data.replace('@supports (width: 1cqw)', '');
+    return /\dcq|container-type|clip;|@supports/.exec(rest)?.[0] ?? null;
+  });
+  expect(left).toBeNull();
+  await drawn(card.page());
+}
+
+for (const view of ['card', 'panel'] as const) {
+  test(`without container units the map fits its view in the ${view} view`, async ({
+    page,
+  }, testInfo) => {
+    const card = await openDemo(page, { view });
+    await loadedMap(card);
+    if (view === 'panel' && testInfo.project.name === 'desktop') {
+      await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
+    }
+    await withoutContainerUnits(card);
+    const frame = card.locator('.map-view');
+    const layer = card.locator('.map-zoom');
+    for (const [width, height] of [
+      [408, 416],
+      [2000, 50],
+    ]) {
+      if (width !== 408) {
+        await showPicture(card, width, height);
+      }
+      await drawn(page);
+      const seen = await box(frame);
+      const map = await box(layer);
+      expect(seen.width).toBeGreaterThan(40);
+      expect(seen.height).toBeGreaterThanOrEqual(48);
+      expect(Math.abs(map.width / map.height - width / height)).toBeLessThan(width / height / 50);
+      expect(await misplaced(card)).toBeLessThan(1);
+      const reset = await box(button(card, 'Show the whole map'));
+      expect(reset.y + reset.height).toBeLessThanOrEqual(seen.y + seen.height);
+    }
+    await shot(card, testInfo, `no-container-units-${view}`);
+    // Zoomed, the view clips the map: just outside it, the map is not there.
+    await showPicture(card, 408, 416);
+    await button(card, 'Zoom in').click();
+    await button(card, 'Zoom in').click();
+    await expect
+      .poll(async () => (await box(layer)).height)
+      .toBeGreaterThan((await box(frame)).height * 2);
+    await frame.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    await drawn(page);
+    const seen = await box(frame);
+    const map = await box(layer);
+    const high = page.viewportSize()!.height;
+    const outside = [
+      { x: seen.x + seen.width / 2, y: seen.y + seen.height + 2 },
+      { x: seen.x + seen.width / 2, y: seen.y - 2 },
+    ].filter(({ y }) => y > map.y && y < map.y + map.height && y > 0 && y < high);
+    expect(outside.length).toBeGreaterThan(0);
+    const hit = await card.evaluate(
+      (host, points) =>
+        points.map(({ x, y }) => host.shadowRoot!.elementFromPoint(x, y)?.className ?? null),
+      outside,
+    );
+    expect(hit.filter((name) => name === 'map' || name === 'map-zoom')).toEqual([]);
+    expect(await sticking(card)).toEqual([]);
+  });
+}
+
+test('the view of an ordinary map is as high as the map', async ({ page }) => {
+  const card = await openDemo(page);
+  await loadedMap(card);
+  const seen = await box(card.locator('.map-view'));
+  const map = await box(card.locator('.map-zoom'));
+  expect(Math.abs(seen.height - map.height)).toBeLessThan(1);
 });
 
 test('the buttons lie inside the map of a narrow card', async ({ page }, testInfo) => {
@@ -320,12 +470,19 @@ test.describe('the zoom that is remembered', () => {
     const first = await placed(card, image);
     await button(card, 'Zoom in').click();
     await button(card, 'Zoom in').click();
+    await expect
+      .poll(async () => (await placed(card, image)).width)
+      .toBeGreaterThan(first.width * 2);
     await card.locator('.map-view').focus();
+    await drawn(page);
+    const centred = await placed(card, image);
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowDown');
     await drawn(page);
     const zoomed = await placed(card, image);
-    expect(zoomed.width).toBeGreaterThan(first.width * 2);
+    // The map moved against the arrows, so this is not where any zoom would be.
+    expect(zoomed.x).toBeLessThan(centred.x - 1);
+    expect(zoomed.y).toBeLessThan(centred.y - 1);
     return { image, first, zoomed };
   }
 
@@ -359,12 +516,24 @@ test.describe('the zoom that is remembered', () => {
     });
     const card = await openDemo(page);
     await loadedMap(card);
-    const { image, zoomed } = await zoomAndMove(page, card);
+    const { image, first, zoomed } = await zoomAndMove(page, card);
     await tab(card, 'History').click();
     await expect(image).toHaveCount(0);
     await tab(card, 'Now').click();
     await loadedMap(card);
     await expect.poll(() => placed(card, image)).toEqual(zoomed);
+    // Still without a storage, a reload shows the whole map.
+    await page.reload();
+    await loadedMap(card);
+    await expect(button(card, 'Show the whole map')).toHaveAttribute('aria-disabled', 'true');
+    await expect.poll(() => placed(card, image)).toEqual(first);
+    expect(await page.evaluate(() => {
+      try {
+        return typeof window.localStorage;
+      } catch (error) {
+        return (error as Error).name;
+      }
+    })).toBe('SecurityError');
   });
 });
 
@@ -593,13 +762,22 @@ test.describe('the mouse on the map', { tag: '@desktop' }, () => {
   test('a plain wheel over the map scrolls the page of the card view', async ({ page }) => {
     // Lower than the page, with the middle of the map still in the window.
     await page.setViewportSize({ width: 1440, height: 500 });
-    const { image, frame } = await open(page);
+    const { card, image, frame } = await open(page);
     const first = await box(image);
+    // Zoomed, where turning the wheel down could zoom out.
+    await button(card, 'Zoom in').click();
+    const zoomed = first.width * 1.5;
+    await expect.poll(async () => Math.abs((await box(image)).width - zoomed)).toBeLessThanOrEqual(1);
+    // The click may have scrolled the page; from the top there is room to scroll.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await drawn(page);
+    const before = await page.evaluate(() => window.scrollY);
     const { x, y } = await middle(frame);
     await page.mouse.move(x, y);
     await turn(page, 100);
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-    expect((await box(image)).width).toBe(first.width);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
+    expect(Math.abs((await box(image)).width - zoomed)).toBeLessThanOrEqual(1);
+    await expect(button(card, 'Show the whole map')).not.toHaveAttribute('aria-disabled');
     expect(await wheels(page)).toEqual([{ ctrlKey: false, defaultPrevented: false }]);
   });
 
