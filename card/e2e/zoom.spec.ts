@@ -321,6 +321,13 @@ for (const view of ['card', 'panel'] as const) {
       expect(await misplaced(card)).toBeLessThan(1);
       const reset = await box(button(card, 'Show the whole map'));
       expect(reset.y + reset.height).toBeLessThanOrEqual(seen.y + seen.height);
+      // The picture is drawn in the layer: in the middle of the view, it is hit.
+      const middle = { x: map.x + map.width / 4, y: map.y + map.height / 2 };
+      const there = await card.evaluate(
+        (host, { x, y }) => host.shadowRoot!.elementFromPoint(x, y)?.className ?? null,
+        middle,
+      );
+      expect(there).toBe('map');
     }
     await shot(card, testInfo, `no-container-units-${view}`);
     // Zoomed, the view clips the map: just outside it, the map is not there.
