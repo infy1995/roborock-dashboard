@@ -8,6 +8,11 @@ import { panBy, WHOLE, zoomAt, type Zoom } from './zoom';
 const MOST = 25;
 /** The pixels a wheel that counts in lines or pages means by one of them. */
 const LINE = 16;
+/**
+ * The scale below which a touch leaves the map whole: it looks whole, but would
+ * keep one finger from scrolling the page.
+ */
+const NEARLY_WHOLE = 1.05;
 
 /**
  * One or two fingers on the map: which, the point between them and how far they
@@ -48,7 +53,15 @@ export function useZoomGestures(
   // The view is removed when a picture fails and is a new element with the next
   // one, so the listeners follow the element.
   const [element, setElement] = useState<HTMLElement | null>(null);
-  useLayoutEffect(() => setElement(view.current));
+  /** Ends the touch gesture of the listeners, if there is one. */
+  const release = useRef<() => void>(undefined);
+  useLayoutEffect(() => {
+    setElement(view.current);
+    // The release of a finger on an image that left the page is not heard of.
+    if (!view.current?.querySelector('img')) {
+      release.current?.();
+    }
+  });
   useLayoutEffect(() => {
     if (!element) {
       return;
@@ -123,6 +136,18 @@ export function useZoomGestures(
         latest.current.set(WHOLE);
       }
     };
+    /** However the touch gesture ends, it ends here. */
+    const letGo = () => {
+      if (!held) {
+        return;
+      }
+      held = null;
+      const { current, set } = latest.current;
+      if (current().scale < NEARLY_WHOLE) {
+        set(WHOLE);
+      }
+    };
+    release.current = letGo;
     // For a new finger and for a move. The card takes two fingers, and one on a
     // zoomed map; the rest is the page's.
     const onTouch = (event: TouchEvent) => {
@@ -140,14 +165,14 @@ export function useZoomGestures(
       const fingers = onMap(event.touches);
       const wanted = fingers.length === 2 || (fingers.length === 1 && current().scale > 1);
       if (!hasImage() || !wanted) {
-        held = null;
+        letGo();
         return;
       }
       if (!event.cancelable) {
         console.debug(
           'roborock-dashboard-card: the page is scrolling, so the touch does not move the map',
         );
-        held = null;
+        letGo();
         return;
       }
       // Not for the page, and not for a swipe to another view above the card.
@@ -175,7 +200,11 @@ export function useZoomGestures(
       }
       event.stopPropagation();
       const left = onMap(event.touches);
-      held = event.type === 'touchend' && left.length > 0 ? measure(left) : null;
+      if (event.type === 'touchend' && left.length > 0) {
+        held = measure(left);
+      } else {
+        letGo();
+      }
     };
     const listening = new AbortController();
     const { signal } = listening;
@@ -191,6 +220,10 @@ export function useZoomGestures(
       element.addEventListener(type, onEnd, { signal });
     }
     element.addEventListener('dblclick', onDoubleClick, { signal });
-    return () => listening.abort();
+    return () => {
+      listening.abort();
+      // Also as the card leaves the page.
+      letGo();
+    };
   }, [element]);
 }

@@ -1,3 +1,4 @@
+import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { createTranslator } from '../i18n';
 import { mount } from '../testing/fake-hass';
@@ -415,6 +416,62 @@ describe('map zoom by touch', () => {
     await touch(image(root), 'touchstart', [[1, 10, 10]]);
     await touch(image(root), 'touchstart', [[1, 60, 10]]);
     expect(zoom()).toEqual(TWICE);
+  });
+
+  /** Two fingers 100 px apart that spread to `apart`, on the whole map. */
+  async function spread(root: HTMLElement, apart: number) {
+    await touch(image(root), 'touchstart', [
+      [1, 50, 50],
+      [2, 150, 50],
+    ]);
+    await touch(image(root), 'touchmove', [
+      [1, 100 - apart / 2, 50],
+      [2, 100 + apart / 2, 50],
+    ]);
+  }
+
+  const both: Finger[] = [
+    [1, 49, 50],
+    [2, 151, 50],
+  ];
+
+  it.each<[string, (root: HTMLElement) => Promise<unknown>]>([
+    ['the last finger is lifted', (root) => touch(image(root), 'touchend', both)],
+    ['the touch is cancelled', (root) => touch(image(root), 'touchcancel', both)],
+    [
+      'the page scrolls',
+      (root) => touch(image(root), 'touchmove', both, { cancelable: false }),
+    ],
+    ['the image leaves the page', (root) => mount(element({ picture: 'held' }), root)],
+    ['the picture fails', (root) => fire(image(root), new Event('error'))],
+    ['the card leaves the page', (root) => act(() => render(null, root))],
+  ])('shows the whole map when it is nearly whole as %s', async (_, end) => {
+    const root = await shown();
+    await spread(root, 102);
+    expect(zoom().scale).toBeCloseTo(1.02);
+    await end(root);
+    expect(zoom()).toEqual(WHOLE);
+  });
+
+  it('waits for the last finger before it does', async () => {
+    const root = await shown();
+    await spread(root, 102);
+    await touch(image(root), 'touchend', [[1, 49, 50]], { rest: [[2, 151, 50]] });
+    expect(zoom().scale).toBeCloseTo(1.02);
+  });
+
+  it('keeps a zoom that can be seen', async () => {
+    const root = await shown();
+    await spread(root, 106);
+    await touch(image(root), 'touchend', both);
+    expect(zoom().scale).toBeCloseTo(1.06);
+  });
+
+  it('keeps the little zoom of a wheel, which no touch made', async () => {
+    const root = await shown();
+    await wheel(image(root), { ctrlKey: true, deltaY: -2 });
+    await mount(element({ picture: 'held' }), root);
+    expect(zoom().scale).toBeCloseTo(Math.exp(0.02));
   });
 
   it('leaves a touch on a button alone, else the tap would not click', async () => {
