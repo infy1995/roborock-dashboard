@@ -422,7 +422,7 @@ Rules of the card:
   leave the picture out; `TOKEN_SAFE_MS` guards against that. `MapPicture` puts the `<img>` in the page only while the card is
   attached, in view and the tab is shown (`useVisible`), always with the URL of
   the latest state. It has no timers, no `fetch` and no retry of a failed image
-  until the URL changes; only the open panel is mounted. The picture is
+  until the URL changes; only the open panel is mounted. The picture may be
   transparent around the map, so when it loads `mapShape` reads the pixels of
   that same image on a canvas and the view shows the opaque area with a small
   margin; a picture that cannot be read or has no such margins is shown whole,

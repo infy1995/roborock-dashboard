@@ -13,7 +13,7 @@ export interface Picture {
 export interface ShapeMemory {
   /** The shape of the picture that loaded last. */
   current?: MapShape;
-  /** The reason logged last for showing a picture whole. */
+  /** Why that picture is shown whole, to log the reason when it changes. */
   whole?: Whole;
 }
 
@@ -94,8 +94,8 @@ function Frame({
                   shape.current = found;
                   if (whole && whole !== shape.whole) {
                     console.debug('roborock-dashboard-card: the map is shown whole: %s', whole);
-                    shape.whole = whole;
                   }
+                  shape.whole = whole;
                   learned();
                 }
               }}

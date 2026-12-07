@@ -1,5 +1,5 @@
-// Which part of the picture of a map holds the map: the picture is transparent
-// around it.
+// Which part of the picture of a map holds the map, where the picture is
+// transparent around it.
 
 export interface Box {
   x: number;

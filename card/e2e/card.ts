@@ -61,8 +61,9 @@ export async function loadedMap(card: Locator): Promise<Locator> {
 
 /**
  * `tag.class` of every element of the card that ends right of the card itself,
- * looked for in its shadow roots and in those below them. What an ancestor clips
- * does not count: the picture of the map is wider than the view that shows it.
+ * looked for in its shadow roots and in those below them. What an ancestor cuts
+ * off (`hidden` or `clip`, not what can be scrolled to) does not count: the
+ * picture of the map is wider than the view that shows it.
  */
 export function sticking(card: Locator): Promise<string[]> {
   return card.evaluate((host) => {
@@ -73,7 +74,7 @@ export function sticking(card: Locator): Promise<string[]> {
         const { width, right } = element.getBoundingClientRect();
         let shown = right;
         for (let up = element.parentElement; up; up = up.parentElement) {
-          if (getComputedStyle(up).overflowX !== 'visible') {
+          if (['hidden', 'clip'].includes(getComputedStyle(up).overflowX)) {
             shown = Math.min(shown, up.getBoundingClientRect().right);
           }
         }

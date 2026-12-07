@@ -139,7 +139,7 @@ test('the map shows its content, not the margins of the picture', async ({ page 
 });
 
 // Above about 473 px of card the cap of 28rem hides the ratio.
-test('a narrow card keeps the proportions of the picture', async ({ page }) => {
+test('a narrow card keeps the proportions of the shown area',async ({ page }) => {
   const card = await openDemo(page);
   await setWidth(page, 280);
   await loadedMap(card);

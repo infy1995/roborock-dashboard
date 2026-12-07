@@ -264,6 +264,19 @@ describe('map picture proportions', () => {
     ]);
   });
 
+  it('says the same reason again after a picture that was cropped', async () => {
+    const empty = { x: 0, y: 0, width: 0, height: 0 };
+    const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} t={t} />);
+    readable(empty);
+    await loaded(root, 600, 1000);
+    readable({ x: 100, y: 100, width: 200, height: 200 });
+    await loaded(root, 600, 1000);
+    readable(empty);
+    await loaded(root, 600, 1000);
+    const line = ['roborock-dashboard-card: the map is shown whole: %s', 'it is empty'];
+    expect(wholeLines(vi.mocked(console.debug))).toEqual([line, line]);
+  });
+
   it('leaves the frame at its default proportions before a picture loaded', async () => {
     const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} t={t} />);
     expect(ratio(root)).toBe('');
