@@ -114,6 +114,31 @@ describe('useStickToEnd', () => {
     ]);
   });
 
+  it('goes to the end again when the box changes its size, unless scrolled up', async () => {
+    let resized = () => {};
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {}
+        disconnect = disconnect;
+      },
+    );
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const view = await shown('a');
+    high = 400;
+    await act(() => resized());
+    expect(view.top()).toBe(300);
+    await view.scroll(100);
+    await act(() => resized());
+    expect(view.top()).toBe(100);
+    await act(() => render(null, view.root));
+    expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+
   it('stops listening when it ends', async () => {
     const view = await shown('a');
     await act(() => render(null, view.root));

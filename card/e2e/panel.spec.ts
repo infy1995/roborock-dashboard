@@ -225,6 +225,13 @@ test.describe('the steps of a running clean in the panel view', { tag: '@desktop
     expect(await scrolled(steps)).toBeGreaterThan(before);
   });
 
+  test('stay at their end in a window that gets lower', async ({ page }) => {
+    const { steps } = await openSteps(page);
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: size.width, height: size.height - 200 });
+    await expect.poll(() => fromEnd(steps)).toBeLessThan(4);
+  });
+
   test('stay put after a scroll up', async ({ page }) => {
     const { card, steps, count } = await openSteps(page);
     await wheel(page, steps, -100);

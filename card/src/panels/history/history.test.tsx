@@ -798,6 +798,7 @@ describe('history in columns', () => {
   it.each([
     ['after an emptied history', [page([]).data, some([newer])]],
     ['when another list takes its place', [some([newer])]],
+    ['also when it comes back after an emptied one', [page([]).data, some([newer, ...fixture.records])]],
   ])('picks a clean anew when the preselected one is gone, %s', async (_name, pushes) => {
     const { root, send, messages, said } = await wide(800);
     await send();
@@ -891,6 +892,23 @@ describe('history in columns', () => {
     await settle(() => button(root, 'Back')!.click());
     expect(root.querySelector('.clean')).toBeNull();
     expect(document.activeElement).toBe(rows(root)[1]);
+  });
+
+  it('gives the row the focus that a preselected clean had when it closes', async () => {
+    const { root, send, set } = await wide(800);
+    await send();
+    const clean = root.querySelector<HTMLElement>('.clean')!;
+    clean.tabIndex = 0;
+    clean.focus();
+    await set(400);
+    expect(document.activeElement).toBe(rows(root)[0]);
+  });
+
+  it('takes no focus when a preselected clean that had none closes', async () => {
+    const { send, set } = await wide(800);
+    await send();
+    await set(400);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('reads the record no second time between medium and wide', async () => {
@@ -998,7 +1016,8 @@ describe('history in columns', () => {
       ) {
         const list = this.closest<HTMLElement>('.history')!;
         const index = [...list.querySelectorAll('.record')].indexOf(this);
-        return { top: index < 0 ? 0 : index * 50 - (list.scrollTop || 0) } as DOMRect;
+        const top = index < 0 ? 0 : index * 50 - (list.scrollTop || 0);
+        return { top, bottom: top + 50 } as DOMRect;
       });
     }
 
@@ -1038,6 +1057,19 @@ describe('history in columns', () => {
       const { list, update } = await scrolled(40);
       await update([interrupted, empty]);
       expect(list.scrollTop).toBe(40);
+    });
+
+    it('keeps the place when a clean arrives between the one on top and those in sight', async () => {
+      const { list, update } = await scrolled(60);
+      const begin = new Date(Date.parse(fixture.records[0].begin!) - 1000).toISOString();
+      await update([...fixture.records, { ...fixture.records[0], record_id: 7, begin }]);
+      expect(list.scrollTop).toBe(110);
+    });
+
+    it('moves nothing when no clean is in sight', async () => {
+      const { list, update } = await scrolled(400);
+      await update([newer, ...fixture.records]);
+      expect(list.scrollTop).toBe(400);
     });
 
     it('copes with a list that had no clean yet', async () => {

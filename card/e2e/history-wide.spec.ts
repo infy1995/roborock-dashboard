@@ -124,6 +124,10 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     // The shown clean is still the one that was the newest.
     await expect(heading(card)).toHaveText('Today, 08:45');
     await expect(card.locator('.record').nth(1)).toHaveAttribute('aria-current', 'true');
+    // The one that arrived can be opened.
+    await card.locator('.record').first().click();
+    await expect(heading(card)).toHaveText('Today, 09:45');
+    await expect(card.locator('dt')).toHaveCount(10);
   });
 
   test('a clean of a robot without past timelines has two columns', async ({ page }) => {

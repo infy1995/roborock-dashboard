@@ -28,7 +28,8 @@ changes bump the minor version.
   cleans, which scrolls by itself, beside the details of one clean, and from
   1000 px its timeline in a third column, as wide as the details. Until you
   select a clean the newest one
-  is shown as the history holds it, without asking the robot; selecting the shown
+  is shown as the history holds it, without asking the robot, and it stays when a
+  newer one arrives; selecting the shown
   clean reads its timeline if it is still missing.
 - In a panel view the card fills the window and the page no longer scrolls: the
   steps, the list of cleans, the details and the timeline each scroll on their

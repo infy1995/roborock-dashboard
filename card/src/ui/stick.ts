@@ -6,8 +6,8 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 const END = 4;
 
 /**
- * Scrolls `ref` to its end on mount and when `changes` changes, unless the user
- * scrolled away from the end.
+ * Scrolls `ref` to its end on mount, when `changes` changes and when the box
+ * changes its size, unless the user scrolled away from the end.
  */
 export function useStickToEnd(ref: RefObject<HTMLElement | null>, changes: unknown): void {
   // Judged from the last scroll: content that grows below moves nothing by itself.
@@ -29,9 +29,21 @@ export function useStickToEnd(ref: RefObject<HTMLElement | null>, changes: unkno
     return () => element.removeEventListener('scroll', look);
   }, []);
 
-  useLayoutEffect(() => {
+  const follow = () => {
     if (atEnd.current) {
       ref.current!.scrollTop = ref.current!.scrollHeight;
     }
-  }, [changes]);
+  };
+
+  // A lower box hides its end without a scroll.
+  useLayoutEffect(() => {
+    if (typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(follow);
+    observer.observe(ref.current!);
+    return () => observer.disconnect();
+  }, []);
+
+  useLayoutEffect(follow, [changes]);
 }

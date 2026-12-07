@@ -120,23 +120,32 @@ function Cleans({
       }
     }
   }, []);
-  // The clean on top after the last render, and how far down the list it stood.
-  const top = useRef<{ id: number; at: number } | null>(null);
-  // A newer clean must not move a list that is scrolled. Not left to the browser:
-  // Safari has no scroll anchoring.
-  useLayoutEffect(() => {
-    const list = root.current!;
-    const at = (row: Element) =>
-      row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
-    const first = rows()[0];
-    const before = top.current;
-    if (before && list.scrollTop > 0 && Number(first?.dataset.record) !== before.id) {
-      const moved = list.querySelector(`[data-record="${before.id}"]`);
-      if (moved) {
-        list.scrollTop += at(moved) - before.at;
+  // A clean that arrives must not move what a scrolled list shows, wherever it
+  // belongs in it. Not left to the browser: Safari has no scroll anchoring. The
+  // first row in sight and its distance from the top of the list are read here,
+  // before this render changes the list.
+  const sight = () => {
+    const list = root.current;
+    if (!list || !(list.scrollTop > 0)) {
+      return null;
+    }
+    const edge = list.getBoundingClientRect().top;
+    for (const row of rows()) {
+      const { top, bottom } = row.getBoundingClientRect();
+      if (bottom > edge) {
+        return { id: row.dataset.record, offset: top - edge };
       }
     }
-    top.current = first ? { id: Number(first.dataset.record), at: at(first) } : null;
+    return null;
+  };
+  const before = sight();
+  useLayoutEffect(() => {
+    const list = root.current!;
+    const row = before && list.querySelector(`[data-record="${before.id}"]`);
+    if (row) {
+      const offset = row.getBoundingClientRect().top - list.getBoundingClientRect().top;
+      list.scrollTop += offset - before.offset;
+    }
   });
   // The oldest clean shown when older ones were asked for.
   const oldest = useRef<number | null>(null);

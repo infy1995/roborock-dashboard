@@ -273,7 +273,8 @@ function recordPayload(scenario: Scenario, updated: boolean, id: number): Record
   if (scenario === 'late-timeline' && !updated) {
     return { ...recordPayload('idle', false, id), timeline_status: 'pending', events: [] };
   }
-  const summary = allRecords.find((item) => item.record_id === id);
+  const listed = scenario === 'new-clean' && updated ? [added, ...allRecords] : allRecords;
+  const summary = listed.find((item) => item.record_id === id);
   if (!summary) {
     throw { code: 'not_found' };
   }
