@@ -5,9 +5,10 @@ description: Use when reviewing a change, a branch or a pull request of this rep
 
 # Review checklist
 
-Correctness and the rules in [AGENTS.md](../../../AGENTS.md) still apply. These
-six checks add the kinds of problems that reviews here have passed and that were
-found later.
+First review the change as you normally would, for correctness and the rules in
+[AGENTS.md](../../../AGENTS.md), and report whatever you find. Then go through
+these six checks: the kinds of problems that reviews here have passed and that
+were found later. They add to the review and do not limit what you look for.
 
 Passing tests and full coverage answer none of them. Answer each one by trying
 it: run or write a throwaway case, break a line, open the browser. Where you can
@@ -88,6 +89,11 @@ needs its reason. A report without it is not a finished review.
 | 4 Tests that cannot fail | | |
 | 5 Extremes | | |
 | 6 Promises | | |
+
+Under the table, list under **Not checked** everything you did not try and why,
+such as a demo you did not open or a case you only read; write "nothing" if
+there is none. Whoever asked for the review gets each item checked, or says
+that it is left out.
 
 ## Keeping it useful
 
