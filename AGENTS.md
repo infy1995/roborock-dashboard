@@ -140,3 +140,10 @@ what the card shows or does (otherwise the `no-e2e` label), debug logging, a
 changelog entry where users need one (otherwise the `no-changelog` label and no
 entry), documentation, and up-to-date `AGENTS.md` and `ARCHITECTURE.md`. A
 missing one is an important finding.
+
+Every reviewer, person or agent, reads
+the review checklist in `.claude/skills/review-checklist/SKILL.md` before
+reviewing, goes through all of its checks and ends the report with its table. A
+report that leaves a check unanswered is not a finished review. Whoever asks
+for a review names the checklist in the request and sends back a report without
+the table.

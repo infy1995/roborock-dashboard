@@ -35,8 +35,11 @@ desktop.ini
 *.orig
 *.rej
 
-# Local tooling (never published)
-.claude/
+# Local tooling (never published), except the shared review checklist
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/review-checklist/
 .superpowers/
 
 # Built card bundle (CI builds it, releases ship it)
