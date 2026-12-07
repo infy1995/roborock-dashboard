@@ -13,12 +13,15 @@ test('history shows 20 cleans, then all of them', async ({ page }) => {
 test('a clean opens without a map and gives the focus back', async ({ page }) => {
   const card = await openDemo(page);
   await card.getByRole('button', { name: 'History', exact: true }).click();
-  await card.locator('.record').first().click();
+  // Not the first row, so that giving just any row the focus back is not enough.
+  const row = card.locator('.record').nth(3);
+  const id = await row.getAttribute('data-record');
+  await row.click();
   await expect(card.getByRole('button', { name: 'Back', exact: true })).toBeFocused();
   await expect(card.locator('dt', { hasText: 'Duration' })).toBeVisible();
   await expect(card.locator('.map-frame')).toHaveCount(0);
   await card.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(card.locator('.record').first()).toBeFocused();
+  await expect(card.locator(`.record[data-record="${id}"]`)).toBeFocused();
 });
 
 test('"Details" of the last clean opens it in the history', async ({ page }) => {
@@ -29,6 +32,9 @@ test('"Details" of the last clean opens it in the history', async ({ page }) => 
     'page',
   );
   await expect(card.locator('dt', { hasText: 'Duration' })).toBeVisible();
+  // "Back" gives the focus to the row of the clean that was open: the newest.
+  await card.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(card.locator('.record').first()).toBeFocused();
 });
 
 test('the map is back after a look at the history', async ({ page }) => {
@@ -60,4 +66,9 @@ test('speaks Polish and follows the dark theme', async ({ page }) => {
   await expect(card.getByRole('button', { name: 'Historia', exact: true })).toBeVisible();
   await expect(card.getByRole('heading', { level: 2 })).toHaveCSS('color', 'rgb(225, 225, 225)');
   await expect(card.locator('.battery')).toHaveCSS('color', 'rgb(155, 155, 155)');
+});
+
+test('follows the light theme', async ({ page }) => {
+  const card = await openDemo(page);
+  await expect(card.getByRole('heading', { level: 2 })).toHaveCSS('color', 'rgb(20, 20, 20)');
 });

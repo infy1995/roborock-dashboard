@@ -1,6 +1,7 @@
 // What the browser tests of the card share: opening the demo page and looking at
 // the card on it. Specs take `test` and `expect` from here.
 import { expect, test as base, type Locator, type Page, type TestInfo } from '@playwright/test';
+import type { Scenario } from '../demo/fake-hass';
 
 export { expect };
 
@@ -23,21 +24,19 @@ export const test = base.extend<{ noPageErrors: void }>({
 });
 
 interface DemoParams {
-  state: string;
+  state: Scenario;
   lang: 'en' | 'pl';
   theme: 'light' | 'dark';
 }
 
 /** Opens the demo page, by default on a clean in progress, and returns the card. */
 export async function openDemo(page: Page, params: Partial<DemoParams> = {}): Promise<Locator> {
-  const query = new URLSearchParams({
-    state: 'cleaning',
-    lang: 'en',
-    theme: 'light',
-    width: '100%',
-    ...params,
-  });
-  await page.goto(`/?${query}`);
+  const wanted: DemoParams = { state: 'cleaning', lang: 'en', theme: 'light', ...params };
+  await page.goto(`/?${new URLSearchParams({ ...wanted, width: '100%' })}`);
+  // The page keeps its default for a value it does not take.
+  for (const [name, value] of Object.entries(wanted)) {
+    await expect(page.locator(`#${name}`)).toHaveValue(value);
+  }
   return page.locator('roborock-dashboard-card');
 }
 

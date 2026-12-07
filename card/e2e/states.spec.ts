@@ -39,6 +39,14 @@ test('state loading', async ({ page }, testInfo) => {
   await shot(card, testInfo, 'loading');
 });
 
+// The control of the test above: with the same clock, a state that answers has.
+test('another state answers in the time the loading test lets pass', async ({ page }) => {
+  await page.clock.install();
+  const card = await openDemo(page, { state: 'idle' });
+  await page.clock.runFor(1000);
+  await expect(card.getByRole('heading', { level: 2, name: 'Docked', exact: true })).toBeVisible();
+});
+
 test('state empty-history', async ({ page }, testInfo) => {
   const card = await openDemo(page, { state: 'empty-history' });
   await expect(
