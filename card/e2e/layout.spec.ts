@@ -1,0 +1,120 @@
+// Where the card puts its map and steps at the widths it is given, and that
+// nothing of it is wider than the card.
+import type { Locator } from '@playwright/test';
+import { expect, loadedMap, openDemo, setWidth, shot, sticking, test } from './card';
+import { WIDTHS } from './widths';
+
+/** The frame has the picture's proportions, capped at 28rem. */
+async function expectProportions(frame: Locator) {
+  await expect
+    .poll(async () => {
+      const { width, height } = (await frame.boundingBox())!;
+      return Math.abs(height - Math.min((width * 400) / 392, 448));
+    })
+    .toBeLessThanOrEqual(1);
+}
+
+async function expectForm(card: Locator, form: 'stacked' | 'beside') {
+  const map = (await card.locator('.map-frame').boundingBox())!;
+  const steps = (await card.locator('.steps').boundingBox())!;
+  if (form === 'beside') {
+    expect(steps.x).toBeGreaterThanOrEqual(map.x + map.width);
+    // The frame has a margin of 16 px above, the steps start with their row.
+    expect(Math.abs(map.y - steps.y)).toBeLessThanOrEqual(20);
+  } else {
+    expect(steps.y).toBeGreaterThanOrEqual(map.y + map.height);
+  }
+}
+
+for (const { layout, width, form } of WIDTHS) {
+  test(`cleaning in the ${layout} layout`, { tag: '@desktop' }, async ({ page }, testInfo) => {
+    const card = await openDemo(page);
+    await setWidth(page, width);
+    const frame = await loadedMap(card);
+    await expectProportions(frame);
+    await expectForm(card, form);
+    expect(await sticking(card)).toEqual([]);
+    await shot(card, testInfo, `layout-${layout}`);
+  });
+}
+
+test('the form changes at 560 px of content', { tag: '@desktop' }, async ({ page }) => {
+  const card = await openDemo(page);
+  await loadedMap(card);
+  // The card pads its content by 16 px and has a border of 1 px: 558 and 562.
+  await setWidth(page, 592);
+  await expectForm(card, 'stacked');
+  await setWidth(page, 596);
+  await expectForm(card, 'beside');
+});
+
+test('cleaning at full width', async ({ page }, testInfo) => {
+  const card = await openDemo(page);
+  const frame = await loadedMap(card);
+  await expectProportions(frame);
+  await expectForm(card, testInfo.project.name === 'phone' ? 'stacked' : 'beside');
+  expect(await sticking(card)).toEqual([]);
+  await shot(card, testInfo, 'full-width');
+});
+
+// The panel view gives the card the screen without the side menu of Home
+// Assistant, which takes 256 px.
+for (const screen of [
+  { width: 1920, height: 1080 },
+  { width: 2560, height: 1440 },
+  { width: 3840, height: 2160 },
+]) {
+  const size = `${screen.width} x ${screen.height}`;
+  test(`the panel layout on a ${size} screen`, { tag: '@desktop' }, async ({ page }, testInfo) => {
+    await page.setViewportSize(screen);
+    const card = await openDemo(page);
+    await setWidth(page, screen.width - 256);
+    const frame = await loadedMap(card);
+    // The page caps the width of the card at that of the window.
+    expect((await card.boundingBox())!.width).toBe(screen.width - 256);
+    await card.locator('button.earlier').click();
+    await expect(card.locator('button.earlier')).toHaveText('Hide earlier');
+    await expectProportions(frame);
+    await expectForm(card, 'beside');
+    expect(await sticking(card)).toEqual([]);
+    await shot(card, testInfo, `monitor-${screen.width}x${screen.height}`);
+  });
+}
+
+// Above about 473 px of card the cap of 28rem hides the ratio.
+test('a narrow card keeps the proportions of the picture', async ({ page }) => {
+  const card = await openDemo(page);
+  await setWidth(page, 280);
+  await expectProportions(await loadedMap(card));
+});
+
+test('idle shows the map in its proportions above the last clean', async ({ page }, testInfo) => {
+  const card = await openDemo(page, { state: 'idle' });
+  await setWidth(page, 280);
+  const frame = await loadedMap(card);
+  await expectProportions(frame);
+  const section = card.locator('section');
+  await expect(section).toBeVisible();
+  const map = (await frame.boundingBox())!;
+  expect((await section.boundingBox())!.y).toBeGreaterThanOrEqual(map.y + map.height);
+  await shot(card, testInfo, 'idle-280');
+});
+
+test('nothing sticks out at 280 px', async ({ page }, testInfo) => {
+  const card = await openDemo(page);
+  await setWidth(page, 280);
+  await loadedMap(card);
+  await card.locator('button.earlier').click();
+  await expect(card.locator('button.earlier')).toHaveText('Hide earlier');
+  await expect(card.locator('.step').first()).toBeVisible();
+  expect(await sticking(card)).toEqual([]);
+  await shot(card, testInfo, 'narrow-now');
+  await card.getByRole('button', { name: 'History', exact: true }).click();
+  await expect(card.locator('.record').first()).toBeVisible();
+  expect(await sticking(card)).toEqual([]);
+  await shot(card, testInfo, 'narrow-history');
+  await card.locator('.record').first().click();
+  await expect(card.locator('dt').first()).toBeVisible();
+  expect(await sticking(card)).toEqual([]);
+  await shot(card, testInfo, 'narrow-clean');
+});

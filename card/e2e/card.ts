@@ -58,6 +58,30 @@ export async function loadedMap(card: Locator): Promise<Locator> {
   return frame;
 }
 
+/**
+ * `tag.class` of every element of the card that ends right of the card itself,
+ * looked for in its shadow roots and in those below them.
+ */
+export function sticking(card: Locator): Promise<string[]> {
+  return card.evaluate((host) => {
+    const limit = host.getBoundingClientRect().right + 0.5;
+    const found: string[] = [];
+    const look = (root: ShadowRoot) => {
+      for (const element of root.querySelectorAll('*')) {
+        const { width, right } = element.getBoundingClientRect();
+        if (width > 0 && right > limit) {
+          found.push([element.tagName.toLowerCase(), ...element.classList].join('.'));
+        }
+        if (element.shadowRoot) {
+          look(element.shadowRoot);
+        }
+      }
+    };
+    look(host.shadowRoot!);
+    return found;
+  });
+}
+
 /** Saves a picture of the card, to be looked at; nothing is compared with it. */
 export async function shot(card: Locator, testInfo: TestInfo, name: string): Promise<void> {
   await card.screenshot({ path: `e2e-screenshots/${testInfo.project.name}-${name}.png` });
