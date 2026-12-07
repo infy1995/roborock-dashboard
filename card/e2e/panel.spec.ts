@@ -1,6 +1,7 @@
 // The panel view: in a medium or wide card the columns scroll on their own and
 // the page does not; narrow, on a low window and in other views the page does.
 import type { Locator, Page } from '@playwright/test';
+import type { RoborockDashboardCard } from '../src/card/element';
 import { expect, loadedMap, openDemo, sticking, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the times.
@@ -254,6 +255,32 @@ test('at 900 px the facts and timeline of a clean scroll as one', { tag: '@deskt
   await wheel(page, clean, 10000);
   await expect(card.locator('.past-steps .step').last()).toBeInViewport({ ratio: 1 });
   expect(await card.locator('.history').boundingBox()).toEqual(list);
+});
+
+// The lowest window with columns. No headline of the demo is long enough there to
+// leave the columns less than their floor, so the card is given a state that is.
+test('under a very long headline the columns keep 12rem', { tag: '@desktop' }, async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 500 });
+  const card = await openPanel(page, { state: 'idle' });
+  await loadedMap(card);
+  await card.evaluate((element: RoborockDashboardCard) => {
+    element.hass = {
+      ...element.hass!,
+      formatEntityState: () => 'a very long state '.repeat(40),
+    };
+  });
+  await expect(card.locator('h2')).toContainText('a very long state');
+  await expect(card.locator('.shell')).toHaveClass('shell medium fixed');
+  const columns = card.locator('.now-columns');
+  await expect.poll(async () => (await columns.boundingBox())!.height).toBe(12 * 16);
+  const panel = card.locator('.panel');
+  expect(await overflows(panel)).toBe(true);
+  expect(await pageScrolls(page)).toBe(false);
+  await wheel(page, panel, 10000);
+  // Not 1: the headline above can end between two pixels.
+  await expect(columns).toBeInViewport({ ratio: 0.99 });
 });
 
 /** The page scrolls to the end of what it holds, and the card cuts nothing off. */
