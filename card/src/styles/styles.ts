@@ -286,6 +286,16 @@ dt {
   border-radius: 8px;
   aspect-ratio: var(--map-w, 4) / var(--map-h, 3);
   width: min(100%, calc(var(--map-max-height, 28rem) * var(--map-w, 4) / var(--map-h, 3)));
+  /* A drag and a double click are for the map, not for selecting. */
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* Zoomed, the map can be dragged (ui/zoom-gestures.ts). */
+.map-view.zoomed {
+  cursor: grab;
+}
+.map-view.zoomed:active {
+  cursor: grabbing;
 }
 .map {
   position: absolute;
@@ -308,6 +318,8 @@ dt {
   bottom: 8px;
   display: flex;
   gap: 4px;
+  /* Not the one of a map to drag, between the buttons. */
+  cursor: default;
 }
 .map-controls button {
   display: flex;

@@ -117,6 +117,13 @@ arrow keys move it. The zoom stays when the map is redrawn and when you look at
 the history and back; reloading the page shows the whole map. Zooming enlarges
 the picture the card already has and asks Home Assistant for nothing.
 
+With a mouse, hold Ctrl and turn the wheel over the map to zoom at the pointer
+(a pinch on a touchpad does the same in most browsers), drag a zoomed map to
+move it and double-click it to show the whole map again. Without Ctrl the wheel
+scrolls the page as usual, except in a [panel view](#panel-view) whose columns
+scroll on their own: there the page does not scroll, and the wheel alone zooms
+the map.
+
 The card asks for the picture only while it can be seen: the card is on the
 page, in view, in a tab that is shown and on a panel that is open, and Home
 Assistant is connected. While Home Assistant restarts or the Roborock

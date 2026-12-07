@@ -6,6 +6,7 @@ import type { Translate } from '../i18n';
 import { mapShape, type MapShape, type Whole } from './map-shape';
 import { useVisible } from './visible';
 import { MAX_SCALE, panBy, STEP, transform, WHOLE, zoomAt, type Point, type Zoom } from './zoom';
+import { useZoomGestures } from './zoom-gestures';
 import { readZoom, writeZoom, type ZoomMemory } from './zoom-store';
 
 export interface Picture {
@@ -85,6 +86,7 @@ function Frame({
   shape,
   entity,
   zoom: memory,
+  fixed,
   t,
 }: {
   picture: Picture | 'held';
@@ -92,6 +94,7 @@ function Frame({
   shape: ShapeMemory;
   entity: string;
   zoom: ZoomMemory;
+  fixed: boolean;
   t: Translate;
 }) {
   const frame = useRef<HTMLDivElement>(null);
@@ -124,6 +127,7 @@ function Frame({
     writeZoom(memory, entity, next);
     redraw();
   };
+  useZoomGestures(view, current, set, fixed);
   const zoom = current();
   const onKeyDown = (event: KeyboardEvent) => {
     const by = ARROWS[event.key];
@@ -145,7 +149,7 @@ function Frame({
         // The shape of the last picture that loaded, also for the placeholder
         // that holds its room while the picture is not requested.
         <div
-          class="map-view"
+          class={shown && zoom.scale > 1 ? 'map-view zoomed' : 'map-view'}
           ref={view}
           style={shape.current && shapeStyle(shape.current)}
           {...keyboard}
@@ -187,6 +191,8 @@ function Frame({
                     class="map"
                     src={shown.url}
                     alt={t('map.alt', { name: shown.name })}
+                    // Else the browser drags the picture instead of the map.
+                    draggable={false}
                     onLoad={(event) => {
                       onLoad();
                       const image = event.currentTarget;
