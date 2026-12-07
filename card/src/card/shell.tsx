@@ -1,9 +1,11 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, useRecord } from '../data/hooks';
 import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
+import { useForm, useTall } from '../ui/form';
+import type { ShapeMemory } from '../ui/map-picture';
 import type { DashboardData, Nav, PanelDef, PanelId } from './panels';
 
 /** Cleans asked for at first, and with every step back in time. */
@@ -17,11 +19,11 @@ export interface CardMemory {
   stale?: Hass['states'];
   /** So that a picture that failed is not asked for again, also on another view. */
   failedPictures: Set<string>;
-  /** The proportions of the map that was shown last. */
-  mapRatio: { current?: string };
+  /** The shape of the map that was shown last. */
+  mapShape: ShapeMemory;
 }
 
-export const newCardMemory = (): CardMemory => ({ failedPictures: new Set(), mapRatio: {} });
+export const newCardMemory = (): CardMemory => ({ failedPictures: new Set(), mapShape: {} });
 
 export function Shell(props: {
   hass: Hass;
@@ -34,6 +36,8 @@ export function Shell(props: {
   memory?: CardMemory;
   /** True while `hass` is the one held when the card was detached. */
   held?: boolean;
+  /** True where the card is the whole of a panel view. */
+  panel?: boolean;
 }) {
   const { hass, entityId, panels, t } = props;
   const own = useRef<CardMemory>(null);
@@ -47,6 +51,23 @@ export function Shell(props: {
     memory.stale = hass.states;
   }
   const skipped = useRef<string | null>(null);
+  // The wrapper of all the shell draws, so its width is that of the content.
+  const wrapper = useRef<HTMLDivElement>(null);
+  const form = useForm(wrapper);
+  const tall = useTall();
+  // The card is then as high as the window, and its columns scroll on their own.
+  const fixed = !!props.panel && (form === 'medium' || form === 'wide') && tall;
+  const wasFixed = useRef(false);
+  useLayoutEffect(() => {
+    if (fixed !== wasFixed.current) {
+      wasFixed.current = fixed;
+      console.debug(
+        fixed
+          ? 'roborock-dashboard-card: the columns of the panel view scroll on their own'
+          : 'roborock-dashboard-card: the page scrolls',
+      );
+    }
+  }, [fixed]);
   const latest = useRef(hass);
   latest.current = hass;
   const [, reconnected] = useState(0);
@@ -73,8 +94,10 @@ export function Shell(props: {
     stateText: props.stateText,
     loadMore: () => setLimit((old) => Math.min(old + HISTORY_PAGE, HISTORY_MAX)),
     retryMore: () => setRetries((old) => old + 1),
-    useRecord: (recordId) =>
-      useRecord(hass, entityId, recordId, history.status === 'ready' ? history.data : undefined),
+    useRecord: (recordId, ask) => {
+      const pushed = history.status === 'ready' ? history.data : undefined;
+      return useRecord(hass, entityId, recordId, pushed, ask);
+    },
     mapPicture: (id) => {
       // Logged here, once for each change of the reason.
       const stale = props.held ? hass.states : memory.stale;
@@ -87,7 +110,7 @@ export function Shell(props: {
       return id && reason !== null && isTemporary(reason) ? 'held' : mapPicture(hass, id, stale);
     },
     failedPictures: memory.failedPictures,
-    mapRatio: memory.mapRatio,
+    mapShape: memory.mapShape,
   };
   const available = (id: PanelId) => panels.some((panel) => panel.id === id);
   const nav: Nav = {
@@ -106,7 +129,7 @@ export function Shell(props: {
   const Panel = panels.find((panel) => panel.id === position.panel)!.component;
 
   return (
-    <>
+    <div class={`shell ${form}${fixed ? ' fixed' : ''}`} ref={wrapper}>
       <header>
         <div class="name">{props.name}</div>
         {live.status === 'ready' && (
@@ -129,8 +152,16 @@ export function Shell(props: {
       </nav>
       <div class="panel">
         {/* Keyed, because each panel has hooks of its own. */}
-        <Panel key={position.panel} data={data} nav={nav} t={t} language={hass.language} />
+        <Panel
+          key={position.panel}
+          data={data}
+          nav={nav}
+          t={t}
+          language={hass.language}
+          form={form}
+          fixed={fixed}
+        />
       </div>
-    </>
+    </div>
   );
 }

@@ -8,11 +8,18 @@ import { formatArea, formatDuration } from '../../format/values';
 import type { Translate } from '../../i18n';
 import { focusIfLost } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
+import { scrollRegion } from '../../ui/region';
 import { Interrupted } from './result';
 
 interface ListProps extends PanelProps {
   /** The clean whose row gets the focus back when the list returns. */
   returnTo: number | null;
+  /** The clean shown beside the list, whose row is marked. */
+  selected: number | null;
+}
+
+export function newestFirst(records: RecordSummary[]): RecordSummary[] {
+  return [...records].sort((a, b) => beganAt(b) - beganAt(a));
 }
 
 export function List(props: ListProps) {
@@ -30,11 +37,13 @@ function Row({
   record,
   t,
   language,
+  current,
   onOpen,
 }: {
   record: RecordSummary;
   t: Translate;
   language: string;
+  current: boolean;
   onOpen(): void;
 }) {
   const time = formatTime(record.begin);
@@ -49,6 +58,7 @@ function Row({
       type="button"
       class="record"
       data-record={record.record_id}
+      aria-current={current ? 'true' : undefined}
       // Only interrupted cleans are marked; the label names every result.
       aria-label={t('history.row', { time, clean, start, result })}
       onClick={onOpen}
@@ -82,11 +92,13 @@ function Cleans({
   t,
   language,
   returnTo,
+  selected,
+  fixed,
   history,
   moreError,
 }: ListProps & { history: HistoryPayload; moreError: string | undefined }) {
   const { records, total, complete } = history;
-  const sorted = [...records].sort((a, b) => beganAt(b) - beganAt(a));
+  const sorted = newestFirst(records);
   const older = moreError !== undefined || records.length < total;
   const root = useRef<HTMLDivElement>(null);
   const rows = () => root.current!.querySelectorAll<HTMLButtonElement>('.record');
@@ -96,6 +108,45 @@ function Cleans({
       focusIfLost(row);
     }
   }, []);
+  // A list that comes with a clean beside it, as when the tab is opened again,
+  // shows the row of that clean. Not `scrollIntoView`, which also moves the page.
+  useLayoutEffect(() => {
+    const list = root.current!;
+    const row = list.querySelector(`[data-record="${selected}"]`);
+    if (row) {
+      const below = row.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom;
+      if (below > 0) {
+        list.scrollTop += below;
+      }
+    }
+  }, []);
+  // A clean that arrives must not move what a scrolled list shows, wherever it
+  // belongs in it. Not left to the browser: Safari has no scroll anchoring. The
+  // first row in sight and its distance from the top of the list are read here,
+  // before this render changes the list.
+  const sight = () => {
+    const list = root.current;
+    if (!list || !(list.scrollTop > 0)) {
+      return null;
+    }
+    const edge = list.getBoundingClientRect().top;
+    for (const row of rows()) {
+      const { top, bottom } = row.getBoundingClientRect();
+      if (bottom > edge) {
+        return { id: row.dataset.record, offset: top - edge };
+      }
+    }
+    return null;
+  };
+  const before = sight();
+  useLayoutEffect(() => {
+    const list = root.current!;
+    const row = before && list.querySelector(`[data-record="${before.id}"]`);
+    if (row) {
+      const offset = row.getBoundingClientRect().top - list.getBoundingClientRect().top;
+      list.scrollTop += offset - before.offset;
+    }
+  });
   // The oldest clean shown when older ones were asked for.
   const oldest = useRef<number | null>(null);
   useLayoutEffect(() => {
@@ -119,7 +170,7 @@ function Cleans({
   const now = new Date();
 
   return (
-    <div class="history" ref={root}>
+    <div class="history" ref={root} {...scrollRegion(fixed, t('region.list'))}>
       {!complete && <Notice>{t('history.loading_older')}</Notice>}
       {complete && records.length === 0 && <Notice>{t('history.empty')}</Notice>}
       {byDay(sorted).map((day) => (
@@ -132,6 +183,7 @@ function Cleans({
                   record={record}
                   t={t}
                   language={language}
+                  current={record.record_id === selected}
                   onOpen={() => nav.open('history', record.record_id)}
                 />
               </li>

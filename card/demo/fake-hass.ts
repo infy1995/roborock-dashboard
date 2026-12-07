@@ -38,6 +38,8 @@ export const SCENARIOS = {
   'record-loading': 'Clean loading',
   'record-gone': 'Clean not found',
   'late-timeline': 'Timeline that arrives late',
+  'new-clean': 'Clean added to the history',
+  'more-steps': 'Cleaning, with a step that arrives',
 };
 export type Scenario = keyof typeof SCENARIOS;
 
@@ -159,6 +161,12 @@ function livePayload(scenario: Scenario, updated: boolean): LivePayload {
     // The next update: the clean is over.
     return updated ? idle : cleaning;
   }
+  if (scenario === 'more-steps') {
+    // The next update: one more step.
+    const last = cleaning.events.at(-1)!;
+    const added = { ...last, time: last.time + 30 };
+    return updated ? { ...cleaning, events: [...cleaning.events, added] } : cleaning;
+  }
   if (scenario === 'no-map' || scenario === 'broken-map' || scenario === 'older-fails') {
     return cleaning;
   }
@@ -182,14 +190,28 @@ function livePayload(scenario: Scenario, updated: boolean): LivePayload {
   return idle;
 }
 
-function historyPayload(scenario: Scenario, limit: number): HistoryPayload {
+/** A clean that finished after the newest of the examples. */
+const added: RecordSummary = {
+  ...examples[0],
+  record_id: record.record_id + 3600,
+  begin: moved(examples[0].begin, 3600_000),
+  end: moved(examples[0].end, 3600_000),
+};
+
+/** `updated`: after "Next update". */
+function historyPayload(scenario: Scenario, limit: number, updated: boolean): HistoryPayload {
   if (scenario === 'empty-history' || scenario === 'filling-empty') {
     return { records: [], total: 0, complete: scenario === 'empty-history' };
   }
   if (scenario === 'sparse') {
     return { records: [blank], total: 1, complete: true };
   }
-  const records = scenario === 'first-fill' ? examples : allRecords;
+  const records =
+    scenario === 'first-fill'
+      ? examples
+      : scenario === 'new-clean' && updated
+        ? [added, ...allRecords]
+        : allRecords;
   return {
     records: records.slice(0, limit),
     total: records.length,
@@ -251,7 +273,8 @@ function recordPayload(scenario: Scenario, updated: boolean, id: number): Record
   if (scenario === 'late-timeline' && !updated) {
     return { ...recordPayload('idle', false, id), timeline_status: 'pending', events: [] };
   }
-  const summary = allRecords.find((item) => item.record_id === id);
+  const listed = scenario === 'new-clean' && updated ? [added, ...allRecords] : allRecords;
+  const summary = listed.find((item) => item.record_id === id);
   if (!summary) {
     throw { code: 'not_found' };
   }
@@ -276,17 +299,18 @@ function recordPayload(scenario: Scenario, updated: boolean, id: number): Record
 /** The image entity the examples name as the map (`map_entity`). */
 const MAP = active.map_entity!;
 
-// A drawing that stands in for a map, as an inline picture, in the proportions
-// of the picture of core's map, which are not the 4:3 the card assumes before a
-// picture loaded. It ends with `#`, so that the `?_=` the card appends to the
-// address lands in the fragment.
+// A drawing that stands in for a map, as an inline picture: 392 x 400 inside a
+// picture of 520 x 480 that is transparent around it, which the card leaves out.
+// Neither has the 4:3 the card assumes before a picture loaded. It ends with `#`,
+// so that the `?_=` the card appends to the address lands in the fragment.
 const MAP_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="392" height="400" viewBox="0 0 392 400">' +
+  '<svg xmlns="http://www.w3.org/2000/svg" width="520" height="480" viewBox="0 0 520 480">' +
+  '<g transform="translate(64 40)">' +
   '<rect width="392" height="400" fill="#eceff1"/>' +
   '<path d="M30 30h190v170H30zM220 30h142v170H220zM30 200h332v170H30z" fill="#fff" stroke="#90a4ae" stroke-width="4"/>' +
   '<path d="M60 310C120 260 180 350 240 290S320 270 345 320" fill="none" stroke="#03a9f4" stroke-width="3"/>' +
   '<circle cx="345" cy="320" r="9" fill="#03a9f4"/>' +
-  '</svg>';
+  '</g></svg>';
 const MAP_PICTURE = `data:image/svg+xml,${encodeURIComponent(MAP_SVG)}#`;
 // No image: it fails to load, without a request that the browser would report.
 const BROKEN_PICTURE = 'data:image/png;base64,AAAA#';
@@ -376,7 +400,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           type === SUBSCRIBE_LIVE
             ? // The battery drops with each return, to show that the card asked again.
               { ...live, battery: live.battery === null ? null : live.battery - returns }
-            : historyPayload(scenario, limit);
+            : historyPayload(scenario, limit, updated);
         callback(payload as T);
       };
       return answer(type, limit, () => {

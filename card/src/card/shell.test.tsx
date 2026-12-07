@@ -1,16 +1,22 @@
+import { render } from 'preact';
+import liveActive from '../../../tests/fixtures/websocket/live_active.json';
+import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import { createTranslator } from '../i18n';
 import {
   button,
   fakeConnection,
   fakeHass,
+  MAP,
   mount,
   settle,
+  stubWidth,
   texts,
   VACUUM,
 } from '../testing/fake-hass';
 import { PANELS, type PanelDef, type PanelProps } from './panels';
 import { MapPicture } from '../ui/map-picture';
 import { newCardMemory, Shell } from './shell';
+import { STYLES } from '../styles/styles';
 
 function History({ data, nav }: PanelProps) {
   const record = data.useRecord(7);
@@ -131,6 +137,45 @@ describe('shell', () => {
   });
 });
 
+describe('shell and the form', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('names the form of its width on its wrapper and to the panel', async () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const width = stubWidth(600);
+    const { root } = await show([
+      { id: 'now', titleKey: 'panel.now', component: ({ form }) => <p>form {form}</p> },
+    ]);
+    const shell = root.querySelector('.shell')!;
+    expect(root.children).toHaveLength(1);
+    expect([...shell.children].map((child) => child.tagName)).toEqual(['HEADER', 'NAV', 'DIV']);
+    expect(shell.className).toBe('shell split');
+    expect(shell.querySelector('.panel')?.textContent).toBe('form split');
+    await width.set(1100);
+    expect(shell.className).toBe('shell wide');
+    expect(shell.querySelector('.panel')?.textContent).toBe('form wide');
+  });
+
+  // A new element would ask for the picture again.
+  it.each([
+    ['cleaning', liveActive],
+    ['idle', liveIdle],
+  ])('keeps the image of the map when the form changes (%s)', async (_name, live) => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const width = stubWidth(600);
+    const { root, fake } = await show(PANELS);
+    await settle(() => fake.latest('live').send({ ...live, map_entity: MAP }));
+    const image = root.querySelector('img.map');
+    expect(image).not.toBeNull();
+    await width.set(1100);
+    expect(root.querySelector('.shell')!.className).toBe('shell wide');
+    expect(root.querySelector('img.map')).toBe(image);
+  });
+});
+
 describe('shell and the map', () => {
   // The card logs why it shows no map.
   beforeEach(() => {
@@ -152,14 +197,14 @@ describe('shell and the map', () => {
       id: 'now',
       titleKey: 'panel.now',
       component: ({ data, t }) => (
-        <MapPicture picture={data.mapPicture('image.now')} failed={data.failedPictures} ratio={data.mapRatio} t={t} />
+        <MapPicture picture={data.mapPicture('image.now')} failed={data.failedPictures} shape={data.mapShape} t={t} />
       ),
     },
     {
       id: 'history',
       titleKey: 'panel.history',
       component: ({ data, t }) => (
-        <MapPicture picture={data.mapPicture('image.history')} failed={data.failedPictures} ratio={data.mapRatio} t={t} />
+        <MapPicture picture={data.mapPicture('image.history')} failed={data.failedPictures} shape={data.mapShape} t={t} />
       ),
     },
   ];
@@ -220,7 +265,9 @@ describe('shell and the map', () => {
       await mount(element({ ...hass, connected }), root);
       expect(root.querySelector('.map-frame')).toBe(frame);
       expect(frame.querySelector('.map-placeholder')).not.toBeNull();
-      expect(frame.style.getPropertyValue('--map-ratio')).toBe('600 / 1000');
+      const view = frame.querySelector<HTMLElement>('.map-view')!;
+      expect(view.style.getPropertyValue('--map-w')).toBe('600');
+      expect(view.style.getPropertyValue('--map-h')).toBe('1000');
       expect(sources(root)).toEqual([]);
     }
   });
@@ -241,7 +288,7 @@ describe('shell and the map', () => {
               <MapPicture
                 picture={data.mapPicture(null)}
                 failed={data.failedPictures}
-                ratio={data.mapRatio}
+                shape={data.mapShape}
                 t={t}
               />
             ),
@@ -361,5 +408,114 @@ describe('shell and the map', () => {
     const states = { ...hass.states, 'image.now': { ...imageState('image.now', 'c'), state: 'new' } };
     await mount(element({ ...hass, states }), root);
     expect(sources(root)).toEqual(['/api/image_proxy/image.now?token=c&_=new']);
+  });
+});
+
+describe('shell in the panel view', () => {
+  const FIXED = ['roborock-dashboard-card: the columns of the panel view scroll on their own'];
+  const SCROLLS = ['roborock-dashboard-card: the page scrolls'];
+  let debug: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
+  });
+
+  /** The lines about what scrolls. */
+  const logged = () =>
+    (debug.mock.calls as unknown[][]).filter((call) => [FIXED[0], SCROLLS[0]].includes(call[0] as string));
+
+  const probe: PanelDef[] = [
+    { id: 'now', titleKey: 'panel.now', component: ({ fixed }) => <p>fixed {String(fixed)}</p> },
+  ];
+
+  const shell = (panel: boolean) => (
+    <Shell
+      hass={fakeHass()}
+      entityId={VACUUM}
+      name="Robot"
+      stateText="Cleaning"
+      panels={probe}
+      t={createTranslator('en')}
+      panel={panel}
+    />
+  );
+
+  /** Stands in for the question whether the window is high enough. */
+  function stubHeight(tall: boolean) {
+    const listeners = new Set<() => void>();
+    const query = {
+      matches: tall,
+      addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+    };
+    const matchMedia = vi.fn(() => query);
+    vi.stubGlobal('matchMedia', matchMedia);
+    return {
+      matchMedia,
+      listeners,
+      set: (next: boolean) =>
+        settle(() => {
+          query.matches = next;
+          listeners.forEach((listener) => listener());
+        }),
+    };
+  }
+
+  it('is fixed in a medium and a wide card, and says so on each change', async () => {
+    const width = stubWidth(600);
+    const root = await mount(shell(true));
+    const wrapper = root.querySelector('.shell')!;
+    const check = async (px: number, classes: string) => {
+      await width.set(px);
+      expect(wrapper.className).toBe(classes);
+      expect(root.querySelector('.panel')?.textContent).toBe(
+        `fixed ${classes.endsWith('fixed')}`,
+      );
+    };
+    await check(600, 'shell split');
+    expect(logged()).toEqual([]);
+    await check(800, 'shell medium fixed');
+    await check(1100, 'shell wide fixed');
+    expect(logged()).toEqual([FIXED]);
+    await check(400, 'shell narrow');
+    expect(logged()).toEqual([FIXED, SCROLLS]);
+  });
+
+  it('is not fixed outside the panel view', async () => {
+    stubWidth(1100);
+    const root = await mount(shell(false));
+    expect(root.querySelector('.shell')!.className).toBe('shell wide');
+    expect(logged()).toEqual([]);
+    await mount(shell(true), root);
+    expect(root.querySelector('.shell')!.className).toBe('shell wide fixed');
+    await mount(shell(false), root);
+    expect(logged()).toEqual([FIXED, SCROLLS]);
+  });
+
+  it('is fixed only in a window high enough for the columns', async () => {
+    stubWidth(1100);
+    const height = stubHeight(false);
+    const root = await mount(shell(true));
+    await settle();
+    const wrapper = root.querySelector('.shell')!;
+    expect(height.matchMedia).toHaveBeenCalledWith('(min-height: 500px)');
+    expect(wrapper.className).toBe('shell wide');
+    expect(logged()).toEqual([]);
+    await height.set(true);
+    expect(wrapper.className).toBe('shell wide fixed');
+    await height.set(false);
+    expect(wrapper.className).toBe('shell wide');
+    expect(logged()).toEqual([FIXED, SCROLLS]);
+    await settle(() => render(null, root));
+    expect(height.listeners.size).toBe(0);
+  });
+
+  it('has the styles of a fixed card inside the same height', () => {
+    expect(STYLES).toContain('@media (min-height: 500px)');
   });
 });

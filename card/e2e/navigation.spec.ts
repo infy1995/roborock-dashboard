@@ -1,8 +1,9 @@
 // Using the card: its tabs, buttons and keyboard focus, the language and theme.
-import { expect, loadedMap, openDemo, test } from './card';
+import { expect, loadedMap, openDemo, setNarrow, test } from './card';
 
 test('history shows 20 cleans, then all of them', async ({ page }) => {
   const card = await openDemo(page);
+  await setNarrow(page, card);
   await card.getByRole('button', { name: 'History', exact: true }).click();
   await expect(card.locator('.record')).toHaveCount(20);
   await card.getByRole('button', { name: 'Show older', exact: true }).click();
@@ -12,6 +13,7 @@ test('history shows 20 cleans, then all of them', async ({ page }) => {
 
 test('a clean opens without a map and gives the focus back', async ({ page }) => {
   const card = await openDemo(page);
+  await setNarrow(page, card);
   await card.getByRole('button', { name: 'History', exact: true }).click();
   // Not the first row, so that giving just any row the focus back is not enough.
   const row = card.locator('.record').nth(3);
@@ -26,6 +28,7 @@ test('a clean opens without a map and gives the focus back', async ({ page }) =>
 
 test('"Details" of the last clean opens it in the history', async ({ page }) => {
   const card = await openDemo(page, { state: 'idle' });
+  await setNarrow(page, card);
   await card.getByRole('button', { name: 'Details', exact: true }).click();
   await expect(card.getByRole('button', { name: 'History', exact: true })).toHaveAttribute(
     'aria-current',

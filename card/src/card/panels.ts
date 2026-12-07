@@ -6,7 +6,8 @@ import type { HistoryPayload, LivePayload, RecordPayload } from '../data/types';
 import type { MessageKey, Translate } from '../i18n';
 import { HistoryPanel } from '../panels/history';
 import { NowPanel } from '../panels/now';
-import type { Picture } from '../ui/map-picture';
+import type { Form } from '../ui/form';
+import type { Picture, ShapeMemory } from '../ui/map-picture';
 
 export type PanelId = 'now' | 'history';
 
@@ -19,8 +20,12 @@ export interface DashboardData {
   loadMore(): void;
   /** Asks for `history` again, after older cleans could not be loaded. */
   retryMore(): void;
-  /** A hook: call it as one. */
-  useRecord(recordId: number): Loadable<RecordPayload>;
+  /**
+   * A hook: call it as one. With `ask` false the integration answers from its
+   * history alone; otherwise it may ask the robot, which only a clean that the
+   * user opened allows.
+   */
+  useRecord(recordId: number, ask?: boolean): Loadable<RecordPayload>;
   /**
    * The picture to show for an image entity; `held` while it must not be asked
    * for but comes back by itself (not connected, states not refreshed yet); null
@@ -29,8 +34,8 @@ export interface DashboardData {
   mapPicture(entityId: string | null | undefined): Picture | 'held' | null;
   /** The urls of pictures that failed to load, kept for the life of the card. */
   failedPictures: Set<string>;
-  /** The proportions of the map shown last, kept for the life of the card. */
-  mapRatio: { current?: string };
+  /** The shape of the map shown last, kept for the life of the card. */
+  mapShape: ShapeMemory;
 }
 
 export interface Nav {
@@ -50,6 +55,10 @@ export interface PanelProps {
   nav: Nav;
   t: Translate;
   language: string;
+  /** The layout the width of the card has room for. */
+  form: Form;
+  /** True in a panel view whose columns scroll on their own. */
+  fixed?: boolean;
 }
 
 export interface PanelDef {

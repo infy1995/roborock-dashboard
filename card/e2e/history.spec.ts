@@ -1,6 +1,7 @@
-// The history and one clean of it, in every state a person can see them.
+// The history and one clean of it, in every state a person can see them, in a
+// narrow card; history-wide.spec.ts has the columns.
 import type { Locator, Page } from '@playwright/test';
-import { expect, openDemo, shot, test } from './card';
+import { expect, openDemo, setNarrow, shot, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the days.
 const NOON = new Date('2026-06-15T12:00:00Z');
@@ -21,6 +22,7 @@ const ROW = {
 async function openHistory(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
   await page.clock.setFixedTime(NOON);
   const card = await openDemo(page, params);
+  await setNarrow(page, card);
   await card.getByRole('button', { name: 'History', exact: true }).click();
   return card;
 }
@@ -77,6 +79,8 @@ test('a completed clean shows all its facts and its steps', async ({ page }, tes
   const card = await openClean(page, ROW.completed);
   await expect(card.getByRole('heading', { level: 2 })).toHaveText('Today, 08:45');
   await expect(card.locator('.result')).toHaveText('Completed');
+  // A little room below the headline.
+  await expect(card.locator('.result')).toHaveCSS('margin-top', '4px');
   await expect(card.locator('dt')).toHaveText([
     'Area',
     'Duration',
@@ -174,6 +178,7 @@ async function pause(page: Page) {
 async function openHistoryPaused(page: Page, params: Parameters<typeof openDemo>[1]) {
   await page.clock.install({ time: NOON });
   const card = await openDemo(page, params);
+  await setNarrow(page, card);
   await card.getByRole('button', { name: 'History', exact: true }).click();
   await expect(card.locator('.record')).toHaveCount(20);
   await pause(page);
@@ -313,6 +318,7 @@ test('the history and a clean in Polish and the dark theme', async ({ page }, te
   const card = await openDemo(page, { lang: 'pl', theme: 'dark' });
   const primary = 'rgb(225, 225, 225)';
   const secondary = 'rgb(155, 155, 155)';
+  await setNarrow(page, card);
   await card.getByRole('button', { name: 'Historia', exact: true }).click();
   await expect(card.locator('.day h3').nth(0)).toHaveText('Dzisiaj');
   await expect(card.locator('.day h3').nth(1)).toHaveText('Wczoraj');

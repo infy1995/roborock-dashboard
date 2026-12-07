@@ -46,11 +46,13 @@ function Card({
   config,
   memory,
   held,
+  panel,
 }: {
   hass: Hass;
   config: CardConfig;
   memory: CardMemory;
   held: boolean;
+  panel: boolean;
 }) {
   const t = createTranslator(hass.language);
   const { entity } = config;
@@ -74,6 +76,7 @@ function Card({
             t={t}
             memory={memory}
             held={held}
+            panel={panel}
           />
         )}
       </ha-card>
@@ -85,6 +88,9 @@ function Card({
 export class RoborockDashboardCard extends HTMLElement {
   private config: CardConfig | null = null;
   private _hass: Hass | null = null;
+  /** What Home Assistant's `hui-card` tells of where the card is. */
+  private _layout: string | undefined;
+  private _preview: boolean | undefined;
   /** What the card keeps of its map, also while it is detached. */
   private readonly memory = newCardMemory();
   /** The `hass` the card was detached with, since when, and the losses then. */
@@ -113,6 +119,18 @@ export class RoborockDashboardCard extends HTMLElement {
 
   get hass(): Hass | null {
     return this._hass;
+  }
+
+  /** `panel` in a panel view. */
+  set layout(value: string | undefined) {
+    this._layout = value;
+    this.update();
+  }
+
+  /** True while the card is shown in the card editor or picker. */
+  set preview(value: boolean | undefined) {
+    this._preview = value;
+    this.update();
   }
 
   getCardSize(): number {
@@ -154,6 +172,7 @@ export class RoborockDashboardCard extends HTMLElement {
           config={this.config}
           memory={this.memory}
           held={this._hass === this.outdated}
+          panel={this._layout === 'panel' && !this._preview}
         />,
         this.root,
       );

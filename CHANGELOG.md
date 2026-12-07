@@ -12,15 +12,30 @@ changes bump the minor version.
 ### Added
 
 - The card shows the current map of the vacuum in "Now", above the steps of a
-  running clean and above the last clean when idle; on a wide card it sits
-  beside them. It is the picture of the map that the Roborock integration of
+  running clean and above the last clean when idle. On a wide card it sits
+  beside them, and from 1000 px of width, as in a panel view on a monitor, it
+  grows with the window while the steps or the last clean stand in a column on
+  its right. It is the picture of the map that the Roborock integration of
   Home Assistant already draws (rooms, the robot and its path), so that map's
-  image entity must be enabled. The card asks for the picture only while it can
+  image entity must be enabled. It is shown without the empty margins of its
+  picture. The card asks for the picture only while it can
   be seen and Home Assistant is connected, and after a reconnect it waits for a
   fresh state of the map first, because Home Assistant counts a request for a
   map it does not have yet, as during a restart, as a failed login. A picture
   that cannot be loaded is left out. The details of a past clean show no map
   yet, as the picture is always the current map.
+- From 700 px of width the card shows the history in columns: the list of
+  cleans, which scrolls by itself, beside the details of one clean, and from
+  1000 px its timeline in a third column, as wide as the details. Until you
+  select a clean the newest one
+  is shown as the history holds it, without asking the robot, and it stays when a
+  newer one arrives; selecting the shown
+  clean reads its timeline if it is still missing.
+- In a panel view the card fills the window and the page no longer scrolls: the
+  steps, the list of cleans, the details and the timeline each scroll on their
+  own when they do not fit, the map stays on the screen, and the steps of a
+  running clean follow the newest one until you scroll up. A narrow card, a low
+  window and other views scroll as before.
 - The details of a past clean show its steps, read from the robot after each
   clean and kept with the history. Cleans already stored are filled in the
   background while the robot still remembers them. Needs a robot that reports

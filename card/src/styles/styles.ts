@@ -1,12 +1,12 @@
 // The styles of the shadow root. Colours and fonts come from the theme of Home
 // Assistant only. Three text sizes: 22, 15 and 13 px. Nothing moves.
+import { TALL } from '../ui/form';
 
 export const STYLES = `
 :host {
   display: block;
 }
 ha-card {
-  container-type: inline-size;
   display: block;
   padding: 16px;
   color: var(--primary-text-color);
@@ -73,7 +73,7 @@ nav button[aria-current] {
 .panel {
   padding-top: 16px;
 }
-.summary, .panel > .secondary {
+.summary, .panel > .secondary, .clean-facts > .secondary {
   margin-top: 4px;
 }
 .notice {
@@ -87,7 +87,7 @@ section {
 section p {
   margin-top: 4px;
 }
-h2 + .notice {
+h2 + .notice, h2 + .now-columns > .beside:first-child > .notice {
   margin-top: 8px;
 }
 ol, ul {
@@ -254,6 +254,7 @@ ol, ul {
   margin-top: -8px;
 }
 dl {
+  max-width: 40rem;
   margin-top: 16px;
   border-top: 1px solid var(--divider-color);
 }
@@ -270,21 +271,28 @@ dt {
   color: var(--secondary-text-color);
   font-size: 13px;
 }
-/* The map of the vacuum. The frame has the proportions of the picture (set from
-   the picture once it loaded, 4:3 before), and the placeholder fills it while
-   the picture is not requested, so the page does not jump. A very tall map is
-   capped at 28rem and shown whole, centred. */
+/* The map of the vacuum. The view has the proportions of the area of the picture
+   that holds the map (set from the picture once it loaded, 4:3 before), and the
+   picture is placed so that this area fills it. The placeholder fills the view
+   while the picture is not requested, so the page does not jump. A very tall map
+   is made narrower to stay within --map-max-height, and centred. */
 .map-frame {
-  box-sizing: border-box;
-  max-height: 28rem;
   margin-top: 16px;
-  aspect-ratio: var(--map-ratio, 4 / 3);
+}
+.map-view {
+  position: relative;
+  overflow: hidden;
+  margin: 0 auto;
+  border-radius: 8px;
+  aspect-ratio: var(--map-w, 4) / var(--map-h, 3);
+  width: min(100%, calc(var(--map-max-height, 28rem) * var(--map-w, 4) / var(--map-h, 3)));
 }
 .map {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: 8px;
+  position: absolute;
+  top: var(--img-top, 0);
+  left: var(--img-left, 0);
+  width: var(--img-width, 100%);
+  height: var(--img-height, 100%);
   object-fit: contain;
 }
 /* A picture that failed to load leaves the frame empty: it takes no room. */
@@ -293,24 +301,37 @@ dt {
 }
 .map-placeholder {
   height: 100%;
-  border-radius: 8px;
   background: var(--secondary-background-color);
 }
 .steps > .secondary {
   margin-top: 4px;
 }
-/* The map and the steps: stacked, the map first; side by side in a wide card. */
-@container (min-width: 560px) {
-  .with-map {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 16px;
-    align-items: start;
-  }
-  /* Without the map, the steps are stacked alone, not left in half the width. */
-  .with-map:has(> .map-frame:empty) {
-    display: block;
-  }
+/* "Now": the map, then the steps or the last clean. Stacked in a narrow card,
+   beside each other otherwise; in a wide one the second column has a fixed width
+   and the map gets the rest. Without a map (none, or a picture that failed) the
+   other one is not left in half the width. The form is a class of the shell,
+   which measures the card (ui/form.ts). */
+.split .now-columns:has(> .map-frame:not(:empty)),
+.medium .now-columns:has(> .map-frame:not(:empty)),
+.wide .now-columns:has(> .map-frame:not(:empty)) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.wide .now-columns:has(> .map-frame:not(:empty)) {
+  grid-template-columns: minmax(0, 1fr) 22rem;
+}
+/* A notice starts level with the map beside it. */
+.split .map-frame:not(:empty) + .beside > .notice,
+.medium .map-frame:not(:empty) + .beside > .notice,
+.wide .map-frame:not(:empty) + .beside > .notice {
+  margin-top: 16px;
+}
+/* A larger card may show a taller map: as high as the window leaves below the
+   header of Home Assistant and what the card has above the map, at least 28rem. */
+.medium, .wide {
+  --map-max-height: max(28rem, 100dvh - 14rem);
 }
 /* The steps of a past clean, below its facts. */
 .past-steps {
@@ -321,5 +342,135 @@ dt {
 }
 .past-steps p {
   margin-top: 4px;
+}
+/* The history in columns, in a medium or wide card: the list, which scrolls by
+   itself, beside the shown clean, whose row is marked. */
+.history-panel.columns {
+  display: grid;
+  grid-template-columns: 18rem minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+/* The facts fill their column; however wide it is, a value stays near its
+   label. */
+.columns dl {
+  max-width: none;
+}
+.columns dl > div {
+  grid-template-columns: minmax(0, min(40%, 16rem)) minmax(0, 1fr);
+}
+.columns > .history {
+  /* As high as the map may be, but never higher than the window. */
+  max-height: min(100dvh, max(28rem, 100dvh - 14rem));
+  overflow: auto;
+  /* The list keeps its place by itself (panels/history/list.tsx). */
+  overflow-anchor: none;
+}
+.columns .day h3, .columns .record, .columns > .history > .notice, .columns > .history > .action {
+  padding-left: 8px;
+}
+.columns .record[aria-current] {
+  box-shadow: inset 3px 0 0 var(--primary-color);
+}
+/* Inside the row, as the list cuts off what stands out of it. */
+.columns > .history button:focus-visible {
+  outline-offset: -2px;
+}
+/* A wide card: the facts of the clean and its steps in two columns of equal
+   width, which the facts keep also without steps. */
+.wide .clean {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.wide .clean > .past-steps {
+  margin-top: 0;
+}
+/* The panel view (card/shell.tsx sets \`fixed\`): the card is as high as the window
+   below the header of Home Assistant, and what does not fit scrolls inside it,
+   each column on its own. */
+@media ${TALL} {
+  ha-card:has(> .shell.fixed) {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    height: calc(100dvh - var(--header-height, 56px) - var(--safe-area-inset-top, 0px) - var(--safe-area-inset-bottom, 0px) - var(--view-container-padding-top, 0px) - var(--view-container-padding-bottom, 0px));
+    overflow: hidden;
+  }
+  .shell.fixed {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+  /* Holds the columns; what has none, as a notice, scrolls in it. */
+  .fixed > .panel {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
+  }
+  .fixed > .panel > * {
+    flex: none;
+  }
+  /* Under a very long headline they keep a usable height and the panel scrolls. */
+  .fixed > .panel > .now-columns, .fixed > .panel > .history-panel.columns {
+    flex: 1;
+    min-height: 12rem;
+  }
+  /* "Now": without a map the steps or the last clean fill the height alone. */
+  .fixed .now-columns {
+    display: flex;
+    flex-direction: column;
+  }
+  .shell.fixed .now-columns:has(> .map-frame:not(:empty)) {
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .fixed .now-columns > .steps, .fixed .now-columns > .beside {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+  /* The map as large as its column holds, by the width or by the height. */
+  .fixed .map-frame {
+    container-type: size;
+    min-height: 0;
+  }
+  .fixed .map-view {
+    width: min(100cqw, 100cqh * var(--map-w, 4) / var(--map-h, 3));
+  }
+  .fixed .history-panel.columns {
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .fixed .columns > .history {
+    max-height: none;
+    min-height: 0;
+  }
+  .medium.fixed .clean {
+    min-height: 0;
+    overflow: auto;
+  }
+  .wide.fixed .clean {
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    min-height: 0;
+  }
+  .wide.fixed .clean-facts, .wide.fixed .past-steps {
+    min-height: 0;
+    overflow: auto;
+  }
+  /* Inside what scrolls, which would cut off an outline that stands out. */
+  .fixed [role='region']:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: -2px;
+  }
+  .fixed > .panel button:focus-visible {
+    outline-offset: -2px;
+  }
 }
 `;

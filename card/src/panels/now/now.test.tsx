@@ -35,11 +35,12 @@ async function show(data: Partial<DashboardData>, nav: Partial<Nav> = {}, langua
         useRecord: () => ({ status: 'loading' }),
         mapPicture: () => null,
         failedPictures: new Set(),
-        mapRatio: {},
+        mapShape: {},
         ...data,
       }}
       nav={{ panel: 'now', recordId: null, available: () => true, open, ...nav }}
       t={createTranslator(language)}
+      form="narrow"
       language={language}
     />,
   );
@@ -71,10 +72,11 @@ describe('now panel while cleaning', () => {
           useRecord: () => ({ status: 'loading' }),
           mapPicture: () => null,
           failedPictures: new Set(),
-          mapRatio: {},
+          mapShape: {},
         }}
         nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
         t={t}
+        form="narrow"
         language="en"
       />
     );
@@ -343,7 +345,7 @@ describe('now panel map', () => {
     const { root } = await show({ mapPicture: mapPicture() });
     expect(image(root)?.getAttribute('src')).toBe(picture.url);
     expect(image(root)?.alt).toBe('Map: Downstairs');
-    const wrapper = root.querySelector('.with-map')!;
+    const wrapper = root.querySelector('.now-columns')!;
     expect(wrapper.firstElementChild).toBe(root.querySelector('.map-frame'));
     expect(wrapper.querySelector('.timeline')).not.toBeNull();
     expect(root.querySelector('.summary')!.nextElementSibling).toBe(wrapper);
@@ -361,7 +363,7 @@ describe('now panel map', () => {
       live: ready({ ...active, events: [...active.events, ...small] }),
     });
     expect(button(root, 'Show earlier')).toBeDefined();
-    const wrapper = root.querySelector('.with-map')!;
+    const wrapper = root.querySelector('.now-columns')!;
     expect(wrapper.children).toHaveLength(2);
     expect(wrapper.children[1].querySelector('.earlier')).not.toBeNull();
     expect(wrapper.children[1].querySelector('.timeline')).not.toBeNull();
@@ -372,7 +374,7 @@ describe('now panel map', () => {
       mapPicture: mapPicture(),
       live: ready({ ...active, events: [] }),
     });
-    const wrapper = root.querySelector('.with-map')!;
+    const wrapper = root.querySelector('.now-columns')!;
     expect(wrapper.children).toHaveLength(2);
     expect(wrapper.querySelector('p.secondary')?.textContent).toBe(t('now.no_steps'));
   });
@@ -397,10 +399,11 @@ describe('now panel map', () => {
           useRecord: () => ({ status: 'loading' }),
           mapPicture: () => current,
           failedPictures,
-          mapRatio: {},
+          mapShape: {},
         }}
         nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
         t={t}
+        form="narrow"
         language="en"
       />
     );
@@ -423,17 +426,53 @@ describe('now panel map', () => {
       stateText: 'Charging',
     });
     expect(image(root)).not.toBeNull();
-    expect(root.querySelector('h2')!.nextElementSibling).toBe(root.querySelector('.map-frame'));
-    expect(root.querySelector('.map-frame')!.nextElementSibling).toBe(
-      root.querySelector('section'),
-    );
+    const columns = root.querySelector('.now-columns')!;
+    expect(root.querySelector('h2')!.nextElementSibling).toBe(columns);
+    expect(columns.children).toHaveLength(2);
+    expect(columns.firstElementChild).toBe(root.querySelector('.map-frame'));
+    expect(columns.lastElementChild!.className).toBe('beside');
+    expect(columns.lastElementChild!.firstElementChild).toBe(root.querySelector('section'));
   });
 
-  it('keeps the steps without a wrapper class when there is no picture', async () => {
+  it('keeps one tree while idle, with and without a picture', async () => {
+    const element = (current: { url: string; name: string } | null) => (
+      <NowPanel
+        data={{
+          live: ready(idle),
+          history: list(records),
+          stateText: 'Charging',
+          loadMore: () => {},
+          retryMore: () => {},
+          useRecord: () => ({ status: 'loading' }),
+          mapPicture: () => current,
+          failedPictures: new Set(),
+          mapShape: {},
+        }}
+        nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
+        t={t}
+        form="narrow"
+        language="en"
+      />
+    );
+    const root = await mount(element(null));
+    const beside = root.querySelector('.now-columns > .beside')!;
+    const details = button(root, 'Details')!;
+    details.focus();
+    expect(root.querySelector('.now-columns')!.children).toHaveLength(1);
+    for (const current of [picture, null]) {
+      await mount(element(current), root);
+      expect(root.querySelector('.now-columns > .beside')).toBe(beside);
+      expect(button(root, 'Details')).toBe(details);
+      expect(document.activeElement).toBe(details);
+    }
+  });
+
+  it('keeps the steps alone in the columns when there is no picture', async () => {
     const { root } = await show({});
     expect(image(root)).toBeNull();
     expect(root.querySelector('.map-frame')).toBeNull();
-    expect(root.querySelector('.with-map')).toBeNull();
+    const columns = root.querySelector('.now-columns')!;
+    expect([...columns.children].map((child) => child.className)).toEqual(['steps']);
     expect(root.querySelector('.timeline')).not.toBeNull();
     expect(root.querySelector('.timeline')!.parentElement?.className).toBe('steps');
   });
@@ -443,7 +482,7 @@ describe('now panel map', () => {
     const { root } = await show({ mapPicture: asked, live: ready({ ...active, map_entity: null }) });
     expect(asked).toHaveBeenCalledWith(null);
     expect(image(root)).toBeNull();
-    expect(root.querySelector('.with-map')).toBeNull();
+    expect(root.querySelector('.now-columns')!.children).toHaveLength(1);
     expect(texts(root, 'p.secondary')).toEqual([]);
   });
 });
@@ -457,5 +496,78 @@ describe('now panel without live data', () => {
   it('says what went wrong', async () => {
     const { root } = await show({ live: { status: 'error', code: 'not_found' } });
     expect(root.querySelector('[role="alert"]')?.textContent).toBe(t('notice.not_found'));
+  });
+});
+
+describe('now panel in a fixed card', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  const element = (live: LivePayload, fixed: boolean | undefined, language = 'en') => (
+    <NowPanel
+      data={{
+        live: ready(live),
+        history: list(records),
+        stateText: 'Cleaning',
+        loadMore: () => {},
+        retryMore: () => {},
+        useRecord: () => ({ status: 'loading' }),
+        mapPicture: () => null,
+        failedPictures: new Set(),
+        mapShape: {},
+      }}
+      nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
+      t={createTranslator(language)}
+      form="wide"
+      fixed={fixed}
+      language={language}
+    />
+  );
+
+  const region = (root: ParentNode, selector: string) => {
+    const box = root.querySelector(selector)!;
+    return ['tabindex', 'role', 'aria-label'].map((name) => box.getAttribute(name));
+  };
+
+  it.each([
+    ['.steps', active, 'en', 'Steps'],
+    ['.steps', active, 'pl', 'Kroki'],
+    ['.beside', idle, 'en', 'Last clean'],
+    ['.beside', idle, 'pl', 'Ostatnie sprzątanie'],
+  ])('names %s as a region the keyboard reaches (case %#)', async (selector, live, language, name) => {
+    const root = await mount(element(live, true, language));
+    expect(region(root, selector)).toEqual(['0', 'region', name]);
+    await mount(element(live, false, language), root);
+    expect(region(root, selector)).toEqual([null, null, null]);
+  });
+
+  it('follows new steps, and the card becoming fixed', async () => {
+    const set = vi.fn();
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(500);
+    const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+    Object.defineProperty(Element.prototype, 'scrollTop', {
+      configurable: true,
+      get: () => 0,
+      set,
+    });
+    onTestFinished(() => {
+      if (descriptor) {
+        Object.defineProperty(Element.prototype, 'scrollTop', descriptor);
+      } else {
+        delete (Element.prototype as { scrollTop?: number }).scrollTop;
+      }
+    });
+    const root = await mount(element(active, false));
+    expect(set.mock.calls).toEqual([[500]]);
+    // A new message of the integration with the same steps.
+    await mount(element({ ...active, events: [...active.events] }, false), root);
+    expect(set).toHaveBeenCalledTimes(1);
+    await mount(element(active, true), root);
+    expect(set).toHaveBeenCalledTimes(2);
+    const added = { ...active.events.at(-1)!, time: active.events.at(-1)!.time + 30 };
+    await mount(element({ ...active, events: [...active.events, added] }, true), root);
+    expect(set).toHaveBeenCalledTimes(3);
   });
 });

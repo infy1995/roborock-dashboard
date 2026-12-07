@@ -325,8 +325,8 @@ their sources; their stand-in for `hass` is `card/src/testing/fake-hass.ts`.
 | `card/` | The custom element (`card/src/card/element.tsx`), the configuration and editor form (`card/src/card/config.ts`), the header and tabs (`card/src/card/shell.tsx`) and the panel registry (`card/src/card/panels.ts`). |
 | `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`), their payload types (`card/src/data/types.ts`) and the hooks that hold the data (`card/src/data/hooks.ts`). |
 | `panels/now/` | The "Now" panel: the current clean, or the last one. |
-| `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one opened clean with its facts and timeline (`card/src/panels/history/details.tsx`), the choice between them (`card/src/panels/history/index.tsx`) and the mark of an interrupted clean (`card/src/panels/history/result.tsx`). |
-| `ui/` | Parts panels share: the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`) and whether the card can be seen (`card/src/ui/visible.ts`). |
+| `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one clean with its facts and timeline (`card/src/panels/history/details.tsx`), which of the two are shown (`card/src/panels/history/index.tsx`: one of them, or in a medium or wide card both side by side, with the newest clean until one is opened) and the mark of an interrupted clean (`card/src/panels/history/result.tsx`). |
+| `ui/` | Parts panels share: the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`) and whether the card can be seen (`card/src/ui/visible.ts`). |
 | `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`), which also gives a clean start the fields of the clean-start event sent in the same second. `card/src/format/settings.ts` decodes what a settings step changed, without texts. `card/src/format/starts.ts` decides what the start of a clean or a room shows, without texts. |
 | `i18n/` | The texts, in English and Polish. |
 | `styles/` | The styles of the shadow root. |
@@ -336,6 +336,29 @@ takes the live clean and the history from the hooks and hands them to the open
 panel. A hook subscribes once per connection and entity, however often Home
 Assistant replaces `hass`, and ends the subscription when the card is removed or
 its entity changes, also one that is not confirmed yet.
+
+The layout goes by the width of the card, which the shell measures on its own
+wrapper (`useForm`, with a `ResizeObserver`) and turns into one of four forms:
+`narrow`, `split`, `medium` and `wide`. A form is left only a little below the
+width it is entered at, and a card without a width (a hidden tab) keeps its
+form; without a `ResizeObserver` it stays `narrow`. The form is a class of the
+wrapper and the `form` property of the panels. A panel renders the same tree in
+every form, so that nothing loses its state when the width changes, and the
+stylesheet places it. The history leaves out the part that has no room in one
+column, and the one it keeps is keyed, so an opened clean is never mounted (and
+read) again for a change of form. Its list keeps the place it is scrolled to
+when a newer clean is added above, without relying on the browser's scroll
+anchoring.
+
+Home Assistant tells the element where it is (`layout`, `preview`). In a panel
+view, not previewed, a `medium` or `wide` card in a window at least 500 px high
+(`useTall`) is `fixed`: the wrapper gets that class, the panels the `fixed`
+property. The stylesheet then makes `ha-card` as high as the window below the
+header and the paddings of the view, and passes that height down, so that the
+columns scroll and not the page; the map is sized by its column with container
+units. The panels name the boxes that scroll as regions, and the steps of the
+running clean stay at their end until the user scrolls away from it
+(`useStickToEnd`). No height is computed in JavaScript.
 
 The card renews its subscriptions itself (`resubscribe: false`): the
 connection of Home Assistant would renew them, but drops one that is rejected,
@@ -364,10 +387,12 @@ A stored record can change, so `useRecord` reads the open one again with every
 history push that lists it, also the one that the arrival of its timeline
 sends. Such a read sends `fetch: false`, so the integration answers it from its
 history alone. Only what the user caused may ask the robot: the first read of an
-opened record. For a record whose record or timeline the history lacks it is
-answered only after what is missing was read, with all pages of the timeline;
-the card has no timeout of its own and keeps loading unless a read for a push
-shows the record first. A failed first read is repeated with leave to ask only
+opened record. The newest clean that the history shows by itself in columns was
+not opened: it is read with `ask` false, so each of its reads, also every
+repetition, sends `fetch: false`. For a record whose record or timeline the
+history lacks it is answered only after what is missing was read, with all pages
+of the timeline; the card has no timeout of its own and keeps loading unless a
+read for a push shows the record first. A failed first read is repeated with leave to ask only
 while the integration has answered none of them (`connection_lost`,
 `unknown_command`) and no read for a push shows the record; after any other code,
 such as `unavailable`, the repetitions send `fetch: false`. A record that a push
@@ -385,7 +410,8 @@ Rules of the card:
 - The card's own re-reads (after a history push, or a repeat of a read that the
   integration answered) send `fetch: false`; only opening a record may let the
   integration ask the robot, also when that read is repeated because the
-  integration never answered it.
+  integration never answered it. A record the card shows without the user having
+  opened it is read with `fetch: false` only.
 - Texts live only in `i18n/`; the states of the vacuum are worded by Home
   Assistant.
 - The card renders in a shadow root, and its colours and fonts come from the
@@ -412,7 +438,7 @@ Rules of the card:
   per card would keep a discarded card alive); a card that sees a new count when
   it is back keeps the states as above. What outlives
   the shell (`CardMemory`: those states, the URLs that failed to load, the
-  proportions of the map) is held by the element. While the picture comes back by
+  shape of the map) is held by the element. While the picture comes back by
   itself (not connected, waiting for a new state) `mapPicture` says `held` and
   an empty frame keeps its room. The shell logs why there is no picture, once
   for each change of the reason (`mapSkipReason`). Core's image view answers a
@@ -422,7 +448,12 @@ Rules of the card:
   leave the picture out; `TOKEN_SAFE_MS` guards against that. `MapPicture` puts the `<img>` in the page only while the card is
   attached, in view and the tab is shown (`useVisible`), always with the URL of
   the latest state. It has no timers, no `fetch` and no retry of a failed image
-  until the URL changes; only the open panel is mounted.
+  until the URL changes; only the open panel is mounted. The picture may be
+  transparent around the map, so when it loads `mapShape` reads the pixels of
+  that same image on a canvas and the view shows the opaque area with a small
+  margin; a picture that cannot be read or has no such margins is shown whole,
+  with a logged reason. `MapPicture` gives the sizes to the stylesheet as custom
+  properties only.
 - The card's tests build on the payload examples in `tests/fixtures/websocket/`,
   which the integration's tests compare with what it sends.
 - A value the robot did not report shows as a dash, never as 0, and an unknown
@@ -431,7 +462,8 @@ Rules of the card:
 
 `card/demo/` is a page for looking at the card without Home Assistant
 ([CONTRIBUTING.md](CONTRIBUTING.md#card-demo)): `card/demo/index.html` with the
-switches, `card/demo/main.ts`, which mounts the real element, and
+switches (one of them shows the card as a panel view does),
+`card/demo/main.ts`, which mounts the real element, and
 `card/demo/fake-hass.ts`, its stand-in for `hass`, fed from the payload
 examples. `card/vite.demo.config.ts` serves it. It is not part of the bundle or
 of the coverage, but `npm run verify` type-checks and lints it.

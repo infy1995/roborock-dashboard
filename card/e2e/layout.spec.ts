@@ -1,46 +1,82 @@
-// Where the card puts its map and steps at the widths it is given, and that
-// nothing of it is wider than the card.
+// Where the card puts its map, and the steps or the last clean beside or below
+// it, at the widths it is given, and that nothing of it is wider than the card.
 import type { Locator } from '@playwright/test';
-import { expect, loadedMap, openDemo, setWidth, shot, sticking, test } from './card';
+import type { Form } from '../src/ui/form';
+import {
+  expect,
+  expectColumns,
+  loadedMap,
+  openDemo,
+  resize,
+  setWidth,
+  shot,
+  sticking,
+  test,
+} from './card';
 import { WIDTHS } from './widths';
 
-/** The width of the picture of 392 x 400 at the cap of 28rem (448 px) of height. */
-const CAPPED_WIDTH = (448 * 392) / 400;
+// The card shows 408 x 416 of the demo's picture of 520 x 480: the drawing and
+// a margin around it.
+
+/** The side column of a wide card, and the gap between two columns, in px. */
+const SIDE = 352;
+const GAP = 16;
+
+/** What stands beside the map or below it: the steps, or the last clean. */
+const BESIDE = '.now-columns > .steps, .now-columns > .beside';
 
 /**
- * The frame is as wide as its room, but no wider than the cap allows, and has
- * the picture's proportions, capped at 28rem.
+ * The view of the map is as wide as its room, but no wider than the cap of its
+ * height allows, and has the proportions of the shown area, capped likewise. The
+ * cap is 28rem (448 px), in a medium or wide card the window less 14rem (224 px)
+ * if that is more.
  */
-async function expectProportions(card: Locator, form: 'stacked' | 'beside') {
-  const frame = card.locator('.map-frame');
+async function expectProportions(card: Locator, form: Form) {
+  const view = card.locator('.map-view');
+  const high = card.page().viewportSize()!.height;
+  const cap = form === 'medium' || form === 'wide' ? Math.max(448, high - 224) : 448;
   await expect
     .poll(async () => {
-      // `ha-card` has 16 px of padding and 1 px of border on each side; beside
-      // the steps, the map has one of two columns, 16 px apart.
+      // `ha-card` has 16 px of padding and 1 px of border on each side.
       const content = (await card.boundingBox())!.width - 34;
-      const room = form === 'beside' ? (content - 16) / 2 : content;
-      const { width } = (await frame.boundingBox())!;
-      return Math.abs(width - Math.min(room, CAPPED_WIDTH));
+      const room =
+        form === 'narrow' ? content : form === 'wide' ? content - SIDE - GAP : (content - GAP) / 2;
+      const { width } = (await view.boundingBox())!;
+      return Math.abs(width - Math.min(room, (cap * 408) / 416));
     })
     .toBeLessThanOrEqual(1);
   await expect
     .poll(async () => {
-      const { width, height } = (await frame.boundingBox())!;
-      return Math.abs(height - Math.min((width * 400) / 392, 448));
+      const { width, height } = (await view.boundingBox())!;
+      return Math.abs(height - Math.min((width * 416) / 408, cap));
     })
     .toBeLessThanOrEqual(1);
 }
 
-async function expectForm(card: Locator, form: 'stacked' | 'beside') {
-  const map = (await card.locator('.map-frame').boundingBox())!;
-  const steps = (await card.locator('.steps').boundingBox())!;
-  if (form === 'beside') {
-    expect(steps.x).toBeGreaterThanOrEqual(map.x + map.width);
-    // The frame has a margin of 16 px above, the steps start with their row.
-    expect(Math.abs(map.y - steps.y)).toBeLessThanOrEqual(20);
-  } else {
-    expect(steps.y).toBeGreaterThanOrEqual(map.y + map.height);
-  }
+/** Tried until it holds: the card learns its width only after it was drawn. */
+async function expectForm(card: Locator, form: Form) {
+  await expect(async () => {
+    const content = (await card.boundingBox())!.width - 34;
+    const map = (await card.locator('.map-frame').boundingBox())!;
+    const beside = (await card.locator(BESIDE).boundingBox())!;
+    if (form === 'narrow') {
+      expect(beside.y).toBeGreaterThanOrEqual(map.y + map.height);
+      expect(Math.abs(beside.width - content)).toBeLessThanOrEqual(1);
+    } else {
+      expect(beside.x).toBeGreaterThanOrEqual(map.x + map.width);
+      // The frame has a margin of 16 px above, the column starts with its row.
+      expect(Math.abs(map.y - beside.y)).toBeLessThanOrEqual(20);
+      const width = form === 'wide' ? SIDE : (content - GAP) / 2;
+      expect(Math.abs(beside.width - width)).toBeLessThanOrEqual(1);
+    }
+  }).toPass({ timeout: 5000 });
+}
+
+/** The map of a monitor is well above 28rem and leaves room for what is above it. */
+async function expectMonitorMap(card: Locator, high: number) {
+  const { height } = (await card.locator('.map-view').boundingBox())!;
+  expect(height).toBeGreaterThan(600);
+  expect(height).toBeLessThanOrEqual(high - 224 + 0.5);
 }
 
 for (const { layout, width, form } of WIDTHS) {
@@ -55,20 +91,50 @@ for (const { layout, width, form } of WIDTHS) {
   });
 }
 
-test('the form changes at 560 px of content', { tag: '@desktop' }, async ({ page }) => {
-  const card = await openDemo(page);
-  await loadedMap(card);
-  // The card pads its content by 16 px and has a border of 1 px: 558 and 562.
-  await setWidth(page, 592);
-  await expectForm(card, 'stacked');
-  await setWidth(page, 596);
-  await expectForm(card, 'beside');
-});
+// The card pads its content by 16 px and has a border of 1 px, so its content is
+// 34 px less than the width set here. A form is left only 24 px below the width
+// it is entered at.
+const BOUNDARIES: readonly { name: string; steps: readonly [number, Form][] }[] = [
+  {
+    name: 'side by side from 560 px of content, and stacked again below 536 px',
+    steps: [
+      [592, 'narrow'],
+      [596, 'split'],
+      [580, 'split'],
+      [560, 'narrow'],
+    ],
+  },
+  {
+    name: 'wide from 1000 px of content, and medium again below 976 px',
+    steps: [
+      [1032, 'medium'],
+      [1036, 'wide'],
+      [1020, 'wide'],
+      [1000, 'medium'],
+    ],
+  },
+];
+for (const { name, steps } of BOUNDARIES) {
+  test(name, { tag: '@desktop' }, async ({ page }) => {
+    const card = await openDemo(page);
+    await setWidth(page, 280);
+    await loadedMap(card);
+    await expectForm(card, 'narrow');
+    for (const [width, form] of steps) {
+      await resize(page, width);
+      await expectForm(card, form);
+      // The one place where a medium card is measured: its map may be taller.
+      if (form === 'medium') {
+        await expectProportions(card, form);
+      }
+    }
+  });
+}
 
 test('cleaning at full width', async ({ page }, testInfo) => {
   const card = await openDemo(page);
   await loadedMap(card);
-  const form = testInfo.project.name === 'phone' ? 'stacked' : 'beside';
+  const form = testInfo.project.name === 'phone' ? 'narrow' : 'wide';
   await expectProportions(card, form);
   await expectForm(card, form);
   expect(await sticking(card)).toEqual([]);
@@ -92,20 +158,29 @@ for (const screen of [
     expect((await card.boundingBox())!.width).toBe(screen.width - 256);
     await card.locator('button.earlier').click();
     await expect(card.locator('button.earlier')).toHaveText('Hide earlier');
-    await expectProportions(card, 'beside');
-    await expectForm(card, 'beside');
+    await expectProportions(card, 'wide');
+    await expectForm(card, 'wide');
+    await expectMonitorMap(card, screen.height);
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, `monitor-${screen.width}x${screen.height}`);
 
-    // The history, as wide as the card: 16 px of padding and 1 px of border on
-    // each side.
+    // The history in three columns over the whole card, which has 16 px of
+    // padding and 1 px of border on each side.
     const content = screen.width - 256 - 34;
-    const width = async (selector: string) =>
-      (await card.locator(selector).first().boundingBox())!.width;
     await card.getByRole('button', { name: 'History', exact: true }).click();
     await expect(card.locator('.record').filter({ visible: true })).toHaveCount(20);
     expect((await card.boundingBox())!.width).toBe(screen.width - 256);
-    expect(await width('.record')).toBe(content);
+    await expectColumns(card, 'wide');
+    const outer = (await card.boundingBox())!;
+    const panel = (await card.locator('.history-panel').boundingBox())!;
+    expect(panel.width).toBe(content);
+    expect(panel.x).toBe(outer.x + 17);
+    // The list of 18rem and two gaps; the facts and the timeline share the rest.
+    const half = (content - 288 - 32) / 2;
+    for (const column of ['.clean-facts', '.past-steps']) {
+      const box = (await card.locator(column).boundingBox())!;
+      expect(Math.abs(box.width - half)).toBeLessThanOrEqual(1);
+    }
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, `monitor-${screen.width}x${screen.height}-history`);
 
@@ -118,25 +193,57 @@ for (const screen of [
     await expect(card.locator('.past-steps .step').filter({ visible: true })).toHaveCount(2);
     await expect(card.locator('.map-frame')).toHaveCount(0);
     expect((await card.boundingBox())!.width).toBe(screen.width - 256);
-    expect(await width('dl')).toBe(content);
+    await expectColumns(card, 'wide');
+    // The facts fill their column, and a value stays near its label however
+    // wide that is: at most 16rem and the gap of 12 px from where it starts.
+    const facts = (await card.locator('.clean-facts').boundingBox())!;
+    expect((await card.locator('dl').boundingBox())!.width).toBe(facts.width);
+    const label = (await card.locator('dt').first().boundingBox())!;
+    const value = (await card.locator('dd').first().boundingBox())!;
+    expect(value.x - label.x).toBeLessThanOrEqual(268);
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, `monitor-${screen.width}x${screen.height}-clean`);
   });
+
+  const idle = `idle in the panel layout on a ${size} screen`;
+  test(idle, { tag: '@desktop' }, async ({ page }, testInfo) => {
+    await page.setViewportSize(screen);
+    const card = await openDemo(page, { state: 'idle' });
+    await setWidth(page, screen.width - 256);
+    await loadedMap(card);
+    await expect(card.locator('.beside section')).toBeVisible();
+    await expectProportions(card, 'wide');
+    await expectForm(card, 'wide');
+    await expectMonitorMap(card, screen.height);
+    expect(await sticking(card)).toEqual([]);
+    await shot(card, testInfo, `monitor-${screen.width}x${screen.height}-idle`);
+  });
 }
 
+test('the map shows its content, not the margins of the picture', async ({ page }) => {
+  const card = await openDemo(page);
+  await loadedMap(card);
+  const view = (await card.locator('.map-view').boundingBox())!;
+  const image = (await card.locator('img.map').boundingBox())!;
+  // The picture is 520 wide, of which the view shows 408, from 56, 32.
+  expect(Math.abs(image.width - (view.width * 520) / 408)).toBeLessThanOrEqual(1);
+  expect(Math.abs(image.x - (view.x - (view.width * 56) / 408))).toBeLessThanOrEqual(1);
+  expect(Math.abs(image.y - (view.y - (view.height * 32) / 416))).toBeLessThanOrEqual(1);
+});
+
 // Above about 473 px of card the cap of 28rem hides the ratio.
-test('a narrow card keeps the proportions of the picture', async ({ page }) => {
+test('a narrow card keeps the proportions of the shown area', async ({ page }) => {
   const card = await openDemo(page);
   await setWidth(page, 280);
   await loadedMap(card);
-  await expectProportions(card, 'stacked');
+  await expectProportions(card, 'narrow');
 });
 
 test('idle shows the map in its proportions above the last clean', async ({ page }, testInfo) => {
   const card = await openDemo(page, { state: 'idle' });
   await setWidth(page, 280);
   const frame = await loadedMap(card);
-  await expectProportions(card, 'stacked');
+  await expectProportions(card, 'narrow');
   const section = card.locator('section');
   await expect(section).toBeVisible();
   const map = (await frame.boundingBox())!;

@@ -76,11 +76,11 @@ line, and says that it reports no steps (see
 
 ### Between cleans
 
-The headline is the state of the vacuum, followed by the map and the last clean
-in the [clean history](entities.md#clean-history): the area including repeated
-passes, the duration, the day and the time it ended. "Details" opens that clean
-in the history. While the history is still empty the card says so, or that older
-cleans are being loaded.
+The headline is the state of the vacuum, followed by the [map](#map) and the
+last clean in the [clean history](entities.md#clean-history): the area including
+repeated passes, the duration, the day and the time it ended. "Details" opens
+that clean in the history. While the history is still empty the card says so, or
+that older cleans are being loaded.
 
 ### Map
 
@@ -88,8 +88,27 @@ cleans are being loaded.
 below the headline between cleans. Between cleans it is the vacuum's current
 map, not the map of the last clean. The picture is the one the core Roborock
 integration draws in its image entity of that map, so the card shows what Home
-Assistant shows there, and it changes when the integration draws a new one. In a
-wide card the map stands beside the steps, in a narrow one above them.
+Assistant shows there, and it changes when the integration draws a new one.
+
+Where the map stands goes by the width of the card, not of the screen:
+
+| Width inside the card | Layout |
+| --- | --- |
+| below 560 px (a phone, most columns of a dashboard) | The map above the steps or the last clean. |
+| 560 to 999 px | The map beside them, in two equal columns. |
+| from 1000 px (for example a panel view on a monitor) | A large map, with the steps or the last clean in a narrow column on its right. |
+
+The map is at most 448 px high; from 700 px inside the card it may use the
+height of the window less the room for what is above it, if that is more. So
+that a scrollbar cannot make the card jump to and fro, it returns to a narrower
+layout only 24 px below the width at which it took the wider one. Without a map
+the steps or the last clean take the whole width. In a
+[panel view](#panel-view) the map is as large as its column holds instead.
+
+If the picture has empty, transparent margins around the map, the card cuts them
+off, all but a small border, so the map is drawn as large as its room allows. A
+picture without such margins, or one that the browser does not let the card
+read, is shown whole.
 
 The card asks for the picture only while it can be seen: the card is on the
 page, in view, in a tab that is shown and on a panel that is open, and Home
@@ -118,6 +137,34 @@ older cleans cannot be loaded, the list stays, says that it may be out of date
 and offers "Try again". How many cleans are kept is set in the
 [options](entities.md#options).
 
+### Beside each other
+
+From 700 px inside the card, as in a panel view, the list and one clean stand
+side by side:
+
+| Width inside the card | Layout |
+| --- | --- |
+| below 700 px | The list, or the clean you selected, with "Back" to the list. |
+| 700 to 999 px | The list in a column on the left, the clean beside it with its [timeline](#timeline) below the details. |
+| from 1000 px | Three columns: the list, then the details and the timeline in equal halves of the rest. |
+
+As with the [map](#map), the card returns to one column only 24 px below that
+width. The list scrolls by itself, at most as high as the [map](#map) may be and
+never higher than the window, and stays where you scrolled it when a new clean
+arrives; when you open the history again, it shows the row of the clean you
+opened.
+
+Until you select a clean, the newest one is shown, and its row is marked. A clean
+that arrives later does not take its place while the list holds the shown one. The
+card reads this clean from the history only and never makes the integration ask
+the robot for it: if its timeline has not been read yet, select its row to ask
+for it, which may show "Loading…" while the integration asks the robot. When the
+card is narrowed to one column, that clean is closed again, while a clean you selected
+stays open. While the history is loading, empty or cannot be loaded, there are no
+columns.
+
+### Details of a clean
+
 Select a clean to see its details:
 
 | Detail | Meaning |
@@ -130,19 +177,20 @@ Select a clean to see its details:
 | Error | The robot error recorded for the clean by name, or "None". |
 
 Above them are the day and time the clean began and whether it was completed or
-interrupted. "Back" returns to the list; the opened clean stays open while you
-look at "Now". Open details follow the history: if the record changes, as after
-its [second read](entities.md#clean-history), they show the new values. A clean
-that cannot be read right now says so; go back and open it again later.
+interrupted. In one column "Back" returns to the list; the opened clean stays
+open while you look at "Now". Open details follow the history: if the record
+changes, as after its [second read](entities.md#clean-history), they show the new
+values. A clean that cannot be read right now says so; open it again later.
 
 The details show no map yet. Core's image entity always draws the map as it is
 now, not as it was during the clean, so a map there would mislead.
 
 ### Timeline
 
-Below the details, "Timeline" shows the steps of the clean, chosen and worded as
-[while the vacuum cleans](#while-the-vacuum-cleans), but all of them at once and
-with no room marked as being cleaned. In place of the steps it may say:
+"Timeline", below the details or, in a wide card, beside them, shows the steps of
+the clean, chosen and worded as [while the vacuum cleans](#while-the-vacuum-cleans),
+but all of them at once and with no room marked as being cleaned. In place of the
+steps it may say:
 
 | Text | Meaning |
 | --- | --- |
@@ -154,14 +202,38 @@ A robot without timelines of past cleans (see
 [Robot support](entities.md#robot-support)) has no such section.
 
 The [history](entities.md#clean-history) reads the timelines in the background.
-Opening a clean whose timeline is still missing also asks the robot for it,
+Selecting a clean whose timeline is still missing also asks the robot for it,
 unless [something stands in the way](websocket.md#what-is-read-from-the-robot),
-such as a running clean. The card shows "Loading…" while it waits for the
-answer, which can take a while. A change of the history can show the details
+such as a running clean; the newest clean that is
+[shown by itself](#beside-each-other) asks for nothing. The card shows "Loading…"
+while it waits for the answer, which can take a while. A change of the history can show the details
 before that, with "The timeline has not been read yet."; for a clean that was not
 stored yet that is what usually happens, as soon as the clean is stored. The card
-does not ask again on its own for a timeline that did not come: go back and open
-the clean again later.
+does not ask again on its own for a timeline that did not come: open the clean
+again later.
+
+## Panel view
+
+In a [panel view](https://www.home-assistant.io/dashboards/panel/) the card is
+the whole page. From 700 px inside the card, in a window at least 500 px high,
+it fills the window below the header of Home Assistant and the page does not
+scroll. What does not fit scrolls on its own:
+
+- "Now": the steps, or the last clean. The map is as large as its column holds
+  and stays wholly on the screen.
+- "History": the list of cleans and, from 1000 px, the details and the timeline
+  apart; below that the details and the timeline of a clean together.
+
+While the vacuum cleans, the steps stay at the newest one. Scroll up to read
+earlier steps and they stay where you left them; scroll back to the end to follow
+again. "Show earlier" does not scroll; if you have not scrolled the steps
+yourself, the next new step shows the end again.
+
+Each part that scrolls can be reached with the Tab key and scrolled with the
+arrow keys.
+
+Elsewhere the page scrolls as usual: in other views, in the card editor, in a
+narrower card and in a lower window.
 
 ## Texts and values
 
