@@ -1,8 +1,12 @@
-// The picture of a map, requested only while the card can be seen.
+// The picture of a map, requested only while the card can be seen, and the zoom
+// of it.
+import type { ComponentChildren, RefObject } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import type { Translate } from '../i18n';
 import { mapShape, type MapShape, type Whole } from './map-shape';
 import { useVisible } from './visible';
+import { MAX_SCALE, panBy, STEP, transform, WHOLE, zoomAt, type Point, type Zoom } from './zoom';
+import { readZoom, writeZoom, type ZoomMemory } from './zoom-store';
 
 export interface Picture {
   url: string;
@@ -17,31 +21,46 @@ export interface ShapeMemory {
   whole?: Whole;
 }
 
+/** The middle of the view, which the buttons zoom at. */
+const MIDDLE: Point = { x: 0.5, y: 0.5 };
+
+/** How an arrow key moves the map: what is seen goes a tenth of the view its way. */
+const ARROWS: Record<string, Point | undefined> = {
+  ArrowLeft: { x: 0.1, y: 0 },
+  ArrowRight: { x: -0.1, y: 0 },
+  ArrowUp: { x: 0, y: 0.1 },
+  ArrowDown: { x: 0, y: -0.1 },
+};
+
 /**
  * The map of the vacuum: `picture` is what `mapPicture` of the
  * dashboard data gave. Home Assistant refuses an old token of the picture URL,
  * and counts a request for a picture it does not have, as during a restart, as
  * a failed login. So the image is in the page only while the card can be seen,
  * always with the URL of the latest state, and a picture that failed is not
- * asked for again until its URL changes.
+ * asked for again until its URL changes. Zooming only transforms the layer that
+ * holds the loaded image.
  */
 export function MapPicture({
   picture,
-  failed,
-  shape,
-  t,
+  ...rest
 }: {
   /** `held` keeps the frame, without an image, until there is a picture again. */
   picture: Picture | 'held' | null;
   /** The urls that failed to load, held by the card; this adds to it. */
   failed: Set<string>;
   shape: ShapeMemory;
+  /** The entity id of the map, under which its zoom is kept. */
+  entity: string;
+  zoom: ZoomMemory;
+  /** True in a panel view whose columns scroll on their own. */
+  fixed: boolean;
   t: Translate;
 }) {
   if (picture === null) {
     return null;
   }
-  return <Frame picture={picture} failed={failed} shape={shape} t={t} />;
+  return <Frame picture={picture} {...rest} />;
 }
 
 /**
@@ -64,53 +83,190 @@ function Frame({
   picture,
   failed,
   shape,
+  entity,
+  zoom: memory,
   t,
 }: {
   picture: Picture | 'held';
   failed: Set<string>;
   shape: ShapeMemory;
+  entity: string;
+  zoom: ZoomMemory;
   t: Translate;
 }) {
   const frame = useRef<HTMLDivElement>(null);
+  const view = useRef<HTMLDivElement>(null);
+  const reset = useRef<HTMLButtonElement>(null);
   const visible = useVisible(frame);
-  // Draws again once the card learned something about the picture.
-  const [, setLearned] = useState(0);
-  const learned = () => setLearned((count) => count + 1);
+  // Draws again once the card learned something about the picture, or the zoom
+  // changed.
+  const [, setDrawn] = useState(0);
+  const redraw = () => setDrawn((count) => count + 1);
+  const shown = picture !== 'held' && visible ? picture : null;
+  const current = () => readZoom(memory, entity);
+  const set = (next: Zoom) => {
+    const before = current();
+    if (next.scale === before.scale && next.x === before.x && next.y === before.y) {
+      return;
+    }
+    if ((next.scale === 1) !== (before.scale === 1)) {
+      console.debug(
+        next.scale === 1
+          ? 'roborock-dashboard-card: the map is whole again'
+          : 'roborock-dashboard-card: the map is zoomed',
+      );
+    }
+    // The whole map cannot hold the focus, so its button takes it over. `matches`
+    // and not `activeElement`, which in a shadow root is not seen from outside.
+    if (next.scale === 1 && view.current!.matches(':focus')) {
+      reset.current!.focus();
+    }
+    writeZoom(memory, entity, next);
+    redraw();
+  };
+  const zoom = current();
+  const onKeyDown = (event: KeyboardEvent) => {
+    const by = ARROWS[event.key];
+    // Not the keys of the buttons, nor those of the browser, as Alt and Left.
+    const own = event.target === event.currentTarget;
+    if (by && own && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      set(panBy(current(), by));
+    }
+  };
+  // The keyboard reaches the map only while there is something to move.
+  const keyboard =
+    shown && zoom.scale > 1
+      ? ({ tabIndex: 0, role: 'group', 'aria-label': t('map.zoomed'), onKeyDown } as const)
+      : {};
   return (
     <div class="map-frame" ref={frame}>
       {picture !== 'held' && failed.has(picture.url) ? null : (
         // The shape of the last picture that loaded, also for the placeholder
         // that holds its room while the picture is not requested.
-        <div class="map-view" style={shape.current && shapeStyle(shape.current)}>
-          {picture !== 'held' && visible ? (
-            <img
-              class="map"
-              src={picture.url}
-              alt={t('map.alt', { name: picture.name })}
-              onLoad={(event) => {
-                const image = event.currentTarget;
-                if (image.naturalWidth > 0 && image.naturalHeight > 0) {
-                  const { shape: found, whole } = mapShape(image);
-                  shape.current = found;
-                  if (whole && whole !== shape.whole) {
-                    console.debug('roborock-dashboard-card: the map is shown whole: %s', whole);
-                  }
-                  shape.whole = whole;
-                  learned();
-                }
-              }}
-              onError={() => {
-                // Not the URL: it holds the access token.
-                console.debug('roborock-dashboard-card: the map picture could not be loaded');
-                failed.add(picture.url);
-                learned();
-              }}
-            />
+        <div
+          class="map-view"
+          ref={view}
+          style={shape.current && shapeStyle(shape.current)}
+          {...keyboard}
+        >
+          {shown ? (
+            <Loaded
+              controls={
+                <div class="map-controls">
+                  <Control
+                    label={t('map.zoom_in')}
+                    off={zoom.scale === MAX_SCALE}
+                    onClick={() => set(zoomAt(current(), STEP, MIDDLE))}
+                  >
+                    +
+                  </Control>
+                  <Control
+                    label={t('map.zoom_out')}
+                    off={zoom.scale === 1}
+                    onClick={() => set(zoomAt(current(), 1 / STEP, MIDDLE))}
+                  >
+                    −
+                  </Control>
+                  <Control
+                    label={t('map.zoom_reset')}
+                    off={zoom.scale === 1}
+                    onClick={() => set(WHOLE)}
+                    button={reset}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
+                    </svg>
+                  </Control>
+                </div>
+              }
+            >
+              {(onLoad) => (
+                <div class="map-zoom" style={{ transform: transform(zoom) }}>
+                  <img
+                    class="map"
+                    src={shown.url}
+                    alt={t('map.alt', { name: shown.name })}
+                    onLoad={(event) => {
+                      onLoad();
+                      const image = event.currentTarget;
+                      if (image.naturalWidth > 0 && image.naturalHeight > 0) {
+                        const { shape: found, whole } = mapShape(image);
+                        shape.current = found;
+                        if (whole && whole !== shape.whole) {
+                          console.debug(
+                            'roborock-dashboard-card: the map is shown whole: %s',
+                            whole,
+                          );
+                        }
+                        shape.whole = whole;
+                        redraw();
+                      }
+                    }}
+                    onError={() => {
+                      // Not the URL: it holds the access token.
+                      console.debug('roborock-dashboard-card: the map picture could not be loaded');
+                      failed.add(shown.url);
+                      redraw();
+                    }}
+                  />
+                </div>
+              )}
+            </Loaded>
           ) : (
             <div class="map-placeholder" />
           )}
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * An image and its controls, which appear once it loaded. It lives as long as the
+ * image: a new picture in the same image keeps the controls and their focus, and
+ * the image that comes back after a placeholder starts without them.
+ */
+function Loaded({
+  controls,
+  children,
+}: {
+  controls: ComponentChildren;
+  children: (onLoad: () => void) => ComponentChildren;
+}) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <>
+      {children(() => setLoaded(true))}
+      {loaded && controls}
+    </>
+  );
+}
+
+/** A button on the map. */
+function Control({
+  label,
+  off,
+  onClick,
+  button,
+  children,
+}: {
+  label: string;
+  /** It would change nothing. Not `disabled`, which would lose the focus. */
+  off: boolean;
+  onClick: () => void;
+  button?: RefObject<HTMLButtonElement | null>;
+  children: ComponentChildren;
+}) {
+  return (
+    <button
+      type="button"
+      ref={button}
+      aria-label={label}
+      aria-disabled={off ? 'true' : undefined}
+      onClick={onClick}
+    >
+      {children}
+    </button>
   );
 }

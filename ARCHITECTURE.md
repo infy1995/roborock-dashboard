@@ -329,7 +329,7 @@ next to their sources; their stand-in for `hass` is
 | `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`), their payload types (`card/src/data/types.ts`) and the hooks that hold the data (`card/src/data/hooks.ts`). |
 | `panels/now/` | The "Now" panel: the current clean, or the last one. |
 | `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one clean with its facts and timeline (`card/src/panels/history/details.tsx`), which of the two are shown (`card/src/panels/history/index.tsx`: one of them, or in a medium or wide card both side by side, with the newest clean until one is opened) and the mark of an interrupted clean (`card/src/panels/history/result.tsx`). |
-| `ui/` | Parts panels share: the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`) and whether the card can be seen (`card/src/ui/visible.ts`). |
+| `ui/` | Parts panels share: the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), the arithmetic of a zoomed map (`card/src/ui/zoom.ts`) and where the zoom of each map is kept (`card/src/ui/zoom-store.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`) and whether the card can be seen (`card/src/ui/visible.ts`). |
 | `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`), which also gives a clean start the fields of the clean-start event sent in the same second. `card/src/format/settings.ts` decodes what a settings step changed, without texts. `card/src/format/starts.ts` decides what the start of a clean or a room shows, without texts. |
 | `i18n/` | The texts, in English and Polish. |
 | `styles/` | The styles of the shadow root. |
@@ -441,7 +441,8 @@ Rules of the card:
   per card would keep a discarded card alive); a card that sees a new count when
   it is back keeps the states as above. What outlives
   the shell (`CardMemory`: those states, the URLs that failed to load, the
-  shape of the map) is held by the element. While the picture comes back by
+  shape of the map, the zoom of each map by its entity id) is held by the
+  element. While the picture comes back by
   itself (not connected, waiting for a new state) `mapPicture` says `held` and
   an empty frame keeps its room. The shell logs why there is no picture, once
   for each change of the reason (`mapSkipReason`). Core's image view answers a
@@ -456,7 +457,9 @@ Rules of the card:
   that same image on a canvas and the view shows the opaque area with a small
   margin; a picture that cannot be read or has no such margins is shown whole,
   with a logged reason. `MapPicture` gives the sizes to the stylesheet as custom
-  properties only.
+  properties only. A zoom is a CSS transform of the layer around that image, so
+  it keeps the element and its URL and requests nothing; its buttons lie over
+  the view, outside that layer.
 - The card's tests build on the payload examples in `tests/fixtures/websocket/`,
   which the integration's tests compare with what it sends.
 - A value the robot did not report shows as a dash, never as 0, and an unknown

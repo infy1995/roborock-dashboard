@@ -36,6 +36,7 @@ async function show(data: Partial<DashboardData>, nav: Partial<Nav> = {}, langua
         mapPicture: () => null,
         failedPictures: new Set(),
         mapShape: {},
+        mapZoom: { places: new Map() },
         ...data,
       }}
       nav={{ panel: 'now', recordId: null, available: () => true, open, ...nav }}
@@ -73,6 +74,7 @@ describe('now panel while cleaning', () => {
           mapPicture: () => null,
           failedPictures: new Set(),
           mapShape: {},
+          mapZoom: { places: new Map() },
         }}
         nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
         t={t}
@@ -400,6 +402,7 @@ describe('now panel map', () => {
           mapPicture: () => current,
           failedPictures,
           mapShape: {},
+          mapZoom: { places: new Map() },
         }}
         nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
         t={t}
@@ -447,6 +450,7 @@ describe('now panel map', () => {
           mapPicture: () => current,
           failedPictures: new Set(),
           mapShape: {},
+          mapZoom: { places: new Map() },
         }}
         nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
         t={t}
@@ -485,6 +489,28 @@ describe('now panel map', () => {
     expect(root.querySelector('.now-columns')!.children).toHaveLength(1);
     expect(texts(root, 'p.secondary')).toEqual([]);
   });
+
+  it('shows no map between cleans either when the live data names none', async () => {
+    const asked = vi.fn<DashboardData['mapPicture']>((id) => (id ? picture : null));
+    const { root } = await show({ mapPicture: asked, live: ready({ ...idle, map_entity: null }) });
+    expect(asked).toHaveBeenCalledWith(null);
+    expect(root.querySelector('.map-frame')).toBeNull();
+  });
+
+  it.each([
+    { state: 'cleaning', live: active },
+    { state: 'idle', live: idle },
+  ])('shows the map as far zoomed as it was left, $state', async ({ live }) => {
+    const places = new Map([['image.map', { scale: 2, x: 0.5, y: 0.5 }]]);
+    const { root } = await show({
+      mapPicture: mapPicture(),
+      mapZoom: { places },
+      live: ready({ ...live, map_entity: 'image.map' }),
+    });
+    expect(root.querySelector<HTMLElement>('.map-zoom')!.style.transform).toBe(
+      'translate(-50%, -50%) scale(2)',
+    );
+  });
 });
 
 describe('now panel without live data', () => {
@@ -517,6 +543,7 @@ describe('now panel in a fixed card', () => {
         mapPicture: () => null,
         failedPictures: new Set(),
         mapShape: {},
+        mapZoom: { places: new Map() },
       }}
       nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
       t={createTranslator(language)}

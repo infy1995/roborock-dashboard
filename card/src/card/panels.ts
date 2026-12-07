@@ -8,6 +8,7 @@ import { HistoryPanel } from '../panels/history';
 import { NowPanel } from '../panels/now';
 import type { Form } from '../ui/form';
 import type { Picture, ShapeMemory } from '../ui/map-picture';
+import type { ZoomMemory } from '../ui/zoom-store';
 
 export type PanelId = 'now' | 'history';
 
@@ -36,6 +37,8 @@ export interface DashboardData {
   failedPictures: Set<string>;
   /** The shape of the map shown last, kept for the life of the card. */
   mapShape: ShapeMemory;
+  /** How far each map is zoomed in, and where, kept for the life of the card. */
+  mapZoom: ZoomMemory;
 }
 
 export interface Nav {

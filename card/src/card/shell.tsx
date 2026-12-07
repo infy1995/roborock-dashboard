@@ -6,6 +6,7 @@ import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
 import { useForm, useTall } from '../ui/form';
 import type { ShapeMemory } from '../ui/map-picture';
+import type { ZoomMemory } from '../ui/zoom-store';
 import type { DashboardData, Nav, PanelDef, PanelId } from './panels';
 
 /** Cleans asked for at first, and with every step back in time. */
@@ -21,9 +22,15 @@ export interface CardMemory {
   failedPictures: Set<string>;
   /** The shape of the map that was shown last. */
   mapShape: ShapeMemory;
+  /** How far each map is zoomed in, and where. */
+  mapZoom: ZoomMemory;
 }
 
-export const newCardMemory = (): CardMemory => ({ failedPictures: new Set(), mapShape: {} });
+export const newCardMemory = (): CardMemory => ({
+  failedPictures: new Set(),
+  mapShape: {},
+  mapZoom: { places: new Map() },
+});
 
 export function Shell(props: {
   hass: Hass;
@@ -111,6 +118,7 @@ export function Shell(props: {
     },
     failedPictures: memory.failedPictures,
     mapShape: memory.mapShape,
+    mapZoom: memory.mapZoom,
   };
   const available = (id: PanelId) => panels.some((panel) => panel.id === id);
   const nav: Nav = {

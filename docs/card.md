@@ -110,6 +110,13 @@ off, all but a small border, so the map is drawn as large as its room allows. A
 picture without such margins, or one that the browser does not let the card
 read, is shown whole.
 
+The three buttons in the lower right corner of the map zoom in, zoom out and
+show the whole map again; the map can be enlarged up to 5 times. While it is
+zoomed, the Tab key reaches the map as well, just before its buttons, and the
+arrow keys move it. The zoom stays when the map is redrawn and when you look at
+the history and back; reloading the page shows the whole map. Zooming enlarges
+the picture the card already has and asks Home Assistant for nothing.
+
 The card asks for the picture only while it can be seen: the card is on the
 page, in view, in a tab that is shown and on a panel that is open, and Home
 Assistant is connected. While Home Assistant restarts or the Roborock

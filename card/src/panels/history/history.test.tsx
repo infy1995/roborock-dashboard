@@ -58,6 +58,7 @@ function element(
         mapPicture: () => null,
         failedPictures: new Set(),
         mapShape: {},
+        mapZoom: { places: new Map() },
         ...data,
       }}
       nav={{ panel: 'history', recordId: null, available: () => true, open: () => {}, ...nav }}

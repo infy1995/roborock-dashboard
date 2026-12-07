@@ -295,6 +295,61 @@ dt {
   height: var(--img-height, 100%);
   object-fit: contain;
 }
+/* The layer a zoom transforms, with the picture in it; the buttons stay as they
+   are. No \`will-change\`, which would draw the enlarged picture blurred. */
+.map-zoom {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+}
+.map-controls {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  gap: 4px;
+}
+.map-controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--divider-color);
+  border-radius: 8px;
+  background: var(--card-background-color);
+  color: var(--primary-text-color);
+  font-size: 22px;
+  line-height: 1;
+}
+.map-controls button[aria-disabled] {
+  color: var(--disabled-text-color, var(--secondary-text-color));
+  opacity: 0.6;
+  cursor: default;
+}
+.map-controls svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+/* Drawn over the picture, which would cover an outline inside the view; one
+   outside it could be cut off by a column that scrolls. */
+.map-view:focus-visible {
+  outline: none;
+}
+.map-view:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--primary-color);
+  border-radius: inherit;
+  pointer-events: none;
+}
 /* A picture that failed to load leaves the frame empty: it takes no room. */
 .map-frame:empty {
   display: none;
