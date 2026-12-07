@@ -98,7 +98,7 @@ Where the map stands goes by the width of the card, not of the screen:
 | 560 to 999 px | The map beside them, in two equal columns. |
 | from 1000 px (for example a panel view on a monitor) | A large map, with the steps or the last clean in a narrow column on its right. |
 
-The map is at most 448 px high; in a card of 700 px and wider it may use the
+The map is at most 448 px high; from 700 px inside the card it may use the
 height of the window less the room for what is above it, if that is more. So
 that a scrollbar cannot make the card jump to and fro, it returns to a narrower
 layout only 24 px below the width at which it took the wider one. Without a map
