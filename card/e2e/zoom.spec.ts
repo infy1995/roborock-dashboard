@@ -1,6 +1,7 @@
 // Zooming the map with its buttons, the arrow keys and the mouse: only the loaded
 // picture is transformed, within the frame the card gave the map.
 import type { Locator, Page } from '@playwright/test';
+import type { RoborockDashboardCard } from '../src/card/element';
 import { drawn, expect, loadedMap, openDemo, setWidth, shot, sticking, test } from './card';
 
 const box = async (found: Locator) => (await found.boundingBox())!;
@@ -36,7 +37,9 @@ for (const view of ['card', 'panel'] as const) {
         .poll(async () => Math.abs((await box(image)).width - first.width * 2.25))
         .toBeLessThanOrEqual(1);
       expect(await placed(card, frame)).toEqual(kept);
-      // The same element with the same picture, and nothing asked for.
+      // The same element with the same `src`: that is what shows that the picture
+      // is not asked for again, as the demo's is a data: URL, which makes no
+      // request to hear of. Nothing else is asked for either.
       await expect(image).toHaveJSProperty('seenBefore', true);
       expect(await image.getAttribute('src')).toBe(src);
       expect(requests).toEqual([]);
@@ -75,8 +78,79 @@ for (const view of ['card', 'panel'] as const) {
       await expect(button(card, 'Show the whole map')).toBeFocused();
       await expect(frame).not.toHaveAttribute('tabindex');
     });
+
+    test('keeps the focus on "Zoom out" when the map is whole again', async ({ page }) => {
+      const card = await openDemo(page, { view });
+      await loadedMap(card);
+      await button(card, 'Zoom in').focus();
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Tab');
+      await expect(button(card, 'Zoom out')).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(card.locator('.map-view')).not.toHaveAttribute('tabindex');
+      await expect(button(card, 'Zoom out')).toHaveAttribute('aria-disabled', 'true');
+      await expect(button(card, 'Zoom out')).toBeFocused();
+    });
   });
 }
+
+// A browser may scroll what is only `hidden`, for example while text is selected,
+// and would then show the map where the zoom does not have it.
+test('the view of the map cannot be scrolled', async ({ page }) => {
+  const card = await openDemo(page);
+  await loadedMap(card);
+  await button(card, 'Zoom in').click();
+  const scrolled = await card.locator('.map-view').evaluate((view) => {
+    view.scrollTo(100, 100);
+    return [view.scrollLeft, view.scrollTop];
+  });
+  expect(scrolled).toEqual([0, 0]);
+});
+
+// A very tall map in a low window of the panel view is narrower than the three
+// buttons are side by side.
+test('all buttons stay usable on a very narrow map', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 520 });
+  const card = await openDemo(page, { view: 'panel' });
+  await loadedMap(card);
+  await card.evaluate((element: RoborockDashboardCard) => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="1000">' +
+      '<rect width="200" height="1000" fill="teal"/></svg>';
+    const states = Object.entries(element.hass!.states).map(([id, state]) => [
+      id,
+      id.startsWith('image.')
+        ? {
+            ...state,
+            attributes: {
+              ...state!.attributes,
+              entity_picture: `data:image/svg+xml,${encodeURIComponent(svg)}#`,
+            },
+          }
+        : state,
+    ]);
+    element.hass = { ...element.hass!, states: Object.fromEntries(states) };
+  });
+  const frame = card.locator('.map-view');
+  await expect(frame).toHaveAttribute('style', /--map-w: ?200;/);
+  // Narrow enough to matter: three buttons in a row take 112 px with their margin.
+  await expect.poll(async () => (await box(frame)).width).toBeLessThan(112);
+  const view = await box(frame);
+  for (const name of ['Zoom in', 'Zoom out', 'Show the whole map'] as const) {
+    const found = await box(button(card, name));
+    expect(found.width).toBe(32);
+    expect(found.x).toBeGreaterThanOrEqual(view.x);
+    expect(found.y).toBeGreaterThanOrEqual(view.y);
+    expect(found.x + found.width).toBeLessThanOrEqual(view.x + view.width);
+    expect(found.y + found.height).toBeLessThanOrEqual(view.y + view.height);
+  }
+  const image = card.locator('img.map');
+  const first = await box(image);
+  await button(card, 'Zoom in').click();
+  await expect.poll(async () => (await box(image)).width).toBeGreaterThan(first.width);
+  await button(card, 'Zoom out').click();
+  await expect.poll(async () => (await box(image)).width).toBe(first.width);
+});
 
 test('the buttons lie inside the map of a narrow card', async ({ page }, testInfo) => {
   const card = await openDemo(page);

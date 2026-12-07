@@ -119,10 +119,11 @@ function Frame({
           : 'roborock-dashboard-card: the map is zoomed',
       );
     }
-    // The whole map cannot hold the focus, so its button takes it over. `matches`
-    // and not `activeElement`, which in a shadow root is not seen from outside.
+    // The whole map cannot hold the focus, so its button takes it over, if it is
+    // there: a double click can come before the picture loaded. `matches` and not
+    // `activeElement`, which in a shadow root is not seen from outside.
     if (next.scale === 1 && view.current!.matches(':focus')) {
-      reset.current!.focus();
+      reset.current?.focus();
     }
     writeZoom(memory, entity, next);
     redraw();

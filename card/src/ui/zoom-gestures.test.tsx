@@ -242,6 +242,25 @@ describe('map zoom and a double click', () => {
     expect(zoom()).toEqual(WHOLE);
   });
 
+  it('shows it before the picture loaded too, when there is no button yet', async () => {
+    memory.places.set('image.map', TWICE);
+    const root = await mount(element());
+    expect(root.querySelector('button')).toBeNull();
+    // Zoomed, the view has the focus; no button can take it over.
+    view(root).focus();
+    const errors: string[] = [];
+    const hear = (event: ErrorEvent) => {
+      errors.push(event.message);
+      event.preventDefault();
+    };
+    window.addEventListener('error', hear);
+    await doubleClick(image(root));
+    window.removeEventListener('error', hear);
+    expect(errors).toEqual([]);
+    expect(zoom()).toEqual(WHOLE);
+    expect(root.querySelector<HTMLElement>('.map-zoom')!.style.transform).toBe('');
+  });
+
   it('does nothing on a button', async () => {
     const root = await shown({ at: TWICE });
     await doubleClick(root.querySelector('.map-controls button')!);

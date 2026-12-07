@@ -281,7 +281,8 @@ dt {
 }
 .map-view {
   position: relative;
-  overflow: hidden;
+  /* Not \`hidden\`, which the browser may still scroll, past where a zoom ends. */
+  overflow: clip;
   margin: 0 auto;
   border-radius: 8px;
   aspect-ratio: var(--map-w, 4) / var(--map-h, 3);
@@ -317,6 +318,9 @@ dt {
   right: 8px;
   bottom: 8px;
   display: flex;
+  /* A very tall map can be narrower than the three side by side. */
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 4px;
   /* Not the one of a map to drag, between the buttons. */
   cursor: default;
