@@ -47,6 +47,7 @@ const element = <T extends HTMLElement>(id: string) => document.getElementById(i
 const stage = element('stage');
 const log = element('log');
 const lose = element<HTMLButtonElement>('lose');
+const next = element<HTMLButtonElement>('next');
 const switches = {
   state: element<HTMLSelectElement>('state'),
   lang: element<HTMLSelectElement>('lang'),
@@ -91,6 +92,7 @@ function start(): void {
   fake = created;
   log.textContent = '';
   lose.disabled = false;
+  next.disabled = false;
   card = document.createElement(CARD_TYPE) as RoborockDashboardCard;
   card.setConfig({ type: `custom:${CARD_TYPE}`, entity: fake.entityId });
   card.hass = fake.hass(switches.lang.value);
@@ -107,16 +109,24 @@ switches.lang.addEventListener('change', () => {
 });
 switches.theme.addEventListener('change', applyLook);
 switches.width.addEventListener('change', applyLook);
+next.addEventListener('click', () => {
+  fake.next();
+  card.hass = fake.hass(switches.lang.value);
+});
 lose.addEventListener('click', () => {
   const current = fake;
   lose.disabled = true;
+  next.disabled = true;
   current.loseConnection(() => {
     if (current === fake) {
       lose.disabled = false;
+      next.disabled = false;
       // As Home Assistant does after `ready`: new states, which the map waits for.
       card.hass = current.hass(switches.lang.value);
     }
   });
+  // As Home Assistant does while it has no connection.
+  card.hass = { ...current.hass(switches.lang.value), connected: false };
 });
 
 applyLook();

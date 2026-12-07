@@ -436,6 +436,14 @@ switches, `card/demo/main.ts`, which mounts the real element, and
 examples. `card/vite.demo.config.ts` serves it. It is not part of the bundle or
 of the coverage, but `npm run verify` type-checks and lints it.
 
+`card/e2e/` holds the browser tests of the card
+([CONTRIBUTING.md](CONTRIBUTING.md#browser-tests)): the specs, what they share
+(`card/e2e/card.ts`) and the widths of Home Assistant's view layouts
+(`card/e2e/widths.ts`). `card/playwright.config.ts` starts the demo for them and
+sets the desktop and phone projects; the spec of the bundle loads the built file
+on a page of its own. They add nothing to the coverage, but `npm run verify`
+type-checks and lints them.
+
 ## Scripts
 
 | Script | What it does |
@@ -444,9 +452,11 @@ of the coverage, but `npm run verify` type-checks and lints it.
 | `scripts/wsl_precommit.sh` | Runs the hooks of `.pre-commit-config.yaml` on all files in WSL. |
 | `scripts/wsl_card.sh` | Lints, tests and builds the card in WSL, using `scripts/card_common.sh`. |
 | `scripts/wsl_demo.sh` | Serves the card demo in WSL, from a copy of its own. |
+| `scripts/wsl_e2e.sh` | Runs the browser tests of the card in WSL, in the Playwright container, from a copy of its own. |
 | `scripts/bump_version.py` | Bumps the version and rolls the changelog. |
 | `scripts/check_versions.py` | Checks that manifest, changelog and tag agree. |
 | `scripts/check_changelog.py` | The pull request check for a changelog entry. |
+| `scripts/check_e2e.py` | The pull request check that a change of the card updates its browser tests. |
 | `scripts/version_changed.py` | Tells the release workflow whether the version was bumped. |
 | `scripts/changelog_section.py` | Extracts the changelog section of a release. |
 | `scripts/release_notes.py` | Composes the release body. |

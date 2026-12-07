@@ -1,16 +1,17 @@
-# Sourced by wsl_card.sh and wsl_demo.sh. Not meant to run on its own.
+# Sourced by wsl_card.sh, wsl_demo.sh and wsl_e2e.sh. Not meant to run on its own.
 # Copies the card sources outside the repository so the Windows checkout is never
-# touched by node_modules, then installs the locked dependencies there.
+# touched by node_modules; `sync_card` then installs the locked dependencies there.
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD="$HOME/.cache/wsl-builds/roborock-dashboard"
 BUNDLE_REL="custom_components/roborock_dashboard/frontend/roborock-dashboard-card.js"
 export PATH="$HOME/.local/bin:$PATH"
 
-sync_card() {
+copy_card() {
   mkdir -p "$BUILD/card" "$BUILD/$(dirname "$BUNDLE_REL")"
   # Mirror the sources; keep node_modules between runs for speed.
   find "$BUILD/card" -mindepth 1 -maxdepth 1 ! -name node_modules -exec rm -rf {} +
-  (cd "$REPO/card" && tar --exclude=node_modules --exclude=dist --exclude=coverage -cf - .) \
+  (cd "$REPO/card" && tar --exclude=node_modules --exclude=dist --exclude=coverage \
+    --exclude=test-results --exclude=playwright-report --exclude=e2e-screenshots -cf - .) \
     | tar -xf - -C "$BUILD/card"
   # The card build reads its version from the integration manifest.
   mkdir -p "$BUILD/custom_components/roborock_dashboard"
@@ -20,6 +21,10 @@ sync_card() {
   mkdir -p "$BUILD/tests/fixtures/websocket"
   cp "$REPO/tests/fixtures/websocket/"*.json "$BUILD/tests/fixtures/websocket/"
   cd "$BUILD/card"
+}
+
+sync_card() {
+  copy_card
   if [ -f package-lock.json ]; then
     npm ci --no-audit --no-fund
   else
