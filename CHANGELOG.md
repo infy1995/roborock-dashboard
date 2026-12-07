@@ -11,70 +11,43 @@ changes bump the minor version.
 
 ### Added
 
-- The card shows the current map of the vacuum in "Now", above the steps of a
-  running clean and above the last clean when idle. On a wide card it sits
-  beside them, and from 1000 px of width, as in a panel view on a monitor, it
-  grows with the window while the steps or the last clean stand in a column on
-  its right. It is the picture of the map that the Roborock integration of
-  Home Assistant already draws (rooms, the robot and its path), so that map's
-  image entity must be enabled. It is shown without the empty margins of its
-  picture. The card asks for the picture only while it can
-  be seen and Home Assistant is connected, and after a reconnect it waits for a
-  fresh state of the map first, because Home Assistant counts a request for a
-  map it does not have yet, as during a restart, as a failed login. A picture
-  that cannot be loaded is left out. The details of a past clean show no map
-  yet, as the picture is always the current map.
-- The map can be zoomed and moved, with its buttons, the keyboard, a mouse or
-  by touch. The browser remembers the zoom of each map.
-- From 700 px of width the card shows the history in columns: the list of
-  cleans, which scrolls by itself, beside the details of one clean, and from
-  1000 px its timeline in a third column, as wide as the details. Until you
-  select a clean the newest one
-  is shown as the history holds it, without asking the robot, and it stays when a
-  newer one arrives; selecting the shown
-  clean reads its timeline if it is still missing.
-- In a panel view the card fills the window and the page no longer scrolls: the
-  steps, the list of cleans, the details and the timeline each scroll on their
-  own when they do not fit, the map stays on the screen, and the steps of a
-  running clean follow the newest one until you scroll up. A narrow card, a low
-  window and other views scroll as before.
-- The details of a past clean show its steps, read from the robot after each
-  clean and kept with the history. Cleans already stored are filled in the
-  background while the robot still remembers them. Needs a robot that reports
-  clean history timelines.
-- Websocket API: `roborock_dashboard/record` also returns the clean's
-  `timeline_status`, `events` and `rooms` (names of the map it was made on), and
-  takes an optional `fetch` (`false` answers from the history without asking the
-  robot). For a stored clean without its timeline, the reply can wait while the
-  timeline is read; `subscribe_history` also sends a message when a timeline
-  arrives.
-- Steps of a changed setting now say what changed, as in the app. Settings
-  steps that changed nothing are no longer shown.
+- **Map of your vacuum in the card.** "Now" shows the current map with the
+  rooms, the robot and its path. It needs the map image entity of the Roborock
+  integration to be enabled (Settings > Devices & services > Roborock). Past
+  cleans show no map yet.
+- **Zoom and move the map** with the buttons, the keyboard, a mouse or your
+  fingers. Your browser remembers the zoom of each map.
+- **Steps of past cleans.** Open a clean in the history to see what happened,
+  step by step. The steps are saved after each clean, and older cleans are filled
+  in as long as the robot still remembers them. Not every robot reports them.
+- **More room on wide screens.** The map is bigger, and the history shows the
+  list of cleans, the details and the steps next to each other.
+- **Panel view fills the window** on a large enough screen: the page does not
+  scroll, the map stays in sight, long lists scroll on their own, and the steps
+  of a running clean follow the newest one until you scroll up.
+- Websocket API: `roborock_dashboard/record` also returns `timeline_status`,
+  `events` and `rooms`, and takes an optional `fetch` (`false` does not ask the
+  robot; otherwise the reply can wait while a missing timeline is read).
+  `subscribe_history` also sends a message when a timeline arrives.
 
 ### Changed
 
-- The history of finished cleans is now filled in while a later clean is
-  already running, so in a routine every clean shows up with its steps without
-  waiting for the whole routine. Clean finished events therefore fire per clean
-  during a routine, which automations may notice. A very long timeline that
-  cannot be read between two live updates can come a little after the clean or
-  routine.
-- The start of a clean and of a room names the cleaning mode first, then the
-  suction, mop, route and passes; a start in SmartPlan reads just "SmartPlan",
-  one with custom settings is named alone, and a pass count of 0 is left out.
-  The Polish names of the settings read naturally (for example "Odkurzanie i
-  mopowanie", "tryb trasy: standardowy").
+- In a routine, each clean appears in the history, with its steps, while the
+  next one is already running. **Check your automations:** "clean finished"
+  events now fire as each clean ends, not after the whole routine. A very long
+  list of steps can arrive a little later.
+- The steps read more like the Roborock app: a start names the cleaning mode
+  first (or just "SmartPlan"), a changed setting says what changed, and settings
+  steps that changed nothing are hidden. The Polish names sound more natural.
 
 ### Fixed
 
-- The timeline of a clean now shows the mop water level as a level (for example
-  "level 15 (medium)") like the app's icon, instead of a bare number, no longer
-  shows a number for a mop wash mode the app does not name, and titles the dock
-  steps (draining, mop washing at the dock, refilling). Suction mode 5 is
-  named "off (mop only)".
-- The release now includes the copyright and licence notice of Preact, which is
-  built into the card (`frontend/roborock-dashboard-card.licenses.md`). 0.5.0
-  lacked it.
+- Steps show the mop water level as a level (for example "level 15 (medium)")
+  instead of a bare number, no longer show a number for an unnamed mop wash
+  mode, give the dock steps a title (draining, mop washing, refilling) and name
+  suction mode 5 "off (mop only)".
+- The download now includes the licence notice of Preact, which is part of the
+  card. 0.5.0 lacked it.
 
 ## [0.5.0] - 2026-12-05
 
