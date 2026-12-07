@@ -81,14 +81,27 @@ test('the built bundle shows a card', async ({ page }) => {
   await expect(
     card.getByRole('heading', { level: 3, name: 'Last clean', exact: true }),
   ).toBeVisible();
+  // What Home Assistant's card picker and card editor are given to show.
   const listed = await page.evaluate(
     (type) =>
       (window as { customCards?: { type: string }[] }).customCards?.filter(
         (entry) => entry.type === type,
-      ).length,
+      ),
     CARD,
   );
-  expect(listed, 'entries in the card picker').toBe(1);
+  expect(listed, 'entries in the card picker').toEqual([
+    { type: CARD, name: 'Roborock Dashboard', description: 'Dashboard for Roborock vacuums.' },
+  ]);
+  const labels = await page.evaluate((type) => {
+    const element = customElements.get(type) as unknown as {
+      getConfigForm(): { computeLabel(): string };
+    };
+    return ['en', 'pl'].map((language) => {
+      document.documentElement.lang = language;
+      return element.getConfigForm().computeLabel();
+    });
+  }, CARD);
+  expect(labels, 'label of the editor field').toEqual(['Vacuum', 'Robot']);
   const { version } = json(`${INTEGRATION}/manifest.json`);
   // The argument, not the text: Playwright leaves the `%s` of the message in it.
   const said = info.find((message) => message.text().startsWith('Roborock Dashboard card '));

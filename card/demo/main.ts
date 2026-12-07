@@ -47,6 +47,7 @@ const element = <T extends HTMLElement>(id: string) => document.getElementById(i
 const stage = element('stage');
 const log = element('log');
 const lose = element<HTMLButtonElement>('lose');
+const next = element<HTMLButtonElement>('next');
 const switches = {
   state: element<HTMLSelectElement>('state'),
   lang: element<HTMLSelectElement>('lang'),
@@ -107,6 +108,10 @@ switches.lang.addEventListener('change', () => {
 });
 switches.theme.addEventListener('change', applyLook);
 switches.width.addEventListener('change', applyLook);
+next.addEventListener('click', () => {
+  fake.next();
+  card.hass = fake.hass(switches.lang.value);
+});
 lose.addEventListener('click', () => {
   const current = fake;
   lose.disabled = true;
