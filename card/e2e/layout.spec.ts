@@ -169,7 +169,7 @@ for (const screen of [
     // side.
     const content = screen.width - 256 - 34;
     await card.getByRole('button', { name: 'History', exact: true }).click();
-    await expect(card.locator('.record')).toHaveCount(20);
+    await expect(card.locator('.record').filter({ visible: true })).toHaveCount(20);
     expect((await card.boundingBox())!.width).toBe(screen.width - 256);
     await expectColumns(card, 'wide');
     const outer = (await card.boundingBox())!;

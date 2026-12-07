@@ -845,6 +845,19 @@ describe('history in columns', () => {
     expect(said()).toEqual([]);
   });
 
+  it('reads a clean opened in columns no second time after a narrow card', async () => {
+    const { root, send, messages, set } = await wide(800);
+    await send();
+    await settle(() => rows(root)[1].click());
+    const clean = root.querySelector('.clean');
+    await set(400);
+    expect(root.querySelector('.clean')).toBe(clean);
+    await set(800);
+    expect(root.querySelector('.clean')).toBe(clean);
+    // The preselected clean as stored, then the one that was opened, once.
+    expect(messages()).toStrictEqual([stored(completed), asked(interrupted)]);
+  });
+
   it('has no columns, and reads no clean, below 700 px', async () => {
     const { root, send, messages, said } = await wide(699);
     await send();
