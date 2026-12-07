@@ -285,13 +285,16 @@ yet.
   index that no longer lists them is on disk, and the first file of a vacuum is
   written only after an index is.
 - The index is unreadable when it cannot be read (also another version), holds
-  anything that is not ours, or is missing while the folder holds files (Home
-  Assistant moves a broken file aside and reads nothing). Then nothing is saved
-  or deleted and no photo is listed.
+  anything that is not ours, is missing while the folder holds files (Home
+  Assistant moves a broken file aside and reads nothing), or lists photos while
+  there is no folder. Then nothing is saved or deleted and no photo is listed.
 - Unstarred photos older than the given days, and those beyond the newest
   `PHOTO_MAX_UNSTARRED`, are pruned. Starred ones stay and do not count.
-- Loading drops an entry whose small file is missing into `gone`, and deletes
-  files that are still there for ids in `gone`.
+- Loading drops an unstarred entry whose small file is missing into `gone`. A
+  starred entry is never dropped; `path` gives `None` for a file it misses.
+- Then, once the index on disk is current, loading deletes every file of the
+  folder that no entry lists: those of deleted photos, of a write whose index was
+  not saved, temporary ones, and a large picture the entry does not name.
 - Changes run one at a time and to their end, also when the caller is cancelled,
   so that no picture is left that the index does not list.
 - `async_delete_photos` removes the folder and then the store of one vacuum.

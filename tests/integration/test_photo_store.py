@@ -18,6 +18,7 @@ from homeassistant.util.file import WriteError
 from custom_components.roborock_dashboard import photo_store
 from custom_components.roborock_dashboard.history_file import history_store_key
 from custom_components.roborock_dashboard.photo_store import (
+    PhotoSize,
     PhotoStore,
     SavedPhoto,
     async_delete_photos,
@@ -79,6 +80,12 @@ def _files(tmp_path: Path, vacuum: str = VACUUM) -> dict[str, bytes]:
 
 def _all_paths(tmp_path: Path) -> list[str]:
     return [str(path.relative_to(tmp_path)) for path in tmp_path.rglob("*")]
+
+
+def _leave_unlisted(tmp_path: Path) -> None:
+    """Add what a crash between two writes can leave behind."""
+    (_folder(tmp_path) / f"{UID_3}-small.jpg").write_bytes(JPEG)
+    (_folder(tmp_path) / f"{UID_3}-small.jpg.tmp").write_bytes(JPEG)
 
 
 def _write_index(tmp_path: Path, data: Any, version: int = 1) -> None:
@@ -264,6 +271,7 @@ async def test_unreadable_store_touches_nothing(
     store = await _loaded(hass)
     await store.async_add(UID, 49, JPEG, NOW - 30 * DAY)
     _write_index(tmp_path, _stored(tmp_path), version)
+    _leave_unlisted(tmp_path)
     index, files = _index(tmp_path).read_bytes(), _files(tmp_path)
 
     store = await _loaded(hass)
@@ -372,6 +380,94 @@ async def test_missing_file_drops_the_entry(
     assert f"Obstacle photo index {VACUUM[:6]}: 1 entries without a file" in caplog.text
 
 
+async def test_a_missing_folder_touches_nothing(
+    hass: HomeAssistant, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = await _loaded(hass)
+    await store.async_add(UID, 49, JPEG, NOW - 30 * DAY)
+    await store.async_add(UID_2, 50, JPEG, NOW - 30 * DAY)
+    _star(tmp_path, UID_2)
+    index, files = _index(tmp_path).read_bytes(), _files(tmp_path)
+    away = tmp_path / "away"
+    _folder(tmp_path).rename(away)
+
+    store = await _loaded(hass)
+
+    assert not store.readable
+    assert f"{UNREADABLE}index but no folder" in caplog.text
+    assert await store.async_prune(NOW, 7) == 0
+    await store.async_add(UID_3, 50, JPEG, NOW)
+    assert _index(tmp_path).read_bytes() == index
+    assert not _folder(tmp_path).exists()
+
+    away.rename(_folder(tmp_path))
+    store = await _loaded(hass)
+    assert {photo.uid for photo in store.photos()} == {UID, UID_2}
+    assert _files(tmp_path) == files
+
+
+async def test_no_folder_is_fine_while_no_photo_is_listed(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    _write_index(tmp_path, {"photos": [], "gone": [UID]})
+
+    store = await _loaded(hass)
+
+    assert store.readable
+    await store.async_add(UID_2, 50, JPEG, NOW)
+    assert _files(tmp_path) == {f"{UID_2}-small.jpg": JPEG}
+
+
+@pytest.mark.parametrize(("missing", "left"), [("small", "large"), ("large", "small")])
+async def test_a_starred_photo_with_a_missing_file_stays(
+    hass: HomeAssistant,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    missing: PhotoSize,
+    left: PhotoSize,
+) -> None:
+    store = await _loaded(hass)
+    await store.async_add(UID, 49, JPEG, NOW)
+    await store.async_set_large(UID, JPEG_LARGE)
+    _star(tmp_path, UID)
+    (_folder(tmp_path) / f"{UID}-{missing}.jpg").unlink()
+    index, files = _index(tmp_path).read_bytes(), _files(tmp_path)
+
+    for _ in range(2):
+        store = await _loaded(hass)
+
+        assert store.get(UID) == SavedPhoto(UID, 49, NOW, "jpg", "jpg", True)
+        assert store.path(UID, missing) is None
+        assert store.path(UID, left) == _folder(tmp_path) / f"{UID}-{left}.jpg"
+        assert _index(tmp_path).read_bytes() == index
+        assert _files(tmp_path) == files
+    assert (
+        f"Obstacle photo index {VACUUM[:6]}: 1 files of saved photos are missing"
+        in caplog.text
+    )
+
+
+async def test_unlisted_files_are_deleted_on_load(
+    hass: HomeAssistant, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = await _loaded(hass)
+    await store.async_add(UID, 49, JPEG, NOW)
+    await store.async_add(UID_2, 50, JPEG, NOW)
+    await store.async_set_large(UID_2, None)
+    _leave_unlisted(tmp_path)
+    # Large pictures that were written but never listed as such.
+    (_folder(tmp_path) / f"{UID}-large.jpg").write_bytes(JPEG_LARGE)
+    (_folder(tmp_path) / f"{UID_2}-large.jpg").write_bytes(JPEG_LARGE)
+
+    store = await _loaded(hass)
+
+    assert _files(tmp_path) == {f"{UID}-small.jpg": JPEG, f"{UID_2}-small.jpg": JPEG}
+    assert not store.knows(UID_3)
+    assert (
+        f"Obstacle photo index {VACUUM[:6]}: deleting 4 unlisted files" in caplog.text
+    )
+
+
 async def test_prune_saves_before_it_deletes(
     hass: HomeAssistant,
     tmp_path: Path,
@@ -469,6 +565,8 @@ async def test_unwritten_index_after_dropping_an_entry(
     await store.async_add(UID, 49, JPEG, NOW)
     await store.async_set_large(UID, JPEG_LARGE)
     (_folder(tmp_path) / f"{UID}-small.jpg").unlink()
+    _leave_unlisted(tmp_path)
+    files = _files(tmp_path)
 
     async def fail(self: Any, mode: str, json_data: str | bytes) -> None:
         raise WriteError("disk full")
@@ -477,7 +575,7 @@ async def test_unwritten_index_after_dropping_an_entry(
     store = await _loaded(hass)
 
     assert store.knows(UID)
-    assert _files(tmp_path) == {f"{UID}-large.jpg": JPEG_LARGE}
+    assert _files(tmp_path) == files
 
 
 async def test_while_stopping_no_file_is_deleted(

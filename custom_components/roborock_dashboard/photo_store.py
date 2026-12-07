@@ -78,12 +78,20 @@ def _extension(content: bytes) -> str:
     return "png" if content.startswith(_PNG_MAGIC) else "jpg"
 
 
-def _file_names(folder: Path) -> set[str]:
-    """Return what the folder holds; raise if it cannot be listed."""
+def _file_names(folder: Path) -> set[str] | None:
+    """Return what the folder holds, ``None`` without one; raise if unlistable."""
     try:
         return {path.name for path in folder.iterdir()}
     except FileNotFoundError:
-        return set()
+        return None
+
+
+def _listed(photo: SavedPhoto) -> list[str]:
+    """Return the names of the files an entry of the index lists."""
+    names = [_file_name(photo.uid, "small", photo.small)]
+    if photo.large:
+        names.append(_file_name(photo.uid, "large", photo.large))
+    return names
 
 
 def _write(path: Path, content: bytes) -> None:
@@ -165,6 +173,8 @@ class PhotoStore:
         self._photos: dict[str, SavedPhoto] = {}
         # The ids of the deleted photos, oldest first.
         self._gone: dict[str, None] = {}
+        # Listed files that were not there at the load.
+        self._missing: set[str] = set()
         self._readable = False
         # Whether there is an index on disk: it comes before the first file.
         self._indexed = False
@@ -189,19 +199,25 @@ class PhotoStore:
         return uid in self._photos or uid in self._gone
 
     def path(self, uid: str, size: PhotoSize) -> Path | None:
-        """Return the file of a saved photo, never one of another id."""
+        """Return the file of a saved photo, never one of another id.
+
+        ``None`` also for a file that was missing at the load.
+        """
         if (photo := self._photos.get(uid)) is None:
             return None
         extension = photo.small if size == "small" else photo.large
         if not extension:
             return None
-        return self._folder / _file_name(photo.uid, size, extension)
+        name = _file_name(photo.uid, size, extension)
+        return None if name in self._missing else self._folder / name
 
     async def async_load(self) -> None:
-        """Read the index.
+        """Read the index and bring the folder in line with it.
 
         An index that cannot be used leaves everything as it is: no index may
-        mean that Home Assistant just moved a broken one aside.
+        mean that Home Assistant just moved a broken one aside, and no folder
+        that it is only elsewhere for now. Otherwise an unstarred photo without
+        its small file is dropped, and files that no entry lists are deleted.
         """
         await self._async_change(self._async_load)
 
@@ -306,7 +322,7 @@ class PhotoStore:
         return await asyncio.shield(task)
 
     async def _async_load(self) -> None:
-        self._photos, self._gone = {}, {}
+        self._photos, self._gone, self._missing = {}, {}, set()
         self._readable = self._indexed = self._unsaved = False
         try:
             data = await self._store.async_load()
@@ -320,29 +336,48 @@ class PhotoStore:
                 self._log_unreadable("no index but files")
                 return
         else:
+            if parsed[0] and names is None:
+                self._log_unreadable("index but no folder")
+                return
             self._photos, self._gone = parsed
             self._indexed = True
         self._readable = True
+        await self._async_tidy(names or set())
 
-        missing = [
+    async def _async_tidy(self, names: set[str]) -> None:
+        """Bring the index and the folder, which holds ``names``, in line."""
+        dropped = [
             uid
             for uid, photo in self._photos.items()
-            if _file_name(uid, "small", photo.small) not in names
+            if not photo.starred and _file_name(uid, "small", photo.small) not in names
         ]
-        for uid in missing:
+        for uid in dropped:
             self._forget(uid)
-        if missing:
+        listed = {name for photo in self._photos.values() for name in _listed(photo)}
+        self._missing = listed - names
+        if self._missing:
+            _LOGGER.debug(
+                "Obstacle photo index %s: %d files of saved photos are missing",
+                self._name,
+                len(self._missing),
+            )
+        if dropped:
             _LOGGER.debug(
                 "Obstacle photo index %s: %d entries without a file dropped",
                 self._name,
-                len(missing),
+                len(dropped),
             )
+            # Nothing is deleted before the index on disk says the same.
             if not await self._async_save():
                 return
-        # Files of deleted photos that a failed or interrupted delete left.
-        await self._async_delete_files(
-            [self._folder / name for name in names if name.split("-")[0] in self._gone]
-        )
+        # Left by a delete or a write that failed or was interrupted.
+        if unlisted := names - listed:
+            _LOGGER.debug(
+                "Obstacle photo index %s: deleting %d unlisted files",
+                self._name,
+                len(unlisted),
+            )
+            await self._async_delete_files([self._folder / name for name in unlisted])
 
     def _log_unreadable(self, reason: str) -> None:
         _LOGGER.debug("Obstacle photo index %s unreadable: %s", self._name, reason)
