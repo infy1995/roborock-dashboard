@@ -109,11 +109,9 @@ function Frame({
   const current = () => readZoom(memory, entity);
   const set = (next: Zoom, store = true) => {
     const before = current();
+    // Nothing is written then: a second card or tab of this map may have stored
+    // another zoom since.
     if (next.scale === before.scale && next.x === before.x && next.y === before.y) {
-      // The end of a drag or a pinch stores the place the map already has.
-      if (store) {
-        writeZoom(memory, entity, next);
-      }
       return;
     }
     if ((next.scale === 1) !== (before.scale === 1)) {
@@ -133,7 +131,7 @@ function Frame({
     writeZoom(memory, entity, next, { store });
     redraw();
   };
-  useZoomGestures(view, current, set, fixed);
+  useZoomGestures(view, current, set, () => writeZoom(memory, entity, current()), fixed);
   const zoom = current();
   const onKeyDown = (event: KeyboardEvent) => {
     const by = ARROWS[event.key];

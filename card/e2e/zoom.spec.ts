@@ -379,12 +379,12 @@ test.describe('the mouse on the map', { tag: '@desktop' }, () => {
     return { x: x + width / 2, y: y + height / 2 };
   };
 
-  async function turn(page: Page, deltaY: number, ctrl = false) {
+  async function turn(page: Page, deltaY: number, ctrl = false, deltaX = 0) {
     const before = (await wheels(page)).length;
     if (ctrl) {
       await page.keyboard.down('Control');
     }
-    await page.mouse.wheel(0, deltaY);
+    await page.mouse.wheel(deltaX, deltaY);
     // The wheel is still on its way when `wheel` returns.
     await expect.poll(async () => (await wheels(page)).length).toBe(before + 1);
     if (ctrl) {
@@ -450,6 +450,19 @@ test.describe('the mouse on the map', { tag: '@desktop' }, () => {
       .poll(async () => Math.abs((await box(image)).width - first.width * Math.exp(0.25)))
       .toBeLessThanOrEqual(1);
     expect(await wheels(page)).toEqual([{ ctrlKey: false, defaultPrevented: true }]);
+  });
+
+  test('a sideways wheel over the map of the panel view is not taken', async ({ page }) => {
+    const { image, frame } = await open(page, 'panel');
+    const first = await box(image);
+    const { x, y } = await middle(frame);
+    await page.mouse.move(x, y);
+    await turn(page, 0, false, 100);
+    await turn(page, -20, false, 100);
+    expect(await box(image)).toEqual(first);
+    expect(await wheels(page)).toEqual(
+      Array.from({ length: 2 }, () => ({ ctrlKey: false, defaultPrevented: false })),
+    );
   });
 
   test('drags a zoomed map, within its frame, until the button is released', async ({ page }) => {

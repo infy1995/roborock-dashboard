@@ -13,6 +13,8 @@ const LINE = 16;
  * keep one finger from scrolling the page.
  */
 const NEARLY_WHOLE = 1.05;
+/** How far a press may stray, in pixels, and still be a click. */
+const STILL = 4;
 
 /**
  * One or two fingers on the map: which, the point between them and how far they
@@ -40,18 +42,19 @@ function measure(touches: Touch[]): Fingers {
  * `view` is the box that shows the map; the gestures work while it holds the
  * image. `fixed`: the page does not scroll, so the wheel alone zooms, else only
  * with Ctrl, which is also how a browser reports a pinch on a touchpad.
- * `set` stores the zoom unless told not to: a drag or a pinch is stored once, as
- * it ends.
+ * `set` stores a zoom it changes unless told not to: a drag or a pinch is stored
+ * once, as it ends, by `store`, which stores the zoom there is.
  */
 export function useZoomGestures(
   view: RefObject<HTMLElement | null>,
   current: () => Zoom,
   set: (zoom: Zoom, store?: boolean) => void,
+  store: () => void,
   fixed: boolean,
 ): void {
   // For the listeners, which stay while these change with every draw.
-  const latest = useRef({ current, set, fixed });
-  latest.current = { current, set, fixed };
+  const latest = useRef({ current, set, store, fixed });
+  latest.current = { current, set, store, fixed };
   // The view is removed when a picture fails and is a new element with the next
   // one, so the listeners follow the element.
   const [element, setElement] = useState<HTMLElement | null>(null);
@@ -74,6 +77,9 @@ export function useZoomGestures(
     let held: Fingers | null = null;
     /** Whether the last press was of a finger, whose double tap is not a double click. */
     let tapped = false;
+    /** Where the last press began, and whether it strayed from there. */
+    let start = { x: 0, y: 0 };
+    let strayed = false;
     /** Whether a drag or a pinch moved the map and that is not stored yet. */
     let unstored = false;
     /** Moves the map while a drag or a pinch goes on. */
@@ -87,7 +93,7 @@ export function useZoomGestures(
     const keep = () => {
       if (unstored) {
         unstored = false;
-        latest.current.set(latest.current.current());
+        latest.current.store();
       }
     };
     /** However the drag ends, it ends here. */
@@ -110,6 +116,11 @@ export function useZoomGestures(
       if (!hasImage() || !(event.ctrlKey || fixed)) {
         return;
       }
+      // A wheel turned sideways is not for zooming; with Ctrl, any wheel is.
+      const sideways = event.deltaY === 0 || Math.abs(event.deltaX) > Math.abs(event.deltaY);
+      if (!event.ctrlKey && sideways) {
+        return;
+      }
       // Also where nothing changes, else the browser would zoom the page.
       event.preventDefault();
       const delta = event.deltaMode === 0 ? event.deltaY : event.deltaY * LINE;
@@ -123,6 +134,8 @@ export function useZoomGestures(
     };
     const onDown = (event: PointerEvent) => {
       tapped = event.pointerType === 'touch';
+      start = { x: event.clientX, y: event.clientY };
+      strayed = false;
       // A finger is for the touch events below.
       if (event.button !== 0 || tapped || onButtons(event.target)) {
         return;
@@ -142,6 +155,7 @@ export function useZoomGestures(
         endDrag();
         return;
       }
+      strayed ||= Math.hypot(event.clientX - start.x, event.clientY - start.y) > STILL;
       const box = element.getBoundingClientRect();
       const by = {
         x: (event.clientX - drag.x) / box.width,
@@ -156,9 +170,17 @@ export function useZoomGestures(
       }
     };
     const onDoubleClick = (event: MouseEvent) => {
-      if (hasImage() && !tapped && !onButtons(event.target)) {
-        latest.current.set(WHOLE);
+      if (!hasImage() || tapped || onButtons(event.target)) {
+        return;
       }
+      // The browser counts a drag that follows a click as a double click too.
+      if (strayed) {
+        console.debug(
+          'roborock-dashboard-card: the double click ended a drag, so the map stays zoomed',
+        );
+        return;
+      }
+      latest.current.set(WHOLE);
     };
     /** However the touch gesture ends, it ends here. */
     const letGo = () => {
@@ -166,13 +188,10 @@ export function useZoomGestures(
         return;
       }
       held = null;
-      const { current, set } = latest.current;
-      if (current().scale < NEARLY_WHOLE) {
-        unstored = false;
-        set(WHOLE);
-      } else {
-        keep();
+      if (latest.current.current().scale < NEARLY_WHOLE) {
+        move(WHOLE);
       }
+      keep();
     };
     /** For a gesture that is cut off: its release is not heard of. */
     const cutOff = () => {
