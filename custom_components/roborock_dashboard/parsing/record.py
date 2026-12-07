@@ -6,6 +6,8 @@ first `task_id`. They are mirrored here, not reused: the library's record has
 neither the extra fields nor the raw codes, and it logs unknown codes. Unlike the
 library, a record without a positive `begin` timestamp is rejected. Never logs or
 echoes payloads.
+
+The core fields follow Apache-2.0 licensed work of the python-roborock project.
 """
 
 from dataclasses import asdict, dataclass, fields, replace

@@ -317,8 +317,11 @@ upstream or give way to the library's models.
 
 `card/` is a Preact and TypeScript project built with Vite
 (`card/vite.config.ts`) into `frontend/` inside the integration, which is not
-committed. `card/src/main.tsx` registers the custom element. Tests sit next to
-their sources; their stand-in for `hass` is `card/src/testing/fake-hass.ts`.
+committed. Beside the bundle the build writes the licence notices of the bundled
+packages, which ship in the release zip; `card/check-licenses.mjs` fails the
+build without them. `card/src/main.tsx` registers the custom element. Tests sit
+next to their sources; their stand-in for `hass` is
+`card/src/testing/fake-hass.ts`.
 
 | Folder in `card/src/` | What it holds |
 | --- | --- |
