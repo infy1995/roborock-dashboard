@@ -96,6 +96,31 @@ for (const screen of [
     await expectForm(card, 'beside');
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, `monitor-${screen.width}x${screen.height}`);
+
+    // The history, as wide as the card: 16 px of padding and 1 px of border on
+    // each side.
+    const content = screen.width - 256 - 34;
+    const width = async (selector: string) =>
+      (await card.locator(selector).first().boundingBox())!.width;
+    await card.getByRole('button', { name: 'History', exact: true }).click();
+    await expect(card.locator('.record').filter({ visible: true })).toHaveCount(20);
+    expect((await card.boundingBox())!.width).toBe(screen.width - 256);
+    expect(await width('.record')).toBe(content);
+    expect(await sticking(card)).toEqual([]);
+    await shot(card, testInfo, `monitor-${screen.width}x${screen.height}-history`);
+
+    // The newest clean: its facts and its steps, without a map.
+    await card.locator('.record').first().click();
+    await expect(card.locator('dt').filter({ visible: true })).toHaveCount(10);
+    await expect(card.locator('dl > div', { hasText: 'Duration' }).locator('dd')).toHaveText(
+      '15 min',
+    );
+    await expect(card.locator('.past-steps .step').filter({ visible: true })).toHaveCount(2);
+    await expect(card.locator('.map-frame')).toHaveCount(0);
+    expect((await card.boundingBox())!.width).toBe(screen.width - 256);
+    expect(await width('dl')).toBe(content);
+    expect(await sticking(card)).toEqual([]);
+    await shot(card, testInfo, `monitor-${screen.width}x${screen.height}-clean`);
   });
 }
 
