@@ -211,7 +211,7 @@ const STATE_TEXTS: Record<string, Record<string, string>> = {
 export function createFakeHass(scenario: Scenario, report: (text: string) => void) {
   let lost = false;
   let returns = 0;
-  const listeners = new Set<() => void>();
+  const listeners = { ready: new Set<() => void>(), disconnected: new Set<() => void>() };
 
   /** The code Home Assistant rejects a command with in this scenario, if it does. */
   const refusal = () =>
@@ -246,11 +246,11 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   }
 
   const connection: HassConnection = {
-    addEventListener: (_type, listener) => {
-      listeners.add(listener);
+    addEventListener: (type, listener) => {
+      listeners[type].add(listener);
     },
-    removeEventListener: (_type, listener) => {
-      listeners.delete(listener);
+    removeEventListener: (type, listener) => {
+      listeners[type].delete(listener);
     },
     subscribeMessage<T>(callback: (message: T) => void, message: object) {
       const { type, limit = 50 } = message as { type: string; limit?: number };
@@ -316,11 +316,12 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   function loseConnection(returned: () => void): void {
     lost = true;
     report(`connection lost; back in ${LOST_MS / 1000} s`);
+    listeners.disconnected.forEach((listener) => listener());
     setTimeout(() => {
       lost = false;
       returns += 1;
       report('connection back (ready)');
-      listeners.forEach((listener) => listener());
+      listeners.ready.forEach((listener) => listener());
       returned();
     }, LOST_MS);
   }

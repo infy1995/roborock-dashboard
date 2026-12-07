@@ -23,6 +23,7 @@ export function NowPanel(props: PanelProps) {
       <MapPicture
         picture={data.mapPicture(live.data.map_entity)}
         failed={data.failedPictures}
+        ratio={data.mapRatio}
         t={t}
       />
       <LastClean {...props} />

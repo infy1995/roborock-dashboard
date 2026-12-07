@@ -311,10 +311,6 @@ dt {
   .with-map:has(> .map-frame:empty) {
     display: block;
   }
-  /* Alone, as when there are no steps to show, the map takes the width. */
-  .with-map > :only-child {
-    grid-column: 1 / -1;
-  }
 }
 /* The steps of a past clean, below its facts. */
 .past-steps {

@@ -10,7 +10,7 @@ import {
 } from '../testing/fake-hass';
 import { PANELS, type PanelDef, type PanelProps } from './panels';
 import { MapPicture } from '../ui/map-picture';
-import { Shell } from './shell';
+import { newCardMemory, Shell } from './shell';
 
 function History({ data, nav }: PanelProps) {
   const record = data.useRecord(7);
@@ -152,14 +152,14 @@ describe('shell and the map', () => {
       id: 'now',
       titleKey: 'panel.now',
       component: ({ data, t }) => (
-        <MapPicture picture={data.mapPicture('image.now')} failed={data.failedPictures} t={t} />
+        <MapPicture picture={data.mapPicture('image.now')} failed={data.failedPictures} ratio={data.mapRatio} t={t} />
       ),
     },
     {
       id: 'history',
       titleKey: 'panel.history',
       component: ({ data, t }) => (
-        <MapPicture picture={data.mapPicture('image.history')} failed={data.failedPictures} t={t} />
+        <MapPicture picture={data.mapPicture('image.history')} failed={data.failedPictures} ratio={data.mapRatio} t={t} />
       ),
     },
   ];
@@ -173,6 +173,7 @@ describe('shell and the map', () => {
     hass.states['image.now'] = imageState('image.now', 'a');
     hass.states['image.history'] = imageState('image.history', 'b');
     hass.connected = connected;
+    const memory = staleOf && { ...newCardMemory(), stale: staleOf(hass) };
     const element = (current: typeof hass) => (
       <Shell
         hass={current}
@@ -181,7 +182,7 @@ describe('shell and the map', () => {
         stateText="Cleaning"
         panels={panels}
         t={createTranslator('en')}
-        stale={staleOf?.(hass)}
+        memory={memory}
       />
     );
     const root = await mount(element(hass));
@@ -205,15 +206,62 @@ describe('shell and the map', () => {
     expect(sources(root)).toEqual(['/api/image_proxy/image.now?token=a&_=2026-12-06']);
   });
 
-  it('shows no map with the old states in the order Home Assistant reconnects', async () => {
+  it('keeps the frame of the map, with its proportions, while it may not be asked for', async () => {
+    const { root, hass, element } = await card();
+    const img = root.querySelector('img.map')!;
+    Object.defineProperty(img, 'naturalWidth', { value: 600 });
+    Object.defineProperty(img, 'naturalHeight', { value: 1000 });
+    await settle(() => {
+      img.dispatchEvent(new Event('load'));
+    });
+    const frame = root.querySelector<HTMLElement>('.map-frame')!;
+    for (const connected of [false, true]) {
+      // Lost, then back with the old states: both are temporary.
+      await mount(element({ ...hass, connected }), root);
+      expect(root.querySelector('.map-frame')).toBe(frame);
+      expect(frame.querySelector('.map-placeholder')).not.toBeNull();
+      expect(frame.style.getPropertyValue('--map-ratio')).toBe('600 / 1000');
+      expect(sources(root)).toEqual([]);
+    }
+  });
+
+  it('keeps no frame when no map is named', async () => {
+    const hass = fakeHass({ connected: false });
+    const root = await mount(
+      <Shell
+        hass={hass}
+        entityId={VACUUM}
+        name="Robot"
+        stateText="Cleaning"
+        panels={[
+          {
+            id: 'now',
+            titleKey: 'panel.now',
+            component: ({ data, t }) => (
+              <MapPicture
+                picture={data.mapPicture(null)}
+                failed={data.failedPictures}
+                ratio={data.mapRatio}
+                t={t}
+              />
+            ),
+          },
+        ]}
+        t={createTranslator('en')}
+      />,
+    );
+    expect(root.querySelector('.map-frame')).toBeNull();
+  });
+
+  it('shows no map with the old states, also before the card hears that it is back', async () => {
     const { root, hass, element, fake } = await card();
     expect(sources(root)).toHaveLength(1);
     await mount(element({ ...hass, connected: false }), root);
     expect(sources(root)).toEqual([]);
-    // Home Assistant's own listener runs first: `connected`, with the old states.
+    // `connected` again with the old states, here before the card hears `ready`.
     await mount(element({ ...hass, connected: true }), root);
     expect(sources(root)).toEqual([]);
-    // Only then the card hears `ready`.
+    // The card hears `ready`.
     await settle(() => fake.reconnect());
     expect(sources(root)).toEqual([]);
     const states = { ...hass.states, 'image.now': imageState('image.now', 'f') };

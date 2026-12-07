@@ -57,7 +57,12 @@ export function CurrentClean(props: PanelProps & { live: LivePayload }) {
       {/* The map beside the steps in a wide card, above them in a narrow one.
           The same tree with and without a map, so the steps keep their state. */}
       <div class={picture ? 'with-map' : undefined}>
-        <MapPicture picture={picture} failed={data.failedPictures} t={t} />
+        <MapPicture
+          picture={picture}
+          failed={data.failedPictures}
+          ratio={data.mapRatio}
+          t={t}
+        />
         <div class="steps">{steps}</div>
       </div>
     </>

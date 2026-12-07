@@ -138,6 +138,96 @@ describe('element', () => {
     expect(root.querySelector('img.map')?.getAttribute('src')).toContain('token=fresh');
   });
 
+  /** A card showing its map, and the steps of a view switch. */
+  async function withMap() {
+    const fake = fakeConnection();
+    const hass = fakeHass({ connection: fake.connection });
+    const { element, root } = await add(config, hass);
+    await settle(() => fake.latest('live').send(liveActive));
+    const image = () => root.querySelector<HTMLImageElement>('img.map');
+    const detach = () => settle(() => element.remove());
+    const attach = async () => {
+      await settle(() => document.body.append(element));
+      await settle(() => fake.latest('live').send(liveActive));
+    };
+    /** Home Assistant pushes a new `hass`; without states it holds the same. */
+    const push = (states = hass.states) =>
+      settle(() => {
+        element.hass = { ...hass, states };
+      });
+    const redrawn = () => ({ ...hass.states, [MAP]: { ...hass.states[MAP]! } });
+    return { fake, hass, element, root, image, detach, attach, push, redrawn };
+  }
+
+  it('shows the map again with the next hass after a view switch', async () => {
+    const card = await withMap();
+    await card.detach();
+    await card.attach();
+    expect(card.image()).toBeNull();
+    expect(card.root.querySelector('.map-placeholder')).not.toBeNull();
+    // The same image entity object: nothing happened to it while the card was away.
+    await card.push();
+    expect(card.image()).not.toBeNull();
+  });
+
+  it('waits for a new state of the map after the connection was lost while it was away', async () => {
+    const card = await withMap();
+    await card.detach();
+    // Lost and back while away: nothing is pushed to a view that is not shown.
+    await settle(() => card.fake.lose());
+    await card.attach();
+    expect(card.image()).toBeNull();
+    await card.push();
+    expect(card.image()).toBeNull();
+    await card.push(card.redrawn());
+    expect(card.image()).not.toBeNull();
+  });
+
+  it('remembers the reconnect it saw before a view switch', async () => {
+    const card = await withMap();
+    await settle(() => card.fake.reconnect());
+    await card.detach();
+    await card.attach();
+    await card.push();
+    expect(card.image()).toBeNull();
+    await card.push(card.redrawn());
+    expect(card.image()).not.toBeNull();
+  });
+
+  it('listens for a lost connection only while it is detached', async () => {
+    const card = await withMap();
+    expect(card.fake.disconnectedListeners.size).toBe(0);
+    for (let round = 0; round < 3; round += 1) {
+      await card.detach();
+      expect(card.fake.disconnectedListeners.size).toBe(1);
+      await card.attach();
+      expect(card.fake.disconnectedListeners.size).toBe(0);
+    }
+  });
+
+  it('keeps the failed picture and the proportions of the map across a view switch', async () => {
+    const card = await withMap();
+    const img = card.image()!;
+    Object.defineProperty(img, 'naturalWidth', { value: 600 });
+    Object.defineProperty(img, 'naturalHeight', { value: 1000 });
+    await settle(() => {
+      img.dispatchEvent(new Event('load'));
+    });
+    await card.detach();
+    await card.attach();
+    // The placeholder has the proportions before anything is requested.
+    const frame = () => card.root.querySelector<HTMLElement>('.map-frame')!;
+    expect(frame().style.getPropertyValue('--map-ratio')).toBe('600 / 1000');
+    await card.push();
+    await settle(() => {
+      card.image()!.dispatchEvent(new Event('error'));
+    });
+    await card.detach();
+    await card.attach();
+    await card.push();
+    expect(card.image()).toBeNull();
+  });
+
   it('moves its subscriptions to another vacuum', async () => {
     const fake = fakeConnection();
     const states = {

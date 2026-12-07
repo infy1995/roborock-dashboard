@@ -398,15 +398,20 @@ Rules of the card:
   current map, not the one of the clean. Panels get it as `mapPicture(entityId)` in `DashboardData`,
   made by the shell from `hass` (`mapPicture` in `card/src/data/hass.ts`): its
   url carries the entity's state, so a new image under the same token shows, and
-  it is null while `hass.connected` is false and, after the connection came
-  back or the card was detached, until `hass.states` holds a new object for the
-  entity (`connected` turns true before the states are refreshed, so the old
-  object may hold an old token). The shell therefore keeps the states already
-  while disconnected, as Home Assistant's own `ready` listener runs before the
-  card's, and the element does so for what it is sent while detached. The shell
-  logs why there is no picture, once for each change of the reason
-  (`mapSkipReason`), and holds the URLs that failed to load
-  (`failedPictures`) for the life of the card. The picture URL holds a token that
+  it is not asked for while `hass.connected` is false and, after the connection
+  was lost, until `hass.states` holds a new object for the entity (`connected`
+  turns true before the states are refreshed, so the old object may hold an old
+  token). The shell keeps those states while disconnected and when it hears
+  `ready`, so the card is safe whichever of that and a connected render comes
+  first. Home Assistant pushes `hass` to the shown view only, so a detached card
+  asks for nothing with the `hass` it held, until any new one arrives; as a
+  connection lost meanwhile would go unnoticed, the element listens for
+  `disconnected` while detached and then keeps the states as above. What outlives
+  the shell (`CardMemory`: those states, the URLs that failed to load, the
+  proportions of the map) is held by the element. While the picture comes back by
+  itself (not connected, waiting for a new state) `mapPicture` says `held` and
+  an empty frame keeps its room. The shell logs why there is no picture, once
+  for each change of the reason (`mapSkipReason`). The picture URL holds a token that
   core rotates, and a request with an old one is a failed login for Home
   Assistant, so `MapPicture` puts the `<img>` in the page only while the card is
   attached, in view and the tab is shown (`useVisible`), always with the URL of

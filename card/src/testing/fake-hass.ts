@@ -18,12 +18,14 @@ export interface FakeSubscription {
 export function fakeConnection() {
   const subscriptions: FakeSubscription[] = [];
   const readyListeners = new Set<() => void>();
+  const disconnectedListeners = new Set<() => void>();
+  const listeners = { ready: readyListeners, disconnected: disconnectedListeners };
   const connection: HassConnection = {
-    addEventListener: (_type, listener) => {
-      readyListeners.add(listener);
+    addEventListener: (type, listener) => {
+      listeners[type].add(listener);
     },
-    removeEventListener: (_type, listener) => {
-      readyListeners.delete(listener);
+    removeEventListener: (type, listener) => {
+      listeners[type].delete(listener);
     },
     subscribeMessage<T>(
       callback: (message: T) => void,
@@ -53,7 +55,17 @@ export function fakeConnection() {
   };
   /** The connection came back after it was lost. */
   const reconnect = () => readyListeners.forEach((listener) => listener());
-  return { connection, subscriptions, latest, reconnect, readyListeners };
+  /** The connection is lost. */
+  const lose = () => disconnectedListeners.forEach((listener) => listener());
+  return {
+    connection,
+    subscriptions,
+    latest,
+    reconnect,
+    readyListeners,
+    lose,
+    disconnectedListeners,
+  };
 }
 
 export const VACUUM = 'vacuum.robot';

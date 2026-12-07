@@ -12,9 +12,9 @@ export interface HassConnection {
     message: object,
     options?: { resubscribe?: boolean },
   ): Promise<() => Promise<void>>;
-  /** `ready` fires each time the connection is back after it was lost. */
-  addEventListener(type: 'ready', listener: () => void): void;
-  removeEventListener(type: 'ready', listener: () => void): void;
+  /** `disconnected` fires when the connection is lost, `ready` each time it is back. */
+  addEventListener(type: 'ready' | 'disconnected', listener: () => void): void;
+  removeEventListener(type: 'ready' | 'disconnected', listener: () => void): void;
 }
 
 export interface Hass {
@@ -66,6 +66,14 @@ export function partsUp(hass: Hass, watched: string[]): string[] {
   return hass.config.components.includes(DOMAIN) ? [DOMAIN, ...up] : up;
 }
 
+const NOT_CONNECTED = 'not connected';
+const WAITING = 'waiting for a new state after a reconnect or a reattach';
+
+/** Whether a reason of `mapSkipReason` passes by itself, so the map comes back. */
+export function isTemporary(reason: string): boolean {
+  return reason === NOT_CONNECTED || reason === WAITING;
+}
+
 /**
  * Why the picture of an image entity must not be requested now, in words for
  * the log, or null if it may. Not while the connection is lost: Home Assistant
@@ -82,7 +90,7 @@ export function mapSkipReason(
   stale?: Hass['states'],
 ): string | null {
   if (hass.connected === false) {
-    return 'not connected';
+    return NOT_CONNECTED;
   }
   if (!entityId) {
     return 'no map entity named';
@@ -92,7 +100,7 @@ export function mapSkipReason(
     return 'the map entity is not in Home Assistant';
   }
   if (stale?.[entityId] === entity) {
-    return 'waiting for a new state after a reconnect or a reattach';
+    return WAITING;
   }
   if (entity.state === 'unavailable' || entity.state === 'unknown') {
     return 'the map entity is unavailable';

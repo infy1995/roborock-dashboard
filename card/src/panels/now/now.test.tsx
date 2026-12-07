@@ -35,6 +35,7 @@ async function show(data: Partial<DashboardData>, nav: Partial<Nav> = {}, langua
         useRecord: () => ({ status: 'loading' }),
         mapPicture: () => null,
         failedPictures: new Set(),
+        mapRatio: {},
         ...data,
       }}
       nav={{ panel: 'now', recordId: null, available: () => true, open, ...nav }}
@@ -70,6 +71,7 @@ describe('now panel while cleaning', () => {
           useRecord: () => ({ status: 'loading' }),
           mapPicture: () => null,
           failedPictures: new Set(),
+          mapRatio: {},
         }}
         nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
         t={t}
@@ -395,6 +397,7 @@ describe('now panel map', () => {
           useRecord: () => ({ status: 'loading' }),
           mapPicture: () => current,
           failedPictures,
+          mapRatio: {},
         }}
         nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
         t={t}

@@ -1,11 +1,11 @@
 import { render } from 'preact';
-import { vacuumView, type Hass } from '../data/hass';
+import { vacuumView, type Hass, type HassConnection } from '../data/hass';
 import { createTranslator } from '../i18n';
 import { STYLES } from '../styles/styles';
 import { Notice } from '../ui/notice';
 import { configForm, parseConfig, stubConfig, type CardConfig } from './config';
 import { PANELS } from './panels';
-import { Shell } from './shell';
+import { newCardMemory, Shell, type CardMemory } from './shell';
 
 export const CARD_TYPE = 'roborock-dashboard-card';
 export const CARD_TITLE = 'Roborock Dashboard';
@@ -13,11 +13,13 @@ export const CARD_TITLE = 'Roborock Dashboard';
 function Card({
   hass,
   config,
-  stale,
+  memory,
+  held,
 }: {
   hass: Hass;
   config: CardConfig;
-  stale: Hass['states'] | undefined;
+  memory: CardMemory;
+  held: boolean;
 }) {
   const t = createTranslator(hass.language);
   const { entity } = config;
@@ -39,7 +41,8 @@ function Card({
             {...vacuum}
             panels={PANELS}
             t={t}
-            stale={stale}
+            memory={memory}
+            held={held}
           />
         )}
       </ha-card>
@@ -51,11 +54,18 @@ function Card({
 export class RoborockDashboardCard extends HTMLElement {
   private config: CardConfig | null = null;
   private _hass: Hass | null = null;
+  /** What the card keeps of its map, also while it is detached. */
+  private readonly memory = newCardMemory();
   /**
-   * The states held when the card was detached, or sent to it detached without
-   * a connection; they may hold old picture tokens.
+   * The `hass` held when the card was detached. Home Assistant pushes to the
+   * view that is shown only, so no picture is asked for with this one.
    */
-  private stale: Hass['states'] | undefined;
+  private atDetach: Hass | null = null;
+  /** Watched while detached: a connection lost then would go unnoticed. */
+  private watched: HassConnection | undefined;
+  private readonly onLost = () => {
+    this.memory.stale = this._hass!.states;
+  };
   private readonly root = this.attachShadow({ mode: 'open' });
 
   static getConfigForm() {
@@ -74,7 +84,7 @@ export class RoborockDashboardCard extends HTMLElement {
   set hass(hass: Hass) {
     // Detached, nothing renders to keep the states of a lost connection.
     if (!this.isConnected && hass.connected === false) {
-      this.stale = hass.states;
+      this.memory.stale = hass.states;
     }
     this._hass = hass;
     this.update();
@@ -89,11 +99,14 @@ export class RoborockDashboardCard extends HTMLElement {
   }
 
   connectedCallback(): void {
+    this.watched?.removeEventListener('disconnected', this.onLost);
     this.update();
   }
 
   disconnectedCallback(): void {
-    this.stale = this._hass?.states;
+    this.atDetach = this._hass;
+    this.watched = this._hass?.connection;
+    this.watched?.addEventListener('disconnected', this.onLost);
     // Unmounting ends the subscriptions.
     render(null, this.root);
   }
@@ -101,7 +114,15 @@ export class RoborockDashboardCard extends HTMLElement {
   private update(): void {
     // A detached card renders nothing, so it cannot subscribe and be forgotten.
     if (this.isConnected && this.config && this._hass) {
-      render(<Card hass={this._hass} config={this.config} stale={this.stale} />, this.root);
+      render(
+        <Card
+          hass={this._hass}
+          config={this.config}
+          memory={this.memory}
+          held={this._hass === this.atDetach}
+        />,
+        this.root,
+      );
     }
   }
 }

@@ -6,6 +6,7 @@ import type { HistoryPayload, LivePayload, RecordPayload } from '../data/types';
 import type { MessageKey, Translate } from '../i18n';
 import { HistoryPanel } from '../panels/history';
 import { NowPanel } from '../panels/now';
+import type { Picture } from '../ui/map-picture';
 
 export type PanelId = 'now' | 'history';
 
@@ -21,12 +22,15 @@ export interface DashboardData {
   /** A hook: call it as one. */
   useRecord(recordId: number): Loadable<RecordPayload>;
   /**
-   * The picture to show for an image entity, or null: no entity, no picture,
-   * or Home Assistant is not connected.
+   * The picture to show for an image entity; `held` while it must not be asked
+   * for but comes back by itself (not connected, states not refreshed yet); null
+   * without an entity or a picture.
    */
-  mapPicture(entityId: string | null | undefined): { url: string; name: string } | null;
+  mapPicture(entityId: string | null | undefined): Picture | 'held' | null;
   /** The urls of pictures that failed to load, kept for the life of the card. */
   failedPictures: Set<string>;
+  /** The proportions of the map shown last, kept for the life of the card. */
+  mapRatio: { current?: string };
 }
 
 export interface Nav {

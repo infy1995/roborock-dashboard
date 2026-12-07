@@ -19,42 +19,47 @@ export interface Picture {
 export function MapPicture({
   picture,
   failed,
+  ratio,
   t,
 }: {
-  picture: Picture | null;
+  /** `held` keeps the frame, without an image, until there is a picture again. */
+  picture: Picture | 'held' | null;
   /** The urls that failed to load, held by the card; this adds to it. */
   failed: Set<string>;
+  ratio: { current?: string };
   t: Translate;
 }) {
   if (picture === null) {
     return null;
   }
-  return <Frame picture={picture} failed={failed} t={t} />;
+  return <Frame picture={picture} failed={failed} ratio={ratio} t={t} />;
 }
 
 function Frame({
   picture,
   failed,
+  ratio,
   t,
 }: {
-  picture: Picture;
+  picture: Picture | 'held';
   failed: Set<string>;
+  ratio: { current?: string };
   t: Translate;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const visible = useVisible(frame);
-  // Draws again once a url was added to `failed`.
-  const [, setFailures] = useState(0);
-  // The proportions of the last picture that loaded, for the frame and for the
-  // placeholder that holds its room while the picture is not requested.
-  const [ratio, setRatio] = useState<string | null>(null);
+  // Draws again once the card learned something about the picture.
+  const [, setLearned] = useState(0);
+  const learned = () => setLearned((count) => count + 1);
   return (
     <div
       class="map-frame"
       ref={frame}
-      style={ratio === null ? undefined : ({ '--map-ratio': ratio } as Record<string, string>)}
+      // The proportions of the last picture that loaded, also for the placeholder
+      // that holds its room while the picture is not requested.
+      style={ratio.current ? ({ '--map-ratio': ratio.current } as Record<string, string>) : undefined}
     >
-      {failed.has(picture.url) ? null : visible ? (
+      {picture !== 'held' && failed.has(picture.url) ? null : picture !== 'held' && visible ? (
         <img
           class="map"
           src={picture.url}
@@ -62,14 +67,15 @@ function Frame({
           onLoad={(event) => {
             const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
             if (width > 0 && height > 0) {
-              setRatio(`${width} / ${height}`);
+              ratio.current = `${width} / ${height}`;
+              learned();
             }
           }}
           onError={() => {
             // Not the URL: it holds the access token.
             console.debug('roborock-dashboard-card: the map picture could not be loaded');
             failed.add(picture.url);
-            setFailures((count) => count + 1);
+            learned();
           }}
         />
       ) : (
