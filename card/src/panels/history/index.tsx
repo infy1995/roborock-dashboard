@@ -43,8 +43,10 @@ export function HistoryPanel(props: PanelProps) {
       ? preselected.current
       : null;
   useLayoutEffect(() => {
-    if (closing !== null) {
-      focusIfLost(root.current!.querySelector<HTMLElement>(`[data-record="${closing}"]`)!);
+    // No row when the clean closed because the history failed or loads again.
+    const row = root.current!.querySelector<HTMLElement>(`[data-record="${closing}"]`);
+    if (row) {
+      focusIfLost(row);
     }
   });
   // Only a clean that the user opened may be asked of the robot.

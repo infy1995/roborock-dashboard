@@ -911,6 +911,17 @@ describe('history in columns', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  it('copes with a history that fails while the preselected clean has the focus', async () => {
+    const root = await mount(element({}, {}, 'en', 'medium'));
+    const clean = root.querySelector<HTMLElement>('.clean')!;
+    clean.tabIndex = 0;
+    clean.focus();
+    const history = { status: 'error' as const, code: 'unavailable' };
+    await mount(element({ history }, {}, 'en', 'medium'), root);
+    expect(root.querySelector('.clean')).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('reads the record no second time between medium and wide', async () => {
     const { root, send, messages, set } = await wide(800);
     await send();
