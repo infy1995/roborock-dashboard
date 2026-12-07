@@ -264,7 +264,12 @@ under `## [Unreleased]` in `CHANGELOG.md`:
    `## [Unreleased]` on top and prints the commit message. It refuses, and
    changes nothing, when `## [Unreleased]` has no entries: with nothing for
    users there is nothing to release.
-2. Review the changes to `CHANGELOG.md` and `manifest.json`.
+2. Tidy the new section of `CHANGELOG.md` for its readers: the entries were
+   written one pull request at a time and become the release notes. Keep them
+   short and in plain words, say what the user gets and what to watch out for,
+   put entries about the same thing together and leave the details to `docs/`.
+   Drop nothing a user needs to know. Then review the changes to
+   `CHANGELOG.md` and `manifest.json`.
 3. Commit as `chore(release): 0.2.0`, open a pull request into `develop` with
    that title and squash-merge it.
 4. Open a pull request from `develop` into `main`, titled
