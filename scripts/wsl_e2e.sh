@@ -34,8 +34,18 @@ docker run --rm --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 -e DE
     fi && npm run e2e -- "$@"
   ' e2e "$@" 2>&1 | tee "$BUILD/run.log" || status=$?
 # 0 only when tests ran and passed: Playwright also ends with 0 for `--list` or
-# `--pass-with-no-tests`.
-if [ "$status" -eq 0 ] && ! grep -qE '^ +[0-9]+ passed \(' "$BUILD/run.log"; then
+# `--pass-with-no-tests`. The "N passed" line is of the configured reporter, so
+# it is not looked for when another one was asked for.
+no_run=false
+own_reporter=false
+for arg in "$@"; do
+  case "$arg" in
+    --list | --pass-with-no-tests) no_run=true ;;
+    --reporter | --reporter=*) own_reporter=true ;;
+  esac
+done
+if [ "$status" -eq 0 ] && { "$no_run" ||
+  { ! "$own_reporter" && ! grep -qE '^ +[0-9]+ passed \(' "$BUILD/run.log"; }; }; then
   echo "no test ran"
   status=1
 fi
