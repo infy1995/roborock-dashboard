@@ -88,8 +88,8 @@ reason on the same line.
 in strict mode; its settings are in `pyproject.toml` and its version is pinned in
 `requirements_test.txt`. Tests are not type-checked yet.
 
-CI (`.github/workflows`) runs ruff, mypy, the Python tests and the card checks.
-The hassfest and HACS validation workflows run only on GitHub; they cannot be
+CI (`.github/workflows`) runs ruff, mypy, the Python tests, the card checks and
+the [browser tests](#browser-tests) of the card. The hassfest and HACS validation workflows run only on GitHub; they cannot be
 run locally.
 
 Optional [pre-commit](https://pre-commit.com/) hooks (`.pre-commit-config.yaml`)
@@ -137,6 +137,41 @@ The theme colours are copies of Home Assistant's default theme and `ha-card` is
 a plain box, so check the final look in a real Home Assistant
 ([dev/README.md](dev/README.md)). The demo is not part of the card bundle or of
 the test coverage; `npm run verify` type-checks and lints it.
+
+### Browser tests
+
+The specs in `card/e2e/` use the card in a real browser (Playwright, Chromium),
+in a desktop window and an emulated phone. They cover what a person reads in the
+states of the demo page, using the tabs, buttons and keyboard focus, the
+language and theme, the layout at the widths Home Assistant gives the card, the
+map out of view and after a lost connection, and that the built bundle shows a
+card.
+
+They do not cover a real Home Assistant, the integration or a robot: all but the
+bundle test run against the demo page, and the widths are numbers measured once
+(`card/e2e/widths.ts`). Other browser engines and real phones are not covered
+either. The screenshots are saved to be looked at; nothing is compared with
+them.
+
+Run them with
+
+```bash
+cd card && npm ci && npx playwright install --with-deps chromium && npm run e2e
+```
+
+`npm run e2e` builds the bundle first; what follows `--` goes to
+`playwright test`, for example `npm run e2e -- layout`. The screenshots are in
+`card/e2e-screenshots`, the report in `card/playwright-report`.
+
+In WSL, `wsl -- bash -l scripts/wsl_e2e.sh` runs them in the Playwright
+container (it needs Docker), so no browser is installed into WSL; arguments go to
+`playwright test`. The image follows the version of `@playwright/test` in
+`card/package-lock.json`, so an update of it downloads a new image on the next
+run. The script runs a copy outside the repository and prints where its
+screenshots and report are.
+
+In CI the `e2e` job uploads both as the artifact `card-browser-tests`, also when
+a test fails, and keeps it for 14 days.
 
 ## Rules
 

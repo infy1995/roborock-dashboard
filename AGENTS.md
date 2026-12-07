@@ -81,6 +81,14 @@ A change that adds behaviour must be understandable from a debug log.
   `scripts/wsl_test.sh` runs only the Python tests, from a copy of the working
   tree outside the repository. The pre-commit hooks (in WSL:
   `scripts/wsl_precommit.sh`) run the Python checks; they are optional.
+- The browser tests live with the card, in `card/e2e/`; the `e2e` job of CI runs
+  them (in WSL: `scripts/wsl_e2e.sh`, see
+  [Browser tests](CONTRIBUTING.md#browser-tests)). A pull request that changes
+  what the card shows or does adds or updates a spec in `card/e2e/` (the
+  `no-e2e` label only when there is nothing to see). Behaviour that needs a real
+  browser (layout, scrolling, focus) gets a spec there.
+- A new browser test is shown to fail with the behaviour broken before it is
+  trusted.
 - The built card bundle is never committed; CI and the release workflow build it.
 - Fixtures hold no real data; see
   [tests/fixtures/README.md](tests/fixtures/README.md).
@@ -127,7 +135,8 @@ A change that adds behaviour must be understandable from a debug log.
 ## Review
 
 Besides correctness, a review checks that the pull request keeps the rules
-above, in particular: tests and coverage, debug logging, a changelog entry where
-users need one (otherwise the `no-changelog` label and no entry), documentation,
-and up-to-date `AGENTS.md` and `ARCHITECTURE.md`. A missing one is an important
-finding.
+above, in particular: tests and coverage, a spec in `card/e2e/` for a change of
+what the card shows or does (otherwise the `no-e2e` label), debug logging, a
+changelog entry where users need one (otherwise the `no-changelog` label and no
+entry), documentation, and up-to-date `AGENTS.md` and `ARCHITECTURE.md`. A
+missing one is an important finding.
