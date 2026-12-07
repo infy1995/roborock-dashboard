@@ -67,7 +67,7 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `History of ...ABCD: record <id> will not be read again: <reason>` | `pruned` or `not listed by the robot`. |
 | `History of ...ABCD: list of records to be read again unusable; dropped` | That part of the stored file could not be used; the records are kept. |
 | `History of ...ABCD: record <id> fetched (silent), 20 cached` | The record was added; `new` instead of `silent` marks a new clean. |
-| `History of ...ABCD: 3 records pending, fetch waits: <reason>` | No request for now: `clean begin unknown` (a clean runs and its own live timeline has not given its begin yet, so no record can be told older; also after a restart in the middle of a clean, and always during a clean on a robot without a live timeline), `dock tail`, `timeline request in flight` (the live timeline), `record request in flight`, `past timeline request in flight`, `last core update failed`, `one record request per core update` (one history request, also a timeline) or `waiting for retry`. During a clean only cleans older than it are counted. Logged when the reason changes. |
+| `History of ...ABCD: 3 records pending, fetch waits: <reason>` | No request for now: `clean begin unknown` (a clean runs and its own live timeline has not given its begin yet, so no record can be told older; also after a restart in the middle of a clean, and always during a clean on a robot without a live timeline), `dock tail`, `timeline request in flight` (the live timeline), `record request in flight`, `past timeline request in flight`, `last core update failed`, `one record request per core update` (one history request, also a timeline), `obstacle photo request in flight` or `waiting for retry`. During a clean only cleans older than it are counted. Logged when the reason changes. |
 | `History of ...ABCD: records from <id> on belong to the clean in progress` | The live timeline of the clean in progress gave its begin: while it runs, the history reads only older, finished cleans (a record id is the time its clean began). Logged when the limit changes, also when the next clean of a routine starts. |
 | `Live timeline of ...ABCD begins at <id>, a finished clean; the history waits` | The robot still answered with the timeline of a clean that it lists or the history holds, or of the clean it was reading when this one started, so its begin is not taken as that of the clean in progress. Logged once per begin. |
 | `History of ...ABCD: record <id> failed (attempt 1 of 4): <error type>` | A record request failed. |
@@ -99,6 +99,24 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `History of ...ABCD unreadable (<error type>); the file is kept and nothing is saved in this run` | The file could not be read (read error or another version) and is left as it is. |
 | `History of ...ABCD: 1 unusable entries dropped` | Single stored records could not be used; they are asked again. |
 | `Record list of ...ABCD unreadable: <error type>` | The list of past cleans held by core could not be read. |
+| `Obstacle photos of ...ABCD: <state>` | Whether [obstacle photos](entities.md#options) are saved for this vacuum, logged when it changes: `on`, `off` (the option is off), `not supported` (the robot has no obstacle photos) or `store unreadable` (see `Obstacle photo index` below; nothing is saved or deleted). |
+| `Obstacle photo capture of ...ABCD: <answer>` | Whether the robot takes photos of obstacles (a setting of the Roborock app): `on`, `off` (no photo is asked; asked again after 10 minutes) or the error type of a failed question. Logged when the answer changes. |
+| `Obstacle photo of ...ABCD saved: <small or large>, code <code>` | A photo of the current map was saved; the code is the obstacle type of the map. One photo request per update from core, after the timeline and the history. |
+| `Obstacle photo of ...ABCD failed: <small or large>, code <code>, <error type>` | A photo could not be read or written. A small one is tried 3 times in a Home Assistant run, a large one once (`PhotoTimeout` aside, which leaves it untried). `PhotoTimeout` is also what the robot's refusal of a photo (an expired one, say) probably looks like. |
+| `Obstacle photo of ...ABCD given up: code <code>` | The small picture failed 3 times; it is not asked again until Home Assistant restarts. |
+| `Obstacle photos of ...ABCD: no more large photos until Home Assistant restarts` | A large picture timed out; no large one is asked again in this run, small ones go on. |
+| `Obstacle photos of ...ABCD: no more requests until Home Assistant restarts` | Two photo requests timed out with no photo saved between them (any vacuum). No photo is asked in this run, so that the integration never makes the core integration restart its cloud connection, which happens after three in a row. |
+| `Obstacle photos of ...ABCD unreadable: <error type>` | The photos of the current map could not be read from core's map; nothing is asked. Logged when it changes. |
+| `Obstacle photos of ...ABCD: 2 expired and deleted`, `Obstacle photos of 3fa9c1: 2 expired and deleted` | Photos older than "Keep photos for", or beyond the newest 500, were deleted. At setup the vacuum is named by the first 6 characters of its hash, as in the lines of the index below. |
+| `Obstacle photos of ...ABCD not expired: <error type>` | Deleting the expired photos failed; it is tried again with the next update. |
+| `Live timeline of ...ABCD waits for the obstacle photo request`, `Obstacle photo of ...ABCD yielded to the live timeline` | A live read is due while a photo request runs: it waits, up to 30 seconds after that request started, then the photo request is abandoned for it. |
+| `Abandoning the obstacle photo request of ...ABCD: <reason>` | The photo request was dropped for a `timeline read`, a `record on demand` or a `stop`; nothing is counted and it is asked again later. |
+| `Requests of ...ABCD after the obstacle photo request skipped: <error type>`, `Obstacle photo request of ...ABCD after the timeline read skipped: <error type>` | Starting what waited failed; the next update tries again. |
+| `Obstacle photo index 3fa9c1 unreadable: <reason>` | The list of saved photos of the vacuum whose hash starts with `3fa9c1` cannot be used: an error type (also a stored file of another version or content that is not a photo index), `no index but files` (Home Assistant may have moved a broken file aside) or `index but no folder` (the photo folder is missing, maybe only for now). Nothing is saved or deleted until it can be read; see [Obstacle photos are not saved](#common-checks). |
+| `Obstacle photo index 3fa9c1 not written: <reason>` | The list could not be written (`the write failed`, an error type, or `Home Assistant is stopping`); it is written again with the next change or the stop, and no file is deleted before it is. |
+| `Obstacle photo index 3fa9c1: 2 files of saved photos are missing`, `Obstacle photo index 3fa9c1: 2 entries without a file dropped` | Files the list names were gone at the load; photos without their small picture are forgotten unless starred. |
+| `Obstacle photo index 3fa9c1: deleting 2 unlisted files`, `Obstacle photo index 3fa9c1: 2 files not deleted: <error type>` | Files the list does not name (left by an interrupted write or delete) are removed, or could not be. |
+| `Deleted the obstacle photos 3fa9c1`, `Obstacle photos 3fa9c1 not deleted: <error type>`, `Not deleting obstacle photos: not a vacuum hash`, `Not loading obstacle photos: not a vacuum hash`, `Deleting the obstacle photos of 2 vacuums` | The photos were deleted with the integration, or could not be (the list is then kept with the files). |
 | `A clean history listener failed` | A subscriber of the history raised an error (logged with details, also without debug logging). |
 | `A clean history change listener failed` | A websocket subscriber of the history raised an error (logged with details, also without debug logging). |
 | `A live clean listener failed` | An entity or websocket subscriber raised an error (logged with details, also without debug logging). |
@@ -171,6 +189,17 @@ is unknown and "Live timeline events" shows 0 until the next clean.
 [the limitations](entities.md#between-cleans-restarts-and-limitations). A
 shorter "Live refresh interval" reads more often, but still only when core
 updates the vacuum.
+
+**Obstacle photos are not saved.** Turn on "Save obstacle photos" in the
+[options](entities.md#options), and the photos of obstacles in the Roborock app
+(see the `Obstacle photo capture` line). Only the photos of the map in use are saved, one per update from
+the core integration. Look for the `Obstacle photo` lines above. If the
+`Obstacle photo index` is unreadable because of `index but no folder` or a
+broken file, and you do not need the photos of that vacuum: delete its folder
+under `<config>/roborock_dashboard/photos/` (named by the vacuum's hash) and its
+file `<config>/.storage/roborock_dashboard.photos.<hash>`, both of them, then
+reload the integration. A list of photos without their folder stays unreadable
+on purpose, as the folder may only be missing for a while.
 
 **The card is missing or reports an unknown card type.** Restart Home Assistant
 after installing, then reload the browser page. Check that the resource exists

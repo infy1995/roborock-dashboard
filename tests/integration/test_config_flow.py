@@ -3,13 +3,17 @@ import voluptuous as vol
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers.selector import BooleanSelector, NumberSelector
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.roborock_dashboard.const import (
     CONF_LIVE_INTERVAL,
+    CONF_PHOTO_DAYS,
     CONF_RETENTION,
+    CONF_SAVE_PHOTOS,
     DOMAIN,
 )
+from custom_components.roborock_dashboard.options import photo_days, save_photos
 
 
 async def _start_user_flow(hass: HomeAssistant):
@@ -60,7 +64,12 @@ async def test_options_flow_saves_values(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "init"
 
-    values = {CONF_RETENTION: 50, CONF_LIVE_INTERVAL: 30}
+    values = {
+        CONF_RETENTION: 50,
+        CONF_LIVE_INTERVAL: 30,
+        CONF_SAVE_PHOTOS: True,
+        CONF_PHOTO_DAYS: 14,
+    }
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], values
     )
@@ -73,14 +82,67 @@ async def test_options_flow_defaults(hass: HomeAssistant) -> None:
     entry = await _options_entry(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     defaults = {str(key): key.default() for key in result["data_schema"].schema}
-    assert defaults == {CONF_RETENTION: 30, CONF_LIVE_INTERVAL: 15}
+    assert defaults == {
+        CONF_RETENTION: 30,
+        CONF_LIVE_INTERVAL: 15,
+        CONF_SAVE_PHOTOS: False,
+        CONF_PHOTO_DAYS: 7,
+    }
 
 
 async def test_options_flow_defaults_follow_saved_options(hass: HomeAssistant) -> None:
-    entry = await _options_entry(hass, {CONF_RETENTION: 40, CONF_LIVE_INTERVAL: 60})
+    saved = {
+        CONF_RETENTION: 40,
+        CONF_LIVE_INTERVAL: 60,
+        CONF_SAVE_PHOTOS: True,
+        CONF_PHOTO_DAYS: 30,
+    }
+    entry = await _options_entry(hass, saved)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     defaults = {str(key): key.default() for key in result["data_schema"].schema}
-    assert defaults == {CONF_RETENTION: 40, CONF_LIVE_INTERVAL: 60}
+    assert defaults == saved
+
+
+async def test_options_form_has_the_photo_fields(hass: HomeAssistant) -> None:
+    entry = await _options_entry(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    schema = result["data_schema"].schema
+    selectors = {str(key): value for key, value in schema.items()}
+    assert isinstance(selectors[CONF_SAVE_PHOTOS], BooleanSelector)
+    days = selectors[CONF_PHOTO_DAYS]
+    assert isinstance(days, NumberSelector)
+    assert (days.config["min"], days.config["max"]) == (1, 90)
+    for refused in (0, 91):
+        with pytest.raises(vol.Invalid):
+            await hass.config_entries.options.async_configure(
+                result["flow_id"], {CONF_PHOTO_DAYS: refused}
+            )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_PHOTO_DAYS: 90}
+    )
+    assert result["data"] == {
+        CONF_RETENTION: 30,
+        CONF_LIVE_INTERVAL: 15,
+        CONF_SAVE_PHOTOS: False,
+        CONF_PHOTO_DAYS: 90,
+    }
+
+
+@pytest.mark.parametrize(
+    ("options", "save", "days"),
+    [
+        ({}, False, 7),
+        ({CONF_SAVE_PHOTOS: True, CONF_PHOTO_DAYS: 30.0}, True, 30),
+        ({CONF_SAVE_PHOTOS: "yes", CONF_PHOTO_DAYS: "junk"}, False, 7),
+        ({CONF_SAVE_PHOTOS: 1, CONF_PHOTO_DAYS: 500}, False, 90),
+        ({CONF_PHOTO_DAYS: 0}, False, 1),
+    ],
+)
+def test_photo_options_are_read_with_defaults_and_limits(
+    options: dict, save: bool, days: int
+) -> None:
+    assert save_photos(options) is save
+    assert photo_days(options) == days
 
 
 @pytest.mark.parametrize(

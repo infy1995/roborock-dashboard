@@ -12,8 +12,9 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 
 | Module | What it does |
 | --- | --- |
-| `__init__.py` | Setup and unload. Registers the card and the websocket commands once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded, reloads when a core entry unloads or the options change, and deletes the histories when the integration is removed. |
-| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline and record requests, including those a user asks for, and notifies its listeners of the live state. |
+| `__init__.py` | Setup and unload. Registers the card and the websocket commands once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded, reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted, and deletes the histories and photos when the integration is removed. |
+| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for, and notifies its listeners of the live state. |
+| `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), expiring old photos, and the photo timeouts and failures counted for the Home Assistant run. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate. It sends nothing and does not log. |
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, and which timeline events are new. |
 | `options.py` | The numbers of the options flow, read with their defaults and limits. |
@@ -54,6 +55,7 @@ core Roborock coordinator
        -> CleanDataSource -> parsing -> LiveClean -> entities, websocket
        -> CleanHistory -> CleanDataSource -> parsing -> Store
             -> "Clean finished" event entity, websocket
+       -> PhotoCollector -> CleanDataSource -> PhotoStore (files and Store)
 ```
 
 ### Attaching
@@ -237,6 +239,60 @@ and the cached `events` (`websocket.py`), and the room names of the record's map
 (`record_rooms`) and the entity id of core's image entity of that map
 (`record_map_entity`); all are taken when answering and not stored with the record.
 
+### Obstacle photos
+
+Each manager owns a `PhotoCollector` (`manager.photos`, with its `store` and
+the `vacuum` hash) and runs its jobs in a third request slot, `_photo_task`,
+only with the option "Save obstacle photos" on. The collector decides in
+`next_job`, which sends nothing: nothing while saving is off, the store is
+unreadable, the robot has no photo trait or photo requests are stopped. A
+wanted photo is the first one of the current map that the store does not know
+(saved or deleted) and that has not failed `PHOTO_MAX_ATTEMPTS` times (small),
+else the first saved one on the map whose large picture was not tried yet
+(large). Without a wanted photo there is no job. With one, the robot is asked
+first whether it takes photos (`"enabled"`), again after
+`PHOTO_CAPTURE_CHECK_SECONDS` (judged when a job is chosen; no timer); while
+that answer is no or unknown, nothing is asked. Each job is one `async_run`,
+one request, which never raises: a small picture is saved with `async_add`
+(a failure counts one attempt in memory), a large one with `async_set_large`,
+or that there is none after a failure, also one to write it (one try per photo,
+ever). A cancelled
+job counts and stores nothing, though a store write that began goes on.
+
+Timeouts (`PhotoTimeout`) are counted in `hass.data` for the Home Assistant
+run, for all vacuums, so that the integration never causes the library's
+restart of core's cloud connection after three in a row: a large picture that
+times out stops all large ones (the photo stays untried), and
+`PHOTO_MAX_TIMEOUTS` timeouts of any photo request (also the capture check)
+without a photo saved between them stop every photo request. Only a saved
+picture resets that count. A reload resets neither, nor the failed attempts.
+
+`_schedule_photos` is called on core updates after `_schedule_history`, and
+after every live timeline read (delivered or not) after the history. It starts
+a job only if the manager is not stopping, no live read, history request or
+photo request is in flight, no photo request was sent since the last core
+update (`_photo_sent`) and core's last update did not fail; also during a
+clean and in the tail. A history request waits while a photo request runs
+(`obstacle photo request in flight`); the end of a photo request lets a waiting
+live read and the history go on, but the next photo waits for the next update,
+as it does after a history request. A due live read waits for the photo
+request while it is at most `HISTORY_YIELD_SECONDS` old (`_waits_for_photo`),
+and cancels an older one; a forced read, a record or timeline asked on demand
+and a stop cancel it at once. Cancelling clears the slot first.
+
+On every core update the manager starts `async_expire` in the background,
+unless it still runs, whether saving is on or off: photos older than the option
+"Keep photos for" go. `async_stop` cancels both tasks, waits for them and then
+for the store (`async_flush`), so that no write is under way when it returns.
+
+The setup loads and prunes the store of every vacuum hash in the entry data
+(`photo_keys`, noted with the history keys) before it attaches the managers,
+so the photos of a vacuum that is gone still expire, and hands each manager the
+store of its vacuum from there: there is never a second store at work on the
+same files. Removing the integration deletes the photos of every noted hash
+after the managers stopped: `async_remove_entry` stops them itself, as Home
+Assistant removes an entry also when its unload failed.
+
 ## History storage
 
 `history_file.py` reads and writes it.
@@ -268,8 +324,8 @@ and the cached `events` (`websocket.py`), and the room names of the record's map
 ## Photo storage
 
 `photo_store.py` keeps the obstacle photos. They are camera pictures of a home,
-so a doubt about the index means that nothing is deleted. Nothing uses the module
-yet.
+so a doubt about the index means that nothing is deleted. `photos.py` decides
+what goes in (see [Obstacle photos](#obstacle-photos)).
 
 - A vacuum is named by `vacuum_hash` (of the device id), a photo by `photo_uid`
   (of the robot's photo id). No other id appears in a path or in the index.
@@ -319,8 +375,11 @@ its updates, and creates the `RawCommandSource`.
 `rooms_of_map` those of one cached map, for a past clean, which may be of another
 floor. Both send nothing.
 
-`obstacle_photos` reads the obstacles that have a photo from the maps core
-holds (`home_map_content`) and sends nothing. A photo is asked with the
+`obstacle_photos` reads the obstacles that have a photo from the map core
+holds (`home_map_content`) under the current map flag (`maps.current_map`) and
+sends nothing; nothing without a current map. The maps of other floors, which
+core keeps (also cached from earlier runs), are not read: their photos are
+collected once that floor is the current one. A photo is asked with the
 library's photo trait, which the robot has only with obstacle recognition
 (`supports_photos`; without it `PhotosUnsupported` and nothing is sent). One
 photo is two requests: `get_random_pkey` over the local connection when there is
@@ -328,7 +387,9 @@ one, else MQTT, then `get_photo`, which goes over core's cloud connection only.
 `photo` asks for the small image through the trait; `large_photo` sends the same
 command with `type` 0 on the trait's channel, as the trait has no call for it.
 `photos_enabled` asks whether taking such photos is switched on in the app. An
-unanswered request is raised as `PhotoTimeout`. No module asks for a photo yet.
+unanswered request is raised as `PhotoTimeout`. A robot's error answer to
+`get_photo` (an expired id, say) probably looks like one as well, as the blob
+channel waits for a picture only. `photos.py` sends them.
 
 `current_map_flag` and `map_name` read the current map flag and a map's name from
 core's map traits, also without sending anything. The manager turns them into

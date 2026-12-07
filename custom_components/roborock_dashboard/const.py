@@ -44,6 +44,20 @@ PHOTO_MAX_UNSTARRED = 500
 PHOTO_MAX_GONE = 2000
 # Entry data: the vacuum hashes with saved photos, to expire and delete them.
 CONF_PHOTO_KEYS = "photo_keys"
+CONF_SAVE_PHOTOS = "save_obstacle_photos"
+CONF_PHOTO_DAYS = "photo_retention_days"
+DEFAULT_PHOTO_DAYS = 7
+MIN_PHOTO_DAYS = 1
+MAX_PHOTO_DAYS = 90
+# A photo whose small picture failed this many times is not asked again in the
+# Home Assistant run.
+PHOTO_MAX_ATTEMPTS = 3
+# The answer whether the robot takes photos is asked again after this long.
+PHOTO_CAPTURE_CHECK_SECONDS = 600
+# Photo requests that timed out with no photo saved between them: then none is
+# sent for the rest of the run. Three timeouts in a row make the library restart
+# core's cloud connection.
+PHOTO_MAX_TIMEOUTS = 2
 
 CARD_URL = f"/{DOMAIN}/roborock-dashboard-card.js"
 

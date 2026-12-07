@@ -27,6 +27,8 @@ goes into this file.
   in flight.
 - While a clean runs the history may read older, finished cleans; the clean in
   progress is read only after it ended.
+- Obstacle photos may be read while a clean runs, one at a time, only after live
+  reads and the history, and only with the option to save them on.
 - The card's own re-reads (after a history push, or a repeat of a read that the
   integration answered) send `fetch: false`; only opening a record may let the
   integration ask the robot, also when that read is repeated because the

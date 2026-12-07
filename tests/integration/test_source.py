@@ -697,11 +697,46 @@ def test_obstacle_photos_come_from_the_maps_without_a_request() -> None:
     data.obstacles_with_photo = [Obstacle(0, 0, ObstacleDetails(49, photo_name="p1"))]
     api, blob, standard = make_photo_api()
     api.home = SimpleNamespace(home_map_content={0: MapContent(map_data=data)})
+    api.maps = SimpleNamespace(current_map=0)
     assert RawCommandSource(api).obstacle_photos() == [ObstaclePhotoRef("p1", 49)]
     assert isinstance(HomeTrait.home_map_content, property)
     api.command.send.assert_not_awaited()
     blob.assert_not_awaited()
     standard.assert_not_awaited()
+
+
+def _map_with_photo(photo_id: str, code: int) -> MapContent:
+    data = MapData()
+    data.obstacles_with_photo = [
+        Obstacle(0, 0, ObstacleDetails(code, photo_name=photo_id))
+    ]
+    return MapContent(map_data=data)
+
+
+def test_only_the_current_map_is_read() -> None:
+    api, _ = make_api([])
+    api.home = SimpleNamespace(
+        home_map_content={0: _map_with_photo("p0", 49), 1: _map_with_photo("p1", 50)}
+    )
+    api.maps = SimpleNamespace(current_map=1)
+    assert RawCommandSource(api).obstacle_photos() == [ObstaclePhotoRef("p1", 50)]
+
+
+@pytest.mark.parametrize(
+    "maps",
+    [
+        None,
+        SimpleNamespace(current_map=None),
+        SimpleNamespace(current_map=63),
+        SimpleNamespace(current_map=2),
+    ],
+)
+def test_no_current_map_gives_no_refs(maps: object) -> None:
+    api, _ = make_api([])
+    api.home = SimpleNamespace(home_map_content={0: _map_with_photo("p0", 49)})
+    if maps is not None:
+        api.maps = maps
+    assert RawCommandSource(api).obstacle_photos() == []
 
 
 @pytest.mark.parametrize("home", [None, SimpleNamespace(home_map_content=None)])

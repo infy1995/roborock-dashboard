@@ -40,6 +40,11 @@ def vacuum_hash(duid: str) -> str:
     return hashlib.sha256(duid.encode()).hexdigest()[:16]
 
 
+def is_vacuum_hash(value: Any) -> bool:
+    """Whether a value is a ``vacuum_hash``, as anything put into a path must be."""
+    return isinstance(value, str) and _VACUUM.fullmatch(value) is not None
+
+
 def photo_uid(photo_id: str) -> str:
     """Return our id of a photo; the robot's own id is never kept."""
     return hashlib.sha256(photo_id.encode()).hexdigest()[:20]
@@ -181,6 +186,10 @@ class PhotoStore:
         # Whether the last write of the index failed.
         self._unsaved = False
         self._lock = asyncio.Lock()
+
+    @property
+    def hass(self) -> HomeAssistant:
+        return self._hass
 
     @property
     def readable(self) -> bool:
@@ -445,7 +454,7 @@ class PhotoStore:
 
 async def async_delete_photos(hass: HomeAssistant, vacuum: str) -> None:
     """Delete all photos of a vacuum, the starred ones too, and their index."""
-    if _VACUUM.fullmatch(vacuum) is None:
+    if not is_vacuum_hash(vacuum):
         _LOGGER.debug("Not deleting obstacle photos: not a vacuum hash")
         return
     try:

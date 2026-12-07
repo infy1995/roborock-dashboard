@@ -154,9 +154,10 @@ class CleanDataSource(Protocol):
         ...
 
     def obstacle_photos(self) -> list[ObstaclePhotoRef]:
-        """Return the obstacles with a photo on the maps already known.
+        """Return the obstacles with a photo on the current map, as known.
 
-        Sends nothing. Empty without map data. Raises if they cannot be read.
+        Sends nothing. Empty without a current map or its data. Raises if they
+        cannot be read.
         """
         ...
 
@@ -371,9 +372,19 @@ class RawCommandSource:
         return getattr(self._api, "obstacle_photos", None) is not None
 
     def obstacle_photos(self) -> list[ObstaclePhotoRef]:
-        """Return the photos of the maps core holds; sends nothing."""
+        """Return the photos of the current map core holds; sends nothing.
+
+        Core also keeps the maps of other floors, from earlier runs too: their
+        photos wait until that floor is the current one.
+        """
+        flag = self.current_map_flag()
+        if flag is None:
+            return []
         home = getattr(self._api, "home", None)
-        return obstacle_photo_refs(getattr(home, "home_map_content", None))
+        contents = getattr(home, "home_map_content", None)
+        if not contents or flag not in contents:
+            return []
+        return obstacle_photo_refs({flag: contents[flag]})
 
     def _photo_trait(self) -> Any:
         if not self.supports_photos:
