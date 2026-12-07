@@ -766,12 +766,21 @@ class VacuumManager:
             return
         if (job := self.photos.next_job()) is None:
             return
+        # One photo job at a time for all vacuums of the run.
+        if (claim := self.photos.claim()) is None:
+            return
         self._photo_sent = True
-        task = self.entry.async_create_background_task(
-            self.hass,
-            self.photos.async_run(job),
-            f"{DOMAIN} obstacle photo {short_id(self.duid)}",
-        )
+        run = self.photos.async_run(job)
+        try:
+            task = self.entry.async_create_background_task(
+                self.hass, run, f"{DOMAIN} obstacle photo {short_id(self.duid)}"
+            )
+        except BaseException:
+            run.close()
+            self.photos.release(claim)
+            raise
+        # However the job ends, also cancelled before it ran.
+        task.add_done_callback(lambda _: self.photos.release(claim))
         if not task.done():
             self._photo_task = task
             self._photo_started = time.monotonic()

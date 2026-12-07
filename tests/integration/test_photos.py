@@ -39,6 +39,7 @@ from custom_components.roborock_dashboard.photo_store import (
     photo_uid,
     vacuum_hash,
 )
+from custom_components.roborock_dashboard.photos import PhotoRun
 from custom_components.roborock_dashboard.source import PhotoTimeout
 from tests.live_helpers import (
     ACTIVE,
@@ -53,6 +54,8 @@ from tests.timeline_helpers import BASE
 PACKAGE = "custom_components.roborock_dashboard"
 DUID = "fake-duid-photos-1234"
 SHORT = "...1234"
+DUID_2 = "fake-duid-photos-5678"
+WAITS_FOR_OTHER = "Obstacle photos of ...5678 wait for the request of another vacuum"
 VACUUM = vacuum_hash(DUID)
 # Made-up photo ids, distinct enough to be found in a log.
 IDS = ("FAKEPHOTO-AAA1", "FAKEPHOTO-BBB2", "FAKEPHOTO-CCC3")
@@ -106,6 +109,7 @@ class Robot:
         # The kinds whose answers wait for the gate while it is set.
         self.held: set[str] = set()
         self.gate: asyncio.Event | None = None
+        self.live_suspends = False
 
     def record_ids(self) -> list[int]:
         return sorted(self.ids, reverse=True)
@@ -133,6 +137,8 @@ class Robot:
         return value
 
     async def live_timeline(self, current: CleanTimeline | None) -> CleanTimeline:
+        if self.live_suspends:  # answers in a later step, as a real read does
+            await asyncio.sleep(0)
         return await self._answer("live", "live", self.current)
 
     async def record(self, record_id: int) -> CleanRecordDetail:
@@ -183,12 +189,21 @@ class Setup:
     async def settle(self) -> None:
         await self.hass.async_block_till_done(wait_background_tasks=True)
 
-    async def poll(self, values: dict[str, Any] | None = None, seconds: float = 30):
-        """One core update; returns the requests it led to."""
+    async def poll(
+        self,
+        values: dict[str, Any] | None = None,
+        seconds: float = 30,
+        settle: bool = True,
+    ):
+        """One core update; returns the requests it led to.
+
+        ``settle`` false: another vacuum holds a request back, which waiting for
+        all background tasks would wait for.
+        """
         before = len(self.robot.requests)
         self.clock.now += seconds
         self.core.poll(**(values or IDLE))
-        if self.robot.gate is None:
+        if self.robot.gate is None and settle:
             await self.settle()
         else:
             for _ in range(10):  # what is held back stays in flight
@@ -235,6 +250,18 @@ async def setup(
     entry = MockConfigEntry(domain=DOMAIN, options=options)
     entry.add_to_hass(hass)
     result = Setup(hass, clock, entry, core, Robot())
+    await result.start()
+    yield result
+    if result.robot.gate is not None:
+        result.robot.gate.set()
+    await result.manager.async_stop()
+
+
+@pytest.fixture
+async def second(setup: Setup):
+    """A second vacuum of the same account, with photos of its own."""
+    core = FakeCoordinator(make_properties_api(FakeStatus(**IDLE)), DUID_2)
+    result = Setup(setup.hass, setup.clock, setup.entry, core, Robot())
     await result.start()
     yield result
     if result.robot.gate is not None:
@@ -504,7 +531,7 @@ async def test_live_read_cancels_an_old_photo_job(
 ) -> None:
     assert await setup.poll() == ["enabled"]
     assert await setup.hold("photo") == [f"photo {IDS[0]}"]
-    assert await setup.poll(ACTIVE, seconds=31) == ["live", f"photo {IDS[0]}"]
+    assert await setup.poll(ACTIVE, seconds=31) == ["live"]
     assert (
         f"Abandoning the obstacle photo request of {SHORT}: timeline read"
         in caplog.messages
@@ -512,11 +539,22 @@ async def test_live_read_cancels_an_old_photo_job(
     assert f"Obstacle photo of {SHORT} yielded to the live timeline" in (
         caplog.messages
     )
-    # Not counted: asked again in the same update, after the live read.
+    # Not counted: asked again with the next update, after its live read.
     assert "failed" not in caplog.text
-    assert not setup.store.knows(uid(0))
     assert await setup.release() == []
+    assert not setup.store.knows(uid(0))
+    assert await setup.poll(ACTIVE) == ["live", f"photo {IDS[0]}"]
     assert setup.store.knows(uid(0))
+
+
+def test_only_the_holder_releases_the_photo_job() -> None:
+    run = PhotoRun()
+    token = run.claim("a", 0.0)
+    assert token is not None
+    run.release(object())
+    assert run.claim("b", 1.0) is None
+    run.release(token)
+    assert run.claim("b", 2.0) is not None
 
 
 async def test_forced_read_cancels_the_photo(
@@ -734,6 +772,94 @@ async def test_logs_hold_no_photo_id(
         assert photo_id not in caplog.text
         assert photo_uid(photo_id) not in caplog.text
     assert DUID not in caplog.text
+
+
+async def test_one_photo_per_update_also_after_a_waiting_live_read(
+    setup: Setup,
+) -> None:
+    assert await setup.poll() == ["enabled"]
+    setup.robot.live_suspends = True
+    setup.robot.current = make_timeline(1, BASE)
+    assert await setup.hold("photo", values=ACTIVE) == ["live", f"photo {IDS[0]}"]
+    setup.clock.now += 16  # the live throttle ends while the photo is asked
+    # The photo's end starts the live read; its end starts no second photo.
+    assert await setup.release() == ["live"]
+    assert await setup.poll(ACTIVE, seconds=5) == [f"photo {IDS[1]}"]
+
+
+# Several vacuums of one account: one photo request of the run at a time.
+
+
+async def test_a_second_vacuum_waits_for_the_first_photo_job(
+    setup: Setup, second: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert await setup.hold("enabled") == ["enabled"]
+    assert await second.poll(settle=False) == []
+    assert await second.poll(settle=False) == []
+    assert caplog.messages.count(WAITS_FOR_OTHER) == 1
+    assert await setup.release() == []
+    # The vacuum that waited goes first.
+    assert await setup.poll() == []
+    assert await second.poll() == ["enabled"]
+    assert await setup.poll() == [f"photo {IDS[0]}"]
+
+
+async def test_a_waiter_that_is_gone_holds_nothing_back_for_long(
+    setup: Setup, second: Setup
+) -> None:
+    assert await setup.hold("enabled") == ["enabled"]
+    assert await second.poll(settle=False) == []
+    await second.manager.async_stop()
+    assert await setup.release() == []
+    assert await setup.poll(seconds=60) == []
+    assert await setup.poll(seconds=61) == [f"photo {IDS[0]}"]
+
+
+async def test_a_stopped_photo_job_frees_the_request(
+    setup: Setup, second: Setup
+) -> None:
+    assert await setup.poll() == ["enabled"]
+    assert await setup.hold("photo") == [f"photo {IDS[0]}"]
+    assert await second.poll(settle=False) == []
+    await setup.manager.async_stop()
+    assert await second.poll() == ["enabled"]
+
+
+async def test_a_cancelled_photo_job_frees_the_request(
+    setup: Setup, second: Setup
+) -> None:
+    assert await setup.poll() == ["enabled"]
+    assert await setup.hold("photo") == [f"photo {IDS[0]}"]
+    assert await second.poll(settle=False) == []
+    await setup.manager.async_refresh_live(force=True)
+    assert await second.poll(settle=False) == ["enabled"]
+
+
+async def test_a_job_that_cannot_start_frees_the_request(
+    setup: Setup, second: Setup
+) -> None:
+    with patch.object(
+        setup.entry, "async_create_background_task", side_effect=RuntimeError
+    ):
+        assert await setup.poll() == []
+    assert await second.poll() == ["enabled"]
+
+
+async def test_two_timeouts_in_total_stop_every_vacuum(
+    setup: Setup, second: Setup
+) -> None:
+    setup.robot.errors["photo"] = [PhotoTimeout()]
+    second.robot.errors["photo"] = [PhotoTimeout()]
+    assert await setup.poll() == ["enabled"]
+    assert await second.poll() == ["enabled"]
+    assert await setup.poll() == [f"photo {IDS[0]}"]  # the first timeout
+    assert await second.hold("photo") == [f"photo {IDS[0]}"]
+    # Both want a photo, but the first vacuum does not ask alongside.
+    assert await setup.poll(settle=False) == []
+    assert await second.release() == []  # the second timeout
+    for _ in range(3):
+        assert await setup.poll(seconds=700) == []
+        assert await second.poll(seconds=700) == []
 
 
 # The entry: setup, removal and the vacuum hashes in its data.

@@ -58,6 +58,9 @@ PHOTO_CAPTURE_CHECK_SECONDS = 600
 # sent for the rest of the run. Three timeouts in a row make the library restart
 # core's cloud connection.
 PHOTO_MAX_TIMEOUTS = 2
+# Only one photo job runs at a time, for all vacuums. A vacuum refused for that
+# goes first next time, unless it did not come back within this long.
+PHOTO_TURN_SECONDS = 120
 
 CARD_URL = f"/{DOMAIN}/roborock-dashboard-card.js"
 

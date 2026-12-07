@@ -20,6 +20,7 @@ from .const import (
     PHOTO_CAPTURE_CHECK_SECONDS,
     PHOTO_MAX_ATTEMPTS,
     PHOTO_MAX_TIMEOUTS,
+    PHOTO_TURN_SECONDS,
 )
 from .parsing import ObstaclePhotoRef
 from .photo_store import PhotoSize, PhotoStore, photo_uid, vacuum_hash
@@ -46,11 +47,40 @@ class PhotoRun:
     large_stopped: bool = False
     # Failed small pictures: vacuum hash -> photo uid -> attempts.
     attempts: dict[str, dict[str, int]] = field(default_factory=dict)
+    # The one photo job in flight, of any vacuum: the library restarts the
+    # account's cloud session after timeouts in a row, whichever vacuum's.
+    holder: object | None = None
+    # The vacuum of the last job, and the vacuums refused since, with when.
+    last: str | None = None
+    waiting: dict[str, float] = field(default_factory=dict)
 
     @property
     def stopped(self) -> bool:
         """Whether no photo request is sent any more."""
         return self.timeouts >= PHOTO_MAX_TIMEOUTS
+
+    def claim(self, vacuum: str, now: float) -> object | None:
+        """Take the one photo job of the run for a vacuum, if it is free.
+
+        The vacuum of the last job lets one that was refused within
+        ``PHOTO_TURN_SECONDS`` go first. Returns the token to release.
+        """
+        others = any(
+            other != vacuum and now - since <= PHOTO_TURN_SECONDS
+            for other, since in self.waiting.items()
+        )
+        if self.holder is not None or (self.last == vacuum and others):
+            self.waiting[vacuum] = now
+            return None
+        self.waiting.pop(vacuum, None)
+        self.holder = token = object()
+        self.last = vacuum
+        return token
+
+    def release(self, token: object) -> None:
+        """Free the photo job taken with this token; another one does nothing."""
+        if self.holder is token:
+            self.holder = None
 
 
 PHOTO_RUN: HassKey[PhotoRun] = HassKey(f"{DOMAIN}_photo_run")
@@ -110,6 +140,8 @@ class PhotoCollector:
         self._status: str | None = None
         self._capture: str | None = None
         self._map_error: str | None = None
+        # Whether the last claim was refused (logged once per wait).
+        self._refused = False
 
     def next_job(self) -> PhotoJob | None:
         """Return the job to run now, if any; sends nothing."""
@@ -131,6 +163,24 @@ class PhotoCollector:
         ):
             return "enabled", None
         return wanted if self._enabled else None
+
+    def claim(self) -> object | None:
+        """Take the one photo job of the run for this vacuum, if it is free.
+
+        Whoever takes it releases it with ``release`` however the job ends.
+        """
+        token = self._run.claim(self.vacuum, time.monotonic())
+        if (token is None) != self._refused:
+            self._refused = token is None
+            if self._refused:
+                _LOGGER.debug(
+                    "Obstacle photos of %s wait for the request of another vacuum",
+                    self._short,
+                )
+        return token
+
+    def release(self, token: object) -> None:
+        self._run.release(token)
 
     async def async_run(self, job: PhotoJob) -> None:
         """Send the one request of a job and keep its answer; never raises.

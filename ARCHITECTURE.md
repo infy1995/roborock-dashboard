@@ -253,7 +253,8 @@ else the first saved one on the map whose large picture was not tried yet
 first whether it takes photos (`"enabled"`), again after
 `PHOTO_CAPTURE_CHECK_SECONDS` (judged when a job is chosen; no timer); while
 that answer is no or unknown, nothing is asked. Each job is one `async_run`,
-one request, which never raises: a small picture is saved with `async_add`
+which never raises, and one job runs at a time: a photo takes two requests to
+the robot (a key, then the picture), the capture check one. In a job a small picture is saved with `async_add`
 (a failure counts one attempt in memory), a large one with `async_set_large`,
 or that there is none after a failure, also one to write it (one try per photo,
 ever). A cancelled
@@ -266,12 +267,23 @@ times out stops all large ones (the photo stays untried), and
 `PHOTO_MAX_TIMEOUTS` timeouts of any photo request (also the capture check)
 without a photo saved between them stop every photo request. Only a saved
 picture resets that count. A reload resets neither, nor the failed attempts.
+As the library's count is one per account, and so for all vacuums, at most one
+photo job of any vacuum is in flight in the run (`PhotoRun.claim`): with the
+stop after two timeouts and the check before a job starts, photo requests alone
+never reach the third timeout in a row. The manager takes the claim before it
+starts the task and releases it in the task's done callback, which runs however
+the job ends (answered, failed, cancelled before or after it began, by a stop,
+a reload or a removal), and at once if the task cannot be created. A vacuum
+refused while another's job ran goes first next time: the vacuum of the last
+job yields to one refused within `PHOTO_TURN_SECONDS`, so one that went away
+holds nothing back for longer.
 
 `_schedule_photos` is called on core updates after `_schedule_history`, and
 after every live timeline read (delivered or not) after the history. It starts
 a job only if the manager is not stopping, no live read, history request or
 photo request is in flight, no photo request was sent since the last core
-update (`_photo_sent`) and core's last update did not fail; also during a
+update (`_photo_sent`), core's last update did not fail and the claim of the
+run is free (see above); also during a
 clean and in the tail. A history request waits while a photo request runs
 (`obstacle photo request in flight`); the end of a photo request lets a waiting
 live read and the history go on, but the next photo waits for the next update,
