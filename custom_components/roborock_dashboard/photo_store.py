@@ -148,8 +148,8 @@ def _parse(data: Any) -> tuple[dict[str, SavedPhoto], dict[str, None]]:
     photos = {}
     for item in items:
         photo = SavedPhoto(**{f.name: item[f.name] for f in fields(SavedPhoto)})
-        if not _is_photo(photo):
-            raise ValueError("not a photo")
+        if not _is_photo(photo) or photo.uid in photos:
+            raise ValueError("not a photo, or one listed twice")
         photos[photo.uid] = photo
     if not all(map(_is_uid, gone)) or photos.keys() & set(gone):
         raise ValueError("not a list of deleted photos")
@@ -217,7 +217,8 @@ class PhotoStore:
         An index that cannot be used leaves everything as it is: no index may
         mean that Home Assistant just moved a broken one aside, and no folder
         that it is only elsewhere for now. Otherwise an unstarred photo without
-        its small file is dropped, and files that no entry lists are deleted.
+        its small file is dropped, and files that no entry lists are deleted,
+        but no picture of a starred photo.
         """
         await self._async_change(self._async_load)
 
@@ -370,8 +371,19 @@ class PhotoStore:
             # Nothing is deleted before the index on disk says the same.
             if not await self._async_save():
                 return
-        # Left by a delete or a write that failed or was interrupted.
-        if unlisted := names - listed:
+        # Left by a delete or a write that failed or was interrupted. A starred
+        # photo keeps every picture of it, also one the index does not name.
+        starred = tuple(
+            f"{uid}-{size}."
+            for uid, photo in self._photos.items()
+            if photo.starred
+            for size in ("small", "large")
+        )
+        if unlisted := {
+            name
+            for name in names - listed
+            if name.endswith(".tmp") or not name.startswith(starred)
+        }:
             _LOGGER.debug(
                 "Obstacle photo index %s: deleting %d unlisted files",
                 self._name,

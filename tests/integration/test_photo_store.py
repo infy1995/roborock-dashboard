@@ -328,6 +328,8 @@ async def test_broken_index_touches_nothing(
         {"photos": [], "gone": [""]},
         {"photos": [], "gone": [5]},
         {"photos": [_entry()], "gone": [UID]},
+        # One uid twice: keeping either entry could lose the star of the other.
+        {"photos": [_entry(starred=True), _entry(small="png")], "gone": []},
     ],
 )
 async def test_data_of_another_shape_touches_nothing(
@@ -337,14 +339,16 @@ async def test_data_of_another_shape_touches_nothing(
     data: Any,
 ) -> None:
     _write_index(tmp_path, data)
-    index = _index(tmp_path).read_bytes()
+    _folder(tmp_path).mkdir(parents=True)
+    _leave_unlisted(tmp_path)
+    index, files = _index(tmp_path).read_bytes(), _files(tmp_path)
 
     store = await _loaded(hass)
 
     assert not store.readable
     await store.async_add(UID_2, 50, JPEG, NOW)
     assert _index(tmp_path).read_bytes() == index
-    assert _files(tmp_path) == {}
+    assert _files(tmp_path) == files
     assert UNREADABLE in caplog.text
 
 
@@ -445,6 +449,27 @@ async def test_a_starred_photo_with_a_missing_file_stays(
         f"Obstacle photo index {VACUUM[:6]}: 1 files of saved photos are missing"
         in caplog.text
     )
+
+
+@pytest.mark.parametrize("large", [None, False])
+async def test_a_starred_photo_keeps_all_its_pictures(
+    hass: HomeAssistant, tmp_path: Path, large: bool | None
+) -> None:
+    """A crash can leave a picture of it that the index does not name."""
+    _write_index(tmp_path, {"photos": [_entry(starred=True, large=large)], "gone": []})
+    _folder(tmp_path).mkdir(parents=True)
+    pictures = {f"{UID}-large.jpg": JPEG_LARGE, f"{UID}-small.png": PNG}
+    for name, content in pictures.items():
+        (_folder(tmp_path) / name).write_bytes(content)
+    for name in (f"{UID}-large.jpg.tmp", f"{UID}-small.jpg.tmp"):
+        (_folder(tmp_path) / name).write_bytes(JPEG)
+
+    store = await _loaded(hass)
+
+    assert store.get(UID).starred
+    assert store.path(UID, "small") is None
+    assert store.path(UID, "large") is None
+    assert _files(tmp_path) == pictures
 
 
 async def test_unlisted_files_are_deleted_on_load(

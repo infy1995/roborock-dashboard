@@ -294,7 +294,10 @@ yet.
   starred entry is never dropped; `path` gives `None` for a file it misses.
 - Then, once the index on disk is current, loading deletes every file of the
   folder that no entry lists: those of deleted photos, of a write whose index was
-  not saved, temporary ones, and a large picture the entry does not name.
+  not saved, temporary ones, and a large picture the entry does not name. A
+  starred photo keeps every picture of its id, listed or not; only its temporary
+  files go.
+- An index that lists an id twice is not ours.
 - Changes run one at a time and to their end, also when the caller is cancelled,
   so that no picture is left that the index does not list.
 - `async_delete_photos` removes the folder and then the store of one vacuum.
