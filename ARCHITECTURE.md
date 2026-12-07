@@ -24,6 +24,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `history_timelines.py` | `HistoryTimelines`: which cached records still lack their timeline, and the failed reads of those. |
 | `history_entry.py` | `HistoryEntry`: the summary and the result (completed or interrupted) of a cached record, which the "Clean finished" event and the websocket share. |
 | `history_file.py` | The persistence of a history: the store key, loading with validation, saving and removal of the `Store`. |
+| `photo_store.py` | `PhotoStore`, the saved obstacle photos of one vacuum: their files, the index of them and of the deleted ones, pruning, and the deletion of all of a vacuum's photos. |
 | `record_retries.py` | The failed requests, of records and of timelines apart: the retry delay and limit, and records that wait for the end of the dock work. |
 | `history_progress.py` | The log lines about how far a history is, written on change. |
 | `entity.py` | `DashboardEntity`, the base of the entities, linked to the vacuum device core registered, and `LiveDashboardEntity` for those following the live clean; adds the entities of each manager once that device exists. |
@@ -263,6 +264,37 @@ and the cached `events` (`websocket.py`), and the room names of the record's map
 - The entry data lists the keys (`history_keys`) so that `async_remove_entry`
   can delete the stores. A change of the entry data alone does not reload the
   integration.
+
+## Photo storage
+
+`photo_store.py` keeps the obstacle photos. They are camera pictures of a home,
+so a doubt about the index means that nothing is deleted. Nothing uses the module
+yet.
+
+- A vacuum is named by `vacuum_hash` (of the device id), a photo by `photo_uid`
+  (of the robot's photo id). No other id appears in a path or in the index.
+- The files lie in `<config>/roborock_dashboard/photos/<vacuum>/`, as
+  `<uid>-small.<ext>` and `<uid>-large.<ext>` (`png` or `jpg`, by their first
+  bytes), written under a temporary name and renamed.
+- One `Store` per vacuum holds the photos (id, obstacle code, when first saved,
+  the extensions, starred) and `gone`, the ids of the deleted ones (the newest
+  `PHOTO_MAX_GONE`), which are never saved again. It is written after every
+  change, without a delay.
+- Home Assistant only logs a failed write, and while it stops it writes later,
+  so the index is read back after a write. Files are deleted only after the
+  index that no longer lists them is on disk, and the first file of a vacuum is
+  written only after an index is.
+- The index is unreadable when it cannot be read (also another version), holds
+  anything that is not ours, or is missing while the folder holds files (Home
+  Assistant moves a broken file aside and reads nothing). Then nothing is saved
+  or deleted and no photo is listed.
+- Unstarred photos older than the given days, and those beyond the newest
+  `PHOTO_MAX_UNSTARRED`, are pruned. Starred ones stay and do not count.
+- Loading drops an entry whose small file is missing into `gone`, and deletes
+  files that are still there for ids in `gone`.
+- Changes run one at a time and to their end, also when the caller is cancelled,
+  so that no picture is left that the index does not list.
+- `async_delete_photos` removes the folder and then the store of one vacuum.
 
 ## The data source seam
 

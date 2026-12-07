@@ -36,6 +36,15 @@ HISTORY_YIELD_SECONDS = 30
 # Entry data: the keys of the stored histories, to delete them on removal.
 CONF_HISTORY_KEYS = "history_keys"
 
+# Version of the photo indexes. As above: another version is left untouched.
+PHOTO_STORAGE_VERSION = 1
+# Unstarred photos kept per vacuum, and ids of deleted ones remembered, so that
+# a photo that is still on the map is not saved again.
+PHOTO_MAX_UNSTARRED = 500
+PHOTO_MAX_GONE = 2000
+# Entry data: the vacuum hashes with saved photos, to expire and delete them.
+CONF_PHOTO_KEYS = "photo_keys"
+
 CARD_URL = f"/{DOMAIN}/roborock-dashboard-card.js"
 
 # Core Roborock announces each coordinator it adds on this signal, formatted
