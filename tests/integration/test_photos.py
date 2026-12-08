@@ -19,7 +19,6 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.roborock_dashboard import history as history_module
 from custom_components.roborock_dashboard import manager as manager_module
-from custom_components.roborock_dashboard import photo_store as photo_store_module
 from custom_components.roborock_dashboard import photos as photos_module
 from custom_components.roborock_dashboard.const import (
     CONF_HISTORY_KEYS,
@@ -41,7 +40,10 @@ from custom_components.roborock_dashboard.photo_store import (
     vacuum_hash,
 )
 from custom_components.roborock_dashboard.photos import PhotoRun
-from custom_components.roborock_dashboard.source import PhotoTimeout
+from custom_components.roborock_dashboard.source import (
+    PhotosUnsupported,
+    PhotoTimeout,
+)
 from tests import photo_helpers
 from tests.live_helpers import (
     ACTIVE,
@@ -61,8 +63,7 @@ WAITS_FOR_OTHER = "Obstacle photos of ...5678 wait for the request of another va
 VACUUM = vacuum_hash(DUID)
 # Made-up photo ids, distinct enough to be found in a log.
 IDS = ("FAKEPHOTO-AAA1", "FAKEPHOTO-BBB2", "FAKEPHOTO-CCC3")
-SMALL = b"\xff\xd8\xff small"
-LARGE = b"\xff\xd8\xff large"
+PICTURE = b"\xff\xd8\xff picture"
 WALL = 1_800_000_000.0
 DAY = 86400
 OLDER = BASE - 6000
@@ -152,10 +153,7 @@ class Robot:
         return await self._answer("timeline", f"timeline {begin}", make_timeline(1))
 
     async def photo(self, photo_id: str) -> bytes:
-        return await self._answer("photo", f"photo {photo_id}", SMALL)
-
-    async def large_photo(self, photo_id: str) -> bytes:
-        return await self._answer("large", f"large {photo_id}", LARGE)
+        return await self._answer("photo", f"photo {photo_id}", PICTURE)
 
     async def photos_enabled(self) -> bool:
         return await self._answer("enabled", "enabled", self.enabled)
@@ -276,7 +274,7 @@ def uid(index: int) -> str:
 
 
 async def saved_first(setup: Setup) -> None:
-    """Ask the capture switch, then save the small picture of the first photo."""
+    """Ask the capture switch, then save the first photo."""
     assert await setup.poll() == ["enabled"]
     assert await setup.poll() == [f"photo {IDS[0]}"]
 
@@ -311,21 +309,54 @@ async def test_an_unreadable_store_sends_nothing(
     assert caplog.messages.count(STATUS.format("on")) == 1
 
 
-async def test_one_photo_per_update(
+async def test_one_job_per_photo(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
     assert await setup.poll() == ["enabled"]
+    assert setup.manager.photos.next_job() == ("photo", setup.robot.refs[0])
     for photo_id in IDS:
         assert await setup.poll() == [f"photo {photo_id}"]
-    assert await setup.poll() == [f"large {IDS[0]}"]
+    # A saved photo gets no second job.
+    assert setup.manager.photos.next_job() is None
+    assert await setup.poll() == []
     assert [photo.uid for photo in setup.store.photos()] == [uid(0), uid(1), uid(2)]
-    assert setup.store.get(uid(0)).large == "jpg"
     assert setup.store.get(uid(0)).seen == int(WALL)
-    assert f"{uid(0)}-large.jpg" in setup.files()
     assert caplog.messages.count(STATUS.format("on")) == 1
-    assert f"Obstacle photo of {SHORT} saved: small, code 49" in caplog.messages
-    assert f"Obstacle photo of {SHORT} saved: large, code 49" in caplog.messages
+    assert f"Obstacle photo of {SHORT} saved: code 49" in caplog.messages
     assert "Obstacle photo capture of ...1234: on" in caplog.messages
+
+
+async def test_a_failing_photo_does_not_hold_back_the_others(setup: Setup) -> None:
+    setup.robot.errors["photo"] = [ValueError()]
+    assert await setup.poll() == ["enabled"]
+    for index in (0, 1, 2, 0):  # the failed one again after the others
+        assert await setup.poll() == [f"photo {IDS[index]}"]
+    assert setup.store.knows(uid(0))
+
+
+async def test_a_library_with_another_channel_is_asked_once(
+    setup: Setup, second: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    status = STATUS.format("library has another photo channel")
+    setup.robot.errors["photo"] = [PhotosUnsupported()]
+    assert await setup.poll() == ["enabled"]
+    assert await setup.poll() == [f"photo {IDS[0]}"]
+    for _ in range(3):
+        assert await setup.poll(seconds=700) == []
+    assert setup.manager.photos.next_job() is None
+    assert caplog.messages.count(status) == 1
+    assert (
+        f"Obstacle photo of {SHORT} failed: code 49, PhotosUnsupported"
+        in caplog.messages
+    )
+    # No attempt of the photo, and no timeout.
+    run = setup.hass.data[photos_module.PHOTO_RUN]
+    assert run.attempts[VACUUM] == {}
+    assert run.timeouts == 0
+    # The library is the same for every vacuum, and after a reload.
+    assert await second.poll() == []
+    await setup.reload()
+    assert await setup.poll() == []
 
 
 async def test_nothing_is_wanted_without_photos_on_the_map(setup: Setup) -> None:
@@ -358,39 +389,13 @@ async def test_a_failed_capture_check_is_asked_again_later(
     assert await setup.poll() == [f"photo {IDS[0]}"]
 
 
-async def test_a_large_timeout_stops_large_ones(
-    setup: Setup, caplog: pytest.LogCaptureFixture
-) -> None:
-    setup.robot.refs = setup.robot.refs[:2]
-    await saved_first(setup)
-    assert await setup.poll() == [f"photo {IDS[1]}"]
-    setup.robot.errors["large"] = [PhotoTimeout()]
-    assert await setup.poll() == [f"large {IDS[0]}"]
-    assert setup.store.get(uid(0)).large is None
-    assert await setup.poll() == []
-    assert (
-        f"Obstacle photo of {SHORT} failed: large, code 49, PhotoTimeout"
-        in caplog.messages
-    )
-    assert (
-        f"Obstacle photos of {SHORT}: no more large photos until Home Assistant "
-        "restarts" in caplog.messages
-    )
-    # Small ones go on: one timeout alone stops nothing else.
-    setup.robot.refs.append(ObstaclePhotoRef(IDS[2], 50))
-    assert await setup.poll() == [f"photo {IDS[2]}"]
-    await setup.reload()  # nothing is wanted: no large one is asked
-    assert await setup.poll() == []
-    assert await setup.poll() == []
-
-
 async def test_two_timeouts_stop_all_photo_requests(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
     setup.robot.errors["photo"] = [PhotoTimeout(), PhotoTimeout()]
     assert await setup.poll() == ["enabled"]
     assert await setup.poll() == [f"photo {IDS[0]}"]
-    assert await setup.poll() == [f"photo {IDS[0]}"]
+    assert await setup.poll() == [f"photo {IDS[1]}"]
     for _ in range(5):
         assert await setup.poll(seconds=700) == []
     assert (
@@ -414,73 +419,45 @@ async def test_a_capture_check_timeout_counts(setup: Setup) -> None:
 async def test_a_success_between_timeouts_resets_the_count(setup: Setup) -> None:
     setup.robot.errors["photo"] = [PhotoTimeout(), None, PhotoTimeout()]
     assert await setup.poll() == ["enabled"]
-    assert await setup.poll() == [f"photo {IDS[0]}"]
-    assert await setup.poll() == [f"photo {IDS[0]}"]  # saved
-    assert await setup.poll() == [f"photo {IDS[1]}"]  # times out
-    assert await setup.poll() == [f"photo {IDS[1]}"]  # still asked
-    assert setup.store.knows(uid(1))
+    assert await setup.poll() == [f"photo {IDS[0]}"]  # times out
+    assert await setup.poll() == [f"photo {IDS[1]}"]  # saved
+    assert await setup.poll() == [f"photo {IDS[2]}"]  # times out
+    assert await setup.poll() == [f"photo {IDS[0]}"]  # still asked
+    assert setup.store.knows(uid(0))
 
 
-async def test_failed_small_gives_up_after_three(
+async def test_a_photo_is_given_up_after_three_failures(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
+    every = setup.robot.refs
+    setup.robot.refs = every[:1]
     setup.robot.errors["photo"] = [ValueError(), ValueError(), ValueError()]
     assert await setup.poll() == ["enabled"]
     for _ in range(3):
         assert await setup.poll() == [f"photo {IDS[0]}"]
-    assert await setup.poll() == [f"photo {IDS[1]}"]
-    assert (
-        caplog.messages.count(
-            f"Obstacle photo of {SHORT} failed: small, code 49, ValueError"
-        )
-        == 3
-    )
+    assert await setup.poll() == []
+    failed = f"Obstacle photo of {SHORT} failed: code 49, ValueError"
+    assert caplog.messages.count(failed) == 3
     assert caplog.messages.count(f"Obstacle photo of {SHORT} given up: code 49") == 1
     await setup.reload()  # the attempts are counted for the run
+    assert await setup.poll() == []
+    setup.robot.refs = every
     assert await setup.poll() == ["enabled"]
-    assert await setup.poll() == [f"photo {IDS[2]}"]
+    assert await setup.poll() == [f"photo {IDS[1]}"]
 
 
 async def test_a_photo_that_cannot_be_written_counts_an_attempt(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
+    setup.robot.refs = setup.robot.refs[:2]
     assert await setup.poll() == ["enabled"]
     with patch.object(PhotoStore, "async_add", AsyncMock(side_effect=OSError)):
         assert await setup.poll() == [f"photo {IDS[0]}"]
-    assert f"Obstacle photo of {SHORT} failed: small, code 49, OSError" in (
-        caplog.messages
-    )
+    assert f"Obstacle photo of {SHORT} failed: code 49, OSError" in caplog.messages
     assert not setup.store.knows(uid(0))
+    assert await setup.poll() == [f"photo {IDS[1]}"]
     assert await setup.poll() == [f"photo {IDS[0]}"]
     assert setup.store.knows(uid(0))
-
-
-async def test_failed_large_is_not_tried_again(setup: Setup) -> None:
-    setup.robot.refs = setup.robot.refs[:1]
-    await saved_first(setup)
-    setup.robot.errors["large"] = [ValueError()]
-    assert await setup.poll() == [f"large {IDS[0]}"]
-    assert setup.store.get(uid(0)).large is False
-    assert await setup.poll() == []
-    await setup.reload()
-    assert await setup.poll() == []
-    assert await setup.poll() == []
-
-
-async def test_a_large_picture_that_cannot_be_written(
-    setup: Setup, caplog: pytest.LogCaptureFixture
-) -> None:
-    setup.robot.refs = setup.robot.refs[:1]
-    await saved_first(setup)
-    with patch.object(photo_store_module, "_write", side_effect=OSError):
-        assert await setup.poll() == [f"large {IDS[0]}"]
-    assert f"Obstacle photo of {SHORT} failed: large, code 49, OSError" in (
-        caplog.messages
-    )
-    # Kept as none, so that it is not asked on every update.
-    assert setup.store.get(uid(0)).large is False
-    assert await setup.poll() == []
-    assert setup.files() == [f"{uid(0)}-small.jpg"]
 
 
 async def test_expired_photo_on_the_map_is_not_fetched_again(
@@ -488,7 +465,6 @@ async def test_expired_photo_on_the_map_is_not_fetched_again(
 ) -> None:
     setup.robot.refs = setup.robot.refs[:1]
     await saved_first(setup)
-    assert await setup.poll() == [f"large {IDS[0]}"]
     setup.clock.wall += 7 * DAY + 1
     assert await setup.poll() == []
     assert f"Obstacle photos of {SHORT}: 1 expired and deleted" in caplog.messages
@@ -500,7 +476,7 @@ async def test_expired_photo_on_the_map_is_not_fetched_again(
 
 @pytest.mark.parametrize("options", [{CONF_PHOTO_DAYS: 2}])
 async def test_photos_expire_also_with_saving_off(setup: Setup) -> None:
-    await setup.store.async_add(uid(0), 49, SMALL, WALL)
+    await setup.store.async_add(uid(0), 49, PICTURE, WALL)
     assert await setup.poll() == []
     assert setup.store.knows(uid(0))
     setup.clock.wall += 2 * DAY + 1
@@ -510,7 +486,7 @@ async def test_photos_expire_also_with_saving_off(setup: Setup) -> None:
 
 @pytest.mark.parametrize("options", [{CONF_SAVE_PHOTOS: True, CONF_PHOTO_DAYS: 2}])
 async def test_the_start_expires_old_photos(setup: Setup) -> None:
-    await setup.store.async_add(uid(0), 49, SMALL, WALL - 3 * DAY)
+    await setup.store.async_add(uid(0), 49, PICTURE, WALL - 3 * DAY)
     await setup.reload()
     assert setup.store.photos() == []
 
@@ -763,8 +739,7 @@ async def test_a_stop_during_the_photo_load_subscribes_nothing(
 async def test_logs_hold_no_photo_id(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
-    setup.robot.errors["photo"] = [ValueError(IDS[1])]
-    setup.robot.errors["large"] = [PhotoTimeout(IDS[0])]
+    setup.robot.errors["photo"] = [ValueError(IDS[0]), PhotoTimeout(IDS[1])]
     for _ in range(6):
         await setup.poll()
     setup.robot.map_error = RuntimeError(IDS[0])
@@ -902,8 +877,8 @@ async def test_setup_prunes_the_photos_of_a_vacuum_that_is_gone(
     gone = vacuum_hash("fake-duid-gone-0001")
     store = PhotoStore(hass, gone)
     await store.async_load()
-    await store.async_add(uid(0), 49, SMALL, WALL - 8 * DAY)
-    await store.async_add(uid(1), 50, SMALL, WALL)
+    await store.async_add(uid(0), 49, PICTURE, WALL - 8 * DAY)
+    await store.async_add(uid(1), 50, PICTURE, WALL)
     make_roborock_entry([])
     await set_up(hass, {CONF_PHOTO_KEYS: [gone]})
     folder = tmp_path / DOMAIN / "photos" / gone
@@ -984,7 +959,7 @@ async def test_remove_entry_deletes_photos(
 ) -> None:
     make_roborock_entry([vacuum_core()])
     entry = await set_up(hass)
-    await entry.runtime_data[0].photos.store.async_add(uid(0), 49, SMALL, WALL)
+    await entry.runtime_data[0].photos.store.async_add(uid(0), 49, PICTURE, WALL)
     folder = tmp_path / DOMAIN / "photos" / VACUUM
     assert folder.is_dir()
     assert f"{DOMAIN}.photos.{VACUUM}" in hass_storage
@@ -1005,7 +980,7 @@ async def test_remove_entry_stops_the_managers_when_the_unload_failed(
     make_roborock_entry([vacuum_core()])
     entry = await set_up(hass)
     manager = entry.runtime_data[0]
-    await manager.photos.store.async_add(uid(0), 49, SMALL, WALL)
+    await manager.photos.store.async_add(uid(0), 49, PICTURE, WALL)
     folder = tmp_path / DOMAIN / "photos" / VACUUM
     with patch.object(
         hass.config_entries, "async_unload_platforms", AsyncMock(return_value=False)

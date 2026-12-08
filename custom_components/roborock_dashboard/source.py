@@ -3,10 +3,14 @@
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import fields, replace
 from typing import Any, Protocol
 
-from roborock.devices.traits.v1.obstacle_photos import ObstaclePhoto, parse_photo_data
+from roborock.devices.rpc.v1_channel import BlobRpcChannel, RpcChannel, RpcStrategy
+from roborock.devices.traits.v1.obstacle_photos import parse_photo_data
 from roborock.exceptions import RoborockException
+from roborock.protocols.v1_protocol import BlobResponse
+from roborock.roborock_message import RoborockMessage
 from roborock.roborock_typing import RoborockCommand
 
 from .parsing import (
@@ -15,6 +19,7 @@ from .parsing import (
     CleanTimelineEvent,
     CleanTimelineParseError,
     ObstaclePhotoRef,
+    create_blob_response_decoder,
     obstacle_photo_refs,
     parse_record_response,
     parse_timeline_page,
@@ -39,7 +44,7 @@ class LiveTimelineUnsupported(Exception):
 
 
 class PhotosUnsupported(Exception):
-    """The robot cannot send photos of obstacles."""
+    """Photos of obstacles cannot be asked, of this robot or with this library."""
 
 
 class PhotoTimeout(Exception):
@@ -162,20 +167,15 @@ class CleanDataSource(Protocol):
         ...
 
     async def photo(self, photo_id: str) -> bytes:
-        """Fetch the small image of one obstacle photo.
+        """Fetch the large image of one obstacle photo.
 
         It takes two requests, one after the other: a key (``get_random_pkey``),
         then the photo (``get_photo``), which goes over the cloud only. Without
-        ``supports_photos`` it raises ``PhotosUnsupported`` and sends nothing.
-        ``PhotoTimeout`` is raised if a request is not answered in time; other
-        errors of the requests pass through.
-        """
-        ...
-
-    async def large_photo(self, photo_id: str) -> bytes:
-        """Fetch the large image of one obstacle photo.
-
-        As ``photo``; ``ValueError`` is raised for an answer that is not bytes.
+        ``supports_photos``, or when the library's photo channel is not the one
+        known here, it raises ``PhotosUnsupported`` and sends nothing.
+        ``PhotoTimeout`` is raised if a request is not answered in time,
+        ``ValueError`` for an answer that is not bytes; other errors of the
+        requests pass through.
         """
         ...
 
@@ -197,6 +197,44 @@ def _timeouts_told_apart() -> Iterator[None]:
         if "timed out" not in str(err):
             raise
         raise PhotoTimeout("a photo request timed out") from err
+
+
+def _decoder() -> Any:
+    """A joining decoder for one request, which logs why it refuses an answer."""
+    # Any: the strategy's type does not name BlobResponse; the library passes it
+    # all the same.
+    join = create_blob_response_decoder()
+
+    def decode(message: RoborockMessage) -> BlobResponse | None:
+        try:
+            return join(message)
+        except RoborockException as err:
+            # The library logs only the type. The decoder's messages are its own
+            # and hold nothing of the payload.
+            _LOGGER.debug("Obstacle photo answer refused: %s", err)
+            raise
+
+    return decode
+
+
+def _joining_channel(trait: Any) -> BlobRpcChannel:
+    """The trait's blob channel with our decoder, which joins a large answer."""
+    try:
+        blob = trait.rpc_channel  # ValueError when the trait is not set up
+        raw = blob._raw_blob_rpc_channel
+        if not (
+            isinstance(blob, BlobRpcChannel)
+            and isinstance(raw, RpcChannel)
+            and "decoder" in {field.name for field in fields(RpcStrategy)}
+        ):
+            raise TypeError("another kind of channel")
+        strategies = raw._rpc_strategies_cb
+        joined = RpcChannel(
+            lambda: [replace(s, decoder=_decoder()) for s in strategies()], raw._logger
+        )
+        return BlobRpcChannel(blob._rpc_channel, joined, blob._security_data)
+    except (AttributeError, TypeError, ValueError) as err:
+        raise PhotosUnsupported("the library has another photo channel") from err
 
 
 def _named_rooms(rooms: Any) -> dict[int, str]:
@@ -392,16 +430,9 @@ class RawCommandSource:
         return self._api.obstacle_photos
 
     async def photo(self, photo_id: str) -> bytes:
-        trait = self._photo_trait()
+        channel = _joining_channel(self._photo_trait())
         with _timeouts_told_apart():
-            photo: ObstaclePhoto = await trait.get_photo(photo_id)
-        return photo.image_content
-
-    async def large_photo(self, photo_id: str) -> bytes:
-        trait = self._photo_trait()
-        with _timeouts_told_apart():
-            # The trait's own channel, which adds what a blob request needs.
-            response = await trait.rpc_channel.send_command(
+            response = await channel.send_command(
                 RoborockCommand.GET_PHOTO,
                 params={"img_id": photo_id, "type": LARGE_PHOTO_TYPE},
             )

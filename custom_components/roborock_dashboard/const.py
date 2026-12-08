@@ -49,8 +49,8 @@ CONF_PHOTO_DAYS = "photo_retention_days"
 DEFAULT_PHOTO_DAYS = 7
 MIN_PHOTO_DAYS = 1
 MAX_PHOTO_DAYS = 90
-# A photo whose small picture failed this many times is not asked again in the
-# Home Assistant run.
+# A photo that failed this many times is not asked again in the Home Assistant
+# run.
 PHOTO_MAX_ATTEMPTS = 3
 # The answer whether the robot takes photos is asked again after this long.
 PHOTO_CAPTURE_CHECK_SECONDS = 600

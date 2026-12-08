@@ -46,6 +46,9 @@ goes into this file.
 - `parsing/` is shaped like a module of `python-roborock`: it imports nothing
   from Home Assistant, follows the library's naming and types, and never logs or
   echoes payloads.
+- Private attributes of `python-roborock` are touched only in `source.py`, each
+  pinned in `test_core_compat.py`; the one there is goes once the library joins
+  the frames of a large photo (its issue 991).
 - Entities sit on the vacuum device that core registered and do not duplicate
   what core's entities already show.
 - Never raise into core: a failure in a core callback is caught and logged, and

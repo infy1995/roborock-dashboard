@@ -23,13 +23,13 @@ from .const import (
     PHOTO_TURN_SECONDS,
 )
 from .parsing import ObstaclePhotoRef
-from .photo_store import PhotoSize, PhotoStore, photo_uid, vacuum_hash
-from .source import CleanDataSource, PhotoTimeout
+from .photo_store import PhotoStore, photo_uid, vacuum_hash
+from .source import CleanDataSource, PhotosUnsupported, PhotoTimeout
 from .util import short_id
 
 _LOGGER = logging.getLogger(__name__)
 
-type PhotoJobKind = Literal["enabled", "small", "large"]
+type PhotoJobKind = Literal["enabled", "photo"]
 # ``"enabled"`` asks whether the robot takes photos and has no photo.
 type PhotoJob = tuple[PhotoJobKind, ObstaclePhotoRef | None]
 
@@ -43,9 +43,9 @@ class PhotoRun:
 
     # Timeouts since the last photo saved, of any vacuum.
     timeouts: int = 0
-    # A large photo timed out: no large photo is asked again.
-    large_stopped: bool = False
-    # Failed small pictures: vacuum hash -> photo uid -> attempts.
+    # The library's photo channel is not the one known: no photo is asked.
+    unsupported: bool = False
+    # Failed photos: vacuum hash -> photo uid -> attempts.
     attempts: dict[str, dict[str, int]] = field(default_factory=dict)
     # The one photo job in flight, of any vacuum: the library restarts the
     # account's cloud session after three timeouts in a row, whichever vacuum's
@@ -112,9 +112,9 @@ class PhotoCollector:
     """Saves the obstacle photos of the current map of one vacuum.
 
     One photo request per job: whether the robot takes photos at all (asked
-    again after ``PHOTO_CAPTURE_CHECK_SECONDS``), the small picture of a photo
-    not saved or deleted yet, else the large one of a saved photo. Neither the
-    robot's photo id nor our uid is ever logged.
+    again after ``PHOTO_CAPTURE_CHECK_SECONDS``), or the picture of a photo not
+    saved or deleted yet. Neither the robot's photo id nor our uid is ever
+    logged.
     """
 
     def __init__(
@@ -146,17 +146,9 @@ class PhotoCollector:
 
     def next_job(self) -> PhotoJob | None:
         """Return the job to run now, if any; sends nothing."""
-        if not self._save():
-            self._note_status("off")
-            return None
-        if not self.store.readable:
-            self._note_status("store unreadable")
-            return None
-        if not self.source.supports_photos:
-            self._note_status("not supported")
-            return None
-        self._note_status("on")
-        if self._run.stopped or (wanted := self._wanted()) is None:
+        status = self._state()
+        self._note_status(status)
+        if status != "on" or self._run.stopped or (wanted := self._wanted()) is None:
             return None
         if (
             self._asked is None
@@ -189,17 +181,27 @@ class PhotoCollector:
         A cancelled job counts nothing and stores nothing, unless the store had
         begun to write: that write goes on.
         """
-        kind, ref = job
+        _, ref = job
         if ref is None:
             await self._async_check_capture()
-        elif kind == "small":
-            await self._async_small(ref)
         else:
-            await self._async_large(ref)
+            await self._async_photo(ref)
 
     async def async_expire(self, now: float) -> None:
         """Delete the photos that are too old or too many; never raises."""
         await async_expire_photos(self.store, now, self._days(), self._short)
+
+    def _state(self) -> str:
+        """Whether photos are saved for this vacuum, as logged."""
+        if not self._save():
+            return "off"
+        if not self.store.readable:
+            return "store unreadable"
+        if not self.source.supports_photos:
+            return "not supported"
+        if self._run.unsupported:
+            return "library has another photo channel"
+        return "on"
 
     def _wanted(self) -> PhotoJob | None:
         """Return the photo to ask for, if the robot took one that is wanted."""
@@ -214,20 +216,16 @@ class PhotoCollector:
                 )
             return None
         self._map_error = None
-        for ref in refs:
-            uid = photo_uid(ref.photo_id)
-            if (
-                not self.store.knows(uid)
-                and self._attempts.get(uid, 0) < PHOTO_MAX_ATTEMPTS
-            ):
-                return "small", ref
-        if self._run.large_stopped:
+        wanted = [
+            (self._attempts.get(uid, 0), ref)
+            for ref in refs
+            if not self.store.knows(uid := photo_uid(ref.photo_id))
+        ]
+        wanted = [item for item in wanted if item[0] < PHOTO_MAX_ATTEMPTS]
+        if not wanted:
             return None
-        for ref in refs:
-            saved = self.store.get(photo_uid(ref.photo_id))
-            if saved is not None and saved.large is None:
-                return "large", ref
-        return None
+        # The one that failed least; ``min`` keeps the map's order among equals.
+        return "photo", min(wanted, key=lambda item: item[0])[1]
 
     async def _async_check_capture(self) -> None:
         try:
@@ -241,61 +239,34 @@ class PhotoCollector:
         self._asked, self._enabled = time.monotonic(), enabled
         self._note_capture("on" if enabled else "off")
 
-    async def _async_small(self, ref: ObstaclePhotoRef) -> None:
+    async def _async_photo(self, ref: ObstaclePhotoRef) -> None:
         uid = photo_uid(ref.photo_id)
         try:
             content = await self.source.photo(ref.photo_id)
             await self.store.async_add(uid, ref.code, content, unix_now())
+        except PhotosUnsupported as err:
+            # Nothing was sent, and it says nothing about the photo.
+            self._failed(ref, err)
+            self._run.unsupported = True
+            return
         except Exception as err:
-            self._failed("small", ref, err)
+            self._failed(ref, err)
             attempts = self._attempts[uid] = self._attempts.get(uid, 0) + 1
             if attempts >= PHOTO_MAX_ATTEMPTS:
                 _LOGGER.debug(
                     "Obstacle photo of %s given up: code %s", self._short, ref.code
                 )
             return
-        self._saved("small", ref)
+        self._saved(ref)
 
-    async def _async_large(self, ref: ObstaclePhotoRef) -> None:
-        """Keep the large picture, or that there is none: one try per photo."""
-        content: bytes | None
-        try:
-            content = await self.source.large_photo(ref.photo_id)
-        except PhotoTimeout as err:
-            # Kept as not tried: the timeout says nothing about the photo.
-            self._failed("large", ref, err)
-            self._run.large_stopped = True
-            _LOGGER.debug(
-                "Obstacle photos of %s: no more large photos until Home Assistant "
-                "restarts",
-                self._short,
-            )
-            return
-        except Exception as err:
-            self._failed("large", ref, err)
-            content = None
-        uid = photo_uid(ref.photo_id)
-        try:
-            await self.store.async_set_large(uid, content)
-        except Exception as err:
-            # Not written: there is none then, or it would be asked every time.
-            self._failed("large", ref, err)
-            await self.store.async_set_large(uid, None)
-            return
-        if content is not None:
-            self._saved("large", ref)
-
-    def _saved(self, size: PhotoSize, ref: ObstaclePhotoRef) -> None:
+    def _saved(self, ref: ObstaclePhotoRef) -> None:
         self._run.timeouts = 0
-        _LOGGER.debug(
-            "Obstacle photo of %s saved: %s, code %s", self._short, size, ref.code
-        )
+        _LOGGER.debug("Obstacle photo of %s saved: code %s", self._short, ref.code)
 
-    def _failed(self, size: PhotoSize, ref: ObstaclePhotoRef, err: Exception) -> None:
+    def _failed(self, ref: ObstaclePhotoRef, err: Exception) -> None:
         _LOGGER.debug(
-            "Obstacle photo of %s failed: %s, code %s, %s",
+            "Obstacle photo of %s failed: code %s, %s",
             self._short,
-            size,
             ref.code,
             type(err).__name__,
         )

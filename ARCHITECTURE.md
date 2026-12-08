@@ -409,7 +409,7 @@ cleans, room names and what the robot supports) reaches the manager and the
 history only through `CleanDataSource`: `supports_live`, `supports_history`,
 `supports_dust_count`, `live_timeline`, `record_ids`, `record`, `timeline`,
 `room_names`, `rooms_of_map`, `current_map_flag` and `map_name`, and for the
-obstacle photos `supports_photos`, `obstacle_photos`, `photo`, `large_photo` and
+obstacle photos `supports_photos`, `obstacle_photos`, `photo` and
 `photos_enabled`. The seam does not cover the rest: `manager.py`
 reads core's status trait (through `activity.py` and `live.py`) and the
 coordinator's `last_update_success` itself, subscribes to the coordinator for

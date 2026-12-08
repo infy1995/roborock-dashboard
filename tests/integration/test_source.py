@@ -1,17 +1,28 @@
 import json
 import logging
+from collections.abc import Callable
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from roborock.data import CombinedMapInfo, NamedRoomMapping
+from roborock.devices.rpc import v1_channel
+from roborock.devices.rpc.v1_channel import BlobRpcChannel, RpcChannel, RpcStrategy
 from roborock.devices.traits.v1.home import HomeTrait
 from roborock.devices.traits.v1.map_content import MapContent
 from roborock.devices.traits.v1.obstacle_photos import ObstaclePhotoTrait
 from roborock.exceptions import RoborockException
+from roborock.protocols.v1_protocol import (
+    RequestMessage,
+    SecurityData,
+    create_blob_response_decoder,
+)
+from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.roborock_typing import RoborockCommand
+from roborock.util import RoborockLoggerAdapter
 from vacuum_map_parser_base.map_data import MapData, Obstacle, ObstacleDetails
 
 from custom_components.roborock_dashboard.parsing import (
@@ -37,6 +48,7 @@ from tests.contract import (
     assert_record_contract,
     assert_record_timeline_contract,
 )
+from tests.parsing.test_blob import PART, blob, cut, frame
 from tests.timeline_helpers import BASE, page, stored
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "live_timeline_page.json"
@@ -665,25 +677,82 @@ def photo_block(block_type: int, payload: bytes) -> bytes:
 PHOTO_ANSWER = photo_block(1, b"other") + photo_block(3, JPEG)
 
 
+def photo_frames(
+    request_id: int, data: bytes = PHOTO_ANSWER, header_size: int = 56
+) -> list[RoborockMessage]:
+    """A blob answer in two frames, 300 and 301, as a large photo comes."""
+    payload = bytearray(blob(data, header_size=header_size))
+    payload[8:12] = request_id.to_bytes(4, "little")
+    first, last = cut(bytes(payload), 2)
+    return [frame(first, 1, protocol=PART), frame(last, 2)]
+
+
+class Transport:
+    """Stands in for the cloud channel: publishing a request answers it."""
+
+    def __init__(self, answer: Callable[[int], list[RoborockMessage]]) -> None:
+        self.answer = answer
+        self.sent: list[RequestMessage] = []
+        self.listeners: list[Callable[[RoborockMessage], None]] = []
+
+    def encode(self, request: RequestMessage) -> RoborockMessage:
+        self.sent.append(request)
+        return RoborockMessage(protocol=RoborockMessageProtocol.RPC_REQUEST)
+
+    async def subscribe(
+        self, callback: Callable[[RoborockMessage], None]
+    ) -> Callable[[], None]:
+        self.listeners.append(callback)
+        return lambda: self.listeners.remove(callback)
+
+    async def publish(self, message: RoborockMessage) -> None:
+        for part in self.answer(self.sent[-1].request_id):
+            for listener in list(self.listeners):
+                listener(part)
+
+
 def make_photo_api(
-    answer: object = PHOTO_ANSWER, camera: object = None
-) -> tuple[SimpleNamespace, AsyncMock, AsyncMock]:
-    """Return an api with the library's own trait, and its two channels."""
-    blob = AsyncMock(side_effect=[answer])
+    answer: Callable[[int], list[RoborockMessage]] = photo_frames,
+    *,
+    key_error: Exception | None = None,
+    camera: object = None,
+) -> tuple[SimpleNamespace, SimpleNamespace]:
+    """Return an api with the library's own trait and blob channel.
+
+    Only what goes to the robot is made up: ``key`` answers the key request,
+    ``transport`` the photo request, ``standard`` the camera status.
+    """
+    key = AsyncMock(return_value={"pub_key": {"e": "made-up"}}, side_effect=key_error)
+    transport = Transport(answer)
+    health = AsyncMock()
+    strategy = RpcStrategy(
+        name="mqtt",
+        channel=transport,
+        encoder=transport.encode,
+        decoder=create_blob_response_decoder(),
+        health_manager=health,
+    )
+    logger = RoborockLoggerAdapter(duid="fake", logger=logging.getLogger("fake"))
     standard = AsyncMock(side_effect=[camera])
     trait = ObstaclePhotoTrait(SimpleNamespace(send_command=standard))
     # As the library wires the channel the trait asks for.
-    trait._rpc_channel = SimpleNamespace(send_command=blob)
+    trait._rpc_channel = BlobRpcChannel(
+        SimpleNamespace(send_command=key),
+        RpcChannel(lambda: [strategy], logger),
+        SecurityData(endpoint="made-up", nonce=bytes(16)),
+    )
     api, _ = make_api([])
     api.obstacle_photos = trait
-    return api, blob, standard
+    return api, SimpleNamespace(
+        key=key, transport=transport, health=health, standard=standard
+    )
 
 
 def test_protocol_declares_the_photo_members() -> None:
     assert isinstance(CleanDataSource.supports_photos, property)
     assert callable(CleanDataSource.obstacle_photos)
     assert callable(CleanDataSource.photo)
-    assert callable(CleanDataSource.large_photo)
+    assert not hasattr(CleanDataSource, "large_photo")
     assert callable(CleanDataSource.photos_enabled)
 
 
@@ -695,14 +764,14 @@ def test_photo_errors_are_plain_exceptions() -> None:
 def test_obstacle_photos_come_from_the_maps_without_a_request() -> None:
     data = MapData()
     data.obstacles_with_photo = [Obstacle(0, 0, ObstacleDetails(49, photo_name="p1"))]
-    api, blob, standard = make_photo_api()
+    api, robot = make_photo_api()
     api.home = SimpleNamespace(home_map_content={0: MapContent(map_data=data)})
     api.maps = SimpleNamespace(current_map=0)
     assert RawCommandSource(api).obstacle_photos() == [ObstaclePhotoRef("p1", 49)]
     assert isinstance(HomeTrait.home_map_content, property)
     api.command.send.assert_not_awaited()
-    blob.assert_not_awaited()
-    standard.assert_not_awaited()
+    robot.key.assert_not_awaited()
+    robot.standard.assert_not_awaited()
 
 
 def _map_with_photo(photo_id: str, code: int) -> MapContent:
@@ -745,38 +814,91 @@ def test_obstacle_photos_without_maps_are_none(home: object) -> None:
     assert RawCommandSource(api).obstacle_photos() == []
 
 
-async def test_photo_asks_for_the_small_one() -> None:
-    api, blob, _ = make_photo_api()
+async def test_photo_joins_a_large_answer() -> None:
+    api, robot = make_photo_api()
     source = RawCommandSource(api)
     assert source.supports_photos is True
     assert await source.photo("p1") == JPEG
-    blob.assert_awaited_once_with(
-        RoborockCommand.GET_PHOTO, params={"img_id": "p1", "type": 1}
-    )
+    [request] = robot.transport.sent
+    assert request.method == RoborockCommand.GET_PHOTO
+    assert request.params["data_filter"] == {"img_id": "p1", "type": 0}
+    robot.key.assert_awaited_once_with(RoborockCommand.GET_RANDOM_PKEY)
+    robot.health.on_success.assert_awaited_once()
+    # A decoder per request: the same frames are joined again.
+    assert await source.photo("p1") == JPEG
 
 
-async def test_large_photo_asks_type_zero() -> None:
-    api, blob, _ = make_photo_api()
-    assert await RawCommandSource(api).large_photo("p1") == JPEG
-    blob.assert_awaited_once_with(
-        RoborockCommand.GET_PHOTO, params={"img_id": "p1", "type": 0}
-    )
-
-
-@pytest.mark.parametrize("method", ["photo", "large_photo"])
-@pytest.mark.parametrize("answer", [b"", photo_block(3, b"")])
-async def test_an_empty_photo_is_an_error(method: str, answer: bytes) -> None:
+@pytest.mark.parametrize("data", [b"", photo_block(3, b"")])
+async def test_an_empty_photo_is_an_error(data: bytes) -> None:
     """The library takes only bytes that begin as a PNG or a JPEG."""
-    api, _, _ = make_photo_api(answer)
+    api, _ = make_photo_api(lambda request_id: photo_frames(request_id, data))
     with pytest.raises(RoborockException):
-        await getattr(RawCommandSource(api), method)("p1")
+        await RawCommandSource(api).photo("p1")
 
 
 @pytest.mark.parametrize("answer", [None, {"result": "ok"}, "ok", ["ok"]])
-async def test_large_photo_needs_bytes(answer: object) -> None:
-    api, _, _ = make_photo_api(answer)
-    with pytest.raises(ValueError, match="get_photo"):
-        await RawCommandSource(api).large_photo("p1")
+async def test_photo_needs_bytes(answer: object) -> None:
+    api, _ = make_photo_api()
+    with (
+        patch.object(BlobRpcChannel, "send_command", AsyncMock(return_value=answer)),
+        pytest.raises(ValueError, match="get_photo"),
+    ):
+        await RawCommandSource(api).photo("p1")
+
+
+async def test_photo_tells_a_timeout_apart() -> None:
+    api, robot = make_photo_api(lambda request_id: photo_frames(request_id)[:1])
+    with patch.object(v1_channel, "_TIMEOUT", 0.01), pytest.raises(PhotoTimeout):
+        await RawCommandSource(api).photo("p1")
+    robot.health.on_timeout.assert_awaited_once()
+
+
+async def test_a_refused_photo_answer_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The library logs only the type of what the decoder raises."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.roborock_dashboard")
+    api, _ = make_photo_api(lambda request_id: photo_frames(request_id, header_size=8))
+    with patch.object(v1_channel, "_TIMEOUT", 0.01), pytest.raises(PhotoTimeout):
+        await RawCommandSource(api).photo("p1")
+    assert (
+        "Obstacle photo answer refused: Invalid V1 blob response header size"
+        in caplog.messages
+    )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "not set up",
+        "no private attributes",
+        "an attribute gone",
+        "another raw channel",
+        "no decoder field",
+    ],
+)
+async def test_photo_with_another_library_channel(change: str) -> None:
+    api, robot = make_photo_api()
+    trait = api.obstacle_photos
+    send = AsyncMock()
+    patched = nullcontext()
+    if change == "not set up":
+        trait._rpc_channel = None  # as the library builds a trait
+    elif change == "no private attributes":
+        trait._rpc_channel = SimpleNamespace(send_command=send)
+    elif change == "an attribute gone":
+        del trait._rpc_channel._security_data
+    elif change == "another raw channel":
+        trait._rpc_channel._raw_blob_rpc_channel = SimpleNamespace(send_command=send)
+    else:
+        patched = patch(
+            "custom_components.roborock_dashboard.source.fields", return_value=()
+        )
+    with patched, pytest.raises(PhotosUnsupported):
+        await RawCommandSource(api).photo("p1")
+    robot.key.assert_not_awaited()
+    send.assert_not_awaited()
+    assert robot.transport.sent == []
 
 
 # Bit 10 of the camera status says that photos of map objects are taken.
@@ -784,10 +906,10 @@ async def test_large_photo_needs_bytes(answer: object) -> None:
 async def test_photos_enabled_reads_the_camera_status(
     status: int, enabled: bool
 ) -> None:
-    api, blob, standard = make_photo_api(camera=[status])
+    api, robot = make_photo_api(camera=[status])
     assert await RawCommandSource(api).photos_enabled() is enabled
-    standard.assert_awaited_once_with(RoborockCommand.GET_CAMERA_STATUS)
-    blob.assert_not_awaited()
+    robot.standard.assert_awaited_once_with(RoborockCommand.GET_CAMERA_STATUS)
+    robot.key.assert_not_awaited()
 
 
 @pytest.mark.parametrize("has_attribute", [False, True])
@@ -800,8 +922,6 @@ async def test_no_photo_trait(has_attribute: bool) -> None:
     with pytest.raises(PhotosUnsupported):
         await source.photo("p1")
     with pytest.raises(PhotosUnsupported):
-        await source.large_photo("p1")
-    with pytest.raises(PhotosUnsupported):
         await source.photos_enabled()
     send.assert_not_awaited()
 
@@ -809,16 +929,16 @@ async def test_no_photo_trait(has_attribute: bool) -> None:
 async def call_photo(source: RawCommandSource, method: str) -> object:
     if method == "photos_enabled":
         return await source.photos_enabled()
-    return await getattr(source, method)("p1")
+    return await source.photo("p1")
 
 
-PHOTO_METHODS = ["photo", "large_photo", "photos_enabled"]
+PHOTO_METHODS = ["photo", "photos_enabled"]
 
 
 @pytest.mark.parametrize("method", PHOTO_METHODS)
 async def test_timeout_is_told_apart(method: str) -> None:
     error = RoborockException(TIMED_OUT)
-    api, _, _ = make_photo_api(error, camera=error)
+    api, _ = make_photo_api(key_error=error, camera=error)
     with pytest.raises(PhotoTimeout) as raised:
         await call_photo(RawCommandSource(api), method)
     assert raised.value.__cause__ is error
@@ -827,7 +947,7 @@ async def test_timeout_is_told_apart(method: str) -> None:
 @pytest.mark.parametrize("method", PHOTO_METHODS)
 async def test_another_library_error_stays_one(method: str) -> None:
     error = RoborockException("No available connection to send command")
-    api, _, _ = make_photo_api(error, camera=error)
+    api, _ = make_photo_api(key_error=error, camera=error)
     with pytest.raises(RoborockException) as raised:
         await call_photo(RawCommandSource(api), method)
     assert raised.value is error
