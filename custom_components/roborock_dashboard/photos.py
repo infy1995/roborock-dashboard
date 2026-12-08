@@ -289,6 +289,12 @@ class PhotoCollector:
             if isinstance(err, PhotoTimeout):
                 self._note_timeout()
             return
+        # Asked only for the tab, it is asked while nothing is saved, which
+        # alone resets the count: its answer breaks the row of timeouts, as
+        # long as they have not stopped the requests. Asked before a photo, it
+        # does not, so that photos that keep timing out still stop.
+        if self._for_tab and not self._run.stopped:
+            self._run.timeouts = 0
         known = self._known()
         self._asked, self._enabled, self._answer = time.monotonic(), enabled, enabled
         self._tell(known)

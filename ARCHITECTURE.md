@@ -282,8 +282,12 @@ can still add to core's, and then the library may reconnect.
 `PHOTO_MAX_TIMEOUTS` timeouts of any photo request (also the capture check)
 without a photo saved between them stop every photo request; as a photo that
 timed out is not asked again, those are two different photos or capture checks,
-in any mix. Only a saved picture resets that count. A reload resets neither it
-nor the failed attempts.
+in any mix. A saved picture resets that count, and so does an answer to the
+capture question asked only for the Photos tab, while the count has not stopped
+the requests: that question is asked while nothing is saved, so its timeouts
+days apart would else stop every vacuum. An answer to the question asked before
+a photo resets nothing, so photos that keep timing out still stop. A reload
+resets neither the count nor the failed attempts.
 As the library's count is one per account, and so for all vacuums, at most one
 photo job of any vacuum is in flight in the run (`PhotoRun.claim`): with the
 stop after two timeouts and the check before a job starts, photo requests alone

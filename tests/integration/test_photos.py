@@ -416,6 +416,26 @@ async def test_the_tab_question_waits_while_photo_requests_are_stopped(
     assert await setup.poll(seconds=700) == []
 
 
+async def test_an_answered_tab_question_breaks_the_row_of_timeouts(
+    setup: Setup,
+) -> None:
+    """Asked while nothing is saved, its timeouts days apart stop nothing."""
+    run = setup.hass.data[photos_module.PHOTO_RUN]
+    setup.robot.refs = []
+    setup.robot.errors["enabled"] = [PhotoTimeout(), None, PhotoTimeout()]
+    assert await setup.poll() == ["enabled"]
+    assert run.timeouts == 1
+    assert await setup.poll(seconds=601) == ["enabled"]
+    assert run.timeouts == 0
+    assert await setup.poll(seconds=601) == ["enabled"]
+    assert run.timeouts == 1
+    assert not run.stopped
+    # Once stopped, an answer does not start the requests again.
+    run.timeouts = PHOTO_MAX_TIMEOUTS
+    await setup.manager.photos.async_run(("enabled", None))
+    assert run.stopped
+
+
 async def test_capture_off_is_kept_through_a_failed_question(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -510,7 +530,9 @@ async def test_a_capture_check_timeout_counts(setup: Setup) -> None:
     setup.robot.errors["enabled"] = [PhotoTimeout()]
     setup.robot.errors["photo"] = [PhotoTimeout()]
     assert await setup.poll() == ["enabled"]
-    assert await setup.poll(seconds=601) == ["enabled"]  # succeeds, resets nothing
+    # Asked before a photo fetch, its answer resets nothing.
+    assert await setup.poll(seconds=601) == ["enabled"]
+    assert setup.hass.data[photos_module.PHOTO_RUN].timeouts == 1
     assert await setup.poll() == [f"photo {IDS[0]}"]
     assert await setup.poll(seconds=700) == []
 
