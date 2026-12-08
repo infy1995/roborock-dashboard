@@ -70,7 +70,9 @@ cleans over core's connection. It keeps those records in your Home Assistant,
 stores no tokens or credentials, contacts no service of its own and passes your
 data to nobody. Only if you turn it on, it also keeps the
 [obstacle photos](https://github.com/infy1995/roborock-dashboard/blob/main/docs/photos.md),
-camera pictures of your home, in your Home Assistant and its backups.
+camera pictures of your home, in your Home Assistant and its backups. Without
+that, a photo is asked for only when you select an obstacle on the card's map,
+shown and not saved.
 
 ## Documentation
 

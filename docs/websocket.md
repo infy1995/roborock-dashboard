@@ -7,7 +7,8 @@ Commands of the Home Assistant websocket API serve the live clean, the
 version 0.x. Like other websocket commands they need an authenticated
 connection; none needs an administrator. They only read, except
 `photo_update` and `photo_delete`, which change the photos saved in Home
-Assistant. No command changes anything on the vacuum.
+Assistant, and `obstacle_photo`, which may ask the robot for a photo and, with
+saving on, saves it. No command changes anything on the vacuum.
 
 | Command | What it returns |
 | --- | --- |
@@ -20,6 +21,7 @@ Assistant. No command changes anything on the vacuum.
 | [`roborock_dashboard/subscribe_photos`](#roborock_dashboardsubscribe_photos) | The saved obstacle photos, on every change. |
 | [`roborock_dashboard/photo_update`](#roborock_dashboardphoto_update) | Nothing; it stars or unstars a photo (adds it to favorites or removes it). |
 | [`roborock_dashboard/photo_delete`](#roborock_dashboardphoto_delete) | Nothing; it deletes a photo. |
+| [`roborock_dashboard/obstacle_photo`](#roborock_dashboardobstacle_photo) | A link to the photo of an obstacle on the map. |
 
 ## Input
 
@@ -43,7 +45,8 @@ Returns the current payload once, as the result of the command.
 
 The command first returns an empty result, then sends an event message with the
 current payload, and another one after every successful read of the timeline,
-every change of the status fields, every change of the saved photos, every
+every change of the status fields, every change of the obstacles on the map,
+every change of the saved photos, every
 change of the robot's answer whether it takes obstacle photos, and when a photo
 request of this vacuum finds that the library cannot ask for photos (for
 `has_photos_tab`). Each message carries the whole payload, not a difference. End it with the standard `unsubscribe_events` command, passing the
@@ -64,7 +67,32 @@ request of this vacuum finds that the library cannot ask for photos (for
 | `room_id` | integer or null | The room being cleaned: the last one entered or started and not yet finished. |
 | `rooms` | object | Room names from the current map, keyed by room number as a string (e.g. `{"16": "Kitchen"}`); empty if there are none. |
 | `map_entity` | string or null | The entity id of core's image entity of the current map, for example `image.saros_10r_downstairs`; null when it is unknown: no current map, a map core has no record of, or an image entity that is not registered (a renamed map), disabled, not loaded or that of another map (see [troubleshooting](troubleshooting.md#log-messages-to-look-for)). |
+| `obstacles` | object or null | The obstacles on the current map, placed on the picture of `map_entity`, see below; null when they cannot be placed: no map entity, no map or picture of it, a rotated map, or they cannot be read. |
 | `events` | list | The steps of the timeline, in the order the robot sends them. |
+
+`obstacles`:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `width`, `height` | integer | The size in pixels of the map picture the positions are for. A client should draw nothing on a picture of another size. |
+| `items` | list | The obstacles; may be empty. |
+
+They are those of the map's list of obstacles with photos or, on a map without
+that list, of its plain list. Left out: those ignored in the Roborock app, those
+within 300 of the robot's map units of the dock (600 where core reports a dock
+other than the plain charging one), those outside the picture and repeats of a
+`key`.
+
+Each item of `items`:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `key` | string | Names the obstacle from one payload to the next: `id` if it has one, else a hash of its place and type. |
+| `id` | string or null | The photo's id in this integration (the `uid` of a saved photo), for [`obstacle_photo`](#roborock_dashboardobstacle_photo); null without a photo. A photo need not be saved to have one. |
+| `type` | string | The kind of obstacle, as in the [photos](#roborock_dashboardphotos). |
+| `code` | integer or null | The obstacle type code of the robot's map. |
+| `accuracy` | integer or null | How sure the robot was, in percent. |
+| `x`, `y` | number | The place on the picture, as fractions of its width and height from its top left corner (0 to 1, four decimals). |
 
 Each item of `events`:
 
@@ -235,8 +263,9 @@ Requests are not queued, so ask again later.
 {"id": 5, "type": "roborock_dashboard/photos", "entity_id": "vacuum.my_vacuum"}
 ```
 
-Returns the saved [obstacle photos](photos.md) of the vacuum. Neither this nor
-the other photo commands send anything to the robot.
+Returns the saved [obstacle photos](photos.md) of the vacuum. This command,
+`subscribe_photos`, `photo_update` and `photo_delete` send nothing to the robot;
+only [`obstacle_photo`](#roborock_dashboardobstacle_photo) may.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -312,11 +341,55 @@ photos.
 Deletes a photo for good; it is not saved again while it is among the last 2000
 deleted photos of the vacuum. The result is null.
 
+## `roborock_dashboard/obstacle_photo`
+
+```json
+{"id": 9, "type": "roborock_dashboard/obstacle_photo", "entity_id": "vacuum.my_vacuum", "uid": "00000000000000000001"}
+```
+
+For a user who selected an obstacle on the map. `uid` is the `id` of an item of
+[`obstacles`](#live-payload) (the field is not called `id`, which is the number
+of the websocket message). The result is a link to the picture:
+
+```json
+{"url": "/api/roborock_dashboard/photo/0123456789abcdef/00000000000000000001?authSig=example"}
+```
+
+A saved photo, or one still held in memory, is answered at once, without a
+request. Otherwise the obstacle has to be on the current map, and the robot is
+asked for that one photo; the answer waits for it. It is asked also with "Save
+obstacle photos" off and while the vacuum cleans. With saving on the photo is
+saved; otherwise (or if it was deleted before or cannot be written) it is held
+in memory for 60 seconds, at most 4 for each vacuum, and written to no file.
+The link is signed like those of the [photos](#roborock_dashboardphotos), but
+one to a picture in memory works only as long as it is held, so load it at once.
+The picture itself never goes over the websocket.
+
+Requests are not queued. The command answers `busy` while a live timeline read,
+a record or timeline asked on demand or another photo request of this vacuum is
+in flight, or a photo request of another vacuum is in flight or has the next
+turn. A request for the same photo that is already in flight is waited for. A
+background request of the history is abandoned for it. The request itself is
+abandoned (its answer is `busy`) when a live read is due and it has run for more
+than 30 seconds, or at once for a forced read or a record or timeline asked on
+demand.
+
+| Code | When |
+| --- | --- |
+| `not_found` | No obstacle of the current map has a photo with this `uid`. |
+| `busy` | Another request is in the way, see above. |
+| `no_photo` | The robot gave no picture, or this photo failed too often (or timed out once) and is not asked again in this run. |
+| `unavailable` | It cannot be asked now: the vacuum is not loaded or `entity_id` matches none ("Vacuum not found"), the last update of the core Roborock integration failed, the robot or the library has no obstacle photos, photo requests are stopped, the map cannot be read, or the integration is stopping. |
+
+The message of an error is `No photo of this obstacle now: <reason>`, with a
+reason of the [`Obstacle photo tap`](troubleshooting.md#log-messages-to-look-for)
+log lines.
+
 ## Errors
 
 | Code | When |
 | --- | --- |
-| `not_found` ("Vacuum not found") | The entity does not exist, has no device, or its device is not a vacuum this integration currently manages (for example while the integration is not loaded). |
+| `not_found` ("Vacuum not found") | The entity does not exist, has no device, or its device is not a vacuum this integration currently manages (for example while the integration is not loaded). `obstacle_photo` answers `unavailable` instead, and has [codes of its own](#roborock_dashboardobstacle_photo). |
 | `not_found` ("Record not found") | `record` only: the id is neither stored nor in the robot's list of past cleans. |
 | `unavailable` ("Record not available now; try again later") | `record` only: the record is not stored and cannot be read now, or `fetch` is false (see above). |
 | `not_found` ("no such photo") | `photo_update` and `photo_delete` only: there is no saved photo with this `uid`. |

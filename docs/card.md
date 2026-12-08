@@ -4,7 +4,8 @@ The card shows one vacuum: its name and battery level, a "Now" panel with the
 current clean or the last one, a "History" panel with the past cleans and, for a
 vacuum with obstacle photos, a "Photos" panel with the saved ones. It controls
 nothing on the vacuum. The only things it changes are the saved photos in your
-Home Assistant, which you can [add to favorites and delete](#photos).
+Home Assistant: you can [add them to favorites and delete them](#photos), and
+with saving on, a photo you open [on the map](#obstacles-on-the-map) is saved.
 
 ## Adding it
 
@@ -143,6 +144,10 @@ a zoomed map with one finger. One finger on the whole map scrolls the page as
 usual, and a pinch on the map does not zoom the page. A double tap does nothing;
 to show the whole map again, pinch it back or use its button.
 
+A click or tap on an [obstacle pin](#obstacles-on-the-map) opens it. A drag or a
+pinch that starts on a pin moves the map as anywhere else and opens nothing, and
+a double click on a pin does not show the whole map.
+
 The card asks for the picture only while it can be seen: the card is on the
 page, in view, in a tab that is shown and on a panel that is open, and Home
 Assistant is connected. While Home Assistant restarts or the Roborock
@@ -156,6 +161,44 @@ only. A map that cannot be loaded is left out.
 There is no map when the vacuum has no map yet, or when core's image entity of
 the map is disabled or not available (enable it under Settings > Devices &
 services > Roborock; see [Troubleshooting](troubleshooting.md)).
+
+### Obstacles on the map
+
+The map shows a pin where the robot saw each obstacle, its tip on the spot,
+while the vacuum cleans and between cleans. A pin has the colour and symbol of
+its kind, for example orange with a paw for a pet, brown for pet waste and blue
+for a wire; a red warning sign is an obstacle without a more precise kind. Pins
+are larger on a larger map and keep their size when you zoom.
+
+Pins that would cover each other become one pin with their count (more than 99
+reads "99+"). Zooming in separates those that can be separated.
+
+Select a pin to see the obstacle: its name, how sure the robot was, if it said
+so, and its photo. On a phone (a window up to 600 px wide or up to 500 px high)
+the view fills the screen and "Back" closes it; on a larger screen it is a popup,
+closed with its button, the Escape key or a click beside it. For a pin of
+several obstacles, "Previous" and "Next" step through them. The view stays open
+when a clean starts or ends, and closes when its obstacle leaves the map.
+
+A photo that is [saved](photos.md) shows at once. Otherwise the integration asks
+the robot for that one photo, which can take a while ("Loading…"); with saving
+off it is [shown and not saved](photos.md#a-photo-from-the-map). Instead of the
+photo the view may say:
+
+| Text | Meaning |
+| --- | --- |
+| No photo | The obstacle has no photo, the robot gave none, or it is no longer on its map. |
+| The vacuum is busy, try again | Another request to a vacuum is in the way. Select the pin again a little later. |
+| The photo is not available now | It cannot be asked for or loaded right now, for example because the robot is offline. |
+
+The robot has photos only of its newest clean. There is no pin close to the
+dock, and none for an obstacle you ignored in the Roborock app. A vacuum with no
+pins at all may have no obstacles on its map (see
+[Troubleshooting](troubleshooting.md#common-checks)).
+
+The core Roborock integration can draw obstacles into the map picture itself
+("Obstacles" and "Obstacles with photo" in its options, off by default). If you
+turned them on and they double the pins, turn them off there.
 
 ## History
 
@@ -400,7 +443,6 @@ Settings > Dashboards > Resources.
 
 Features arrive in later versions. Planned, not available yet:
 
-- obstacles and clicks on the map;
 - statistics and consumables with the reset buttons of the core integration;
 - later, controls (cleaning modes, dock and other settings), each as its own
   reviewed step.

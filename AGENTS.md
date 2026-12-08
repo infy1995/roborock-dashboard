@@ -16,7 +16,8 @@ goes into this file.
 
 - The integration never changes anything on a vacuum. The only changes it makes
   are to what Home Assistant saved: obstacle photos can be added to favorites,
-  removed from them and deleted, by any signed-in user.
+  removed from them and deleted, by any signed-in user, and with saving on a
+  user's tap on an obstacle of the map saves its photo.
 - The photo view keeps `requires_auth = False` and checks the signed-in flag
   itself, answering 404, so that an old link never counts as a failed login. No
   photo uid or link goes into a log line.
@@ -30,10 +31,18 @@ goes into this file.
   missing timeline (all its pages), on demand, under the same gates as
   background reads. Requests to a robot stay few, and a vacuum has at most one
   in flight.
+- A user's tap on an obstacle of the map may ask for that one photo, also during
+  a clean and with saving off, and without the question whether the robot takes
+  photos. It keeps the one-request-per-vacuum gate and the one photo request of
+  all vacuums, is not queued, and may abandon a background history request, never
+  a live read or a record on demand. A picture that is not saved is held in
+  memory only, for a short time, never written to disk or a store, and served by
+  the photo view over a signed link; picture bytes never go over the websocket.
 - While a clean runs the history may read older, finished cleans; the clean in
   progress is read only after it ended.
-- Obstacle photos may be read while a clean runs, one at a time, only after live
-  reads and the history, and only with the option to save them on. The same
+- On its own (without a tap), the integration may read obstacle photos while a
+  clean runs, one at a time, only after live reads and the history, and only with
+  the option to save them on. The same
   holds for the question whether the robot takes photos (a setting of the
   Roborock app), asked at most every 10 minutes: before photos are fetched, and
   also when it alone decides the card's Photos tab (no photo saved, none to
@@ -41,7 +50,8 @@ goes into this file.
 - The card's own re-reads (after a history push, or a repeat of a read that the
   integration answered) send `fetch: false`; only opening a record may let the
   integration ask the robot, also when that read is repeated because the
-  integration never answered it.
+  integration never answered it. The card asks for the photo of an obstacle only
+  when the user selects or steps to it, once.
 - Do not put device ids into anything persisted (store keys and contents, entry
   data); use a hash. The one existing exception is the entity `unique_id`, which
   contains the full device id (`duid`) and must not be changed.

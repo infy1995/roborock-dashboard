@@ -7,7 +7,9 @@ what the robot reports step by step, and each clean that finished with its
 record. The integration keeps those records in a
 [clean history](#clean-history). It never changes anything on your vacuum. The
 only changes it makes are to what Home Assistant saved: any signed-in user can
-add [obstacle photos](photos.md) to favorites, remove them and delete them.
+add [obstacle photos](photos.md) to favorites, remove them and delete them, and
+with saving on, [selecting an obstacle on the map](photos.md#a-photo-from-the-map)
+saves its photo.
 
 If core has not registered the vacuum's device yet, the entities are added as
 soon as it does.
@@ -392,5 +394,5 @@ Dashboard). Changing an option reloads the integration.
 | --- | --- | --- | --- |
 | Cleans to keep per vacuum | 10 to 1000 cleans | 30 | Number of past cleans kept in the [clean history](#clean-history) of each vacuum. |
 | Live refresh interval | 5 to 120 seconds | 15 | Minimum seconds between live clean timeline reads while the vacuum cleans. It also applies while the dock finishes; the exceptions are listed under [When the timeline is read](#when-the-timeline-is-read). |
-| Save obstacle photos | on or off | off | Keeps the photos your vacuum takes of obstacles and pets on this Home Assistant, also in its backups. They are camera pictures of your home. Only the photos of the map in use are saved, one per update from the core integration, after the timeline and the history; turning it off keeps what was saved until it expires. See [Obstacle photos](photos.md). |
+| Save obstacle photos | on or off | off | Keeps the photos your vacuum takes of obstacles and pets on this Home Assistant, also in its backups. They are camera pictures of your home. Only the photos of the map in use are saved, one per update from the core integration, after the timeline and the history; turning it off keeps what was saved until it expires. A photo you [select on the map](photos.md#a-photo-from-the-map) is asked for and shown also with this off, but not saved. See [Obstacle photos](photos.md). |
 | Keep photos for | 1 to 90 days | 7 | Days until a saved photo is deleted. At most 500 photos outside [favorites](photos.md#favorites-and-delete) per vacuum are kept; favorites do not expire. Removing the integration deletes all of them. |
