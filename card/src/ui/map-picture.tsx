@@ -50,6 +50,8 @@ export interface OverlayPlace {
   scale: number;
   /** Whether a point of the picture, in fractions of it, is in what is seen. */
   seen(x: number, y: number): boolean;
+  /** The frame of the map, which holds its buttons. */
+  frame: HTMLElement;
 }
 
 /** The middle of the map, and so of the view, which the buttons zoom at. */
@@ -232,6 +234,8 @@ function Frame({
           Math.abs(down - zoom.y) <= room.y / (2 * zoom.scale)
         );
       },
+      // Drawn: the picture in it has loaded.
+      frame: frame.current!,
     };
   };
   return (

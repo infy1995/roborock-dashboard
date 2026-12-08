@@ -364,6 +364,53 @@ describe('obstacle pins', () => {
       expect(document.activeElement).toBe(root.querySelector('.map-reset'));
     });
 
+    it('gives it back to the pin of its obstacle when a clean ends', async () => {
+      const { root, update } = await shown();
+      pin(root, 'Wire').focus();
+      // The map of the last clean is another one, whose picture loads anew.
+      await update(ready({ ...idle, obstacles: active.obstacles }));
+      expect(pins(root)).toEqual([]);
+      await load(root);
+      expect(document.activeElement).toBe(pin(root, 'Wire'));
+      expect(lines()).toContain(
+        'roborock-dashboard-card: the obstacle marker with the focus went; focus to %s its marker',
+      );
+    });
+
+    it('gives it to the button that shows the whole map when a clean ends without its obstacle', async () => {
+      const { root, update } = await shown();
+      pin(root, 'Wire').focus();
+      await update(ready(withItems([PET], idle)));
+      await load(root);
+      expect(document.activeElement).toBe(root.querySelector('.map-reset'));
+    });
+
+    it('gives it back to its pin after the picture changed its size and back', async () => {
+      const { root, update } = await shown();
+      pin(root, 'Wire').focus();
+      // A picture of another size loaded before the map was drawn again.
+      const img = root.querySelector<HTMLImageElement>('img.map')!;
+      Object.defineProperty(img, 'naturalWidth', { value: 800, configurable: true });
+      await update(ready({ ...active, battery: 50 }));
+      expect(root.querySelector('.map-over')).toBeNull();
+      await load(root);
+      expect(document.activeElement).toBe(pin(root, 'Wire'));
+    });
+
+    it('leaves it where the user moved it while the pins were away', async () => {
+      const { root, update } = await shown();
+      pin(root, 'Wire').focus();
+      await update(ready({ ...idle, obstacles: active.obstacles }));
+      const tab = button(root, 'Now')!;
+      tab.focus();
+      await load(root);
+      expect(document.activeElement).toBe(tab);
+      // Nor later.
+      tab.blur();
+      await update(ready({ ...idle, obstacles: active.obstacles, battery: 50 }));
+      expect(document.activeElement).toBe(document.body);
+    });
+
     it('leaves it where it went before its pin went', async () => {
       const { root, update } = await shown();
       pin(root, 'Wire').focus();

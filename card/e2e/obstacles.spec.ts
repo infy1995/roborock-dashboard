@@ -337,6 +337,19 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     expect(await focused(card)).toBe(NAMES.wire);
   });
 
+  test('a pin with the focus gets it back on the map after the clean ended', async ({ page }) => {
+    const card = await openObstacles(page);
+    await pin(card, 'wire').focus();
+    const scrolled = await page.evaluate(() => window.scrollY);
+    // The switch of the demo, without taking the focus: the map of the clean
+    // goes, and that of the last clean comes with its pins.
+    await page.locator('#next').evaluate((next: HTMLButtonElement) => next.click());
+    await expect(card.locator('h2').first()).toHaveText('Docked');
+    await loadedMap(card);
+    await expect.poll(() => focused(card)).toBe(NAMES.wire);
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  });
+
   test('the wheel over the view does not zoom the map under it', async ({ page }) => {
     // The panel view, where the wheel alone zooms the map.
     const card = await openObstacles(page, { view: 'panel' });

@@ -822,6 +822,7 @@ describe('map picture overlay', () => {
     expect(place.whole).toBeNull();
     expect(place.scale).toBe(1);
     expect([place.seen(0, 0), place.seen(1, 1), place.seen(0.5, 0.5)]).toEqual([true, true, true]);
+    expect(place.frame).toBe(root.querySelector('.map-frame'));
   });
 
   it('tells the size shown and what is seen of a zoomed map', async () => {

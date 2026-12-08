@@ -7,7 +7,7 @@ import { ErrorNotice, Notice } from '../../ui/notice';
 import { scrollRegion } from '../../ui/region';
 import { CurrentClean } from './current-clean';
 import { LastClean } from './last-clean';
-import { ObstaclePins, ObstacleView } from './obstacles';
+import { type FocusedPin, ObstaclePins, ObstacleView } from './obstacles';
 
 /** The obstacles the view was opened with, the one it shows, and which showing that is. */
 interface Opened {
@@ -24,6 +24,8 @@ export function NowPanel(props: PanelProps) {
   const [opened, setOpened] = useState<Opened | null>(null);
   const showings = useRef(0);
   const logged = useRef<string | null>(null);
+  // Above the switch too, so that a pin with the focus outlives its map.
+  const focusedPin = useRef<FocusedPin | null>(null);
   const obstacles = live.status === 'ready' ? live.data.obstacles : undefined;
   const items = obstacles?.items ?? [];
   // Those of the view that are still on the map; it closes when its own leaves.
@@ -88,6 +90,7 @@ export function NowPanel(props: PanelProps) {
         setOpened({ keys, key: keys[0], showing: (showings.current += 1) });
       }}
       logged={logged}
+      focused={focusedPin}
       t={t}
     />
   );

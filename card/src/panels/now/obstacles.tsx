@@ -67,10 +67,17 @@ function pinWidth(whole: { width: number } | null): number {
   return Math.round(Math.min(WIDEST, Math.max(NARROWEST, width)) * 10) / 10;
 }
 
+/** The pin with the focus and the obstacles it holds. */
+export interface FocusedPin {
+  pin: HTMLElement;
+  keys: string[];
+}
+
 /**
  * The pins of the obstacles, drawn over the loaded map picture: one for each,
  * or one with a count for those that would cover each other. `logged` keeps
- * what was logged last, so that only a change is.
+ * what was logged last, so that only a change is. `focused` keeps the pin with
+ * the focus, above the pins, so that it outlives them.
  */
 export function ObstaclePins({
   obstacles,
@@ -78,6 +85,7 @@ export function ObstaclePins({
   preview,
   onOpen,
   logged,
+  focused,
   t,
 }: {
   obstacles: MapObstacles | null | undefined;
@@ -86,6 +94,7 @@ export function ObstaclePins({
   /** Opens the view of these obstacles, the first one shown. */
   onOpen(keys: string[]): void;
   logged: RefObject<string | null>;
+  focused: RefObject<FocusedPin | null>;
   t: Translate;
 }) {
   const reason = hiddenBecause(obstacles, place, preview);
@@ -103,10 +112,12 @@ export function ObstaclePins({
   // The head, in fractions of the picture, which is what is seen of a pin.
   const lift = shown ? (HEAD * width) / (shown.height * scale) : 0;
   const message = reason === null ? `${groups.length} shown` : `hidden: ${reason}`;
-  // The pin with the focus, which a change of the pins may take away: the focus
-  // then goes to the pin that holds its obstacle, else near the map, unless it
-  // went elsewhere before.
-  const focused = useRef<{ pin: HTMLElement; keys: string[]; frame: HTMLElement } | null>(null);
+  // The pin with the focus, which a change of the pins may take away, also with
+  // the pins themselves (a clean that starts or ends draws another map, and a
+  // picture of another size has none): the focus then goes, once there are
+  // pins again, to the one that holds its obstacle, else near the map, unless
+  // it went elsewhere before.
+  const frame = place.frame;
   useLayoutEffect(() => {
     const was = focused.current;
     if (!was) {
@@ -125,7 +136,7 @@ export function ObstaclePins({
     // The map's frame holds the button that shows the whole map.
     console.debug(
       'roborock-dashboard-card: the obstacle marker with the focus went; focus to %s',
-      focusNear(was.frame, was.keys),
+      focusNear(frame, was.keys),
     );
   });
   useEffect(() => {
@@ -168,8 +179,7 @@ export function ObstaclePins({
               ...(several ? {} : { color: colourOf(first.type) }),
             }}
             onFocus={(event) => {
-              const pin = event.currentTarget;
-              focused.current = { pin, keys: group.keys, frame: pin.closest('.map-frame')! };
+              focused.current = { pin: event.currentTarget, keys: group.keys };
             }}
             onBlur={(event) => {
               // Let go of a pin the user left; not of one that loses the focus as
