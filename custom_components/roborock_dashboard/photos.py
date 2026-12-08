@@ -43,7 +43,7 @@ class PhotoRun:
     Kept in ``hass.data``, so that a reload does not reset it.
     """
 
-    # Timeouts since the last photo saved, of any vacuum.
+    # Timeouts since the last picture that arrived, saved or not, of any vacuum.
     timeouts: int = 0
     # The library's photo channel is not the one known: no photo is asked.
     unsupported: bool = False
@@ -398,10 +398,11 @@ class PhotoCollector:
             if isinstance(err, PhotoTimeout):
                 self._note_timeout()
             return
-        # Asked only for the tab, it is asked while nothing is saved, which
-        # alone resets the count: its answer breaks the row of timeouts, as
-        # long as they have not stopped the requests. Asked before a photo, it
-        # does not, so that photos that keep timing out still stop.
+        # Asked only for the tab, it is asked while no photo is saved and none is
+        # to be fetched, so no picture comes to reset the count: its answer
+        # breaks the row of timeouts, as long as they have not stopped the
+        # requests. Asked before a photo, it does not, so that photos that keep
+        # timing out still stop.
         if self._for_tab and not self._run.stopped:
             self._run.timeouts = 0
         known = self._known()

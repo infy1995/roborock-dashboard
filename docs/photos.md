@@ -43,8 +43,9 @@ selecting one shows its photo.
 - With "Save obstacle photos" on, the photo is then saved like any other.
 - With it off, the photo is shown and not saved: Home Assistant serves it from
   memory for about a minute (at most 4 for each vacuum) and writes it to no
-  file. After that minute it is dropped from memory the next time a photo in
-  memory is used (another selected obstacle, or a request for its picture), or
+  file. After that minute it is dropped from memory the next time memory is
+  used for an unsaved photo (an obstacle without a saved photo is selected, the
+  picture of an unsaved photo is requested, or another photo is put there), or
   at a reload or restart; not by a timer.
 - A photo you deleted before is shown the same way and not saved again. So is
   one that cannot be written.

@@ -361,8 +361,9 @@ asked for that one photo; the answer waits for it. It is asked also with "Save
 obstacle photos" off and while the vacuum cleans. With saving on the photo is
 saved; otherwise (or if it was deleted before or cannot be written) it is served
 from memory for 60 seconds, at most 4 for each vacuum, and written to no file.
-After that it is dropped from memory at the next use of the pictures in memory,
-or at a reload; not by a timer.
+After that it is dropped from memory the next time memory is used for an
+unsaved photo (this command or a picture request for one without a saved file,
+or another picture put there), or at a reload; not by a timer.
 The link is signed like those of the [photos](#roborock_dashboardphotos), but
 one to a picture in memory works only as long as it is served, 60 seconds, so
 load it at once.

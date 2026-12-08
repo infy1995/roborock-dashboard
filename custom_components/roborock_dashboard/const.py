@@ -56,7 +56,8 @@ MAX_PHOTO_DAYS = 90
 PHOTO_MAX_ATTEMPTS = 3
 # The answer whether the robot takes photos is asked again after this long.
 PHOTO_CAPTURE_CHECK_SECONDS = 600
-# Photo requests that timed out with no photo saved between them: then none is
+# Photo requests that timed out with no picture arriving between them (saved or
+# not): then none is
 # sent for the rest of the run. Three timeouts in a row on an account's cloud
 # session, core's requests counted too, make the library restart it (at most once
 # in 30 minutes): photo requests alone never reach three, but they can add to
