@@ -25,6 +25,9 @@ from homeassistant.helpers.storage import Store
 from .const import DOMAIN, PHOTO_MAX_GONE, PHOTO_MAX_UNSTARRED, PHOTO_STORAGE_VERSION
 from .parsing.obstacles import MAX_ACCURACY
 
+# Re-exported, as the store's callers name photos by it; mypy needs the alias.
+from .parsing.obstacles import photo_uid as photo_uid  # noqa: PLC0414
+
 _LOGGER = logging.getLogger(__name__)
 
 # Both go into paths, so nothing but these hashes is ever accepted.
@@ -43,11 +46,6 @@ def vacuum_hash(duid: str) -> str:
 def is_vacuum_hash(value: Any) -> bool:
     """Whether a value is a ``vacuum_hash``, as anything put into a path must be."""
     return isinstance(value, str) and _VACUUM.fullmatch(value) is not None
-
-
-def photo_uid(photo_id: str) -> str:
-    """Return our id of a photo; the robot's own id is never kept."""
-    return hashlib.sha256(photo_id.encode()).hexdigest()[:20]
 
 
 @dataclass(frozen=True)

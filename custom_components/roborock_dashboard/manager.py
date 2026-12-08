@@ -24,10 +24,15 @@ from .const import (
 from .history import CleanHistory
 from .live import HandledEvents, LiveClean, current_room, status_fields
 from .options import live_interval, photo_days, retention, save_photos
-from .parsing import CleanRecordDetail, CleanTimeline, CleanTimelineEvent
+from .parsing import (
+    CleanRecordDetail,
+    CleanTimeline,
+    CleanTimelineEvent,
+    MapObstacles,
+)
 from .photo_store import PhotoStore, vacuum_hash
 from .photos import PhotoCollector, unix_now
-from .source import NO_MAP, CleanDataSource, RawCommandSource
+from .source import NO_MAP, CleanDataSource, MapRotated, RawCommandSource
 from .util import short_id
 
 _LOGGER = logging.getLogger(__name__)
@@ -121,6 +126,8 @@ class VacuumManager:
         # What was last logged about the map entity: the error type of a failed
         # read, or the (entity, reason) result: one of the two is ``None``.
         self._map_entity_logged: tuple[str | None, str | None] | str | None = None
+        # What was last logged about the obstacles of the map.
+        self._obstacles_logged: str | None = None
         _LOGGER.debug("Manager created for vacuum %s", short_id(self.duid))
         _LOGGER.debug(
             "Vacuum %s reports a count of dust emptyings: %s",
@@ -285,6 +292,38 @@ class VacuumManager:
             )
         return entity_id
 
+    def _read_obstacles(self, map_entity: str | None) -> MapObstacles | None:
+        """Read the obstacles of the current map, logging on change.
+
+        Only with an entity of that map, as they are shown on its picture. A
+        failure keeps the old ones, but never those of another map.
+        """
+        found: MapObstacles | None = None
+        if map_entity is None:
+            note = "none, no map entity"
+        else:
+            try:
+                found = self.source.map_obstacles()
+            except MapRotated:
+                note = "none, rotated map"
+            except Exception as err:
+                self._log_obstacles(f"unavailable: {type(err).__name__}")
+                same_map = map_entity == self.live.map_entity
+                return self.live.obstacles if same_map else None
+            else:
+                if found is None:
+                    note = "none, no map data"
+                else:
+                    photos = sum(item.uid is not None for item in found.obstacles)
+                    note = f"{len(found.obstacles)}, {photos} with a photo"
+        self._log_obstacles(note)
+        return found
+
+    def _log_obstacles(self, note: str) -> None:
+        if note != self._obstacles_logged:
+            self._obstacles_logged = note
+            _LOGGER.debug("Obstacles of %s: %s", short_id(self.duid), note)
+
     def record_map_entity(
         self, record_id: int, record: CleanRecordDetail
     ) -> str | None:
@@ -346,6 +385,7 @@ class VacuumManager:
         supports_live = self.source.supports_live
         rooms = self._read_room_names()
         map_entity = self._read_map_entity()
+        obstacles = self._read_obstacles(map_entity)
         self._observe_clean(time.monotonic())
         if self._activity.unconfirmed:
             # The robot may still answer with the timeline of the previous clean.
@@ -356,6 +396,7 @@ class VacuumManager:
             supports_live=supports_live,
             rooms=rooms,
             map_entity=map_entity,
+            obstacles=obstacles,
         )
         _LOGGER.debug("Manager for %s started", short_id(self.duid))
         if self.live.active:
@@ -371,10 +412,12 @@ class VacuumManager:
         self._photo_sent = False
         try:
             # What may fail is read before the activity moves on.
+            map_entity = self._read_map_entity()
             source_fields: dict[str, Any] = {
                 "supports_live": self.source.supports_live,
                 "rooms": self._read_room_names(),
-                "map_entity": self._read_map_entity(),
+                "map_entity": map_entity,
+                "obstacles": self._read_obstacles(map_entity),
             }
             now = time.monotonic()
             activity = self._activity

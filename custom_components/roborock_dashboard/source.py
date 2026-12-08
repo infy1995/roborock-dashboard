@@ -18,8 +18,11 @@ from .parsing import (
     CleanTimeline,
     CleanTimelineEvent,
     CleanTimelineParseError,
+    MapObstacles,
     ObstaclePhotoRef,
     create_blob_response_decoder,
+    is_rotated_map,
+    map_obstacles,
     obstacle_photo_refs,
     parse_record_response,
     parse_timeline_page,
@@ -41,6 +44,10 @@ class HistoryTimelineUnsupported(Exception):
 
 class LiveTimelineUnsupported(Exception):
     """The robot cannot report a live clean timeline."""
+
+
+class MapRotated(Exception):
+    """The current map is rotated, so its obstacles cannot be placed on it."""
 
 
 class PhotosUnsupported(Exception):
@@ -163,6 +170,14 @@ class CleanDataSource(Protocol):
 
         Sends nothing. Empty without a current map or its data. Raises if they
         cannot be read.
+        """
+        ...
+
+    def map_obstacles(self) -> MapObstacles | None:
+        """Return the obstacles of the current map, placed on its picture.
+
+        Sends nothing. ``None`` without a current map or a picture of it. Raises
+        ``MapRotated`` for a rotated one, and if they cannot be read.
         """
         ...
 
@@ -418,14 +433,27 @@ class RawCommandSource:
         Core also keeps the maps of other floors, from earlier runs too: their
         photos wait until that floor is the current one.
         """
+        content = self._current_map_content()
+        # The map flag does not matter to the parser.
+        return [] if content is None else obstacle_photo_refs({0: content})
+
+    def map_obstacles(self) -> MapObstacles | None:
+        """Return the obstacles of the current map core holds; sends nothing."""
+        content = self._current_map_content()
+        if content is None:
+            return None
+        if is_rotated_map(content):
+            raise MapRotated("the current map is rotated")
+        return map_obstacles(content)
+
+    def _current_map_content(self) -> Any:
+        """The library's ``MapContent`` of the current map, if core holds it."""
         flag = self.current_map_flag()
         if flag is None:
-            return []
+            return None
         home = getattr(self._api, "home", None)
         contents = getattr(home, "home_map_content", None)
-        if not contents or flag not in contents:
-            return []
-        return obstacle_photo_refs({flag: contents[flag]})
+        return contents.get(flag) if contents else None
 
     def _photo_trait(self) -> Any:
         if not self.supports_photos:

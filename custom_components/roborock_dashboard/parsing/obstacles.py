@@ -1,5 +1,6 @@
-"""The obstacles of the maps that the robot took a photo of."""
+"""The obstacles of the maps: where they are and which have a photo."""
 
+import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -16,6 +17,38 @@ class ObstaclePhotoRef:
     code: int | None
     # How sure the robot was of that type, in whole percent.
     accuracy: int | None = None
+
+
+@dataclass(frozen=True)
+class MapObstacle:
+    """One obstacle of a map, placed on its picture."""
+
+    # The robot's id of the photo: never stored, never logged (nor in the repr).
+    photo_id: str | None = field(repr=False)
+    # ``photo_uid(photo_id)``.
+    uid: str | None
+    # What names the obstacle, also without a photo: ``uid``, else a hash of the
+    # robot's own place and type, which stays while the picture grows.
+    key: str
+    code: int | None
+    accuracy: int | None
+    # Fractions of the picture's width and height, from its top left corner.
+    x: float
+    y: float
+
+
+@dataclass(frozen=True)
+class MapObstacles:
+    """The obstacles of one map and the size of its picture in pixels."""
+
+    width: int
+    height: int
+    obstacles: tuple[MapObstacle, ...]
+
+
+def photo_uid(photo_id: str) -> str:
+    """Return our id of a photo; the robot's own id is never kept."""
+    return hashlib.sha256(photo_id.encode()).hexdigest()[:20]
 
 
 # The unnamed obstacles, for which the app shows no accuracy.
@@ -57,6 +90,20 @@ OBSTACLE_KEYS: Mapping[int, str] = MappingProxyType(
 )
 
 
+def obstacle_type(code: int | None) -> str:
+    """Return the translation key of an obstacle type, known or not."""
+    return "obstacle" if code is None else OBSTACLE_KEYS.get(code, "unknown")
+
+
+def _code(value: Any) -> int | None:
+    # ``type`` rather than ``isinstance``: a boolean is not a code.
+    return value if type(value) is int else None
+
+
+def _photo_id(value: Any) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
 def _accuracy(code: int | None, confidence: Any) -> int | None:
     """Return the map's confidence cut to whole percent, if it is one."""
     if code in _NO_ACCURACY or type(confidence) not in (int, float):
@@ -81,12 +128,63 @@ def obstacle_photo_refs(
             *(map_data.obstacles_with_photo or ()),
             *(map_data.ignored_obstacles_with_photo or ()),
         ):
-            photo_id = obstacle.details.photo_name
-            if not isinstance(photo_id, str) or not photo_id:
+            photo_id = _photo_id(obstacle.details.photo_name)
+            if photo_id is None:
                 continue
-            # ``type`` rather than ``isinstance``: a boolean is not a code.
-            code = obstacle.details.type
-            code = code if type(code) is int else None
+            code = _code(obstacle.details.type)
             accuracy = _accuracy(code, obstacle.details.confidence_level)
             refs.setdefault(photo_id, ObstaclePhotoRef(photo_id, code, accuracy))
     return list(refs.values())
+
+
+def is_rotated_map(content: Any) -> bool:
+    """Whether the picture of a ``MapContent`` is turned, so nothing is placed."""
+    image = getattr(content.map_data, "image", None)
+    return image is not None and image.dimensions.rotation != 0
+
+
+def _first_list(preferred: Any, other: Any) -> Any:
+    """The list with photos if the map has it, else the other one, as the app."""
+    return (other if preferred is None else preferred) or ()
+
+
+def map_obstacles(content: Any) -> MapObstacles | None:
+    """Return the obstacles to show on the picture of one ``MapContent``.
+
+    Without those the user ignored and those outside the picture, each ``key``
+    once. ``None`` without a picture to place them on, also a rotated one.
+    """
+    map_data = content.map_data
+    image = getattr(map_data, "image", None)
+    if image is None or image.is_empty or is_rotated_map(content):
+        return None
+    dimensions = image.dimensions
+    width = int(dimensions.width * dimensions.scale)
+    height = int(dimensions.height * dimensions.scale)
+    if width <= 0 or height <= 0:
+        return None
+    ignored = {
+        (item.x, item.y, item.details.type)
+        for item in _first_list(
+            map_data.ignored_obstacles_with_photo, map_data.ignored_obstacles
+        )
+    }
+    found: dict[str, MapObstacle] = {}
+    for item in _first_list(map_data.obstacles_with_photo, map_data.obstacles):
+        if (item.x, item.y, item.details.type) in ignored:
+            continue
+        point = dimensions.to_img(item)
+        x, y = point.x / width, point.y / height
+        if not (0 <= x <= 1 and 0 <= y <= 1):
+            continue
+        code = _code(item.details.type)
+        photo_id = _photo_id(item.details.photo_name)
+        uid = None if photo_id is None else photo_uid(photo_id)
+        place = f"{item.x},{item.y},{code}".encode()
+        key = uid or hashlib.sha256(place).hexdigest()[:16]
+        accuracy = _accuracy(code, item.details.confidence_level)
+        found.setdefault(
+            key,
+            MapObstacle(photo_id, uid, key, code, accuracy, round(x, 4), round(y, 4)),
+        )
+    return MapObstacles(width, height, tuple(found.values()))

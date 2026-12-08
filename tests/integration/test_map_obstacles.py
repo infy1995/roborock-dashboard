@@ -1,0 +1,191 @@
+"""The obstacles of the current map in the live state."""
+
+import logging
+from typing import Any
+
+import pytest
+from homeassistant.core import HomeAssistant
+from PIL import Image
+from pytest_homeassistant.common import MockConfigEntry
+from roborock.devices.traits.v1.map_content import MapContent
+from vacuum_map_parser_base.config.image_config import ImageConfig
+from vacuum_map_parser_base.map_data import (
+    ImageData,
+    MapData,
+    Obstacle,
+    ObstacleDetails,
+    Point,
+)
+
+from custom_components.roborock_dashboard.manager import VacuumManager
+from custom_components.roborock_dashboard.parsing import photo_uid
+from custom_components.roborock_dashboard.source import MapRotated, RawCommandSource
+from tests.live_helpers import FakeCoordinator, make_properties_api
+
+PHOTO_ID = "SECRETPHOTOID"
+FOUND = "image.map_of_the_test"
+
+
+def content(*obstacles: Obstacle, rotation: int = 0) -> MapContent:
+    data = MapData()
+    data.image = ImageData(
+        0,
+        0,
+        0,
+        100,
+        100,
+        ImageConfig(scale=4, rotate=rotation),
+        Image.new("RGBA", (1, 1)),
+        lambda p: Point(p.x / 50, p.y / 50),
+    )
+    data.obstacles = list(obstacles)
+    return MapContent(map_data=data)
+
+
+def obstacle(place: int = 10, photo: str | None = None) -> Obstacle:
+    details = ObstacleDetails(type=49, photo_name=photo)
+    return Obstacle(place * 50, place * 50, details)
+
+
+def api_of(contents: dict[int, MapContent], flag: int | None = 1) -> Any:
+    api = make_properties_api()
+    api.maps = type("Maps", (), {"current_map": flag})()
+    api.home = type("Home", (), {"home_map_content": contents})()
+    return api
+
+
+def make_manager(
+    hass: HomeAssistant,
+    api: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    entity: list[str | None],
+) -> VacuumManager:
+    """A manager whose map entity is ``entity[0]``; the lookup has its own tests."""
+    manager = VacuumManager(hass, MockConfigEntry(domain="roborock"), FakeCoordinator(api))
+    monkeypatch.setattr(manager, "_read_map_entity", lambda: entity[0])
+    return manager
+
+
+def read(manager: VacuumManager, entity: str | None = FOUND) -> int | None:
+    """Read as a core update does; return how many obstacles there are."""
+    manager.live.obstacles = manager._read_obstacles(entity)
+    manager.live.map_entity = entity
+    found = manager.live.obstacles
+    return None if found is None else len(found.obstacles)
+
+
+def test_the_source_reads_the_current_map_only() -> None:
+    contents = {1: content(obstacle()), 2: content(obstacle(), obstacle(20))}
+    found = RawCommandSource(api_of(contents, 2)).map_obstacles()
+    assert found is not None and len(found.obstacles) == 2
+
+
+@pytest.mark.parametrize(
+    "api",
+    [
+        make_properties_api(),
+        api_of({1: content()}, None),
+        api_of({}),
+        api_of({2: content()}),
+    ],
+)
+def test_the_source_without_a_current_map(api: Any) -> None:
+    assert RawCommandSource(api).map_obstacles() is None
+    api.command.send.assert_not_called()
+
+
+def test_the_source_names_a_rotated_map() -> None:
+    source = RawCommandSource(api_of({1: content(obstacle(), rotation=90)}))
+    with pytest.raises(MapRotated):
+        source.map_obstacles()
+
+
+async def test_obstacles_only_with_a_map_entity(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    api = api_of({1: content(obstacle(), obstacle(20, PHOTO_ID))})
+    manager = make_manager(hass, api, monkeypatch, [FOUND])
+
+    assert read(manager, None) is None
+    assert read(manager) == 2
+    assert read(manager) == 2
+
+    assert caplog.text.count("none, no map entity") == 1
+    assert caplog.text.count("2, 1 with a photo") == 1
+    assert PHOTO_ID not in caplog.text
+    assert photo_uid(PHOTO_ID) not in caplog.text
+
+
+async def test_a_rotated_map_and_no_map_data_give_none(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    contents = {1: content(obstacle())}
+    manager = make_manager(hass, api_of(contents), monkeypatch, [FOUND])
+    assert read(manager) == 1
+
+    contents[1] = content(obstacle(), rotation=90)
+    assert read(manager) is None
+    assert read(manager) is None
+    contents[1] = MapContent(map_data=None)
+    assert read(manager) is None
+
+    assert caplog.text.count("none, rotated map") == 1
+    assert caplog.text.count("none, no map data") == 1
+
+
+async def test_a_failure_keeps_the_obstacles_of_the_same_map(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    manager = make_manager(hass, api_of({1: content(obstacle())}), monkeypatch, [FOUND])
+    assert read(manager) == 1
+
+    def broken() -> None:
+        raise ValueError(PHOTO_ID)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(manager.source, "map_obstacles", broken)
+        assert read(manager) == 1
+        assert read(manager) == 1
+        # Never the obstacles of another map.
+        assert read(manager, "image.another_map") is None
+    assert read(manager) == 1
+
+    assert caplog.text.count("unavailable: ValueError") == 1
+    assert caplog.text.count("1, 0 with a photo") == 2
+    assert PHOTO_ID not in caplog.text
+
+
+async def test_core_updates_push_the_obstacles_on_change(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    contents = {1: content(obstacle())}
+    coordinator = FakeCoordinator(api_of(contents))
+    entry = MockConfigEntry(domain="roborock")
+    entry.add_to_hass(hass)
+    manager = VacuumManager(hass, entry, coordinator)
+    monkeypatch.setattr(manager, "_read_map_entity", lambda: FOUND)
+    await manager.async_start()
+    assert manager.live.obstacles is not None
+    assert len(manager.live.obstacles.obstacles) == 1
+    pushed: list[int] = []
+    manager.add_live_listener(
+        lambda live, events: pushed.append(len(live.obstacles.obstacles))  # type: ignore[union-attr]  # set above
+    )
+
+    coordinator.poll()
+    contents[1] = content(obstacle(), obstacle(20))
+    coordinator.poll()
+    coordinator.poll()
+
+    assert pushed == [2]
+    await manager.async_stop()

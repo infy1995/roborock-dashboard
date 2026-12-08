@@ -22,8 +22,8 @@ from .const import (
     PHOTO_MAX_TIMEOUTS,
     PHOTO_TURN_SECONDS,
 )
-from .parsing import ObstaclePhotoRef
-from .photo_store import PhotoStore, photo_uid, vacuum_hash
+from .parsing import ObstaclePhotoRef, photo_uid
+from .photo_store import PhotoStore, vacuum_hash
 from .source import CleanDataSource, PhotosUnsupported, PhotoTimeout
 from .util import short_id
 

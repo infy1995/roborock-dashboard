@@ -20,7 +20,7 @@ from homeassistant.helpers import config_validation as cv
 from .const import PHOTO_MAX_UNSTARRED, PHOTO_URL_HOURS
 from .manager import VacuumManager
 from .options import photo_days, save_photos
-from .parsing.obstacles import OBSTACLE_KEYS
+from .parsing.obstacles import obstacle_type
 from .photo_store import PhotoStore
 from .photo_view import photo_url
 from .photos import unix_now
@@ -81,9 +81,7 @@ def photos_payload(manager: VacuumManager, links: _Links) -> dict[str, Any]:
         "photos": [
             {
                 "uid": photo.uid,
-                "type": "obstacle"
-                if photo.code is None
-                else OBSTACLE_KEYS.get(photo.code, "unknown"),
+                "type": obstacle_type(photo.code),
                 "code": photo.code,
                 "seen": photo.seen,
                 "accuracy": photo.accuracy,
