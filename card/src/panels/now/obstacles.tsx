@@ -350,8 +350,11 @@ export function ObstacleView({
   count: number;
   showing: number;
   onStep(by: 1 | -1): void;
-  /** The dialog closed, however that came: it is to be forgotten. */
-  onClosed(): void;
+  /**
+   * The dialog closed, however that came: the showing it was shown for (null if
+   * none) is to be forgotten, and not a newer one.
+   */
+  onClosed(showing: number | null): void;
   data: Pick<DashboardData, 'obstaclePhoto'>;
   t: Translate;
 }) {
@@ -374,51 +377,55 @@ export function ObstacleView({
   // when the press of the next click began in it, null for none.
   const opened = useRef(0);
   const began = useRef<number | null>(null);
-  // Whether it was shown for what is wanted. Closed meanwhile, it was dismissed
-  // (by Escape, a button or a click beside it), and its close event, which comes
-  // later, tells so: a draw before that does not show it again.
-  const shownNow = useRef<'no' | 'shown' | 'dismissed'>('no');
+  // The showing the dialog was shown for, and the one that was closed (by
+  // Escape, a button, a click beside it or because it is no longer wanted)
+  // while its close event, which comes later, has not told so: a draw before
+  // that does not show that showing again, but shows a newer one. Both are
+  // forgotten with the close event.
+  const shownFor = useRef<number | null>(null);
+  const closedFor = useRef<number | null>(null);
   // The element follows what is wanted, from what it is: a dialog shown
   // otherwise than modal is shown again as one.
   useLayoutEffect(() => {
     const element = dialog.current!;
+    if (!element.open && shownFor.current !== null && closedFor.current === null) {
+      closedFor.current = shownFor.current;
+      console.debug(
+        'roborock-dashboard-card: obstacle view was closed; not shown again before it says so',
+      );
+    }
     if (wanted) {
       if (!element.open) {
-        if (shownNow.current === 'shown') {
-          shownNow.current = 'dismissed';
-          console.debug(
-            'roborock-dashboard-card: obstacle view was closed; not shown again before it says so',
-          );
-        }
-        if (shownNow.current === 'dismissed') {
+        if (closedFor.current === showing) {
           return;
         }
-        shownNow.current = 'shown';
+        closedFor.current = null;
         began.current = null;
         opened.current = performance.now();
         element.showModal();
       } else if (!element.matches(':modal')) {
         console.debug('roborock-dashboard-card: obstacle view was not modal; shown again');
-        shownNow.current = 'shown';
         element.close();
         element.showModal();
       }
-    } else {
-      shownNow.current = 'no';
-      if (element.open) {
-        element.close();
-      }
+      // Also a step in the open view.
+      shownFor.current = showing;
+    } else if (element.open) {
+      element.close();
     }
   });
   useLayoutEffect(() => {
     const element = dialog.current!;
     const closed = () => {
-      // Shown again since it was closed, as when it was made modal.
+      // Shown again since it was closed, as when it was made modal or another
+      // showing was opened.
       if (element.open) {
         return;
       }
-      shownNow.current = 'no';
-      latest.current.onClosed();
+      const was = shownFor.current;
+      shownFor.current = null;
+      closedFor.current = null;
+      latest.current.onClosed(was);
       focusBack(element, latest.current.key);
     };
     element.addEventListener('close', closed);

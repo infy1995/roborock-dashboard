@@ -696,6 +696,47 @@ describe('obstacle view', () => {
     ]);
   });
 
+  it('stays closed when its obstacle leaves and comes back before the dialog tells it closed', async () => {
+    const { root, update } = await shown();
+    await tap(pin(root, 'Wire'));
+    dialog(root).close();
+    await update(ready(withItems([PET])));
+    await update(ready(withItems([PET, WIRE])));
+    await settle();
+    expect(dialog(root).open).toBe(false);
+    expect(dialog(root).textContent).toBe('');
+  });
+
+  it('opens for a pin selected before the dialog told that the last view closed', async () => {
+    const { root } = await shown();
+    await tap(pin(root, 'Wire'));
+    // Closed, and another pin selected before its close event comes.
+    await act(() => {
+      dialog(root).close();
+      pin(root, 'Pet, accuracy 86%').click();
+    });
+    await settle();
+    expect(dialog(root).open).toBe(true);
+    expect(dialog(root).querySelector('h2')!.textContent).toBe('Pet');
+  });
+
+  it('keeps a pin selected before the dialog told that the last view closed, also one not shown yet', async () => {
+    const { root } = await shown();
+    await tap(pin(root, 'Wire'));
+    // Closed, another pin selected and its obstacle gone, all before the close
+    // event: that event forgets the view it closed, not the newer one.
+    await act(() => {
+      dialog(root).close();
+      pin(root, 'Pet, accuracy 86%').click();
+      render(element(ready(withItems([WIRE]))), root);
+    });
+    await settle();
+    expect(dialog(root).open).toBe(false);
+    await mount(element(ready(active)), root);
+    expect(dialog(root).open).toBe(true);
+    expect(dialog(root).querySelector('h2')!.textContent).toBe('Pet');
+  });
+
   it('closes for a click beside it that began there, and not for a double click', async () => {
     const { root } = await shown();
     await tap(pin(root, 'Wire'));

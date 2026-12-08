@@ -745,9 +745,11 @@ Rules of the card:
   pin is gone (listeners on the document, removed with it). The
   view of one is a native modal `<dialog>` outside the map,
   so the map's gestures never see its events. It follows whether a view is
-  wanted; one the user closed (Escape, a button, a click beside it) stays closed
-  until its `close` event tells "Now", also through a redraw before that event,
-  while one the browser shows otherwise than modal is shown again as modal. It asks for a photo
+  wanted; a showing that was closed (Escape, a button, a click beside it, or no
+  longer wanted) stays closed until its `close` event tells "Now", also through
+  a redraw before that event, while a newer showing opened meanwhile is shown,
+  and the event then forgets only the showing it closed. One the browser shows
+  otherwise than modal is shown again as modal. It asks for a photo
   (`obstaclePhoto` of `DashboardData`) only when the user opens or steps to an
   obstacle, once, and drops an answer that comes for another showing. A press on
   a pin drags the map only once it moves (`card/src/ui/zoom-gestures.ts`).

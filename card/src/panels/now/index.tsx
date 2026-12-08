@@ -64,7 +64,8 @@ export function NowPanel(props: PanelProps) {
           showing: (showings.current += 1),
         })
       }
-      onClosed={() => setOpened(null)}
+      // A view opened since then stays.
+      onClosed={(closed) => setOpened((now) => (now && now.showing !== closed ? now : null))}
       data={data}
       t={t}
     />
