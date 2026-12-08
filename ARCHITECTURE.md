@@ -353,10 +353,11 @@ keep nothing else from being deleted.
 ### A tap on an obstacle
 
 `roborock_dashboard/obstacle_photo` calls the manager's `async_obstacle_photo`
-with our uid of the photo, which answers with a `PhotoAnswer`: none of an error
-when there is a picture (saved or in memory, which the photo view finds by the
-uid), else why there is none (`not_found`, `busy`, `no_photo`, `unavailable`);
-the websocket handler signs the link. In order:
+with our uid of the photo. It answers with a `PhotoAnswer`, whose `error` is
+`None` when there is a picture (saved or held in memory; the photo view finds it
+by the uid) and otherwise says why there is none (`not_found`, `busy`,
+`no_photo`, `unavailable`). For a picture the websocket handler signs the link.
+In order:
 
 1. A saved photo with its file, or a picture in memory, answers at once.
 2. The uid must be a photo of the current map (`PhotoCollector.find`), or of an
@@ -733,8 +734,12 @@ Rules of the card:
   are buttons in a layer of their own (`.map-over`) that a zoom moves, kept at a
   constant size. "Now" keeps the pin with the focus above the switch between a
   clean and the last one, so that when the pins come back after their layer
-  went (another map, a picture of another size) the focus goes to the pin of
-  the same obstacle, or near the map, if nothing else took it meanwhile. The
+  went in a redraw (another map, a picture of another size) the focus goes to
+  the pin of the same obstacle, or near the map, if nothing else took it
+  meanwhile. It is forgotten when `MapPicture` reports with `onHidden` that the
+  picture it showed left the page (the card out of view, a hidden tab, a held
+  picture), and when the user presses a pointer or focuses anything while the
+  pin is gone (listeners on the document, removed with it). The
   view of one is a native modal `<dialog>` outside the map,
   so the map's gestures never see its events. It asks for a photo
   (`obstaclePhoto` of `DashboardData`) only when the user opens or steps to an
