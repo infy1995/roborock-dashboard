@@ -290,9 +290,10 @@ export function ObstacleView({
   // A click on the dimmed page closes it: one that began there too, and not a
   // second one of a double click.
   const pressed = useRef(false);
-  // A click on a button of the view counts from the keyboard, or as the first of
-  // a press that began in the open view: not the second of a double click whose
-  // first opened it, nor one pressed on the map before it opened.
+  // A click on a button of the view counts from the keyboard or an assistive
+  // tool, or as the first of a press that began in the open view: not the second
+  // of a double click whose first opened it, nor one pressed on the map before it
+  // opened.
   const began = useRef(false);
   // The element follows what is wanted, from what it is: a dialog shown
   // otherwise than modal is shown again as one.
@@ -388,7 +389,9 @@ export function ObstacleView({
         if (!(event.target as Element).closest('button')) {
           return;
         }
-        if (event.detail > 1 || (event.detail === 1 && !fromPress)) {
+        // A click without a pointer is of the keyboard or of an assistive tool.
+        const pointer = (event as unknown as Partial<PointerEvent>).pointerType;
+        if (event.detail > 1 || (pointer && !fromPress)) {
           console.debug(
             event.detail > 1
               ? 'roborock-dashboard-card: obstacle view: the second click of a double click ignored'

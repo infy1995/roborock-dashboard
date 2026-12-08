@@ -510,8 +510,11 @@ describe('obstacle view', () => {
     const near = { ...WIRE, key: 'near', x: PET.x + 0.05, y: PET.y };
     const press = (target: Element) =>
       settle(() => target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
-    const click = (target: Element, detail: number) =>
-      settle(() => target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail })));
+    /** A click of the mouse; without a pointer, one of the keyboard or an assistive tool. */
+    const click = (target: Element, detail: number, pointerType = 'mouse') =>
+      settle(() =>
+        target.dispatchEvent(new PointerEvent('click', { bubbles: true, detail, pointerType })),
+      );
     const title = (root: ParentNode) => dialog(root).querySelector('h2')!.textContent;
 
     beforeEach(() => {
@@ -525,8 +528,11 @@ describe('obstacle view', () => {
       await click(button(root, 'Next')!, 1);
       expect(title(root)).toBe('Wire');
       // Enter or Space.
-      await click(button(root, 'Previous')!, 0);
+      await click(button(root, 'Previous')!, 0, '');
       expect(title(root)).toBe('Pet');
+      // An assistive tool, which may count it as one click.
+      await click(button(root, 'Next')!, 1, '');
+      expect(title(root)).toBe('Wire');
     });
 
     it('is ignored as the second of a double click, or pressed before the view opened', async () => {

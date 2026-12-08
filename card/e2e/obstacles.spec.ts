@@ -352,6 +352,37 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     await expect(pin(card, 'scale')).toHaveAttribute('tabindex', '0');
   });
 
+  test('the keyboard works the buttons of the view', async ({ page }) => {
+    const card = await openObstacles(page);
+    await pin(card, 'both').click();
+    const dialog = view(card);
+    await dialog.getByRole('button', { name: 'Next' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('heading')).toHaveText('Pet waste');
+    await dialog.getByRole('button', { name: 'Previous' }).focus();
+    await page.keyboard.press('Space');
+    await expect(dialog.getByRole('heading')).toHaveText('Pet');
+    await dialog.getByRole('button', { name: 'Close' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+  });
+
+  test('a pin with the focus that another takes in gives it to that one', async ({ page }) => {
+    const card = await openObstacles(page);
+    for (let press = 0; press < 4; press += 1) {
+      await zoomIn(card);
+    }
+    await expect(pin(card, 'waste')).toHaveCount(1);
+    await pin(card, 'waste').focus();
+    // The whole map again, without moving the focus: the pet's pin takes in the
+    // waste, whose own pin goes.
+    await card
+      .getByRole('button', { name: 'Show the whole map', exact: true })
+      .dispatchEvent('click');
+    await expect(pin(card, 'both')).toHaveCount(1);
+    await expect.poll(() => focused(card)).toBe(NAMES.both);
+  });
+
   test('stays open when the clean ends', async ({ page }) => {
     const card = await openObstacles(page);
     await pin(card, 'wire').click();
