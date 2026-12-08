@@ -1,9 +1,10 @@
-"""Pure parsing of clean timelines, clean records and the obstacles of the maps,
-shaped like a future python-roborock module.
+"""Pure parsing of clean timelines, clean records, the obstacles of the maps and
+blob responses, shaped like a future python-roborock module.
 
 Must not import anything from Home Assistant.
 """
 
+from .blob import create_blob_response_decoder
 from .converter import (
     CleanTimelineParseError,
     event_to_raw,
@@ -31,6 +32,7 @@ __all__ = [
     "CleanTimelineParseError",
     "ObstaclePhotoRef",
     "TimelinePage",
+    "create_blob_response_decoder",
     "event_to_raw",
     "obstacle_photo_refs",
     "parse_event",

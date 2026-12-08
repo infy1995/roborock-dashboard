@@ -44,6 +44,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/converter.py` | Turns a raw timeline response into a `TimelinePage`, and an event back into its raw form. |
 | `parsing/record.py` | `CleanRecordDetail` and its parser: record responses of the robot, multi-phase merging, and the dict form kept in the store. |
 | `parsing/obstacles.py` | The obstacles of the maps that have a photo (`ObstaclePhotoRef`, `obstacle_photo_refs`) and the translation keys of the obstacle types (`OBSTACLE_KEYS`). |
+| `parsing/blob.py` | A blob decoder that joins the 300 and 301 frames of a large obstacle photo, with limits on size and on unfinished responses (`create_blob_response_decoder`). |
 
 Besides the code: `manifest.json` (dependencies and the one place of the
 version), `strings.json` with `translations/en.json` and `translations/pl.json`,
