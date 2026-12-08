@@ -3,7 +3,9 @@
 Some Roborock vacuums take a photo of the obstacles and pets they meet. Roborock
 Dashboard can keep those photos in your Home Assistant and show them in its
 dashboard card and in the Media panel. They are camera pictures of your home, so
-this is off until you turn it on.
+keeping them is off until you turn it on. Without that, a photo is asked for
+only when you [select its obstacle on the map](#a-photo-from-the-map), and is
+not saved.
 
 ## Turning it on
 
@@ -21,12 +23,36 @@ this is off until you turn it on.
 - A photo that was not saved before the map lost it (with the next clean) cannot
   be had later, so saving has to be on beforehand.
 - One photo at a time, with the updates of the core Roborock integration and
-  after the timeline and the clean history, also while the vacuum cleans.
+  after the timeline and the clean history, also while the vacuum cleans. A
+  photo you [select on the map](#a-photo-from-the-map) does not wait for an
+  update.
 - The full picture of the robot's camera is saved.
 
 The pictures are read through the core Roborock integration over the Roborock
 cloud. If something is missing, see
 [Troubleshooting](troubleshooting.md#common-checks).
+
+## A photo from the map
+
+The card shows the [obstacles on the map](card.md#obstacles-on-the-map), and
+selecting one shows its photo.
+
+- A saved photo shows at once.
+- Otherwise the integration asks the robot for that one photo, whether saving is
+  on or off, also while the vacuum cleans. It asks nothing else for it.
+- With "Save obstacle photos" on, the photo is then saved like any other.
+- With it off, the photo is shown and not saved: Home Assistant serves it from
+  memory for about a minute (at most 4 for each vacuum) and writes it to no
+  file. After that minute it is dropped from memory the next time memory is
+  used for an unsaved photo (an obstacle without a saved photo is selected, the
+  picture of an unsaved photo is requested, or another photo is put there), or
+  at a reload or restart; not by a timer.
+- A photo you deleted before is shown the same way and not saved again. So is
+  one that cannot be written.
+- The robot is asked one thing at a time. While it is busy with something else,
+  the card says so and nothing is queued: try again.
+- A photo the robot does not answer for in time is not asked again until Home
+  Assistant restarts.
 
 ## Where to see them
 
@@ -81,11 +107,14 @@ The card marks a favorite with a star.
 ## Who can see them
 
 Every user who can sign in to your Home Assistant, not only administrators, can
-see the photos, add them to favorites and delete them.
+see the photos, add them to favorites and delete them, and can select an
+obstacle on the map, which asks the robot for its photo.
 
 Without signing in, a picture is served only through a link that Home Assistant
 signed for it. The links made to show or play a photo, in the card, in Media or
-on a media player, stop working after 24 hours and when Home Assistant restarts.
+on a media player, stop working after 24 hours and when Home Assistant restarts;
+that of a photo held only in memory works only as long as it is served, about a
+minute.
 A link that no longer works, or that was never signed, is answered with "not
 found" (404). It is not counted as a failed login, so it brings no notification
 and bans no address.
@@ -109,7 +138,8 @@ home.
   vacuum that stays offline that is only once it answers again, or when Home
   Assistant restarts or the integration reloads.
 - The last 2000 deleted photos of a vacuum are remembered and not saved again.
-- Turning "Save obstacle photos" off asks for no more photos. The saved ones
+- Turning "Save obstacle photos" off ends the saving: a photo is then asked for
+  only when you [select it on the map](#a-photo-from-the-map). The saved ones
   stay in the card and the Media panel until they expire.
 - The photos of a vacuum that is no longer in Home Assistant are not shown in
   the card or the Media panel. They expire like the others, but the expired ones are deleted

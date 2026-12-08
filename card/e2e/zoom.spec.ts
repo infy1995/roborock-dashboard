@@ -116,9 +116,10 @@ for (const view of ['card', 'panel'] as const) {
       const kept = await placed(card, frame);
       const src = await image.getAttribute('src');
       await image.evaluate((element) => Object.assign(element, { seenBefore: true }));
-      // The whole map has the round corners of the view, which is wider than it.
+      // The picture of the whole map has the round corners of the view, which is
+      // wider than it.
       const corners = () =>
-        card.locator('.map-zoom').evaluate((layer) => {
+        card.locator('.map-clip').evaluate((layer) => {
           const { borderTopLeftRadius, overflow } = getComputedStyle(layer);
           return [borderTopLeftRadius, overflow];
         });

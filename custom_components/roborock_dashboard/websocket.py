@@ -20,7 +20,7 @@ from .history_entry import HistoryEntry
 from .live import LiveClean
 from .manager import RecordNotListed, VacuumManager, async_get_managers
 from .options import save_photos
-from .parsing import CleanTimelineEvent
+from .parsing import CleanTimelineEvent, MapObstacles, obstacle_type
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -141,6 +141,28 @@ def has_photos_tab(manager: VacuumManager) -> bool:
     )
 
 
+def obstacles_payload(found: MapObstacles | None) -> dict[str, Any] | None:
+    """Return the obstacles of the map as plain JSON, without the robot's ids."""
+    if found is None:
+        return None
+    return {
+        "width": found.width,
+        "height": found.height,
+        "items": [
+            {
+                "key": item.key,
+                "id": item.uid,
+                "type": obstacle_type(item.code),
+                "code": item.code,
+                "accuracy": item.accuracy,
+                "x": item.x,
+                "y": item.y,
+            }
+            for item in found.obstacles
+        ],
+    }
+
+
 def live_payload(live: LiveClean, photos_tab: bool) -> dict[str, Any]:
     """Return the live clean as plain JSON: no device ids, no raw device dicts.
 
@@ -158,6 +180,7 @@ def live_payload(live: LiveClean, photos_tab: bool) -> dict[str, Any]:
         "room_id": live.room_id,
         "rooms": rooms_payload(live.rooms),
         "map_entity": live.map_entity,
+        "obstacles": obstacles_payload(live.obstacles),
         "events": events_payload(live.timeline.events),
     }
 
@@ -187,13 +210,13 @@ def require_manager(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
+    code: str = websocket_api.ERR_NOT_FOUND,
 ) -> VacuumManager | None:
+    """Return the manager of the message's entity, else answer with ``code``."""
     manager = _find_manager(hass, msg["entity_id"])
     if manager is None:
         _LOGGER.debug("No vacuum found for %s", msg["entity_id"])
-        connection.send_error(
-            msg["id"], websocket_api.ERR_NOT_FOUND, "Vacuum not found"
-        )
+        connection.send_error(msg["id"], code, "Vacuum not found")
     return manager
 
 

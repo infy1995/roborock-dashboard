@@ -1,0 +1,19 @@
+// The modal dialog the tests give jsdom behaves as a browser's.
+it('tells of a close only when the dialog was open', async () => {
+  const dialog = document.body.appendChild(document.createElement('dialog'));
+  dialog.innerHTML = '<button autofocus>Back</button>';
+  const closes = vi.fn();
+  dialog.addEventListener('close', closes);
+  dialog.close();
+  await new Promise((done) => setTimeout(done));
+  expect(closes).not.toHaveBeenCalled();
+  dialog.showModal();
+  expect(dialog.open).toBe(true);
+  expect(dialog.matches(':modal')).toBe(true);
+  expect(document.activeElement).toBe(dialog.querySelector('button'));
+  dialog.close();
+  expect(dialog.matches(':modal')).toBe(false);
+  await new Promise((done) => setTimeout(done));
+  expect(closes).toHaveBeenCalledTimes(1);
+  dialog.remove();
+});

@@ -6,12 +6,15 @@ import logging
 from datetime import timedelta
 from http import HTTPStatus
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from homeassistant.components.http.auth import async_sign_path
 from homeassistant.core import HomeAssistant
 
+from custom_components.roborock_dashboard import photos as photos_module
+from custom_components.roborock_dashboard.const import PHOTO_HELD_SECONDS
 from custom_components.roborock_dashboard.photo_view import photo_url
 from tests.integration.test_setup import _coordinator
 from tests.photo_helpers import (
@@ -280,6 +283,78 @@ async def test_view_404_for_a_starred_photo_without_files(
 
     response = await client.get(photo_url(VACUUM, UIDS[0]))
     assert response.status == HTTPStatus.NOT_FOUND
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+    """The clock by which the pictures in memory get old."""
+    fake = SimpleNamespace(now=5000.0)
+    fake.monotonic = lambda: fake.now
+    fake.time = lambda: 1_800_000_000.0
+    monkeypatch.setattr(photos_module, "time", fake)
+    return fake
+
+
+async def test_view_serves_a_photo_held_in_memory(  # noqa: PLR0913, PLR0917 - fixtures
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_client,
+    hass_client_no_auth,
+    clock: SimpleNamespace,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A picture a tap asked for and did not save, for a short while."""
+    make_roborock_entry([_coordinator(DUID)])
+    entry = await setup_integration(hass)
+    photos = entry.runtime_data[0].photos
+    photos._hold(UIDS[0], JPG, "saving off")
+    photos._hold(UIDS[1], PNG, "saving off")
+    client = await hass_client()
+    for uid, content, content_type in (
+        (UIDS[0], JPG, "image/jpeg"),
+        (UIDS[1], PNG, "image/png"),
+    ):
+        response = await client.get(photo_url(VACUUM, uid))
+        assert response.status == HTTPStatus.OK
+        assert response.content_type == content_type
+        assert response.headers["Cache-Control"] == "private"
+        assert await response.read() == content
+    # Nothing was written for it.
+    assert not folder(hass).exists()
+
+    url = photo_url(VACUUM, UIDS[0])
+    no_auth = await hass_client_no_auth()
+    signed = async_sign_path(hass, url, timedelta(hours=1), use_content_user=True)
+    assert (await no_auth.get(signed)).status == HTTPStatus.OK
+    assert (await no_auth.get(url)).status == HTTPStatus.NOT_FOUND
+
+    clock.now += PHOTO_HELD_SECONDS + 1
+    caplog.clear()
+    response = await client.get(url)
+    assert response.status == HTTPStatus.NOT_FOUND
+    assert "Obstacle photo not served: no such file" in _ours(caplog)
+    assert (await no_auth.get(signed)).status == HTTPStatus.NOT_FOUND
+    assert all(uid not in _ours(caplog) for uid in UIDS)
+
+
+async def test_view_404_for_a_photo_in_memory_after_the_unload(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_client,
+    clock: SimpleNamespace,
+) -> None:
+    make_roborock_entry([_coordinator(DUID)])
+    entry = await setup_integration(hass)
+    photos = entry.runtime_data[0].photos
+    photos._hold(UIDS[0], JPG, "saving off")
+    client = await hass_client()
+    assert (await client.get(photo_url(VACUUM, UIDS[0]))).status == HTTPStatus.OK
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+    response = await client.get(photo_url(VACUUM, UIDS[0]))
+    assert response.status == HTTPStatus.NOT_FOUND
+    assert photos.held(UIDS[0]) is None
 
 
 async def test_view_404_once_the_integration_is_unloaded(

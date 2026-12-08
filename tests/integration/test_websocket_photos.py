@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -16,13 +17,24 @@ from homeassistant.helpers import storage
 
 from custom_components.roborock_dashboard import websocket_photos
 from custom_components.roborock_dashboard.const import PHOTO_URL_HOURS
+from custom_components.roborock_dashboard.manager import PhotoAnswer, VacuumManager
 from custom_components.roborock_dashboard.photos import PHOTO_RUN
 from tests.entity_helpers import coordinator, manager_of, register_core_device
 from tests.live_helpers import make_properties_api
-from tests.photo_helpers import DUID, JPG, UIDS, photo, seed, seen_at, setup_integration
+from tests.photo_helpers import (
+    DUID,
+    JPG,
+    PNG,
+    UIDS,
+    photo,
+    seed,
+    seen_at,
+    setup_integration,
+)
 
 PACKAGE = "custom_components.roborock_dashboard"
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "websocket" / "photos.json"
+TAP_FIXTURE = FIXTURE.with_name("obstacle_photo.json")
 UNKNOWN_UID = "0" * 20
 PREFIX = "roborock_dashboard/"
 
@@ -426,3 +438,122 @@ async def test_a_new_manager_takes_the_subscription_over(
 
     assert len(store._listeners) == before
     assert collector._listeners == []
+
+
+# The photo of an obstacle on the map, for a tap.
+
+
+async def test_obstacle_photo_gives_a_signed_link(  # noqa: PLR0913, PLR0917 - fixtures
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    hass_ws_client,
+    hass_client_no_auth,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A saved photo, and one that a tap left in memory."""
+    entry, entity = await _setup(
+        hass, make_roborock_entry, hass_storage, [photo(UIDS[0], seen_at(1, 12, 0))]
+    )
+    manager_of(entry, DUID).photos._hold(UIDS[1], PNG, "saving off")
+    client = await hass_ws_client(hass)
+    http = await hass_client_no_auth()
+
+    for uid, content in ((UIDS[0], JPG), (UIDS[1], PNG)):
+        answer = await _ask(client, "obstacle_photo", entity, uid=uid)
+        assert answer["success"], answer
+        assert list(answer["result"]) == ["url"]
+        response = await http.get(answer["result"]["url"])
+        assert response.status == HTTPStatus.OK
+        assert await response.read() == content
+    assert "authSig" not in _ours(caplog)
+    assert all(uid not in _ours(caplog) for uid in UIDS)
+
+
+async def test_obstacle_photo_answers_as_its_fixture(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    hass_ws_client,
+) -> None:
+    """The example the card is tested with: a link, and a refusal."""
+    expected = json.loads(TAP_FIXTURE.read_text())
+    _, entity = await _setup(
+        hass, make_roborock_entry, hass_storage, [photo(UIDS[0], seen_at(1, 12, 0))]
+    )
+    client = await hass_ws_client(hass)
+
+    result = (await _ask(client, "obstacle_photo", entity, uid=UIDS[0]))["result"]
+    link = re.compile(
+        r"/api/roborock_dashboard/photo/[0-9a-f]{16}/[0-9a-f]{20}\?authSig="
+    )
+    assert list(result) == list(expected["result"]) == ["url"]
+    assert link.match(result["url"])
+    assert link.match(expected["result"]["url"])
+
+    refused = PhotoAnswer(error="busy", reason="timeline request in flight")
+    with patch.object(
+        VacuumManager, "async_obstacle_photo", AsyncMock(return_value=refused)
+    ):
+        answer = await _ask(client, "obstacle_photo", entity, uid=UIDS[0])
+    assert answer["error"] == expected["error"]
+
+
+async def test_obstacle_photo_not_on_the_map(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    hass_ws_client,
+) -> None:
+    _, entity = await _setup(hass, make_roborock_entry, hass_storage, [])
+    client = await hass_ws_client(hass)
+    answer = await _ask(client, "obstacle_photo", entity, uid=UNKNOWN_UID)
+    assert answer["error"]["code"] == "not_found"
+
+
+@pytest.mark.parametrize("code", ["not_found", "busy", "no_photo", "unavailable"])
+async def test_obstacle_photo_errors(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    hass_ws_client,
+    code: Any,
+) -> None:
+    _, entity = await _setup(hass, make_roborock_entry, hass_storage, [])
+    client = await hass_ws_client(hass)
+    refused = PhotoAnswer(error=code, reason="the reason")
+    with patch.object(
+        VacuumManager, "async_obstacle_photo", AsyncMock(return_value=refused)
+    ) as asked:
+        answer = await _ask(client, "obstacle_photo", entity, uid=UIDS[0])
+    asked.assert_awaited_once_with(UIDS[0])
+    assert answer["error"] == {
+        "code": code,
+        "message": "No photo of this obstacle now: the reason",
+    }
+
+
+async def test_obstacle_photo_of_a_vacuum_not_loaded_is_unavailable(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    hass_ws_client,
+) -> None:
+    entry, entity = await _setup(hass, make_roborock_entry, hass_storage, [])
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    client = await hass_ws_client(hass)
+    answer = await _ask(client, "obstacle_photo", entity, uid=UIDS[0])
+    assert answer["error"]["code"] == "unavailable"
+
+
+async def test_obstacle_photo_takes_only_our_ids(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    hass_ws_client,
+) -> None:
+    _, entity = await _setup(hass, make_roborock_entry, hass_storage, [])
+    client = await hass_ws_client(hass)
+    for uid in ("FAKEPHOTO-AAA1", UIDS[0].upper(), f"{UIDS[0]}0", None):
+        answer = await _ask(client, "obstacle_photo", entity, uid=uid)
+        assert answer["error"]["code"] == "invalid_format"

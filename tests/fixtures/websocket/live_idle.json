@@ -13,5 +13,6 @@
     "17": "Living room"
   },
   "map_entity": "image.saros_10r_downstairs",
+  "obstacles": null,
   "events": []
 }

@@ -18,11 +18,11 @@ from homeassistant.util.file import WriteError
 
 from custom_components.roborock_dashboard import photo_store
 from custom_components.roborock_dashboard.history_file import history_store_key
+from custom_components.roborock_dashboard.parsing import photo_uid
 from custom_components.roborock_dashboard.photo_store import (
     PhotoStore,
     SavedPhoto,
     async_delete_photos,
-    photo_uid,
     vacuum_hash,
 )
 

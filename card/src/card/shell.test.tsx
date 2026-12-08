@@ -302,6 +302,54 @@ describe('shell and the photos', () => {
     ]);
   });
 
+  it('tells the panel whether the card is previewed', async () => {
+    const seen: (boolean | undefined)[] = [];
+    const panels = [
+      {
+        id: 'now' as const,
+        titleKey: 'panel.now' as const,
+        component: (props: { preview?: boolean }) => {
+          seen.push(props.preview);
+          return null;
+        },
+      },
+    ];
+    const shell = (preview?: boolean) => (
+      <Shell
+        hass={fakeHass()}
+        entityId={VACUUM}
+        name="Robot"
+        stateText="Cleaning"
+        panels={panels}
+        t={createTranslator('en')}
+        preview={preview}
+      />
+    );
+    const root = await mount(shell());
+    await mount(shell(true), root);
+    expect(seen.at(0)).toBe(false);
+    expect(seen.at(-1)).toBe(true);
+  });
+
+  it('asks for the photo of an obstacle on the map, and gives its link', async () => {
+    const card = await data(() => Promise.resolve({ url: '/photo?authSig=a', extra: 1 }));
+    expect(await card.data.obstaclePhoto(UID)).toStrictEqual({ url: '/photo?authSig=a' });
+    expect(card.calls).toStrictEqual([
+      { type: 'roborock_dashboard/obstacle_photo', entity_id: VACUUM, uid: UID },
+    ]);
+  });
+
+  it('gives and logs the code of a refused obstacle photo, without the photo', async () => {
+    const card = await data(() => Promise.reject({ code: 'busy', message: UID }));
+    expect(await card.data.obstaclePhoto(UID)).toStrictEqual({ code: 'busy' });
+    expect(debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: %s failed: %s',
+      'roborock_dashboard/obstacle_photo',
+      'busy',
+    );
+    expect(JSON.stringify(debug.mock.calls)).not.toContain(UID);
+  });
+
   it('returns and logs the code of a refused change, without the photo', async () => {
     const card = await data(() => Promise.reject({ code: 'unavailable', message: UID }));
     expect(await card.data.starPhoto(UID, true)).toBe('unavailable');

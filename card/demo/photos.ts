@@ -144,6 +144,9 @@ export function demoPhotos(now: number): Photo[] {
   return [...recent, ...old];
 }
 
+/** A drawn photo of an obstacle of this type, `n` varying the floor and colour. */
+export const drawnPhoto = (type: string, n: number): string => drawing(type, n);
+
 /** The link of a photo as one subscription signs it; another one signs it anew. */
 export function photoLink(photo: Photo, round: number): string {
   const n = parseInt(photo.uid, 16);

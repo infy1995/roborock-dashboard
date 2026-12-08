@@ -5,6 +5,7 @@ import activeExample from '../../tests/fixtures/websocket/live_active.json';
 import idleExample from '../../tests/fixtures/websocket/live_idle.json';
 import recordExample from '../../tests/fixtures/websocket/record.json';
 import {
+  OBSTACLE_PHOTO,
   PHOTO_DELETE,
   PHOTO_UPDATE,
   RECORD,
@@ -16,13 +17,15 @@ import type { Hass, HassConnection } from '../src/data/hass';
 import type {
   HistoryPayload,
   LivePayload,
+  MapObstacle,
+  MapObstacles,
   Photo,
   PhotosPayload,
   RecordPayload,
   RecordSummary,
   TimelineEvent,
 } from '../src/data/types';
-import { demoPhotos, photoLink } from './photos';
+import { demoPhotos, drawnPhoto, photoLink } from './photos';
 
 export const SCENARIOS = {
   cleaning: 'Cleaning',
@@ -59,6 +62,7 @@ export const SCENARIOS = {
   'photos-expired': 'Photos: links that expired',
   'photos-broken': 'Photos: pictures that do not load',
   'photos-unsupported': 'Photos: one left, on a vacuum that sends none',
+  obstacles: 'Obstacles on the map',
 };
 export type Scenario = keyof typeof SCENARIOS;
 
@@ -177,8 +181,63 @@ const blank: RecordSummary = {
   result: 'completed',
 };
 
-/** `updated`: after "Next update". */
-function livePayload(scenario: Scenario, updated: boolean): LivePayload {
+/**
+ * Obstacles on the drawn map (`MAP_SVG`), at made-up places in its picture of
+ * 520 x 480: in the rooms, three close together that one pin holds until the map
+ * is zoomed in, one at its top and one at each side. Their ids say how the photo
+ * command answers for them (`obstacleAnswer`).
+ */
+const OBSTACLE_ITEMS: MapObstacle[] = [
+  { key: 'k-pet', id: 'demo-pet', type: 'pet', code: 49, accuracy: 86, x: 154, y: 160 },
+  { key: 'k-waste', id: 'demo-waste', type: 'pet_waste', code: 1, accuracy: 72, x: 166, y: 166 },
+  { key: 'k-wire', id: null, type: 'wire', code: 0, accuracy: null, x: 354, y: 140 },
+  { key: 'k-shoe', id: 'demo-busy', type: 'shoe', code: 2, accuracy: 91, x: 144, y: 300 },
+  { key: 'k-strip', id: 'demo-gone', type: 'power_strip', code: 5, accuracy: 77, x: 314, y: 370 },
+  { key: 'k-plant', id: 'demo-none', type: 'green_plant', code: 65, accuracy: 64, x: 364, y: 50 },
+  { key: 'k-fabric', id: 'demo-fabric', type: 'fabric', code: 10, accuracy: 69, x: 452, y: 250 },
+  { key: 'k-scale', id: 'demo-scale', type: 'scale', code: 9, accuracy: null, x: 264, y: 290 },
+  { key: 'k-hanger', id: 'demo-hanger', type: 'hanger', code: 67, accuracy: 61, x: 160, y: 150 },
+  {
+    key: 'k-chair',
+    id: 'demo-chair',
+    type: 'crossbar_furniture',
+    code: 26,
+    accuracy: 58,
+    x: 60,
+    y: 400,
+  },
+].map((item) => ({ ...item, x: item.x / 520, y: item.y / 480 }));
+const OBSTACLES: MapObstacles = { width: 520, height: 480, items: OBSTACLE_ITEMS };
+/** The obstacles after a second "Next update": the wire further up, at 354, 20. */
+const MOVED: MapObstacles = {
+  ...OBSTACLES,
+  items: OBSTACLE_ITEMS.map((item) => (item.key === 'k-wire' ? { ...item, y: 20 / 480 } : item)),
+};
+
+/** The answer of the photo command for an obstacle of the demo. */
+function obstacleAnswer(uid: string): { url: string } {
+  const refusals: Record<string, string> = {
+    'demo-busy': 'busy',
+    'demo-gone': 'unavailable',
+    'demo-none': 'no_photo',
+  };
+  const item = OBSTACLE_ITEMS.find((one) => one.id === uid);
+  if (!item) {
+    throw { code: 'not_found' };
+  }
+  if (refusals[uid]) {
+    throw { code: refusals[uid] };
+  }
+  return { url: drawnPhoto(item.type, OBSTACLE_ITEMS.indexOf(item)) };
+}
+
+/** `updated`: after "Next update"; `again`: after it was pressed twice. */
+function livePayload(scenario: Scenario, updated: boolean, again = false): LivePayload {
+  if (scenario === 'obstacles') {
+    // The next update: the clean is over, the obstacles stay. The one after:
+    // the wire was seen again further up, above the others.
+    return { ...(updated ? idle : cleaning), obstacles: again ? MOVED : OBSTACLES };
+  }
   if (scenario === 'cleaning') {
     // The next update: the clean is over.
     return updated ? idle : cleaning;
@@ -347,6 +406,8 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   let lost = false;
   let returns = 0;
   let updated = false;
+  /** How often "Next update" was pressed. */
+  let updates = 0;
   let refusedOlder = false;
   /** The saved photos, which the card can star and delete. */
   let photos: Photo[] = ['photos', 'photos-refused', 'photos-expired', 'photos-broken'].includes(
@@ -479,7 +540,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       const { type, limit = 50 } = message as { type: string; limit?: number };
       const round = type === SUBSCRIBE_PHOTOS ? ++photoRounds : 0;
       const push = () => {
-        const live = livePayload(scenario, updated);
+        const live = livePayload(scenario, updated, updates > 1);
         const payload =
           type === SUBSCRIBE_LIVE
             ? // The battery drops with each return, to show that the card asked again.
@@ -550,6 +611,11 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           if (type === PHOTO_UPDATE || type === PHOTO_DELETE) {
             return changePhoto(type, uid, starred) as T;
           }
+          if (type === OBSTACLE_PHOTO) {
+            const answered = obstacleAnswer(uid) as T;
+            report(`answered ${type}`);
+            return answered;
+          }
           if (type !== RECORD) {
             throw { code: 'unknown_command' };
           }
@@ -591,6 +657,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
    */
   function next(): void {
     updated = true;
+    updates += 1;
     subscribed.forEach((push) => push());
   }
 

@@ -17,9 +17,9 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.roborock_dashboard.const import DOMAIN, PHOTO_STORAGE_VERSION
+from custom_components.roborock_dashboard.parsing import photo_uid
 from custom_components.roborock_dashboard.photo_store import (
     SavedPhoto,
-    photo_uid,
     vacuum_hash,
 )
 

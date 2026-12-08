@@ -18,12 +18,14 @@ from homeassistant.util.hass_dict import HassKey
 from .const import (
     DOMAIN,
     PHOTO_CAPTURE_CHECK_SECONDS,
+    PHOTO_HELD_MAX,
+    PHOTO_HELD_SECONDS,
     PHOTO_MAX_ATTEMPTS,
     PHOTO_MAX_TIMEOUTS,
     PHOTO_TURN_SECONDS,
 )
-from .parsing import ObstaclePhotoRef
-from .photo_store import PhotoStore, photo_uid, vacuum_hash
+from .parsing import ObstaclePhotoRef, photo_uid
+from .photo_store import PhotoStore, vacuum_hash
 from .source import CleanDataSource, PhotosUnsupported, PhotoTimeout
 from .util import short_id
 
@@ -41,7 +43,7 @@ class PhotoRun:
     Kept in ``hass.data``, so that a reload does not reset it.
     """
 
-    # Timeouts since the last photo saved, of any vacuum.
+    # Timeouts since the last picture that arrived, saved or not, of any vacuum.
     timeouts: int = 0
     # The library's photo channel is not the one known: no photo is asked.
     unsupported: bool = False
@@ -60,12 +62,13 @@ class PhotoRun:
         """Whether no photo request is sent any more."""
         return self.timeouts >= PHOTO_MAX_TIMEOUTS
 
-    def claim(self, vacuum: str, now: float) -> object | None:
+    def claim(self, vacuum: str, now: float, queue: bool = True) -> object | None:
         """Take the one photo job of the run for a vacuum, if it is free.
 
         The vacuum that has waited longest goes first, whoever asks; one not
-        refused again within ``PHOTO_TURN_SECONDS`` waits no more. Returns the
-        token to release.
+        refused again within ``PHOTO_TURN_SECONDS`` waits no more. Without
+        ``queue`` a refused vacuum does not wait for its turn (a tap, which is
+        not asked again by itself). Returns the token to release.
         """
         self.waiting = {
             other: since
@@ -73,7 +76,8 @@ class PhotoRun:
             if now - since <= PHOTO_TURN_SECONDS
         }
         if self.holder is not None or next(iter(self.waiting), vacuum) != vacuum:
-            self.waiting[vacuum] = now  # a vacuum that waits keeps its place
+            if queue:
+                self.waiting[vacuum] = now  # a vacuum that waits keeps its place
             return None
         self.waiting.pop(vacuum, None)
         self.holder = token = object()
@@ -150,6 +154,9 @@ class PhotoCollector:
         # Whether the last claim was refused (logged once per wait).
         self._refused = False
         self._listeners: list[Callable[[], None]] = []
+        # Pictures asked by a tap and not saved: uid -> picture and when it came
+        # (``time.monotonic()``), oldest first. Old ones go at the next use.
+        self._held: dict[str, tuple[bytes, float]] = {}
 
     def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
         """Call ``listener`` when ``capture_off`` or ``supported`` changes."""
@@ -209,11 +216,15 @@ class PhotoCollector:
             return "enabled", None
         return wanted if self._enabled else None
 
-    def claim(self) -> object | None:
+    def claim(self, queue: bool = True) -> object | None:
         """Take the one photo job of the run for this vacuum, if it is free.
 
         Whoever takes it releases it with ``release`` however the job ends.
+        Without ``queue`` (a tap) a refusal leaves the turns of the vacuums as
+        they are.
         """
+        if not queue:
+            return self._run.claim(self.vacuum, time.monotonic(), queue=False)
         token = self._run.claim(self.vacuum, time.monotonic())
         if (token is None) != self._refused:
             self._refused = token is None
@@ -226,6 +237,11 @@ class PhotoCollector:
 
     def release(self, token: object) -> None:
         self._run.release(token)
+
+    @property
+    def run_held(self) -> bool:
+        """Whether a photo job of any vacuum is in flight in the run."""
+        return self._run.holder is not None
 
     async def async_run(self, job: PhotoJob) -> None:
         """Send the one request of a job and keep its answer; never raises.
@@ -242,6 +258,99 @@ class PhotoCollector:
     async def async_expire(self, now: float) -> None:
         """Delete the photos that are too old or too many; never raises."""
         await async_expire_photos(self.store, now, self._days(), self._short)
+
+    def find(self, uid: str) -> ObstaclePhotoRef | None:
+        """Return the photo of the current map with this uid; sends nothing.
+
+        Raises if the map cannot be read.
+        """
+        return next(
+            (
+                ref
+                for ref in self.source.obstacle_photos()
+                if photo_uid(ref.photo_id) == uid
+            ),
+            None,
+        )
+
+    def given_up(self, uid: str) -> bool:
+        """Whether this photo is not asked again in the run."""
+        return self._attempts.get(uid, 0) >= PHOTO_MAX_ATTEMPTS
+
+    def tap_blocker(self) -> str | None:
+        """Why no photo may be asked for a tap, if anything.
+
+        Saving off, the store and the capture question do not matter: the map
+        says the robot took the photo.
+        """
+        if not self.source.supports_photos:
+            return "robot has no obstacle photos"
+        if self._run.unsupported:
+            return "library has another photo channel"
+        if self._run.stopped:
+            return "photo requests stopped"
+        return None
+
+    def held(self, uid: str) -> bytes | None:
+        """Return the picture a tap left in memory, if it is not too old."""
+        self._drop_old()
+        item = self._held.get(uid)
+        return None if item is None else item[0]
+
+    def clear_held(self) -> None:
+        """Forget the pictures in memory (at the stop)."""
+        self._held.clear()
+
+    def _hold(self, uid: str, content: bytes, why: str) -> None:
+        _LOGGER.debug("Obstacle photo of %s held in memory: %s", self._short, why)
+        self._drop_old()
+        self._held.pop(uid, None)
+        self._held[uid] = (content, time.monotonic())
+        while len(self._held) > PHOTO_HELD_MAX:
+            del self._held[next(iter(self._held))]
+
+    def _drop_old(self) -> None:
+        now = time.monotonic()
+        self._held = {
+            uid: item
+            for uid, item in self._held.items()
+            if now - item[1] <= PHOTO_HELD_SECONDS
+        }
+
+    async def async_tap(self, ref: ObstaclePhotoRef) -> None:
+        """Ask the robot for the photo of a tapped obstacle; never raises.
+
+        Saved as any photo with saving on, else held in memory for a short
+        while; nothing is written with saving off. Failures count as in a job.
+        A picture that came ends the row of timeouts, saved or not.
+        """
+        uid = photo_uid(ref.photo_id)
+        try:
+            content = await self.source.photo(ref.photo_id)
+            if not content:
+                raise ValueError("an empty picture")
+        except Exception as err:
+            self._count_failure(ref, uid, err)
+            return
+        self._run.timeouts = 0
+        if not self._save():
+            why = "saving off"
+        elif not self.store.readable:
+            why = "index unreadable"
+        else:
+            try:
+                saved = await self.store.async_add(
+                    uid, ref.code, content, unix_now(), ref.accuracy
+                )
+            except Exception as err:
+                why = type(err).__name__
+            else:
+                if saved:
+                    self._note_saved(ref)
+                    return
+                # Deleted before, or saved without its file.
+                why = "known before"
+        self._hold(uid, content, why)
 
     def _state(self) -> str:
         """Whether photos are saved for this vacuum, as logged."""
@@ -289,10 +398,11 @@ class PhotoCollector:
             if isinstance(err, PhotoTimeout):
                 self._note_timeout()
             return
-        # Asked only for the tab, it is asked while nothing is saved, which
-        # alone resets the count: its answer breaks the row of timeouts, as
-        # long as they have not stopped the requests. Asked before a photo, it
-        # does not, so that photos that keep timing out still stop.
+        # Asked only for the tab, it is asked while no photo is saved and none is
+        # to be fetched, so no picture comes to reset the count: its answer
+        # breaks the row of timeouts, as long as they have not stopped the
+        # requests. Asked before a photo, it does not, so that photos that keep
+        # timing out still stop.
         if self._for_tab and not self._run.stopped:
             self._run.timeouts = 0
         known = self._known()
@@ -322,43 +432,59 @@ class PhotoCollector:
         uid = photo_uid(ref.photo_id)
         try:
             content = await self.source.photo(ref.photo_id)
+        except Exception as err:
+            self._count_failure(ref, uid, err)
+            return
+        # The picture came, which ends the row of timeouts, saved or not: a
+        # picture held in memory is given to a tap that waits for it.
+        self._run.timeouts = 0
+        try:
             saved = await self.store.async_add(
                 uid, ref.code, content, unix_now(), ref.accuracy
             )
-        except PhotosUnsupported as err:
-            # Nothing was sent, and it says nothing about the photo.
-            self._failed(ref, err)
-            known = self._known()
-            self._run.unsupported = True
-            self._tell(known)
-            return
         except Exception as err:
-            self._failed(ref, err)
-            # One the robot does not answer for is not asked again: its retries
-            # alone would stop the photo requests of every vacuum.
-            attempts = self._attempts[uid] = (
-                PHOTO_MAX_ATTEMPTS
-                if isinstance(err, PhotoTimeout)
-                else self._attempts.get(uid, 0) + 1
-            )
-            if attempts >= PHOTO_MAX_ATTEMPTS:
-                _LOGGER.debug(
-                    "Obstacle photo of %s given up: code %s", self._short, ref.code
-                )
+            self._count_failure(ref, uid, err)
+            # A tap may wait for this very photo: the picture came.
+            self._hold(uid, content, type(err).__name__)
             return
         if not saved:
             _LOGGER.debug(
                 "Obstacle photo of %s not saved: already known or no store",
                 self._short,
             )
+            why = "known before" if self.store.readable else "index unreadable"
+            self._hold(uid, content, why)
             return
-        self._run.timeouts = 0
+        self._note_saved(ref)
+
+    def _note_saved(self, ref: ObstaclePhotoRef) -> None:
         _LOGGER.debug(
             "Obstacle photo of %s saved: code %s, accuracy %s",
             self._short,
             ref.code,
             ref.accuracy,
         )
+
+    def _count_failure(self, ref: ObstaclePhotoRef, uid: str, err: Exception) -> None:
+        """Count a photo that did not come (or could not be written)."""
+        self._failed(ref, err)
+        if isinstance(err, PhotosUnsupported):
+            # Nothing was sent, and it says nothing about the photo.
+            known = self._known()
+            self._run.unsupported = True
+            self._tell(known)
+            return
+        # One the robot does not answer for is not asked again: its retries
+        # alone would stop the photo requests of every vacuum.
+        attempts = self._attempts[uid] = (
+            PHOTO_MAX_ATTEMPTS
+            if isinstance(err, PhotoTimeout)
+            else self._attempts.get(uid, 0) + 1
+        )
+        if attempts >= PHOTO_MAX_ATTEMPTS:
+            _LOGGER.debug(
+                "Obstacle photo of %s given up: code %s", self._short, ref.code
+            )
 
     def _failed(self, ref: ObstaclePhotoRef, err: Exception) -> None:
         _LOGGER.debug(

@@ -39,6 +39,12 @@ export interface DashboardData {
   /** Deletes a photo for good; resolves to null, or to the code of a refusal. */
   deletePhoto(uid: string): Promise<string | null>;
   /**
+   * Asks for the photo of an obstacle on the map, which may make the integration
+   * ask the robot: only for a tap of the user. Resolves to a link to show once,
+   * or to the code of a refusal.
+   */
+  obstaclePhoto(uid: string): Promise<{ url: string } | { code: string }>;
+  /**
    * The picture to show for an image entity; `held` while it must not be asked
    * for but comes back by itself (not connected, states not refreshed yet); null
    * without an entity or a picture.
@@ -75,6 +81,8 @@ export interface PanelProps {
   form: Form;
   /** True in a panel view whose columns scroll on their own. */
   fixed?: boolean;
+  /** True while the card is shown in the card editor or picker. */
+  preview?: boolean;
 }
 
 export interface PanelDef {

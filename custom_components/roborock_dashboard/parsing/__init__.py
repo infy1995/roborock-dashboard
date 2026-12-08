@@ -17,7 +17,18 @@ from .enums import (
     CleanTimelineField,
 )
 from .models import CleanTimeline, CleanTimelineEvent, TimelinePage
-from .obstacles import OBSTACLE_KEYS, ObstaclePhotoRef, obstacle_photo_refs
+from .obstacles import (
+    OBSTACLE_KEYS,
+    MapObstacle,
+    MapObstacles,
+    ObstaclePhotoRef,
+    SkippedObstacles,
+    is_rotated_map,
+    map_obstacles,
+    obstacle_photo_refs,
+    obstacle_type,
+    photo_uid,
+)
 from .record import CleanRecordDetail, CleanRecordParseError, parse_record_response
 
 __all__ = [
@@ -30,12 +41,19 @@ __all__ = [
     "CleanTimelineEventType",
     "CleanTimelineField",
     "CleanTimelineParseError",
+    "MapObstacle",
+    "MapObstacles",
     "ObstaclePhotoRef",
+    "SkippedObstacles",
     "TimelinePage",
     "create_blob_response_decoder",
     "event_to_raw",
+    "is_rotated_map",
+    "map_obstacles",
     "obstacle_photo_refs",
+    "obstacle_type",
     "parse_event",
     "parse_record_response",
     "parse_timeline_page",
+    "photo_uid",
 ]

@@ -24,9 +24,14 @@ changes bump the minor version.
   the Media panel, favorites have a "Favorites" folder. While no photo is saved,
   the tab is there only if photos can come: the vacuum supports them, saving is
   on, and they are not known to be off in the Roborock app.
+- **Obstacles on the map.** "Now" shows a pin where your vacuum saw each
+  obstacle. Select one to see what it is and its photo; with "Save obstacle
+  photos" off, the photo is shown and not saved. If you turned on the Roborock
+  integration's own obstacle drawing, you can turn it off to avoid double marks.
 - Websocket API: new commands `roborock_dashboard/photos`,
-  `roborock_dashboard/subscribe_photos`, `roborock_dashboard/photo_update` and
-  `roborock_dashboard/photo_delete`, and the live payload has `has_photos_tab`.
+  `roborock_dashboard/subscribe_photos`, `roborock_dashboard/photo_update`,
+  `roborock_dashboard/photo_delete` and `roborock_dashboard/obstacle_photo`, and
+  the live payload has `has_photos_tab` and `obstacles`.
 
 ## [0.6.0] - 2026-12-07
 

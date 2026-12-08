@@ -1,4 +1,5 @@
 // The clean in progress: where the robot is, the numbers in a sentence and the steps.
+import type { ComponentChildren } from 'preact';
 import { useMemo, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { LivePayload } from '../../data/types';
@@ -6,7 +7,7 @@ import { formatTime } from '../../format/dates';
 import { isArea, roomName, withAreaNames } from '../../format/labels';
 import { groupSteps } from '../../format/steps';
 import { capitalize, DASH, formatArea, formatDuration } from '../../format/values';
-import { MapPicture } from '../../ui/map-picture';
+import { MapPicture, type OverlayPlace } from '../../ui/map-picture';
 import { scrollRegion } from '../../ui/region';
 import { useStickToEnd } from '../../ui/stick';
 import { Timeline } from '../../ui/timeline';
@@ -28,7 +29,15 @@ function summaryText({ t, language, live }: PanelProps & { live: LivePayload }, 
   });
 }
 
-export function CurrentClean(props: PanelProps & { live: LivePayload }) {
+export function CurrentClean(
+  props: PanelProps & {
+    live: LivePayload;
+    /** Drawn over the map: its obstacles. */
+    overlay?: (place: OverlayPlace) => ComponentChildren;
+    /** The map that was shown left the page as the card cannot be seen. */
+    onHidden?: () => void;
+  },
+) {
   const { data, t, live } = props;
   const state = capitalize(data.stateText ?? DASH);
   const groups = useMemo(() => groupSteps(live.events), [live.events]);
@@ -72,6 +81,8 @@ export function CurrentClean(props: PanelProps & { live: LivePayload }) {
           entity={live.map_entity ?? ''}
           zoom={data.mapZoom}
           fixed={!!props.fixed}
+          overlay={props.overlay}
+          onHidden={props.onHidden}
           t={t}
         />
         <div class="steps" ref={column} {...scrollRegion(props.fixed, t('region.steps'))}>

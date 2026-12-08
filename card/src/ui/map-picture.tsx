@@ -1,10 +1,10 @@
 // The picture of a map, requested only while the card can be seen, and the zoom
 // of it.
 import type { ComponentChildren, RefObject } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Translate } from '../i18n';
 import { mapShape, type MapShape, type Whole } from './map-shape';
-import { roomOf, useSize } from './room';
+import { roomOf, useSize, type Size } from './room';
 import { useVisible } from './visible';
 import {
   clamp,
@@ -32,6 +32,26 @@ export interface ShapeMemory {
   current?: MapShape;
   /** Why that picture is shown whole, to log the reason when it changes. */
   whole?: Whole;
+}
+
+/**
+ * What a layer over the loaded picture, such as its obstacles, needs to know.
+ * The layer has the box of the whole map and is zoomed with it; the stylesheet
+ * places a point of the picture in it by the picture's box (`--img-*`).
+ */
+export interface OverlayPlace {
+  /** The size of the loaded picture, in its own pixels. */
+  natural: Size;
+  /** How large the whole picture is shown, in pixels; null until measured. */
+  shown: Size | null;
+  /** How large the whole map is shown, in pixels; null until measured. */
+  whole: Size | null;
+  /** How far the map is zoomed in; what is drawn at a constant size undoes it. */
+  scale: number;
+  /** Whether a point of the picture, in fractions of it, is in what is seen. */
+  seen(x: number, y: number): boolean;
+  /** The frame of the map, which holds its buttons. */
+  frame: HTMLElement;
 }
 
 /** The middle of the map, and so of the view, which the buttons zoom at. */
@@ -70,6 +90,13 @@ export function MapPicture({
   zoom: ZoomMemory;
   /** True in a panel view whose columns scroll on their own. */
   fixed: boolean;
+  /** Drawn over the loaded picture, in a layer of its own that a zoom moves too. */
+  overlay?: (place: OverlayPlace) => ComponentChildren;
+  /**
+   * The picture that was shown left the page because the card cannot be seen
+   * (out of view, a hidden tab) or the picture is held; not for one never shown.
+   */
+  onHidden?: () => void;
   t: Translate;
 }) {
   if (picture === null) {
@@ -103,6 +130,8 @@ function Frame({
   entity,
   zoom: memory,
   fixed,
+  overlay,
+  onHidden,
   t,
 }: {
   picture: Picture | 'held';
@@ -111,20 +140,33 @@ function Frame({
   entity: string;
   zoom: ZoomMemory;
   fixed: boolean;
+  overlay?: (place: OverlayPlace) => ComponentChildren;
+  onHidden?: () => void;
   t: Translate;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const view = useRef<HTMLDivElement>(null);
   const reset = useRef<HTMLButtonElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
   const visible = useVisible(frame);
   // Draws again once the card learned something about the picture, or the zoom
   // changed.
   const [, setDrawn] = useState(0);
   const redraw = () => setDrawn((count) => count + 1);
   const shown = picture !== 'held' && visible ? picture : null;
+  const wasShown = useRef(false);
+  useLayoutEffect(() => {
+    if (shown) {
+      wasShown.current = true;
+    } else if (wasShown.current) {
+      wasShown.current = false;
+      onHidden?.();
+    }
+  });
   // The view fills its frame, so it may be wider or higher than the map. Its size
   // only changes what is seen of the zoom that is kept, which stays as it is.
-  const room = roomOf(useSize(view), shape.current?.box ?? FIRST_SHAPE);
+  const viewSize = useSize(view);
+  const room = roomOf(viewSize, shape.current?.box ?? FIRST_SHAPE);
   /** The zoom as it is seen, which every change starts from. */
   const current = () => clamp(readZoom(memory, entity), room);
   const set = (next: Zoom, store = true) => {
@@ -171,6 +213,47 @@ function Frame({
     shown && zoom.scale > 1
       ? ({ tabIndex: 0, role: 'group', 'aria-label': t('map.zoomed'), onKeyDown } as const)
       : {};
+  /** What the overlay is told; null while there is no loaded picture to draw on. */
+  const place = (): OverlayPlace | null => {
+    const loaded = imageRef.current;
+    const found = shape.current;
+    // The shape is of the picture that loaded last, which this one is once it
+    // loaded: the image keeps its last picture until the next one has loaded.
+    if (
+      !loaded ||
+      !found ||
+      loaded.naturalWidth !== found.width ||
+      loaded.naturalHeight !== found.height
+    ) {
+      return null;
+    }
+    const { box } = found;
+    // The whole map is as large as the view leaves it, by its room.
+    const whole = viewSize && {
+      width: viewSize.width / room.x,
+      height: viewSize.height / room.y,
+    };
+    return {
+      natural: { width: loaded.naturalWidth, height: loaded.naturalHeight },
+      shown: whole && {
+        width: (whole.width * found.width) / box.width,
+        height: (whole.height * found.height) / box.height,
+      },
+      whole,
+      scale: zoom.scale,
+      seen: (x, y) => {
+        // In fractions of the map, which the zoom counts in.
+        const across = (x * found.width - box.x) / box.width;
+        const down = (y * found.height - box.y) / box.height;
+        return (
+          Math.abs(across - zoom.x) <= room.x / (2 * zoom.scale) &&
+          Math.abs(down - zoom.y) <= room.y / (2 * zoom.scale)
+        );
+      },
+      // Drawn: the picture in it has loaded.
+      frame: frame.current!,
+    };
+  };
   return (
     <div class="map-frame" ref={frame}>
       {picture !== 'held' && failed.has(picture.url) ? null : (
@@ -205,6 +288,7 @@ function Frame({
                     off={zoom.scale === 1}
                     onClick={() => set(WHOLE)}
                     button={reset}
+                    name="map-reset"
                   >
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
@@ -213,39 +297,54 @@ function Frame({
                 </div>
               }
             >
-              {(onLoad) => (
-                <div class="map-zoom" style={{ transform: transform(zoom) }}>
-                  <img
-                    class="map"
-                    src={shown.url}
-                    alt={t('map.alt', { name: shown.name })}
-                    // Else the browser drags the picture instead of the map.
-                    draggable={false}
-                    onLoad={(event) => {
-                      onLoad();
-                      const image = event.currentTarget;
-                      if (image.naturalWidth > 0 && image.naturalHeight > 0) {
-                        const { shape: found, whole } = mapShape(image);
-                        shape.current = found;
-                        if (whole && whole !== shape.whole) {
+              {(onLoad) => {
+                const over = overlay && place();
+                return (
+                  <div class="map-zoom" style={{ transform: transform(zoom) }}>
+                    {/* The whole map has round corners, which cut off the picture
+                        but not what is drawn over it. */}
+                    <div class="map-clip">
+                      <img
+                        ref={imageRef}
+                        class="map"
+                        src={shown.url}
+                        alt={t('map.alt', { name: shown.name })}
+                        // Else the browser drags the picture instead of the map.
+                        draggable={false}
+                        onLoad={(event) => {
+                          onLoad();
+                          const image = event.currentTarget;
+                          if (image.naturalWidth > 0 && image.naturalHeight > 0) {
+                            const { shape: found, whole } = mapShape(image);
+                            shape.current = found;
+                            if (whole && whole !== shape.whole) {
+                              console.debug(
+                                'roborock-dashboard-card: the map is shown whole: %s',
+                                whole,
+                              );
+                            }
+                            shape.whole = whole;
+                            redraw();
+                          }
+                        }}
+                        onError={() => {
+                          // Not the URL: it holds the access token.
                           console.debug(
-                            'roborock-dashboard-card: the map is shown whole: %s',
-                            whole,
+                            'roborock-dashboard-card: the map picture could not be loaded',
                           );
-                        }
-                        shape.whole = whole;
-                        redraw();
-                      }
-                    }}
-                    onError={() => {
-                      // Not the URL: it holds the access token.
-                      console.debug('roborock-dashboard-card: the map picture could not be loaded');
-                      failed.add(shown.url);
-                      redraw();
-                    }}
-                  />
-                </div>
-              )}
+                          failed.add(shown.url);
+                          redraw();
+                        }}
+                      />
+                    </div>
+                    {over && (
+                      <div class="map-over" style={{ '--unzoom': String(1 / over.scale) }}>
+                        {overlay(over)}
+                      </div>
+                    )}
+                  </div>
+                );
+              }}
             </Loaded>
           ) : (
             <div class="map-placeholder" />
@@ -283,6 +382,7 @@ function Control({
   off,
   onClick,
   button,
+  name,
   children,
 }: {
   label: string;
@@ -290,12 +390,15 @@ function Control({
   off: boolean;
   onClick: () => void;
   button?: RefObject<HTMLButtonElement | null>;
+  /** A class, for what looks for this button. */
+  name?: string;
   children: ComponentChildren;
 }) {
   return (
     <button
       type="button"
       ref={button}
+      class={name}
       aria-label={label}
       aria-disabled={off ? 'true' : undefined}
       onClick={onClick}

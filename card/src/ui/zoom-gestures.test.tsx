@@ -1108,3 +1108,93 @@ describe('map zoom gestures in a view with room to spare', () => {
     expect(zoom().y).toBe(0.5);
   });
 });
+
+describe('map zoom and a marker on the map', () => {
+  beforeEach(() => starts.clear());
+
+  /** The card with a marker over its loaded picture, zoomed as given. */
+  async function withMarker(at?: Zoom) {
+    if (at) {
+      memory.places.set('image.map', at);
+    }
+    const root = await mount(
+      <MapPicture
+        picture={{ url: '/a?_=1', name: 'Downstairs' }}
+        failed={failed}
+        shape={shape}
+        entity="image.map"
+        zoom={memory}
+        fixed={false}
+        overlay={() => <button type="button" class="map-pin" />}
+        t={t}
+      />,
+    );
+    const img = image(root);
+    Object.defineProperty(img, 'naturalWidth', { value: 400, configurable: true });
+    Object.defineProperty(img, 'naturalHeight', { value: 200, configurable: true });
+    await fire(img, new Event('load'));
+    return { root, pin: root.querySelector<HTMLElement>('.map-pin')! };
+  }
+
+  it('lets a mouse click a marker, and drags the map only once the press strays', async () => {
+    const { root, pin } = await withMarker(TWICE);
+    await pointer(pin, 'pointerdown', { x: 10, y: 10, pointerId: 3 });
+    // Taken now, the click would go to the map.
+    expect(capture).not.toHaveBeenCalled();
+    await pointer(pin, 'pointermove', { x: 13, y: 12, pointerId: 3 });
+    expect(capture).not.toHaveBeenCalled();
+    expect(zoom()).toEqual(TWICE);
+    await pointer(pin, 'pointermove', { x: 60, y: 10, pointerId: 3 });
+    expect(capture.mock.calls).toEqual([[3]]);
+    expect(capture.mock.contexts).toEqual([view(root)]);
+    // From where it was pressed.
+    expect(zoom()).toEqual({ scale: 2, x: 0.375, y: 0.5 });
+    await pointer(view(root), 'pointermove', { x: 110, y: 10, pointerId: 3 });
+    expect(zoom()).toEqual({ scale: 2, x: 0.25, y: 0.5 });
+  });
+
+  it('does not show the whole map for a double click on a marker', async () => {
+    const { pin } = await withMarker(TWICE);
+    await doubleClick(pin);
+    expect(zoom()).toEqual(TWICE);
+  });
+
+  it('leaves a tap on a marker to the marker, and moves the map once the finger strays', async () => {
+    const { root, pin } = await withMarker(TWICE);
+    const press = await touch(pin, 'touchstart', [[1, 10, 10]]);
+    expect(press.defaultPrevented).toBe(false);
+    const still = await touch(pin, 'touchmove', [[1, 12, 13]]);
+    expect(still.defaultPrevented).toBe(false);
+    expect(zoom()).toEqual(TWICE);
+    const away = await touch(pin, 'touchmove', [[1, 60, 10]]);
+    expect(away.defaultPrevented).toBe(true);
+    expect(zoom()).toEqual({ scale: 2, x: 0.375, y: 0.5 });
+    await touch(view(root), 'touchmove', [[1, 110, 10]]);
+    expect(zoom()).toEqual({ scale: 2, x: 0.25, y: 0.5 });
+    await touch(pin, 'touchend', [[1, 110, 10]]);
+    // The next touch on the map moves it at once.
+    const next = await touch(image(root), 'touchstart', [[2, 10, 10]]);
+    expect(next.defaultPrevented).toBe(true);
+  });
+
+  it('zooms by a pinch that starts on a marker', async () => {
+    const { pin } = await withMarker(TWICE);
+    await touch(pin, 'touchstart', [[1, 50, 50]]);
+    const second = await touch(pin, 'touchstart', [[2, 150, 50]], { rest: [[1, 50, 50]] });
+    expect(second.defaultPrevented).toBe(true);
+    await touch(pin, 'touchmove', [
+      [1, 0, 50],
+      [2, 200, 50],
+    ]);
+    expect(zoom().scale).toBe(4);
+  });
+
+  it('leaves one finger on a marker of the whole map to the page', async () => {
+    const { pin } = await withMarker();
+    const press = await touch(pin, 'touchstart', [[1, 10, 10]]);
+    expect(press.defaultPrevented).toBe(false);
+    const move = await touch(pin, 'touchmove', [[1, 60, 10]]);
+    expect(move.defaultPrevented).toBe(false);
+    expect(zoom()).toEqual(WHOLE);
+  });
+});

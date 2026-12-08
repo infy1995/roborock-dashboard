@@ -1,7 +1,8 @@
-"""The saved obstacle photos over HTTP, for signed-in users only.
+"""The obstacle photos over HTTP, for signed-in users only.
 
 They are camera pictures of a home: nothing but a file the index of a vacuum
-lists is ever served, and no part of a request goes into a path.
+lists, or a picture a tap left in memory, is ever served, and no part of a
+request goes into a path.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from homeassistant.helpers.http import (
 
 from .const import DOMAIN
 from .manager import VacuumManager, async_get_managers
+from .photo_store import picture_extension
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -34,6 +36,12 @@ def content_type(path: Path) -> str:
     return "image/png" if path.suffix == ".png" else "image/jpeg"
 
 
+def _picture(content: bytes, kind: str) -> web.Response:
+    return web.Response(
+        body=content, content_type=kind, headers={"Cache-Control": "private"}
+    )
+
+
 @callback
 def async_find_manager(hass: HomeAssistant, vacuum: str) -> VacuumManager | None:
     """Return the manager of the vacuum with this hash, if it is loaded."""
@@ -43,7 +51,7 @@ def async_find_manager(hass: HomeAssistant, vacuum: str) -> VacuumManager | None
 
 
 class PhotoView(HomeAssistantView):
-    """Serves the picture of a saved obstacle photo."""
+    """Serves the picture of an obstacle photo, saved or held in memory."""
 
     url = f"/api/{DOMAIN}/photo/{{vacuum}}/{{uid}}"
     name = f"api:{DOMAIN}:photo"
@@ -53,7 +61,8 @@ class PhotoView(HomeAssistantView):
     requires_auth = False
 
     async def get(self, request: web.Request, vacuum: str, uid: str) -> web.Response:
-        """Return the file the store names for this photo, or 404."""
+        """Return the file the store names for this photo, else the picture a
+        tap left in memory, or 404."""
         # Home Assistant's middleware sets this for a valid token or signed path.
         if not request.get(KEY_AUTHENTICATED, False):
             return _not_found("not signed in")
@@ -61,16 +70,15 @@ class PhotoView(HomeAssistantView):
         if (manager := async_find_manager(hass, vacuum)) is None:
             return _not_found("unknown vacuum")
         if (path := manager.photos.store.path(uid)) is None:
-            return _not_found("no such file")
+            if (held := manager.photos.held(uid)) is None:
+                return _not_found("no such file")
+            kind = "png" if picture_extension(held) == "png" else "jpeg"
+            return _picture(held, f"image/{kind}")
         try:
             content = await hass.async_add_executor_job(path.read_bytes)
         except OSError as err:
             return _not_found(type(err).__name__)
-        return web.Response(
-            body=content,
-            content_type=content_type(path),
-            headers={"Cache-Control": "private"},
-        )
+        return _picture(content, content_type(path))
 
 
 def _not_found(reason: str) -> web.Response:

@@ -15,6 +15,8 @@ from custom_components.roborock_dashboard.parsing import (
     CleanTimelineEvent,
     CleanTimelineEventType,
     CleanTimelineField,
+    MapObstacle,
+    MapObstacles,
 )
 from custom_components.roborock_dashboard.websocket import live_payload
 from tests.entity_helpers import (
@@ -34,6 +36,7 @@ from tests.live_helpers import (
     room_event,
     timeline_event,
 )
+from tests.photo_helpers import UIDS
 from tests.timeline_helpers import BASE
 
 KEYS = {
@@ -48,6 +51,7 @@ KEYS = {
     "room_id",
     "rooms",
     "map_entity",
+    "obstacles",
     "events",
 }
 
@@ -249,8 +253,60 @@ async def test_payload_of_an_empty_clean() -> None:
         "room_id": None,
         "rooms": {},
         "map_entity": None,
+        "obstacles": None,
         "events": [],
     }
+
+
+async def test_payload_of_the_obstacles() -> None:
+    live = LiveClean(
+        obstacles=MapObstacles(
+            320,
+            200,
+            (
+                MapObstacle("FAKEPHOTO-0", UIDS[0], UIDS[0], 49, 86, 0.25, 0.78),
+                MapObstacle(None, None, "0123456789abcdef", None, None, 0.5, 0.5),
+                MapObstacle(None, None, "fedcba9876543210", 999, None, 0.0, 1.0),
+            ),
+        )
+    )
+
+    payload = live_payload(live, photos_tab=False)
+
+    assert payload["obstacles"] == {
+        "width": 320,
+        "height": 200,
+        "items": [
+            {
+                "key": UIDS[0],
+                "id": UIDS[0],
+                "type": "pet",
+                "code": 49,
+                "accuracy": 86,
+                "x": 0.25,
+                "y": 0.78,
+            },
+            {
+                "key": "0123456789abcdef",
+                "id": None,
+                "type": "obstacle",
+                "code": None,
+                "accuracy": None,
+                "x": 0.5,
+                "y": 0.5,
+            },
+            {
+                "key": "fedcba9876543210",
+                "id": None,
+                "type": "unknown",
+                "code": 999,
+                "accuracy": None,
+                "x": 0.0,
+                "y": 1.0,
+            },
+        ],
+    }
+    assert "FAKEPHOTO" not in json.dumps(payload)
 
 
 async def test_payload_has_no_duid(
@@ -502,6 +558,14 @@ async def test_live_websocket_fixtures_match_manager_payload(
     manager.live.rooms = {16: "Kitchen", 17: "Living room"}
     manager.live.map_entity = "image.saros_10r_downstairs"
     manager.live.room_id = 16
+    manager.live.obstacles = MapObstacles(
+        1024,
+        768,
+        (
+            MapObstacle("FAKEPHOTO-0", UIDS[0], UIDS[0], 49, 86, 0.25, 0.78),
+            MapObstacle(None, None, "c26dd84c4b81e950", 0, None, 0.6125, 0.4),
+        ),
+    )
     manager.live.timeline = CleanTimeline(
         1700000000,
         [

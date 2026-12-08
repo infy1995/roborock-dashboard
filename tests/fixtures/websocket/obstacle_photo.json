@@ -1,0 +1,9 @@
+{
+  "result": {
+    "url": "/api/roborock_dashboard/photo/0123456789abcdef/00000000000000000001?authSig=example"
+  },
+  "error": {
+    "code": "busy",
+    "message": "No photo of this obstacle now: timeline request in flight"
+  }
+}

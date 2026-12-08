@@ -1,6 +1,6 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { deletePhoto, updatePhoto } from '../data/client';
+import { deletePhoto, requestObstaclePhoto, updatePhoto } from '../data/client';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, usePhotos, useRecord } from '../data/hooks';
 import { PhotoChanges } from '../data/photo-changes';
@@ -63,6 +63,8 @@ export function Shell(props: {
   held?: boolean;
   /** True where the card is the whole of a panel view. */
   panel?: boolean;
+  /** True while the card is shown in the card editor or picker. */
+  preview?: boolean;
 }) {
   const { hass, entityId, panels, t } = props;
   const own = useRef<CardMemory>(null);
@@ -126,6 +128,7 @@ export function Shell(props: {
     usePhotos: (photoRetries) => usePhotos(hass, entityId, photoRetries),
     starPhoto: (uid, starred) => updatePhoto(hass, entityId, uid, starred),
     deletePhoto: (uid) => deletePhoto(hass, entityId, uid),
+    obstaclePhoto: (uid) => requestObstaclePhoto(hass, entityId, uid),
     mapPicture: (id) => {
       // Logged here, once for each change of the reason.
       const stale = props.held ? hass.states : memory.stale;
@@ -213,6 +216,7 @@ export function Shell(props: {
           language={hass.language}
           form={form}
           fixed={fixed}
+          preview={!!props.preview}
         />
       </div>
     </div>
