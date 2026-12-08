@@ -278,11 +278,20 @@ async def async_remove_entry(hass: HomeAssistant, entry: DashboardConfigEntry) -
     keys = entry.data.get(CONF_HISTORY_KEYS, [])
     vacuums = _noted_photos(entry)
     _LOGGER.debug("Removing entry %s; deleting %d histories", entry.entry_id, len(keys))
+    # One failure keeps nothing else: the photos are pictures of a home.
     for key in keys:
-        await async_delete_history(hass, key)
+        try:
+            await async_delete_history(hass, key)
+        except Exception as err:
+            _LOGGER.debug("History not deleted: %s", type(err).__name__)
     _LOGGER.debug("Deleting the obstacle photos of %d vacuums", len(vacuums))
     for vacuum in vacuums:
-        await async_delete_photos(hass, vacuum)
+        try:
+            await async_delete_photos(hass, vacuum)
+        except Exception as err:
+            _LOGGER.debug(
+                "Obstacle photos %s not deleted: %s", vacuum[:6], type(err).__name__
+            )
 
 
 async def _async_options_updated(

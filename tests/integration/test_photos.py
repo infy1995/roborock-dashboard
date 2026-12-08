@@ -486,7 +486,7 @@ async def test_expired_photo_on_the_map_is_not_fetched_again(
     await saved_first(setup)
     setup.clock.wall += 7 * DAY + 1
     assert await setup.poll() == []
-    assert f"Obstacle photos of {SHORT}: 1 expired and deleted" in caplog.messages
+    assert f"Obstacle photos of {SHORT}: 1 expired" in caplog.messages
     assert setup.store.photos() == []
     assert setup.files() == []
     for _ in range(2):
@@ -554,6 +554,21 @@ def test_only_the_holder_releases_the_photo_job() -> None:
     assert run.claim("b", 2.0) is not None
 
 
+def test_the_vacuum_that_waited_longest_goes_first() -> None:
+    run = PhotoRun()
+    held = run.claim("a", 0.0)
+    assert held is not None
+    assert run.claim("c", 1.0) is None
+    assert run.claim("b", 2.0) is None
+    assert run.claim("c", 3.0) is None  # asking again keeps the place
+    run.release(held)
+    assert run.claim("b", 4.0) is None
+    first = run.claim("c", 5.0)
+    assert first is not None
+    run.release(first)
+    assert run.claim("b", 6.0) is not None
+
+
 async def test_forced_read_cancels_the_photo(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -584,6 +599,18 @@ async def test_photo_after_a_held_live_read(setup: Setup) -> None:
     assert await setup.poll() == ["enabled"]
     assert await setup.hold("live", values=ACTIVE) == ["live"]
     assert await setup.release() == [f"photo {IDS[0]}"]
+
+
+async def test_no_photo_after_a_failed_live_read(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert await setup.poll() == ["enabled"]
+    setup.robot.errors["live"] = [ValueError()]
+    assert await setup.hold("live", values=ACTIVE) == ["live"]
+    # The robot did not answer: no photo is put to it now.
+    assert await setup.release() == []
+    assert "Live timeline refresh of ...1234 failed: ValueError" in caplog.messages
+    assert await setup.poll(ACTIVE, seconds=5) == [f"photo {IDS[0]}"]
 
 
 async def test_photo_during_a_clean_after_the_timeline_read(setup: Setup) -> None:
@@ -750,7 +777,27 @@ async def test_a_stop_during_the_photo_load_subscribes_nothing(
     async def stop_meanwhile(store: PhotoStore) -> None:
         await manager.async_stop()
 
-    with patch.object(PhotoStore, "async_load", stop_meanwhile):
+    with (
+        patch.object(PhotoStore, "async_load", stop_meanwhile),
+        patch.object(manager.photos, "async_expire", AsyncMock()) as expire,
+    ):
+        await manager.async_start()
+    expire.assert_not_awaited()
+    assert core.listeners == []
+
+
+async def test_a_stop_during_the_first_expiry_subscribes_nothing(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    core = FakeCoordinator(make_properties_api(FakeStatus(**IDLE)), DUID)
+    entry = MockConfigEntry(domain=DOMAIN, options={CONF_SAVE_PHOTOS: True})
+    entry.add_to_hass(hass)
+    manager = VacuumManager(hass, entry, core)
+
+    async def stop_meanwhile(now: float) -> None:
+        await manager.async_stop()
+
+    with patch.object(manager.photos, "async_expire", stop_meanwhile):
         await manager.async_start()
     assert core.listeners == []
 
@@ -902,7 +949,7 @@ async def test_setup_prunes_the_photos_of_a_vacuum_that_is_gone(
     await set_up(hass, {CONF_PHOTO_KEYS: [gone]})
     folder = tmp_path / DOMAIN / "photos" / gone
     assert sorted(p.name for p in folder.iterdir()) == [f"{uid(1)}.jpg"]
-    assert f"Obstacle photos of {gone[:6]}: 1 expired and deleted" in caplog.messages
+    assert f"Obstacle photos of {gone[:6]}: 1 expired" in caplog.messages
 
 
 async def test_a_vacuum_with_noted_photos_shares_the_setup_store(
@@ -1011,6 +1058,44 @@ async def test_remove_entry_stops_the_managers_when_the_unload_failed(
     assert f"{DOMAIN}.photos.{VACUUM}" not in hass_storage
 
 
+async def test_a_history_that_cannot_be_deleted_keeps_no_photo(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,
+    tmp_path: Path,
+    make_roborock_entry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    make_roborock_entry([vacuum_core()])
+    entry = await set_up(hass)
+    await entry.runtime_data[0].photos.store.async_add(uid(0), 49, PICTURE, WALL)
+    folder = tmp_path / DOMAIN / "photos" / VACUUM
+    with patch(
+        f"{PACKAGE}.async_delete_history",
+        AsyncMock(side_effect=PermissionError("secret")),
+    ):
+        await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
+    assert "History not deleted: PermissionError" in caplog.messages
+    assert "secret" not in caplog.text
+    assert not folder.exists()
+
+
+async def test_photos_that_cannot_be_deleted_keep_no_other_vacuums(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    other = vacuum_hash(DUID_2)
+    entry = _noted_entry(hass, VACUUM, other)
+    with patch(
+        f"{PACKAGE}.async_delete_photos",
+        AsyncMock(side_effect=[RuntimeError("secret"), None]),
+    ) as delete:
+        await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
+    assert [call.args[1] for call in delete.await_args_list] == [VACUUM, other]
+    assert f"Obstacle photos {VACUUM[:6]} not deleted: RuntimeError" in caplog.messages
+    assert "secret" not in caplog.text
+
+
 async def test_options_log_names_the_photo_options(
     hass: HomeAssistant,
     clock: SimpleNamespace,
@@ -1062,7 +1147,7 @@ async def test_old_photos_expire_without_a_loaded_core_entry(
     assert [path.name for path in folder.iterdir()] == [f"{new}.jpg"]
     stored = hass_storage[f"{DOMAIN}.photos.{VACUUM}"]["data"]
     assert stored["gone"] == [old]
-    assert f"Obstacle photos of {VACUUM[:6]}: 1 expired and deleted" in caplog.messages
+    assert f"Obstacle photos of {VACUUM[:6]}: 1 expired" in caplog.messages
 
 
 async def test_every_setup_works_on_the_same_photo_store(

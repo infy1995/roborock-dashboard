@@ -281,14 +281,16 @@ stop after two timeouts and the check before a job starts, photo requests alone
 never reach the third timeout in a row. The manager takes the claim before it
 starts the task and releases it in the task's done callback, which runs however
 the job ends (answered, failed, cancelled before or after it began, by a stop,
-a reload or a removal), and at once if the task cannot be created. A vacuum
-refused while another's job ran goes first next time: the vacuum of the last
-job yields to one refused within `PHOTO_TURN_SECONDS`, so one that went away
-holds nothing back for longer.
+a reload or a removal), and at once if the task cannot be created. Refused
+vacuums take turns: the one that has waited longest goes first, whoever asks,
+and one that waits keeps its place. A vacuum not refused again within
+`PHOTO_TURN_SECONDS` waits no more, so one that went away holds nothing back for
+longer.
 
 `_schedule_photos` is called on core updates after `_schedule_history`, and
-after every live timeline read (delivered or not) after the history. It starts
-a job only if the manager is not stopping, no live read, history request or
+after a live timeline read that delivered, after the history; after a failed one
+the photo waits for the next core update, so that none is put to a robot that
+just did not answer. It starts a job only if the manager is not stopping, no live read, history request or
 photo request is in flight, no photo request was sent since the last core
 update (`_photo_sent`), core's last update did not fail and the claim of the
 run is free (see above); also during a
@@ -312,9 +314,11 @@ when core's integration is gone too. A load that fails is logged and does not
 fail the setup. It then hands each manager the store of its vacuum. The stores
 are kept in `hass.data`, one per vacuum for the Home Assistant run (also over
 retried setups and reloads, and one a new vacuum's manager made), so there is
-never a second store at work on the same files. Removing the integration deletes the photos of every noted hash
-after the managers stopped: `async_remove_entry` stops them itself, as Home
-Assistant removes an entry also when its unload failed.
+never a second store at work on the same files. Removing the integration deletes
+the photos of every noted hash after the managers stopped: `async_remove_entry`
+stops them itself, as Home Assistant removes an entry also when its unload
+failed. A history or the photos of a vacuum that cannot be deleted are logged and
+keep nothing else from being deleted.
 
 ## History storage
 
@@ -353,7 +357,8 @@ what goes in (see [Obstacle photos](#obstacle-photos)).
 - A vacuum is named by `vacuum_hash` (of the device id), a photo by `photo_uid`
   (of the robot's photo id). No other id appears in a path or in the index.
 - The files lie in `<config>/roborock_dashboard/photos/<vacuum>/`, as
-  `<uid>.<ext>` (`png` or `jpg`, by their first bytes), one per photo, written under a temporary name and renamed.
+  `<uid>.<ext>` (`png` or `jpg`, by their first bytes), one per photo, written
+  under a temporary name and renamed.
 - One `Store` per vacuum holds the photos (id, obstacle code, when first saved,
   the extension, starred) and `gone`, the ids of the deleted ones (the newest
   `PHOTO_MAX_GONE`), which are not saved again. It is written after every
@@ -368,6 +373,12 @@ what goes in (see [Obstacle photos](#obstacle-photos)).
   there is no folder. Then nothing is saved or deleted and no photo is listed.
 - Unstarred photos older than the given days, and those beyond the newest
   `PHOTO_MAX_UNSTARRED`, are pruned. Starred ones stay and do not count.
+- Every prune, also one where nothing expires, first repeats a write of the
+  index that failed and, once the index is on disk, deletes the files still to be
+  deleted: those of a prune whose index was not written and those that could not
+  be deleted. They are kept in memory; a load forgets them, as it finds the
+  unlisted files itself, and a picture saved again under such a name is taken off
+  them. The same failure is logged once, not with every prune.
 - Loading drops an unstarred entry whose file is missing into `gone`. A starred
   entry is never dropped; `path` gives `None` for a file it misses.
 - Then, once the index on disk is current, loading deletes every file of the

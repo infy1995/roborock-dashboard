@@ -500,6 +500,95 @@ async def test_prune_saves_before_it_deletes(
     assert _files(tmp_path) == {}
 
 
+def _stuck(self: Path, missing_ok: bool = False) -> None:
+    raise PermissionError("denied")
+
+
+async def _no_write(self: Any, mode: str, json_data: str | bytes) -> None:
+    raise WriteError("read-only file system")
+
+
+async def test_a_file_that_stayed_is_deleted_by_a_later_prune(
+    hass: HomeAssistant,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    store = await _loaded(hass)
+    await store.async_add(UID, 49, JPEG, NOW - 8 * DAY)
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "unlink", _stuck)
+        assert await store.async_prune(NOW, 7) == 1
+        assert await store.async_prune(NOW, 7) == 0
+    assert _files(tmp_path) == {f"{UID}.jpg": JPEG}
+    # Logged once, not with every try.
+    assert caplog.text.count("1 files not deleted: PermissionError") == 1
+
+    assert await store.async_prune(NOW, 7) == 0
+
+    assert _files(tmp_path) == {}
+
+
+async def test_a_file_the_load_could_not_delete_is_tried_by_a_prune(
+    hass: HomeAssistant, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = await _loaded(hass)
+    await store.async_add(UID, 49, JPEG, NOW)
+    _leave_unlisted(tmp_path)
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "unlink", _stuck)
+        store = await _loaded(hass)
+
+    assert await store.async_prune(NOW, 7) == 0
+
+    assert _files(tmp_path) == {f"{UID}.jpg": JPEG}
+
+
+async def test_a_picture_saved_again_is_not_deleted(
+    hass: HomeAssistant, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A file left by a write is unknown, so its photo is asked and saved anew."""
+    store = await _loaded(hass)
+    await store.async_add(UID, 49, JPEG, NOW)
+    _leave_unlisted(tmp_path)
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "unlink", _stuck)
+        store = await _loaded(hass)
+
+    assert await store.async_add(UID_3, 49, JPEG, NOW) is True
+    assert await store.async_prune(NOW, 7) == 0
+
+    assert _files(tmp_path) == {f"{UID}.jpg": JPEG, f"{UID_3}.jpg": JPEG}
+
+
+async def test_files_of_an_unwritten_prune_are_deleted_by_a_later_one(
+    hass: HomeAssistant,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    store = await _loaded(hass)
+    await store.async_add(UID, 49, JPEG, NOW - 8 * DAY)
+    with monkeypatch.context() as patched:
+        patched.setattr(REAL_STORE_IO, "async_write", _no_write)
+        assert await store.async_prune(NOW, 7) == 1
+        assert await store.async_prune(NOW, 7) == 0
+    # The index on disk still lists the photo, so its file stays.
+    assert _files(tmp_path) == {f"{UID}.jpg": JPEG}
+    assert caplog.text.count(f"{VACUUM[:6]} not written: the write failed") == 1
+
+    assert await store.async_prune(NOW, 7) == 0
+
+    assert _stored(tmp_path) == {"photos": [], "gone": [UID]}
+    assert _files(tmp_path) == {}
+    # A failure after a success is logged again.
+    await store.async_add(UID_2, 49, JPEG, NOW - 8 * DAY)
+    with monkeypatch.context() as patched:
+        patched.setattr(REAL_STORE_IO, "async_write", _no_write)
+        assert await store.async_prune(NOW, 7) == 1
+    assert caplog.text.count(f"{VACUUM[:6]} not written: the write failed") == 2
+
+
 async def test_no_file_for_a_pruned_uid(hass: HomeAssistant, tmp_path: Path) -> None:
     store = await _loaded(hass)
     await store.async_add(UID, 49, JPEG, NOW - 8 * DAY)

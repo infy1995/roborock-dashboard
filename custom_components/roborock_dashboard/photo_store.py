@@ -99,15 +99,15 @@ def _write(path: Path, content: bytes) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def _unlink(paths: list[Path]) -> list[str]:
-    """Delete these files; return the error type of each that stayed."""
-    errors = []
+def _unlink(paths: list[Path]) -> dict[Path, str]:
+    """Delete these files; return those that stayed, each with its error type."""
+    stayed = {}
     for path in paths:
         try:
             path.unlink(missing_ok=True)
         except OSError as err:
-            errors.append(type(err).__name__)
-    return errors
+            stayed[path] = type(err).__name__
+    return stayed
 
 
 def _remove_folder(folder: Path) -> None:
@@ -171,8 +171,11 @@ class PhotoStore:
         self._readable = False
         # Whether there is an index on disk: it comes before the first file.
         self._indexed = False
-        # Whether the last write of the index failed.
+        # Whether the last write of the index failed, and the reason logged.
         self._unsaved = False
+        self._save_error: str | None = None
+        # Files to delete that are still there; every prune tries them again.
+        self._pending: set[Path] = set()
         self._lock = asyncio.Lock()
 
     @property
@@ -238,6 +241,8 @@ class PhotoStore:
             path = self._folder / _file_name(uid, photo.extension)
             await self._hass.async_add_executor_job(_write, path, content)
             self._photos[uid] = photo
+            # A file of this name that was to be deleted is this picture now.
+            self._pending.discard(path)
             await self._async_save()
             return True
 
@@ -246,11 +251,16 @@ class PhotoStore:
     async def async_prune(self, now: float, days: int) -> int:
         """Delete the unstarred photos that are too old or too many.
 
-        Return how many were deleted. The index is written before the files are
-        deleted, so that none of them is asked from the robot again.
+        Return how many expired. The index is written before the files are
+        deleted, so that none of them is asked from the robot again. First it
+        tries again what failed before: a write of the index, and the deletion
+        of files.
         """
 
         async def prune() -> int:
+            written = not self._unsaved or await self._async_save()
+            if written and self._pending:
+                self._pending = await self._async_delete_files(list(self._pending))
             oldest = now - days * _DAY_SECONDS
             unstarred = [photo for photo in self.photos() if not photo.starred]
             expired = [
@@ -266,7 +276,9 @@ class PhotoStore:
             for photo in expired:
                 self._forget(photo.uid)
             if await self._async_save():
-                await self._async_delete_files(paths)
+                self._pending |= await self._async_delete_files(paths)
+            else:
+                self._pending.update(paths)
             return len(expired)
 
         return await self._async_change(prune)
@@ -296,6 +308,9 @@ class PhotoStore:
     async def _async_load(self) -> None:
         self._photos, self._gone, self._missing = {}, {}, set()
         self._readable = self._indexed = self._unsaved = False
+        # The index read here may list those files again; the tidy below finds
+        # the ones it does not.
+        self._save_error, self._pending = None, set()
         try:
             data = await self._store.async_load()
             names = await self._hass.async_add_executor_job(_file_names, self._folder)
@@ -359,7 +374,9 @@ class PhotoStore:
                 self._name,
                 len(unlisted),
             )
-            await self._async_delete_files([self._folder / name for name in unlisted])
+            self._pending = await self._async_delete_files(
+                [self._folder / name for name in unlisted]
+            )
 
     def _log_unreadable(self, reason: str) -> None:
         _LOGGER.debug("Obstacle photo index %s unreadable: %s", self._name, reason)
@@ -371,14 +388,18 @@ class PhotoStore:
         while len(self._gone) > PHOTO_MAX_GONE:
             del self._gone[next(iter(self._gone))]
 
-    async def _async_delete_files(self, paths: list[Path]) -> None:
-        if errors := await self._hass.async_add_executor_job(_unlink, paths):
+    async def _async_delete_files(self, paths: list[Path]) -> set[Path]:
+        """Delete these files; return those that stayed."""
+        stayed = await self._hass.async_add_executor_job(_unlink, paths)
+        # Not again for files that were already waiting to be deleted.
+        if stayed.keys() - self._pending:
             _LOGGER.debug(
                 "Obstacle photo index %s: %d files not deleted: %s",
                 self._name,
-                len(errors),
-                errors[0],
+                len(stayed),
+                next(iter(stayed.values())),
             )
+        return set(stayed)
 
     async def _async_save(self) -> bool:
         """Write the index; return whether it is on disk now.
@@ -402,7 +423,10 @@ class PhotoStore:
         self._unsaved = not written
         if written:
             self._indexed = True
-        else:
+            self._save_error = None
+        elif reason != self._save_error:
+            # Every prune tries again; the same failure is logged once.
+            self._save_error = reason
             _LOGGER.debug("Obstacle photo index %s not written: %s", self._name, reason)
         return written
 

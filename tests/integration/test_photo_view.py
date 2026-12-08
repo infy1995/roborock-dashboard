@@ -251,6 +251,9 @@ async def test_view_404_for_a_starred_photo_without_files(
         [photo(UIDS[0], seen_at(1, 12, 0), starred=True)],
         without=(f"{UIDS[0]}.jpg",),
     )
+    # A picture of the id that the entry does not name is not served either.
+    folder(hass).mkdir(parents=True, exist_ok=True)
+    (folder(hass) / f"{UIDS[0]}.png").write_bytes(b"\x89PNG\r\n\x1a\n picture")
     await setup_integration(hass)
     client = await hass_client()
 

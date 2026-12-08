@@ -337,6 +337,8 @@ class VacuumManager:
             return
         if not self._photos_loaded:
             await self.photos.store.async_load()
+            if self._stopped:
+                return
         await self.photos.async_expire(unix_now())
         if self._stopped:
             return
@@ -563,15 +565,16 @@ class VacuumManager:
                     short_id(self.duid),
                     type(err).__name__,
                 )
-        # A photo waited for the read, delivered or not; after the history.
-        try:
-            self._schedule_photos()
-        except Exception as err:  # as in a core update: log, never raise
-            _LOGGER.debug(
-                "Obstacle photo request of %s after the timeline read skipped: %s",
-                short_id(self.duid),
-                type(err).__name__,
-            )
+            # A photo waited for the read; after the history. After a failed
+            # read it waits for the next update: the robot just did not answer.
+            try:
+                self._schedule_photos()
+            except Exception as err:  # as in a core update: log, never raise
+                _LOGGER.debug(
+                    "Obstacle photo request of %s after the timeline read skipped: %s",
+                    short_id(self.duid),
+                    type(err).__name__,
+                )
 
     def _record_blocker(self) -> str | None:  # noqa: PLR0911 - one return per reason
         """Why the history may send no request to the robot now, if anything.

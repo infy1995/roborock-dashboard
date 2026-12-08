@@ -51,8 +51,8 @@ class PhotoRun:
     # account's cloud session after three timeouts in a row, whichever vacuum's
     # and core's too, so photo requests alone never reach three.
     holder: object | None = None
-    # The vacuum of the last job, and the vacuums refused since, with when.
-    last: str | None = None
+    # The refused vacuums, the one that has waited longest first, with when
+    # each was last refused.
     waiting: dict[str, float] = field(default_factory=dict)
 
     @property
@@ -63,19 +63,20 @@ class PhotoRun:
     def claim(self, vacuum: str, now: float) -> object | None:
         """Take the one photo job of the run for a vacuum, if it is free.
 
-        The vacuum of the last job lets one that was refused within
-        ``PHOTO_TURN_SECONDS`` go first. Returns the token to release.
+        The vacuum that has waited longest goes first, whoever asks; one not
+        refused again within ``PHOTO_TURN_SECONDS`` waits no more. Returns the
+        token to release.
         """
-        others = any(
-            other != vacuum and now - since <= PHOTO_TURN_SECONDS
+        self.waiting = {
+            other: since
             for other, since in self.waiting.items()
-        )
-        if self.holder is not None or (self.last == vacuum and others):
-            self.waiting[vacuum] = now
+            if now - since <= PHOTO_TURN_SECONDS
+        }
+        if self.holder is not None or next(iter(self.waiting), vacuum) != vacuum:
+            self.waiting[vacuum] = now  # a vacuum that waits keeps its place
             return None
         self.waiting.pop(vacuum, None)
         self.holder = token = object()
-        self.last = vacuum
         return token
 
     def release(self, token: object) -> None:
@@ -100,12 +101,12 @@ async def async_expire_photos(
     ``name`` stands for the vacuum in the log.
     """
     try:
-        deleted = await store.async_prune(now, days)
+        expired = await store.async_prune(now, days)
     except Exception as err:
         _LOGGER.debug("Obstacle photos of %s not expired: %s", name, type(err).__name__)
         return
-    if deleted:
-        _LOGGER.debug("Obstacle photos of %s: %d expired and deleted", name, deleted)
+    if expired:
+        _LOGGER.debug("Obstacle photos of %s: %d expired", name, expired)
 
 
 class PhotoCollector:

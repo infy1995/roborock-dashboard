@@ -66,7 +66,7 @@ home.
 - Old photos are deleted with the updates of the core Roborock integration. For a
   vacuum that stays offline that is only once it answers again, or when Home
   Assistant restarts or the integration reloads.
-- A deleted photo is not saved again.
+- The last 2000 deleted photos of a vacuum are remembered and not saved again.
 - Turning "Save obstacle photos" off asks for no more photos. The saved ones
   stay in the Media panel until they expire.
 - The photos of a vacuum that is no longer in Home Assistant are not shown in
