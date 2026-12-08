@@ -12,7 +12,11 @@ from pathlib import Path
 
 from aiohttp import web
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
+from homeassistant.helpers.http import (
+    KEY_AUTHENTICATED,
+    KEY_HASS,
+    HomeAssistantView,
+)
 
 from .const import DOMAIN
 from .manager import VacuumManager, async_get_managers
@@ -43,10 +47,16 @@ class PhotoView(HomeAssistantView):
 
     url = f"/api/{DOMAIN}/photo/{{vacuum}}/{{uid}}"
     name = f"api:{DOMAIN}:photo"
-    requires_auth = True
+    # Checked in ``get``. With ``True`` Home Assistant would count a card's old
+    # link (every restart makes one) as a failed login, and its warning would
+    # quote the link, which names the photo.
+    requires_auth = False
 
     async def get(self, request: web.Request, vacuum: str, uid: str) -> web.Response:
         """Return the file the store names for this photo, or 404."""
+        # Home Assistant's middleware sets this for a valid token or signed path.
+        if not request.get(KEY_AUTHENTICATED, False):
+            return _not_found("not signed in")
         hass = request.app[KEY_HASS]
         if (manager := async_find_manager(hass, vacuum)) is None:
             return _not_found("unknown vacuum")

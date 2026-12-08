@@ -236,8 +236,12 @@ class PhotoStore:
         """
 
         async def load() -> None:
+            before = (self._readable, self._photos, self._missing)
             await self._async_load()
-            self._notify()
+            # A reload reads the same again: telling it would make a subscriber
+            # answer with the manager that is about to be replaced.
+            if (self._readable, self._photos, self._missing) != before:
+                self._notify()
 
         await self._async_change(load)
 

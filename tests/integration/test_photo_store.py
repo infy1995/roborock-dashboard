@@ -1036,6 +1036,18 @@ async def test_listeners_hear_each_change_and_only_changes(
     assert len(calls) == 7
 
 
+async def test_a_load_that_changes_nothing_tells_nobody(
+    hass: HomeAssistant,
+) -> None:
+    store = await _loaded(hass)
+    await store.async_add(UID, 49, JPEG, NOW)
+    calls = _heard(store)
+
+    await store.async_load()
+
+    assert calls == []
+
+
 async def test_a_failing_listener_stops_nothing(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:

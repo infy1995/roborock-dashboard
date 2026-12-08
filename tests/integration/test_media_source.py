@@ -377,10 +377,10 @@ async def test_the_signed_link_works_without_a_header(
     response = await client.get(url)
     assert response.status == HTTPStatus.OK
     assert await response.read() == JPG
-    assert (await client.get(path)).status == HTTPStatus.UNAUTHORIZED
+    assert (await client.get(path)).status == HTTPStatus.NOT_FOUND
     # The signature is for that one picture.
     other = url.replace(UIDS[0], UIDS[1])
-    assert (await client.get(other)).status == HTTPStatus.UNAUTHORIZED
+    assert (await client.get(other)).status == HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.parametrize(

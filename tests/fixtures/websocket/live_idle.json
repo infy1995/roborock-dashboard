@@ -1,4 +1,5 @@
 {
+  "has_photos_tab": false,
   "supports_live": true,
   "active": false,
   "state": "charging",

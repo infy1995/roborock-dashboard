@@ -27,6 +27,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `history_file.py` | The persistence of a history: the store key, loading with validation, saving and removal of the `Store`. |
 | `photo_store.py` | `PhotoStore`, the saved obstacle photos of one vacuum: their files, the index of them and of the deleted ones, pruning, and the deletion of all of a vacuum's photos. |
 | `photo_view.py` | `PhotoView`, the HTTP view that serves one saved picture to a signed-in user, and `photo_url`, its path. |
+| `websocket_photos.py` | The commands that list, star and delete the saved photos, with the signed links of their pictures ([docs/websocket.md](docs/websocket.md)). |
 | `media_source.py` | The media source of the saved photos: their folders in Home Assistant's Media panel and the link a photo resolves to. |
 | `record_retries.py` | The failed requests, of records and of timelines apart: the retry delay and limit, and records that wait for the end of the dock work. |
 | `history_progress.py` | The log lines about how far a history is, written on change. |
@@ -407,8 +408,16 @@ lost the file, and is then left out.
 - `PhotoView` (`photo_view.py`), registered once in `async_setup`, answers
   `GET /api/roborock_dashboard/photo/<vacuum>/<uid>` with the
   file the store names, as `Cache-Control: private`, or 404. It needs a signed-in
-  user or a path Home Assistant signed (`media_source/resolve_media` and media
-  players do that). No part of a request goes into a path of a file.
+  user or a path Home Assistant signed (`media_source/resolve_media`, media
+  players and the photo commands do that). It checks that itself
+  (`KEY_AUTHENTICATED`, with `requires_auth` off) and answers 404 too: otherwise
+  an old link, as every restart makes one, counts as a failed login and the
+  warning quotes it. No part of a request goes into a path of a file.
+- The websocket commands of `websocket_photos.py` list what has a file, with
+  links signed for `PHOTO_URL_HOURS`, and star and delete through the store.
+  A subscription hears every change of the store (`add_listener`), as does that
+  of the live clean for `has_photos_tab`. A star or delete that cannot be
+  written to the index changes nothing.
 - The media source (`media_source.py`, the manifest depends on `media_source`)
   has the identifiers: none (one folder per vacuum with photos, named as its
   device), `<vacuum>` ("Starred" if any, then a folder per local day),

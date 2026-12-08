@@ -121,9 +121,21 @@ def record_payload(entry: HistoryEntry, dust_count_supported: bool) -> dict[str,
     )
 
 
-def live_payload(live: LiveClean) -> dict[str, Any]:
-    """Return the live clean as plain JSON: no device ids, no raw device dicts."""
+def has_photos_tab(manager: VacuumManager) -> bool:
+    """Whether the card has something to show about obstacle photos."""
+    store = manager.photos.store
+    return manager.source.supports_photos or any(
+        store.path(photo.uid) is not None for photo in store.photos()
+    )
+
+
+def live_payload(live: LiveClean, photos_tab: bool = False) -> dict[str, Any]:
+    """Return the live clean as plain JSON: no device ids, no raw device dicts.
+
+    ``photos_tab`` is ``has_photos_tab`` of the vacuum.
+    """
     return {
+        "has_photos_tab": photos_tab,
         "supports_live": live.supports_live,
         "active": live.active,
         "state": live.state,
@@ -159,7 +171,7 @@ def _find_manager(hass: HomeAssistant, entity_id: str) -> VacuumManager | None:
     return next((m for m in async_get_managers(hass) if m.duid in duids), None)
 
 
-def _require_manager(
+def require_manager(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
@@ -186,13 +198,15 @@ async def ws_live(
     msg: dict[str, Any],
 ) -> None:
     """Send the live clean of a vacuum once."""
-    manager = _require_manager(hass, connection, msg)
+    manager = require_manager(hass, connection, msg)
     if manager is not None:
-        connection.send_result(msg["id"], live_payload(manager.live))
+        connection.send_result(
+            msg["id"], live_payload(manager.live, has_photos_tab(manager))
+        )
 
 
 @callback
-def _subscribe_manager(
+def subscribe_manager(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
@@ -200,7 +214,7 @@ def _subscribe_manager(
     payload: Callable[[VacuumManager], dict[str, Any]],
 ) -> None:
     """Subscribe a websocket client to a manager and follow it across reloads."""
-    manager = _require_manager(hass, connection, msg)
+    manager = require_manager(hass, connection, msg)
     if manager is None:
         return
     msg_id = msg["id"]
@@ -254,12 +268,24 @@ async def ws_subscribe_live(
     msg: dict[str, Any],
 ) -> None:
     """Send the live clean now and again on every update, until cancelled."""
-    _subscribe_manager(
+
+    def attach(manager: VacuumManager, push: Callable[[], None]) -> Callable[[], None]:
+        remove_live = manager.add_live_listener(lambda _live, _events: push())
+        # For ``has_photos_tab``, which changes with the first and the last photo.
+        remove_photos = manager.photos.store.add_listener(push)
+
+        def remove() -> None:
+            remove_live()
+            remove_photos()
+
+        return remove
+
+    subscribe_manager(
         hass,
         connection,
         msg,
-        lambda manager, push: manager.add_live_listener(lambda _live, _events: push()),
-        lambda manager: live_payload(manager.live),
+        attach,
+        lambda manager: live_payload(manager.live, has_photos_tab(manager)),
     )
 
 
@@ -280,7 +306,7 @@ async def ws_subscribe_history(
 ) -> None:
     """Send the cached cleans now and again on every change, until cancelled."""
     limit = msg["limit"]
-    _subscribe_manager(
+    subscribe_manager(
         hass,
         connection,
         msg,
@@ -305,7 +331,7 @@ async def ws_history(
     msg: dict[str, Any],
 ) -> None:
     """Send the cached cleans of a vacuum; no request goes to the robot."""
-    manager = _require_manager(hass, connection, msg)
+    manager = require_manager(hass, connection, msg)
     if manager is not None:
         connection.send_result(
             msg["id"], history_payload(manager.history, msg["limit"])
@@ -331,7 +357,7 @@ async def ws_record(
     Unless ``fetch`` is false, what the history lacks of it is read from the robot
     first, where that is possible now.
     """
-    manager = _require_manager(hass, connection, msg)
+    manager = require_manager(hass, connection, msg)
     if manager is None:
         return
     record_id = msg["record_id"]

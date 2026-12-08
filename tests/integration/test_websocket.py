@@ -37,6 +37,7 @@ from tests.live_helpers import (
 from tests.timeline_helpers import BASE
 
 KEYS = {
+    "has_photos_tab",
     "supports_live",
     "active",
     "state",
@@ -237,6 +238,7 @@ async def test_payload_is_json_serializable_and_has_no_raw_dicts() -> None:
 
 async def test_payload_of_an_empty_clean() -> None:
     assert live_payload(LiveClean()) == {
+        "has_photos_tab": False,
         "supports_live": False,
         "active": False,
         "state": None,
