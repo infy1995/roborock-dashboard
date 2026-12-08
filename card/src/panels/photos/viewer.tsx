@@ -87,8 +87,9 @@ export function Viewer({
   }, [question]);
 
   /**
-   * Runs a change. Any refusal is shown, `not_found` too: a photo deleted
-   * elsewhere has closed before, so then the vacuum is not loaded.
+   * Runs a change. Any refusal is shown, `not_found` too: the vacuum is not
+   * loaded, or the photo was already gone (deleted elsewhere or by a cleanup
+   * while the change was on its way); the list without it closes it anyway.
    */
   const run = async (
     change: () => Promise<string | null>,
