@@ -957,6 +957,24 @@ async def test_a_noted_key_that_is_no_hash_is_not_loaded(
     assert "Not loading obstacle photos: not a vacuum hash" in caplog.messages
 
 
+@pytest.mark.parametrize("noted", [None, 5, "abc"])
+async def test_noted_photos_that_are_no_list_do_not_fail_the_setup(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,
+    make_roborock_entry,
+    caplog: pytest.LogCaptureFixture,
+    noted: object,
+) -> None:
+    make_roborock_entry([vacuum_core()])
+    entry = await set_up(hass, {CONF_PHOTO_KEYS: noted})
+    assert entry.state is ConfigEntryState.LOADED
+    assert "Not loading obstacle photos: the noted vacuums are no list" in (
+        caplog.messages
+    )
+    # The attached vacuum is noted anew, in place of what was there.
+    assert entry.data[CONF_PHOTO_KEYS] == [VACUUM]
+
+
 async def test_remove_entry_deletes_photos(
     hass: HomeAssistant,
     clock: SimpleNamespace,

@@ -219,7 +219,9 @@ async def _async_load_photos(
     """
     known = hass.data.setdefault(_PHOTO_STORES, {})
     stores: dict[str, PhotoStore] = {}
-    for vacuum in entry.data.get(CONF_PHOTO_KEYS, []):
+    if not isinstance(entry.data.get(CONF_PHOTO_KEYS, []), list):
+        _LOGGER.debug("Not loading obstacle photos: the noted vacuums are no list")
+    for vacuum in _noted_photos(entry):
         if not is_vacuum_hash(vacuum):
             _LOGGER.debug("Not loading obstacle photos: not a vacuum hash")
             continue
@@ -239,6 +241,12 @@ async def _async_load_photos(
     return stores
 
 
+def _noted_photos(entry: DashboardConfigEntry) -> list[Any]:
+    """Return the vacuum hashes the entry noted; anything but a list is none."""
+    noted = entry.data.get(CONF_PHOTO_KEYS, [])
+    return list(noted) if isinstance(noted, list) else []
+
+
 @callback
 def _remember_history(
     hass: HomeAssistant, entry: DashboardConfigEntry, duid: str
@@ -252,7 +260,7 @@ def _remember_history(
     if key not in (known := entry.data.get(CONF_HISTORY_KEYS, [])):
         changes[CONF_HISTORY_KEYS] = [*known, key]
     vacuum = vacuum_hash(duid)
-    if vacuum not in (noted := entry.data.get(CONF_PHOTO_KEYS, [])):
+    if vacuum not in (noted := _noted_photos(entry)):
         changes[CONF_PHOTO_KEYS] = [*noted, vacuum]
     if changes:
         hass.config_entries.async_update_entry(entry, data={**entry.data, **changes})
@@ -268,7 +276,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: DashboardConfigEntry) -
     for manager in getattr(entry, "runtime_data", None) or []:
         await manager.async_stop()
     keys = entry.data.get(CONF_HISTORY_KEYS, [])
-    vacuums = entry.data.get(CONF_PHOTO_KEYS, [])
+    vacuums = _noted_photos(entry)
     _LOGGER.debug("Removing entry %s; deleting %d histories", entry.entry_id, len(keys))
     for key in keys:
         await async_delete_history(hass, key)
