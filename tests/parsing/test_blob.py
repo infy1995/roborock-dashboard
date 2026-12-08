@@ -1,4 +1,5 @@
 import gzip
+import tracemalloc
 
 import pytest
 from roborock.exceptions import RoborockException
@@ -103,6 +104,29 @@ def test_frame_before_the_header_part_is_left_out() -> None:
     assert decode(frame(last, 3)) == EXPECTED
 
 
+def test_frames_before_the_header_part_are_not_kept() -> None:
+    decode = create_blob_response_decoder()
+    first, _ = cut(blob(), 2)
+    tracemalloc.start()
+    try:
+        # One that came before the header part, and some that come after it.
+        assert decode(frame(bytes(1_500_000), 1, protocol=PART)) is None
+        assert decode(frame(first, 100, protocol=PART)) is None
+        for seq in range(2, 7):
+            assert decode(frame(bytes(1_500_000), seq, protocol=PART)) is None
+        held, _ = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert held < 1_000_000
+
+
+def test_header_of_the_smallest_size() -> None:
+    decode = create_blob_response_decoder()
+    header = blob(header_size=24)[:24]
+    assert decode(frame(header, 1, protocol=PART)) is None
+    assert decode(frame(gzip.compress(IMAGE), 2)) == EXPECTED
+
+
 def test_duplicate_replaces_its_twin() -> None:
     decode = create_blob_response_decoder()
     first, middle, last = cut(blob(), 3)
@@ -159,6 +183,8 @@ def test_bad_header_forgets_the_key(payload: bytes, problem: str) -> None:
     decode = create_blob_response_decoder()
     with pytest.raises(RoborockException, match=problem):
         decode(frame(payload, 1, protocol=PART))
+    # The bad part is gone with its key: another frame does not raise again.
+    assert decode(frame(b"rest", 2)) is None
     # The key is not remembered as done: the right frames still come through.
     assert decode(frame(blob(), 1)) == EXPECTED
 
@@ -191,6 +217,7 @@ def test_bad_gzip(payload: bytes) -> None:
     decode = create_blob_response_decoder()
     with pytest.raises(RoborockException):
         decode(frame(payload))
+    assert decode(frame(b"rest", 2)) is None
     assert decode(frame(blob())) == EXPECTED
 
 
@@ -234,6 +261,14 @@ def test_oldest_is_by_its_first_frame() -> None:
     assert decode(frame(middle, 2, protocol=PART, random=1)) is None
     assert decode(frame(last, 3, random=1)) == EXPECTED
     assert decode(frame(last, 3, random=0)) is None
+
+
+def test_key_without_header_at_the_limit_is_kept() -> None:
+    decode = create_blob_response_decoder()
+    first, last = cut(blob(), 2)
+    assert decode(frame(last, 2)) is None
+    assert decode(frame(bytes(2_000_000 - len(last)), 3, protocol=PART)) is None
+    assert decode(frame(first, 1, protocol=PART)) == EXPECTED
 
 
 def test_large_key_without_header_is_dropped() -> None:

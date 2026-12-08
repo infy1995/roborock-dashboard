@@ -67,6 +67,10 @@ def create_blob_response_decoder() -> Callable[[RoborockMessage], BlobResponse |
             if sum(map(len, parts.values())) > MAX_BLOB_BYTES:
                 del pending[key]
             return None
+        # Never part of the blob, and not counted against its limit.
+        for seq in seqs:
+            if seq < first:
+                del parts[seq]
         header = parts[first]
         request_id = int.from_bytes(header[8:12], "little")
         header_size = int.from_bytes(header[16:18], "little")
@@ -77,7 +81,7 @@ def create_blob_response_decoder() -> Callable[[RoborockMessage], BlobResponse |
         if needed > MAX_BLOB_BYTES:
             del pending[key]
             raise RoborockException("V1 blob response too large")
-        payloads = [parts[seq] for seq in seqs if seq >= first]
+        payloads = [parts[seq] for seq in sorted(parts)]
         if sum(map(len, payloads)) < needed:
             return None
         del pending[key]
