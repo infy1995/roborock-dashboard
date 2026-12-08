@@ -71,6 +71,48 @@ function pinWidth(whole: { width: number } | null): number {
 export interface FocusedPin {
   pin: HTMLElement;
   keys: string[];
+  /** Stops listening for the user going elsewhere. */
+  stop(): void;
+}
+
+/**
+ * Forgets the pin with the focus, if any; `why` is logged. The focus is then
+ * not given back when the pins come back.
+ */
+export function forgetPin(focused: RefObject<FocusedPin | null>, why?: string): void {
+  const was = focused.current;
+  if (!was) {
+    return;
+  }
+  was.stop();
+  focused.current = null;
+  if (why) {
+    console.debug('roborock-dashboard-card: the obstacle marker with the focus is forgotten: %s', why);
+  }
+}
+
+/**
+ * Keeps the pin with the focus. While it is gone with the pins, a press of a
+ * pointer or a focus anywhere means the user went elsewhere: it is forgotten.
+ */
+function rememberPin(focused: RefObject<FocusedPin | null>, pin: HTMLElement, keys: string[]) {
+  forgetPin(focused);
+  const elsewhere = () => {
+    if (!pin.isConnected) {
+      forgetPin(focused, 'the user went elsewhere');
+    }
+  };
+  // Capturing, so that nothing that stops the event hides it.
+  document.addEventListener('pointerdown', elsewhere, true);
+  document.addEventListener('focusin', elsewhere, true);
+  focused.current = {
+    pin,
+    keys,
+    stop: () => {
+      document.removeEventListener('pointerdown', elsewhere, true);
+      document.removeEventListener('focusin', elsewhere, true);
+    },
+  };
 }
 
 /**
@@ -113,10 +155,11 @@ export function ObstaclePins({
   const lift = shown ? (HEAD * width) / (shown.height * scale) : 0;
   const message = reason === null ? `${groups.length} shown` : `hidden: ${reason}`;
   // The pin with the focus, which a change of the pins may take away, also with
-  // the pins themselves (a clean that starts or ends draws another map, and a
-  // picture of another size has none): the focus then goes, once there are
-  // pins again, to the one that holds its obstacle, else near the map, unless
-  // it went elsewhere before.
+  // the pins themselves when the map is drawn anew at once (a clean that starts
+  // or ends draws another map, and a picture of another size has none): the
+  // focus then goes, once there are pins again, to the one that holds its
+  // obstacle, else near the map, unless it went elsewhere before. A map that
+  // could not be seen, or the user going elsewhere meanwhile, forgets it.
   const frame = place.frame;
   useLayoutEffect(() => {
     const was = focused.current;
@@ -128,7 +171,7 @@ export function ObstaclePins({
       was.keys = was.pin.dataset.keys!.split(' ');
       return;
     }
-    focused.current = null;
+    forgetPin(focused);
     // Nothing has it: the page then holds it in its body.
     if (document.activeElement !== document.body) {
       return;
@@ -179,7 +222,7 @@ export function ObstaclePins({
               ...(several ? {} : { color: colourOf(first.type) }),
             }}
             onFocus={(event) => {
-              focused.current = { pin: event.currentTarget, keys: group.keys };
+              rememberPin(focused, event.currentTarget, group.keys);
             }}
             onBlur={(event) => {
               // Let go of a pin the user left; not of one that loses the focus as
@@ -188,7 +231,7 @@ export function ObstaclePins({
               const held = focused.current;
               queueMicrotask(() => {
                 if (pin.isConnected && focused.current === held) {
-                  focused.current = null;
+                  forgetPin(focused);
                 }
               });
             }}

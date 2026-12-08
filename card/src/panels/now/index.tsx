@@ -1,5 +1,5 @@
 // "Now": the current clean while the vacuum cleans, otherwise the last one.
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import { capitalize, DASH } from '../../format/values';
 import { MapPicture, type OverlayPlace } from '../../ui/map-picture';
@@ -7,7 +7,7 @@ import { ErrorNotice, Notice } from '../../ui/notice';
 import { scrollRegion } from '../../ui/region';
 import { CurrentClean } from './current-clean';
 import { LastClean } from './last-clean';
-import { type FocusedPin, ObstaclePins, ObstacleView } from './obstacles';
+import { type FocusedPin, forgetPin, ObstaclePins, ObstacleView } from './obstacles';
 
 /** The obstacles the view was opened with, the one it shows, and which showing that is. */
 interface Opened {
@@ -26,6 +26,11 @@ export function NowPanel(props: PanelProps) {
   const logged = useRef<string | null>(null);
   // Above the switch too, so that a pin with the focus outlives its map.
   const focusedPin = useRef<FocusedPin | null>(null);
+  // Not past the panel: it stops listening for the user going elsewhere.
+  useEffect(() => () => forgetPin(focusedPin), []);
+  // The map left the page as the card cannot be seen: who comes back to it
+  // comes from elsewhere.
+  const onHidden = () => forgetPin(focusedPin, 'the map is not shown');
   const obstacles = live.status === 'ready' ? live.data.obstacles : undefined;
   const items = obstacles?.items ?? [];
   // Those of the view that are still on the map; it closes when its own leaves.
@@ -97,7 +102,7 @@ export function NowPanel(props: PanelProps) {
   return (
     <>
       {live.data.active ? (
-        <CurrentClean {...props} live={live.data} overlay={overlay} />
+        <CurrentClean {...props} live={live.data} overlay={overlay} onHidden={onHidden} />
       ) : (
         <>
           <h2>{capitalize(stateText ?? DASH)}</h2>
@@ -111,6 +116,7 @@ export function NowPanel(props: PanelProps) {
               zoom={data.mapZoom}
               fixed={!!props.fixed}
               overlay={overlay}
+              onHidden={onHidden}
               t={t}
             />
             <div class="beside" {...scrollRegion(props.fixed, t('now.last_clean'))}>

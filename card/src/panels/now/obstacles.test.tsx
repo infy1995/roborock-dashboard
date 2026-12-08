@@ -45,8 +45,18 @@ let memory: { failed: Set<string>; shape: ShapeMemory; zoom: ZoomMemory };
 let debug: ReturnType<typeof vi.spyOn>;
 let size: { width: number; height: number } | null;
 let resized: () => void;
+/** What the card has of the map: its picture, or `held` while it waits for one. */
+let mapPictureOf: typeof picture | 'held';
+
+/** The tab is shown or hidden. */
+const setVisibility = (state: 'visible' | 'hidden') =>
+  act(() => {
+    Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
 
 beforeEach(() => {
+  mapPictureOf = picture;
   asked = [];
   photo = vi.fn<DashboardData['obstaclePhoto']>(
     (uid) =>
@@ -75,6 +85,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
   document.body.replaceChildren();
 });
 
@@ -100,7 +111,7 @@ function element(live: Loadable<LivePayload>, preview = false) {
             starPhoto: () => Promise.resolve(null),
             deletePhoto: () => Promise.resolve(null),
             obstaclePhoto: photo,
-            mapPicture: () => picture,
+            mapPicture: () => mapPictureOf,
             failedPictures: memory.failed,
             mapShape: memory.shape,
             mapZoom: memory.zoom,
@@ -408,6 +419,86 @@ describe('obstacle pins', () => {
       // Nor later.
       tab.blur();
       await update(ready({ ...idle, obstacles: active.obstacles, battery: 50 }));
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it.each([
+      [
+        'focused elsewhere and left again',
+        (root: ParentNode) => {
+          const tab = button(root, 'Now')!;
+          tab.focus();
+          tab.blur();
+        },
+      ],
+      [
+        'pressed a pointer',
+        () => {
+          document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        },
+      ],
+    ])('forgets it when the user %s while the pins were away', async (_name, leave) => {
+      const { root, update } = await shown();
+      pin(root, 'Wire').focus();
+      await update(ready({ ...idle, obstacles: active.obstacles }));
+      leave(root);
+      await load(root);
+      expect(document.activeElement).toBe(document.body);
+      expect(lines()).toContain(
+        'roborock-dashboard-card: the obstacle marker with the focus is forgotten: %s the user went elsewhere',
+      );
+    });
+
+    it('forgets it when the card leaves the view, and does not take it when it is back', async () => {
+      const reports: ((entries: { isIntersecting: boolean }[]) => void)[] = [];
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          constructor(report: (entries: { isIntersecting: boolean }[]) => void) {
+            reports.push(report);
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+      const intersect = (isIntersecting: boolean) =>
+        act(() => reports.forEach((report) => report([{ isIntersecting }])));
+      const root = await mount(element(ready(active)));
+      await intersect(true);
+      await load(root);
+      pin(root, 'Wire').focus();
+      await intersect(false);
+      expect(pins(root)).toEqual([]);
+      await intersect(true);
+      await load(root);
+      expect(pins(root)).toHaveLength(2);
+      expect(document.activeElement).toBe(document.body);
+      expect(lines()).toContain(
+        'roborock-dashboard-card: the obstacle marker with the focus is forgotten: %s the map is not shown',
+      );
+    });
+
+    it('forgets it when the tab is hidden, and does not take it when it is shown', async () => {
+      const { root } = await shown();
+      pin(root, 'Wire').focus();
+      await setVisibility('hidden');
+      expect(pins(root)).toEqual([]);
+      await setVisibility('visible');
+      await load(root);
+      expect(pins(root)).toHaveLength(2);
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('forgets it while the picture is held, and does not take it when it is back', async () => {
+      const { root, update } = await shown();
+      pin(root, 'Wire').focus();
+      mapPictureOf = 'held';
+      await update(ready({ ...active, battery: 50 }));
+      expect(pins(root)).toEqual([]);
+      mapPictureOf = picture;
+      await update(ready(active));
+      await load(root);
+      expect(pins(root)).toHaveLength(2);
       expect(document.activeElement).toBe(document.body);
     });
 

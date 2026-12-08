@@ -1,7 +1,7 @@
 // The picture of a map, requested only while the card can be seen, and the zoom
 // of it.
 import type { ComponentChildren, RefObject } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Translate } from '../i18n';
 import { mapShape, type MapShape, type Whole } from './map-shape';
 import { roomOf, useSize, type Size } from './room';
@@ -92,6 +92,11 @@ export function MapPicture({
   fixed: boolean;
   /** Drawn over the loaded picture, in a layer of its own that a zoom moves too. */
   overlay?: (place: OverlayPlace) => ComponentChildren;
+  /**
+   * The picture that was shown left the page because the card cannot be seen
+   * (out of view, a hidden tab) or the picture is held; not for one never shown.
+   */
+  onHidden?: () => void;
   t: Translate;
 }) {
   if (picture === null) {
@@ -126,6 +131,7 @@ function Frame({
   zoom: memory,
   fixed,
   overlay,
+  onHidden,
   t,
 }: {
   picture: Picture | 'held';
@@ -135,6 +141,7 @@ function Frame({
   zoom: ZoomMemory;
   fixed: boolean;
   overlay?: (place: OverlayPlace) => ComponentChildren;
+  onHidden?: () => void;
   t: Translate;
 }) {
   const frame = useRef<HTMLDivElement>(null);
@@ -147,6 +154,15 @@ function Frame({
   const [, setDrawn] = useState(0);
   const redraw = () => setDrawn((count) => count + 1);
   const shown = picture !== 'held' && visible ? picture : null;
+  const wasShown = useRef(false);
+  useLayoutEffect(() => {
+    if (shown) {
+      wasShown.current = true;
+    } else if (wasShown.current) {
+      wasShown.current = false;
+      onHidden?.();
+    }
+  });
   // The view fills its frame, so it may be wider or higher than the map. Its size
   // only changes what is seen of the zoom that is kept, which stays as it is.
   const viewSize = useSize(view);

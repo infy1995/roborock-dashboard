@@ -34,6 +34,8 @@ export function CurrentClean(
     live: LivePayload;
     /** Drawn over the map: its obstacles. */
     overlay?: (place: OverlayPlace) => ComponentChildren;
+    /** The map that was shown left the page as the card cannot be seen. */
+    onHidden?: () => void;
   },
 ) {
   const { data, t, live } = props;
@@ -80,6 +82,7 @@ export function CurrentClean(
           zoom={data.mapZoom}
           fixed={!!props.fixed}
           overlay={props.overlay}
+          onHidden={props.onHidden}
           t={t}
         />
         <div class="steps" ref={column} {...scrollRegion(props.fixed, t('region.steps'))}>

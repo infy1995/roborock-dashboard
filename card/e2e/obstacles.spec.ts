@@ -350,6 +350,44 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
   });
 
+  test('a pin with the focus does not take it back after the card was scrolled away', async ({
+    page,
+  }) => {
+    const card = await openObstacles(page);
+    // Room below the card to scroll it out of view.
+    await page.evaluate(() => {
+      const room = document.body.appendChild(document.createElement('div'));
+      room.style.height = '4000px';
+    });
+    await pin(card, 'wire').focus();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(card.locator('img.map')).toHaveCount(0);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await loadedMap(card);
+    await expect(pin(card, 'wire')).toHaveCount(1);
+    await drawn(page);
+    expect(await focused(card)).toBeNull();
+  });
+
+  test('a pin with the focus does not take it back after the tab was hidden', async ({
+    page,
+  }) => {
+    const card = await openObstacles(page);
+    await pin(card, 'wire').focus();
+    const tab = (state: 'hidden' | 'visible') =>
+      page.evaluate((value) => {
+        Object.defineProperty(document, 'visibilityState', { value, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+      }, state);
+    await tab('hidden');
+    await expect(card.locator('img.map')).toHaveCount(0);
+    await tab('visible');
+    await loadedMap(card);
+    await expect(pin(card, 'wire')).toHaveCount(1);
+    await drawn(page);
+    expect(await focused(card)).toBeNull();
+  });
+
   test('the wheel over the view does not zoom the map under it', async ({ page }) => {
     // The panel view, where the wheel alone zooms the map.
     const card = await openObstacles(page, { view: 'panel' });
