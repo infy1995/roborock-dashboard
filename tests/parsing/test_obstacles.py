@@ -66,6 +66,6 @@ def test_every_key_is_translatable() -> None:
     for key in OBSTACLE_KEYS.values():
         assert re.fullmatch(r"[a-z]+(_[a-z]+)*", key)
     assert OBSTACLE_KEYS[3] == "pedestal"
-    assert OBSTACLE_KEYS[49] == "cat"
-    assert OBSTACLE_KEYS[50] == "dog"
+    assert OBSTACLE_KEYS[49] == "pet"
+    assert OBSTACLE_KEYS[50] == "pet"
     assert OBSTACLE_KEYS[69] == "plastic_bag"

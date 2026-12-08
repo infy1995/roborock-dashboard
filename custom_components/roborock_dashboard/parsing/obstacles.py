@@ -34,8 +34,9 @@ OBSTACLE_KEYS: Mapping[int, str] = MappingProxyType(
         34: "fabric",
         42: "obstacle",
         48: "cords",
-        49: "cat",
-        50: "dog",
+        # The app names both "Pet": the robot does not tell a cat from a dog reliably.
+        49: "pet",
+        50: "pet",
         51: "curled_fabric",
         54: "floor_mirror",
         65: "green_plant",

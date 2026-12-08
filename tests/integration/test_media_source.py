@@ -39,18 +39,18 @@ VACUUM_ID = f"{ROOT_ID}/{VACUUM}"
 OTHER_DUID = "fake-duid-media-5678"
 NAMES = (
     "wire cords pet_waste shoe pedestal power_strip scale fabric dustpan "
-    "crossbar_furniture cat dog curled_fabric floor_mirror green_plant hanger "
+    "crossbar_furniture pet curled_fabric floor_mirror green_plant hanger "
     "plastic_bag carryout_bag card obstacle"
 ).split()
 EN = (
     "Wire, Cords/wires, Pet waste, Footwear, Pedestal, Power strip, Scale, Fabric, "
-    "Dustpan, Easily trapped furniture, Cat, Dog, Fabric/paper balls, Stand mirror, "
+    "Dustpan, Easily trapped furniture, Pet, Fabric/paper balls, Stand mirror, "
     "Greenery, Hanger, Plastic bag, Carryout bag, Card, Obstacle"
 ).split(", ")
 PL = (
     "Przewód, Przewody/kable, Nieczystości zwierząt, Obuwie, Stopień, "
     "Listwa zasilania, Waga, Materiał, Szufelka, Meble powodujące łatwe "
-    "zablokowanie, Kot, Pies, Tkanina / papierowe kulki, Stojące lustro, "
+    "zablokowanie, Zwierzę, Tkanina / papierowe kulki, Stojące lustro, "
     "Roślinność, Wieszak, Plastikowa torba, Torba na zakupy, Karta, Przeszkoda"
 ).split(", ")
 
@@ -136,7 +136,7 @@ async def test_browse_root_days_and_photos(
 
     day = await _browse(hass, f"{VACUUM_ID}/day/{day_of(evening)}")
     assert day.title == day_of(evening)
-    assert _titles(day) == ["Cat, 21:17", "Dog, 08:05"]
+    assert _titles(day) == ["Pet, 21:17", "Pet, 08:05"]
     item = day.children[0]
     assert item.media_content_id == f"{VACUUM_ID}/photo/{UIDS[2]}"
     assert item.media_class == MediaClass.IMAGE
@@ -215,10 +215,10 @@ async def test_starred_folder_only_when_there_is_one(
     assert vacuum.children[0].media_content_id == f"{VACUUM_ID}/starred"
     starred = await _browse(hass, f"{VACUUM_ID}/starred")
     assert starred.title == "Starred"
-    assert _titles(starred) == ["Dog, 09:30"]
+    assert _titles(starred) == ["Pet, 09:30"]
     # A starred photo is also listed with its day.
     day = await _browse(hass, f"{VACUUM_ID}/day/{day_of(second)}")
-    assert _titles(day) == ["Dog, 09:30"]
+    assert _titles(day) == ["Pet, 09:30"]
 
     assert _titles(await _browse(hass, f"{ROOT_ID}/{other}")) == [day_of(first)]
     with pytest.raises(BrowseError):
@@ -229,28 +229,28 @@ async def test_titles_follow_the_language(
     hass: HomeAssistant, make_roborock_entry, hass_storage: dict[str, Any]
 ) -> None:
     make_roborock_entry([_coordinator(DUID)])
-    cat, unknown, none = seen_at(1, 21, 17), seen_at(1, 21, 16), seen_at(1, 21, 15)
+    pet, unknown, none = seen_at(1, 21, 17), seen_at(1, 21, 16), seen_at(1, 21, 15)
     seed(
         hass,
         hass_storage,
         [
-            photo(UIDS[0], cat, 49, starred=True),
+            photo(UIDS[0], pet, 49, starred=True),
             photo(UIDS[1], unknown, 99),
             photo(UIDS[2], none, None),
         ],
     )
     await setup_integration(hass)
-    day_id = f"{VACUUM_ID}/day/{day_of(cat)}"
+    day_id = f"{VACUUM_ID}/day/{day_of(pet)}"
 
     assert _titles(await _browse(hass, day_id)) == [
-        "Cat, 21:17",
+        "Pet, 21:17",
         "Obstacle (code 99), 21:16",
         "Obstacle, 21:15",
     ]
     await hass.config.async_update(language="pl")
     await hass.async_block_till_done()
     assert _titles(await _browse(hass, day_id)) == [
-        "Kot, 21:17",
+        "Zwierzę, 21:17",
         "Przeszkoda (kod 99), 21:16",
         "Przeszkoda, 21:15",
     ]
