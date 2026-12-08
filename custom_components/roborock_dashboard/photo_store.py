@@ -23,6 +23,7 @@ from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, PHOTO_MAX_GONE, PHOTO_MAX_UNSTARRED, PHOTO_STORAGE_VERSION
+from .parsing.obstacles import MAX_ACCURACY
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -60,6 +61,8 @@ class SavedPhoto:
     # The extension of its picture.
     extension: str
     starred: bool
+    # How sure the robot was of the obstacle type, in whole percent.
+    accuracy: int | None = None
 
 
 def _folder(hass: HomeAssistant, vacuum: str) -> Path:
@@ -126,6 +129,10 @@ def _is_photo(photo: SavedPhoto) -> bool:
         and type(photo.seen) is int
         and photo.extension in _EXTENSIONS
         and type(photo.starred) is bool
+        and (
+            photo.accuracy is None
+            or (type(photo.accuracy) is int and 1 <= photo.accuracy <= MAX_ACCURACY)
+        )
     )
 
 
@@ -140,7 +147,9 @@ def _parse(data: Any) -> tuple[dict[str, SavedPhoto], dict[str, None]]:
         raise ValueError("not a photo index")
     photos = {}
     for item in items:
-        photo = SavedPhoto(**{f.name: item[f.name] for f in fields(SavedPhoto)})
+        # The first photo saving, never released, wrote no accuracy.
+        entry = {"accuracy": None, **item}
+        photo = SavedPhoto(**{f.name: entry[f.name] for f in fields(SavedPhoto)})
         if not _is_photo(photo) or photo.uid in photos:
             raise ValueError("not a photo, or one listed twice")
         photos[photo.uid] = photo
@@ -222,7 +231,12 @@ class PhotoStore:
         await self._async_change(self._async_load)
 
     async def async_add(
-        self, uid: str, code: int | None, content: bytes, now: float
+        self,
+        uid: str,
+        code: int | None,
+        content: bytes,
+        now: float,
+        accuracy: int | None = None,
     ) -> bool:
         """Save the picture of a new photo; return whether it was saved.
 
@@ -239,7 +253,9 @@ class PhotoStore:
                 return False
             if not self._indexed and not await self._async_save():
                 raise OSError("the photo index cannot be written")
-            photo = SavedPhoto(uid, code, int(now), _extension(content), False)
+            photo = SavedPhoto(
+                uid, code, int(now), _extension(content), False, accuracy
+            )
             path = self._folder / _file_name(uid, photo.extension)
             await self._hass.async_add_executor_job(_write, path, content)
             self._photos[uid] = photo

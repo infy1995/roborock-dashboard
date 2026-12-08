@@ -364,7 +364,8 @@ what goes in (see [Obstacle photos](#obstacle-photos)).
   `<uid>.<ext>` (`png` or `jpg`, by their first bytes), one per photo, written
   under a temporary name and renamed.
 - One `Store` per vacuum holds the photos (id, obstacle code, when first saved,
-  the extension, starred) and `gone`, the ids of the deleted ones (the newest
+  the extension, starred, and the robot's accuracy, which an entry may lack) and
+  `gone`, the ids of the deleted ones (the newest
   `PHOTO_MAX_GONE`), which are not saved again. It is written after every
   change, without a delay.
 - Home Assistant only logs a failed write, and while it stops it writes later,

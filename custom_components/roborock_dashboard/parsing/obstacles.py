@@ -14,6 +14,14 @@ class ObstaclePhotoRef:
     photo_id: str = field(repr=False)
     # The obstacle type of the map.
     code: int | None
+    # How sure the robot was of that type, in whole percent.
+    accuracy: int | None = None
+
+
+# The unnamed obstacles, for which the app shows no accuracy.
+_NO_ACCURACY = (18, 42)
+# The highest accuracy, in percent.
+MAX_ACCURACY = 100
 
 
 # The obstacle type of a map as a translation key; other types have none.
@@ -49,6 +57,14 @@ OBSTACLE_KEYS: Mapping[int, str] = MappingProxyType(
 )
 
 
+def _accuracy(code: int | None, confidence: Any) -> int | None:
+    """Return the map's confidence cut to whole percent, if it is one."""
+    if code in _NO_ACCURACY or type(confidence) not in (int, float):
+        return None
+    # The library gives 0 when the robot sent none; NaN fails both comparisons.
+    return int(confidence) if 1 <= confidence <= MAX_ACCURACY else None
+
+
 def obstacle_photo_refs(
     map_contents: Mapping[int, Any] | None,
 ) -> list[ObstaclePhotoRef]:
@@ -70,8 +86,7 @@ def obstacle_photo_refs(
                 continue
             # ``type`` rather than ``isinstance``: a boolean is not a code.
             code = obstacle.details.type
-            refs.setdefault(
-                photo_id,
-                ObstaclePhotoRef(photo_id, code if type(code) is int else None),
-            )
+            code = code if type(code) is int else None
+            accuracy = _accuracy(code, obstacle.details.confidence_level)
+            refs.setdefault(photo_id, ObstaclePhotoRef(photo_id, code, accuracy))
     return list(refs.values())

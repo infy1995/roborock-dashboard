@@ -69,3 +69,41 @@ def test_every_key_is_translatable() -> None:
     assert OBSTACLE_KEYS[49] == "pet"
     assert OBSTACLE_KEYS[50] == "pet"
     assert OBSTACLE_KEYS[69] == "plastic_bag"
+
+
+def sure(code: int | None, confidence: object) -> Obstacle:
+    details = ObstacleDetails(type=code, photo_name="p1", confidence_level=confidence)
+    return Obstacle(0, 0, details)
+
+
+def accuracy(code: int | None, confidence: object) -> int | None:
+    refs = obstacle_photo_refs({0: content([sure(code, confidence)])})
+    return refs[0].accuracy
+
+
+@pytest.mark.parametrize(
+    ("confidence", "percent"),
+    [
+        (86.50398406374502, 86),
+        (79.69, 79),
+        (100.0, 100),
+        (1.0, 1),
+        (99.999, 99),
+        (50, 50),
+    ],
+)
+def test_the_accuracy_is_cut_to_whole_percent(confidence: float, percent: int) -> None:
+    assert accuracy(69, confidence) == percent
+
+
+@pytest.mark.parametrize(
+    "confidence",
+    [None, 0, 0.5, -1, 100.1, float("nan"), float("inf"), True, "86"],
+)
+def test_no_accuracy_without_a_usable_confidence(confidence: object) -> None:
+    assert accuracy(69, confidence) is None
+
+
+def test_no_accuracy_for_the_unnamed_obstacle() -> None:
+    codes = (18, 42, 69, None)
+    assert [accuracy(code, 86.5) for code in codes] == [None, None, 86, 86]

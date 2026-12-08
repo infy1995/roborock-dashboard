@@ -324,7 +324,7 @@ async def test_one_job_per_photo(
     assert [photo.uid for photo in setup.store.photos()] == [uid(0), uid(1), uid(2)]
     assert setup.store.get(uid(0)).seen == int(WALL)
     assert caplog.messages.count(STATUS.format("on")) == 1
-    assert f"Obstacle photo of {SHORT} saved: code 49" in caplog.messages
+    assert f"Obstacle photo of {SHORT} saved: code 49, accuracy None" in caplog.messages
     assert "Obstacle photo capture of ...1234: on" in caplog.messages
 
 
@@ -351,7 +351,8 @@ async def test_a_library_with_another_channel_is_asked_once(
         f"Obstacle photo of {SHORT} failed: code 49, PhotosUnsupported"
         in caplog.messages
     )
-    assert f"Obstacle photo of {SHORT} saved: code 49" not in caplog.messages
+    saved = f"Obstacle photo of {SHORT} saved: code 49, accuracy None"
+    assert saved not in caplog.messages
     # No attempt of the photo, and no timeout.
     run = setup.hass.data[photos_module.PHOTO_RUN]
     assert run.attempts[VACUUM] == {}
@@ -495,7 +496,8 @@ async def test_a_photo_the_store_did_not_save_is_not_called_saved(
         assert await setup.poll() == [f"photo {IDS[1]}"]
     not_saved = f"Obstacle photo of {SHORT} not saved: already known or no store"
     assert not_saved in caplog.messages
-    assert f"Obstacle photo of {SHORT} saved: code 49" not in caplog.messages
+    saved = f"Obstacle photo of {SHORT} saved: code 49, accuracy None"
+    assert saved not in caplog.messages
     # No attempt of that photo, and the first timeout still counts.
     run = setup.hass.data[photos_module.PHOTO_RUN]
     assert run.attempts[VACUUM] == {uid(0): PHOTO_MAX_ATTEMPTS}
@@ -1234,3 +1236,13 @@ async def test_photos_that_cannot_be_loaded_do_not_fail_the_setup(
     assert entry.state is expected
     assert f"Obstacle photos {VACUUM[:6]} not loaded: RuntimeError" in caplog.messages
     assert "secret" not in caplog.text
+
+
+async def test_the_accuracy_is_saved_with_the_photo(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    setup.robot.refs = [ObstaclePhotoRef(IDS[0], 69, 86)]
+    assert await setup.poll() == ["enabled"]
+    assert await setup.poll() == [f"photo {IDS[0]}"]
+    assert setup.store.get(uid(0)).accuracy == 86
+    assert f"Obstacle photo of {SHORT} saved: code 69, accuracy 86" in caplog.messages
