@@ -99,7 +99,8 @@ async def test_the_list_is_that_of_the_card(  # noqa: PLR0913, PLR0917 - fixture
     hass_client_no_auth,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    _, entity = await _setup(hass, make_roborock_entry, hass_storage, _three())
+    seeded = _three()
+    _, entity = await _setup(hass, make_roborock_entry, hass_storage, seeded)
     client = await hass_ws_client(hass)
 
     result = (await _ask(client, "photos", entity))["result"]
@@ -110,6 +111,7 @@ async def test_the_list_is_that_of_the_card(  # noqa: PLR0913, PLR0917 - fixture
     assert await response.read() == JPG
     expected = json.loads(FIXTURE.read_text())
     assert [item["uid"] for item in result["photos"]] == list(UIDS[:3])
+    assert [item["seen"] for item in result["photos"]] == [one.seen for one in seeded]
     for item, wanted in zip(result["photos"], expected["photos"], strict=True):
         item.update({key: wanted[key] for key in ("uid", "seen", "url")})
     # The fake vacuum has no photo trait, and saving is off by default.
@@ -157,7 +159,7 @@ async def test_star_and_delete_reach_every_subscriber(
     _, entity = await _setup(hass, make_roborock_entry, hass_storage, _three())
     watcher = await hass_ws_client(hass)
     assert (await _ask(watcher, "subscribe_photos", entity))["success"]
-    first = (await watcher.receive_json())["event"]["photos"]
+    await watcher.receive_json()
     client = await hass_ws_client(hass)
 
     starred = await _ask(client, "photo_update", entity, uid=UIDS[0], starred=True)
@@ -170,24 +172,25 @@ async def test_star_and_delete_reach_every_subscriber(
     assert pushed[0]["starred"] is True
     assert deleted["success"]
     assert [item["uid"] for item in after] == list(UIDS[:2])
-    # A push does not hand out new links: every picture would load again.
-    assert [item["url"] for item in after] == [item["url"] for item in first[:2]]
     assert all(uid not in _ours(caplog) for uid in UIDS)
 
 
-async def test_a_link_is_signed_anew_after_half_its_life(
+async def test_a_link_is_signed_anew_after_half_its_life(  # noqa: PLR0913, PLR0917 - fixtures
     hass: HomeAssistant,
     make_roborock_entry,
     hass_storage: dict[str, Any],
     hass_ws_client,
+    hass_access_token: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     now = [1_000.0]
     monkeypatch.setattr(websocket_photos, "unix_now", lambda: now[0])
     signed = []
+    signers = []
 
-    def sign(_hass, path, _expiration, **_):
+    def sign(_hass, path, _expiration, **options):
         signed.append(path)
+        signers.append(options.get("refresh_token_id"))
         return f"{path}?authSig={len(signed)}"
 
     monkeypatch.setattr(websocket_photos, "async_sign_path", sign)
@@ -205,6 +208,9 @@ async def test_a_link_is_signed_anew_after_half_its_life(
         urls.append((await client.receive_json())["event"]["photos"][0]["url"])
 
     assert [url.rsplit("=", 1)[1] for url in urls] == ["1", "1", "2"]
+    subscriber = hass.auth.async_validate_access_token(hass_access_token)
+    assert subscriber is not None
+    assert signers == [subscriber.id, subscriber.id]
 
 
 @pytest.mark.parametrize(

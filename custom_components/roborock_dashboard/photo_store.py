@@ -298,6 +298,9 @@ class PhotoStore:
             self._photos[uid] = replace(photo, starred=starred)
             if not await self._async_save():
                 self._photos[uid] = photo
+                # While stopping, the store still holds the change for its
+                # last write; give it the old state instead.
+                await self._async_save()
                 raise OSError("the photo index cannot be written")
             _LOGGER.debug(
                 "Obstacle photo index %s: a photo %s",
@@ -325,6 +328,8 @@ class PhotoStore:
             self._forget(uid)
             if not await self._async_save():
                 self._photos, self._gone = photos, gone
+                # As for a star: the last write must get the old state.
+                await self._async_save()
                 raise OSError("the photo index cannot be written")
             if path is not None:
                 self._pending |= await self._async_delete_files([path])

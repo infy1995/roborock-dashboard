@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from homeassistant.const import EVENT_HOMEASSISTANT_FINAL_WRITE
 from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers import storage
 from homeassistant.util.file import WriteError
@@ -701,6 +702,27 @@ async def test_while_stopping_no_file_is_deleted(
     assert await store.async_prune(NOW, 7) == 1
 
     assert _files(tmp_path) == {f"{UID}.jpg": JPEG}
+
+
+@pytest.mark.parametrize(
+    ("change", "args"),
+    [("async_set_starred", (UID, True)), ("async_delete", (UID,))],
+)
+async def test_a_change_refused_while_stopping_is_not_written_at_last(
+    hass: HomeAssistant, tmp_path: Path, change: str, args: tuple[Any, ...]
+) -> None:
+    store = await _loaded(hass)
+    await store.async_add(UID, 49, JPEG, NOW)
+    before = _stored(tmp_path)
+    hass.set_state(CoreState.stopping)
+
+    with pytest.raises(OSError, match="index cannot be written"):
+        await getattr(store, change)(*args)
+    hass.set_state(CoreState.final_write)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_FINAL_WRITE)
+    await hass.async_block_till_done()
+
+    assert _stored(tmp_path) == before
 
 
 async def test_failed_file_write_leaves_nothing(
