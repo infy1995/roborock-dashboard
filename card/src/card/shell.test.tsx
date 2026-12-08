@@ -182,6 +182,28 @@ describe('shell and the photos', () => {
     expect(texts(root, 'nav button')).toEqual(['Now', 'History']);
   });
 
+  it('logs whether the Photos tab is there, once for each change', async () => {
+    const said = () =>
+      (debug.mock.calls as unknown[][])
+        .filter(([text]) => text === 'roborock-dashboard-card: the %s tab is %s')
+        .map(([, id, state]) => `${id} ${state}`);
+    const { root, fake } = await show(PANELS);
+    // Nothing is known before the live data.
+    expect(said()).toEqual([]);
+    await live(fake, false);
+    await live(fake, false);
+    expect(said()).toEqual(['photos hidden']);
+    await live(fake, true);
+    await live(fake, true);
+    expect(said()).toEqual(['photos hidden', 'photos shown']);
+    // The open tab stays, so it is hidden only once it is left.
+    await settle(() => button(root, 'Photos')!.click());
+    await live(fake, false);
+    expect(said()).toHaveLength(2);
+    await settle(() => button(root, 'Now')!.click());
+    expect(said()).toEqual(['photos hidden', 'photos shown', 'photos hidden']);
+  });
+
   it('does not open a panel whose tab is not shown', async () => {
     const { root } = await show([
       {

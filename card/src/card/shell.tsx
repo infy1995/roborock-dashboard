@@ -129,6 +129,25 @@ export function Shell(props: {
     (panel) => panel.id === position.panel || (panel.shown?.(data) ?? true),
   );
   const available = (id: PanelId) => tabs.some((panel) => panel.id === id);
+  // What was logged last of each tab that comes and goes.
+  const logged = useRef(new Map<PanelId, boolean>());
+  useEffect(() => {
+    // Until the live data is there, nothing is known about them.
+    if (live.status !== 'ready') {
+      return;
+    }
+    for (const panel of panels.filter((one) => one.shown)) {
+      const there = available(panel.id);
+      if (logged.current.get(panel.id) !== there) {
+        logged.current.set(panel.id, there);
+        console.debug(
+          'roborock-dashboard-card: the %s tab is %s',
+          panel.id,
+          there ? 'shown' : 'hidden',
+        );
+      }
+    }
+  });
   const nav: Nav = {
     ...position,
     available,
