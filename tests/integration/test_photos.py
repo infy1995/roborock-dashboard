@@ -26,6 +26,8 @@ from custom_components.roborock_dashboard.const import (
     CONF_PHOTO_KEYS,
     CONF_SAVE_PHOTOS,
     DOMAIN,
+    PHOTO_MAX_ATTEMPTS,
+    PHOTO_TURN_SECONDS,
 )
 from custom_components.roborock_dashboard.history_file import history_store_key
 from custom_components.roborock_dashboard.manager import VacuumManager
@@ -423,8 +425,30 @@ async def test_a_success_between_timeouts_resets_the_count(setup: Setup) -> None
     assert await setup.poll() == [f"photo {IDS[0]}"]  # times out
     assert await setup.poll() == [f"photo {IDS[1]}"]  # saved
     assert await setup.poll() == [f"photo {IDS[2]}"]  # times out
-    assert await setup.poll() == [f"photo {IDS[0]}"]  # still asked
-    assert setup.store.knows(uid(0))
+    # The two that timed out are not asked again, and the run goes on.
+    assert await setup.poll() == []
+    assert not setup.hass.data[photos_module.PHOTO_RUN].stopped
+
+
+async def test_a_photo_that_times_out_is_not_asked_again(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    every = setup.robot.refs
+    setup.robot.refs = every[:2]
+    # The first photo never answers; the second one does.
+    setup.robot.errors["photo"] = [PhotoTimeout(), None, PhotoTimeout()]
+    assert await setup.poll() == ["enabled"]
+    assert await setup.poll() == [f"photo {IDS[0]}"]
+    assert await setup.poll() == [f"photo {IDS[1]}"]
+    assert await setup.poll() == []
+    assert setup.store.knows(uid(1))
+    assert setup.robot.requests.count(f"photo {IDS[0]}") == 1
+    assert caplog.messages.count(f"Obstacle photo of {SHORT} given up: code 49") == 1
+    assert not setup.hass.data[photos_module.PHOTO_RUN].stopped
+    await setup.reload()  # given up for the run
+    setup.robot.refs = every
+    assert await setup.poll() == ["enabled"]
+    assert await setup.poll() == [f"photo {IDS[2]}"]
 
 
 async def test_a_photo_is_given_up_after_three_failures(
@@ -474,7 +498,7 @@ async def test_a_photo_the_store_did_not_save_is_not_called_saved(
     assert f"Obstacle photo of {SHORT} saved: code 49" not in caplog.messages
     # No attempt of that photo, and the first timeout still counts.
     run = setup.hass.data[photos_module.PHOTO_RUN]
-    assert run.attempts[VACUUM] == {uid(0): 1}
+    assert run.attempts[VACUUM] == {uid(0): PHOTO_MAX_ATTEMPTS}
     assert await setup.poll() == [f"photo {IDS[1]}"]  # times out
     assert run.stopped
 
@@ -567,6 +591,16 @@ def test_the_vacuum_that_waited_longest_goes_first() -> None:
     assert first is not None
     run.release(first)
     assert run.claim("b", 6.0) is not None
+
+
+def test_a_waiter_exactly_the_turn_old_still_counts() -> None:
+    run = PhotoRun()
+    held = run.claim("a", 0.0)
+    assert held is not None
+    assert run.claim("b", 1.0) is None
+    run.release(held)
+    assert run.claim("c", 1.0 + PHOTO_TURN_SECONDS) is None
+    assert run.claim("b", 1.0 + PHOTO_TURN_SECONDS) is not None
 
 
 async def test_forced_read_cancels_the_photo(

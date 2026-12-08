@@ -508,6 +508,25 @@ async def _no_write(self: Any, mode: str, json_data: str | bytes) -> None:
     raise WriteError("read-only file system")
 
 
+async def test_a_delete_that_fails_after_the_write_did_is_logged(
+    hass: HomeAssistant,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    store = await _loaded(hass)
+    await store.async_add(UID, 49, JPEG, NOW - 8 * DAY)
+    with monkeypatch.context() as patched:
+        patched.setattr(REAL_STORE_IO, "async_write", _no_write)
+        assert await store.async_prune(NOW, 7) == 1  # no delete is tried
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "unlink", _stuck)
+        for _ in range(3):
+            assert await store.async_prune(NOW, 7) == 0
+    assert _files(tmp_path) == {f"{UID}.jpg": JPEG}
+    assert caplog.text.count("1 files not deleted: PermissionError") == 1
+
+
 async def test_a_file_that_stayed_is_deleted_by_a_later_prune(
     hass: HomeAssistant,
     tmp_path: Path,

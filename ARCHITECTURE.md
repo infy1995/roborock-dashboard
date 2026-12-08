@@ -260,10 +260,12 @@ that answer is no or unknown, nothing is asked. Each job is one `async_run`,
 which never raises, and one job runs at a time: a photo takes two requests to
 the robot (a key, then the picture), the capture check one. In a job the picture
 is saved with `async_add`, which says whether it did; a failure, also one to
-write it, counts one attempt in memory. `PhotosUnsupported` from the request
-counts none: the library is then taken to have another photo channel for the
-rest of the run, for all vacuums. A cancelled job counts and stores nothing,
-though a store write that began goes on.
+write it, counts one attempt in memory. A photo whose request ends in
+`PhotoTimeout` counts as `PHOTO_MAX_ATTEMPTS` at once, so it is not asked again
+in the run: its retries alone would reach the stop below. `PhotosUnsupported`
+from the request counts none: the library is then taken to have another photo
+channel for the rest of the run, for all vacuums. A cancelled job counts and
+stores nothing, though a store write that began goes on.
 
 Timeouts (`PhotoTimeout`) are counted in `hass.data` for the Home Assistant
 run, for all vacuums. The library restarts core's cloud connection after three
@@ -273,8 +275,10 @@ own requests (a map refresh, say) count toward it too. The integration can only
 make sure that photo requests alone never reach three in a row; a photo timeout
 can still add to core's, and then the library may reconnect.
 `PHOTO_MAX_TIMEOUTS` timeouts of any photo request (also the capture check)
-without a photo saved between them stop every photo request. Only a saved
-picture resets that count. A reload resets neither it nor the failed attempts.
+without a photo saved between them stop every photo request; as a photo that
+timed out is not asked again, those are two different photos or capture checks,
+in any mix. Only a saved picture resets that count. A reload resets neither it
+nor the failed attempts.
 As the library's count is one per account, and so for all vacuums, at most one
 photo job of any vacuum is in flight in the run (`PhotoRun.claim`): with the
 stop after two timeouts and the check before a job starts, photo requests alone
@@ -290,11 +294,11 @@ longer.
 `_schedule_photos` is called on core updates after `_schedule_history`, and
 after a live timeline read that delivered, after the history; after a failed one
 the photo waits for the next core update, so that none is put to a robot that
-just did not answer. It starts a job only if the manager is not stopping, no live read, history request or
-photo request is in flight, no photo request was sent since the last core
-update (`_photo_sent`), core's last update did not fail and the claim of the
-run is free (see above); also during a
-clean and in the tail. A history request waits while a photo request runs
+just did not answer. It starts a job only if the manager is not stopping, no
+live read, history request or photo request is in flight, no photo request was
+sent since the last core update (`_photo_sent`), core's last update did not fail
+and the claim of the run is free (see above); also during a clean and in the
+tail. A history request waits while a photo request runs
 (`obstacle photo request in flight`); the end of a photo request lets a waiting
 live read and the history go on, but the next photo waits for the next update,
 as it does after a history request. A due live read waits for the photo
@@ -451,10 +455,10 @@ builds, for each request, a copy of the trait's blob channel whose strategies
 use the decoder of `parsing/blob.py`, which joins them. For that it reaches into
 private attributes of the library (`_raw_blob_rpc_channel` and `_rpc_channel`,
 `_security_data` of the blob channel, `_rpc_strategies_cb` and `_logger` of the
-raw one). `tests/integration/test_core_compat.py` pins them, and a channel of another shape raises
-`PhotosUnsupported` before anything is sent. An answer the decoder refuses is
-logged there and then ends as a timeout. All of this goes away once
-python-roborock joins the frames itself (their issue 991).
+raw one). `tests/integration/test_core_compat.py` pins them, and a channel of
+another shape raises `PhotosUnsupported` before anything is sent. An answer the
+decoder refuses is logged there and then ends as a timeout. All of this goes
+away once python-roborock joins the frames itself (their issue 991).
 
 `current_map_flag` and `map_name` read the current map flag and a map's name from
 core's map traits, also without sending anything. The manager turns them into

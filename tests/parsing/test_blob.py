@@ -210,8 +210,11 @@ def test_too_large() -> None:
         blob(body=b"not gzip" * 10),
         # The stream does not end within the length the header gives.
         blob(gzip_size=len(gzip.compress(IMAGE)) - 8),
+        # More within that length than one gzip member.
+        blob(body=gzip.compress(IMAGE) * 2),
+        blob(body=gzip.compress(IMAGE) + b"junk"),
     ],
-    ids=["corrupt", "unended"],
+    ids=["corrupt", "unended", "two members", "junk after"],
 )
 def test_bad_gzip(payload: bytes) -> None:
     decode = create_blob_response_decoder()

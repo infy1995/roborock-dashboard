@@ -252,7 +252,13 @@ class PhotoCollector:
             return
         except Exception as err:
             self._failed(ref, err)
-            attempts = self._attempts[uid] = self._attempts.get(uid, 0) + 1
+            # One the robot does not answer for is not asked again: its retries
+            # alone would stop the photo requests of every vacuum.
+            attempts = self._attempts[uid] = (
+                PHOTO_MAX_ATTEMPTS
+                if isinstance(err, PhotoTimeout)
+                else self._attempts.get(uid, 0) + 1
+            )
             if attempts >= PHOTO_MAX_ATTEMPTS:
                 _LOGGER.debug(
                     "Obstacle photo of %s given up: code %s", self._short, ref.code

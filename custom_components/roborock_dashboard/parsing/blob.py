@@ -6,7 +6,6 @@ but the last use protocol ``MAP_RESPONSE_PART`` (300), the last one
 by ``seq``. Only the first one starts with the blob header.
 """
 
-import gzip
 import zlib
 from collections.abc import Callable
 
@@ -41,12 +40,14 @@ def _decompress(compressed: bytes) -> bytes:
     decompressor = zlib.decompressobj(16 + zlib.MAX_WBITS)
     try:
         data = decompressor.decompress(compressed, MAX_IMAGE_BYTES + 1)
-    except (gzip.BadGzipFile, EOFError, zlib.error) as err:
+    except zlib.error as err:
         raise RoborockException("Failed to decode blob message payload") from err
     if len(data) > MAX_IMAGE_BYTES:
         raise RoborockException("V1 blob response too large unpacked")
     if not decompressor.eof:
         raise RoborockException("Incomplete V1 blob message payload")
+    if decompressor.unused_data:  # a second gzip member, or junk
+        raise RoborockException("Unexpected data after the V1 blob message payload")
     return data
 
 

@@ -176,6 +176,8 @@ class PhotoStore:
         self._save_error: str | None = None
         # Files to delete that are still there; every prune tries them again.
         self._pending: set[Path] = set()
+        # Those of them already logged as not deleted.
+        self._reported: set[Path] = set()
         self._lock = asyncio.Lock()
 
     @property
@@ -243,6 +245,7 @@ class PhotoStore:
             self._photos[uid] = photo
             # A file of this name that was to be deleted is this picture now.
             self._pending.discard(path)
+            self._reported.discard(path)
             await self._async_save()
             return True
 
@@ -310,7 +313,7 @@ class PhotoStore:
         self._readable = self._indexed = self._unsaved = False
         # The index read here may list those files again; the tidy below finds
         # the ones it does not.
-        self._save_error, self._pending = None, set()
+        self._save_error, self._pending, self._reported = None, set(), set()
         try:
             data = await self._store.async_load()
             names = await self._hass.async_add_executor_job(_file_names, self._folder)
@@ -391,14 +394,15 @@ class PhotoStore:
     async def _async_delete_files(self, paths: list[Path]) -> set[Path]:
         """Delete these files; return those that stayed."""
         stayed = await self._hass.async_add_executor_job(_unlink, paths)
-        # Not again for files that were already waiting to be deleted.
-        if stayed.keys() - self._pending:
+        # Not again for files already reported.
+        if stayed.keys() - self._reported:
             _LOGGER.debug(
                 "Obstacle photo index %s: %d files not deleted: %s",
                 self._name,
                 len(stayed),
                 next(iter(stayed.values())),
             )
+        self._reported = (self._reported - set(paths)) | stayed.keys()
         return set(stayed)
 
     async def _async_save(self) -> bool:

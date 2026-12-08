@@ -50,7 +50,7 @@ DEFAULT_PHOTO_DAYS = 7
 MIN_PHOTO_DAYS = 1
 MAX_PHOTO_DAYS = 90
 # A photo that failed this many times is not asked again in the Home Assistant
-# run.
+# run. One whose request timed out counts as that many at once.
 PHOTO_MAX_ATTEMPTS = 3
 # The answer whether the robot takes photos is asked again after this long.
 PHOTO_CAPTURE_CHECK_SECONDS = 600
@@ -60,8 +60,9 @@ PHOTO_CAPTURE_CHECK_SECONDS = 600
 # in 30 minutes): photo requests alone never reach three, but they can add to
 # core's.
 PHOTO_MAX_TIMEOUTS = 2
-# Only one photo job runs at a time, for all vacuums. A vacuum refused for that
-# goes first next time, unless it did not come back within this long.
+# Only one photo job runs at a time, for all vacuums. Of those refused for that,
+# the one that has waited longest goes first; one not refused again within this
+# long waits no more.
 PHOTO_TURN_SECONDS = 120
 
 CARD_URL = f"/{DOMAIN}/roborock-dashboard-card.js"
