@@ -74,7 +74,8 @@ def _file_name(uid: str, extension: str) -> str:
     return f"{uid}.{extension}"
 
 
-def _extension(content: bytes) -> str:
+def picture_extension(content: bytes) -> str:
+    """Return the extension of a picture, by its first bytes."""
     return "png" if content.startswith(_PNG_MAGIC) else "jpg"
 
 
@@ -270,7 +271,7 @@ class PhotoStore:
             if not self._indexed and not await self._async_save():
                 raise OSError("the photo index cannot be written")
             photo = SavedPhoto(
-                uid, code, int(now), _extension(content), False, accuracy
+                uid, code, int(now), picture_extension(content), False, accuracy
             )
             path = self._folder / _file_name(uid, photo.extension)
             await self._hass.async_add_executor_job(_write, path, content)

@@ -6,8 +6,8 @@ import asyncio
 import logging
 import time
 from collections.abc import Callable, Coroutine
-from dataclasses import replace
-from typing import Any
+from dataclasses import dataclass, field, replace
+from typing import Any, Literal
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -29,6 +29,8 @@ from .parsing import (
     CleanTimeline,
     CleanTimelineEvent,
     MapObstacles,
+    ObstaclePhotoRef,
+    photo_uid,
 )
 from .photo_store import PhotoStore, vacuum_hash
 from .photos import PhotoCollector, unix_now
@@ -45,6 +47,24 @@ type LiveListener = Callable[[LiveClean, tuple[CleanTimelineEvent, ...]], None]
 
 class RecordNotListed(LookupError):
     """The record is not cached and the robot does not list its id."""
+
+
+# Why a tap on an obstacle of the map gets no picture.
+type PhotoError = Literal["not_found", "busy", "no_photo", "unavailable"]
+
+
+@dataclass(frozen=True)
+class PhotoAnswer:
+    """What a tap on an obstacle gets: where its picture is, or why there is none.
+
+    A picture is served by the photo view under the obstacle's uid, from the
+    saved photos or from memory.
+    """
+
+    where: Literal["saved", "memory"] | None = None
+    error: PhotoError | None = None
+    # Why, for the log and the websocket's error message; never an id.
+    reason: str | None = field(default=None, compare=False)
 
 
 class VacuumManager:
@@ -86,14 +106,18 @@ class VacuumManager:
         self._task: asyncio.Task[None] | None = None
         # The history request in flight, if any; never alongside a refresh.
         self._history_task: asyncio.Task[Any] | None = None
-        # When the history request in flight started (``time.monotonic()``).
+        # When the history request in flight started (``time.monotonic()``),
+        # and whether a user asked for it (else it is the background fill).
         self._history_started = 0.0
+        self._history_on_demand = False
         # The history request a due live read was last logged as waiting for.
         self._waited_for: asyncio.Task[Any] | None = None
         # The obstacle photo request in flight, if any; never alongside another
         # request, and when it started (``time.monotonic()``).
         self._photo_task: asyncio.Task[None] | None = None
         self._photo_started = 0.0
+        # The uid of the photo it asks for; ``None`` for the capture question.
+        self._photo_uid: str | None = None
         # The photo request a due live read was last logged as waiting for.
         self._waited_for_photo: asyncio.Task[None] | None = None
         # Whether a photo request was sent since the last core update.
@@ -750,7 +774,8 @@ class VacuumManager:
         # What a user asked for goes before a photo.
         self._cancel_photo("record on demand")
         task = self._start_history(
-            self.history.async_ensure(record_id, early=self._activity.in_tail)
+            self.history.async_ensure(record_id, early=self._activity.in_tail),
+            on_demand=True,
         )
         # Waiting this way, a caller that goes away leaves the request running,
         # and an abandoned request does not cancel the caller.
@@ -758,20 +783,27 @@ class VacuumManager:
         # The record may have arrived before its timeline read was abandoned.
         return self.history.get(record_id) if task.cancelled() else task.result()
 
-    def _start_history[T](self, request: Coroutine[Any, Any, T]) -> asyncio.Task[T]:
-        """Start the one history request of this vacuum."""
+    def _start_history[T](
+        self, request: Coroutine[Any, Any, T], on_demand: bool = False
+    ) -> asyncio.Task[T]:
+        """Start the one history request of this vacuum.
+
+        ``on_demand``: a user asked for it; a tap does not abandon it.
+        """
         task = self.entry.async_create_background_task(
             self.hass, request, f"{DOMAIN} clean history {short_id(self.duid)}"
         )
         if not task.done():
             self._history_task = task
             self._history_started = time.monotonic()
+            self._history_on_demand = on_demand
             task.add_done_callback(self._history_done)
         return task
 
     def _cancel_history(self, reason: str) -> None:
         """Abandon the history request in flight; it is asked again."""
         task, self._history_task = self._history_task, None
+        self._history_on_demand = False
         self._waited_for = None
         if task is not None:
             _LOGGER.debug(
@@ -786,6 +818,7 @@ class VacuumManager:
         if self._history_task is not task:
             return  # abandoned: whoever abandoned it goes on
         self._history_task = None
+        self._history_on_demand = False
         self._waited_for = None
         if self._stopped or task.cancelled():
             return  # nothing is due: a cancelled request is asked again later
@@ -818,11 +851,36 @@ class VacuumManager:
             return
         if (job := self.photos.next_job()) is None:
             return
-        # One photo job at a time for all vacuums of the run.
-        if (claim := self.photos.claim()) is None:
-            return
+        ref = job[1]
+        self._start_photo(
+            lambda: self.photos.async_run(job),
+            None if ref is None else photo_uid(ref.photo_id),
+            tap=False,
+        )
+
+    def _start_photo(
+        self,
+        job: Callable[[], Coroutine[Any, Any, None]],
+        uid: str | None,
+        *,
+        tap: bool,
+    ) -> asyncio.Task[None] | None:
+        """Start the one photo request of this vacuum: a collector job or a tap.
+
+        Only with the one photo job of the run for all vacuums, which a tap
+        does not queue for, so a refused tap holds no other vacuum up. The
+        claim is released however the task ends, also cancelled before it ran.
+        ``None`` when refused; the task also when it finished at once, which
+        then never took the slot.
+        """
+        if (claim := self.photos.claim(queue=not tap)) is None:
+            return None
+        if tap:
+            # A user waits: a background history request gives way, as it does
+            # to a live read.
+            self._cancel_history("obstacle photo tap")
         self._photo_sent = True
-        run = self.photos.async_run(job)
+        run = job()
         try:
             task = self.entry.async_create_background_task(
                 self.hass, run, f"{DOMAIN} obstacle photo {short_id(self.duid)}"
@@ -831,16 +889,129 @@ class VacuumManager:
             run.close()
             self.photos.release(claim)
             raise
-        # However the job ends, also cancelled before it ran.
         task.add_done_callback(lambda _: self.photos.release(claim))
         if not task.done():
             self._photo_task = task
+            self._photo_uid = uid
             self._photo_started = time.monotonic()
             task.add_done_callback(self._photo_done)
+        return task
+
+    async def async_obstacle_photo(self, uid: str) -> PhotoAnswer:
+        """Return where the photo of an obstacle on the map is, for a tap.
+
+        A saved one with its file, or one held in memory, answers at once.
+        Else the robot is asked for that one photo, if no other request of
+        this vacuum is in flight (a background history request gives way) and
+        the run's photo job is free; nothing is queued. A tap on the photo
+        that is being asked waits for it. Neither id is logged.
+        """
+        if (answer := self._photo_at_hand(uid)) is not None:
+            return answer
+        if isinstance(target := self._tap_target(uid), PhotoAnswer):
+            return target
+        if (task := self._photo_task) is not None and self._photo_uid == uid:
+            _LOGGER.debug(
+                "Obstacle photo tap of %s: waits for the same photo",
+                short_id(self.duid),
+            )
+            return await self._tap_answer(uid, task)
+        if (refusal := self._tap_blocker()) is not None:
+            return self._tap_refused(*refusal)
+        return await self._tap_ask(uid, target)
+
+    def _tap_target(self, uid: str) -> ObstaclePhotoRef | PhotoAnswer:
+        """The photo of the current map a tap is for, or why it is not asked."""
+        if self._stopped:
+            return self._tap_refused("unavailable", "stopping")
+        try:
+            ref = self.photos.find(uid)
+        except Exception as err:
+            return self._tap_refused(
+                "unavailable", f"the map cannot be read: {type(err).__name__}"
+            )
+        if ref is None:
+            return self._tap_refused("not_found", "not on the current map")
+        if self.photos.given_up(uid):
+            return self._tap_refused("no_photo", "given up")
+        return ref
+
+    async def _tap_ask(self, uid: str, ref: ObstaclePhotoRef) -> PhotoAnswer:
+        """Ask the robot for the photo of a tap, if the run's photo job is free."""
+        try:
+            started = self._start_photo(
+                lambda: self.photos.async_tap(ref), uid, tap=True
+            )
+        except Exception as err:
+            return self._tap_refused(
+                "unavailable", f"not started: {type(err).__name__}"
+            )
+        if started is None:
+            return self._tap_refused("busy", "the photo request of another vacuum")
+        _LOGGER.debug(
+            "Obstacle photo tap of %s: asked from the robot, code %s",
+            short_id(self.duid),
+            ref.code,
+        )
+        return await self._tap_answer(uid, started)
+
+    def _tap_blocker(self) -> tuple[PhotoError, str] | None:
+        """Why a tap may send no request now, if anything."""
+        if read_attr(self.coordinator, "last_update_success") is False:
+            return "unavailable", "last core update failed"
+        if (reason := self.photos.tap_blocker()) is not None:
+            return "unavailable", reason
+        if self._task is not None:
+            return "busy", "timeline request in flight"
+        if self._history_task is not None and self._history_on_demand:
+            kind = self.history.request_kind
+            return "busy", f"{kind} request asked on demand in flight"
+        if self._photo_task is not None:
+            return "busy", "obstacle photo request in flight"
+        return None
+
+    async def _tap_answer(self, uid: str, task: asyncio.Task[None]) -> PhotoAnswer:
+        """Wait for the photo request of a tap and say what it left.
+
+        ``asyncio.wait`` leaves the task running when this caller goes away (a
+        closed websocket): another card may wait for the same photo.
+        """
+        await asyncio.wait({task})
+        if (answer := self._photo_at_hand(uid)) is not None:
+            return answer
+        if self._stopped:
+            return self._tap_refused("unavailable", "stopping")
+        if task.cancelled():
+            return self._tap_refused("busy", "abandoned for another request")
+        return self._tap_refused("no_photo", "the robot gave none")
+
+    def _photo_at_hand(self, uid: str) -> PhotoAnswer | None:
+        """The answer to a tap from a saved picture or one in memory, if any."""
+        if self.photos.store.path(uid) is not None:
+            where: Literal["saved", "memory"] = "saved"
+            note = "the saved photo"
+        elif self.photos.held(uid) is not None:
+            where, note = "memory", "the photo in memory"
+        else:
+            return None
+        _LOGGER.debug(
+            "Obstacle photo tap of %s: answered from %s", short_id(self.duid), note
+        )
+        return PhotoAnswer(where=where)
+
+    def _tap_refused(self, error: PhotoError, reason: str) -> PhotoAnswer:
+        _LOGGER.debug(
+            "Obstacle photo tap of %s: %s, %s",
+            short_id(self.duid),
+            error.replace("_", " "),
+            reason,
+        )
+        return PhotoAnswer(error=error, reason=reason)
 
     def _cancel_photo(self, reason: str) -> None:
         """Abandon the photo request in flight; nothing of it is counted."""
         task, self._photo_task = self._photo_task, None
+        self._photo_uid = None
         self._waited_for_photo = None
         if task is not None:
             _LOGGER.debug(
@@ -854,6 +1025,7 @@ class VacuumManager:
         if self._photo_task is not task or self._stopped:
             return  # abandoned (whoever abandoned it goes on), or stopping
         self._photo_task = None
+        self._photo_uid = None
         self._waited_for_photo = None
         # A live read or a history request that waited starts now; the next
         # photo waits for the next update.
@@ -999,6 +1171,7 @@ class VacuumManager:
         self._cancel_photo("stop")
         if expire is not None:
             expire.cancel()
+        self.photos.clear_held()
         if tasks:
             await asyncio.wait(tasks)
         # A photo write outlives its cancelled job; it ends before this returns.

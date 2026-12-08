@@ -210,13 +210,13 @@ def require_manager(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
+    code: str = websocket_api.ERR_NOT_FOUND,
 ) -> VacuumManager | None:
+    """Return the manager of the message's entity, else answer with ``code``."""
     manager = _find_manager(hass, msg["entity_id"])
     if manager is None:
         _LOGGER.debug("No vacuum found for %s", msg["entity_id"])
-        connection.send_error(
-            msg["id"], websocket_api.ERR_NOT_FOUND, "Vacuum not found"
-        )
+        connection.send_error(msg["id"], code, "Vacuum not found")
     return manager
 
 

@@ -1,7 +1,8 @@
-"""The websocket commands of the saved obstacle photos.
+"""The websocket commands of the obstacle photos.
 
-They list, star and delete what is saved in Home Assistant; nothing is asked of
-the robot. Neither a photo's uid nor its link is ever logged.
+They list, star and delete what is saved in Home Assistant, which asks nothing
+of the robot, and give the link to the photo of a tapped obstacle, which may.
+Neither a photo's uid nor its link is ever logged.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ COMMAND_PHOTOS = "roborock_dashboard/photos"
 COMMAND_SUBSCRIBE_PHOTOS = "roborock_dashboard/subscribe_photos"
 COMMAND_PHOTO_UPDATE = "roborock_dashboard/photo_update"
 COMMAND_PHOTO_DELETE = "roborock_dashboard/photo_delete"
+COMMAND_OBSTACLE_PHOTO = "roborock_dashboard/obstacle_photo"
 
 _UID = cv.matches_regex(r"[0-9a-f]{20}\Z")
 
@@ -221,6 +223,40 @@ async def ws_photo_delete(
     )
 
 
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): COMMAND_OBSTACLE_PHOTO,
+        probatio.Required("entity_id"): cv.entity_id,
+        # Not ``id``, which is the message's own.
+        probatio.Required("uid"): _UID,
+    }
+)
+@websocket_api.async_response
+async def ws_obstacle_photo(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send a link to the photo of an obstacle on the map, for a tap.
+
+    The robot may be asked for it; the picture itself never goes over the
+    websocket, whose messages Home Assistant logs at debug level.
+    """
+    # A vacuum that is not loaded (a reload, say) is no answer about the photo.
+    manager = require_manager(hass, connection, msg, ERR_UNAVAILABLE)
+    if manager is None:
+        return
+    uid = msg["uid"]
+    answer = await manager.async_obstacle_photo(uid)
+    if answer.error is not None:
+        connection.send_error(
+            msg["id"], answer.error, f"No photo of this obstacle now: {answer.reason}"
+        )
+        return
+    links = _Links(hass, connection.refresh_token_id)
+    connection.send_result(msg["id"], {"url": links.url(manager.photos.vacuum, uid)})
+
+
 @callback
 def async_register_photo_commands(hass: HomeAssistant) -> None:
     """Register the commands (once per Home Assistant start)."""
@@ -228,3 +264,4 @@ def async_register_photo_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_subscribe_photos)
     websocket_api.async_register_command(hass, ws_photo_update)
     websocket_api.async_register_command(hass, ws_photo_delete)
+    websocket_api.async_register_command(hass, ws_obstacle_photo)

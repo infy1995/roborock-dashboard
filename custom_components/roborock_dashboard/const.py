@@ -66,6 +66,10 @@ PHOTO_MAX_TIMEOUTS = 2
 # the one that has waited longest goes first; one not refused again within this
 # long waits no more.
 PHOTO_TURN_SECONDS = 120
+# A picture asked by a tap on the map that is not saved is held in memory only,
+# this long and at most this many per vacuum.
+PHOTO_HELD_SECONDS = 60
+PHOTO_HELD_MAX = 4
 
 CARD_URL = f"/{DOMAIN}/roborock-dashboard-card.js"
 
