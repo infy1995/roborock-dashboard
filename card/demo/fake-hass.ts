@@ -4,15 +4,25 @@ import historyExample from '../../tests/fixtures/websocket/history.json';
 import activeExample from '../../tests/fixtures/websocket/live_active.json';
 import idleExample from '../../tests/fixtures/websocket/live_idle.json';
 import recordExample from '../../tests/fixtures/websocket/record.json';
-import { RECORD, SUBSCRIBE_HISTORY, SUBSCRIBE_LIVE } from '../src/data/client';
+import {
+  PHOTO_DELETE,
+  PHOTO_UPDATE,
+  RECORD,
+  SUBSCRIBE_HISTORY,
+  SUBSCRIBE_LIVE,
+  SUBSCRIBE_PHOTOS,
+} from '../src/data/client';
 import type { Hass, HassConnection } from '../src/data/hass';
 import type {
   HistoryPayload,
   LivePayload,
+  Photo,
+  PhotosPayload,
   RecordPayload,
   RecordSummary,
   TimelineEvent,
 } from '../src/data/types';
+import { demoPhotos, photoLink } from './photos';
 
 export const SCENARIOS = {
   cleaning: 'Cleaning',
@@ -40,8 +50,17 @@ export const SCENARIOS = {
   'late-timeline': 'Timeline that arrives late',
   'new-clean': 'Clean added to the history',
   'more-steps': 'Cleaning, with a step that arrives',
+  photos: 'Obstacle photos',
+  'photos-off': 'Photos: saving off, none saved',
+  'photos-none': 'Photos: none yet',
+  'photos-unreadable': 'Photos that cannot be read',
+  'photos-refused': 'Photos: changes not saved',
+  'photos-expired': 'Photos: links that expired',
 };
 export type Scenario = keyof typeof SCENARIOS;
+
+/** Whether the vacuum of a scenario has the Photos tab. */
+const hasPhotos = (scenario: Scenario) => scenario.startsWith('photos');
 
 /** How long an answer takes, and how long a lost connection stays lost. */
 const ANSWER_MS = 150;
@@ -187,7 +206,7 @@ function livePayload(scenario: Scenario, updated: boolean): LivePayload {
     // that a card that does is seen.
     return { ...cleaning, supports_live: false, room_id: null, begin: null };
   }
-  return idle;
+  return hasPhotos(scenario) ? { ...idle, has_photos_tab: true } : idle;
 }
 
 /** A clean that finished after the newest of the examples. */
@@ -325,8 +344,52 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   let returns = 0;
   let updated = false;
   let refusedOlder = false;
+  /** The saved photos, which the card can star and delete. */
+  let photos: Photo[] = ['photos', 'photos-refused', 'photos-expired'].includes(scenario)
+    ? demoPhotos(Math.round(now / 1000))
+    : [];
+  /** Photo subscriptions so far: each one signs its links anew. */
+  let photoRounds = 0;
   /** The subscriptions that were confirmed, to be told of an update. */
   const subscribed = new Set<() => void>();
+  /** Those of the photos, to be told of a star or a delete. */
+  const photoSubscribed = new Set<() => void>();
+
+  /** The list as one subscription sees it. */
+  function photosPayload(round: number): PhotosPayload {
+    return {
+      supported: true,
+      saving: scenario !== 'photos-off',
+      readable: scenario !== 'photos-unreadable',
+      keep_days: 7,
+      max_unstarred: 500,
+      // The links of the first list have expired in one scenario: three pictures fail.
+      photos: photos.map((photo, index) => ({
+        ...photo,
+        url:
+          scenario === 'photos-expired' && round === 1 && index < 3
+            ? `${BROKEN_PICTURE}${round}`
+            : photoLink(photo, round),
+      })),
+    };
+  }
+
+  /** Stars or deletes a photo, tells the subscriptions first, as Home Assistant does. */
+  function changePhoto(type: string, uid: string, starred: boolean): null {
+    if (scenario === 'photos-refused') {
+      throw { code: 'unavailable' };
+    }
+    if (!photos.some((photo) => photo.uid === uid)) {
+      throw { code: 'not_found' };
+    }
+    photos =
+      type === PHOTO_DELETE
+        ? photos.filter((photo) => photo.uid !== uid)
+        : photos.map((photo) => (photo.uid === uid ? { ...photo, starred } : photo));
+    photoSubscribed.forEach((push) => push());
+    report(`answered ${type}`);
+    return null;
+  }
   const listeners = { ready: new Set<() => void>(), disconnected: new Set<() => void>() };
 
   /** Whether the integration is there: in one scenario only after "Next update". */
@@ -394,22 +457,29 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     },
     subscribeMessage<T>(callback: (message: T) => void, message: object) {
       const { type, limit = 50 } = message as { type: string; limit?: number };
+      const round = type === SUBSCRIBE_PHOTOS ? ++photoRounds : 0;
       const push = () => {
         const live = livePayload(scenario, updated);
         const payload =
           type === SUBSCRIBE_LIVE
             ? // The battery drops with each return, to show that the card asked again.
               { ...live, battery: live.battery === null ? null : live.battery - returns }
-            : historyPayload(scenario, limit, updated);
+            : type === SUBSCRIBE_PHOTOS
+              ? photosPayload(round)
+              : historyPayload(scenario, limit, updated);
         callback(payload as T);
       };
       return answer(type, limit, () => {
         // Home Assistant confirms the subscription before the first message.
         setTimeout(push);
         subscribed.add(push);
+        if (type === SUBSCRIBE_PHOTOS) {
+          photoSubscribed.add(push);
+        }
         report(`answered ${type}`);
         return () => {
           subscribed.delete(push);
+          photoSubscribed.delete(push);
           return Promise.resolve();
         };
       });
@@ -445,8 +515,16 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       language,
       formatEntityState: (entity) => STATE_TEXTS[language]?.[entity.state] ?? entity.state,
       callWS<T>(message: object) {
-        const { type, record_id } = message as { type: string; record_id: number };
+        const { type, record_id, uid, starred } = message as {
+          type: string;
+          record_id: number;
+          uid: string;
+          starred: boolean;
+        };
         return answer(type, 0, () => {
+          if (type === PHOTO_UPDATE || type === PHOTO_DELETE) {
+            return changePhoto(type, uid, starred) as T;
+          }
           if (type !== RECORD) {
             throw { code: 'unknown_command' };
           }

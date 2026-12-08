@@ -201,7 +201,7 @@ ol, ul {
 .day + .day {
   margin-top: 16px;
 }
-.day h3 {
+.day h3, .photo-day h3 {
   padding-bottom: 4px;
   border-bottom: 1px solid var(--divider-color);
 }
@@ -481,6 +481,156 @@ dt {
   align-items: start;
 }
 .wide .clean > .past-steps {
+  margin-top: 0;
+}
+/* Whatever a rule below sets as its display: the grid of photos under an
+   opened one stays in the page, hidden. */
+[hidden] {
+  display: none !important;
+}
+/* "Photos": the filters, then the photos of each day in tiles of 4:3, as many
+   side by side as the card has room for. */
+.photo-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.photo-filters button {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--divider-color);
+  border-radius: 16px;
+  color: var(--primary-text-color);
+  font-size: 13px;
+  line-height: 22px;
+}
+.photo-filters button[aria-pressed='true'] {
+  border-color: var(--primary-color);
+  background: var(--primary-color);
+  color: var(--text-primary-color, #fff);
+}
+.photo-filters + .notice, .photo-filters + .photo-day, .photo-day + .photo-day {
+  margin-top: 16px;
+}
+.photo-day ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 12px 8px;
+  margin-top: 8px;
+}
+.photo-tile {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  color: var(--primary-text-color);
+  text-align: left;
+}
+/* Keeps its room before the picture loads, and when it failed. */
+.photo-frame {
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  background: var(--secondary-background-color);
+}
+.photo-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.photo-star {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--card-background-color);
+  color: var(--primary-color);
+}
+.photo-star svg, .photo-actions svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+.photo-caption {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.photo-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.photo-caption time {
+  flex: none;
+  color: var(--secondary-text-color);
+  font-variant-numeric: tabular-nums;
+}
+/* One photo, whole, as large as a map may be; its facts below it, or beside it
+   where the card has room. */
+.photo-view > .photo-frame {
+  width: min(100%, calc(var(--map-max-height, 28rem) * 4 / 3));
+}
+.photo-view > .photo-frame img {
+  object-fit: contain;
+}
+.photo-facts {
+  margin-top: 16px;
+}
+.photo-facts > .secondary {
+  margin-top: 4px;
+}
+.photo-facts > .notice {
+  margin-top: 12px;
+}
+.photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin-top: 8px;
+}
+.photo-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.photo-actions svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.photo-actions .starred svg {
+  fill: currentColor;
+}
+.photo-question {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--divider-color);
+}
+.photo-question .danger {
+  color: var(--error-color, #db4437);
+  font-weight: 500;
+}
+/* The picture as wide as its cap allows, the facts right beside it in the rest. */
+.split .photo-view, .medium .photo-view, .wide .photo-view {
+  display: grid;
+  grid-template-columns: minmax(0, calc(var(--map-max-height, 28rem) * 4 / 3)) minmax(14rem, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.split .photo-facts, .medium .photo-facts, .wide .photo-facts {
   margin-top: 0;
 }
 /* The panel view (card/shell.tsx sets \`fixed\`): the card is as high as the window
