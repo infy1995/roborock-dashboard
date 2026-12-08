@@ -27,6 +27,7 @@ from custom_components.roborock_dashboard.const import (
     CONF_SAVE_PHOTOS,
     DOMAIN,
     PHOTO_MAX_ATTEMPTS,
+    PHOTO_MAX_TIMEOUTS,
     PHOTO_TURN_SECONDS,
 )
 from custom_components.roborock_dashboard.history_file import history_store_key
@@ -341,8 +342,15 @@ async def test_a_library_with_another_channel_is_asked_once(
 ) -> None:
     status = STATUS.format("library has another photo channel")
     setup.robot.errors["photo"] = [PhotosUnsupported()]
+    heard: list[bool] = []
+    setup.manager.photos.add_listener(
+        lambda: heard.append(setup.manager.photos.supported)
+    )
+    assert setup.manager.photos.supported is True
     assert await setup.poll() == ["enabled"]
     assert await setup.poll() == [f"photo {IDS[0]}"]
+    # For the tab, a vacuum without photo support now.
+    assert heard == [False]
     for _ in range(3):
         assert await setup.poll(seconds=700) == []
     assert setup.manager.photos.next_job() is None
@@ -363,31 +371,138 @@ async def test_a_library_with_another_channel_is_asked_once(
     assert await setup.poll() == []
 
 
-async def test_nothing_is_wanted_without_photos_on_the_map(setup: Setup) -> None:
+TAB_QUESTION = (
+    "Obstacle photo capture of ...1234 is asked for the Photos tab: "
+    "no photo saved and none to fetch"
+)
+
+
+async def test_without_photos_the_capture_is_asked_for_the_tab(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    # With capture off in the app the map has no photos.
     setup.robot.refs = []
+    setup.robot.enabled = False
+    heard: list[bool] = []
+    setup.manager.photos.add_listener(
+        lambda: heard.append(setup.manager.photos.capture_off)
+    )
+    assert await setup.poll() == ["enabled"]
+    assert setup.manager.photos.capture_off is True
+    assert heard == [True]
+    # No more often than the capture question always is.
+    assert await setup.poll(seconds=300) == []
+    assert await setup.poll(seconds=300) == []
+    assert await setup.poll(seconds=1) == ["enabled"]
+    assert caplog.messages.count(TAB_QUESTION) == 1
+    assert heard == [True]
+
+
+async def test_with_a_saved_photo_nothing_is_asked_for_the_tab(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    setup.robot.refs = setup.robot.refs[:1]
+    await saved_first(setup)
+    for _ in range(3):
+        assert await setup.poll(seconds=700) == []
+    assert TAB_QUESTION not in caplog.messages
+
+
+async def test_the_tab_question_waits_while_photo_requests_are_stopped(
+    setup: Setup,
+) -> None:
+    setup.hass.data[photos_module.PHOTO_RUN].timeouts = PHOTO_MAX_TIMEOUTS
+    setup.robot.refs = []
+    assert await setup.poll(seconds=700) == []
+
+
+async def test_an_answered_tab_question_breaks_the_row_of_timeouts(
+    setup: Setup,
+) -> None:
+    """Asked while nothing is saved, its timeouts days apart stop nothing."""
+    run = setup.hass.data[photos_module.PHOTO_RUN]
+    setup.robot.refs = []
+    setup.robot.errors["enabled"] = [PhotoTimeout(), None, PhotoTimeout()]
+    assert await setup.poll() == ["enabled"]
+    assert run.timeouts == 1
+    assert await setup.poll(seconds=601) == ["enabled"]
+    assert run.timeouts == 0
+    assert await setup.poll(seconds=601) == ["enabled"]
+    assert run.timeouts == 1
+    assert not run.stopped
+    # Once stopped, an answer does not start the requests again.
+    run.timeouts = PHOTO_MAX_TIMEOUTS
+    await setup.manager.photos.async_run(("enabled", None))
+    assert run.stopped
+
+
+async def test_capture_off_is_kept_through_a_failed_question(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    setup.robot.enabled = False
+    heard: list[bool] = []
+    setup.manager.photos.add_listener(
+        lambda: heard.append(setup.manager.photos.capture_off)
+    )
+    assert await setup.poll() == ["enabled"]
+    setup.robot.errors["enabled"] = [ValueError()]
+    assert await setup.poll(seconds=601) == ["enabled"]
+    assert "Obstacle photo capture of ...1234: ValueError" in caplog.messages
+    # The last real answer stands, and no photo is asked meanwhile.
+    assert setup.manager.photos.capture_off is True
     assert await setup.poll() == []
+    assert await setup.poll(seconds=601) == ["enabled"]
+    assert heard == [True]
 
 
 async def test_capture_off_asks_for_no_photo(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
     setup.robot.enabled = False
+    # What it knows is told on change, for the tab of the card.
+    heard: list[bool] = []
+    remove = setup.manager.photos.add_listener(
+        lambda: heard.append(setup.manager.photos.capture_off)
+    )
+    assert setup.manager.photos.capture_off is False  # not known yet
     assert await setup.poll() == ["enabled"]
     assert await setup.poll(seconds=300) == []
     assert await setup.poll(seconds=300) == []  # 600 s: not more than that
     assert await setup.poll(seconds=1) == ["enabled"]  # still off
     assert caplog.messages.count("Obstacle photo capture of ...1234: off") == 1
+    assert heard == [True]
     setup.robot.enabled = True
     assert await setup.poll(seconds=601) == ["enabled"]
     assert await setup.poll() == [f"photo {IDS[0]}"]
+    assert heard == [True, False]
+    remove()
+    remove()  # harmless again
+
+
+async def test_a_failing_capture_listener_is_logged(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    def broken() -> None:
+        raise RuntimeError
+
+    setup.manager.photos.add_listener(broken)
+    setup.robot.enabled = False
+    assert await setup.poll() == ["enabled"]
+    assert "Obstacle photo capture of ...1234: a listener failed: RuntimeError" in (
+        caplog.messages
+    )
 
 
 async def test_a_failed_capture_check_is_asked_again_later(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
     setup.robot.errors["enabled"] = [ValueError()]
+    heard: list[bool] = []
+    setup.manager.photos.add_listener(lambda: heard.append(True))
     assert await setup.poll() == ["enabled"]
     assert "Obstacle photo capture of ...1234: ValueError" in caplog.messages
+    # Not known before, not known now: nobody is told.
+    assert heard == []
     assert await setup.poll() == []
     assert await setup.poll(seconds=600) == ["enabled"]
     assert await setup.poll() == [f"photo {IDS[0]}"]
@@ -415,7 +530,9 @@ async def test_a_capture_check_timeout_counts(setup: Setup) -> None:
     setup.robot.errors["enabled"] = [PhotoTimeout()]
     setup.robot.errors["photo"] = [PhotoTimeout()]
     assert await setup.poll() == ["enabled"]
-    assert await setup.poll(seconds=601) == ["enabled"]  # succeeds, resets nothing
+    # Asked before a photo fetch, its answer resets nothing.
+    assert await setup.poll(seconds=601) == ["enabled"]
+    assert setup.hass.data[photos_module.PHOTO_RUN].timeouts == 1
     assert await setup.poll() == [f"photo {IDS[0]}"]
     assert await setup.poll(seconds=700) == []
 
@@ -466,9 +583,9 @@ async def test_a_photo_is_given_up_after_three_failures(
     assert caplog.messages.count(failed) == 3
     assert caplog.messages.count(f"Obstacle photo of {SHORT} given up: code 49") == 1
     await setup.reload()  # the attempts are counted for the run
-    assert await setup.poll() == []
-    setup.robot.refs = every
+    # Nothing to fetch and no photo saved: asked for the Photos tab only.
     assert await setup.poll() == ["enabled"]
+    setup.robot.refs = every
     assert await setup.poll() == [f"photo {IDS[1]}"]
 
 
@@ -515,8 +632,9 @@ async def test_expired_photo_on_the_map_is_not_fetched_again(
     assert f"Obstacle photos of {SHORT}: 1 expired" in caplog.messages
     assert setup.store.photos() == []
     assert setup.files() == []
+    # Only the question for the Photos tab, as no photo is saved any more.
     for _ in range(2):
-        assert await setup.poll(seconds=700) == []
+        assert await setup.poll(seconds=700) == ["enabled"]
 
 
 @pytest.mark.parametrize("options", [{CONF_PHOTO_DAYS: 2}])
@@ -698,7 +816,9 @@ async def test_a_broken_map_read_does_not_raise(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
     setup.robot.map_error = RuntimeError("broken")
-    for _ in range(3):
+    # Nothing to fetch: only the question for the Photos tab.
+    assert await setup.poll() == ["enabled"]
+    for _ in range(2):
         assert await setup.poll() == []
     assert (
         caplog.messages.count(f"Obstacle photos of {SHORT} unreadable: RuntimeError")
@@ -706,7 +826,8 @@ async def test_a_broken_map_read_does_not_raise(
     )
     assert "Status update" not in caplog.text
     setup.robot.map_error = None
-    assert await setup.poll() == ["enabled"]
+    # The answer is still fresh.
+    assert await setup.poll() == [f"photo {IDS[0]}"]
 
 
 async def test_a_failure_after_the_photo_is_logged(

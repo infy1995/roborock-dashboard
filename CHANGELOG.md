@@ -15,6 +15,18 @@ changes bump the minor version.
   options and find the pictures your vacuum takes of obstacles and pets in Home
   Assistant's Media panel, named with the obstacle and, when the robot gave it,
   how sure it was. They are deleted after 7 days unless you change that.
+- **Photo gallery in the card.** A new "Photos" tab shows the saved obstacle
+  photos by day, with filters for pets, other obstacles and favorites. Open a
+  photo to see it large, add it to your favorites so that it does not expire, or
+  delete it. Everyone who can sign in to your Home Assistant can do both.
+  Removing a photo from favorites that would have expired by now deletes it; the
+  card asks first (also a day before, to allow for a clock that is behind). In
+  the Media panel, favorites have a "Favorites" folder. While no photo is saved,
+  the tab is there only if photos can come: the vacuum supports them, saving is
+  on, and they are not known to be off in the Roborock app.
+- Websocket API: new commands `roborock_dashboard/photos`,
+  `roborock_dashboard/subscribe_photos`, `roborock_dashboard/photo_update` and
+  `roborock_dashboard/photo_delete`, and the live payload has `has_photos_tab`.
 
 ## [0.6.0] - 2026-12-07
 

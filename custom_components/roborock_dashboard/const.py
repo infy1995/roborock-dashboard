@@ -42,6 +42,8 @@ PHOTO_STORAGE_VERSION = 1
 # a photo that is still on the map is not saved again.
 PHOTO_MAX_UNSTARRED = 500
 PHOTO_MAX_GONE = 2000
+# How long the signed link of a saved photo, given to the card, works.
+PHOTO_URL_HOURS = 24
 # Entry data: the vacuum hashes with saved photos, to expire and delete them.
 CONF_PHOTO_KEYS = "photo_keys"
 CONF_SAVE_PHOTOS = "save_obstacle_photos"

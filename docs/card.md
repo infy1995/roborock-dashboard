@@ -1,8 +1,10 @@
 # Dashboard card
 
 The card shows one vacuum: its name and battery level, a "Now" panel with the
-current clean or the last one, and a "History" panel with the past cleans. It
-only shows; it controls nothing.
+current clean or the last one, a "History" panel with the past cleans and, for a
+vacuum with obstacle photos, a "Photos" panel with the saved ones. It controls
+nothing on the vacuum. The only things it changes are the saved photos in your
+Home Assistant, which you can [add to favorites and delete](#photos).
 
 ## Adding it
 
@@ -243,6 +245,83 @@ stored yet that is what usually happens, as soon as the clean is stored. The car
 does not ask again on its own for a timeline that did not come: open the clean
 again later.
 
+## Photos
+
+The saved [obstacle photos](photos.md) of the vacuum.
+
+The card has this tab while photos of the vacuum are saved, also after saving
+or the photos in the Roborock app were switched off. Without saved photos it has
+the tab only if more can come: the vacuum supports obstacle photos, "Save
+obstacle photos" is on in the [options](entities.md#options), and obstacle
+photos are not known to be off in the Roborock app. With saving on, the
+integration asks the robot about that setting with the updates of the core
+Roborock integration, at most every 10 minutes; until the robot has answered,
+the tab is there. A vacuum that supports obstacle photos also keeps the tab
+while the saved photos cannot be read, so that the tab can say so. The tab
+follows these as they change. It appears once
+the card has the data of the vacuum, and is left out if that data cannot be
+loaded. A tab you have open is not taken away: after the last photo goes, it
+says why no more come (see below), and it is gone once you choose another.
+
+The photos are grouped by the day they were saved, the newest first. Each shows
+the name of the obstacle and the time, and a star if it is a favorite; screen
+readers also hear how sure the robot was, and "favorite". The buttons above
+choose which ones you see:
+
+| Filter | Shows |
+| --- | --- |
+| All | Every saved photo. |
+| Pets | The photos of pets. |
+| Obstacles | All the others. |
+| Favorites | The favorites. |
+
+Select a photo to see it large, with its name, day, time and, if the robot gave
+one, the accuracy. It takes the place of the list, and "Back" returns to where
+you were.
+
+- "Add to favorites" keeps a photo from expiring; "Remove from favorites" lets it
+  expire again. If a photo would be
+  [deleted outside favorites](photos.md#favorites-and-delete), the card asks
+  "Outside favorites, this photo will be deleted. Remove it from favorites?"
+  first.
+- "Delete" asks "Delete this photo?" and then removes it for good.
+- While a change of a photo is being saved, these buttons wait for it, also
+  when you go back, open another tab, and open the photo again, so a double
+  click does not undo it.
+- If you go back while the change is being saved and the photo then leaves the
+  list (deleted, or out of Favorites), the focus moves to the photo next to it;
+  the page is not scrolled.
+
+Any user who can sign in to your Home Assistant can add photos to favorites,
+remove them and delete them. Other open cards show the change too, and an opened
+photo that is deleted elsewhere or expires closes.
+
+If a change cannot be saved, the card says so with a code:
+
+- With the photo: "The change could not be saved". It goes when you make
+  another change of the photo or leave it.
+- Over the list, when the answer comes after you left the photo, also on another
+  tab: one notice for each such photo, which names it while it is listed, as in
+  "The change to the photo "Pet, 11:00" could not be saved". These go when you
+  open a photo or choose a filter.
+
+The links of the pictures stop working after a day and when Home Assistant
+restarts. When a picture does not load, the card asks for new links by itself,
+and its frame stays empty meanwhile. If the new link does not load either, the
+frame says "The picture could not be loaded", and screen readers hear "picture
+not loaded" with its tile.
+
+Instead of photos the panel may say the first of these that applies:
+
+| Text | Meaning |
+| --- | --- |
+| No photos are saved. This vacuum does not send obstacle photos. | The vacuum supports no obstacle photos, or the installed Roborock library cannot ask for them, and none of it is saved any more, whether the last one was deleted or expired. Seen only while the tab stays open. |
+| Saving is off. Turn on "Save obstacle photos" in the options of the Roborock Dashboard integration. | No photo is saved and the [option](entities.md#options) is off. Seen only while the tab stays open. |
+| No photos are saved. Obstacle photos are off in the Roborock app. | No photo is saved and the robot's last answer was that it takes no photos of obstacles, a setting of the Roborock app. Seen only while the tab stays open. |
+| No photos yet. They appear after a clean in which the vacuum saw an obstacle. | Everything is on and nothing is saved so far (see [what is saved](photos.md#what-is-saved-and-when)). |
+| The photos cannot be read. See the log of Home Assistant. | The list of saved photos cannot be used (see [Troubleshooting](troubleshooting.md#common-checks)). |
+| No photos in this filter. | There are photos, but none that the chosen filter shows. |
+
 ## Panel view
 
 In a [panel view](https://www.home-assistant.io/dashboards/panel/) the card is
@@ -255,6 +334,7 @@ scroll. What does not fit scrolls on its own:
   the screen.
 - "History": the list of cleans and, from 1000 px, the details and the timeline
   apart; below that the details and the timeline of a clean together.
+- "Photos": the whole panel.
 
 While the vacuum cleans, the steps stay at the newest one. Scroll up to read
 earlier steps and they stay where you left them; scroll back to the end to follow

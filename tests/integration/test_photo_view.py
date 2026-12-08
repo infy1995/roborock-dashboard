@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any
 
 import pytest
+from homeassistant.components.http.auth import async_sign_path
 from homeassistant.core import HomeAssistant
 
 from custom_components.roborock_dashboard.photo_view import photo_url
@@ -98,25 +100,44 @@ async def test_old_url_with_a_size_is_not_served(
         assert JPG not in await response.read()
 
 
-async def test_view_needs_auth(
+async def test_view_needs_auth_and_counts_no_failed_login(
     hass: HomeAssistant,
     make_roborock_entry,
     hass_storage: dict[str, Any],
     hass_client_no_auth,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """A card with an old link must not look like someone guessing a password."""
     make_roborock_entry([_coordinator(DUID)])
     seed(hass, hass_storage, [photo(UIDS[0], seen_at(1, 12, 0))])
     await setup_integration(hass)
     client = await hass_client_no_auth()
+    url = photo_url(VACUUM, UIDS[0])
+    signed = async_sign_path(hass, url, timedelta(hours=1), use_content_user=True)
+    expired = async_sign_path(hass, url, timedelta(hours=-1), use_content_user=True)
+    assert (await client.get(signed)).status == HTTPStatus.OK
 
-    for url in (
-        photo_url(VACUUM, UIDS[0]),
-        photo_url(VACUUM, UIDS[0]) + "?authSig=forged",
+    for refused in (
+        url,
+        f"{url}?authSig=forged",
+        expired,
+        signed.replace(UIDS[0], UNKNOWN_UID),
         photo_url(VACUUM, UNKNOWN_UID),
     ):
-        response = await client.get(url)
-        assert response.status == HTTPStatus.UNAUTHORIZED
+        caplog.clear()
+        response = await client.get(refused)
+        assert response.status == HTTPStatus.NOT_FOUND, refused
         assert JPG not in await response.read()
+        assert "Obstacle photo not served: not signed in" in _ours(caplog)
+        assert UIDS[0] not in _ours(caplog)
+        assert "authSig" not in _ours(caplog)
+        # Home Assistant's ban part warns, quoting the link, for a failed login.
+        assert not [
+            record
+            for record in caplog.records
+            if record.name == "homeassistant.components.http.ban"
+        ]
+        assert "invalid authentication" not in caplog.text
 
 
 async def test_view_only_reads(

@@ -14,7 +14,10 @@ const THEMES: Record<string, Record<string, string>> = {
     '--divider-color': '#0000001f',
     '--card-background-color': '#ffffff',
     '--primary-background-color': '#fafafa',
+    '--secondary-background-color': '#e5e5e5',
+    '--text-primary-color': '#ffffff',
     '--warning-color': '#ffa600',
+    '--error-color': '#db4437',
   },
   dark: {
     '--primary-color': '#009ac7',
@@ -23,7 +26,10 @@ const THEMES: Record<string, Record<string, string>> = {
     '--divider-color': '#e1e1e11f',
     '--card-background-color': '#1c1c1c',
     '--primary-background-color': '#111111',
+    '--secondary-background-color': '#282828',
+    '--text-primary-color': '#ffffff',
     '--warning-color': '#ffa600',
+    '--error-color': '#db4437',
   },
 };
 

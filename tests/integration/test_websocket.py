@@ -37,6 +37,7 @@ from tests.live_helpers import (
 from tests.timeline_helpers import BASE
 
 KEYS = {
+    "has_photos_tab",
     "supports_live",
     "active",
     "state",
@@ -223,7 +224,7 @@ async def test_payload_is_json_serializable_and_has_no_raw_dicts() -> None:
         duration_s=60,
         room_id=16,
     )
-    payload = live_payload(live)
+    payload = live_payload(live, photos_tab=False)
     assert json.loads(json.dumps(payload)) == payload
     for event in payload["events"]:
         assert set(event) == {"time", "type", "raw_type", "values"}
@@ -236,7 +237,8 @@ async def test_payload_is_json_serializable_and_has_no_raw_dicts() -> None:
 
 
 async def test_payload_of_an_empty_clean() -> None:
-    assert live_payload(LiveClean()) == {
+    assert live_payload(LiveClean(), photos_tab=False) == {
+        "has_photos_tab": False,
         "supports_live": False,
         "active": False,
         "state": None,
@@ -287,7 +289,7 @@ async def test_subscribe_sends_initial_and_updates(
     manager._notify(tuple(manager.live.timeline.events))
     update = await client.receive_json()
     assert update["id"] == first["id"]
-    assert update["event"] == live_payload(manager.live)
+    assert update["event"] == live_payload(manager.live, photos_tab=False)
     assert len(update["event"]["events"]) == 2
 
 
@@ -426,7 +428,7 @@ async def test_subscription_survives_a_manager_reload(
     # The new manager's current payload arrives at once.
     pushed = await client.receive_json()
     assert pushed["id"] == msg_id
-    assert pushed["event"] == live_payload(new.live)
+    assert pushed["event"] == live_payload(new.live, photos_tab=False)
 
     new.live.battery = 11
     new._notify(())

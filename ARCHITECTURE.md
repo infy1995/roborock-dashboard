@@ -27,6 +27,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `history_file.py` | The persistence of a history: the store key, loading with validation, saving and removal of the `Store`. |
 | `photo_store.py` | `PhotoStore`, the saved obstacle photos of one vacuum: their files, the index of them and of the deleted ones, pruning, and the deletion of all of a vacuum's photos. |
 | `photo_view.py` | `PhotoView`, the HTTP view that serves one saved picture to a signed-in user, and `photo_url`, its path. |
+| `websocket_photos.py` | The commands that list, star and delete the saved photos, with the signed links of their pictures ([docs/websocket.md](docs/websocket.md)). |
 | `media_source.py` | The media source of the saved photos: their folders in Home Assistant's Media panel and the link a photo resolves to. |
 | `record_retries.py` | The failed requests, of records and of timelines apart: the retry delay and limit, and records that wait for the end of the dock work. |
 | `history_progress.py` | The log lines about how far a history is, written on change. |
@@ -59,7 +60,7 @@ core Roborock coordinator
        -> CleanHistory -> CleanDataSource -> parsing -> Store
             -> "Clean finished" event entity, websocket
        -> PhotoCollector -> CleanDataSource -> PhotoStore (files and Store)
-            -> media source (Media panel), photo view (HTTP)
+            -> media source (Media panel), websocket, photo view (HTTP)
 ```
 
 ### Attaching
@@ -253,10 +254,14 @@ unreadable, the robot has no photo trait, the library has another photo channel
 or photo requests are stopped. A wanted photo is one of the current map that the
 store does not know (saved or deleted) and that has not failed
 `PHOTO_MAX_ATTEMPTS` times: the one that failed least, and among equals the
-first on the map. Without a wanted photo there is no job. With one, the robot is
-asked first whether it takes photos (`"enabled"`), again after
-`PHOTO_CAPTURE_CHECK_SECONDS` (judged when a job is chosen; no timer); while
-that answer is no or unknown, nothing is asked. Each job is one `async_run`,
+first on the map. With one, the robot is asked first whether it takes photos
+(`"enabled"`), again after `PHOTO_CAPTURE_CHECK_SECONDS` (judged when a job is
+chosen; no timer); while that answer is no or unknown, no photo is asked.
+Without a wanted photo there is no job, except that same question while no
+saved photo has its file: its answer alone then decides `has_photos_tab`
+(logged once when that starts). With saving off, a stopped run or an unreadable
+index nothing is asked. A failed question unsets the gate (`_enabled`) but keeps
+the last real answer (`_answer`, behind `capture_off`). Each job is one `async_run`,
 which never raises, and one job runs at a time: a photo takes two requests to
 the robot (a key, then the picture), the capture check one. In a job the picture
 is saved with `async_add`, which says whether it did; a failure, also one to
@@ -277,8 +282,12 @@ can still add to core's, and then the library may reconnect.
 `PHOTO_MAX_TIMEOUTS` timeouts of any photo request (also the capture check)
 without a photo saved between them stop every photo request; as a photo that
 timed out is not asked again, those are two different photos or capture checks,
-in any mix. Only a saved picture resets that count. A reload resets neither it
-nor the failed attempts.
+in any mix. A saved picture resets that count, and so does an answer to the
+capture question asked only for the Photos tab, while the count has not stopped
+the requests: that question is asked while nothing is saved, so its timeouts
+days apart would else stop every vacuum. An answer to the question asked before
+a photo resets nothing, so photos that keep timing out still stop. A reload
+resets neither the count nor the failed attempts.
 As the library's count is one per account, and so for all vacuums, at most one
 photo job of any vacuum is in flight in the run (`PhotoRun.claim`): with the
 stop after two timeouts and the check before a job starts, photo requests alone
@@ -398,20 +407,40 @@ what goes in (see [Obstacle photos](#obstacle-photos)).
 
 ## Showing the photos
 
-Both read the stores of the loaded managers only (`manager.photos.store`, found
-by the vacuum's hash), so the photos of a vacuum that is gone are not shown, and
-an unreadable store shows none. Whether a photo has its picture is what
+The view, the websocket commands and the media source read the stores of the
+loaded managers only (`manager.photos.store`), so the photos of a vacuum that is
+gone are not shown, and an unreadable store shows none. Whether a photo has its picture is what
 `PhotoStore.path` returns, not what its entry says: a starred photo may have
 lost the file, and is then left out.
 
 - `PhotoView` (`photo_view.py`), registered once in `async_setup`, answers
   `GET /api/roborock_dashboard/photo/<vacuum>/<uid>` with the
   file the store names, as `Cache-Control: private`, or 404. It needs a signed-in
-  user or a path Home Assistant signed (`media_source/resolve_media` and media
-  players do that). No part of a request goes into a path of a file.
+  user or a path Home Assistant signed (`media_source/resolve_media`, media
+  players and the photo commands do that). It checks that itself
+  (`KEY_AUTHENTICATED`, with `requires_auth` off) and answers 404 too: otherwise
+  an old link, as every restart makes one, counts as a failed login and the
+  warning quotes it. No part of a request goes into a path of a file.
+- The websocket commands of `websocket_photos.py` list what has a file, with
+  links signed for `PHOTO_URL_HOURS`, and star and delete through the store.
+  A subscription hears every change of the store (`add_listener`) and of what
+  the collector knows (`PhotoCollector.add_listener`, told only when
+  `capture_off` or `supported` really changes), as does that of the live clean
+  for `has_photos_tab`. `supported` is `supports_photos` unless the run found
+  that the library has another photo channel; only the collector whose request
+  found it tells its listeners. `has_photos_tab` (`websocket.py`) is true while
+  a saved photo has its file; else, for a supported vacuum, while the index is
+  unreadable (whether photos exist is not known, and the card can say so), or
+  with the option on and not `capture_off`. It asks the robot nothing;
+  `capture_off` is the answer the collector already has, false until the robot
+  answered. An option change reloads the entry, and the subscriptions move to
+  the new manager. A star or delete that cannot be
+  written to the index changes nothing; the listeners hear the old state again,
+  for a subscription that began during the write.
 - The media source (`media_source.py`, the manifest depends on `media_source`)
   has the identifiers: none (one folder per vacuum with photos, named as its
-  device), `<vacuum>` ("Starred" if any, then a folder per local day),
+  device), `<vacuum>` ("Favorites", the starred photos, if any, then a folder
+  per local day),
   `<vacuum>/starred`, `<vacuum>/day/<date>` and `<vacuum>/photo/<uid>`. The
   view's path of a photo is both its thumbnail and what it resolves to. The
   obstacle names are the `common` translations in Home Assistant's language.
@@ -509,9 +538,10 @@ next to their sources; their stand-in for `hass` is
 | Folder in `card/src/` | What it holds |
 | --- | --- |
 | `card/` | The custom element (`card/src/card/element.tsx`), the configuration and editor form (`card/src/card/config.ts`), the header and tabs (`card/src/card/shell.tsx`) and the panel registry (`card/src/card/panels.ts`). |
-| `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`), their payload types (`card/src/data/types.ts`) and the hooks that hold the data (`card/src/data/hooks.ts`). |
+| `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`), their payload types (`card/src/data/types.ts`) the hooks that hold the data (`card/src/data/hooks.ts`), and the photo changes on their way and refused (`card/src/data/photo-changes.ts`). |
 | `panels/now/` | The "Now" panel: the current clean, or the last one. |
 | `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one clean with its facts and timeline (`card/src/panels/history/details.tsx`), which of the two are shown (`card/src/panels/history/index.tsx`: one of them, or in a medium or wide card both side by side, with the newest clean until one is opened) and the mark of an interrupted clean (`card/src/panels/history/result.tsx`). |
+| `panels/photos/` | The "Photos" panel: the filters and the saved photos by day (`card/src/panels/photos/grid.tsx`), one photo with its star and delete (`card/src/panels/photos/viewer.tsx`), and which of the two is shown, new links for pictures that fail, the refusals shown over the grid (those whose photo is not open), and the place and focus on the way back, also when a photo left during its change goes (`card/src/panels/photos/index.tsx`). The changes on their way and the refused ones, by photo, are kept for the life of the card element in `CardMemory.photoChanges`, one `PhotoChanges` (`card/src/data/photo-changes.ts`) for each vacuum entity, so they outlast a switch of tabs and of the card's vacuum. |
 | `ui/` | Parts panels share: the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), the arithmetic of a zoomed map (`card/src/ui/zoom.ts`), what the mouse and fingers do with it (`card/src/ui/zoom-gestures.ts`) and where the zoom of each map is kept (`card/src/ui/zoom-store.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`) and whether the card can be seen (`card/src/ui/visible.ts`). |
 | `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`), which also gives a clean start the fields of the clean-start event sent in the same second. `card/src/format/settings.ts` decodes what a settings step changed, without texts. `card/src/format/starts.ts` decides what the start of a clean or a room shows, without texts. |
 | `i18n/` | The texts, in English and Polish. |
@@ -522,6 +552,33 @@ takes the live clean and the history from the hooks and hands them to the open
 panel. A hook subscribes once per connection and entity, however often Home
 Assistant replaces `hass`, and ends the subscription when the card is removed or
 its entity changes, also one that is not confirmed yet.
+
+A registry entry may say with `shown` whether the card has a tab for it now;
+without it the tab is always there. The shell shows the tabs that are shown and
+the open one, which is never taken away, and logs each change of a tab with
+`shown`, once the live data answered or failed. "Photos" is such a tab: shown
+when the live data is there with `has_photos_tab`. As an open tab stays, its
+empty list names why no photos come (`supported`, `saving`, `capture_off` of
+the photos payload, in that order).
+
+The saved photos are not part of the shell's data: the "Photos" panel calls
+`usePhotos` itself (through `DashboardData`), a standing subscription of
+`roborock_dashboard/subscribe_photos` that lasts only while the panel is mounted,
+so its links are fresh at each opening and it renews after a reconnect as the
+others do. A link stops working after a day and after a restart. A picture that
+fails to load therefore makes the panel subscribe anew (a higher `retries`), at
+most once for a list and never from the first list that answers such a retry, so
+that a picture broken for good does not loop. That answer forgets what failed in
+the list that asked for it, as links signed again within the same second are
+the same, so its pictures are tried again. No clock or visibility rule is
+needed, unlike for the map, as `PhotoView` answers an old link with 404, which is
+not counted as a failed login. Star and delete go through `starPhoto` and
+`deletePhoto` of `DashboardData`, which resolve to null or the error code; the
+panel does not edit its list and shows what the next push says (a delete closes
+the opened photo at once). An opened photo
+takes the place of the grid, which stays mounted and hidden under it, so its
+pictures stay; the panel puts the scroll position (of the page or of the box that
+scrolls) and the focus back itself, as the page is shorter meanwhile.
 
 The layout goes by the width of the card, which the shell measures on its own
 wrapper (`useForm`, with a `ResizeObserver`) and turns into one of four forms:
@@ -589,8 +646,9 @@ stay `pending`; the card neither repeats the read nor uses a timer.
 
 Rules of the card:
 
-- A panel is an entry in the registry (id, title, component). A new panel is a
-  new folder and a new entry, without changes to the other panels.
+- A panel is an entry in the registry (id, title, component and, for a tab that
+  is not always there, `shown`). A new panel is a new folder and a new entry,
+  without changes to the other panels.
 - Panels do not call `hass`; they get their data from `data/` through the shell.
 - Panels do not import each other; what they share goes into `ui/` or `format/`.
 - The card's own re-reads (after a history push, or a repeat of a read that the

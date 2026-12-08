@@ -43,6 +43,7 @@ from .photo_view import PhotoView
 from .photos import async_expire_photos, unix_now
 from .util import short_id
 from .websocket import async_register_commands
+from .websocket_photos import async_register_photo_commands
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -61,6 +62,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     _LOGGER.debug("Setting up Roborock Dashboard (card registration)")
     await async_register_card(hass)
     async_register_commands(hass)
+    async_register_photo_commands(hass)
     hass.http.register_view(PhotoView())
     return True
 

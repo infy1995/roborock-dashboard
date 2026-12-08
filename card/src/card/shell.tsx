@@ -1,7 +1,9 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { deletePhoto, updatePhoto } from '../data/client';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
-import { useHistory, useLive, useRecord } from '../data/hooks';
+import { useHistory, useLive, usePhotos, useRecord } from '../data/hooks';
+import { PhotoChanges } from '../data/photo-changes';
 import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
 import { useForm, useTall } from '../ui/form';
@@ -24,13 +26,29 @@ export interface CardMemory {
   mapShape: ShapeMemory;
   /** How far each map is zoomed in, and where. */
   mapZoom: ZoomMemory;
+  /**
+   * The photo changes on their way and the refused ones, by vacuum, also while
+   * another tab is open or the card shows another vacuum.
+   */
+  photoChanges: Map<string, PhotoChanges>;
 }
 
 export const newCardMemory = (): CardMemory => ({
   failedPictures: new Set(),
   mapShape: {},
   mapZoom: { places: new Map() },
+  photoChanges: new Map(),
 });
+
+/** Those of one vacuum, new the first time. */
+function photoChangesOf(memory: CardMemory, entityId: string): PhotoChanges {
+  let changes = memory.photoChanges.get(entityId);
+  if (!changes) {
+    changes = new PhotoChanges();
+    memory.photoChanges.set(entityId, changes);
+  }
+  return changes;
+}
 
 export function Shell(props: {
   hass: Hass;
@@ -105,6 +123,9 @@ export function Shell(props: {
       const pushed = history.status === 'ready' ? history.data : undefined;
       return useRecord(hass, entityId, recordId, pushed, ask);
     },
+    usePhotos: (photoRetries) => usePhotos(hass, entityId, photoRetries),
+    starPhoto: (uid, starred) => updatePhoto(hass, entityId, uid, starred),
+    deletePhoto: (uid) => deletePhoto(hass, entityId, uid),
     mapPicture: (id) => {
       // Logged here, once for each change of the reason.
       const stale = props.held ? hass.states : memory.stale;
@@ -119,8 +140,32 @@ export function Shell(props: {
     failedPictures: memory.failedPictures,
     mapShape: memory.mapShape,
     mapZoom: memory.mapZoom,
+    photoChanges: photoChangesOf(memory, entityId),
   };
-  const available = (id: PanelId) => panels.some((panel) => panel.id === id);
+  // The open panel is never taken away from the user.
+  const tabs = panels.filter(
+    (panel) => panel.id === position.panel || (panel.shown?.(data) ?? true),
+  );
+  const available = (id: PanelId) => tabs.some((panel) => panel.id === id);
+  // What was logged last of each tab that comes and goes.
+  const logged = useRef(new Map<PanelId, boolean>());
+  useEffect(() => {
+    // Until the live data answers, nothing is known about them; a failure hides them.
+    if (live.status === 'loading') {
+      return;
+    }
+    for (const panel of panels.filter((one) => one.shown)) {
+      const there = available(panel.id);
+      if (logged.current.get(panel.id) !== there) {
+        logged.current.set(panel.id, there);
+        console.debug(
+          'roborock-dashboard-card: the %s tab is %s',
+          panel.id,
+          there ? 'shown' : 'hidden',
+        );
+      }
+    }
+  });
   const nav: Nav = {
     ...position,
     available,
@@ -134,7 +179,7 @@ export function Shell(props: {
     },
   };
   // Only available panels are opened.
-  const Panel = panels.find((panel) => panel.id === position.panel)!.component;
+  const Panel = tabs.find((panel) => panel.id === position.panel)!.component;
 
   return (
     <div class={`shell ${form}${fixed ? ' fixed' : ''}`} ref={wrapper}>
@@ -147,7 +192,7 @@ export function Shell(props: {
         )}
       </header>
       <nav>
-        {panels.map(({ id, titleKey }) => (
+        {tabs.map(({ id, titleKey }) => (
           <button
             key={id}
             type="button"

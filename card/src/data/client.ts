@@ -1,10 +1,13 @@
 // The websocket commands of the integration (docs/websocket.md).
 import type { Hass, HassConnection } from './hass';
-import type { HistoryPayload, LivePayload, RecordPayload } from './types';
+import type { HistoryPayload, LivePayload, PhotosPayload, RecordPayload } from './types';
 
 export const SUBSCRIBE_LIVE = 'roborock_dashboard/subscribe_live';
 export const SUBSCRIBE_HISTORY = 'roborock_dashboard/subscribe_history';
 export const RECORD = 'roborock_dashboard/record';
+export const SUBSCRIBE_PHOTOS = 'roborock_dashboard/subscribe_photos';
+export const PHOTO_UPDATE = 'roborock_dashboard/photo_update';
+export const PHOTO_DELETE = 'roborock_dashboard/photo_delete';
 
 export interface Handlers<T> {
   data(payload: T): void;
@@ -36,10 +39,11 @@ function errorCode(error: unknown): string {
   return typeof code === 'string' || typeof code === 'number' ? String(code) : 'unknown';
 }
 
-function failed(command: string, error: unknown, handlers: Handlers<never>): void {
+/** Logs a rejected command and returns its code. */
+function failed(command: string, error: unknown): string {
   const code = errorCode(error);
   console.debug('roborock-dashboard-card: %s failed: %s', command, code);
-  handlers.error(code);
+  return code;
 }
 
 /**
@@ -74,7 +78,7 @@ function subscribe<T>(
     (error: unknown) => {
       answered = true;
       if (!ended) {
-        failed(message.type, error, handlers);
+        handlers.error(failed(message.type, error));
       }
     },
   );
@@ -117,6 +121,41 @@ export function subscribeHistory(
   return subscribe(connection, { type: SUBSCRIBE_HISTORY, entity_id: entityId, limit }, handlers);
 }
 
+export function subscribePhotos(
+  connection: HassConnection,
+  entityId: string,
+  handlers: Handlers<PhotosPayload>,
+): () => void {
+  return subscribe(connection, { type: SUBSCRIBE_PHOTOS, entity_id: entityId }, handlers);
+}
+
+/**
+ * Sends a change of one photo. Resolves to null once it is made, else to the
+ * code it was refused with; the photo is not logged.
+ */
+function change(
+  hass: Hass,
+  message: { type: string; entity_id: string; uid: string; starred?: boolean },
+): Promise<string | null> {
+  return hass.callWS(message).then(
+    () => null,
+    (error: unknown) => failed(message.type, error),
+  );
+}
+
+export function updatePhoto(
+  hass: Hass,
+  entityId: string,
+  uid: string,
+  starred: boolean,
+): Promise<string | null> {
+  return change(hass, { type: PHOTO_UPDATE, entity_id: entityId, uid, starred });
+}
+
+export function deletePhoto(hass: Hass, entityId: string, uid: string): Promise<string | null> {
+  return change(hass, { type: PHOTO_DELETE, entity_id: entityId, uid });
+}
+
 /**
  * Asks for one record. The returned function drops the answer. With `fetch` the
  * integration may read what it lacks from the robot, and answers only then;
@@ -145,7 +184,7 @@ export function requestRecord(
     },
     (error: unknown) => {
       if (!ended) {
-        failed(RECORD, error, handlers);
+        handlers.error(failed(RECORD, error));
       }
     },
   );

@@ -1,8 +1,9 @@
 import { render } from 'preact';
+import photos from '../../../tests/fixtures/websocket/photos.json';
 import { fakeConnection, fakeHass, mount, settle, VACUUM } from '../testing/fake-hass';
 import type { Hass } from './hass';
 import type { HistoryPayload, RecordPayload } from './types';
-import { useHistory, useLive, useRecord, type Loadable } from './hooks';
+import { useHistory, useLive, usePhotos, useRecord, type Loadable } from './hooks';
 
 const live = { active: true };
 
@@ -596,6 +597,60 @@ describe('useHistory', () => {
     await settle(() => fake.latest('history').send(page(1)));
     await hook.show(hass, 'vacuum.other', 20);
     expect(hook.last()).toEqual({ status: 'loading' });
+  });
+});
+
+describe('usePhotos', () => {
+  const SUBSCRIBE = 'roborock_dashboard/subscribe_photos';
+  const message = { type: SUBSCRIBE, entity_id: VACUUM };
+  const asking = (cause: string) => [
+    'roborock-dashboard-card: asking again for %s: %s',
+    SUBSCRIBE,
+    cause,
+  ];
+
+  it('keeps one subscription while hass is replaced and ends it when removed', async () => {
+    const fake = fakeConnection();
+    const hook = probe(usePhotos);
+    await hook.show(fakeHass({ connection: fake.connection }));
+    expect(hook.last()).toEqual({ status: 'loading' });
+    await settle(() => fake.latest('photos').send(photos));
+    await hook.show(fakeHass({ connection: fake.connection }));
+    expect(fake.subscriptions.map((s) => s.message)).toStrictEqual([message]);
+    expect(fake.subscriptions[0].options).toEqual({ resubscribe: false });
+    expect(hook.last()).toEqual({ status: 'ready', data: photos });
+    await hook.remove();
+    expect(fake.subscriptions[0].unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('subscribes again when the connection returns and keeps the list meanwhile', async () => {
+    const debug = silenceDebug();
+    const fake = fakeConnection();
+    const hook = probe(usePhotos);
+    await hook.show(fakeHass({ connection: fake.connection }));
+    await settle(() => fake.latest('photos').send(photos));
+    await settle(fake.reconnect);
+    expect(fake.subscriptions.map((s) => s.message)).toStrictEqual([message, message]);
+    expect(hook.last()).toEqual({ status: 'ready', data: photos });
+    expect(debug).toHaveBeenCalledWith(...asking('the connection returned'));
+  });
+
+  it('subscribes again when asked to, keeping the list until the answer', async () => {
+    const debug = silenceDebug();
+    const fake = fakeConnection();
+    const hass = fakeHass({ connection: fake.connection });
+    const hook = probe(usePhotos);
+    await hook.show(hass);
+    await settle(() => fake.latest('photos').send(photos));
+    await hook.show(hass, VACUUM, 1);
+    await settle();
+    expect(fake.subscriptions.map((s) => s.message)).toStrictEqual([message, message]);
+    expect(fake.subscriptions[0].unsubscribe).toHaveBeenCalledTimes(1);
+    expect(hook.last()).toEqual({ status: 'ready', data: photos });
+    expect(debug).toHaveBeenCalledWith(...asking('the panel asked'));
+    const none = { ...photos, photos: [] };
+    await settle(() => fake.latest('photos').send(none));
+    expect(hook.last()).toEqual({ status: 'ready', data: none });
   });
 });
 

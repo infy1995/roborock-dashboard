@@ -11,8 +11,11 @@ from roborock import RoborockCleanType, RoborockFinishReason, RoborockStartType
 from roborock.data import RoborockErrorCode
 
 from custom_components.roborock_dashboard.parsing import CleanTimelineEventType
+from custom_components.roborock_dashboard.parsing.obstacles import OBSTACLE_KEYS
 
-SOURCES = Path(__file__).parents[2] / "card" / "src"
+ROOT = Path(__file__).parents[2]
+SOURCES = ROOT / "card" / "src"
+TRANSLATIONS = ROOT / "custom_components" / "roborock_dashboard" / "translations"
 LANGUAGES = ("en", "pl")
 
 
@@ -50,6 +53,40 @@ def test_every_name_has_a_text(
 ) -> None:
     texts = _texts(language)
     assert [name.name for name in names if f"{prefix}.{name.name}" not in texts] == []
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_card_names_obstacles_as_the_integration_does(language: str) -> None:
+    """The Media panel and the card call a photo's obstacle the same."""
+    common = json.loads(
+        (TRANSLATIONS / f"{language}.json").read_text(encoding="utf-8")
+    )["common"]
+    names = {*OBSTACLE_KEYS.values(), "obstacle", "unknown"}
+    assert {
+        key: text
+        for key, text in _texts(language).items()
+        if key.startswith("obstacle.")
+    } == {f"obstacle.{name}": common[f"obstacle_{name}"] for name in names}
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_card_names_favorites_as_the_media_panel_does(language: str) -> None:
+    common = json.loads(
+        (TRANSLATIONS / f"{language}.json").read_text(encoding="utf-8")
+    )["common"]
+    assert _texts(language)["photos.filter_starred"] == common["photos_starred"]
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_card_quotes_the_photo_option_as_the_options_name_it(
+    language: str,
+) -> None:
+    """The text of a gallery with saving off names the option to turn on."""
+    options = json.loads(
+        (TRANSLATIONS / f"{language}.json").read_text(encoding="utf-8")
+    )["options"]["step"]["init"]["data"]
+    quoted = re.findall(r"[“„](.+?)”", _texts(language)["photos.saving_off"])
+    assert quoted == [options["save_obstacle_photos"]]
 
 
 def test_the_card_knows_the_error_codes() -> None:

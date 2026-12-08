@@ -91,6 +91,21 @@ export function typeName(
   return capitalize(name.replaceAll('_', ' '));
 }
 
+/**
+ * The name of the obstacle on a photo, as the Media panel names it; a type
+ * newer than the card's texts in words.
+ */
+export function obstacleName(
+  { type, code }: { type: string; code: number | null },
+  t: Translate,
+): string {
+  if (type === 'unknown') {
+    return t('obstacle.unknown', { code: code ?? DASH });
+  }
+  const key = `obstacle.${type}`;
+  return hasMessage(key) ? t(key) : capitalize(type.replaceAll('_', ' '));
+}
+
 export function eventLabel(
   event: TimelineEvent,
   rooms: Record<string, string>,

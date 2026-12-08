@@ -134,22 +134,73 @@ class PhotoCollector:
         self._days = days
         self._run = store.hass.data.setdefault(PHOTO_RUN, PhotoRun())
         self._attempts = self._run.attempts.setdefault(self.vacuum, {})
-        # The robot's answer whether it takes photos (``None``: unknown), and
-        # when it was asked (``time.monotonic()``).
+        # Whether photos may be asked now: the robot's answer whether it takes
+        # photos, ``None`` after a question that failed; and when it was asked
+        # (``time.monotonic()``).
         self._enabled: bool | None = None
         self._asked: float | None = None
+        # The robot's last real answer, which a failed question does not forget.
+        self._answer: bool | None = None
+        # Whether the question is asked only for the Photos tab (logged on change).
+        self._for_tab = False
         # What was last logged: the state, the capture answer, a map error.
         self._status: str | None = None
         self._capture: str | None = None
         self._map_error: str | None = None
         # Whether the last claim was refused (logged once per wait).
         self._refused = False
+        self._listeners: list[Callable[[], None]] = []
+
+    def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Call ``listener`` when ``capture_off`` or ``supported`` changes."""
+        self._listeners.append(listener)
+
+        def remove() -> None:
+            # Harmless when called again.
+            if listener in self._listeners:
+                self._listeners.remove(listener)
+
+        return remove
+
+    @property
+    def capture_off(self) -> bool:
+        """Whether the robot's last answer was that it takes no photos.
+
+        A setting of the Roborock app; false until it has been answered.
+        """
+        return self._answer is False
+
+    @property
+    def supported(self) -> bool:
+        """Whether the vacuum has obstacle photos that this run can ask for."""
+        return self.source.supports_photos and not self._run.unsupported
+
+    def has_saved(self) -> bool:
+        """Whether a saved photo has its file."""
+        return any(
+            self.store.path(photo.uid) is not None for photo in self.store.photos()
+        )
 
     def next_job(self) -> PhotoJob | None:
-        """Return the job to run now, if any; sends nothing."""
+        """Return the job to run now, if any; sends nothing.
+
+        The capture question is asked before photos, and also when it alone
+        decides the Photos tab: no photo saved and none to fetch.
+        """
         status = self._state()
         self._note_status(status)
-        if status != "on" or self._run.stopped or (wanted := self._wanted()) is None:
+        if status != "on" or self._run.stopped:
+            return None
+        wanted = self._wanted()
+        for_tab = wanted is None and not self.has_saved()
+        if for_tab and not self._for_tab:
+            _LOGGER.debug(
+                "Obstacle photo capture of %s is asked for the Photos tab: "
+                "no photo saved and none to fetch",
+                self._short,
+            )
+        self._for_tab = for_tab
+        if wanted is None and not for_tab:
             return None
         if (
             self._asked is None
@@ -232,13 +283,40 @@ class PhotoCollector:
         try:
             enabled = await self.source.photos_enabled()
         except Exception as err:
+            # No photo until it answers again; its last answer stands.
             self._asked, self._enabled = time.monotonic(), None
             self._note_capture(type(err).__name__)
             if isinstance(err, PhotoTimeout):
                 self._note_timeout()
             return
-        self._asked, self._enabled = time.monotonic(), enabled
+        # Asked only for the tab, it is asked while nothing is saved, which
+        # alone resets the count: its answer breaks the row of timeouts, as
+        # long as they have not stopped the requests. Asked before a photo, it
+        # does not, so that photos that keep timing out still stop.
+        if self._for_tab and not self._run.stopped:
+            self._run.timeouts = 0
+        known = self._known()
+        self._asked, self._enabled, self._answer = time.monotonic(), enabled, enabled
+        self._tell(known)
         self._note_capture("on" if enabled else "off")
+
+    def _known(self) -> tuple[bool, bool]:
+        """What the listeners are told of."""
+        return self.capture_off, self.supported
+
+    def _tell(self, before: tuple[bool, bool]) -> None:
+        """Tell the listeners if what they are told of changed since ``before``."""
+        if self._known() == before:
+            return
+        for listener in list(self._listeners):
+            try:
+                listener()
+            except Exception as err:
+                _LOGGER.debug(
+                    "Obstacle photo capture of %s: a listener failed: %s",
+                    self._short,
+                    type(err).__name__,
+                )
 
     async def _async_photo(self, ref: ObstaclePhotoRef) -> None:
         uid = photo_uid(ref.photo_id)
@@ -250,7 +328,9 @@ class PhotoCollector:
         except PhotosUnsupported as err:
             # Nothing was sent, and it says nothing about the photo.
             self._failed(ref, err)
+            known = self._known()
             self._run.unsupported = True
+            self._tell(known)
             return
         except Exception as err:
             self._failed(ref, err)
