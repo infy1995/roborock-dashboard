@@ -47,6 +47,8 @@ class SkippedObstacles:
     near_dock: int = 0
     outside: int = 0
     duplicate: int = 0
+    # How close to the dock "near" was, in the robot's units.
+    dock_radius: int = 300
 
 
 @dataclass(frozen=True)
@@ -239,5 +241,8 @@ def map_obstacles(content: Any, *, other_dock: bool = False) -> MapObstacles | N
             photo_id, uid, key, code, accuracy, round(x, 4), round(y, 4)
         )
     return MapObstacles(
-        width, height, tuple(found.values()), SkippedObstacles(**skipped)
+        width,
+        height,
+        tuple(found.values()),
+        SkippedObstacles(**skipped, dock_radius=radius),
     )

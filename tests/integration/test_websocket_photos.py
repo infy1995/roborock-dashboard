@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any
@@ -33,6 +34,7 @@ from tests.photo_helpers import (
 
 PACKAGE = "custom_components.roborock_dashboard"
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "websocket" / "photos.json"
+TAP_FIXTURE = FIXTURE.with_name("obstacle_photo.json")
 UNKNOWN_UID = "0" * 20
 PREFIX = "roborock_dashboard/"
 
@@ -466,6 +468,35 @@ async def test_obstacle_photo_gives_a_signed_link(  # noqa: PLR0913, PLR0917 - f
         assert await response.read() == content
     assert "authSig" not in _ours(caplog)
     assert all(uid not in _ours(caplog) for uid in UIDS)
+
+
+async def test_obstacle_photo_answers_as_its_fixture(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    hass_ws_client,
+) -> None:
+    """The example the card is tested with: a link, and a refusal."""
+    expected = json.loads(TAP_FIXTURE.read_text())
+    _, entity = await _setup(
+        hass, make_roborock_entry, hass_storage, [photo(UIDS[0], seen_at(1, 12, 0))]
+    )
+    client = await hass_ws_client(hass)
+
+    result = (await _ask(client, "obstacle_photo", entity, uid=UIDS[0]))["result"]
+    link = re.compile(
+        r"/api/roborock_dashboard/photo/[0-9a-f]{16}/[0-9a-f]{20}\?authSig="
+    )
+    assert list(result) == list(expected["result"]) == ["url"]
+    assert link.match(result["url"])
+    assert link.match(expected["result"]["url"])
+
+    refused = PhotoAnswer(error="busy", reason="timeline request in flight")
+    with patch.object(
+        VacuumManager, "async_obstacle_photo", AsyncMock(return_value=refused)
+    ):
+        answer = await _ask(client, "obstacle_photo", entity, uid=UIDS[0])
+    assert answer["error"] == expected["error"]
 
 
 async def test_obstacle_photo_not_on_the_map(

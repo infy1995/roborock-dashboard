@@ -431,17 +431,24 @@ class PhotoCollector:
         uid = photo_uid(ref.photo_id)
         try:
             content = await self.source.photo(ref.photo_id)
+        except Exception as err:
+            self._count_failure(ref, uid, err)
+            return
+        try:
             saved = await self.store.async_add(
                 uid, ref.code, content, unix_now(), ref.accuracy
             )
         except Exception as err:
             self._count_failure(ref, uid, err)
+            # A tap may wait for this very photo: the picture came.
+            self._hold(uid, content)
             return
         if not saved:
             _LOGGER.debug(
                 "Obstacle photo of %s not saved: already known or no store",
                 self._short,
             )
+            self._hold(uid, content)
             return
         self._run.timeouts = 0
         self._note_saved(ref)

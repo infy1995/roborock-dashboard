@@ -231,9 +231,22 @@ async def test_what_was_left_out_is_logged(
     contents[1] = content(obstacle(10), obstacle(500), obstacle(600))
     assert read(manager) == 1
 
-    counts = "1, 0 with a photo, left out: 0 ignored, 0 near the dock, "
+    counts = "1, 0 with a photo, left out: 0 ignored, 0 near the dock (within 300), "
     assert counts + "1 outside the picture, 1 duplicate" in caplog.text
     assert counts + "2 outside the picture, 0 duplicate" in caplog.text
+
+
+async def test_the_dock_radius_is_logged(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    api = api_of({1: content(obstacle(10))})
+    api.status.dock_type = RoborockDockTypeCode.o1_dock
+    manager = make_manager(hass, api, monkeypatch, [FOUND])
+    assert read(manager) == 1
+    assert "0 near the dock (within 600)" in caplog.text
 
 
 async def test_a_core_update_reads_the_obstacles_of_its_own_map_entity(

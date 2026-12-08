@@ -17,8 +17,6 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.roborock_dashboard import history as history_module
-from custom_components.roborock_dashboard import manager as manager_module
 from custom_components.roborock_dashboard import photos as photos_module
 from custom_components.roborock_dashboard.const import (
     CONF_HISTORY_KEYS,
@@ -33,8 +31,6 @@ from custom_components.roborock_dashboard.const import (
 from custom_components.roborock_dashboard.history_file import history_store_key
 from custom_components.roborock_dashboard.manager import VacuumManager
 from custom_components.roborock_dashboard.parsing import (
-    CleanRecordDetail,
-    CleanTimeline,
     ObstaclePhotoRef,
     photo_uid,
 )
@@ -56,23 +52,26 @@ from tests.live_helpers import (
     make_properties_api,
     make_timeline,
 )
+from tests.photo_robot import (
+    DAY,
+    DUID,
+    DUID_2,
+    IDS,
+    OLDER,
+    PICTURE,
+    SHORT,
+    STATUS,
+    VACUUM,
+    WAITS,
+    WAITS_FOR_OTHER,
+    WALL,
+    Setup,
+    saved_first,
+    uid,
+)
 from tests.timeline_helpers import BASE
 
 PACKAGE = "custom_components.roborock_dashboard"
-DUID = "fake-duid-photos-1234"
-SHORT = "...1234"
-DUID_2 = "fake-duid-photos-5678"
-WAITS_FOR_OTHER = "Obstacle photos of ...5678 wait for the request of another vacuum"
-VACUUM = vacuum_hash(DUID)
-# Made-up photo ids, distinct enough to be found in a log.
-IDS = ("FAKEPHOTO-AAA1", "FAKEPHOTO-BBB2", "FAKEPHOTO-CCC3")
-PICTURE = b"\xff\xd8\xff picture"
-WALL = 1_800_000_000.0
-DAY = 86400
-OLDER = BASE - 6000
-
-STATUS = "Obstacle photos of ...1234: {}"
-WAITS = "Live timeline of ...1234 waits for the obstacle photo request"
 
 
 @pytest.fixture
@@ -83,203 +82,6 @@ def hass_config_dir(tmp_path: Path) -> str:
 @pytest.fixture(autouse=True)
 def debug_logs(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.DEBUG, logger=PACKAGE)
-
-
-@pytest.fixture
-def clock(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
-    fake = SimpleNamespace(now=5000.0, wall=WALL)
-    fake.monotonic = lambda: fake.now
-    fake.time = lambda: fake.wall
-    for module in (history_module, manager_module, photos_module):
-        monkeypatch.setattr(module, "time", fake)
-    return fake
-
-
-class Robot:
-    """A robot with photos on its map, whose answers can be held back."""
-
-    supports_history = True
-    supports_dust_count = False
-    supports_live = True
-
-    def __init__(self) -> None:
-        self.supports_photos = True
-        self.ids: list[int] = []
-        self.current = CleanTimeline(None, [])
-        self.refs = [ObstaclePhotoRef(photo_id, 49) for photo_id in IDS]
-        self.enabled = True
-        self.map_error: Exception | None = None
-        # The errors of the next answers of a kind; ``None`` answers.
-        self.errors: dict[str, list[Exception | None]] = {}
-        self.requests: list[str] = []
-        # The kinds whose answers wait for the gate while it is set.
-        self.held: set[str] = set()
-        self.gate: asyncio.Event | None = None
-        self.live_suspends = False
-
-    def record_ids(self) -> list[int]:
-        return sorted(self.ids, reverse=True)
-
-    def room_names(self) -> dict[int, str]:
-        return {}
-
-    def current_map_flag(self) -> int | None:
-        return None
-
-    def map_name(self, map_flag: int) -> str | None:
-        return None
-
-    def obstacle_photos(self) -> list[ObstaclePhotoRef]:
-        if self.map_error is not None:
-            raise self.map_error
-        return list(self.refs)
-
-    async def _answer[T](self, kind: str, request: str, value: T) -> T:
-        self.requests.append(request)
-        if self.gate is not None and kind in self.held:
-            await self.gate.wait()
-        if (errors := self.errors.get(kind)) and (error := errors.pop(0)):
-            raise error
-        return value
-
-    async def live_timeline(self, current: CleanTimeline | None) -> CleanTimeline:
-        if self.live_suspends:  # answers in a later step, as a real read does
-            await asyncio.sleep(0)
-        return await self._answer("live", "live", self.current)
-
-    async def record(self, record_id: int) -> CleanRecordDetail:
-        return await self._answer(
-            "record", f"record {record_id}", CleanRecordDetail(begin=record_id)
-        )
-
-    async def timeline(self, begin: int) -> CleanTimeline:
-        return await self._answer("timeline", f"timeline {begin}", make_timeline(1))
-
-    async def photo(self, photo_id: str) -> bytes:
-        return await self._answer("photo", f"photo {photo_id}", PICTURE)
-
-    async def photos_enabled(self) -> bool:
-        return await self._answer("enabled", "enabled", self.enabled)
-
-
-class Setup:
-    def __init__(
-        self,
-        hass: HomeAssistant,
-        clock: SimpleNamespace,
-        entry: MockConfigEntry,
-        core: FakeCoordinator,
-        robot: Robot,
-    ) -> None:
-        self.hass = hass
-        self.clock = clock
-        self.entry = entry
-        self.core = core
-        self.robot = robot
-        self.manager: VacuumManager
-
-    async def start(self) -> None:
-        self.manager = VacuumManager(self.hass, self.entry, self.core)
-        manager = self.manager
-        manager.source = manager.history.source = manager.photos.source = self.robot
-        await manager.async_start()
-        await self.settle()
-
-    async def reload(self) -> None:
-        await self.manager.async_stop()
-        await self.start()
-
-    async def settle(self) -> None:
-        await self.hass.async_block_till_done(wait_background_tasks=True)
-
-    async def poll(
-        self,
-        values: dict[str, Any] | None = None,
-        seconds: float = 30,
-        settle: bool = True,
-    ):
-        """One core update; returns the requests it led to.
-
-        ``settle`` false: another vacuum holds a request back, which waiting for
-        all background tasks would wait for.
-        """
-        before = len(self.robot.requests)
-        self.clock.now += seconds
-        self.core.poll(**(values or IDLE))
-        if self.robot.gate is None and settle:
-            await self.settle()
-        else:
-            for _ in range(10):  # what is held back stays in flight
-                await asyncio.sleep(0)
-        return self.robot.requests[before:]
-
-    async def hold(self, *kinds: str, values: dict[str, Any] | None = None):
-        """A core update whose requests of these kinds stay in flight."""
-        self.robot.held = set(kinds)
-        self.robot.gate = asyncio.Event()
-        return await self.poll(values)
-
-    async def release(self) -> list[str]:
-        """Answer what was held back; returns the requests that followed."""
-        assert self.robot.gate is not None
-        before = len(self.robot.requests)
-        self.robot.gate.set()
-        self.robot.gate = None
-        self.robot.held = set()
-        await self.settle()
-        return self.robot.requests[before:]
-
-    def files(self) -> list[str]:
-        folder = Path(self.hass.config.path(DOMAIN, "photos", VACUUM))
-        return sorted(p.name for p in folder.iterdir()) if folder.is_dir() else []
-
-    @property
-    def store(self) -> PhotoStore:
-        return self.manager.photos.store
-
-
-@pytest.fixture
-def options() -> dict[str, Any]:
-    return {CONF_SAVE_PHOTOS: True}
-
-
-@pytest.fixture
-async def setup(
-    hass: HomeAssistant,
-    clock: SimpleNamespace,
-    options: dict[str, Any],
-):
-    core = FakeCoordinator(make_properties_api(FakeStatus(**IDLE)), DUID)
-    entry = MockConfigEntry(domain=DOMAIN, options=options)
-    entry.add_to_hass(hass)
-    result = Setup(hass, clock, entry, core, Robot())
-    await result.start()
-    yield result
-    if result.robot.gate is not None:
-        result.robot.gate.set()
-    await result.manager.async_stop()
-
-
-@pytest.fixture
-async def second(setup: Setup):
-    """A second vacuum of the same account, with photos of its own."""
-    core = FakeCoordinator(make_properties_api(FakeStatus(**IDLE)), DUID_2)
-    result = Setup(setup.hass, setup.clock, setup.entry, core, Robot())
-    await result.start()
-    yield result
-    if result.robot.gate is not None:
-        result.robot.gate.set()
-    await result.manager.async_stop()
-
-
-def uid(index: int) -> str:
-    return photo_uid(IDS[index])
-
-
-async def saved_first(setup: Setup) -> None:
-    """Ask the capture switch, then save the first photo."""
-    assert await setup.poll() == ["enabled"]
-    assert await setup.poll() == [f"photo {IDS[0]}"]
 
 
 @pytest.mark.parametrize("options", [{}, {CONF_SAVE_PHOTOS: False}])

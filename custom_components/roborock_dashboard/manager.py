@@ -343,7 +343,8 @@ class VacuumManager:
                     note = (
                         f"{len(found.obstacles)}, {photos} with a photo, left out: "
                         f"{skipped.ignored} ignored, {skipped.near_dock} near the "
-                        f"dock, {skipped.outside} outside the picture, "
+                        f"dock (within {skipped.dock_radius}), "
+                        f"{skipped.outside} outside the picture, "
                         f"{skipped.duplicate} duplicate"
                     )
         self._log_obstacles(note)
@@ -875,11 +876,6 @@ class VacuumManager:
         """
         if (claim := self.photos.claim(queue=not tap)) is None:
             return None
-        if tap:
-            # A user waits: a background history request gives way, as it does
-            # to a live read.
-            self._cancel_history("obstacle photo tap")
-        self._photo_sent = True
         run = job()
         try:
             task = self.entry.async_create_background_task(
@@ -889,6 +885,12 @@ class VacuumManager:
             run.close()
             self.photos.release(claim)
             raise
+        # Only for a request that exists.
+        self._photo_sent = True
+        if tap:
+            # A user waits: a background history request gives way, as it does
+            # to a live read.
+            self._cancel_history("obstacle photo tap")
         task.add_done_callback(lambda _: self.photos.release(claim))
         if not task.done():
             self._photo_task = task
@@ -984,13 +986,22 @@ class VacuumManager:
             return "unavailable", "last core update failed"
         if (reason := self.photos.tap_blocker()) is not None:
             return "unavailable", reason
+        if (reason := self._tap_busy()) is not None:
+            return "busy", reason
+        return None
+
+    def _tap_busy(self) -> str | None:
+        """Which request of this vacuum a tap may not abandon, if any."""
         if self._task is not None:
-            return "busy", "timeline request in flight"
-        if self._history_task is not None and self._history_on_demand:
-            kind = self.history.request_kind
-            return "busy", f"{kind} request asked on demand in flight"
+            return "timeline request in flight"
+        if self._history_task is not None:
+            if self._waited_for is self._history_task:
+                # Abandoning the fill would start the read's wait anew, for us.
+                return "a live read waits"
+            if self._history_on_demand:
+                return f"{self.history.request_kind} request asked on demand in flight"
         if self._photo_task is not None:
-            return "busy", "obstacle photo request in flight"
+            return "obstacle photo request in flight"
         return None
 
     async def _tap_answer(self, uid: str, task: asyncio.Task[None]) -> PhotoAnswer:
@@ -1006,6 +1017,9 @@ class VacuumManager:
             return self._tap_refused("unavailable", "stopping")
         if task.cancelled():
             return self._tap_refused("busy", "abandoned for another request")
+        if not self.photos.supported:
+            # Found by this request, which then sent nothing.
+            return self._tap_refused("unavailable", "library has another photo channel")
         return self._tap_refused("no_photo", "the robot gave none")
 
     def _photo_at_hand(self, uid: str) -> PhotoAnswer | None:
