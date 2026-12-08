@@ -374,34 +374,37 @@ export function ObstacleView({
   // when the press of the next click began in it, null for none.
   const opened = useRef(0);
   const began = useRef<number | null>(null);
-  // Shown for what is wanted: closed meanwhile, it was dismissed (by Escape, a
-  // button or a click beside it), and its close event, which comes later, tells
-  // so. A draw before that does not show it again.
-  const shownNow = useRef(false);
+  // Whether it was shown for what is wanted. Closed meanwhile, it was dismissed
+  // (by Escape, a button or a click beside it), and its close event, which comes
+  // later, tells so: a draw before that does not show it again.
+  const shownNow = useRef<'no' | 'shown' | 'dismissed'>('no');
   // The element follows what is wanted, from what it is: a dialog shown
   // otherwise than modal is shown again as one.
   useLayoutEffect(() => {
     const element = dialog.current!;
     if (wanted) {
       if (!element.open) {
-        if (shownNow.current) {
+        if (shownNow.current === 'shown') {
+          shownNow.current = 'dismissed';
           console.debug(
             'roborock-dashboard-card: obstacle view was closed; not shown again before it says so',
           );
+        }
+        if (shownNow.current === 'dismissed') {
           return;
         }
-        shownNow.current = true;
+        shownNow.current = 'shown';
         began.current = null;
         opened.current = performance.now();
         element.showModal();
       } else if (!element.matches(':modal')) {
         console.debug('roborock-dashboard-card: obstacle view was not modal; shown again');
-        shownNow.current = true;
+        shownNow.current = 'shown';
         element.close();
         element.showModal();
       }
     } else {
-      shownNow.current = false;
+      shownNow.current = 'no';
       if (element.open) {
         element.close();
       }
@@ -414,7 +417,7 @@ export function ObstacleView({
       if (element.open) {
         return;
       }
-      shownNow.current = false;
+      shownNow.current = 'no';
       latest.current.onClosed();
       focusBack(element, latest.current.key);
     };

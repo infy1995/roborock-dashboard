@@ -685,13 +685,15 @@ describe('obstacle view', () => {
     // Closed, as by Escape; the live data comes before its close event.
     dialog(root).close();
     await update(ready({ ...active, battery: 10 }));
+    await update(ready({ ...active, battery: 9 }));
     await settle();
     expect(dialog(root).open).toBe(false);
     expect(dialog(root).textContent).toBe('');
     expect(document.activeElement).toBe(pin(root, 'Wire'));
-    expect(lines()).toContain(
+    // Once, however often it is drawn meanwhile.
+    expect(lines().filter((line) => line.includes('not shown again'))).toEqual([
       'roborock-dashboard-card: obstacle view was closed; not shown again before it says so',
-    );
+    ]);
   });
 
   it('closes for a click beside it that began there, and not for a double click', async () => {
