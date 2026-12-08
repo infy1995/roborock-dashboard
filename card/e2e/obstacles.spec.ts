@@ -3,7 +3,7 @@
 // demo's obstacles lie at made-up places of the drawn map; their photos are
 // drawings.
 import type { Locator, Page } from '@playwright/test';
-import { drawn, expect, loadedMap, openDemo, test } from './card';
+import { drawn, expect, loadedMap, openDemo, resize, test } from './card';
 
 /** Where the demo puts its obstacles, in pixels of its map picture of 520 x 480. */
 const SPOTS = {
@@ -20,6 +20,7 @@ const NAMES = {
   plant: 'Greenery, accuracy 64%',
   fabric: 'Fabric, accuracy 69%',
   scale: 'Scale',
+  chair: 'Easily trapped furniture, accuracy 58%',
   both: '2 obstacles',
 } as const;
 
@@ -43,6 +44,12 @@ const transformOf = (card: Locator) =>
 async function spot(card: Locator, at: { x: number; y: number }) {
   const image = await box(card.locator('img.map'));
   return { x: image.x + (at.x / 520) * image.width, y: image.y + (at.y / 480) * image.height };
+}
+
+/** How wide a pin is to be: a twentieth of the whole map, from 32 to 56 px. */
+async function pinWidth(card: Locator) {
+  const { width } = await box(card.locator('.map-zoom'));
+  return Math.min(56, Math.max(32, width / 20));
 }
 
 /** The tip of a pin: the middle of its lower edge. */
@@ -73,17 +80,48 @@ test('a pin stands on the spot of its obstacle, whole and zoomed, at the same si
 }) => {
   const card = await openObstacles(page);
   const wire = pin(card, 'wire');
+  const wanted = await pinWidth(card);
   for (let press = 0; press < 2; press += 1) {
     const [at, want] = [await tip(wire), await spot(card, SPOTS.wire)];
     expect(Math.abs(at.x - want.x)).toBeLessThan(1);
     expect(Math.abs(at.y - want.y)).toBeLessThan(1);
     const { width, height } = await box(wire);
-    expect(Math.round(width)).toBe(32);
-    expect(Math.round(height)).toBe(40);
+    expect(Math.abs(width - wanted)).toBeLessThan(0.5);
+    expect(Math.abs(height - (wanted * 42) / 32)).toBeLessThan(0.5);
     await zoomIn(card);
     await expect.poll(() => transformOf(card)).not.toBe('');
     await drawn(page);
   }
+});
+
+test.describe('the size of a pin', { tag: '@desktop' }, () => {
+  test('is 32 px in a card as wide as a section', async ({ page }) => {
+    const card = await openObstacles(page);
+    await resize(page, 500);
+    await expect.poll(async () => (await box(pin(card, 'wire'))).width).toBe(32);
+    expect((await box(pin(card, 'wire'))).height).toBe(42);
+  });
+
+  test('grows with a large map, up to 56 px', async ({ page }) => {
+    await page.setViewportSize({ width: 2560, height: 1300 });
+    const card = await openObstacles(page, { view: 'panel' });
+    const wanted = await pinWidth(card);
+    expect(wanted).toBeGreaterThan(48);
+    await expect
+      .poll(async () => Math.abs((await box(pin(card, 'wire'))).width - wanted))
+      .toBeLessThan(0.5);
+    // Its glyph grows with it, as large a part of it as on the smallest.
+    const glyphPart = async () =>
+      (await box(pin(card, 'wire').locator('.pin-glyph path'))).width /
+      (await box(pin(card, 'wire'))).width;
+    const part = await glyphPart();
+    await page.setViewportSize({ width: 2560 * 2, height: 1300 * 2 });
+    await expect.poll(async () => (await box(pin(card, 'wire'))).width).toBe(56);
+    expect(Math.abs((await glyphPart()) - part)).toBeLessThan(0.01);
+    await page.setViewportSize({ width: 600, height: 1300 });
+    await expect.poll(async () => (await box(pin(card, 'wire'))).width).toBe(32);
+    expect(Math.abs((await glyphPart()) - part)).toBeLessThan(0.01);
+  });
 });
 
 test('a pin at the top of the whole map stands out of it, not cut off', async ({ page }) => {
@@ -107,6 +145,51 @@ test('the layer of the pins does not widen the page', async ({ page }) => {
     page: document.documentElement.clientWidth,
   }));
   expect(widths.content).toBe(widths.page);
+});
+
+test('a pin at the left edge of a map as wide as its column is whole in the panel view', {
+  tag: '@desktop',
+}, async ({ page }) => {
+  // High enough that the map fills the width of its column, which scrolls and so
+  // cuts off what stands out of it.
+  await page.setViewportSize({ width: 1100, height: 1100 });
+  const card = await openObstacles(page, { view: 'panel' });
+  await expect(card.locator('.shell')).toHaveClass(/fixed/);
+  const chair = await box(pin(card, 'chair'));
+  const column = await box(card.locator('.panel'));
+  expect(chair.x).toBeGreaterThanOrEqual(column.x);
+  // Its left edge is there to be tapped.
+  const head = { x: chair.x + 2, y: chair.y + chair.width / 2 };
+  expect(await hit(card, head)).toBe(NAMES.chair);
+});
+
+test('the buttons of the map stay over a pin with the focus', { tag: '@desktop' }, async ({
+  page,
+}) => {
+  const card = await openObstacles(page);
+  const reset = card.getByRole('button', { name: 'Show the whole map', exact: true });
+  const button = await box(reset);
+  const middle = { x: button.x + button.width / 2, y: button.y + button.height / 2 };
+  // A pin moved under the button, as an obstacle there would have it.
+  const scale = pin(card, 'scale');
+  await scale.evaluate((element: HTMLElement, at) => {
+    const root = element.getRootNode() as ShadowRoot;
+    const picture = root.querySelector('img.map')!.getBoundingClientRect();
+    // Its tip a little below the middle of the button, its head over it.
+    element.style.setProperty('--x', String((at.x - picture.x) / picture.width));
+    element.style.setProperty('--y', String((at.y + 10 - picture.y) / picture.height));
+  }, middle);
+  await scale.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  expect(await focused(card)).toBe(NAMES.scale);
+  const there = await card.evaluate(
+    (host, at) => host.shadowRoot!.elementFromPoint(at.x, at.y)?.closest('button')?.getAttribute(
+      'aria-label',
+    ),
+    middle,
+  );
+  expect(there).toBe('Show the whole map');
 });
 
 test('obstacles close together share a pin until the map is zoomed in', async ({ page }) => {
@@ -197,7 +280,18 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     await expect(card.locator('.shell')).toHaveClass(/fixed/);
     await pin(card, 'fabric').click();
     const shown = await box(view(card));
-    await page.mouse.move(shown.x + shown.width / 2, shown.y + shown.height / 2);
+    // Not in the map, which would hear the wheel.
+    expect(await view(card).evaluate((dialog) => dialog.closest('.map-view'))).toBeNull();
+    const at = { x: shown.x + shown.width / 2, y: shown.y + shown.height / 2 };
+    // What the wheel turns over is the view.
+    expect(
+      await card.evaluate(
+        (host, point) =>
+          host.shadowRoot!.elementFromPoint(point.x, point.y)?.closest('dialog') !== null,
+        at,
+      ),
+    ).toBe(true);
+    await page.mouse.move(at.x, at.y);
     await page.mouse.wheel(0, -200);
     await drawn(page);
     expect(await transformOf(card)).toBe('');
@@ -205,14 +299,14 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     await expect(view(card)).toBeHidden();
   });
 
-  test('a drag from a pin moves the map and opens nothing; a double click keeps the zoom', async ({
+  test('a drag from a pin moves the map and opens nothing; a double click on it keeps the zoom', async ({
     page,
   }) => {
     const card = await openObstacles(page);
     await zoomIn(card);
     const before = await transformOf(card);
     const start = await box(pin(card, 'wire'));
-    const from = { x: start.x + 16, y: start.y + 16 };
+    const from = { x: start.x + start.width / 2, y: start.y + start.width / 2 };
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
     await page.mouse.move(from.x - 30, from.y - 20, { steps: 6 });
@@ -221,9 +315,24 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     await expect(view(card)).toBeHidden();
     const after = await transformOf(card);
     expect(after).not.toBe(before);
-    await pin(card, 'wire').dblclick();
+    // A click that does not move, after which a double click would show the
+    // whole map; it opens the view.
+    await pin(card, 'wire').click();
     await expect(view(card)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(view(card)).toBeHidden();
+    // The double click itself: with the mouse, the first click opens the view,
+    // which takes the second.
+    const now = await box(pin(card, 'wire'));
+    await pin(card, 'wire').dispatchEvent('dblclick', {
+      bubbles: true,
+      composed: true,
+      clientX: now.x + now.width / 2,
+      clientY: now.y + now.width / 2,
+    });
+    await drawn(page);
     expect(await transformOf(card)).toBe(after);
+    await expect(view(card)).toBeHidden();
   });
 
   test('the keyboard opens a pin and comes back to it', async ({ page }) => {
@@ -252,6 +361,9 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     await expect(card.locator('h2').first()).toHaveText('Docked');
     await expect(view(card)).toBeVisible();
     await expect(view(card).getByRole('heading')).toHaveText('Wire');
+    // Still modal, with the focus kept in it.
+    expect(await view(card).evaluate((dialog) => dialog.matches(':modal'))).toBe(true);
+    expect(await focused(card)).toBe('Close');
   });
 });
 
@@ -319,9 +431,19 @@ for (const theme of ['light', 'dark'] as const) {
     const card = await openObstacles(page, { theme });
     const name = (what: string) =>
       `e2e-screenshots/${testInfo.project.name}-obstacles-${theme}-${what}.png`;
+    // With the focus on a pin, to see its ring.
+    await pin(card, 'scale').focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
     const map = await box(card.locator('.map-view'));
-    // With room above the map, where the pins at its top stand.
-    const around = { x: map.x - 8, y: map.y - 48, width: map.width + 16, height: map.height + 56 };
+    // With room above the map and beside it, where the pins at its edges stand.
+    const left = Math.max(0, map.x - 24);
+    const around = {
+      x: left,
+      y: map.y - 48,
+      width: Math.min(map.width + 48, page.viewportSize()!.width - left),
+      height: map.height + 56,
+    };
     await page.screenshot({ path: name('pins'), clip: around });
     for (let press = 0; press < 3; press += 1) {
       await zoomIn(card);
@@ -341,3 +463,28 @@ for (const theme of ['light', 'dark'] as const) {
     await page.screenshot({ path: name('view-busy') });
   });
 }
+
+test.describe('pictures of the pins by the size of the map', { tag: '@desktop' }, () => {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`in a card as wide as a section and on a wide panel, ${theme}`, async ({
+      page,
+    }, testInfo) => {
+      const name = (what: string) =>
+        `e2e-screenshots/${testInfo.project.name}-obstacles-${theme}-${what}.png`;
+      const card = await openObstacles(page, { theme });
+      await resize(page, 500);
+      await expect.poll(async () => (await box(pin(card, 'wire'))).width).toBe(32);
+      const map = await box(card.locator('.map-view'));
+      await page.screenshot({
+        path: name('section'),
+        clip: { x: map.x - 24, y: map.y - 48, width: map.width + 48, height: map.height + 56 },
+      });
+      await page.setViewportSize({ width: 2560, height: 1300 });
+      const panel = await openObstacles(page, { theme, view: 'panel' });
+      await expect
+        .poll(async () => (await box(pin(panel, 'wire'))).width)
+        .toBeGreaterThan(48);
+      await page.screenshot({ path: name('panel-2560') });
+    });
+  }
+});

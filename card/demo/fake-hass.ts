@@ -184,7 +184,7 @@ const blank: RecordSummary = {
 /**
  * Obstacles on the drawn map (`MAP_SVG`), at made-up places in its picture of
  * 520 x 480: in the rooms, two close together that one pin holds until the map is
- * zoomed in, one at its top and one at its right edge. Their ids say how the photo
+ * zoomed in, one at its top and one at each side. Their ids say how the photo
  * command answers for them (`obstacleAnswer`).
  */
 const OBSTACLE_ITEMS: MapObstacle[] = [
@@ -196,6 +196,15 @@ const OBSTACLE_ITEMS: MapObstacle[] = [
   { key: 'k-plant', id: 'demo-none', type: 'green_plant', code: 4, accuracy: 64, x: 364, y: 50 },
   { key: 'k-fabric', id: 'demo-fabric', type: 'fabric', code: 10, accuracy: 69, x: 452, y: 250 },
   { key: 'k-scale', id: 'demo-scale', type: 'scale', code: 9, accuracy: null, x: 264, y: 290 },
+  {
+    key: 'k-chair',
+    id: 'demo-chair',
+    type: 'crossbar_furniture',
+    code: 25,
+    accuracy: 58,
+    x: 60,
+    y: 400,
+  },
 ].map((item) => ({ ...item, x: item.x / 520, y: item.y / 480 }));
 const OBSTACLES: MapObstacles = { width: 520, height: 480, items: OBSTACLE_ITEMS };
 

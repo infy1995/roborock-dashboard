@@ -36,13 +36,16 @@ export interface ShapeMemory {
 
 /**
  * What a layer over the loaded picture, such as its obstacles, needs to know.
- * The layer has the box of the picture and is zoomed with it.
+ * The layer has the box of the whole map and is zoomed with it; the stylesheet
+ * places a point of the picture in it by the picture's box (`--img-*`).
  */
 export interface OverlayPlace {
   /** The size of the loaded picture, in its own pixels. */
   natural: Size;
   /** How large the whole picture is shown, in pixels; null until measured. */
   shown: Size | null;
+  /** How large the whole map is shown, in pixels; null until measured. */
+  whole: Size | null;
   /** How far the map is zoomed in; what is drawn at a constant size undoes it. */
   scale: number;
   /** Whether a point of the picture, in fractions of it, is in what is seen. */
@@ -218,6 +221,7 @@ function Frame({
         width: (whole.width * found.width) / box.width,
         height: (whole.height * found.height) / box.height,
       },
+      whole,
       scale: zoom.scale,
       seen: (x, y) => {
         // In fractions of the map, which the zoom counts in.

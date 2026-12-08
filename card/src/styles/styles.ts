@@ -358,6 +358,8 @@ dt {
 }
 .map-controls {
   position: absolute;
+  /* Over the pins, also one with the focus. */
+  z-index: 2;
   right: 8px;
   bottom: 8px;
   display: flex;
@@ -396,18 +398,21 @@ dt {
   stroke: currentColor;
   stroke-width: 2;
 }
-/* An obstacle on the map (panels/now/obstacles.tsx): a pin whose tip is where it
-   lies, as large at any zoom: it undoes the zoom of its layer around its tip. The
-   pin is white with the colour of its kind in every theme; several in one are
-   filled with the primary colour and counted. */
+/* An obstacle on the map (panels/now/obstacles.tsx): a teardrop whose tip is
+   where it lies. It is --pin wide, a twentieth of the shown map from 32 to 56 px,
+   and as large at any zoom: it undoes the zoom of its layer around its tip. Its
+   drawing counts in units of a pin 32 px wide, so that the outline, the glyph and
+   the count grow with it. Filled with the colour of its kind in every theme, with
+   a white outline and glyph; several in one are in the primary colour and
+   counted. */
 .map-pin {
   position: absolute;
   /* --x and --y are fractions of the picture, placed in its box as the picture is. */
   left: calc(var(--img-left, 0%) + var(--img-width, 100%) * var(--x));
   top: calc(var(--img-top, 0%) + var(--img-height, 100%) * var(--y));
   box-sizing: border-box;
-  width: 32px;
-  height: 40px;
+  width: var(--pin, 32px);
+  height: calc(var(--pin, 32px) * 42 / 32);
   min-height: 0;
   padding: 0;
   transform: translate(-50%, -100%) scale(var(--unzoom, 1));
@@ -417,24 +422,22 @@ dt {
 }
 .map-pin svg {
   display: block;
-  width: 32px;
-  height: 40px;
+  width: 100%;
+  height: 100%;
   overflow: visible;
-  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.45));
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4));
 }
-.map-pin .pin-head {
-  fill: #fff;
-  stroke: currentColor;
-  stroke-width: 2.5;
-}
-.map-pin .pin-tail, .map-pin .pin-glyph {
+.map-pin .pin-shape {
   fill: currentColor;
+  stroke: #fff;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.map-pin .pin-glyph {
+  fill: #fff;
 }
 .map-pin.group {
   color: var(--primary-color);
-}
-.map-pin.group .pin-head {
-  fill: currentColor;
 }
 .pin-count {
   fill: #fff;
@@ -448,9 +451,10 @@ dt {
   display: none;
   fill: none;
   stroke: var(--primary-color);
-  stroke-width: 2.5;
+  stroke-width: 7;
+  stroke-linejoin: round;
 }
-/* The focus rings the circle, and its pin is above the others. */
+/* The focus rings the outline, and its pin is above the others. */
 .map-pin:focus-visible {
   z-index: 1;
   outline: none;
@@ -906,6 +910,11 @@ dt {
     flex-direction: column;
     min-height: 0;
     overflow: auto;
+    /* What scrolls cuts off what stands out of it: it reaches over the padding
+       of the card, so that the pin of an obstacle at the side of a map as wide as
+       its column has the room of half a pin of 32 px there. */
+    margin-inline: -16px;
+    padding-inline: 16px;
   }
   .fixed > .panel > * {
     flex: none;

@@ -10,8 +10,15 @@ import { button, mount, settle, texts } from '../../testing/fake-hass';
 import type { ShapeMemory } from '../../ui/map-picture';
 import type { ZoomMemory } from '../../ui/zoom-store';
 import { NowPanel } from '.';
-import { COLOURS, GLYPHS } from './kinds';
+import { cluster } from './cluster';
+import { colourOf, GLYPHS } from './kinds';
 import { focusBack } from './obstacles';
+
+// The real one, counted.
+vi.mock('./cluster', async (original) => {
+  const actual = await original<typeof import('./cluster')>();
+  return { ...actual, cluster: vi.fn(actual.cluster) };
+});
 
 const t = createTranslator('en');
 const active = liveActive as unknown as LivePayload;
@@ -147,16 +154,22 @@ describe('obstacle pins', () => {
     const pet = pin(root, 'Pet, accuracy 86%');
     expect(pet.style.getPropertyValue('--x')).toBe('0.25');
     expect(pet.style.getPropertyValue('--y')).toBe('0.78');
-    expect(pet.style.color).toBe('rgb(230, 81, 0)');
+    // Filled with the colour of its kind, which the stylesheet takes.
+    expect(pet.style.color).toBe('rgb(232, 89, 12)');
+    expect(colourOf('pet')).toBe('#e8590c');
     expect(pet.className).toBe('map-pin');
     expect(pet.dataset.keys).toBe(PET.key);
     expect(pet.tabIndex).toBe(0);
     expect(pet.querySelector('.pin-glyph path')!.getAttribute('d')).toBe(GLYPHS.pet);
     expect(pet.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
+    // One teardrop, whose tip is the middle of the lower edge.
+    expect(pet.querySelector('svg')!.getAttribute('viewBox')).toBe('0 0 32 42');
+    expect(pet.querySelectorAll('.pin-shape')).toHaveLength(1);
+    expect(pet.querySelector('.pin-shape')!.getAttribute('d')).toMatch(/^M16 40\.75L/);
+    expect(pet.querySelector('circle')).toBeNull();
     expect(pin(root, 'Wire').querySelector('.pin-glyph path')!.getAttribute('d')).toBe(
       GLYPHS.wire,
     );
-    expect(COLOURS.pet).toBe('#e65100');
     // In the layer over the picture, not in the one that cuts it off.
     expect(pet.parentElement!.className).toBe('map-over');
     expect(markerLines()).toEqual(['roborock-dashboard-card: obstacle markers: %s 2 shown']);
@@ -213,6 +226,103 @@ describe('obstacle pins', () => {
     const high = { ...WIRE, key: 'high', y: 0.1 };
     const { root } = await shown(withItems([PET, WIRE, high]));
     expect(pins(root).map((one) => one.dataset.keys)).toEqual(['high', WIRE.key, PET.key]);
+  });
+
+  it.each([
+    ['not measured', null, '32px'],
+    ['small', { width: 400, height: 300 }, '32px'],
+    ['larger', { width: 800, height: 600 }, '40px'],
+    ['large', { width: 2000, height: 1500 }, '56px'],
+  ])('is a twentieth of the width of a %s map, from 32 to 56 px', async (_name, shownAs, width) => {
+    size = shownAs;
+    const { root } = await shown();
+    for (const one of pins(root)) {
+      expect(one.style.getPropertyValue('--pin')).toBe(width);
+    }
+  });
+
+  it('keeps its size when the map is zoomed in', async () => {
+    size = { width: 800, height: 600 };
+    const { root } = await shown();
+    await settle(() => root.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!.click());
+    expect(pin(root, 'Wire').style.getPropertyValue('--pin')).toBe('40px');
+  });
+
+  it('joins pins that a larger pin would cover', async () => {
+    // 36 px apart on a map 800 px wide, whose pins are 40 px wide.
+    const near = { ...WIRE, key: 'near', x: PET.x + 0.045, y: PET.y };
+    size = { width: 800, height: 600 };
+    const { root } = await shown(withItems([PET, near]));
+    expect(pins(root)).toHaveLength(1);
+  });
+
+  it('takes a pin into the tab order by its head, not its tip', async () => {
+    size = { width: 400, height: 300 };
+    memory.zoom.places.set('image.saros_10r_downstairs', { scale: 3.375, x: 0.5, y: 0.5 });
+    // What is seen reaches from 0.352 to 0.648 down; a head stands 26 px, here
+    // 0.026 of the picture, above its tip.
+    const below = { ...WIRE, key: 'below', x: 0.5, y: 0.665 };
+    const above = { ...PET, key: 'above', x: 0.5, y: 0.37 };
+    const { root } = await shown(withItems([below, above]));
+    expect(pins(root).map((one) => [one.dataset.keys, one.tabIndex])).toEqual([
+      ['above', -1],
+      ['below', 0],
+    ]);
+  });
+
+  it('groups them again only when what they depend on changes', async () => {
+    size = { width: 400, height: 300 };
+    const { update } = await shown();
+    vi.mocked(cluster).mockClear();
+    await update(ready({ ...active, battery: 50 }));
+    expect(cluster).not.toHaveBeenCalled();
+    await update(ready(withItems([PET])));
+    expect(cluster).toHaveBeenCalledTimes(1);
+  });
+
+  describe('with the focus', () => {
+    beforeEach(() => {
+      size = { width: 400, height: 300 };
+    });
+
+    it('keeps it when its obstacle stays first of its pin', async () => {
+      const after = { ...WIRE, key: 'after', id: null, x: WIRE.x + 0.01, y: WIRE.y };
+      const { root, update } = await shown();
+      const wire = pin(root, 'Wire');
+      wire.focus();
+      await update(ready(withItems([PET, WIRE, after])));
+      expect(wire.isConnected).toBe(true);
+      expect(wire.dataset.keys).toBe(`${WIRE.key} after`);
+      expect(document.activeElement).toBe(wire);
+    });
+
+    it('gives it to the pin that takes in its obstacle', async () => {
+      const before = { ...WIRE, key: 'before', id: null, x: WIRE.x + 0.01, y: WIRE.y };
+      const { root, update } = await shown();
+      pin(root, 'Wire').focus();
+      await update(ready(withItems([before, PET, WIRE])));
+      expect(document.activeElement).toBe(pin(root, '2 obstacles'));
+      expect(lines()).toContain(
+        'roborock-dashboard-card: the obstacle marker with the focus went; focus to %s its marker',
+      );
+    });
+
+    it('gives it to the button that shows the whole map when the pins go', async () => {
+      const { root, update } = await shown();
+      pin(root, 'Wire').focus();
+      await update(ready({ ...active, obstacles: { ...active.obstacles!, width: 1000 } }));
+      expect(pins(root)).toEqual([]);
+      expect(document.activeElement).toBe(root.querySelector('.map-reset'));
+    });
+
+    it('leaves it where it went before its pin went', async () => {
+      const { root, update } = await shown();
+      pin(root, 'Wire').focus();
+      const zoomIn = root.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!;
+      zoomIn.focus();
+      await update(ready(withItems([PET])));
+      expect(document.activeElement).toBe(zoomIn);
+    });
   });
 
   describe('that would cover each other', () => {
@@ -387,9 +497,65 @@ describe('obstacle view', () => {
     await press(view);
     await click(view, 2);
     expect(view.open).toBe(true);
+    // A press beside it that ends inside.
+    await press(view);
+    await click(view.querySelector('h2')!, 1);
+    expect(view.open).toBe(true);
     await press(view);
     await click(view, 1);
     expect(view.open).toBe(false);
+  });
+
+  describe('a click on one of its buttons', () => {
+    const near = { ...WIRE, key: 'near', x: PET.x + 0.05, y: PET.y };
+    const press = (target: Element) =>
+      settle(() => target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
+    const click = (target: Element, detail: number) =>
+      settle(() => target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail })));
+    const title = (root: ParentNode) => dialog(root).querySelector('h2')!.textContent;
+
+    beforeEach(() => {
+      size = { width: 400, height: 300 };
+    });
+
+    it('counts when it was pressed there, or came from the keyboard', async () => {
+      const { root } = await shown(withItems([PET, near]));
+      await tap(pin(root, '2 obstacles'));
+      await press(button(root, 'Next')!);
+      await click(button(root, 'Next')!, 1);
+      expect(title(root)).toBe('Wire');
+      // Enter or Space.
+      await click(button(root, 'Previous')!, 0);
+      expect(title(root)).toBe('Pet');
+    });
+
+    it('is ignored as the second of a double click, or pressed before the view opened', async () => {
+      const { root } = await shown(withItems([PET, near]));
+      await tap(pin(root, '2 obstacles'));
+      await press(button(root, 'Next')!);
+      await click(button(root, 'Next')!, 2);
+      expect(title(root)).toBe('Pet');
+      // Pressed on the map, let go on the view.
+      await click(button(root, 'Next')!, 1);
+      expect(title(root)).toBe('Pet');
+      await click(button(root, 'Back')!, 1);
+      expect(dialog(root).open).toBe(true);
+      expect(photo).toHaveBeenCalledTimes(1);
+      expect(lines()).toContain(
+        'roborock-dashboard-card: obstacle view: a click that did not begin in it ignored',
+      );
+    });
+
+    it('is not taken for one that begins in it after the view opened again', async () => {
+      const { root } = await shown(withItems([PET, near]));
+      await tap(pin(root, '2 obstacles'));
+      // Pressed, and closed by Escape before it was let go.
+      await press(button(root, 'Next')!);
+      await settle(() => dialog(root).close());
+      await tap(pin(root, '2 obstacles'));
+      await click(button(root, 'Next')!, 1);
+      expect(title(root)).toBe('Pet');
+    });
   });
 
   it('shows a dialog that was not modal again as modal, and keeps it open', async () => {
@@ -528,10 +694,12 @@ describe('the focus after the obstacle view', () => {
     return shell;
   }
 
-  it('goes to the map where there is no button', () => {
+  it('goes to the map where there is no button, without scrolling to it', () => {
     const shell = panel('<div class="map-view" tabindex="0"></div>');
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
     focusBack(shell.querySelector('dialog')!, 'gone');
     expect(document.activeElement).toBe(shell.querySelector('.map-view'));
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
   });
 
   it('goes to the tab where the map cannot take it', () => {

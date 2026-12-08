@@ -1,7 +1,7 @@
 // The obstacles of the current map on "Now": a pin where the robot saw each, and
 // a view of one with its photo, which a tap on its pin opens.
 import type { RefObject } from 'preact';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { DashboardData } from '../../card/panels';
 import type { MapObstacle, MapObstacles } from '../../data/types';
 import { obstacleName } from '../../format/labels';
@@ -20,6 +20,9 @@ export function obstacleLabel(obstacle: MapObstacle, t: Translate): string {
     ? name
     : t('map.obstacle', { name, accuracy: obstacle.accuracy });
 }
+
+/** No obstacles, the same each time, so that their pins are not grouped anew. */
+const NONE: readonly MapObstacle[] = [];
 
 /** A fraction to six decimals: 0.27500000000000004 is 0.275. */
 const rounded = (fraction: number) => String(Math.round(fraction * 1e6) / 1e6);
@@ -45,6 +48,19 @@ function hiddenBecause(
   return null;
 }
 
+/** The narrowest and widest pin, in pixels, and its width as a part of the map's. */
+const NARROWEST = 32;
+const WIDEST = 56;
+const OF_MAP = 0.05;
+/** How far above its tip the middle of a pin's head is, in widths of the pin. */
+const HEAD = 26 / 32;
+
+/** How wide a pin is on a map shown this large: a twentieth of it, from 32 to 56 px. */
+function pinWidth(whole: { width: number } | null): number {
+  const width = whole ? whole.width * OF_MAP : NARROWEST;
+  return Math.round(Math.min(WIDEST, Math.max(NARROWEST, width)) * 10) / 10;
+}
+
 /**
  * The pins of the obstacles, drawn over the loaded map picture: one for each,
  * or one with a count for those that would cover each other. `logged` keeps
@@ -67,12 +83,45 @@ export function ObstaclePins({
   t: Translate;
 }) {
   const reason = hiddenBecause(obstacles, place, preview);
-  const items = reason === null ? obstacles!.items : [];
-  const groups: Group[] = place.shown
-    ? cluster(items, place.shown, place.scale)
-    : // Not measured: each on its own.
-      items.map(({ key, x, y }) => ({ keys: [key], x, y }));
+  const items = reason === null ? obstacles!.items : NONE;
+  const width = pinWidth(place.whole);
+  const { shown, scale } = place;
+  const groups: Group[] = useMemo(
+    () =>
+      shown
+        ? cluster(items, shown, scale, width)
+        : // Not measured: each on its own.
+          items.map(({ key, x, y }) => ({ keys: [key], x, y })),
+    [items, shown?.width, shown?.height, scale, width],
+  );
+  // The head, in fractions of the picture, which is what is seen of a pin.
+  const lift = shown ? (HEAD * width) / (shown.height * scale) : 0;
   const message = reason === null ? `${groups.length} shown` : `hidden: ${reason}`;
+  // The pin with the focus, which a change of the pins may take away: the focus
+  // then goes to the pin that holds its obstacle, else near the map, unless it
+  // went elsewhere before.
+  const focused = useRef<{ pin: HTMLElement; keys: string[]; frame: HTMLElement } | null>(null);
+  useLayoutEffect(() => {
+    const was = focused.current;
+    if (!was) {
+      return;
+    }
+    if (was.pin.isConnected) {
+      // It may hold other obstacles now.
+      was.keys = was.pin.dataset.keys!.split(' ');
+      return;
+    }
+    focused.current = null;
+    // Nothing has it: the page then holds it in its body.
+    if (document.activeElement !== document.body) {
+      return;
+    }
+    // The map's frame holds the button that shows the whole map.
+    console.debug(
+      'roborock-dashboard-card: the obstacle marker with the focus went; focus to %s',
+      focusNear(was.frame, was.keys),
+    );
+  });
   useEffect(() => {
     if (logged.current !== message) {
       logged.current = message;
@@ -89,20 +138,27 @@ export function ObstaclePins({
         const several = group.keys.length > 1;
         return (
           <button
-            key={group.keys.join(' ')}
+            // By its first obstacle: a pin that takes in others stays, with its focus.
+            key={group.keys[0]}
             type="button"
             class={several ? 'map-pin group' : 'map-pin'}
             data-keys={group.keys.join(' ')}
             aria-label={
               several ? t('map.obstacles', { count: group.keys.length }) : obstacleLabel(first, t)
             }
-            // Only those in what is seen of a zoomed map are in the tab order.
-            tabIndex={place.seen(group.x, group.y) ? 0 : -1}
+            // Only those whose head is in what is seen of a zoomed map are in the
+            // tab order.
+            tabIndex={place.seen(group.x, group.y - lift) ? 0 : -1}
             style={{
               // Fractions of the picture; the stylesheet places them in its box.
               '--x': rounded(group.x),
               '--y': rounded(group.y),
+              '--pin': `${width}px`,
               ...(several ? {} : { color: colourOf(first.type) }),
+            }}
+            onFocus={(event) => {
+              const pin = event.currentTarget;
+              focused.current = { pin, keys: group.keys, frame: pin.closest('.map-frame')! };
             }}
             onClick={() => onOpen(group.keys)}
           >
@@ -115,16 +171,22 @@ export function ObstaclePins({
 }
 
 /**
- * A pin: a circle with a ring and the glyph in the colour of the kind, on a short
- * tail whose tip is the obstacle's place; or, for several, filled with their
- * count. The ring of the focus is drawn around the circle.
+ * One teardrop: a round head around (16, 16) that flows into a tip at the middle
+ * of the lower edge, whose round outline ends at 42. The sides touch the head
+ * where they meet it.
+ */
+const TEARDROP = 'M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z';
+
+/**
+ * A pin: a teardrop in the colour of the kind with a white outline and a white
+ * glyph, whose tip is the obstacle's place; or, for several, in the primary
+ * colour with their count. The ring of the focus is drawn around it.
  */
 function Pin({ glyph, count }: { glyph: string | null; count: number }) {
   return (
-    <svg viewBox="0 0 32 40" aria-hidden="true">
-      <circle class="pin-focus" cx="16" cy="16" r="18.5" />
-      <path class="pin-tail" d="M11 26L16 40L21 26Z" />
-      <circle class="pin-head" cx="16" cy="16" r="14.75" />
+    <svg viewBox="0 0 32 42" aria-hidden="true">
+      <path class="pin-focus" d={TEARDROP} />
+      <path class="pin-shape" d={TEARDROP} />
       {glyph === null ? (
         <text
           class={count > 9 ? 'pin-count small' : 'pin-count'}
@@ -155,29 +217,34 @@ function refusalState(code: string): PhotoState {
 }
 
 /**
- * Gives the focus back after the view closed, without scrolling: to the pin that
- * now holds the obstacle, else the button that shows the whole map, else the map,
- * else the tab of "Now".
+ * Focuses, without scrolling, the pin in `scope` that holds one of these
+ * obstacles, else the button that shows the whole map, else the map, else the
+ * tab of "Now". Says which, or null if none.
  */
-export function focusBack(dialog: HTMLElement, key: string | null): void {
-  const panel = dialog.parentElement!;
-  const pin = [...panel.querySelectorAll<HTMLElement>('.map-pin')].find(
-    (one) => key !== null && one.dataset.keys!.split(' ').includes(key),
+function focusNear(scope: HTMLElement, keys: readonly string[]): string | null {
+  const pin = [...scope.querySelectorAll<HTMLElement>('.map-pin')].find((one) =>
+    one.dataset.keys!.split(' ').some((key) => keys.includes(key)),
   );
-  const view = panel.querySelector<HTMLElement>('.map-view');
+  const view = scope.querySelector<HTMLElement>('.map-view');
   const targets: [string, HTMLElement | null | undefined][] = [
     ['its marker', pin],
-    ['the button that shows the whole map', panel.querySelector<HTMLElement>('.map-reset')],
+    ['the button that shows the whole map', scope.querySelector<HTMLElement>('.map-reset')],
     ['the map', view && view.tabIndex >= 0 ? view : null],
     [
       'the tab of Now',
-      dialog.closest('.shell')?.querySelector<HTMLElement>('nav button[aria-current]'),
+      scope.closest('.shell')?.querySelector<HTMLElement>('nav button[aria-current]'),
     ],
   ];
   const found = targets.find(([, target]) => target);
-  if (found) {
-    console.debug('roborock-dashboard-card: obstacle view closed; focus to %s', found[0]);
-    found[1]!.focus({ preventScroll: true });
+  found?.[1]!.focus({ preventScroll: true });
+  return found ? found[0] : null;
+}
+
+/** Gives the focus back after the view closed, near the obstacle it showed. */
+export function focusBack(dialog: HTMLElement, key: string | null): void {
+  const target = focusNear(dialog.parentElement!, key === null ? [] : [key]);
+  if (target) {
+    console.debug('roborock-dashboard-card: obstacle view closed; focus to %s', target);
   } else {
     console.debug('roborock-dashboard-card: obstacle view closed; nothing to focus');
   }
@@ -220,12 +287,20 @@ export function ObstacleView({
   if (obstacle) {
     latest.current.key = obstacle.key;
   }
+  // A click on the dimmed page closes it: one that began there too, and not a
+  // second one of a double click.
+  const pressed = useRef(false);
+  // A click on a button of the view counts from the keyboard, or as the first of
+  // a press that began in the open view: not the second of a double click whose
+  // first opened it, nor one pressed on the map before it opened.
+  const began = useRef(false);
   // The element follows what is wanted, from what it is: a dialog shown
   // otherwise than modal is shown again as one.
   useLayoutEffect(() => {
     const element = dialog.current!;
     if (wanted) {
       if (!element.open) {
+        began.current = false;
         element.showModal();
       } else if (!element.matches(':modal')) {
         console.debug('roborock-dashboard-card: obstacle view was not modal; shown again');
@@ -249,9 +324,6 @@ export function ObstacleView({
     element.addEventListener('close', closed);
     return () => element.removeEventListener('close', closed);
   }, []);
-  // A click on the dimmed page closes it: one that began there too, and not a
-  // second one of a double click.
-  const pressed = useRef(false);
 
   const [answer, setAnswer] = useState<{ showing: number; state: PhotoState; url?: string }>({
     showing: 0,
@@ -308,6 +380,23 @@ export function ObstacleView({
       aria-labelledby={titleId}
       onPointerDown={(event) => {
         pressed.current = event.target === event.currentTarget;
+        began.current = true;
+      }}
+      onClickCapture={(event) => {
+        const fromPress = began.current;
+        began.current = false;
+        if (!(event.target as Element).closest('button')) {
+          return;
+        }
+        if (event.detail > 1 || (event.detail === 1 && !fromPress)) {
+          console.debug(
+            event.detail > 1
+              ? 'roborock-dashboard-card: obstacle view: the second click of a double click ignored'
+              : 'roborock-dashboard-card: obstacle view: a click that did not begin in it ignored',
+          );
+          event.stopPropagation();
+          event.preventDefault();
+        }
       }}
       onClick={(event) => {
         if (pressed.current && event.target === event.currentTarget && event.detail === 1) {

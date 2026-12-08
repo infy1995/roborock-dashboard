@@ -819,6 +819,7 @@ describe('map picture overlay', () => {
     expect(place.natural).toEqual({ width: 400, height: 300 });
     // Not measured.
     expect(place.shown).toBeNull();
+    expect(place.whole).toBeNull();
     expect(place.scale).toBe(1);
     expect([place.seen(0, 0), place.seen(1, 1), place.seen(0.5, 0.5)]).toEqual([true, true, true]);
   });
@@ -859,6 +860,7 @@ describe('map picture overlay', () => {
     const place = places.at(-1)!;
     // The whole picture is larger than the map it shows.
     expect(place.shown).toEqual({ width: 400, height: 300 });
+    expect(place.whole).toEqual({ width: 208, height: 208 });
     expect(place.seen(0.5, 0.5)).toBe(true);
     // Left of the area, and below it.
     expect(place.seen(0.1, 0.5)).toBe(false);

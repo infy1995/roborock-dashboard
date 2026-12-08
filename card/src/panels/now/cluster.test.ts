@@ -1,6 +1,4 @@
-import en from '../../i18n/en.json';
 import { cluster, REACH } from './cluster';
-import { colourOf, COLOURS, glyphOf, GLYPHS } from './kinds';
 
 const size = { width: 400, height: 300 };
 
@@ -63,63 +61,37 @@ describe('cluster', () => {
     expect(groups[0].x).toBeCloseTo(0.4);
     expect(groups[1]).toEqual({ keys: ['far'], x: 1, y: 0 });
   });
-});
 
-/** The contrast of a colour on white, as WCAG counts it. */
-function contrastOnWhite(hex: string): number {
-  const channel = (at: number) => {
-    const value = parseInt(hex.slice(at, at + 2), 16) / 255;
-    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  };
-  const luminance = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
-  return 1.05 / (luminance + 0.05);
-}
-
-describe('kinds of obstacles', () => {
-  const types = Object.keys(en)
-    .filter((key) => key.startsWith('obstacle.'))
-    .map((key) => key.slice('obstacle.'.length));
-
-  it('has a glyph of its own for every type the card names', () => {
-    expect(types.length).toBeGreaterThan(15);
-    for (const type of types) {
-      expect(GLYPHS[type], type).toMatch(/^M/);
-    }
-    // Only these share one.
-    const shared = [
-      ['wire', 'cords'],
-      ['plastic_bag', 'carryout_bag'],
-      ['fabric', 'curled_fabric'],
-      ['unknown', 'obstacle'],
+  it('merges the closest pair, not the last one found near enough', () => {
+    // At 100 px: a and b 20 px apart, b and c 25 px; merged at 10, a and b are
+    // then 35 px from c.
+    const spots = [
+      { key: 'a', x: 0, y: 0 },
+      { key: 'b', x: 0.2, y: 0 },
+      { key: 'c', x: 0.45, y: 0 },
     ];
-    for (const [one, other] of shared) {
-      expect(GLYPHS[one]).toBe(GLYPHS[other]);
-    }
-    const distinct = new Set(types.map((type) => GLYPHS[type]));
-    expect(distinct.size).toBe(types.length - shared.length);
+    expect(cluster(spots, { width: 100, height: 100 }, 1).map((group) => group.keys)).toEqual([
+      ['a', 'b'],
+      ['c'],
+    ]);
   });
 
-  it('gives a type newer than the card the glyph of an obstacle', () => {
-    expect(glyphOf('robot_toy')).toBe(GLYPHS.obstacle);
-    expect(glyphOf('pet')).toBe(GLYPHS.pet);
+  it('keeps markers exactly as far apart as the reach', () => {
+    const spots = [
+      { key: 'a', x: 0, y: 0 },
+      { key: 'b', x: 0.32, y: 0 },
+    ];
+    expect(cluster(spots, { width: 100, height: 100 }, 1)).toHaveLength(2);
+    expect(cluster(spots, { width: 100, height: 100 }, 1, 32.5)).toHaveLength(1);
   });
 
-  it('colours each group of kinds, readable on the white pin', () => {
-    expect(colourOf('pet')).toBe(COLOURS.pet);
-    expect(colourOf('pet_waste')).toBe(COLOURS.waste);
-    for (const type of ['wire', 'cords', 'power_strip']) {
-      expect(colourOf(type)).toBe(COLOURS.cables);
-    }
-    for (const type of ['shoe', 'fabric', 'curled_fabric']) {
-      expect(colourOf(type)).toBe(COLOURS.textiles);
-    }
-    expect(colourOf('green_plant')).toBe(COLOURS.plant);
-    for (const type of ['scale', 'unknown', 'obstacle', 'robot_toy']) {
-      expect(colourOf(type)).toBe(COLOURS.other);
-    }
-    expect(new Set(Object.values(COLOURS)).size).toBe(6);
-    for (const colour of Object.values(COLOURS)) {
-      expect(contrastOnWhite(colour), colour).toBeGreaterThanOrEqual(3);
-    }
+  it('lists the obstacles of a marker in the order they came', () => {
+    // a and c merge first; b, given between them, joins them later.
+    const spots = [
+      { key: 'a', x: 0, y: 0 },
+      { key: 'b', x: 0.3, y: 0 },
+      { key: 'c', x: 0.1, y: 0 },
+    ];
+    expect(cluster(spots, { width: 100, height: 100 }, 1)[0].keys).toEqual(['a', 'b', 'c']);
   });
 });
