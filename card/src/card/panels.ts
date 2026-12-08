@@ -2,15 +2,16 @@
 // here; panels get their data ready and never see `hass`.
 import type { FunctionComponent } from 'preact';
 import type { Loadable } from '../data/hooks';
-import type { HistoryPayload, LivePayload, RecordPayload } from '../data/types';
+import type { HistoryPayload, LivePayload, PhotosPayload, RecordPayload } from '../data/types';
 import type { MessageKey, Translate } from '../i18n';
 import { HistoryPanel } from '../panels/history';
 import { NowPanel } from '../panels/now';
+import { PhotosPanel } from '../panels/photos';
 import type { Form } from '../ui/form';
 import type { Picture, ShapeMemory } from '../ui/map-picture';
 import type { ZoomMemory } from '../ui/zoom-store';
 
-export type PanelId = 'now' | 'history';
+export type PanelId = 'now' | 'history' | 'photos';
 
 export interface DashboardData {
   live: Loadable<LivePayload>;
@@ -27,6 +28,15 @@ export interface DashboardData {
    * user opened allows.
    */
   useRecord(recordId: number, ask?: boolean): Loadable<RecordPayload>;
+  /**
+   * A hook: call it as one. The list is subscribed while the caller lives; a
+   * higher `retries` subscribes anew.
+   */
+  usePhotos(retries?: number): Loadable<PhotosPayload>;
+  /** Stars or unstars a photo; resolves to null, or to the code of a refusal. */
+  starPhoto(uid: string, starred: boolean): Promise<string | null>;
+  /** Deletes a photo for good; resolves to null, or to the code of a refusal. */
+  deletePhoto(uid: string): Promise<string | null>;
   /**
    * The picture to show for an image entity; `held` while it must not be asked
    * for but comes back by itself (not connected, states not refreshed yet); null
@@ -68,9 +78,20 @@ export interface PanelDef {
   id: PanelId;
   titleKey: MessageKey;
   component: FunctionComponent<PanelProps>;
+  /**
+   * Whether the card has a tab for it now; always, if left out. The open panel
+   * stays, whatever this says.
+   */
+  shown?(data: DashboardData): boolean;
 }
 
 export const PANELS: readonly PanelDef[] = [
   { id: 'now', titleKey: 'panel.now', component: NowPanel },
   { id: 'history', titleKey: 'panel.history', component: HistoryPanel },
+  {
+    id: 'photos',
+    titleKey: 'panel.photos',
+    component: PhotosPanel,
+    shown: ({ live }) => live.status === 'ready' && live.data.has_photos_tab === true,
+  },
 ];

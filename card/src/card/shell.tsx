@@ -1,7 +1,8 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { deletePhoto, updatePhoto } from '../data/client';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
-import { useHistory, useLive, useRecord } from '../data/hooks';
+import { useHistory, useLive, usePhotos, useRecord } from '../data/hooks';
 import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
 import { useForm, useTall } from '../ui/form';
@@ -105,6 +106,9 @@ export function Shell(props: {
       const pushed = history.status === 'ready' ? history.data : undefined;
       return useRecord(hass, entityId, recordId, pushed, ask);
     },
+    usePhotos: (photoRetries) => usePhotos(hass, entityId, photoRetries),
+    starPhoto: (uid, starred) => updatePhoto(hass, entityId, uid, starred),
+    deletePhoto: (uid) => deletePhoto(hass, entityId, uid),
     mapPicture: (id) => {
       // Logged here, once for each change of the reason.
       const stale = props.held ? hass.states : memory.stale;
@@ -120,7 +124,11 @@ export function Shell(props: {
     mapShape: memory.mapShape,
     mapZoom: memory.mapZoom,
   };
-  const available = (id: PanelId) => panels.some((panel) => panel.id === id);
+  // The open panel is never taken away from the user.
+  const tabs = panels.filter(
+    (panel) => panel.id === position.panel || (panel.shown?.(data) ?? true),
+  );
+  const available = (id: PanelId) => tabs.some((panel) => panel.id === id);
   const nav: Nav = {
     ...position,
     available,
@@ -134,7 +142,7 @@ export function Shell(props: {
     },
   };
   // Only available panels are opened.
-  const Panel = panels.find((panel) => panel.id === position.panel)!.component;
+  const Panel = tabs.find((panel) => panel.id === position.panel)!.component;
 
   return (
     <div class={`shell ${form}${fixed ? ' fixed' : ''}`} ref={wrapper}>
@@ -147,7 +155,7 @@ export function Shell(props: {
         )}
       </header>
       <nav>
-        {panels.map(({ id, titleKey }) => (
+        {tabs.map(({ id, titleKey }) => (
           <button
             key={id}
             type="button"

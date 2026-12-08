@@ -19,7 +19,13 @@ const active: LivePayload = { ...(liveActive as unknown as LivePayload), begin }
 const idle = liveIdle as unknown as LivePayload;
 
 const ready = <T,>(data: T) => ({ status: 'ready' as const, data });
-const list = (items: RecordSummary[], complete = true) =>
+/** What the panels get of the photos, which this one does not use. */
+const noPhotos: Pick<DashboardData, 'usePhotos' | 'starPhoto' | 'deletePhoto'> = {
+  usePhotos: () => ({ status: 'loading' }),
+  starPhoto: () => Promise.resolve(null),
+  deletePhoto: () => Promise.resolve(null),
+};
+const list =(items: RecordSummary[], complete = true) =>
   ready<HistoryPayload>({ records: items, total: items.length, complete });
 
 async function show(data: Partial<DashboardData>, nav: Partial<Nav> = {}, language = 'en') {
@@ -33,6 +39,7 @@ async function show(data: Partial<DashboardData>, nav: Partial<Nav> = {}, langua
         loadMore: () => {},
         retryMore: () => {},
         useRecord: () => ({ status: 'loading' }),
+        ...noPhotos,
         mapPicture: () => null,
         failedPictures: new Set(),
         mapShape: {},
@@ -71,6 +78,7 @@ describe('now panel while cleaning', () => {
           loadMore: () => {},
           retryMore: () => {},
           useRecord: () => ({ status: 'loading' }),
+          ...noPhotos,
           mapPicture: () => null,
           failedPictures: new Set(),
           mapShape: {},
@@ -399,6 +407,7 @@ describe('now panel map', () => {
           loadMore: () => {},
           retryMore: () => {},
           useRecord: () => ({ status: 'loading' }),
+          ...noPhotos,
           mapPicture: () => current,
           failedPictures,
           mapShape: {},
@@ -447,6 +456,7 @@ describe('now panel map', () => {
           loadMore: () => {},
           retryMore: () => {},
           useRecord: () => ({ status: 'loading' }),
+          ...noPhotos,
           mapPicture: () => current,
           failedPictures: new Set(),
           mapShape: {},
@@ -540,6 +550,7 @@ describe('now panel in a fixed card', () => {
         loadMore: () => {},
         retryMore: () => {},
         useRecord: () => ({ status: 'loading' }),
+        ...noPhotos,
         mapPicture: () => null,
         failedPictures: new Set(),
         mapShape: {},

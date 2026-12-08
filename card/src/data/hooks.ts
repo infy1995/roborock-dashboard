@@ -8,12 +8,14 @@ import {
   requestRecord,
   SUBSCRIBE_HISTORY,
   SUBSCRIBE_LIVE,
+  SUBSCRIBE_PHOTOS,
   subscribeHistory,
   subscribeLive,
+  subscribePhotos,
   type Handlers,
 } from './client';
 import { partsUp, watchedEntities, type Hass } from './hass';
-import type { HistoryPayload, LivePayload, RecordPayload } from './types';
+import type { HistoryPayload, LivePayload, PhotosPayload, RecordPayload } from './types';
 
 export type Loadable<T> =
   | { status: 'loading' }
@@ -71,8 +73,10 @@ interface Request<T> {
    * says nothing to a confirmed one.
    */
   standing: boolean;
-  /** Times the user asked for it again. */
+  /** Times it was asked for again. */
   retries?: number;
+  /** Who does that, for the log; the user if left out. */
+  retryCause?: string;
   start(handlers: Handlers<T>): () => void;
 }
 
@@ -114,6 +118,7 @@ function rejection<T>(value: Answer<T>): string | undefined {
 function useLoadable<T>(hass: Hass, entityId: string, request: Request<T>): Loadable<T> {
   const { connection } = hass;
   const { command, subject, detail, standing, retries = 0 } = request;
+  const { retryCause = 'the user asked' } = request;
   const signals = useSignals(hass, entityId);
   const [attempt, setAttempt] = useState(0);
   const [held, setHeld] = useState<Held<T> | null>(null);
@@ -121,7 +126,7 @@ function useLoadable<T>(hass: Hass, entityId: string, request: Request<T>): Load
   const sent = useRef({ ...signals, retries });
   useEffect(() => {
     if (retries > sent.current.retries) {
-      console.debug('roborock-dashboard-card: asking again for %s: %s', command, 'the user asked');
+      console.debug('roborock-dashboard-card: asking again for %s: %s', command, retryCause);
     }
     sent.current = { ...signals, retries };
     const asked = { ...signals, connection, subject, detail, attempt, retries };
@@ -213,6 +218,24 @@ export function useHistory(
     retries,
     standing: true,
     start: (handlers) => subscribeHistory(connection, entityId, limit, handlers),
+  });
+}
+
+/**
+ * The saved obstacle photos, subscribed while the component that asks lives, so
+ * the links are fresh each time. A higher `retries` subscribes anew, as when a
+ * link no longer works.
+ */
+export function usePhotos(hass: Hass, entityId: string, retries = 0): Loadable<PhotosPayload> {
+  const { connection } = hass;
+  return useLoadable(hass, entityId, {
+    command: SUBSCRIBE_PHOTOS,
+    subject: entityId,
+    detail: 0,
+    retries,
+    retryCause: 'the panel asked',
+    standing: true,
+    start: (handlers) => subscribePhotos(connection, entityId, handlers),
   });
 }
 

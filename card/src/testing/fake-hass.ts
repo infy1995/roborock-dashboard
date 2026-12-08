@@ -49,7 +49,7 @@ export function fakeConnection() {
     },
   };
   /** The newest subscription of a command. */
-  const latest = (command: 'live' | 'history'): FakeSubscription => {
+  const latest = (command: 'live' | 'history' | 'photos'): FakeSubscription => {
     const type = `roborock_dashboard/subscribe_${command}`;
     return subscriptions.filter((s) => s.message.type === type).at(-1)!;
   };
