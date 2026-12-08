@@ -8,6 +8,7 @@ import { formatTime } from '../../format/dates';
 import { obstacleName } from '../../format/labels';
 import { focusIfLost } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
+import { useScrollRegions } from '../../ui/region';
 import { FILTERS, Filters, Grid, newestFirst, type PhotoFilter } from './grid';
 import { Viewer } from './viewer';
 
@@ -191,6 +192,7 @@ export function PhotosPanel({ data, t, language }: PanelProps) {
     place.current!.order = shown.map((photo) => photo.uid);
   }
   const root = useRef<HTMLDivElement>(null);
+  useScrollRegions(root);
   // A photo left with Back while its change was on its way. When its tile goes,
   // as after a delete or a star removed in Favorites, the focus moves on; the
   // page is not scrolled, as the user may have moved on too.
@@ -339,7 +341,7 @@ export function PhotosPanel({ data, t, language }: PanelProps) {
     );
   }
   return (
-    <div class="photos-panel" ref={root}>
+    <div class="photos-panel" ref={root} data-scroll-name={t('region.photos')}>
       {content}
     </div>
   );

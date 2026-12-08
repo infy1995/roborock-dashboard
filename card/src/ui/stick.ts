@@ -9,13 +9,24 @@ const END = 4;
  * Scrolls `ref` to its end on mount, when `changes` changes and when the box
  * changes its size, unless the user scrolled away from the end.
  */
-export function useStickToEnd(ref: RefObject<HTMLElement | null>, changes: unknown): void {
+export function useStickToEnd(
+  ref: RefObject<HTMLElement | null>,
+  changes: unknown,
+  /** False while there is nothing to follow, as while the vacuum rests. */
+  on = true,
+): void {
   // Judged from the last scroll: content that grows below moves nothing by itself.
   const atEnd = useRef(true);
+  const following = useRef(on);
+  following.current = on;
 
   useLayoutEffect(() => {
     const element = ref.current!;
     const look = () => {
+      // A scroll while there is nothing to follow does not count for later.
+      if (!following.current) {
+        return;
+      }
       const now = element.scrollHeight - element.clientHeight - element.scrollTop < END;
       if (now !== atEnd.current) {
         atEnd.current = now;
@@ -30,7 +41,7 @@ export function useStickToEnd(ref: RefObject<HTMLElement | null>, changes: unkno
   }, []);
 
   const follow = () => {
-    if (atEnd.current) {
+    if (atEnd.current && following.current) {
       ref.current!.scrollTop = ref.current!.scrollHeight;
     }
   };
@@ -45,5 +56,13 @@ export function useStickToEnd(ref: RefObject<HTMLElement | null>, changes: unkno
     return () => observer.disconnect();
   }, []);
 
-  useLayoutEffect(follow, [changes]);
+  // Something to follow again starts at the end.
+  const was = useRef(on);
+  useLayoutEffect(() => {
+    if (on && !was.current) {
+      atEnd.current = true;
+    }
+    was.current = on;
+    follow();
+  }, [changes, on]);
 }

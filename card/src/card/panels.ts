@@ -1,6 +1,7 @@
 // The panels of the card. A new panel is a folder under panels/ and an entry
 // here; panels get their data ready and never see `hass`.
 import type { FunctionComponent } from 'preact';
+import type { VacuumFacts } from '../data/facts';
 import type { Loadable } from '../data/hooks';
 import type { PhotoChanges } from '../data/photo-changes';
 import type { HistoryPayload, LivePayload, PhotosPayload, RecordPayload } from '../data/types';
@@ -19,6 +20,8 @@ export interface DashboardData {
   history: Loadable<HistoryPayload>;
   /** The state of the vacuum in Home Assistant's words. */
   stateText: string | null;
+  /** What core's own entities say about the vacuum and its dock. */
+  facts: VacuumFacts;
   /** Adds older cleans to `history`. */
   loadMore(): void;
   /** Asks for `history` again, after older cleans could not be loaded. */

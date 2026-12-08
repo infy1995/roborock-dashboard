@@ -1,6 +1,8 @@
 import { render } from 'preact';
+import historyExample from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
+import type { Hass } from '../data/hass';
 import { createTranslator } from '../i18n';
 import {
   button,
@@ -48,10 +50,11 @@ const both: PanelDef[] = [
   { id: 'history', titleKey: 'panel.history', component: History },
 ];
 
-async function show(panels: readonly PanelDef[]) {
+async function show(panels: readonly PanelDef[], more: Partial<Hass> = {}) {
   const fake = fakeConnection();
   const calls: object[] = [];
   const hass = fakeHass({
+    ...more,
     connection: fake.connection,
     callWS: <T,>(message: object) => {
       calls.push(message);
@@ -72,6 +75,14 @@ async function show(panels: readonly PanelDef[]) {
 }
 
 describe('shell', () => {
+  // The card says that the fake registry gives the vacuum no device.
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('has the Now, History and Photos panels', () => {
     expect(PANELS.map((p) => p.id)).toEqual(['now', 'history', 'photos']);
   });
@@ -132,8 +143,57 @@ describe('shell', () => {
     expect(root.querySelector('.battery')).toBeNull();
     await settle(() => fake.latest('live').send({ battery: 82 }));
     expect(root.querySelector('.battery')?.textContent).toBe('Battery 82%');
+    // The icon beside it is decoration, filled to the level.
+    expect(root.querySelector('.battery svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(root.querySelector('.battery .battery-level')).not.toBeNull();
+    expect(root.querySelector('.battery .battery-bolt')).toBeNull();
     await settle(() => fake.latest('live').send({ battery: null }));
     expect(root.querySelector('.battery')?.textContent).toBe('Battery –');
+    expect(root.querySelector('.battery .battery-level')).toBeNull();
+  });
+
+  it('has a bolt in the battery while core says it charges', async () => {
+    const id = 'binary_sensor.robot_charging';
+    const plain = fakeHass();
+    const { root, fake } = await show(both, {
+      entities: {
+        [VACUUM]: { entity_id: VACUUM, platform: 'roborock', device_id: 'robot' },
+        [id]: { entity_id: id, platform: 'roborock', device_id: 'robot' },
+      },
+      states: {
+        ...plain.states,
+        [id]: { entity_id: id, state: 'on', attributes: { device_class: 'battery_charging' } },
+      },
+    });
+    await settle(() => fake.latest('live').send({ battery: 82 }));
+    expect(root.querySelector('.battery .battery-bolt')).not.toBeNull();
+  });
+});
+
+describe('shell and the last clean on Now', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('reads the last clean without letting the robot be asked, also again after a push', async () => {
+    const { root, fake, calls } = await show(PANELS);
+    await settle(() => fake.latest('live').send(liveIdle));
+    const records = [
+      { ...historyExample.records[0], record_id: 7 },
+      { ...historyExample.records[1], record_id: 6 },
+    ];
+    await settle(() => fake.latest('history').send({ records, total: 2, complete: true }));
+    expect(root.textContent).toContain('Last clean');
+    const read = { type: 'roborock_dashboard/record', entity_id: VACUUM, record_id: 7, fetch: false };
+    expect(calls).toEqual([read]);
+    // A new push that lists it, as after its timeline arrived.
+    await settle(() =>
+      fake.latest('history').send({ records: [...records], total: 2, complete: true }),
+    );
+    expect(calls).toEqual([read, read]);
   });
 });
 
@@ -366,6 +426,50 @@ describe('shell and the photos', () => {
       ]),
     );
     expect(JSON.stringify(debug.mock.calls)).not.toContain(UID);
+  });
+
+  it('gives the panels what core knows about the vacuum, anew with each hass', async () => {
+    const seen: DashboardData['facts'][] = [];
+    const hass = (progress: string) =>
+      fakeHass({
+        entities: {
+          [VACUUM]: { entity_id: VACUUM, platform: 'roborock', device_id: 'robot' },
+          'sensor.progress': {
+            entity_id: 'sensor.progress',
+            platform: 'roborock',
+            device_id: 'robot',
+            translation_key: 'clean_percent',
+          },
+        },
+        states: {
+          'sensor.progress': { entity_id: 'sensor.progress', state: progress, attributes: {} },
+        },
+      });
+    const card = (progress: string, root?: HTMLElement) =>
+      mount(
+        <Shell
+          hass={hass(progress)}
+          entityId={VACUUM}
+          name="Robot"
+          stateText="Cleaning"
+          panels={[
+            {
+              id: 'now',
+              titleKey: 'panel.now',
+              component: ({ data }) => {
+                seen.push(data.facts);
+                return null;
+              },
+            },
+          ]}
+          t={createTranslator('en')}
+        />,
+        root,
+      );
+    const root = await card('45');
+    expect(seen.at(-1)!.progress).toBe('45');
+    await card('46', root);
+    expect(seen.at(-1)!.progress).toBe('46');
   });
 
   it('keeps the photo changes of each vacuum apart, for as long as the card lives', async () => {

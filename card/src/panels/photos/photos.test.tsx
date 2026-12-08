@@ -12,6 +12,7 @@ import {
   fakeConnection,
   fakeHass,
   mount,
+  noFacts,
   settle,
   texts,
   VACUUM,
@@ -92,6 +93,7 @@ function element(
         mapShape: {},
         mapZoom: { places: new Map() },
         photoChanges: new PhotoChanges(),
+        facts: noFacts(),
         ...more,
       }}
       nav={nav}

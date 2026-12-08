@@ -12,6 +12,11 @@ export function formatArea(m2: number | null, language: string): string {
   return `${number.format(m2)} m²`;
 }
 
+/** A whole number in the language, as "1,234". */
+export function formatWhole(value: number, language: string): string {
+  return new Intl.NumberFormat(localeFor(language), { maximumFractionDigits: 0 }).format(value);
+}
+
 export function formatPercent(percent: number | null): string {
   return percent === null ? DASH : `${percent}%`;
 }

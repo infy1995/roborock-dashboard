@@ -1,0 +1,122 @@
+# Card look and behaviour
+
+The contract of the dashboard card in `card/`: how it is laid out, how it looks,
+how it words things, what it shows in each state and how it is used. Read it
+before changing the card or what it shows, and keep it: a pull request that
+changes one of these points updates this file, and a new lasting rule of the
+card goes here. How the card is built is in
+[ARCHITECTURE.md](ARCHITECTURE.md#dashboard-card); what users see is in
+[docs/card.md](docs/card.md).
+
+The numbered rules are kept by every change; the other points say what the card
+does today.
+
+## Layout
+
+1. **One width.** The header, the tabs and every panel live inside one content
+   width, at most 100rem, centred. A panel never sets its own page width; it
+   lays itself out by the width it gets.
+2. **Scrolling.** A column has one scrolling area, never two scrollbars stacked.
+   Where a column has room, opening more of one section does not move the
+   others.
+
+- Columns follow the width of the card (the forms `narrow`, `split`, `medium`,
+  `wide`) and, for three columns of "Now", the width of the panel (from
+  1400px, in the wide form). The stylesheet places one tree (rule 8), so nothing
+  loses its state when the width changes.
+- In a panel view that fills the window the page does not scroll; the columns
+  do. A box that scrolls on its own is a named region the keyboard reaches
+  (`useScrollRegions` of `card/src/ui/region.ts` names exactly the boxes the
+  stylesheet lets scroll).
+- What scrolls in that view today: in "Now" with three columns each column (the
+  steps of a running clean, the column of the last clean, the tiles); in the
+  column of the last clean, where it leaves its steps at least 10rem (measured,
+  `roomy`), the steps between its head and the cleans before it and the totals
+  at the bottom; otherwise that column as a whole. With a map in two columns the
+  list beside the map scrolls as one, the map staying in view, the warnings at
+  its top, never over the focus; while a clean runs the tiles come before the
+  steps there and the list follows the newest step. Where the warnings leave
+  less than 10rem below them (the columns marked `crowded`), the columns scroll
+  as one, the warnings with them. "History": the list,
+  and the facts with the timeline of a clean, as columns. "Photos": the photos,
+  below the tabs.
+
+## Look
+
+3. **One section.** Every section of every panel, present and future, is the
+   shared section component: its frame, spacing and title. No own frames, no
+   divider lines as section borders, no own title styles, no frame inside a
+   frame. The warnings are the one variant, in the warning colour. Lists inside
+   a section may have thin lines between their rows. Not sections: the header
+   and the tabs, the heading and summary of a panel, the map, the photo viewer
+   and the obstacle dialog.
+4. **Theme.** Colours come from theme variables; the colours of marks on the
+   map are the exception. The type takes the theme's family in fixed sizes. The
+   radius is the theme's card radius, at most 8px; in a panel view, which makes
+   its card square, the radius the theme keeps aside. Light and dark both work.
+5. **Rows.** In rows of a list the label is on the left and the value on the
+   right, in the same place in every row; values are short enough that they
+   never push labels around.
+
+## Content
+
+6. **Numbers.** Where the Roborock app shows the same thing, numbers read like
+   the app (a part's percent left and whole hours used, the total cleaning time
+   in whole hours); otherwise as Home Assistant words them.
+7. **Warnings.** Warnings are visible without scrolling and take no space when
+   there are none.
+
+- Texts live in the card's translations, in English and Polish, the same keys in
+  both. States of the vacuum are worded by Home Assistant.
+- Plain wording: short, the words of the Roborock app where it has one, no codes
+  except with an error.
+- A value the robot or Home Assistant did not report is a dash, never 0; an
+  unknown code or step shows its number.
+
+## States
+
+What the card does today, in every panel:
+
+- **Loading:** a notice, "Loading…", in place of what is not there yet; what was
+  shown stays while a new read is on its way.
+- **No data:** a notice that says why (no vacuum chosen, an entity that is
+  missing or not a Roborock vacuum, an empty history, no photos and why none
+  come). A part with nothing to show is left out, also a tile or a section. A
+  part read on its own (the steps of the last clean) is left out while it loads
+  and after a failed read.
+- **Failed read:** a notice in the alert role with the code. While Home
+  Assistant is away it says the card asks again by itself; it does, without
+  timers. Data shown before stays.
+- **Missing picture:** an empty frame keeps the room of a map that comes back by
+  itself; a photo that cannot be loaded says so in its frame.
+
+## Interaction
+
+- **Tap targets:** buttons are at least 40px high. Exceptions today: the photo
+  filters (32px high) and the zoom buttons and pins of the map (at least 32px).
+- **Keyboard and focus:** everything that can be used is reached with Tab, in
+  the order of reading; a box that scrolls on its own is a region with a name.
+  The focus is shown with an outline in the primary colour, drawn inside where
+  something scrolls so that it is not cut off. When content goes, the focus
+  moves to what took its place, not to the page.
+- **Nothing jumps:** "Show earlier" opens below its button; the steps of a
+  running clean stay at their end until the user scrolls away, also the list
+  beside the map in two columns; the history list keeps its place when a newer
+  clean arrives; a warning that comes or goes, a clean that starts or ends and a
+  change of width remount nothing.
+
+## Checking
+
+8. **One tree, every width.** One tree for every width; a change is checked at
+   phone, tablet, laptop and large panel widths, in English and Polish, also in
+   a browser without container units.
+9. **Owner sees it first.** A change of the card's look is shown to the owner in
+   screenshots of the demo (synthetic data only) before its pull request.
+
+- Light and dark themes are checked too (rule 4). The specs take away container
+  units with `withoutContainerUnits` of `card/e2e/card.ts`.
+- The browser specs in `card/e2e/` hold the rules that need a real browser:
+  `card/e2e/width.spec.ts` (rule 1, every tab), `card/e2e/look.spec.ts` (rule 3,
+  every tab), `card/e2e/now-layout.spec.ts` and `card/e2e/panel.spec.ts`
+  (rules 2, 7 and 8). The width and look specs walk the tabs by their buttons,
+  so a new panel is checked by them without editing them.

@@ -4,9 +4,9 @@ import { act } from 'preact/test-utils';
 import { mount } from '../testing/fake-hass';
 import { useStickToEnd } from './stick';
 
-function Probe({ changes }: { changes: unknown }) {
+function Probe({ changes, on }: { changes: unknown; on?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
-  useStickToEnd(ref, changes);
+  useStickToEnd(ref, changes, on);
   return <div ref={ref} />;
 }
 
@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 /** A box with a position of its own, which jsdom does not keep. */
-async function shown(changes: unknown) {
+async function shown(changes: unknown, on?: boolean) {
   const root = await mount(<div />);
   let top = 0;
   const set = vi.fn((value: number) => {
@@ -49,7 +49,7 @@ async function shown(changes: unknown) {
       delete (Element.prototype as { scrollTop?: number }).scrollTop;
     }
   });
-  await mount(<Probe changes={changes} />, root);
+  await mount(<Probe changes={changes} on={on} />, root);
   const box = root.firstElementChild!;
   return {
     root,
@@ -63,7 +63,7 @@ async function shown(changes: unknown) {
         box.dispatchEvent(new Event('scroll'));
       });
     },
-    update: (next: unknown) => mount(<Probe changes={next} />, root),
+    update: (next: unknown, now?: boolean) => mount(<Probe changes={next} on={now} />, root),
   };
 }
 
@@ -137,6 +137,26 @@ describe('useStickToEnd', () => {
     expect(view.top()).toBe(100);
     await act(() => render(null, view.root));
     expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows nothing while off, and starts at the end when it turns on', async () => {
+    const view = await shown('a', false);
+    expect(view.set).not.toHaveBeenCalled();
+    // A scroll up at rest does not count for the next clean.
+    await view.scroll(50);
+    expect(debug).not.toHaveBeenCalled();
+    high = 400;
+    await view.update('b', false);
+    expect(view.top()).toBe(50);
+    await view.update('b', true);
+    expect(view.top()).toBe(300);
+    // Even after a scroll up the time before.
+    await view.scroll(100);
+    await view.update('b', false);
+    await view.scroll(150);
+    high = 500;
+    await view.update('c', true);
+    expect(view.top()).toBe(400);
   });
 
   it('stops listening when it ends', async () => {

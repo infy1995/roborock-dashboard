@@ -2,16 +2,25 @@ import history from '../../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
 import type { DashboardData, Nav } from '../../card/panels';
+import type { VacuumFacts } from '../../data/facts';
 import { PhotoChanges } from '../../data/photo-changes';
 import type { HistoryPayload, LivePayload, RecordSummary, TimelineEvent } from '../../data/types';
 import { dayLabel, formatTime } from '../../format/dates';
 import { groupSteps } from '../../format/steps';
 import { createTranslator } from '../../i18n';
-import { button, mount, settle, texts } from '../../testing/fake-hass';
-import { NowPanel } from '.';
+import { button, mount, noFacts, settle, texts } from '../../testing/fake-hass';
+import { arrange, NowPanel } from '.';
 
 // Watched, not replaced.
 vi.mock('../../format/steps', { spy: true });
+
+// What the tiles and the map log is tested with them.
+beforeEach(() => {
+  vi.spyOn(console, 'debug').mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const t = createTranslator('en');
 const records = (history as HistoryPayload).records;
@@ -50,6 +59,7 @@ async function show(data: Partial<DashboardData>, nav: Partial<Nav> = {}, langua
         mapShape: {},
         mapZoom: { places: new Map() },
         photoChanges: new PhotoChanges(),
+        facts: noFacts(),
         ...data,
       }}
       nav={{ panel: 'now', recordId: null, available: () => true, open, ...nav }}
@@ -90,6 +100,7 @@ describe('now panel while cleaning', () => {
           mapShape: {},
           mapZoom: { places: new Map() },
           photoChanges: new PhotoChanges(),
+          facts: noFacts(),
         }}
         nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
         t={t}
@@ -368,7 +379,7 @@ describe('now panel map', () => {
     expect(root.querySelector('.summary')!.nextElementSibling).toBe(wrapper);
   });
 
-  it('keeps the map and the steps as two items, also with the button for earlier steps', async () => {
+  it('keeps the map, the steps and the tiles as three items, also with the button for earlier steps', async () => {
     const small: TimelineEvent[] = [1, 2, 3, 4, 5].map((n) => ({
       time: begin + 1000 + n,
       type: 'unknown',
@@ -381,7 +392,11 @@ describe('now panel map', () => {
     });
     expect(button(root, 'Show earlier')).toBeDefined();
     const wrapper = root.querySelector('.now-columns')!;
-    expect(wrapper.children).toHaveLength(2);
+    expect([...wrapper.children].map((child) => child.className)).toEqual([
+      'map-frame',
+      'section steps',
+      'tiles',
+    ]);
     expect(wrapper.children[1].querySelector('.earlier')).not.toBeNull();
     expect(wrapper.children[1].querySelector('.timeline')).not.toBeNull();
   });
@@ -392,7 +407,8 @@ describe('now panel map', () => {
       live: ready({ ...active, events: [] }),
     });
     const wrapper = root.querySelector('.now-columns')!;
-    expect(wrapper.children).toHaveLength(2);
+    expect(wrapper.children).toHaveLength(3);
+    expect(wrapper.children[1].className).toBe('section steps');
     expect(wrapper.querySelector('p.secondary')?.textContent).toBe(t('now.no_steps'));
   });
 
@@ -420,6 +436,7 @@ describe('now panel map', () => {
           mapShape: {},
           mapZoom: { places: new Map() },
           photoChanges: new PhotoChanges(),
+          facts: noFacts(),
         }}
         nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
         t={t}
@@ -454,6 +471,105 @@ describe('now panel map', () => {
     expect(columns.lastElementChild!.firstElementChild).toBe(root.querySelector('section'));
   });
 
+  it('puts the tiles after the last clean while idle', async () => {
+    const facts = { ...noFacts(), drying: '40 min' };
+    const { root } = await show({ live: ready(idle), mapPicture: mapPicture(), facts });
+    const columns = root.querySelector('.now-columns')!;
+    expect([...columns.children].map((child) => child.className)).toEqual([
+      'map-frame',
+      'beside',
+      'tiles',
+    ]);
+    expect(texts(columns, '.tiles h3')).toEqual(['Dock']);
+    // No tile repeats the battery or the state.
+    expect(columns.querySelector('.tiles')!.textContent).not.toMatch(/Battery|Charging/);
+  });
+
+  it('keeps the tiles where they are while a clean starts and ends', async () => {
+    const facts = { ...noFacts(), drying: '40 min', warnings: [{ key: 'dirty_water_full' as const }] };
+    const element = (live: LivePayload) => (
+      <NowPanel
+        data={{
+          live: ready(live),
+          history: list(records),
+          stateText: 'Cleaning',
+          loadMore: () => {},
+          retryMore: () => {},
+          useRecord: () => ({ status: 'loading' }),
+          ...noPhotos,
+          mapPicture: () => null,
+          failedPictures: new Set(),
+          mapShape: {},
+          mapZoom: { places: new Map() },
+          photoChanges: new PhotoChanges(),
+          facts,
+        }}
+        nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
+        t={t}
+        form="wide"
+        language="en"
+      />
+    );
+    const root = await mount(element(idle));
+    expect(texts(root, '.tiles h3')).toEqual(['Dock']);
+    await mount(element(active), root);
+    expect(texts(root, '.tiles h3')).toEqual(['This clean', 'Dock']);
+    await mount(element(idle), root);
+    expect(texts(root, '.tiles h3')).toEqual(['Dock']);
+  });
+
+  it.each([
+    ['idle', idle],
+    ['cleaning', active],
+  ])('puts the warnings first and keeps the rest when they come and go, %s', async (_, live) => {
+    const warned = { ...noFacts(), drying: '40 min', warnings: [{ key: 'dirty_water_full' as const }] };
+    const element = (facts: VacuumFacts) => (
+      <NowPanel
+        data={{
+          live: ready(live),
+          history: list(records),
+          stateText: 'Docked',
+          loadMore: () => {},
+          retryMore: () => {},
+          useRecord: () => ({ status: 'loading' }),
+          ...noPhotos,
+          mapPicture: () => picture,
+          failedPictures: new Set(),
+          mapShape: {},
+          mapZoom: { places: new Map() },
+          photoChanges: new PhotoChanges(),
+          facts,
+        }}
+        nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
+        t={t}
+        form="wide"
+        language="en"
+      />
+    );
+    const root = await mount(element({ ...warned, warnings: [] }));
+    const columns = root.querySelector('.now-columns')!;
+    const before = [...columns.children];
+    expect(before.map((child) => child.className)).toEqual([
+      'map-frame',
+      live.active ? 'section steps' : 'beside',
+      'tiles',
+    ]);
+    await mount(element(warned), root);
+    expect([...columns.children].map((child) => child.className)).toEqual([
+      'section section-warning now-warnings',
+      ...before.map((child) => child.className),
+    ]);
+    expect(texts(columns, '.now-warnings li')).toEqual(['Dirty water tank full']);
+    expect([...columns.children].slice(1)).toEqual(before);
+    for (const [index, child] of [...columns.children].slice(1).entries()) {
+      expect(child).toBe(before[index]);
+    }
+    await mount(element({ ...warned, warnings: [] }), root);
+    for (const [index, child] of [...columns.children].entries()) {
+      expect(child).toBe(before[index]);
+    }
+  });
+
   it('keeps one tree while idle, with and without a picture', async () => {
     const element = (current: { url: string; name: string } | null) => (
       <NowPanel
@@ -470,6 +586,7 @@ describe('now panel map', () => {
           mapShape: {},
           mapZoom: { places: new Map() },
           photoChanges: new PhotoChanges(),
+          facts: noFacts(),
         }}
         nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
         t={t}
@@ -490,14 +607,14 @@ describe('now panel map', () => {
     }
   });
 
-  it('keeps the steps alone in the columns when there is no picture', async () => {
+  it('keeps the steps and the tiles in the columns when there is no picture', async () => {
     const { root } = await show({});
     expect(image(root)).toBeNull();
     expect(root.querySelector('.map-frame')).toBeNull();
     const columns = root.querySelector('.now-columns')!;
-    expect([...columns.children].map((child) => child.className)).toEqual(['steps']);
+    expect([...columns.children].map((child) => child.className)).toEqual(['section steps', 'tiles']);
     expect(root.querySelector('.timeline')).not.toBeNull();
-    expect(root.querySelector('.timeline')!.parentElement?.className).toBe('steps');
+    expect(root.querySelector('.timeline')!.parentElement?.className).toBe('section steps');
   });
 
   it('shows no map and no line when the live data names none', async () => {
@@ -505,7 +622,7 @@ describe('now panel map', () => {
     const { root } = await show({ mapPicture: asked, live: ready({ ...active, map_entity: null }) });
     expect(asked).toHaveBeenCalledWith(null);
     expect(image(root)).toBeNull();
-    expect(root.querySelector('.now-columns')!.children).toHaveLength(1);
+    expect(root.querySelector('.now-columns')!.children).toHaveLength(2);
     expect(texts(root, 'p.secondary')).toEqual([]);
   });
 
@@ -566,6 +683,8 @@ describe('now panel in a fixed card', () => {
         mapShape: {},
         mapZoom: { places: new Map() },
         photoChanges: new PhotoChanges(),
+        // Something for the tiles while idle too.
+        facts: { ...noFacts(), drying: '40 min' },
       }}
       nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
       t={createTranslator(language)}
@@ -576,20 +695,44 @@ describe('now panel in a fixed card', () => {
   );
 
   const region = (root: ParentNode, selector: string) => {
-    const box = root.querySelector(selector)!;
+    const box = root.querySelector<HTMLElement>(selector)!;
     return ['tabindex', 'role', 'aria-label'].map((name) => box.getAttribute(name));
   };
 
   it.each([
+    ['.now-columns', active, 'en', 'Now'],
+    ['.now-columns', idle, 'pl', 'Teraz'],
     ['.steps', active, 'en', 'Steps'],
     ['.steps', active, 'pl', 'Kroki'],
     ['.beside', idle, 'en', 'Last clean'],
     ['.beside', idle, 'pl', 'Ostatnie sprzątanie'],
-  ])('names %s as a region the keyboard reaches (case %#)', async (selector, live, language, name) => {
+    ['.tiles', active, 'en', 'Vacuum and dock'],
+    ['.tiles', idle, 'pl', 'Robot i stacja'],
+  ])('names %s as a region only while the stylesheet lets it scroll (case %#)', async (selector, live, language, name) => {
     const root = await mount(element(live, true, language));
-    expect(region(root, selector)).toEqual(['0', 'region', name]);
-    await mount(element(live, false, language), root);
+    expect(root.querySelector(selector)!.getAttribute('data-scroll-name')).toBe(name);
     expect(region(root, selector)).toEqual([null, null, null]);
+    // Scrolling, it becomes one at the next render.
+    root.querySelector<HTMLElement>(selector)!.style.overflowY = 'auto';
+    await mount(element(live, false, language), root);
+    expect(region(root, selector)).toEqual(['0', 'region', name]);
+    root.querySelector<HTMLElement>(selector)!.style.overflowY = 'visible';
+    await mount(element(live, true, language), root);
+    expect(region(root, selector)).toEqual([null, null, null]);
+  });
+
+  // The map: see the pin that keeps the focus in obstacles.test.tsx.
+  it('keeps the tiles and the columns as a clean starts and ends', async () => {
+    const root = await mount(element(idle, true));
+    const kept = () => ['.now-columns', '.tiles'].map((selector) => root.querySelector(selector));
+    const before = kept();
+    expect(before).not.toContain(null);
+    await mount(element(active, true), root);
+    expect(root.querySelector('.steps')).not.toBeNull();
+    expect(kept()).toEqual(before);
+    kept().forEach((found, index) => expect(found).toBe(before[index]));
+    await mount(element(idle, true), root);
+    kept().forEach((found, index) => expect(found).toBe(before[index]));
   });
 
   it('follows new steps, and the card becoming fixed', async () => {
@@ -608,15 +751,93 @@ describe('now panel in a fixed card', () => {
         delete (Element.prototype as { scrollTop?: number }).scrollTop;
       }
     });
+    // The steps and the columns, either of which may be what scrolls.
     const root = await mount(element(active, false));
-    expect(set.mock.calls).toEqual([[500]]);
+    expect(set.mock.calls).toEqual([[500], [500]]);
     // A new message of the integration with the same steps.
     await mount(element({ ...active, events: [...active.events] }, false), root);
-    expect(set).toHaveBeenCalledTimes(1);
-    await mount(element(active, true), root);
     expect(set).toHaveBeenCalledTimes(2);
+    await mount(element(active, true), root);
+    expect(set).toHaveBeenCalledTimes(4);
     const added = { ...active.events.at(-1)!, time: active.events.at(-1)!.time + 30 };
     await mount(element({ ...active, events: [...active.events, added] }, true), root);
-    expect(set).toHaveBeenCalledTimes(3);
+    expect(set).toHaveBeenCalledTimes(6);
+    // At rest the columns follow nothing.
+    await mount(element(idle, true), root);
+    expect(set).toHaveBeenCalledTimes(6);
+  });
+});
+
+describe('what the columns tell the stylesheet', () => {
+  const columns = (warned: boolean, height: number, warnings: number) => {
+    const element = document.createElement('div');
+    element.innerHTML = warned ? '<section class="now-warnings"></section><div></div>' : '<div></div>';
+    Object.defineProperty(element, 'clientHeight', { value: height });
+    const first = element.firstElementChild!;
+    Object.defineProperty(first, 'offsetHeight', { value: warnings });
+    return element;
+  };
+  const font = (size: string) => {
+    document.documentElement.style.fontSize = size;
+    onTestFinished(() => {
+      document.documentElement.style.fontSize = '';
+    });
+  };
+
+  it.each([
+    [false, 100, 0, '', false, ''],
+    [true, 500, 100, '', false, '116px'],
+    [true, 300, 130, '', true, ''],
+    [true, 300, 100, '', false, '116px'],
+    [true, 300, 100, '20px', true, ''],
+  ])(
+    'warned %s, %spx high, warnings %spx, root font %s: crowded %s, room for the warnings %s',
+    (warned, height, warnings, size, crowded, padding) => {
+      font(size);
+      const element = columns(warned, height, warnings);
+      arrange(element);
+      expect(element.classList.contains('crowded')).toBe(crowded);
+      expect(element.style.getPropertyValue('--warnings-room')).toBe(padding);
+      // Not the list's padding, which would also hold for the pins of the map.
+      expect(element.style.scrollPaddingTop).toBe('');
+    },
+  );
+
+  /** A column of the last clean, its parts as high as given, its steps where given. */
+  const lastClean = (column: number, steps: boolean, warned = false) => {
+    const element = columns(warned, 1000, 900);
+    element.insertAdjacentHTML(
+      'beforeend',
+      '<div class="beside"><section class="last-clean"></section><section class="previous"></section><section class="totals"></section></div>',
+    );
+    const beside = element.querySelector<HTMLElement>('.beside')!;
+    Object.defineProperty(beside, 'clientHeight', { value: column });
+    const clean = beside.querySelector('.last-clean')!;
+    const rect = (box: Element, top: number, bottom: number) => {
+      box.getBoundingClientRect = () => ({ top, bottom, height: bottom - top }) as DOMRect;
+    };
+    rect(clean, 0, 300);
+    rect(beside.querySelector('.previous')!, 0, 100);
+    rect(beside.querySelector('.totals')!, 0, 50);
+    if (steps) {
+      const list = clean.appendChild(document.createElement('div'));
+      list.className = 'last-steps';
+      // 80 px of head above, 20 px below.
+      rect(list, 80, 280);
+    }
+    return element;
+  };
+
+  it.each([
+    // 100 + 16, 50 + 16, 80 and 20 around the steps leave 160 px of 442.
+    [442, true, false, true],
+    [441, true, false, false],
+    [2000, false, false, false],
+    // Crowded by the warnings, the columns scroll as one anyway.
+    [2000, true, true, false],
+  ])('a column of %spx, steps %s, warned %s: roomy %s', (column, steps, warned, roomy) => {
+    const element = lastClean(column, steps, warned);
+    arrange(element);
+    expect(element.classList.contains('roomy')).toBe(roomy);
   });
 });

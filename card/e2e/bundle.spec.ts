@@ -40,8 +40,8 @@ test('the built bundle shows a card', async ({ page }) => {
         hass: object;
       };
       card.setConfig({ type: `custom:${type}`, entity: 'vacuum.demo_robot' });
-      const counts = window as { recordRequests?: number };
-      counts.recordRequests = 0;
+      const asked = window as { requests?: object[] };
+      asked.requests = [];
       card.hass = {
         states: {
           'vacuum.demo_robot': { entity_id: 'vacuum.demo_robot', state: 'docked', attributes: {} },
@@ -50,9 +50,9 @@ test('the built bundle shows a card', async ({ page }) => {
         config: { components: ['roborock_dashboard'] },
         language: 'en',
         formatEntityState: () => 'Docked',
-        // Only a record is asked for this way, and none is open here.
-        callWS: () => {
-          counts.recordRequests! += 1;
+        // Only a record is asked for this way: here the last clean on "Now".
+        callWS: (message: object) => {
+          asked.requests!.push(message);
           return new Promise(() => {});
         },
         connection: {
@@ -106,8 +106,16 @@ test('the built bundle shows a card', async ({ page }) => {
   // The argument, not the text: Playwright leaves the `%s` of the message in it.
   const said = info.find((message) => message.text().startsWith('Roborock Dashboard card '));
   expect(await said?.args()[1]?.jsonValue(), 'the version in the console').toBe(version);
+  // The last clean was not opened: the robot must not be asked for it.
   expect(
-    await page.evaluate(() => (window as { recordRequests?: number }).recordRequests),
+    await page.evaluate(() => (window as { requests?: object[] }).requests),
     'records asked for',
-  ).toBe(0);
+  ).toEqual([
+    {
+      type: 'roborock_dashboard/record',
+      entity_id: 'vacuum.demo_robot',
+      record_id: json('../../tests/fixtures/websocket/history.json').records[0].record_id,
+      fetch: false,
+    },
+  ]);
 });

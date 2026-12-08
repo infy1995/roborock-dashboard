@@ -3,7 +3,12 @@
 export interface HassEntity {
   entity_id: string;
   state: string;
-  attributes: { friendly_name?: string; entity_picture?: string };
+  attributes: {
+    friendly_name?: string;
+    entity_picture?: string;
+    unit_of_measurement?: string;
+    device_class?: string;
+  };
 }
 
 export interface HassConnection {
@@ -20,7 +25,12 @@ export interface HassConnection {
 export interface Hass {
   states: Record<string, HassEntity | undefined>;
   /** The entity registry, as far as the frontend gets it. */
-  entities: Record<string, { entity_id: string; platform?: string; device_id?: string }>;
+  entities: Record<
+    string,
+    { entity_id: string; platform?: string; device_id?: string; translation_key?: string }
+  >;
+  /** The device registry, by device id. */
+  devices?: Record<string, { identifiers: [string, string][] } | undefined>;
   config: { components: string[] };
   language: string;
   formatEntityState(state: HassEntity): string;

@@ -137,7 +137,9 @@ test('in a card narrower than a tile the tiles fit it', async ({ page }) => {
 test('in the panel view the list keeps its place too @desktop', async ({ page }) => {
   const card = await openPhotos(page, { view: 'panel' });
   await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
-  const panel = card.locator('.panel');
+  // The photos scroll in their own region, under the tabs.
+  const panel = card.getByRole('region', { name: 'Photos', exact: true });
+  await expect(panel).toHaveClass('photos-panel');
   const opened = tiles(card).nth(34);
   await opened.scrollIntoViewIfNeeded();
   const before = await panel.evaluate((element) => element.scrollTop);

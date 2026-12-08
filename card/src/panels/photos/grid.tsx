@@ -4,6 +4,7 @@ import { dayLabel, formatTime } from '../../format/dates';
 import { obstacleName } from '../../format/labels';
 import type { Translate } from '../../i18n';
 import { Notice } from '../../ui/notice';
+import { Section } from '../../ui/section';
 
 export type PhotoFilter = 'all' | 'pets' | 'obstacles' | 'starred';
 
@@ -131,8 +132,7 @@ export function Grid({
   return (
     <>
       {byDay(photos).map((day) => (
-        <div class="photo-day" key={day.key}>
-          <h3>{dayLabel(seenAt(day.photos[0]), now, t, language)}</h3>
+        <Section class="photo-day" key={day.key} title={dayLabel(seenAt(day.photos[0]), now, t, language)}>
           <ul>
             {day.photos.map((photo) => {
               const name = obstacleName(photo, t);
@@ -178,7 +178,7 @@ export function Grid({
               );
             })}
           </ul>
-        </div>
+        </Section>
       ))}
     </>
   );

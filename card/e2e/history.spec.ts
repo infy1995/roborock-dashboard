@@ -327,7 +327,7 @@ test('the history and a clean in Polish and the dark theme', async ({ page }, te
   await expect(row.locator('.record-line')).toHaveText(['25 m² w 15 min', 'Przycisk na robocie']);
   await expect(card.locator('.record .interrupted').first()).toHaveText('Przerwane');
   await expect(card.getByRole('button', { name: 'Pokaż starsze', exact: true })).toBeVisible();
-  await expect(card.locator('.day h3').first()).toHaveCSS('color', primary);
+  await expect(card.locator('.day h3').first()).toHaveCSS('color', secondary);
   await expect(row).toHaveCSS('color', primary);
   await expect(row.locator('time')).toHaveCSS('color', secondary);
   await shot(card, testInfo, 'history-pl-dark');
