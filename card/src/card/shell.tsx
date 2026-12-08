@@ -26,16 +26,29 @@ export interface CardMemory {
   mapShape: ShapeMemory;
   /** How far each map is zoomed in, and where. */
   mapZoom: ZoomMemory;
-  /** The photo changes on their way and the refused ones, also while another tab is open. */
-  photoChanges: PhotoChanges;
+  /**
+   * The photo changes on their way and the refused ones, by vacuum, also while
+   * another tab is open or the card shows another vacuum.
+   */
+  photoChanges: Map<string, PhotoChanges>;
 }
 
 export const newCardMemory = (): CardMemory => ({
   failedPictures: new Set(),
   mapShape: {},
   mapZoom: { places: new Map() },
-  photoChanges: new PhotoChanges(),
+  photoChanges: new Map(),
 });
+
+/** Those of one vacuum, new the first time. */
+function photoChangesOf(memory: CardMemory, entityId: string): PhotoChanges {
+  let changes = memory.photoChanges.get(entityId);
+  if (!changes) {
+    changes = new PhotoChanges();
+    memory.photoChanges.set(entityId, changes);
+  }
+  return changes;
+}
 
 export function Shell(props: {
   hass: Hass;
@@ -127,7 +140,7 @@ export function Shell(props: {
     failedPictures: memory.failedPictures,
     mapShape: memory.mapShape,
     mapZoom: memory.mapZoom,
-    photoChanges: memory.photoChanges,
+    photoChanges: photoChangesOf(memory, entityId),
   };
   // The open panel is never taken away from the user.
   const tabs = panels.filter(

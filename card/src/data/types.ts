@@ -27,7 +27,8 @@ export interface LivePayload {
    */
   map_entity?: string | null;
   /**
-   * Whether the vacuum supports obstacle photos or has saved ones. Missing in an
+   * Whether there are saved photos, or there can be: the vacuum supports them,
+   * saving is on and the Roborock app does not have them off. Missing in an
    * older integration, which counts as false.
    */
   has_photos_tab?: boolean;
@@ -52,6 +53,8 @@ export interface PhotosPayload {
   supported: boolean;
   /** Whether the option to save photos is on. */
   saving: boolean;
+  /** Whether the robot said that obstacle photos are off in the Roborock app. */
+  capture_off: boolean;
   /** False if what is saved cannot be read; `photos` is then empty. */
   readable: boolean;
   /** Unstarred photos older than this many days are deleted. */

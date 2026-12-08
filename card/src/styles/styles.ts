@@ -523,7 +523,8 @@ dt {
 }
 .photo-day ul {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  /* One column narrower than a tile where the card is narrower than one. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
   gap: 12px 8px;
   margin-top: 8px;
 }

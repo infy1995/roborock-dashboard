@@ -7,6 +7,7 @@ import logging
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -299,19 +300,50 @@ async def test_the_live_payload_says_when_there_is_a_tab(
     assert (await _ask(client, "live", entity))["result"]["has_photos_tab"] is True
 
 
-async def test_a_vacuum_that_takes_photos_has_a_tab(
+async def _event(client) -> dict[str, Any]:
+    return (await client.receive_json())["event"]
+
+
+async def test_without_photos_the_tab_follows_saving_and_the_app(
     hass: HomeAssistant,
     make_roborock_entry,
     hass_storage: dict[str, Any],
     hass_ws_client,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     entry, entity = await _setup(hass, make_roborock_entry, hass_storage, [])
-    manager = manager_of(entry, DUID)
-    manager.source._api.obstacle_photos = object()
-    client = await hass_ws_client(hass)
+    manager_of(entry, DUID).source._api.obstacle_photos = object()
+    live = await hass_ws_client(hass)
+    listed = await hass_ws_client(hass)
+    # Saving is off by default: nothing would come.
+    assert (await _ask(live, "live", entity))["result"]["has_photos_tab"] is False
+    assert (await _ask(listed, "photos", entity))["result"]["supported"] is True
+    await _ask(live, "subscribe_live", entity)
+    assert (await _event(live))["has_photos_tab"] is False
 
-    assert (await _ask(client, "live", entity))["result"]["has_photos_tab"] is True
-    assert (await _ask(client, "photos", entity))["result"]["supported"] is True
+    hass.config_entries.async_update_entry(
+        entry, options={"save_obstacle_photos": True, "photo_retention_days": 7}
+    )
+    await hass.async_block_till_done()
+    # The app's setting is not known yet.
+    while not (await _event(live))["has_photos_tab"]:
+        pass
+    await _ask(listed, "subscribe_photos", entity)
+    assert (await _event(listed))["capture_off"] is False
+
+    collector = manager_of(entry, DUID).photos
+    monkeypatch.setattr(
+        collector.source, "photos_enabled", AsyncMock(return_value=False)
+    )
+    await collector.async_run(("enabled", None))
+    assert (await _event(live))["has_photos_tab"] is False
+    assert (await _event(listed))["capture_off"] is True
+    # The same answer again tells nobody.
+    await collector.async_run(("enabled", None))
+
+    # A saved photo keeps the tab, whatever the settings.
+    await collector.store.async_add(UIDS[0], 49, JPG, seen_at(1, 12, 0))
+    assert (await _event(live))["has_photos_tab"] is True
 
 
 async def test_a_new_manager_takes_the_subscription_over(
@@ -332,9 +364,13 @@ async def test_a_new_manager_takes_the_subscription_over(
     await client.receive_json()
     assert len(store._listeners) == before + 2
 
+    assert len(manager.photos._listeners) == 2
+
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     assert len(store._listeners) == before + 2
+    collector = manager_of(entry, DUID).photos
+    assert len(collector._listeners) == 2
     for number in (subscribed["id"], live["id"]):
         await client.send_json_auto_id(
             {"type": "unsubscribe_events", "subscription": number}
@@ -345,3 +381,4 @@ async def test_a_new_manager_takes_the_subscription_over(
         assert answer["success"]
 
     assert len(store._listeners) == before
+    assert collector._listeners == []

@@ -144,6 +144,23 @@ class PhotoCollector:
         self._map_error: str | None = None
         # Whether the last claim was refused (logged once per wait).
         self._refused = False
+        self._listeners: list[Callable[[], None]] = []
+
+    def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Call ``listener`` when the robot's answer about photos changes."""
+        self._listeners.append(listener)
+
+        def remove() -> None:
+            # Harmless when called again.
+            if listener in self._listeners:
+                self._listeners.remove(listener)
+
+        return remove
+
+    @property
+    def capture_off(self) -> bool:
+        """Whether the robot said it takes no photos (off in the Roborock app)."""
+        return self._enabled is False
 
     def next_job(self) -> PhotoJob | None:
         """Return the job to run now, if any; sends nothing."""
@@ -232,13 +249,29 @@ class PhotoCollector:
         try:
             enabled = await self.source.photos_enabled()
         except Exception as err:
-            self._asked, self._enabled = time.monotonic(), None
+            self._know(None)
             self._note_capture(type(err).__name__)
             if isinstance(err, PhotoTimeout):
                 self._note_timeout()
             return
-        self._asked, self._enabled = time.monotonic(), enabled
+        self._know(enabled)
         self._note_capture("on" if enabled else "off")
+
+    def _know(self, enabled: bool | None) -> None:
+        """Keep the robot's answer; tell the listeners when it changed."""
+        changed = enabled != self._enabled
+        self._asked, self._enabled = time.monotonic(), enabled
+        if not changed:
+            return
+        for listener in list(self._listeners):
+            try:
+                listener()
+            except Exception as err:
+                _LOGGER.debug(
+                    "Obstacle photo capture of %s: a listener failed: %s",
+                    self._short,
+                    type(err).__name__,
+                )
 
     async def _async_photo(self, ref: ObstaclePhotoRef) -> None:
         uid = photo_uid(ref.photo_id)

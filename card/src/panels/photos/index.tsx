@@ -122,8 +122,8 @@ export function PhotosPanel({ data, t, language }: PanelProps) {
   const [retries, setRetries] = useState(0);
   const photos = data.usePhotos(retries);
   const payload = photos.status === 'ready' ? photos.data : null;
-  /** The links of the pictures that failed to load. */
-  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
+  /** The links of the pictures that failed to load, with the list they failed in. */
+  const [failures, setFailures] = useState<ReadonlyMap<string, PhotosPayload | null>>(new Map());
   // The list that last made the panel ask anew, and the first one that answered.
   const asked = useRef<{ from: PhotosPayload | null; answer: PhotosPayload | null }>({
     from: null,
@@ -132,13 +132,22 @@ export function PhotosPanel({ data, t, language }: PanelProps) {
   if (payload && asked.current.from && !asked.current.answer && payload !== asked.current.from) {
     asked.current.answer = payload;
   }
+  // Links signed again within the same second are the same: the answer forgets
+  // what failed in the list that asked for it, so that its pictures are tried.
+  useLayoutEffect(() => {
+    const { from, answer } = asked.current;
+    if (payload === answer && [...failures.values()].includes(from)) {
+      setFailures((old) => new Map([...old].filter(([, list]) => list !== from)));
+    }
+  }, [payload]);
+  const failed: ReadonlySet<string> = new Set(failures.keys());
   /** Those of them that new links did not help: they say so. */
   const [gaveUp, setGaveUp] = useState<ReadonlySet<string>>(new Set());
   const said = useRef<string | null>(null);
   // Once for a list; never for the first one with new links, whose pictures
   // then fail for another reason, so that it does not go on for ever.
   const onFail = (photo: Photo) => {
-    setFailed((old) => new Set(old).add(photo.url));
+    setFailures((old) => new Map(old).set(photo.url, payload));
     const reason =
       payload === asked.current.from
         ? 'already asked for this list'
@@ -246,7 +255,7 @@ export function PhotosPanel({ data, t, language }: PanelProps) {
   } else if (!photos.data.readable) {
     content = <Notice alert>{t('photos.unreadable')}</Notice>;
   } else {
-    const { saving, supported } = photos.data;
+    const { saving, supported, capture_off: captureOff } = photos.data;
     content = (
       <>
         <div class="photo-grid" hidden={viewed !== undefined}>
@@ -271,9 +280,18 @@ export function PhotosPanel({ data, t, language }: PanelProps) {
             </div>
           )}
           {photos.data.photos.length === 0 ? (
-            // A vacuum that sends no photos gets none: nothing is promised.
+            // Seen where the tab stays open after the last photo went. Photos are
+            // promised only if they can come; else the first reason is named.
             <Notice>
-              {t(supported ? (saving ? 'photos.empty' : 'photos.saving_off') : 'photos.none')}
+              {t(
+                !supported
+                  ? 'photos.none'
+                  : !saving
+                    ? 'photos.saving_off'
+                    : captureOff
+                      ? 'photos.capture_off'
+                      : 'photos.empty',
+              )}
             </Notice>
           ) : (
             <Grid

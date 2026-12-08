@@ -1,5 +1,5 @@
 // Obstacle photos for the demo: drawings, never real photos. Each is an inline
-// SVG picture of 4:3, a floor seen from the robot with one thing on it.
+// SVG picture of 4:3 but one, a floor seen from the robot with one thing on it.
 import type { Photo } from '../src/data/types';
 
 /** What each photo shows, in turn, with its code as the robot would send it. */
@@ -92,10 +92,20 @@ function thing(type: string, n: number): string {
   }
 }
 
+/**
+ * The one photo that is not 4:3 but 8:3, the 21st, so that the browser tests see
+ * that the viewer shows a picture whole.
+ */
+const WIDE_PHOTO = 21;
+
 /** The drawing of a photo, as an inline picture. */
 function drawing(type: string, n: number): string {
+  const frame =
+    n === WIDE_PHOTO
+      ? 'width="960" height="360" viewBox="0 180 640 240"'
+      : 'width="640" height="480" viewBox="0 0 640 480"';
   const svg =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480">' +
+    `<svg xmlns="http://www.w3.org/2000/svg" ${frame}>` +
     '<defs><radialGradient id="v" r="0.75"><stop offset="0.55" stop-opacity="0"/>' +
     '<stop offset="1" stop-opacity="0.5"/></radialGradient></defs>' +
     FLOORS[n % FLOORS.length] +

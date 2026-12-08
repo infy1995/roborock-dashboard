@@ -21,7 +21,9 @@ changes bump the minor version.
   delete it. Everyone who can sign in to your Home Assistant can do both.
   Removing a photo from favorites that would have expired by now deletes it; the
   card asks first (also a day before, to allow for a clock that is behind). In
-  the Media panel, favorites have a "Favorites" folder.
+  the Media panel, favorites have a "Favorites" folder. While no photo is saved,
+  the tab is there only if photos can come: the vacuum supports them, saving is
+  on, and they are not switched off in the Roborock app.
 - Websocket API: new commands `roborock_dashboard/photos`,
   `roborock_dashboard/subscribe_photos`, `roborock_dashboard/photo_update` and
   `roborock_dashboard/photo_delete`, and the live payload has `has_photos_tab`.

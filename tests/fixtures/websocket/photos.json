@@ -1,6 +1,7 @@
 {
   "supported": true,
   "saving": true,
+  "capture_off": false,
   "readable": true,
   "keep_days": 7,
   "max_unstarred": 500,

@@ -372,14 +372,38 @@ async def test_capture_off_asks_for_no_photo(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
     setup.robot.enabled = False
+    # What it knows is told on change, for the tab of the card.
+    heard: list[bool] = []
+    remove = setup.manager.photos.add_listener(
+        lambda: heard.append(setup.manager.photos.capture_off)
+    )
+    assert setup.manager.photos.capture_off is False  # not known yet
     assert await setup.poll() == ["enabled"]
     assert await setup.poll(seconds=300) == []
     assert await setup.poll(seconds=300) == []  # 600 s: not more than that
     assert await setup.poll(seconds=1) == ["enabled"]  # still off
     assert caplog.messages.count("Obstacle photo capture of ...1234: off") == 1
+    assert heard == [True]
     setup.robot.enabled = True
     assert await setup.poll(seconds=601) == ["enabled"]
     assert await setup.poll() == [f"photo {IDS[0]}"]
+    assert heard == [True, False]
+    remove()
+    remove()  # harmless again
+
+
+async def test_a_failing_capture_listener_is_logged(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    def broken() -> None:
+        raise RuntimeError
+
+    setup.manager.photos.add_listener(broken)
+    setup.robot.enabled = False
+    assert await setup.poll() == ["enabled"]
+    assert "Obstacle photo capture of ...1234: a listener failed: RuntimeError" in (
+        caplog.messages
+    )
 
 
 async def test_a_failed_capture_check_is_asked_again_later(

@@ -319,6 +319,44 @@ describe('shell and the photos', () => {
     );
     expect(JSON.stringify(debug.mock.calls)).not.toContain(UID);
   });
+
+  it('keeps the photo changes of each vacuum apart, for as long as the card lives', async () => {
+    const memory = newCardMemory();
+    const seen: DashboardData['photoChanges'][] = [];
+    const card = (entityId: string, root?: HTMLElement) =>
+      mount(
+        <Shell
+          hass={fakeHass()}
+          entityId={entityId}
+          name="Robot"
+          stateText="Cleaning"
+          memory={memory}
+          panels={[
+            {
+              id: 'now',
+              titleKey: 'panel.now',
+              component: ({ data }) => {
+                seen.push(data.photoChanges);
+                return null;
+              },
+            },
+          ]}
+          t={createTranslator('en')}
+        />,
+        root,
+      );
+    const root = await card(VACUUM);
+    const first = seen.at(-1)!;
+    await card('vacuum.other', root);
+    const other = seen.at(-1)!;
+    expect(other).not.toBe(first);
+    // The same vacuum again, also in a new shell: its changes are those it had.
+    await card(VACUUM, root);
+    expect(seen.at(-1)).toBe(first);
+    render(null, root);
+    await card('vacuum.other');
+    expect(seen.at(-1)).toBe(other);
+  });
 });
 
 describe('shell and the form', () => {

@@ -925,7 +925,9 @@ async def test_a_star_that_cannot_be_written_changes_nothing(
 ) -> None:
     store = await _loaded(hass)
     await store.async_add(UID, 49, JPEG, NOW)
-    calls = _heard(store)
+    # A client that subscribed during the write saw the star: it hears it go.
+    heard: list[bool] = []
+    store.add_listener(lambda: heard.append(store.get(UID).starred))
 
     with monkeypatch.context() as patched:
         _fail_writes(patched)
@@ -933,7 +935,7 @@ async def test_a_star_that_cannot_be_written_changes_nothing(
             await store.async_set_starred(UID, True)
 
     assert not store.get(UID).starred
-    assert calls == []
+    assert heard == [False]
     await store.async_flush()
     assert _stored(tmp_path)["photos"][0]["starred"] is False
 
@@ -944,7 +946,9 @@ async def test_a_delete_that_cannot_be_written_changes_nothing(
     store = await _loaded(hass)
     for uid in (UID, UID_2, UID_3):
         await store.async_add(uid, 49, JPEG, NOW)
-    calls = _heard(store)
+    # A client that subscribed during the write missed the photo: it hears it back.
+    heard: list[bool] = []
+    store.add_listener(lambda: heard.append(store.get(UID_2) is not None))
 
     with monkeypatch.context() as patched:
         _fail_writes(patched)
@@ -953,7 +957,7 @@ async def test_a_delete_that_cannot_be_written_changes_nothing(
 
     assert store.get(UID_2) is not None
     assert store.path(UID_2) is not None
-    assert calls == []
+    assert heard == [True]
     await store.async_flush()
     assert [item["uid"] for item in _stored(tmp_path)["photos"]] == [UID, UID_2, UID_3]
     assert _stored(tmp_path)["gone"] == []

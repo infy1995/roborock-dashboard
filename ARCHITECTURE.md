@@ -415,9 +415,17 @@ lost the file, and is then left out.
   warning quotes it. No part of a request goes into a path of a file.
 - The websocket commands of `websocket_photos.py` list what has a file, with
   links signed for `PHOTO_URL_HOURS`, and star and delete through the store.
-  A subscription hears every change of the store (`add_listener`), as does that
-  of the live clean for `has_photos_tab`. A star or delete that cannot be
-  written to the index changes nothing.
+  A subscription hears every change of the store (`add_listener`) and of the
+  collector's last capture answer (`PhotoCollector.add_listener`, told only when
+  `capture_off` changes), as does that of the live clean for `has_photos_tab`.
+  `has_photos_tab` (`websocket.py`) is true while a saved photo has its file,
+  else only if more can come: `supports_photos`, the option on and not
+  `capture_off`. It asks the robot nothing; `capture_off` is the answer the
+  collector already has, false until it asked, which it does only with the
+  option on. An option change reloads the entry, and the subscriptions move to
+  the new manager. A star or delete that cannot be
+  written to the index changes nothing; the listeners hear the old state again,
+  for a subscription that began during the write.
 - The media source (`media_source.py`, the manifest depends on `media_source`)
   has the identifiers: none (one folder per vacuum with photos, named as its
   device), `<vacuum>` ("Favorites", the starred photos, if any, then a folder
@@ -522,7 +530,7 @@ next to their sources; their stand-in for `hass` is
 | `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`), their payload types (`card/src/data/types.ts`) the hooks that hold the data (`card/src/data/hooks.ts`), and the photo changes on their way and refused (`card/src/data/photo-changes.ts`). |
 | `panels/now/` | The "Now" panel: the current clean, or the last one. |
 | `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one clean with its facts and timeline (`card/src/panels/history/details.tsx`), which of the two are shown (`card/src/panels/history/index.tsx`: one of them, or in a medium or wide card both side by side, with the newest clean until one is opened) and the mark of an interrupted clean (`card/src/panels/history/result.tsx`). |
-| `panels/photos/` | The "Photos" panel: the filters and the saved photos by day (`card/src/panels/photos/grid.tsx`), one photo with its star and delete (`card/src/panels/photos/viewer.tsx`), and which of the two is shown, new links for pictures that fail, the refusals shown over the grid (those whose photo is not open), and the place and focus on the way back, also when a photo left during its change goes (`card/src/panels/photos/index.tsx`). The changes on their way and the refused ones, by photo, are kept for the life of the card element in `CardMemory.photoChanges` (`card/src/data/photo-changes.ts`), so they outlast a switch of tabs. |
+| `panels/photos/` | The "Photos" panel: the filters and the saved photos by day (`card/src/panels/photos/grid.tsx`), one photo with its star and delete (`card/src/panels/photos/viewer.tsx`), and which of the two is shown, new links for pictures that fail, the refusals shown over the grid (those whose photo is not open), and the place and focus on the way back, also when a photo left during its change goes (`card/src/panels/photos/index.tsx`). The changes on their way and the refused ones, by photo, are kept for the life of the card element in `CardMemory.photoChanges`, one `PhotoChanges` (`card/src/data/photo-changes.ts`) for each vacuum entity, so they outlast a switch of tabs and of the card's vacuum. |
 | `ui/` | Parts panels share: the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), the arithmetic of a zoomed map (`card/src/ui/zoom.ts`), what the mouse and fingers do with it (`card/src/ui/zoom-gestures.ts`) and where the zoom of each map is kept (`card/src/ui/zoom-store.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`) and whether the card can be seen (`card/src/ui/visible.ts`). |
 | `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`), which also gives a clean start the fields of the clean-start event sent in the same second. `card/src/format/settings.ts` decodes what a settings step changed, without texts. `card/src/format/starts.ts` decides what the start of a clean or a room shows, without texts. |
 | `i18n/` | The texts, in English and Polish. |
@@ -538,7 +546,9 @@ A registry entry may say with `shown` whether the card has a tab for it now;
 without it the tab is always there. The shell shows the tabs that are shown and
 the open one, which is never taken away, and logs each change of a tab with
 `shown`, once the live data answered or failed. "Photos" is such a tab: shown
-when the live data is there with `has_photos_tab`.
+when the live data is there with `has_photos_tab`. As an open tab stays, its
+empty list names why no photos come (`supported`, `saving`, `capture_off` of
+the photos payload, in that order).
 
 The saved photos are not part of the shell's data: the "Photos" panel calls
 `usePhotos` itself (through `DashboardData`), a standing subscription of
@@ -547,7 +557,9 @@ so its links are fresh at each opening and it renews after a reconnect as the
 others do. A link stops working after a day and after a restart. A picture that
 fails to load therefore makes the panel subscribe anew (a higher `retries`), at
 most once for a list and never from the first list that answers such a retry, so
-that a picture broken for good does not loop. No clock or visibility rule is
+that a picture broken for good does not loop. That answer forgets what failed in
+the list that asked for it, as links signed again within the same second are
+the same, so its pictures are tried again. No clock or visibility rule is
 needed, unlike for the map, as `PhotoView` answers an old link with 404, which is
 not counted as a failed login. Star and delete go through `starPhoto` and
 `deletePhoto` of `DashboardData`, which resolve to null or the error code; the

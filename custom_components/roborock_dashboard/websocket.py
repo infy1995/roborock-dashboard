@@ -19,6 +19,7 @@ from .history import CleanHistory
 from .history_entry import HistoryEntry
 from .live import LiveClean
 from .manager import RecordNotListed, VacuumManager, async_get_managers
+from .options import save_photos
 from .parsing import CleanTimelineEvent
 
 _LOGGER = logging.getLogger(__name__)
@@ -122,10 +123,19 @@ def record_payload(entry: HistoryEntry, dust_count_supported: bool) -> dict[str,
 
 
 def has_photos_tab(manager: VacuumManager) -> bool:
-    """Whether the card has something to show about obstacle photos."""
+    """Whether the card has obstacle photos to show, or may get some.
+
+    Saved photos always count. Without them, photos may come only from a vacuum
+    that supports them, with the option to save them on, and not switched off
+    in the Roborock app as far as the last answer of the robot tells.
+    """
     store = manager.photos.store
-    return manager.source.supports_photos or any(
-        store.path(photo.uid) is not None for photo in store.photos()
+    if any(store.path(photo.uid) is not None for photo in store.photos()):
+        return True
+    return (
+        manager.source.supports_photos
+        and save_photos(manager.entry.options)
+        and not manager.photos.capture_off
     )
 
 
@@ -271,12 +281,16 @@ async def ws_subscribe_live(
 
     def attach(manager: VacuumManager, push: Callable[[], None]) -> Callable[[], None]:
         remove_live = manager.add_live_listener(lambda _live, _events: push())
-        # For ``has_photos_tab``, which changes with the first and the last photo.
+        # For ``has_photos_tab``, which changes with the first and the last photo
+        # and with the robot's answer whether it takes photos. The option
+        # reloads the entry, which pushes anew.
         remove_photos = manager.photos.store.add_listener(push)
+        remove_capture = manager.photos.add_listener(push)
 
         def remove() -> None:
             remove_live()
             remove_photos()
+            remove_capture()
 
         return remove
 

@@ -73,6 +73,8 @@ def photos_payload(manager: VacuumManager, links: _Links) -> dict[str, Any]:
     return {
         "supported": manager.source.supports_photos,
         "saving": save_photos(options),
+        # The robot's last answer: no photos, switched off in the Roborock app.
+        "capture_off": manager.photos.capture_off,
         "readable": store.readable,
         "keep_days": photo_days(options),
         "max_unstarred": PHOTO_MAX_UNSTARRED,
@@ -127,11 +129,23 @@ async def ws_subscribe_photos(
 ) -> None:
     """Send the saved photos now and again on every change, until cancelled."""
     links = _Links(hass, connection.refresh_token_id)
+
+    def attach(manager: VacuumManager, push: Callable[[], None]) -> Callable[[], None]:
+        remove_photos = manager.photos.store.add_listener(push)
+        # For ``capture_off``.
+        remove_capture = manager.photos.add_listener(push)
+
+        def remove() -> None:
+            remove_photos()
+            remove_capture()
+
+        return remove
+
     subscribe_manager(
         hass,
         connection,
         msg,
-        lambda manager, push: manager.photos.store.add_listener(push),
+        attach,
         lambda manager: photos_payload(manager, links),
     )
 

@@ -25,6 +25,7 @@
   "photos.saving_off": "Saving is off. Turn on “Save obstacle photos” in the options of the Roborock Dashboard integration.",
   "photos.empty": "No photos yet. They appear after a clean in which the vacuum saw an obstacle.",
   "photos.none": "No photos are saved. This vacuum does not send obstacle photos.",
+  "photos.capture_off": "No photos are saved. Obstacle photos are off in the Roborock app.",
   "photos.unreadable": "The photos cannot be read. See the log of Home Assistant.",
   "photos.filter_empty": "No photos in this filter.",
   "obstacle.wire": "Wire",

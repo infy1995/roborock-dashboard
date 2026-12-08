@@ -51,7 +51,8 @@ export const SCENARIOS = {
   'new-clean': 'Clean added to the history',
   'more-steps': 'Cleaning, with a step that arrives',
   photos: 'Obstacle photos',
-  'photos-off': 'Photos: saving off, none saved',
+  'photos-off': 'Photos: saving off, one left',
+  'photos-app-off': 'Photos: off in the Roborock app, one left',
   'photos-none': 'Photos: none yet',
   'photos-unreadable': 'Photos that cannot be read',
   'photos-refused': 'Photos: changes not saved',
@@ -61,7 +62,7 @@ export const SCENARIOS = {
 };
 export type Scenario = keyof typeof SCENARIOS;
 
-/** Whether the vacuum of a scenario has the Photos tab. */
+/** Whether the vacuum of a scenario has photos, saved or to come. */
 const hasPhotos = (scenario: Scenario) => scenario.startsWith('photos');
 
 /** How long an answer takes, and how long a lost connection stays lost. */
@@ -208,7 +209,8 @@ function livePayload(scenario: Scenario, updated: boolean): LivePayload {
     // that a card that does is seen.
     return { ...cleaning, supports_live: false, room_id: null, begin: null };
   }
-  return hasPhotos(scenario) ? { ...idle, has_photos_tab: true } : idle;
+  // The Photos tab follows the saved photos; see `createFakeHass`.
+  return idle;
 }
 
 /** A clean that finished after the newest of the examples. */
@@ -351,21 +353,29 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     scenario,
   )
     ? demoPhotos(Math.round(now / 1000))
-    : scenario === 'photos-unsupported'
+    : ['photos-unsupported', 'photos-off', 'photos-app-off'].includes(scenario)
       ? demoPhotos(Math.round(now / 1000)).slice(0, 1)
       : [];
   /** Photo subscriptions so far: each one signs its links anew. */
   let photoRounds = 0;
   /** The subscriptions that were confirmed, to be told of an update. */
   const subscribed = new Set<() => void>();
-  /** Those of the photos, to be told of a star or a delete. */
+  /** Those of the photos and of the live data, to be told of a star or a delete. */
   const photoSubscribed = new Set<() => void>();
+
+  const supported = scenario !== 'photos-unsupported';
+  const saving = scenario !== 'photos-off';
+  const captureOff = scenario === 'photos-app-off';
+  /** As the integration has it: saved photos, or photos that can come. */
+  const photosTab = () =>
+    hasPhotos(scenario) && (photos.length > 0 || (supported && saving && !captureOff));
 
   /** The list as one subscription sees it. */
   function photosPayload(round: number): PhotosPayload {
     return {
-      supported: scenario !== 'photos-unsupported',
-      saving: scenario !== 'photos-off',
+      supported,
+      saving,
+      capture_off: captureOff,
       readable: scenario !== 'photos-unreadable',
       keep_days: 7,
       max_unstarred: 500,
@@ -376,7 +386,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
         url:
           ((scenario === 'photos-expired' && round === 1) || scenario === 'photos-broken') &&
           index < 3
-            ? `${BROKEN_PICTURE}${round}`
+            ? `${BROKEN_PICTURE}${photo.uid}-${round}`
             : photoLink(photo, round),
       })),
     };
@@ -471,7 +481,11 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
         const payload =
           type === SUBSCRIBE_LIVE
             ? // The battery drops with each return, to show that the card asked again.
-              { ...live, battery: live.battery === null ? null : live.battery - returns }
+              {
+                ...live,
+                battery: live.battery === null ? null : live.battery - returns,
+                has_photos_tab: photosTab(),
+              }
             : type === SUBSCRIBE_PHOTOS
               ? photosPayload(round)
               : historyPayload(scenario, limit, updated);
@@ -481,7 +495,8 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
         // Home Assistant confirms the subscription before the first message.
         setTimeout(push);
         subscribed.add(push);
-        if (type === SUBSCRIBE_PHOTOS) {
+        // The live data tells whether the Photos tab is there.
+        if (type === SUBSCRIBE_PHOTOS || type === SUBSCRIBE_LIVE) {
           photoSubscribed.add(push);
         }
         report(`answered ${type}`);

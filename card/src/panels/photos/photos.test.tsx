@@ -149,8 +149,9 @@ const logged = () =>
 describe('photo grid', () => {
   it('shows the photos by day, newest first, named with accuracy and time', async () => {
     const { root } = await show();
-    expect(texts(root, '.photo-day h3')).toEqual(['Today', day(plain.seen)]);
-    expect(day(plain.seen)).toBe('Yesterday');
+    // The days as the browser's time zone has them.
+    const days = [...new Set([pet, bag, plain].map((one) => day(one.seen)))];
+    expect(texts(root, '.photo-day h3')).toEqual(days);
     expect(labels(root)).toEqual([
       `Pet, 86%, ${formatTime(pet.seen)}`,
       `Plastic bag, 79%, ${formatTime(bag.seen)}, favorite`,
@@ -213,7 +214,7 @@ describe('photo grid', () => {
     await settle(() => filter(root, 'Pets').click());
     expect(pressed()).toEqual(['false', 'true', 'false', 'false']);
     expect(tiles(root).map((tile) => tile.dataset.photo)).toEqual([pet.uid]);
-    expect(texts(root, '.photo-day h3')).toEqual(['Today']);
+    expect(texts(root, '.photo-day h3')).toEqual([day(pet.seen)]);
     await settle(() => filter(root, 'Obstacles').click());
     expect(tiles(root).map((tile) => tile.dataset.photo)).toEqual([bag.uid, plain.uid]);
     await settle(() => filter(root, 'Favorites').click());
@@ -276,6 +277,32 @@ describe('photo panel states', () => {
     }
   });
 
+  it('says that the photos are off in the app when the robot said so', async () => {
+    // As after the last photo is deleted with the tab open.
+    const { root } = await show(payload([], { capture_off: true }));
+    expect(root.querySelector('[role="status"]')?.textContent).toBe(
+      'No photos are saved. Obstacle photos are off in the Roborock app.',
+    );
+    const pl = await show(payload([], { capture_off: true }), {}, 'pl');
+    expect(pl.root.querySelector('[role="status"]')?.textContent).toBe(
+      'Nie ma zapisanych zdjęć. Zdjęcia przeszkód są wyłączone w aplikacji Roborock.',
+    );
+  });
+
+  it('names the first reason there are no photos', async () => {
+    const status = async (more: Partial<PhotosPayload>) =>
+      (await show(payload([], { capture_off: true, ...more }))).root.querySelector(
+        '[role="status"]',
+      )?.textContent;
+    expect(await status({ supported: false })).toBe(
+      'No photos are saved. This vacuum does not send obstacle photos.',
+    );
+    expect(await status({ saving: false })).toBe(
+      'Saving is off. Turn on “Save obstacle photos” in the options of the Roborock ' +
+        'Dashboard integration.',
+    );
+  });
+
   it('says when the photos cannot be read', async () => {
     const { root } = await show(payload([], { readable: false }));
     expect(root.querySelector('[role="alert"]')?.textContent).toBe(
@@ -293,7 +320,7 @@ describe('photo viewer', () => {
     const shown = viewer(root)!;
     expect(shown.querySelector('h2')?.textContent).toBe('Pet');
     expect(texts(shown, '.photo-facts p')).toEqual([
-      `Today, ${formatTime(pet.seen)}`,
+      `${day(pet.seen)}, ${formatTime(pet.seen)}`,
       'Accuracy 86%',
     ]);
     const picture = shown.querySelector('img')!;
@@ -311,7 +338,7 @@ describe('photo viewer', () => {
     const { root } = await show();
     await open(root, 2);
     expect(texts(viewer(root)!, '.photo-facts p')).toEqual([
-      `Yesterday, ${formatTime(plain.seen)}`,
+      `${day(plain.seen)}, ${formatTime(plain.seen)}`,
     ]);
   });
 
@@ -1082,6 +1109,28 @@ describe('photos that do not load', () => {
     await fail(0);
     expect(subscriptions()).toHaveLength(3);
     expect(said()).toEqual([NEW, STOP, NEW]);
+  });
+
+  it('tries the picture again when the new links are the same', async () => {
+    // Links signed again within the same second do not change.
+    const { root, subscriptions, send, fail } = await card();
+    await send(1);
+    await fail(0);
+    await send(1);
+    expect(subscriptions()).toHaveLength(2);
+    expect(root.querySelectorAll('.photo-tile img')).toHaveLength(3);
+    // A later list with them, as after a star, shows them too.
+    await send(1);
+    expect(root.querySelectorAll('.photo-tile img')).toHaveLength(3);
+    await fail(0);
+    expect(said()).toEqual([NEW, NEW]);
+    // Its own new links are the same too, and fail again.
+    await send(1);
+    await fail(0);
+    expect(subscriptions()).toHaveLength(3);
+    expect(said()).toEqual([NEW, NEW, STOP]);
+    expect(texts(tiles(root)[0], '.photo-frame')).toEqual(['The picture could not be loaded']);
+    expect(root.querySelectorAll('.photo-tile img')).toHaveLength(2);
   });
 
   it('asks for new links when the picture of an open photo fails', async () => {

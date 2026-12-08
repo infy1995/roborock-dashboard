@@ -25,6 +25,19 @@ const pageY = (page: Page) => page.evaluate(() => scrollY);
 const loaded = (image: Locator) =>
   image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0);
 
+/**
+ * Whether the whole of a loaded picture is drawn: fitted into its box, or in a
+ * box of its own proportions, so that nothing of it is cut off.
+ */
+const whole = (image: Locator) =>
+  image.evaluate((element: HTMLImageElement) => {
+    const fit = getComputedStyle(element).objectFit;
+    const box = element.getBoundingClientRect();
+    const same =
+      Math.abs(box.width / box.height - element.naturalWidth / element.naturalHeight) < 0.01;
+    return fit === 'contain' || fit === 'scale-down' || same;
+  });
+
 test('the photos are by day, newest first, with filters', async ({ page }, testInfo) => {
   const card = await openPhotos(page);
   await expect(tiles(card)).toHaveCount(ALL);
@@ -84,6 +97,12 @@ test('a photo opens in the place of the grid, and Back returns to the same place
   await expect(card.getByRole('button', { name: 'Back', exact: true })).toBeFocused();
   await expect(card.locator('.photo-grid')).toBeHidden();
   await expect.poll(() => loaded(viewer.locator('img'))).toBe(true);
+  // Its picture is 8:3, not the 4:3 of its frame, and shown whole.
+  const natural = await viewer
+    .locator('img')
+    .evaluate((element: HTMLImageElement) => element.naturalWidth / element.naturalHeight);
+  expect(natural).toBeCloseTo(8 / 3);
+  expect(await whole(viewer.locator('img'))).toBe(true);
   expect(await sticking(card)).toEqual([]);
   await shot(card, testInfo, 'photo-viewer');
 
@@ -255,15 +274,28 @@ test('a picture that does not load says so', async ({ page }, testInfo) => {
   );
 });
 
-test('a vacuum that sends no photos promises none once the last is deleted', async ({ page }) => {
-  const card = await openPhotos(page, { state: 'photos-unsupported' });
-  await tiles(card).nth(0).click();
-  await card.getByRole('button', { name: 'Delete', exact: true }).click();
-  await card.locator('.photo-question').getByRole('button', { name: 'Delete' }).click();
-  await expect(card.getByRole('status')).toHaveText(
-    'No photos are saved. This vacuum does not send obstacle photos.',
-  );
-});
+// Each with one photo left, where no more can come: the open tab stays and says
+// why, and is gone once another tab is chosen.
+for (const [state, text] of [
+  ['photos-unsupported', 'No photos are saved. This vacuum does not send obstacle photos.'],
+  [
+    'photos-off',
+    'Saving is off. Turn on “Save obstacle photos” in the options of the Roborock ' +
+      'Dashboard integration.',
+  ],
+  ['photos-app-off', 'No photos are saved. Obstacle photos are off in the Roborock app.'],
+] as const) {
+  test(`the tab says why there are no more photos, then goes: ${state}`, async ({ page }) => {
+    const card = await openPhotos(page, { state });
+    await tiles(card).nth(0).click();
+    await card.getByRole('button', { name: 'Delete', exact: true }).click();
+    await card.locator('.photo-question').getByRole('button', { name: 'Delete' }).click();
+    await expect(card.getByRole('status')).toHaveText(text);
+    await expect(card.getByRole('button', { name: 'Photos' })).toBeVisible();
+    await card.getByRole('button', { name: 'Now' }).click();
+    await expect(card.getByRole('button', { name: 'Photos' })).toHaveCount(0);
+  });
+}
 
 test('pictures whose links expired come back with new links', async ({ page }) => {
   const card = await openPhotos(page, { state: 'photos-expired' });
@@ -274,18 +306,12 @@ test('pictures whose links expired come back with new links', async ({ page }) =
 });
 
 test('the photos say why there are none', async ({ page }) => {
-  for (const [state, text] of [
-    [
-      'photos-off',
-      'Saving is off. Turn on “Save obstacle photos” in the options of the Roborock ' +
-        'Dashboard integration.',
-    ],
-    ['photos-none', 'No photos yet. They appear after a clean in which the vacuum saw an obstacle.'],
-  ] as const) {
-    const card = await openPhotos(page, { state });
-    await expect(card.getByRole('status')).toHaveText(text);
-    await expect(filter(card, 'All')).toBeVisible();
-  }
+  // Everything on: they are to come.
+  const none = await openPhotos(page, { state: 'photos-none' });
+  await expect(none.getByRole('status')).toHaveText(
+    'No photos yet. They appear after a clean in which the vacuum saw an obstacle.',
+  );
+  await expect(filter(none, 'All')).toBeVisible();
   const card = await openPhotos(page, { state: 'photos-unreadable' });
   await expect(card.getByRole('alert')).toHaveText(
     'The photos cannot be read. See the log of Home Assistant.',

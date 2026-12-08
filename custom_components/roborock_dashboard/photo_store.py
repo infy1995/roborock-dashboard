@@ -307,6 +307,8 @@ class PhotoStore:
                 # While stopping, the store still holds the change for its
                 # last write; give it the old state instead.
                 await self._async_save()
+                # A client that subscribed during the write was told the star.
+                self._notify()
                 raise OSError("the photo index cannot be written")
             _LOGGER.debug(
                 "Obstacle photo index %s: a photo %s",
@@ -334,8 +336,10 @@ class PhotoStore:
             self._forget(uid)
             if not await self._async_save():
                 self._photos, self._gone = photos, gone
-                # As for a star: the last write must get the old state.
+                # As for a star: the last write must get the old state, and a
+                # client that subscribed during the write hears the photo back.
                 await self._async_save()
+                self._notify()
                 raise OSError("the photo index cannot be written")
             if path is not None:
                 self._pending |= await self._async_delete_files([path])

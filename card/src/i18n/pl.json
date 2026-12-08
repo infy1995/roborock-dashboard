@@ -25,6 +25,7 @@
   "photos.saving_off": "Zapisywanie jest wyłączone. Włącz „Zapisuj zdjęcia przeszkód” w opcjach integracji Roborock Dashboard.",
   "photos.empty": "Nie ma jeszcze zdjęć. Pojawią się po sprzątaniu, w którym robot zobaczy przeszkodę.",
   "photos.none": "Nie ma zapisanych zdjęć. Ten robot nie wysyła zdjęć przeszkód.",
+  "photos.capture_off": "Nie ma zapisanych zdjęć. Zdjęcia przeszkód są wyłączone w aplikacji Roborock.",
   "photos.unreadable": "Nie można odczytać zdjęć. Zajrzyj do logu Home Assistant.",
   "photos.filter_empty": "Nie ma zdjęć w tym filtrze.",
   "obstacle.wire": "Przewód",
