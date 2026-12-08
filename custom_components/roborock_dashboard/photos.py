@@ -301,7 +301,8 @@ class PhotoCollector:
         """Forget the pictures in memory (at the stop)."""
         self._held.clear()
 
-    def _hold(self, uid: str, content: bytes) -> None:
+    def _hold(self, uid: str, content: bytes, why: str) -> None:
+        _LOGGER.debug("Obstacle photo of %s held in memory: %s", self._short, why)
         self._drop_old()
         self._held.pop(uid, None)
         self._held[uid] = (content, time.monotonic())
@@ -349,8 +350,7 @@ class PhotoCollector:
                     return
                 # Deleted before, or saved without its file.
                 why = "known before"
-        self._hold(uid, content)
-        _LOGGER.debug("Obstacle photo of %s held in memory: %s", self._short, why)
+        self._hold(uid, content, why)
 
     def _state(self) -> str:
         """Whether photos are saved for this vacuum, as logged."""
@@ -441,14 +441,15 @@ class PhotoCollector:
         except Exception as err:
             self._count_failure(ref, uid, err)
             # A tap may wait for this very photo: the picture came.
-            self._hold(uid, content)
+            self._hold(uid, content, type(err).__name__)
             return
         if not saved:
             _LOGGER.debug(
                 "Obstacle photo of %s not saved: already known or no store",
                 self._short,
             )
-            self._hold(uid, content)
+            why = "known before" if self.store.readable else "index unreadable"
+            self._hold(uid, content, why)
             return
         self._run.timeouts = 0
         self._note_saved(ref)

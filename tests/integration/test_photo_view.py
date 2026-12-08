@@ -307,8 +307,8 @@ async def test_view_serves_a_photo_held_in_memory(  # noqa: PLR0913, PLR0917 - f
     make_roborock_entry([_coordinator(DUID)])
     entry = await setup_integration(hass)
     photos = entry.runtime_data[0].photos
-    photos._hold(UIDS[0], JPG)
-    photos._hold(UIDS[1], PNG)
+    photos._hold(UIDS[0], JPG, "saving off")
+    photos._hold(UIDS[1], PNG, "saving off")
     client = await hass_client()
     for uid, content, content_type in (
         (UIDS[0], JPG, "image/jpeg"),
@@ -346,7 +346,7 @@ async def test_view_404_for_a_photo_in_memory_after_the_unload(
     make_roborock_entry([_coordinator(DUID)])
     entry = await setup_integration(hass)
     photos = entry.runtime_data[0].photos
-    photos._hold(UIDS[0], JPG)
+    photos._hold(UIDS[0], JPG, "saving off")
     client = await hass_client()
     assert (await client.get(photo_url(VACUUM, UIDS[0]))).status == HTTPStatus.OK
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sys
+import time
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -82,7 +84,8 @@ def ok(where: Any) -> PhotoAnswer:
 
 
 async def tap(vacuum: Setup, index: int) -> PhotoAnswer:
-    return await vacuum.manager.async_obstacle_photo(uid(index))
+    async with asyncio.timeout(ANSWER_SECONDS):
+        return await vacuum.manager.async_obstacle_photo(uid(index))
 
 
 async def steps() -> None:
@@ -101,6 +104,21 @@ async def tap_held(vacuum: Setup, index: int) -> asyncio.Task[PhotoAnswer]:
 
 def run(vacuum: Setup) -> PhotoRun:
     return vacuum.hass.data[photos_module.PHOTO_RUN]
+
+
+async def test_a_tap_that_gets_no_answer_fails_the_test(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """So that no test that awaits ``tap`` can hang."""
+    monkeypatch.setattr(sys.modules[__name__], "ANSWER_SECONDS", 0.01, raising=False)
+    monkeypatch.setattr(
+        setup.manager, "async_obstacle_photo", lambda _: asyncio.Event().wait()
+    )
+    began = time.perf_counter()
+    with pytest.raises(TimeoutError):
+        async with asyncio.timeout(1):  # only so that this test ends without it
+            await tap(setup, 0)
+    assert time.perf_counter() - began < 0.5
 
 
 # Where the picture comes from.
@@ -477,20 +495,34 @@ async def test_a_tap_waits_for_a_collector_job_that_failed(setup: Setup) -> None
 
 
 @pytest.mark.parametrize(
-    "added", [AsyncMock(side_effect=OSError), AsyncMock(return_value=False)]
+    ("added", "readable", "why"),
+    [
+        (AsyncMock(side_effect=OSError), True, "OSError"),
+        (AsyncMock(return_value=False), True, "known before"),
+        (AsyncMock(return_value=False), False, "index unreadable"),
+    ],
 )
 async def test_a_tap_waiting_for_the_collector_gets_a_picture_not_saved(
-    setup: Setup, added: AsyncMock
+    setup: Setup,
+    added: AsyncMock,
+    readable: bool,
+    why: str,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """The write failed, or the photo was deleted meanwhile: the picture came."""
+    """The write failed, the photo was deleted meanwhile, or the index became
+    unreadable: the picture came."""
     assert await setup.poll() == ["enabled"]
     assert await setup.hold("photo") == [f"photo {IDS[0]}"]
     waiting = asyncio.ensure_future(tap(setup, 0))
     await steps()
-    with patch.object(PhotoStore, "async_add", added):
+    with (
+        patch.object(PhotoStore, "async_add", added),
+        patch.object(PhotoStore, "readable", readable),
+    ):
         await setup.release()
     assert await answer_of(waiting) == ok("memory")
     assert setup.robot.requests == ["enabled", f"photo {IDS[0]}"]
+    assert f"Obstacle photo of {SHORT} held in memory: {why}" in caplog.messages
 
 
 @pytest.mark.parametrize("options", [OFF])

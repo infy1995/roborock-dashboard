@@ -455,7 +455,7 @@ async def test_obstacle_photo_gives_a_signed_link(  # noqa: PLR0913, PLR0917 - f
     entry, entity = await _setup(
         hass, make_roborock_entry, hass_storage, [photo(UIDS[0], seen_at(1, 12, 0))]
     )
-    manager_of(entry, DUID).photos._hold(UIDS[1], PNG)
+    manager_of(entry, DUID).photos._hold(UIDS[1], PNG, "saving off")
     client = await hass_ws_client(hass)
     http = await hass_client_no_auth()
 
