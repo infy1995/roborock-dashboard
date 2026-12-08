@@ -238,6 +238,11 @@ class PhotoCollector:
     def release(self, token: object) -> None:
         self._run.release(token)
 
+    @property
+    def run_held(self) -> bool:
+        """Whether a photo job of any vacuum is in flight in the run."""
+        return self._run.holder is not None
+
     async def async_run(self, job: PhotoJob) -> None:
         """Send the one request of a job and keep its answer; never raises.
 

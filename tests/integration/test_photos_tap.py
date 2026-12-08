@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -22,7 +23,12 @@ from custom_components.roborock_dashboard.const import (
     PHOTO_MAX_TIMEOUTS,
 )
 from custom_components.roborock_dashboard.manager import PhotoAnswer
-from custom_components.roborock_dashboard.parsing import ObstaclePhotoRef, photo_uid
+from custom_components.roborock_dashboard.parsing import (
+    MapObstacle,
+    MapObstacles,
+    ObstaclePhotoRef,
+    photo_uid,
+)
 from custom_components.roborock_dashboard.photo_store import PhotoStore
 from custom_components.roborock_dashboard.photos import PhotoRun
 from custom_components.roborock_dashboard.source import (
@@ -468,7 +474,7 @@ async def test_a_tap_on_another_vacuums_request_is_busy_and_not_queued(
 
 
 async def test_a_tap_does_not_jump_a_vacuum_waiting_for_its_turn(
-    setup: Setup, second: Setup
+    setup: Setup, second: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
     assert await setup.poll() == ["enabled"]
     assert await setup.hold("photo") == [f"photo {IDS[0]}"]
@@ -476,8 +482,24 @@ async def test_a_tap_does_not_jump_a_vacuum_waiting_for_its_turn(
     assert await second.poll(settle=False) == []
     await setup.release()
     assert (await tap(setup, 1)).error == "busy"
+    assert TAP.format("busy, another vacuum's turn") in caplog.messages
     assert await second.poll() == ["enabled"]
     assert await tap(setup, 1) == ok("saved")
+
+
+async def test_a_photo_of_the_list_without_photos_is_found(setup: Setup) -> None:
+    """A map without the list with photos: the payload took the plain one."""
+    photo_id = "FAKEPHOTO-PLAIN"
+    item = MapObstacle(photo_id, photo_uid(photo_id), "k", 49, 80, 0.5, 0.5)
+    other = MapObstacle(None, None, "o", 49, None, 0.2, 0.2)
+    setup.robot.refs = []
+    setup.manager.live = replace(
+        setup.manager.live, obstacles=MapObstacles(10, 10, (other, item))
+    )
+    assert await setup.manager.async_obstacle_photo(photo_uid(photo_id)) == ok("saved")
+    assert setup.robot.requests == [f"photo {photo_id}"]
+    assert setup.store.get(photo_uid(photo_id)).accuracy == 80
+    assert (await setup.manager.async_obstacle_photo(UNKNOWN)).error == "not_found"
 
 
 # What a tap does to the other requests.

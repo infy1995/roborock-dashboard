@@ -925,7 +925,7 @@ class VacuumManager:
         if self._stopped:
             return self._tap_refused("unavailable", "stopping")
         try:
-            ref = self.photos.find(uid)
+            ref = self.photos.find(uid) or self._shown_photo(uid)
         except Exception as err:
             return self._tap_refused(
                 "unavailable", f"the map cannot be read: {type(err).__name__}"
@@ -935,6 +935,22 @@ class VacuumManager:
         if self.photos.given_up(uid):
             return self._tap_refused("no_photo", "given up")
         return ref
+
+    def _shown_photo(self, uid: str) -> ObstaclePhotoRef | None:
+        """The photo of an obstacle the live payload shows, by its uid.
+
+        A map without the list with photos has the plain list shown, whose
+        entries may name a photo too; the collector reads only the former.
+        """
+        found = self.live.obstacles
+        return next(
+            (
+                ObstaclePhotoRef(item.photo_id, item.code, item.accuracy)
+                for item in (found.obstacles if found else ())
+                if item.uid == uid and item.photo_id is not None
+            ),
+            None,
+        )
 
     async def _tap_ask(self, uid: str, ref: ObstaclePhotoRef) -> PhotoAnswer:
         """Ask the robot for the photo of a tap, if the run's photo job is free."""
@@ -947,7 +963,14 @@ class VacuumManager:
                 "unavailable", f"not started: {type(err).__name__}"
             )
         if started is None:
-            return self._tap_refused("busy", "the photo request of another vacuum")
+            # Not queued: either a request is in flight, or nothing is but
+            # another vacuum waits for its turn (at most PHOTO_TURN_SECONDS).
+            reason = (
+                "the photo request of another vacuum"
+                if self.photos.run_held
+                else "another vacuum's turn"
+            )
+            return self._tap_refused("busy", reason)
         _LOGGER.debug(
             "Obstacle photo tap of %s: asked from the robot, code %s",
             short_id(self.duid),
