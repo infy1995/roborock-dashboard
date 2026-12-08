@@ -1,8 +1,10 @@
 # Dashboard card
 
 The card shows one vacuum: its name and battery level, a "Now" panel with the
-current clean or the last one, and a "History" panel with the past cleans. It
-only shows; it controls nothing.
+current clean or the last one, a "History" panel with the past cleans and, for a
+vacuum with obstacle photos, a "Photos" panel with the saved ones. It controls
+nothing on the vacuum. The only things it changes are the saved photos in your
+Home Assistant, which you can [star and delete](#photos).
 
 ## Adding it
 
@@ -243,6 +245,52 @@ stored yet that is what usually happens, as soon as the clean is stored. The car
 does not ask again on its own for a timeline that did not come: open the clean
 again later.
 
+## Photos
+
+The saved [obstacle photos](photos.md) of the vacuum.
+
+The card has this tab if the vacuum supports obstacle photos, also while saving
+them is off, or if photos of it are saved. It appears once the card has the data
+of the vacuum, and is left out if that data cannot be loaded. A tab you have open
+is not taken away.
+
+The photos are grouped by the day they were saved, the newest first. Each shows
+the name of the obstacle and the time, and a star if it is starred; screen readers
+also hear how sure the robot was. The buttons above choose which ones you see:
+
+| Filter | Shows |
+| --- | --- |
+| All | Every saved photo. |
+| Pets | The photos of pets. |
+| Obstacles | All the others. |
+| Starred | The starred ones. |
+
+Select a photo to see it large, with its name, day, time and, if the robot gave
+one, the accuracy. It takes the place of the list, and "Back" returns to where
+you were.
+
+- "Add star" and "Remove star" keep a photo from expiring, or let it expire
+  again. If a photo would be [deleted without its star](photos.md#star-and-delete),
+  the card asks before it removes the star.
+- "Delete" asks "Delete this photo?" and then removes it for good.
+
+Any user who can sign in to your Home Assistant can do both. Other open cards
+show the change too, and an opened photo that is deleted elsewhere or expires
+closes. If a change cannot be saved, the card says "The change could not be saved"
+with a code.
+
+The links of the pictures stop working after a day and when Home Assistant
+restarts. When a picture does not load, the card asks for new links by itself.
+
+Instead of photos the panel may say:
+
+| Text | Meaning |
+| --- | --- |
+| Saving is off. Turn on "Save obstacle photos" in the options of the Roborock Dashboard integration. | No photo is saved and the [option](entities.md#options) is off. |
+| No photos yet. They appear after a clean in which the vacuum saw an obstacle. | Saving is on and nothing is saved so far (see [what is saved](photos.md#what-is-saved-and-when)). |
+| The photos cannot be read. See the log of Home Assistant. | The list of saved photos cannot be used (see [Troubleshooting](troubleshooting.md#common-checks)). |
+| No photos in this filter. | There are photos, but none that the chosen filter shows. |
+
 ## Panel view
 
 In a [panel view](https://www.home-assistant.io/dashboards/panel/) the card is
@@ -255,6 +303,7 @@ scroll. What does not fit scrolls on its own:
   the screen.
 - "History": the list of cleans and, from 1000 px, the details and the timeline
   apart; below that the details and the timeline of a clean together.
+- "Photos": the whole panel.
 
 While the vacuum cleans, the steps stay at the newest one. Scroll up to read
 earlier steps and they stay where you left them; scroll back to the end to follow

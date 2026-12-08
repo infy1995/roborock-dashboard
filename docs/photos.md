@@ -1,9 +1,9 @@
 # Obstacle photos
 
 Some Roborock vacuums take a photo of the obstacles and pets they meet. Roborock
-Dashboard can keep those photos in your Home Assistant and show them in the Media
-panel. They are camera pictures of your home, so this is off until you turn it
-on.
+Dashboard can keep those photos in your Home Assistant and show them in its
+dashboard card and in the Media panel. They are camera pictures of your home, so
+this is off until you turn it on.
 
 ## Turning it on
 
@@ -30,6 +30,14 @@ cloud. If something is missing, see
 
 ## Where to see them
 
+### In the dashboard card
+
+The [dashboard card](card.md#photos) has a "Photos" tab with the saved photos of
+its vacuum, by day, with filters. There you can open a photo, star it and delete
+it.
+
+### In the Media panel
+
 Open Media in the sidebar and choose Roborock Dashboard. There is a folder for
 each vacuum that has saved photos, and in it one folder for each day, newest
 first. A photo is named after the obstacle and the time, such as
@@ -43,13 +51,35 @@ Roborock Dashboard is listed in Media also while the option is off, empty while
 no photo is saved, and the integration turns on Home Assistant's media sources, so Media appears in
 the sidebar even in a setup without `default_config:`.
 
-A "Starred" folder appears when a photo is starred. Stars come with the photo
-gallery of the dashboard card, which is not there yet.
+A "Starred" folder appears when a photo is starred. Photos are starred and
+deleted in the card; the Media panel only shows them.
 
-Every user who can sign in to your Home Assistant can see the photos. Without
-signing in, a picture is served only through a link that Home Assistant signed
-for it. The links Home Assistant makes to show or play a photo, for example on a
-media player, stop working after 24 hours.
+## Star and delete
+
+- A starred photo does not expire and does not count towards the limit of
+  [how long they stay](#how-long-they-stay).
+- Removing the star from a photo that is older than "Keep photos for", or that
+  has 500 or more newer unstarred photos, deletes it: not at once, but with the
+  next deletion of old photos, which usually comes with the next update of the
+  core Roborock integration. The card asks before it removes such a star.
+- Deleting a photo removes its file from Home Assistant for good. The card asks
+  first. A deleted photo is not saved again while it is among the last 2000
+  deleted ones, and backups made before keep their copy.
+- Both change only what Home Assistant saved. Nothing is sent to the vacuum.
+- If the change cannot be written to the list of photos, nothing changes and the
+  card says so.
+
+## Who can see them
+
+Every user who can sign in to your Home Assistant, not only administrators, can
+see the photos, star them and delete them.
+
+Without signing in, a picture is served only through a link that Home Assistant
+signed for it. The links made to show or play a photo, in the card, in Media or
+on a media player, stop working after 24 hours and when Home Assistant restarts.
+A link that no longer works, or that was never signed, is answered with "not
+found" (404). It is not counted as a failed login, so it brings no notification
+and bans no address.
 
 ## Where the files are
 
@@ -71,9 +101,9 @@ home.
   Assistant restarts or the integration reloads.
 - The last 2000 deleted photos of a vacuum are remembered and not saved again.
 - Turning "Save obstacle photos" off asks for no more photos. The saved ones
-  stay in the Media panel until they expire.
+  stay in the card and the Media panel until they expire.
 - The photos of a vacuum that is no longer in Home Assistant are not shown in
-  the Media panel. They expire like the others, but the expired ones are deleted
+  the card or the Media panel. They expire like the others, but the expired ones are deleted
   only when Home Assistant restarts or the integration reloads.
 - Removing the integration deletes all of them, starred ones too. Backups made
   before keep their copies.

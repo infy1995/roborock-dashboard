@@ -1,10 +1,13 @@
 # Websocket API
 
-Commands of the Home Assistant websocket API serve the live clean and the
-[clean history](entities.md#clean-history) of a vacuum. They exist for the
+Commands of the Home Assistant websocket API serve the live clean, the
+[clean history](entities.md#clean-history) and the saved
+[obstacle photos](photos.md) of a vacuum. They exist for the
 [dashboard card](card.md). The API is unstable while the integration is at
-version 0.x. The commands only read and, like other websocket commands, need an
-authenticated connection.
+version 0.x. Like other websocket commands they need an authenticated
+connection; none needs an administrator. They only read, except
+`photo_update` and `photo_delete`, which change the photos saved in Home
+Assistant. No command changes anything on the vacuum.
 
 | Command | What it returns |
 | --- | --- |
@@ -13,6 +16,10 @@ authenticated connection.
 | [`roborock_dashboard/history`](#roborock_dashboardhistory) | The finished cleans, in short. |
 | [`roborock_dashboard/subscribe_history`](#roborock_dashboardsubscribe_history) | The finished cleans, on every change. |
 | [`roborock_dashboard/record`](#roborock_dashboardrecord) | One finished clean, in full. |
+| [`roborock_dashboard/photos`](#roborock_dashboardphotos) | The saved obstacle photos, once. |
+| [`roborock_dashboard/subscribe_photos`](#roborock_dashboardsubscribe_photos) | The saved obstacle photos, on every change. |
+| [`roborock_dashboard/photo_update`](#roborock_dashboardphoto_update) | Nothing; it stars or unstars a photo. |
+| [`roborock_dashboard/photo_delete`](#roborock_dashboardphoto_delete) | Nothing; it deletes a photo. |
 
 ## Input
 
@@ -35,15 +42,16 @@ Returns the current payload once, as the result of the command.
 ```
 
 The command first returns an empty result, then sends an event message with the
-current payload, and another one after every successful read of the timeline
-and every change of the status fields. Each message carries the whole payload, not a
-difference. End it with the standard `unsubscribe_events` command, passing the
+current payload, and another one after every successful read of the timeline,
+every change of the status fields and every change of the saved photos (for
+`has_photos_tab`). Each message carries the whole payload, not a difference. End it with the standard `unsubscribe_events` command, passing the
 `id` of the subscription.
 
 ## Live payload
 
 | Field | Type | Meaning |
 | --- | --- | --- |
+| `has_photos_tab` | boolean | Whether there is something to show about obstacle photos: the vacuum supports them, or at least one saved photo has its file. |
 | `supports_live` | boolean | Whether the robot reports a live clean timeline. |
 | `active` | boolean | Whether a clean is in progress (see [When a clean starts](entities.md#when-a-clean-starts)). |
 | `state` | string or null | The robot state as core reports it, for example `cleaning`. |
@@ -219,6 +227,86 @@ is due and the request has run for more than 30 seconds (a live read due earlier
 waits for it), or the integration stops. A clean that starts does not abandon it.
 Requests are not queued, so ask again later.
 
+## `roborock_dashboard/photos`
+
+```json
+{"id": 5, "type": "roborock_dashboard/photos", "entity_id": "vacuum.my_vacuum"}
+```
+
+Returns the saved [obstacle photos](photos.md) of the vacuum. Neither this nor
+the other photo commands send anything to the robot.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `supported` | boolean | Whether the vacuum supports obstacle photos. |
+| `saving` | boolean | Whether the option "Save obstacle photos" is on. |
+| `readable` | boolean | False if the list of saved photos cannot be used; `photos` is then empty. |
+| `keep_days` | integer | The option "Keep photos for": unstarred photos older than this many days are deleted. |
+| `max_unstarred` | integer | The most unstarred photos kept (500); the oldest go first. |
+| `photos` | list | The saved photos that have their file, newest first. |
+
+Each item of `photos`:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `uid` | string | The photo's id in this integration: 20 hexadecimal digits, a hash. |
+| `type` | string | The kind of obstacle, for example `pet` or `plastic_bag`; `obstacle` without a code, `unknown` for a code this version does not know. |
+| `code` | integer or null | The obstacle type code of the robot's map. |
+| `seen` | integer | When Home Assistant first saved the photo (Unix time). |
+| `accuracy` | integer or null | How sure the robot was, in percent. |
+| `starred` | boolean | Whether the photo is starred. |
+| `url` | string | A signed path to the picture. |
+
+```json
+{
+  "uid": "00000000000000000001",
+  "type": "pet",
+  "code": 49,
+  "seen": 1800003600,
+  "accuracy": 86,
+  "starred": false,
+  "url": "/api/roborock_dashboard/photo/0123456789abcdef/00000000000000000001?authSig=example"
+}
+```
+
+The `url` is signed for the login that asked and works for 24 hours, at most
+until Home Assistant restarts. After that, or without a valid signature or token,
+the picture is answered with 404, which is not counted as a failed login. Each
+`photos` command signs new links.
+
+## `roborock_dashboard/subscribe_photos`
+
+```json
+{"id": 6, "type": "roborock_dashboard/subscribe_photos", "entity_id": "vacuum.my_vacuum"}
+```
+
+Returns an empty result, then sends an event message with the same payload as
+`roborock_dashboard/photos`, at once and whenever the saved photos change: one is
+saved, expires, is starred, unstarred or deleted, or a load of the list finds it
+changed. Within a subscription a photo keeps its link for 12 hours after it was
+signed, so that a message does not make a client load every picture again; a
+message sent later carries a new one. No message is sent only because a link gets
+old: subscribe again for new links. End it with `unsubscribe_events`.
+
+## `roborock_dashboard/photo_update`
+
+```json
+{"id": 7, "type": "roborock_dashboard/photo_update", "entity_id": "vacuum.my_vacuum", "uid": "00000000000000000001", "starred": true}
+```
+
+Stars (`"starred": true`) or unstars a photo. The result is null. Setting the
+value a photo already has succeeds and changes nothing. An unstarred photo that
+is [due](photos.md#star-and-delete) is deleted with the next deletion of old
+photos.
+
+## `roborock_dashboard/photo_delete`
+
+```json
+{"id": 8, "type": "roborock_dashboard/photo_delete", "entity_id": "vacuum.my_vacuum", "uid": "00000000000000000001"}
+```
+
+Deletes a photo for good; it is not saved again. The result is null.
+
 ## Errors
 
 | Code | When |
@@ -226,12 +314,14 @@ Requests are not queued, so ask again later.
 | `not_found` ("Vacuum not found") | The entity does not exist, has no device, or its device is not a vacuum this integration currently manages (for example while the integration is not loaded). |
 | `not_found` ("Record not found") | `record` only: the id is neither stored nor in the robot's list of past cleans. |
 | `unavailable` ("Record not available now; try again later") | `record` only: the record is not stored and cannot be read now, or `fetch` is false (see above). |
-| `invalid_format` | The request is malformed, for example `entity_id` is missing or not an entity id (Home Assistant's standard check), `limit` is out of range, `record_id` is not an integer or `fetch` is not a boolean. |
+| `not_found` ("no such photo") | `photo_update` and `photo_delete` only: there is no saved photo with this `uid`. |
+| `unavailable` ("the index is unreadable" or "the index was not written") | `photo_update` and `photo_delete` only: the list of saved photos cannot be used or written. Nothing was changed. |
+| `invalid_format` | The request is malformed, for example `entity_id` is missing or not an entity id (Home Assistant's standard check), `limit` is out of range, `record_id` is not an integer, `fetch` or `starred` is not a boolean or `uid` is not 20 lowercase hexadecimal digits. |
 
 The [debug log](troubleshooting.md#log-messages-to-look-for) says why a record
-or its timeline was not read.
+or its timeline was not read, and why a photo change was refused.
 
-The history and record results hold no device ids.
+The history, record and photo results hold no device ids.
 
 ## Reloads
 

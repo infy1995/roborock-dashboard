@@ -15,6 +15,15 @@ changes bump the minor version.
   options and find the pictures your vacuum takes of obstacles and pets in Home
   Assistant's Media panel, named with the obstacle and, when the robot gave it,
   how sure it was. They are deleted after 7 days unless you change that.
+- **Photo gallery in the card.** A new "Photos" tab shows the saved obstacle
+  photos by day, with filters for pets, other obstacles and starred ones. Open a
+  photo to see it large, star it so that it does not expire, or delete it.
+  Everyone who can sign in to your Home Assistant can star and delete. Removing
+  the star from a photo that would have expired by now deletes it; the card asks
+  first.
+- Websocket API: new commands `roborock_dashboard/photos`,
+  `roborock_dashboard/subscribe_photos`, `roborock_dashboard/photo_update` and
+  `roborock_dashboard/photo_delete`, and the live payload has `has_photos_tab`.
 
 ## [0.6.0] - 2026-12-07
 

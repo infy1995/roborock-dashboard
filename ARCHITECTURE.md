@@ -60,7 +60,7 @@ core Roborock coordinator
        -> CleanHistory -> CleanDataSource -> parsing -> Store
             -> "Clean finished" event entity, websocket
        -> PhotoCollector -> CleanDataSource -> PhotoStore (files and Store)
-            -> media source (Media panel), photo view (HTTP)
+            -> media source (Media panel), websocket, photo view (HTTP)
 ```
 
 ### Attaching
@@ -399,9 +399,9 @@ what goes in (see [Obstacle photos](#obstacle-photos)).
 
 ## Showing the photos
 
-Both read the stores of the loaded managers only (`manager.photos.store`, found
-by the vacuum's hash), so the photos of a vacuum that is gone are not shown, and
-an unreadable store shows none. Whether a photo has its picture is what
+The view, the websocket commands and the media source read the stores of the
+loaded managers only (`manager.photos.store`), so the photos of a vacuum that is
+gone are not shown, and an unreadable store shows none. Whether a photo has its picture is what
 `PhotoStore.path` returns, not what its entry says: a starred photo may have
 lost the file, and is then left out.
 
@@ -521,6 +521,7 @@ next to their sources; their stand-in for `hass` is
 | `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`), their payload types (`card/src/data/types.ts`) and the hooks that hold the data (`card/src/data/hooks.ts`). |
 | `panels/now/` | The "Now" panel: the current clean, or the last one. |
 | `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one clean with its facts and timeline (`card/src/panels/history/details.tsx`), which of the two are shown (`card/src/panels/history/index.tsx`: one of them, or in a medium or wide card both side by side, with the newest clean until one is opened) and the mark of an interrupted clean (`card/src/panels/history/result.tsx`). |
+| `panels/photos/` | The "Photos" panel: the filters and the saved photos by day (`card/src/panels/photos/grid.tsx`), one photo with its star and delete (`card/src/panels/photos/viewer.tsx`), and which of the two is shown, new links for pictures that fail, and the place and focus on the way back (`card/src/panels/photos/index.tsx`). |
 | `ui/` | Parts panels share: the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), the arithmetic of a zoomed map (`card/src/ui/zoom.ts`), what the mouse and fingers do with it (`card/src/ui/zoom-gestures.ts`) and where the zoom of each map is kept (`card/src/ui/zoom-store.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`) and whether the card can be seen (`card/src/ui/visible.ts`). |
 | `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`), which also gives a clean start the fields of the clean-start event sent in the same second. `card/src/format/settings.ts` decodes what a settings step changed, without texts. `card/src/format/starts.ts` decides what the start of a clean or a room shows, without texts. |
 | `i18n/` | The texts, in English and Polish. |
@@ -531,6 +532,29 @@ takes the live clean and the history from the hooks and hands them to the open
 panel. A hook subscribes once per connection and entity, however often Home
 Assistant replaces `hass`, and ends the subscription when the card is removed or
 its entity changes, also one that is not confirmed yet.
+
+A registry entry may say with `shown` whether the card has a tab for it now;
+without it the tab is always there. The shell shows the tabs that are shown and
+the open one, which is never taken away, and logs each change of a tab with
+`shown`, once the live data answered or failed. "Photos" is such a tab: shown
+when the live data is there with `has_photos_tab`.
+
+The saved photos are not part of the shell's data: the "Photos" panel calls
+`usePhotos` itself (through `DashboardData`), a standing subscription of
+`roborock_dashboard/subscribe_photos` that lasts only while the panel is mounted,
+so its links are fresh at each opening and it renews after a reconnect as the
+others do. A link stops working after a day and after a restart. A picture that
+fails to load therefore makes the panel subscribe anew (a higher `retries`), at
+most once for a list and never from the first list that answers such a retry, so
+that a picture broken for good does not loop. No clock or visibility rule is
+needed, unlike for the map, as `PhotoView` answers an old link with 404, which is
+not counted as a failed login. Star and delete go through `starPhoto` and
+`deletePhoto` of `DashboardData`, which resolve to null or the error code; the
+panel does not edit its list and shows what the next push says (a delete closes
+the opened photo at once). An opened photo
+takes the place of the grid, which stays mounted and hidden under it, so its
+pictures stay; the panel puts the scroll position (of the page or of the box that
+scrolls) and the focus back itself, as the page is shorter meanwhile.
 
 The layout goes by the width of the card, which the shell measures on its own
 wrapper (`useForm`, with a `ResizeObserver`) and turns into one of four forms:
@@ -598,8 +622,9 @@ stay `pending`; the card neither repeats the read nor uses a timer.
 
 Rules of the card:
 
-- A panel is an entry in the registry (id, title, component). A new panel is a
-  new folder and a new entry, without changes to the other panels.
+- A panel is an entry in the registry (id, title, component and, for a tab that
+  is not always there, `shown`). A new panel is a new folder and a new entry,
+  without changes to the other panels.
 - Panels do not call `hass`; they get their data from `data/` through the shell.
 - Panels do not import each other; what they share goes into `ui/` or `format/`.
 - The card's own re-reads (after a history push, or a repeat of a read that the
