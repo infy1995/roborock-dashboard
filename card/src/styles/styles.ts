@@ -355,6 +355,8 @@ dt {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  /* The ranks of its pins count only among them, under the buttons of the map. */
+  isolation: isolate;
 }
 .map-controls {
   position: absolute;
@@ -417,6 +419,8 @@ dt {
   padding: 0;
   transform: translate(-50%, -100%) scale(var(--unzoom, 1));
   transform-origin: 50% 100%;
+  /* The lower ones over those above them (obstacles.tsx counts it). */
+  z-index: var(--rank, 0);
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
 }
@@ -456,7 +460,7 @@ dt {
 }
 /* The focus rings the outline, and its pin is above the others. */
 .map-pin:focus-visible {
-  z-index: 1;
+  z-index: 100000;
   outline: none;
 }
 .map-pin:focus-visible .pin-focus {
@@ -910,9 +914,12 @@ dt {
     flex-direction: column;
     min-height: 0;
     overflow: auto;
-    /* What scrolls cuts off what stands out of it: it reaches over the padding
-       of the card, so that the pin of an obstacle at the side of a map as wide as
-       its column has the room of half a pin of 32 px there. */
+  }
+  /* What scrolls cuts off what stands out of it: with the pins of obstacles on
+     "Now", it reaches over the padding of the card, so that the pin of one at
+     the side of a map as wide as its column has the room of half a pin of 32 px
+     there. Its content stays where it was. */
+  .fixed > .panel:has(.map-pin) {
     margin-inline: -16px;
     padding-inline: 16px;
   }

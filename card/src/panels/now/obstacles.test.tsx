@@ -148,8 +148,8 @@ describe('obstacle pins', () => {
   it('draws a pin for each obstacle, its tip where it lies, named and coloured by its kind', async () => {
     const { root } = await shown();
     expect(pins(root).map((one) => one.getAttribute('aria-label'))).toEqual([
-      'Wire',
       'Pet, accuracy 86%',
+      'Wire',
     ]);
     const pet = pin(root, 'Pet, accuracy 86%');
     expect(pet.style.getPropertyValue('--x')).toBe('0.25');
@@ -222,10 +222,17 @@ describe('obstacle pins', () => {
     expect(markerLines()).toHaveLength(1);
   });
 
-  it('draws the lower ones over those above them', async () => {
+  it('draws the lower ones over those above them, in the order the obstacles came', async () => {
     const high = { ...WIRE, key: 'high', y: 0.1 };
     const { root } = await shown(withItems([PET, WIRE, high]));
-    expect(pins(root).map((one) => one.dataset.keys)).toEqual(['high', WIRE.key, PET.key]);
+    // The order of the page stays as it is, so that a pin keeps its focus.
+    expect(
+      pins(root).map((one) => [one.dataset.keys, one.style.getPropertyValue('--rank')]),
+    ).toEqual([
+      [PET.key, '3'],
+      [WIRE.key, '2'],
+      ['high', '1'],
+    ]);
   });
 
   it.each([
@@ -265,8 +272,8 @@ describe('obstacle pins', () => {
     const above = { ...PET, key: 'above', x: 0.5, y: 0.37 };
     const { root } = await shown(withItems([below, above]));
     expect(pins(root).map((one) => [one.dataset.keys, one.tabIndex])).toEqual([
-      ['above', -1],
       ['below', 0],
+      ['above', -1],
     ]);
   });
 
@@ -312,6 +319,48 @@ describe('obstacle pins', () => {
       pin(root, 'Wire').focus();
       await update(ready({ ...active, obstacles: { ...active.obstacles!, width: 1000 } }));
       expect(pins(root)).toEqual([]);
+      expect(document.activeElement).toBe(root.querySelector('.map-reset'));
+    });
+
+    it('keeps it when its pin moves below another', async () => {
+      const { root, update } = await shown();
+      const wire = pin(root, 'Wire');
+      wire.focus();
+      await update(ready(withItems([PET, { ...WIRE, y: 0.95 }])));
+      expect(pin(root, 'Wire')).toBe(wire);
+      expect(document.activeElement).toBe(wire);
+    });
+
+    it('does not take it back for a pin the user left', async () => {
+      const { root, update } = await shown();
+      const wire = pin(root, 'Wire');
+      wire.focus();
+      wire.blur();
+      await settle();
+      expect(document.activeElement).toBe(document.body);
+      await update(ready(withItems([PET])));
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('follows it from one pin to another', async () => {
+      const { root, update } = await shown();
+      pin(root, 'Wire').focus();
+      pin(root, 'Pet, accuracy 86%').focus();
+      await settle();
+      await update(ready(withItems([WIRE])));
+      expect(document.activeElement).toBe(root.querySelector('.map-reset'));
+    });
+
+    it('is moved also where its pin loses it as it goes', async () => {
+      // As some browsers tell it: the pin is left as it is taken out.
+      const { root, update } = await shown();
+      const wire = pin(root, 'Wire');
+      wire.focus();
+      await settle(() => {
+        wire.remove();
+        wire.dispatchEvent(new FocusEvent('blur'));
+      });
+      await update(ready(withItems([PET])));
       expect(document.activeElement).toBe(root.querySelector('.map-reset'));
     });
 
@@ -362,9 +411,9 @@ describe('obstacle pins', () => {
       for (let press = 0; press < 3; press += 1) {
         await settle(() => root.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!.click());
       }
-      expect(pins(root).map((one) => one.dataset.keys)).toEqual([WIRE.key, PET.key, 'near']);
+      expect(pins(root).map((one) => one.dataset.keys)).toEqual([PET.key, 'near', WIRE.key]);
       // 3.375 times, in the middle: the wire is seen, the others below are not.
-      expect(pins(root).map((one) => one.tabIndex)).toEqual([0, -1, -1]);
+      expect(pins(root).map((one) => one.tabIndex)).toEqual([-1, -1, 0]);
       // Each keeps its size and stands on its place.
       const over = root.querySelector<HTMLElement>('.map-over')!;
       expect(Number(over.style.getPropertyValue('--unzoom'))).toBeCloseTo(1 / 3.375);
@@ -508,6 +557,12 @@ describe('obstacle view', () => {
 
   describe('a click on one of its buttons', () => {
     const near = { ...WIRE, key: 'near', x: PET.x + 0.05, y: PET.y };
+    const nearer = { ...WIRE, key: 'nearer', x: PET.x + 0.02, y: PET.y + 0.02 };
+    /** The time of the page, in milliseconds, which the test moves on. */
+    let now: number;
+    const later = (ms: number) => {
+      now += ms;
+    };
     const press = (target: Element) =>
       settle(() => target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
     /** A click of the mouse; without a pointer, one of the keyboard or an assistive tool. */
@@ -515,32 +570,68 @@ describe('obstacle view', () => {
       settle(() =>
         target.dispatchEvent(new PointerEvent('click', { bubbles: true, detail, pointerType })),
       );
+    /** A press and its click, as a mouse or a finger gives them. */
+    const pressed = async (target: Element, detail = 1) => {
+      await press(target);
+      await click(target, detail);
+    };
     const title = (root: ParentNode) => dialog(root).querySelector('h2')!.textContent;
 
     beforeEach(() => {
       size = { width: 400, height: 300 };
+      now = 1000;
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
     });
 
-    it('counts when it was pressed there, or came from the keyboard', async () => {
+    it('counts one pressed there a while after it opened, or one of the keyboard', async () => {
       const { root } = await shown(withItems([PET, near]));
       await tap(pin(root, '2 obstacles'));
-      await press(button(root, 'Next')!);
-      await click(button(root, 'Next')!, 1);
+      later(600);
+      await pressed(button(root, 'Next')!);
       expect(title(root)).toBe('Wire');
-      // Enter or Space.
-      await click(button(root, 'Previous')!, 0, '');
-      expect(title(root)).toBe('Pet');
+      // Enter or Space, at once.
+      await settle(() => dialog(root).close());
+      await tap(pin(root, '2 obstacles'));
+      await click(button(root, 'Next')!, 0, '');
+      expect(title(root)).toBe('Wire');
       // An assistive tool, which may count it as one click.
-      await click(button(root, 'Next')!, 1, '');
-      expect(title(root)).toBe('Wire');
+      await click(button(root, 'Previous')!, 1, '');
+      expect(title(root)).toBe('Pet');
     });
 
-    it('is ignored as the second of a double click, or pressed before the view opened', async () => {
+    it('counts quick clicks one after another', async () => {
+      const { root } = await shown(withItems([PET, nearer, near]));
+      await tap(pin(root, '3 obstacles'));
+      later(600);
+      await pressed(button(root, 'Next')!, 1);
+      later(150);
+      await pressed(button(root, 'Next')!, 2);
+      expect(dialog(root).querySelector('.obstacle-steps span')!.textContent).toBe('3 of 3');
+      later(150);
+      await pressed(button(root, 'Previous')!, 3);
+      expect(dialog(root).querySelector('.obstacle-steps span')!.textContent).toBe('2 of 3');
+    });
+
+    it('is ignored right after it opened, as the second of a double click or tap', async () => {
       const { root } = await shown(withItems([PET, near]));
       await tap(pin(root, '2 obstacles'));
-      await press(button(root, 'Next')!);
-      await click(button(root, 'Next')!, 2);
+      later(200);
+      // A mouse counts it the second; a finger may count it the first.
+      await pressed(button(root, 'Next')!, 2);
+      await pressed(button(root, 'Next')!, 1);
       expect(title(root)).toBe('Pet');
+      await pressed(button(root, 'Back')!);
+      await pressed(root.querySelector('.obstacle-close')!);
+      expect(dialog(root).open).toBe(true);
+      expect(lines()).toContain(
+        'roborock-dashboard-card: obstacle view: %s ignored a click right after it opened',
+      );
+    });
+
+    it('is ignored when it was pressed before the view opened', async () => {
+      const { root } = await shown(withItems([PET, near]));
+      await tap(pin(root, '2 obstacles'));
+      later(600);
       // Pressed on the map, let go on the view.
       await click(button(root, 'Next')!, 1);
       expect(title(root)).toBe('Pet');
@@ -548,17 +639,19 @@ describe('obstacle view', () => {
       expect(dialog(root).open).toBe(true);
       expect(photo).toHaveBeenCalledTimes(1);
       expect(lines()).toContain(
-        'roborock-dashboard-card: obstacle view: a click that did not begin in it ignored',
+        'roborock-dashboard-card: obstacle view: %s ignored a click that did not begin in it',
       );
     });
 
     it('is not taken for one that begins in it after the view opened again', async () => {
       const { root } = await shown(withItems([PET, near]));
       await tap(pin(root, '2 obstacles'));
+      later(600);
       // Pressed, and closed by Escape before it was let go.
       await press(button(root, 'Next')!);
       await settle(() => dialog(root).close());
       await tap(pin(root, '2 obstacles'));
+      later(600);
       await click(button(root, 'Next')!, 1);
       expect(title(root)).toBe('Pet');
     });

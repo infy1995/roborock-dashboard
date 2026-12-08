@@ -183,8 +183,8 @@ const blank: RecordSummary = {
 
 /**
  * Obstacles on the drawn map (`MAP_SVG`), at made-up places in its picture of
- * 520 x 480: in the rooms, two close together that one pin holds until the map is
- * zoomed in, one at its top and one at each side. Their ids say how the photo
+ * 520 x 480: in the rooms, three close together that one pin holds until the map
+ * is zoomed in, one at its top and one at each side. Their ids say how the photo
  * command answers for them (`obstacleAnswer`).
  */
 const OBSTACLE_ITEMS: MapObstacle[] = [
@@ -196,6 +196,7 @@ const OBSTACLE_ITEMS: MapObstacle[] = [
   { key: 'k-plant', id: 'demo-none', type: 'green_plant', code: 4, accuracy: 64, x: 364, y: 50 },
   { key: 'k-fabric', id: 'demo-fabric', type: 'fabric', code: 10, accuracy: 69, x: 452, y: 250 },
   { key: 'k-scale', id: 'demo-scale', type: 'scale', code: 9, accuracy: null, x: 264, y: 290 },
+  { key: 'k-hanger', id: 'demo-hanger', type: 'hanger', code: 18, accuracy: 61, x: 160, y: 150 },
   {
     key: 'k-chair',
     id: 'demo-chair',
@@ -207,6 +208,11 @@ const OBSTACLE_ITEMS: MapObstacle[] = [
   },
 ].map((item) => ({ ...item, x: item.x / 520, y: item.y / 480 }));
 const OBSTACLES: MapObstacles = { width: 520, height: 480, items: OBSTACLE_ITEMS };
+/** The obstacles after a second "Next update": the wire further up, at 354, 20. */
+const MOVED: MapObstacles = {
+  ...OBSTACLES,
+  items: OBSTACLE_ITEMS.map((item) => (item.key === 'k-wire' ? { ...item, y: 20 / 480 } : item)),
+};
 
 /** The answer of the photo command for an obstacle of the demo. */
 function obstacleAnswer(uid: string): { url: string } {
@@ -225,11 +231,12 @@ function obstacleAnswer(uid: string): { url: string } {
   return { url: drawnPhoto(item.type, OBSTACLE_ITEMS.indexOf(item)) };
 }
 
-/** `updated`: after "Next update". */
-function livePayload(scenario: Scenario, updated: boolean): LivePayload {
+/** `updated`: after "Next update"; `again`: after it was pressed twice. */
+function livePayload(scenario: Scenario, updated: boolean, again = false): LivePayload {
   if (scenario === 'obstacles') {
-    // The next update: the clean is over, the obstacles stay.
-    return { ...(updated ? idle : cleaning), obstacles: OBSTACLES };
+    // The next update: the clean is over, the obstacles stay. The one after:
+    // the wire was seen again further up, above the others.
+    return { ...(updated ? idle : cleaning), obstacles: again ? MOVED : OBSTACLES };
   }
   if (scenario === 'cleaning') {
     // The next update: the clean is over.
@@ -399,6 +406,8 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   let lost = false;
   let returns = 0;
   let updated = false;
+  /** How often "Next update" was pressed. */
+  let updates = 0;
   let refusedOlder = false;
   /** The saved photos, which the card can star and delete. */
   let photos: Photo[] = ['photos', 'photos-refused', 'photos-expired', 'photos-broken'].includes(
@@ -531,7 +540,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       const { type, limit = 50 } = message as { type: string; limit?: number };
       const round = type === SUBSCRIBE_PHOTOS ? ++photoRounds : 0;
       const push = () => {
-        const live = livePayload(scenario, updated);
+        const live = livePayload(scenario, updated, updates > 1);
         const payload =
           type === SUBSCRIBE_LIVE
             ? // The battery drops with each return, to show that the card asked again.
@@ -648,6 +657,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
    */
   function next(): void {
     updated = true;
+    updates += 1;
     subscribed.forEach((push) => push());
   }
 

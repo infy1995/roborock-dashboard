@@ -10,6 +10,12 @@ import type { OverlayPlace } from '../../ui/map-picture';
 import { cluster, type Group } from './cluster';
 import { colourOf, glyphOf } from './kinds';
 
+/**
+ * How soon after the view opened a press still belongs to the double click or
+ * tap whose first click opened it, in milliseconds: the time of a double click.
+ */
+const QUICK = 500;
+
 /** The most a pin of several obstacles counts; more read as this and a plus. */
 const MOST = 99;
 
@@ -129,11 +135,15 @@ export function ObstaclePins({
     }
   }, [message]);
   const byKey = new Map(items.map((item) => [item.key, item]));
-  // The lower ones last, so that they are drawn over those above them.
-  const ordered = [...groups].sort((a, b) => a.y - b.y);
+  // The lower ones are drawn over those above them by their rank, not by their
+  // order in the page, which stays that of the obstacles: moving the pin with
+  // the focus would take it away.
+  const ranks = new Map(
+    [...groups].sort((a, b) => a.y - b.y).map((group, index) => [group, index + 1]),
+  );
   return (
     <>
-      {ordered.map((group) => {
+      {groups.map((group) => {
         const first = byKey.get(group.keys[0])!;
         const several = group.keys.length > 1;
         return (
@@ -154,11 +164,23 @@ export function ObstaclePins({
               '--x': rounded(group.x),
               '--y': rounded(group.y),
               '--pin': `${width}px`,
+              '--rank': String(ranks.get(group)),
               ...(several ? {} : { color: colourOf(first.type) }),
             }}
             onFocus={(event) => {
               const pin = event.currentTarget;
               focused.current = { pin, keys: group.keys, frame: pin.closest('.map-frame')! };
+            }}
+            onBlur={(event) => {
+              // Let go of a pin the user left; not of one that loses the focus as
+              // it goes, which is heard only after it went.
+              const pin = event.currentTarget;
+              const held = focused.current;
+              queueMicrotask(() => {
+                if (pin.isConnected && focused.current === held) {
+                  focused.current = null;
+                }
+              });
             }}
             onClick={() => onOpen(group.keys)}
           >
@@ -291,17 +313,20 @@ export function ObstacleView({
   // second one of a double click.
   const pressed = useRef(false);
   // A click on a button of the view counts from the keyboard or an assistive
-  // tool, or as the first of a press that began in the open view: not the second
-  // of a double click whose first opened it, nor one pressed on the map before it
-  // opened.
-  const began = useRef(false);
+  // tool, or when it was pressed in the open view a while after it opened: not
+  // one of the double click or tap whose first click opened it, nor one pressed
+  // on the map before it opened. Quick clicks after that all count. `began` is
+  // when the press of the next click began in it, null for none.
+  const opened = useRef(0);
+  const began = useRef<number | null>(null);
   // The element follows what is wanted, from what it is: a dialog shown
   // otherwise than modal is shown again as one.
   useLayoutEffect(() => {
     const element = dialog.current!;
     if (wanted) {
       if (!element.open) {
-        began.current = false;
+        began.current = null;
+        opened.current = performance.now();
         element.showModal();
       } else if (!element.matches(':modal')) {
         console.debug('roborock-dashboard-card: obstacle view was not modal; shown again');
@@ -381,22 +406,24 @@ export function ObstacleView({
       aria-labelledby={titleId}
       onPointerDown={(event) => {
         pressed.current = event.target === event.currentTarget;
-        began.current = true;
+        began.current = performance.now();
       }}
       onClickCapture={(event) => {
-        const fromPress = began.current;
-        began.current = false;
-        if (!(event.target as Element).closest('button')) {
-          return;
-        }
+        const pressedAt = began.current;
+        began.current = null;
         // A click without a pointer is of the keyboard or of an assistive tool.
         const pointer = (event as unknown as Partial<PointerEvent>).pointerType;
-        if (event.detail > 1 || (pointer && !fromPress)) {
-          console.debug(
-            event.detail > 1
-              ? 'roborock-dashboard-card: obstacle view: the second click of a double click ignored'
-              : 'roborock-dashboard-card: obstacle view: a click that did not begin in it ignored',
-          );
+        if (!pointer || !(event.target as Element).closest('button')) {
+          return;
+        }
+        const why =
+          pressedAt === null
+            ? 'a click that did not begin in it'
+            : pressedAt - opened.current < QUICK
+              ? 'a click right after it opened'
+              : null;
+        if (why) {
+          console.debug('roborock-dashboard-card: obstacle view: %s ignored', why);
           event.stopPropagation();
           event.preventDefault();
         }

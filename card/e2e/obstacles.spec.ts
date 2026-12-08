@@ -21,10 +21,17 @@ const NAMES = {
   fabric: 'Fabric, accuracy 69%',
   scale: 'Scale',
   chair: 'Easily trapped furniture, accuracy 58%',
-  both: '2 obstacles',
+  hanger: 'Hanger, accuracy 61%',
+  both: '3 obstacles',
 } as const;
 
 const box = async (found: Locator) => (await found.boundingBox())!;
+
+/**
+ * Waits as long as a click right after the view opened is taken for one of the
+ * double click or tap that opened it (`QUICK` of obstacles.tsx), and ignored.
+ */
+const afterOpening = (page: Page) => page.waitForTimeout(500);
 
 async function openObstacles(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
   const card = await openDemo(page, { state: 'obstacles', ...params });
@@ -161,6 +168,18 @@ test('a pin at the left edge of a map as wide as its column is whole in the pane
   // Its left edge is there to be tapped.
   const head = { x: chair.x + 2, y: chair.y + chair.width / 2 };
   expect(await hit(card, head)).toBe(NAMES.chair);
+  // Only "Now" with its pins reaches over the padding of the card.
+  const reach = () =>
+    card.locator('.panel').evaluate((panel) => getComputedStyle(panel).marginLeft);
+  expect(await reach()).toBe('-16px');
+  await card.getByRole('button', { name: 'History', exact: true }).click();
+  await expect(card.locator('.history')).toBeVisible();
+  expect(await reach()).toBe('0px');
+  const plain = await openDemo(page, { view: 'panel' });
+  await loadedMap(plain);
+  expect(await plain.locator('.panel').evaluate((panel) => getComputedStyle(panel).marginLeft)).toBe(
+    '0px',
+  );
 });
 
 test('the buttons of the map stay over a pin with the focus', { tag: '@desktop' }, async ({
@@ -195,13 +214,14 @@ test('the buttons of the map stay over a pin with the focus', { tag: '@desktop' 
 test('obstacles close together share a pin until the map is zoomed in', async ({ page }) => {
   const card = await openObstacles(page);
   await expect(pin(card, 'both')).toHaveCount(1);
-  await expect(pin(card, 'both')).toHaveText('2');
+  await expect(pin(card, 'both')).toHaveText('3');
   await expect(pin(card, 'pet')).toHaveCount(0);
   for (let press = 0; press < 4; press += 1) {
     await zoomIn(card);
   }
   await expect(pin(card, 'pet')).toHaveCount(1);
   await expect(pin(card, 'waste')).toHaveCount(1);
+  await expect(pin(card, 'hanger')).toHaveCount(1);
   await expect(pin(card, 'both')).toHaveCount(0);
 });
 
@@ -232,6 +252,7 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     expect(Math.abs(shown.x + shown.width / 2 - 720)).toBeLessThan(2);
     expect(await focused(card)).toBe('Close');
     await expect(dialog.getByRole('button', { name: 'Back' })).toBeHidden();
+    await afterOpening(page);
     await dialog.getByRole('button', { name: 'Close' }).click();
     await expect(dialog).toBeHidden();
     expect(await focused(card)).toBe(NAMES.fabric);
@@ -267,11 +288,53 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     await pin(card, 'both').click();
     const dialog = view(card);
     await expect(dialog.getByRole('heading')).toHaveText('Pet');
-    await expect(dialog.locator('.obstacle-steps span')).toHaveText('1 of 2');
+    await expect(dialog.locator('.obstacle-steps span')).toHaveText('1 of 3');
+    await afterOpening(page);
     await dialog.getByRole('button', { name: 'Next' }).click();
     await expect(dialog.getByRole('heading')).toHaveText('Pet waste');
-    await expect(dialog.locator('.obstacle-steps span')).toHaveText('2 of 2');
+    await expect(dialog.locator('.obstacle-steps span')).toHaveText('2 of 3');
     await expect(dialog.locator('.obstacle-frame img')).toHaveJSProperty('complete', true);
+    // Quick clicks one after another all count, also those the browser counts
+    // as a double click.
+    await dialog.getByRole('button', { name: 'Previous' }).click();
+    await dialog.getByRole('button', { name: 'Next' }).dblclick();
+    await expect(dialog.getByRole('heading')).toHaveText('Hanger');
+    await expect(dialog.locator('.obstacle-steps span')).toHaveText('3 of 3');
+  });
+
+  test('the second click of a double click that opened the view does nothing in it', async ({
+    page,
+  }) => {
+    const card = await openObstacles(page);
+    const dialog = view(card);
+    // The second click comes where the button is, before the view opened long.
+    await pin(card, 'both').click();
+    const next = await box(dialog.getByRole('button', { name: 'Next' }));
+    await page.mouse.click(next.x + next.width / 2, next.y + next.height / 2);
+    await expect(dialog.locator('.obstacle-steps span')).toHaveText('1 of 3');
+    await page.keyboard.press('Escape');
+    await pin(card, 'both').click();
+    const close = await box(dialog.getByRole('button', { name: 'Close' }));
+    await page.mouse.click(close.x + close.width / 2, close.y + close.height / 2);
+    await drawn(page);
+    await expect(dialog).toBeVisible();
+  });
+
+  test('a pin with the focus keeps it when it moves above the others', async ({ page }) => {
+    const card = await openObstacles(page);
+    const update = () =>
+      page.locator('#next').evaluate((next: HTMLButtonElement) => next.click());
+    // The clean ends; the one after has the wire further up, on the same map.
+    await update();
+    await expect(card.locator('h2').first()).toHaveText('Docked');
+    await loadedMap(card);
+    const wire = pin(card, 'wire');
+    await wire.focus();
+    const before = (await box(wire)).y;
+    await update();
+    await expect.poll(async () => (await box(wire)).y).toBeLessThan(before - 100);
+    await drawn(page);
+    expect(await focused(card)).toBe(NAMES.wire);
   });
 
   test('the wheel over the view does not zoom the map under it', async ({ page }) => {
@@ -383,6 +446,23 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     await expect.poll(() => focused(card)).toBe(NAMES.both);
   });
 
+  test('a pin the user left does not take the focus back when it goes', async ({ page }) => {
+    const card = await openObstacles(page);
+    for (let press = 0; press < 4; press += 1) {
+      await zoomIn(card);
+    }
+    await pin(card, 'waste').focus();
+    // A click beside the card leaves the pin.
+    await page.mouse.click(5, 300);
+    expect(await focused(card)).toBeNull();
+    await card
+      .getByRole('button', { name: 'Show the whole map', exact: true })
+      .dispatchEvent('click');
+    await expect(pin(card, 'both')).toHaveCount(1);
+    await drawn(page);
+    expect(await focused(card)).toBeNull();
+  });
+
   test('stays open when the clean ends', async ({ page }) => {
     const card = await openObstacles(page);
     await pin(card, 'wire').click();
@@ -410,10 +490,32 @@ test.describe('the view of an obstacle on a phone', { tag: '@phone' }, () => {
     const shown = await box(dialog);
     expect(shown).toEqual({ x: 0, y: 0, width: 390, height: 844 });
     await expect(dialog.getByRole('button', { name: 'Close' })).toBeHidden();
+    await afterOpening(page);
     await dialog.getByRole('button', { name: 'Back' }).tap();
     await expect(dialog).toBeHidden();
     expect(await transformOf(card)).toBe(zoomed);
     expect(await focused(card)).toBe(NAMES.wire);
+  });
+
+  test('the second tap of a double tap that opened the view does nothing in it', async ({
+    page,
+  }) => {
+    const card = await openObstacles(page);
+    const dialog = view(card);
+    await pin(card, 'both').tap();
+    await expect(dialog).toBeVisible();
+    // A finger counts it as a tap of its own, pressed in the view.
+    for (const name of ['Next', 'Back']) {
+      const button = await box(dialog.getByRole('button', { name }));
+      await page.touchscreen.tap(button.x + button.width / 2, button.y + button.height / 2);
+    }
+    await drawn(page);
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('.obstacle-steps span')).toHaveText('1 of 3');
+    // A while later, a tap counts.
+    await afterOpening(page);
+    await dialog.getByRole('button', { name: 'Next' }).tap();
+    await expect(dialog.locator('.obstacle-steps span')).toHaveText('2 of 3');
   });
 
   test('fills a landscape screen too', async ({ page }) => {
