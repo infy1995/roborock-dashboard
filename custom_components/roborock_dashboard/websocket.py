@@ -129,7 +129,7 @@ def has_photos_tab(manager: VacuumManager) -> bool:
     )
 
 
-def live_payload(live: LiveClean, photos_tab: bool = False) -> dict[str, Any]:
+def live_payload(live: LiveClean, photos_tab: bool) -> dict[str, Any]:
     """Return the live clean as plain JSON: no device ids, no raw device dicts.
 
     ``photos_tab`` is ``has_photos_tab`` of the vacuum.

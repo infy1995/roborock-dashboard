@@ -193,7 +193,13 @@ class PhotoStore:
     def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
         """Call ``listener`` after each change of the photos; return its removal."""
         self._listeners.append(listener)
-        return lambda: self._listeners.remove(listener)
+
+        def remove() -> None:
+            # Harmless when called again.
+            if listener in self._listeners:
+                self._listeners.remove(listener)
+
+        return remove
 
     @property
     def hass(self) -> HomeAssistant:

@@ -255,6 +255,16 @@ describe('photo panel states', () => {
     );
   });
 
+  it('promises no photos on a vacuum that sends none', async () => {
+    // As after the last photo is deleted with the tab open.
+    for (const saving of [true, false]) {
+      const { root } = await show(payload([], { supported: false, saving }));
+      expect(root.querySelector('[role="status"]')?.textContent).toBe(
+        'No photos are saved. This vacuum does not send obstacle photos.',
+      );
+    }
+  });
+
   it('says when the photos cannot be read', async () => {
     const { root } = await show(payload([], { readable: false }));
     expect(root.querySelector('[role="alert"]')?.textContent).toBe(
@@ -366,6 +376,57 @@ describe('photo viewer', () => {
     );
     await settle(() => filter(root, 'Pets').click());
     expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('goes back to the photo’s own tile while its delete is on its way', async () => {
+    const deletePhoto = vi.fn(() => new Promise<string | null>(() => {}));
+    const { root } = await show(ready(fixture), { deletePhoto });
+    await open(root, 1);
+    await settle(() => button(root, 'Delete')!.click());
+    await settle(() => root.querySelector<HTMLButtonElement>('.photo-question .danger')!.click());
+    await settle(() => button(root, 'Back')!.click());
+    expect(active()).toBe(tiles(root)[1]);
+    expect(tiles(root)[1].dataset.photo).toBe(bag.uid);
+  });
+
+  it('keeps the buttons blocked for a photo opened again while its change is on its way', async () => {
+    let answer!: (code: string | null) => void;
+    const starPhoto = vi.fn(() => new Promise<string | null>((resolve) => (answer = resolve)));
+    const { root } = await show(ready(fixture), { starPhoto });
+    await open(root, 0);
+    await settle(() => button(root, 'Add to favorites')!.click());
+    await settle(() => button(root, 'Back')!.click());
+    await open(root, 0);
+    expect(button(root, 'Add to favorites')!.getAttribute('aria-disabled')).toBe('true');
+    expect(button(root, 'Delete')!.getAttribute('aria-disabled')).toBe('true');
+    await settle(() => button(root, 'Add to favorites')!.click());
+    expect(starPhoto).toHaveBeenCalledTimes(1);
+    // Another photo is free meanwhile.
+    await settle(() => button(root, 'Back')!.click());
+    await open(root, 1);
+    expect(button(root, 'Delete')!.getAttribute('aria-disabled')).toBeNull();
+    await settle(() => button(root, 'Back')!.click());
+    await settle(() => answer(null));
+    await open(root, 0);
+    expect(button(root, 'Add to favorites')!.getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('shows a refusal for another photo over the list once the open one closes', async () => {
+    let answer!: (code: string | null) => void;
+    const deletePhoto = vi.fn(() => new Promise<string | null>((resolve) => (answer = resolve)));
+    const starPhoto = vi.fn(() => Promise.resolve('unavailable'));
+    const { root } = await show(ready(fixture), { deletePhoto, starPhoto });
+    await open(root, 0);
+    await settle(() => button(root, 'Delete')!.click());
+    await settle(() => root.querySelector<HTMLButtonElement>('.photo-question .danger')!.click());
+    await settle(() => button(root, 'Back')!.click());
+    await open(root, 2);
+    await settle(() => button(root, 'Add to favorites')!.click());
+    // The first photo's refusal comes while the second one shows its own.
+    await settle(() => answer('busy'));
+    expect(texts(root, '[role="alert"]')).toEqual(['The change could not be saved (unavailable).']);
+    await settle(() => button(root, 'Back')!.click());
+    expect(texts(root, '[role="alert"]')).toEqual(['The change could not be saved (busy).']);
   });
 
   it('keeps the delete mark of an open photo when another photo’s delete is refused', async () => {
@@ -588,6 +649,17 @@ describe('star and delete', () => {
     expect(card.starPhoto).toHaveBeenCalledTimes(1);
   });
 
+  it('counts the photos listed before as newer, also those seen at the same time', async () => {
+    // The list is in the order the cleanup keeps them.
+    const card = changes();
+    const tie = photo(1, { uid: 'b'.repeat(20), starred: true });
+    const { root } = await show(payload([photo(1), tie], { max_unstarred: 1 }), card);
+    await open(root, 1);
+    await settle(() => button(root, 'Remove from favorites')!.click());
+    expect(root.querySelector('.photo-question')).not.toBeNull();
+    expect(card.starPhoto).not.toHaveBeenCalled();
+  });
+
   it('asks before it deletes, and goes to the next tile after', async () => {
     const card = changes();
     const { root } = await show(ready(fixture), card);
@@ -707,6 +779,26 @@ describe('the place in the list', () => {
     expect(logged()).toContain('roborock-dashboard-card: back to the photos: scrolled the page by -180 px');
   });
 
+  it('measures without the notice of the photo that closes', async () => {
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    const card = changes('unavailable');
+    const { root, update } = await show(ready(fixture), card);
+    // A notice over the list would push the tiles down by 40 px.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const notice = root.querySelector('.photo-grid:not([hidden]) [role="alert"]') ? 40 : 0;
+      return { top: (this.dataset.photo ? 100 : 0) + notice } as DOMRect;
+    });
+    await open(root, 2);
+    await settle(() => button(root, 'Add to favorites')!.click());
+    expect(viewer(root)!.querySelector('[role="alert"]')).not.toBeNull();
+    await update(payload([pet, bag]));
+    expect(viewer(root)).toBeNull();
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+
   it('scrolls nothing when the tile is where it was', async () => {
     const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
     const { root } = await show();
@@ -789,9 +881,11 @@ describe('photos that do not load', () => {
     await fail(1);
     expect(subscriptions()).toHaveLength(2);
     expect(subscriptions()[0].unsubscribe).toHaveBeenCalledTimes(1);
-    // An empty frame keeps the place of the picture.
+    // A frame that says so keeps the place of the picture, and the name says it.
     expect(tiles(root)[1].querySelector('.photo-frame img')).toBeNull();
-    expect(tiles(root)[1].querySelector('.photo-frame')).not.toBeNull();
+    expect(texts(tiles(root)[1], '.photo-frame')).toEqual(['The picture could not be loaded']);
+    expect(tiles(root)[1].getAttribute('aria-label')).toMatch(/, picture not loaded$/);
+    expect(tiles(root)[0].getAttribute('aria-label')).not.toMatch(/not loaded/);
     // Other pictures of the same list ask nothing more, and say so once.
     await fail(0);
     await fail(0);
@@ -830,6 +924,6 @@ describe('photos that do not load', () => {
     });
     expect(subscriptions()).toHaveLength(2);
     expect(viewer(root)!.querySelector('img')).toBeNull();
-    expect(viewer(root)!.querySelector('.photo-frame')).not.toBeNull();
+    expect(texts(viewer(root)!, '.photo-frame')).toEqual(['The picture could not be loaded']);
   });
 });

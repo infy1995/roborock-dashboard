@@ -32,8 +32,8 @@ export function Star() {
 }
 
 /**
- * The frame of a picture, 4:3. A picture that failed to load leaves it empty
- * until its link changes.
+ * The frame of a picture, 4:3. A picture that failed to load leaves it saying
+ * so until its link changes.
  */
 export function Picture({
   photo,
@@ -41,16 +41,20 @@ export function Picture({
   lazy,
   failed,
   onFail,
+  t,
 }: {
   photo: Photo;
   alt: string;
   lazy?: boolean;
   failed: ReadonlySet<string>;
   onFail(photo: Photo): void;
+  t: Translate;
 }) {
   return (
     <span class="photo-frame">
-      {!failed.has(photo.url) && (
+      {failed.has(photo.url) ? (
+        <span class="photo-missing">{t('photos.picture_failed')}</span>
+      ) : (
         <img
           src={photo.url}
           alt={alt}
@@ -134,7 +138,10 @@ export function Grid({
                   ? t('photos.tile_without_accuracy', { name, time })
                   : t('photos.tile', { name, accuracy: photo.accuracy, time });
               // The star is drawn; the name says it.
-              const label = photo.starred ? t('photos.tile_favorite', { tile }) : tile;
+              const named = photo.starred ? t('photos.tile_favorite', { tile }) : tile;
+              const label = failed.has(photo.url)
+                ? t('photos.tile_failed', { tile: named })
+                : named;
               return (
                 <li key={photo.uid}>
                   <button
@@ -144,7 +151,7 @@ export function Grid({
                     aria-label={label}
                     onClick={(event) => onOpen(photo, event.currentTarget)}
                   >
-                    <Picture photo={photo} alt="" lazy failed={failed} onFail={onFail} />
+                    <Picture photo={photo} alt="" lazy failed={failed} onFail={onFail} t={t} />
                     {photo.starred && (
                       <span class="photo-star">
                         <Star />

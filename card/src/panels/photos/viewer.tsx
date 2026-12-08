@@ -14,15 +14,20 @@ const DAY_S = 86_400;
 /**
  * Whether the next cleanup would delete the photo without its star: the keeping
  * time ends within a day, or as many newer unstarred photos are kept as may be.
- * The day is a margin for the browser's clock, which may be behind.
+ * The day is a margin for the browser's clock, which may be behind. The list is
+ * in the order the cleanup keeps them, newest first: the newer ones are those
+ * listed before it, also one seen at the same time.
  */
 export function deletedWithoutStar(photo: Photo, payload: PhotosPayload, now: number): boolean {
-  const newer = payload.photos.filter((other) => !other.starred && other.seen > photo.seen);
+  const at = payload.photos.findIndex((other) => other.uid === photo.uid);
+  const newer = payload.photos.slice(0, at).filter((other) => !other.starred);
   const age = now / 1000 - photo.seen;
   return age + DAY_S > payload.keep_days * DAY_S || newer.length >= payload.max_unstarred;
 }
 
 type Question = 'delete' | 'unstar';
+/** A change that is sent. */
+export type Change = 'star' | 'delete';
 
 export function Viewer({
   photo,
@@ -31,7 +36,8 @@ export function Viewer({
   failed,
   onFail,
   onBack,
-  onDeleting,
+  sending,
+  onSending,
   onDeleted,
   refused,
   onRefused,
@@ -45,10 +51,16 @@ export function Viewer({
   onFail(photo: Photo): void;
   onBack(): void;
   /**
-   * A delete is sent (true), or was refused (false). Home Assistant tells the
-   * list without the photo before it answers, so the panel learns it first.
+   * Whether a change of this photo is on its way. The panel keeps it, so that it
+   * holds also when the photo is opened again meanwhile. No other change is sent
+   * then: a double click would take back what the first click did.
    */
-  onDeleting(sending: boolean): void;
+  sending: boolean;
+  /**
+   * A change is sent (which), or answered (null). Home Assistant tells the list
+   * without a deleted photo before it answers, so the panel learns it first.
+   */
+  onSending(change: Change | null): void;
   /** The photo was deleted. */
   onDeleted(): void;
   /** The code of the last change of this photo that was refused. */
@@ -62,9 +74,6 @@ export function Viewer({
   language: string;
 }) {
   const [question, setQuestion] = useState<Question | null>(null);
-  // While a change is on its way, no other is sent: a double click would take
-  // back what the first click did, once the list tells the first one.
-  const [busy, setBusy] = useState(false);
   const questionId = useId();
   const back = useRef<HTMLButtonElement>(null);
   const star = useRef<HTMLButtonElement>(null);
@@ -92,11 +101,11 @@ export function Viewer({
    * while the change was on its way); the list without it closes it anyway.
    */
   const run = async (
+    kind: Change,
     change: () => Promise<string | null>,
     done: () => void = () => {},
-    refusedThen: () => void = () => {},
   ) => {
-    setBusy(true);
+    onSending(kind);
     let code: string | null;
     try {
       code = await change();
@@ -105,11 +114,10 @@ export function Viewer({
       console.debug('roborock-dashboard-card: a photo change failed without an answer');
       code = 'unknown';
     }
-    setBusy(false);
+    onSending(null);
     if (code === null) {
       done();
     } else {
-      refusedThen();
       onRefused(code);
     }
   };
@@ -119,10 +127,10 @@ export function Viewer({
   };
   /** Whether a change is on its way, which a click then waits for. */
   const waiting = () => {
-    if (busy) {
+    if (sending) {
       console.debug('roborock-dashboard-card: a photo change is on its way; click ignored');
     }
-    return busy;
+    return sending;
   };
   const toggleStar = () => {
     if (waiting()) {
@@ -132,7 +140,7 @@ export function Viewer({
     if (photo.starred && deletedWithoutStar(photo, payload, Date.now())) {
       ask('unstar');
     } else {
-      void run(() => data.starPhoto(photo.uid, !photo.starred));
+      void run('star', () => data.starPhoto(photo.uid, !photo.starred));
     }
   };
   const askDelete = () => {
@@ -144,13 +152,12 @@ export function Viewer({
   const confirm = () => {
     setQuestion(null);
     if (question === 'delete') {
-      onDeleting(true);
-      void run(() => data.deletePhoto(photo.uid), onDeleted, () => onDeleting(false));
+      void run('delete', () => data.deletePhoto(photo.uid), onDeleted);
     } else {
-      void run(() => data.starPhoto(photo.uid, false));
+      void run('star', () => data.starPhoto(photo.uid, false));
     }
   };
-  const blocked = busy ? 'true' : undefined;
+  const blocked = sending ? 'true' : undefined;
 
   const name = obstacleName(photo, t);
   return (
@@ -159,7 +166,7 @@ export function Viewer({
         {t('photos.back')}
       </button>
       <div class="photo-view">
-        <Picture photo={photo} alt={name} failed={failed} onFail={onFail} />
+        <Picture photo={photo} alt={name} failed={failed} onFail={onFail} t={t} />
         <div class="photo-facts">
           <h2>{name}</h2>
           <p class="secondary">

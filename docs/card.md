@@ -276,18 +276,20 @@ you were.
   "Outside favorites, this photo will be deleted. Remove it from favorites?"
   first.
 - "Delete" asks "Delete this photo?" and then removes it for good.
-- While a change is being saved, these buttons wait for it, so a double click
-  does not undo it.
+- While a change of a photo is being saved, these buttons wait for it, also
+  when you go back and open the photo again, so a double click does not undo it.
 
 Any user who can sign in to your Home Assistant can add photos to favorites,
 remove them and delete them. Other open cards show the change too, and an opened
 photo that is deleted elsewhere or expires closes. If a change cannot be saved,
-the card says "The change could not be saved" with a code, also over the list
-when the answer comes after you went back; it goes when you open a photo or
-choose a filter.
+the card says "The change could not be saved" with a code: with the photo, or
+over the list when the answer comes after you left the photo. It goes when you
+open a photo or choose a filter.
 
 The links of the pictures stop working after a day and when Home Assistant
 restarts. When a picture does not load, the card asks for new links by itself.
+A picture that still does not load says "The picture could not be loaded", and
+screen readers hear "picture not loaded" with its tile.
 
 Instead of photos the panel may say:
 
@@ -295,6 +297,7 @@ Instead of photos the panel may say:
 | --- | --- |
 | Saving is off. Turn on "Save obstacle photos" in the options of the Roborock Dashboard integration. | No photo is saved and the [option](entities.md#options) is off. |
 | No photos yet. They appear after a clean in which the vacuum saw an obstacle. | Saving is on and nothing is saved so far (see [what is saved](photos.md#what-is-saved-and-when)). |
+| No photos are saved. This vacuum does not send obstacle photos. | You deleted the last photo of a vacuum that supports no obstacle photos. The tab stays while it is open and is gone once you choose another. |
 | The photos cannot be read. See the log of Home Assistant. | The list of saved photos cannot be used (see [Troubleshooting](troubleshooting.md#common-checks)). |
 | No photos in this filter. | There are photos, but none that the chosen filter shows. |
 

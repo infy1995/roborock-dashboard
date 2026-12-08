@@ -56,6 +56,8 @@ export const SCENARIOS = {
   'photos-unreadable': 'Photos that cannot be read',
   'photos-refused': 'Photos: changes not saved',
   'photos-expired': 'Photos: links that expired',
+  'photos-broken': 'Photos: pictures that do not load',
+  'photos-unsupported': 'Photos: one left, on a vacuum that sends none',
 };
 export type Scenario = keyof typeof SCENARIOS;
 
@@ -345,9 +347,13 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   let updated = false;
   let refusedOlder = false;
   /** The saved photos, which the card can star and delete. */
-  let photos: Photo[] = ['photos', 'photos-refused', 'photos-expired'].includes(scenario)
+  let photos: Photo[] = ['photos', 'photos-refused', 'photos-expired', 'photos-broken'].includes(
+    scenario,
+  )
     ? demoPhotos(Math.round(now / 1000))
-    : [];
+    : scenario === 'photos-unsupported'
+      ? demoPhotos(Math.round(now / 1000)).slice(0, 1)
+      : [];
   /** Photo subscriptions so far: each one signs its links anew. */
   let photoRounds = 0;
   /** The subscriptions that were confirmed, to be told of an update. */
@@ -358,16 +364,18 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   /** The list as one subscription sees it. */
   function photosPayload(round: number): PhotosPayload {
     return {
-      supported: true,
+      supported: scenario !== 'photos-unsupported',
       saving: scenario !== 'photos-off',
       readable: scenario !== 'photos-unreadable',
       keep_days: 7,
       max_unstarred: 500,
-      // The links of the first list have expired in one scenario: three pictures fail.
+      // The links of the first list have expired in one scenario, and never load
+      // in another: three pictures fail.
       photos: photos.map((photo, index) => ({
         ...photo,
         url:
-          scenario === 'photos-expired' && round === 1 && index < 3
+          ((scenario === 'photos-expired' && round === 1) || scenario === 'photos-broken') &&
+          index < 3
             ? `${BROKEN_PICTURE}${round}`
             : photoLink(photo, round),
       })),

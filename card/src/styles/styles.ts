@@ -540,6 +540,24 @@ dt {
   height: 100%;
   object-fit: cover;
 }
+/* Says that the picture could not be loaded, in the middle of its frame. */
+.photo-missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 4px;
+  box-sizing: border-box;
+  overflow: hidden;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+}
+.photo-view .photo-missing {
+  font-size: 14px;
+  line-height: 20px;
+}
 .photo-star {
   position: absolute;
   top: 6px;

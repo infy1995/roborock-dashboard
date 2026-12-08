@@ -190,6 +190,46 @@ test('a refusal that comes after Back is shown over the photos', async ({ page }
   await expect(card.getByRole('alert')).toHaveCount(0);
 });
 
+test('Back while a delete is on its way returns to the photo’s own tile', async ({ page }) => {
+  const card = await openPhotos(page, { state: 'photos-refused' });
+  await tiles(card).nth(2).click();
+  await card.getByRole('button', { name: 'Delete', exact: true }).click();
+  // Both clicks at once, before the answer comes.
+  await card.locator('.photo-viewer').evaluate((viewer) => {
+    viewer.querySelector<HTMLButtonElement>('.photo-question .danger')!.click();
+    viewer.querySelector<HTMLButtonElement>('.back')!.click();
+  });
+  await expect(tiles(card).nth(2)).toBeFocused();
+  await expect(card.locator('.photo-grid').getByRole('alert')).toHaveText(
+    'The change could not be saved (unavailable).',
+  );
+  await expect(tiles(card).nth(2)).toBeFocused();
+});
+
+test('a picture that does not load says so', async ({ page }, testInfo) => {
+  const card = await openPhotos(page, { state: 'photos-broken' });
+  await expect(tiles(card).nth(0).locator('.photo-missing')).toHaveText(
+    'The picture could not be loaded',
+  );
+  await expect(tiles(card).nth(0)).toHaveAccessibleName(/, picture not loaded$/);
+  await expect(tiles(card).nth(3)).not.toHaveAccessibleName(/not loaded/);
+  await shot(card, testInfo, 'photos-not-loaded');
+  await tiles(card).nth(0).click();
+  await expect(card.locator('.photo-viewer .photo-missing')).toHaveText(
+    'The picture could not be loaded',
+  );
+});
+
+test('a vacuum that sends no photos promises none once the last is deleted', async ({ page }) => {
+  const card = await openPhotos(page, { state: 'photos-unsupported' });
+  await tiles(card).nth(0).click();
+  await card.getByRole('button', { name: 'Delete', exact: true }).click();
+  await card.locator('.photo-question').getByRole('button', { name: 'Delete' }).click();
+  await expect(card.getByRole('status')).toHaveText(
+    'No photos are saved. This vacuum does not send obstacle photos.',
+  );
+});
+
 test('pictures whose links expired come back with new links', async ({ page }) => {
   const card = await openPhotos(page, { state: 'photos-expired' });
   for (const index of [0, 1, 2]) {

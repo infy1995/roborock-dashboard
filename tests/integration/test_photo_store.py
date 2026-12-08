@@ -1054,6 +1054,8 @@ async def test_listeners_hear_each_change_and_only_changes(
     assert len(calls) == 7
 
     remove()
+    # A second removal is harmless.
+    remove()
     await store.async_add(UID_3, 49, JPEG, NOW)
     assert len(calls) == 7
 
