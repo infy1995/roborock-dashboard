@@ -871,25 +871,36 @@ async def test_a_refused_photo_answer_is_logged(
     "change",
     [
         "not set up",
-        "no private attributes",
+        "another blob channel",
         "an attribute gone",
         "another raw channel",
+        "another strategy",
         "no decoder field",
     ],
 )
 async def test_photo_with_another_library_channel(change: str) -> None:
+    """The other kinds hold all that is read later: only their kind is wrong."""
     api, robot = make_photo_api()
     trait = api.obstacle_photos
-    send = AsyncMock()
+    blob = trait._rpc_channel
+    raw = blob._raw_blob_rpc_channel
     patched = nullcontext()
     if change == "not set up":
         trait._rpc_channel = None  # as the library builds a trait
-    elif change == "no private attributes":
-        trait._rpc_channel = SimpleNamespace(send_command=send)
+    elif change == "another blob channel":
+        trait._rpc_channel = SimpleNamespace(
+            _rpc_channel=blob._rpc_channel,
+            _raw_blob_rpc_channel=raw,
+            _security_data=blob._security_data,
+        )
     elif change == "an attribute gone":
-        del trait._rpc_channel._security_data
+        del blob._security_data
     elif change == "another raw channel":
-        trait._rpc_channel._raw_blob_rpc_channel = SimpleNamespace(send_command=send)
+        blob._raw_blob_rpc_channel = SimpleNamespace(
+            _rpc_strategies_cb=raw._rpc_strategies_cb, _logger=raw._logger
+        )
+    elif change == "another strategy":
+        raw._rpc_strategies_cb = lambda: [SimpleNamespace(decoder=None)]
     else:
         patched = patch(
             "custom_components.roborock_dashboard.source.fields", return_value=()
@@ -897,7 +908,6 @@ async def test_photo_with_another_library_channel(change: str) -> None:
     with patched, pytest.raises(PhotosUnsupported):
         await RawCommandSource(api).photo("p1")
     robot.key.assert_not_awaited()
-    send.assert_not_awaited()
     assert robot.transport.sent == []
 
 

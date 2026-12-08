@@ -349,6 +349,7 @@ async def test_a_library_with_another_channel_is_asked_once(
         f"Obstacle photo of {SHORT} failed: code 49, PhotosUnsupported"
         in caplog.messages
     )
+    assert f"Obstacle photo of {SHORT} saved: code 49" not in caplog.messages
     # No attempt of the photo, and no timeout.
     run = setup.hass.data[photos_module.PHOTO_RUN]
     assert run.attempts[VACUUM] == {}

@@ -229,6 +229,9 @@ def _joining_channel(trait: Any) -> BlobRpcChannel:
         ):
             raise TypeError("another kind of channel")
         strategies = raw._rpc_strategies_cb
+        # Asked here only to look at them: it sends nothing.
+        if not all(isinstance(s, RpcStrategy) for s in strategies()):
+            raise TypeError("another kind of strategy")
         joined = RpcChannel(
             lambda: [replace(s, decoder=_decoder()) for s in strategies()], raw._logger
         )
