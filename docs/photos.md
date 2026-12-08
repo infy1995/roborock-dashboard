@@ -41,9 +41,11 @@ selecting one shows its photo.
 - Otherwise the integration asks the robot for that one photo, whether saving is
   on or off, also while the vacuum cleans. It asks nothing else for it.
 - With "Save obstacle photos" on, the photo is then saved like any other.
-- With it off, the photo is shown and not saved: Home Assistant holds it in
+- With it off, the photo is shown and not saved: Home Assistant serves it from
   memory for about a minute (at most 4 for each vacuum) and writes it to no
-  file. A reload or restart drops it.
+  file. After that minute it is dropped from memory the next time a photo in
+  memory is used (another selected obstacle, or a request for its picture), or
+  at a reload or restart; not by a timer.
 - A photo you deleted before is shown the same way and not saved again. So is
   one that cannot be written.
 - The robot is asked one thing at a time. While it is busy with something else,

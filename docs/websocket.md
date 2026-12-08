@@ -67,7 +67,7 @@ request of this vacuum finds that the library cannot ask for photos (for
 | `room_id` | integer or null | The room being cleaned: the last one entered or started and not yet finished. |
 | `rooms` | object | Room names from the current map, keyed by room number as a string (e.g. `{"16": "Kitchen"}`); empty if there are none. |
 | `map_entity` | string or null | The entity id of core's image entity of the current map, for example `image.saros_10r_downstairs`; null when it is unknown: no current map, a map core has no record of, or an image entity that is not registered (a renamed map), disabled, not loaded or that of another map (see [troubleshooting](troubleshooting.md#log-messages-to-look-for)). |
-| `obstacles` | object or null | The obstacles on the current map, placed on the picture of `map_entity`, see below; null when they cannot be placed: no map entity, no map or picture of it, a rotated map, or they cannot be read. |
+| `obstacles` | object or null | The obstacles on the current map, placed on the picture of `map_entity`, see below; null when they cannot be placed: no map entity, no map or picture of it, a rotated map, or they cannot be read. A failed read of the same map as before (the same `map_entity`) sends the previous obstacles again instead, so a value does not prove that the latest read succeeded. |
 | `events` | list | The steps of the timeline, in the order the robot sends them. |
 
 `obstacles`:
@@ -359,8 +359,10 @@ A saved photo, or one still held in memory, is answered at once, without a
 request. Otherwise the obstacle has to be on the current map, and the robot is
 asked for that one photo; the answer waits for it. It is asked also with "Save
 obstacle photos" off and while the vacuum cleans. With saving on the photo is
-saved; otherwise (or if it was deleted before or cannot be written) it is held
-in memory for 60 seconds, at most 4 for each vacuum, and written to no file.
+saved; otherwise (or if it was deleted before or cannot be written) it is served
+from memory for 60 seconds, at most 4 for each vacuum, and written to no file.
+After that it is dropped from memory at the next use of the pictures in memory,
+or at a reload; not by a timer.
 The link is signed like those of the [photos](#roborock_dashboardphotos), but
 one to a picture in memory works only as long as it is held, so load it at once.
 The picture itself never goes over the websocket.

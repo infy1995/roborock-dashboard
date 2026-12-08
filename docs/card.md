@@ -5,7 +5,8 @@ current clean or the last one, a "History" panel with the past cleans and, for a
 vacuum with obstacle photos, a "Photos" panel with the saved ones. It controls
 nothing on the vacuum. The only things it changes are the saved photos in your
 Home Assistant: you can [add them to favorites and delete them](#photos), and
-with saving on, a photo you open [on the map](#obstacles-on-the-map) is saved.
+with saving on, a photo you open [on the map](#obstacles-on-the-map) is saved,
+except [one deleted before or one that cannot be written](photos.md#a-photo-from-the-map).
 
 ## Adding it
 
