@@ -127,15 +127,17 @@ def has_photos_tab(manager: VacuumManager) -> bool:
 
     Saved photos always count. Without them, photos may come only from a vacuum
     that supports them, with the option to save them on, and not switched off
-    in the Roborock app as far as the last answer of the robot tells.
+    in the Roborock app as far as the last answer of the robot tells. A vacuum
+    that supports them keeps the tab while the saved photos cannot be read, so
+    that the card can say so.
     """
-    store = manager.photos.store
-    if any(store.path(photo.uid) is not None for photo in store.photos()):
+    photos = manager.photos
+    if photos.has_saved():
         return True
-    return (
-        manager.source.supports_photos
-        and save_photos(manager.entry.options)
-        and not manager.photos.capture_off
+    if not photos.supported:
+        return False
+    return not photos.store.readable or (
+        save_photos(manager.entry.options) and not photos.capture_off
     )
 
 

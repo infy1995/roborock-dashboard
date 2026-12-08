@@ -366,9 +366,11 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   const supported = scenario !== 'photos-unsupported';
   const saving = scenario !== 'photos-off';
   const captureOff = scenario === 'photos-app-off';
+  const readable = scenario !== 'photos-unreadable';
   /** As the integration has it: saved photos, or photos that can come. */
   const photosTab = () =>
-    hasPhotos(scenario) && (photos.length > 0 || (supported && saving && !captureOff));
+    hasPhotos(scenario) &&
+    (photos.length > 0 || (supported && (!readable || (saving && !captureOff))));
 
   /** The list as one subscription sees it. */
   function photosPayload(round: number): PhotosPayload {
@@ -376,7 +378,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       supported,
       saving,
       capture_off: captureOff,
-      readable: scenario !== 'photos-unreadable',
+      readable,
       keep_days: 7,
       max_unstarred: 500,
       // The links of the first list have expired in one scenario, and never load

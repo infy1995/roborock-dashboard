@@ -5,7 +5,7 @@ import { Shell } from '../../card/shell';
 import type { Loadable } from '../../data/hooks';
 import { PhotoChanges } from '../../data/photo-changes';
 import type { Photo, PhotosPayload } from '../../data/types';
-import { dayLabel, formatTime } from '../../format/dates';
+import { formatTime } from '../../format/dates';
 import { createTranslator } from '../../i18n';
 import {
   button,
@@ -20,9 +20,19 @@ import type { Form } from '../../ui/form';
 import { PhotosPanel } from '.';
 
 const t = createTranslator('en');
-const fixture = example as PhotosPayload;
-const [pet, bag, plain] = fixture.photos;
 const DAY = 86_400;
+/**
+ * The example moved so that the card's clock, an hour after its newest photo,
+ * is at local noon: its days are then the same in every time zone. Two photos
+ * are of today, at 11:00 and 10:00, and one of yesterday, at 09:00.
+ */
+const NOON = new Date(2027, 0, 15, 12).getTime() / 1000;
+const shift = NOON - 3600 - (example as PhotosPayload).photos[0].seen;
+const fixture: PhotosPayload = {
+  ...(example as PhotosPayload),
+  photos: (example as PhotosPayload).photos.map((one) => ({ ...one, seen: one.seen + shift })),
+};
+const [pet, bag, plain] = fixture.photos;
 
 const ready = (data: PhotosPayload): Loadable<PhotosPayload> => ({ status: 'ready', data });
 const payload = (photos: Photo[], more: Partial<PhotosPayload> = {}) =>
@@ -114,7 +124,6 @@ const filter = (root: ParentNode, name: string) =>
   )!;
 const grid = (root: ParentNode) => root.querySelector<HTMLElement>('.photo-grid')!;
 const viewer = (root: ParentNode) => root.querySelector<HTMLElement>('.photo-viewer');
-const day = (seen: number) => dayLabel(new Date(seen * 1000).toISOString(), new Date(), t, 'en');
 const open = (root: ParentNode, index: number) => settle(() => tiles(root)[index].click());
 const active = () => document.activeElement;
 
@@ -149,9 +158,7 @@ const logged = () =>
 describe('photo grid', () => {
   it('shows the photos by day, newest first, named with accuracy and time', async () => {
     const { root } = await show();
-    // The days as the browser's time zone has them.
-    const days = [...new Set([pet, bag, plain].map((one) => day(one.seen)))];
-    expect(texts(root, '.photo-day h3')).toEqual(days);
+    expect(texts(root, '.photo-day h3')).toEqual(['Today', 'Yesterday']);
     expect(labels(root)).toEqual([
       `Pet, 86%, ${formatTime(pet.seen)}`,
       `Plastic bag, 79%, ${formatTime(bag.seen)}, favorite`,
@@ -214,7 +221,7 @@ describe('photo grid', () => {
     await settle(() => filter(root, 'Pets').click());
     expect(pressed()).toEqual(['false', 'true', 'false', 'false']);
     expect(tiles(root).map((tile) => tile.dataset.photo)).toEqual([pet.uid]);
-    expect(texts(root, '.photo-day h3')).toEqual([day(pet.seen)]);
+    expect(texts(root, '.photo-day h3')).toEqual(['Today']);
     await settle(() => filter(root, 'Obstacles').click());
     expect(tiles(root).map((tile) => tile.dataset.photo)).toEqual([bag.uid, plain.uid]);
     await settle(() => filter(root, 'Favorites').click());
@@ -320,7 +327,7 @@ describe('photo viewer', () => {
     const shown = viewer(root)!;
     expect(shown.querySelector('h2')?.textContent).toBe('Pet');
     expect(texts(shown, '.photo-facts p')).toEqual([
-      `${day(pet.seen)}, ${formatTime(pet.seen)}`,
+      'Today, 11:00',
       'Accuracy 86%',
     ]);
     const picture = shown.querySelector('img')!;
@@ -338,7 +345,7 @@ describe('photo viewer', () => {
     const { root } = await show();
     await open(root, 2);
     expect(texts(viewer(root)!, '.photo-facts p')).toEqual([
-      `${day(plain.seen)}, ${formatTime(plain.seen)}`,
+      'Yesterday, 09:00',
     ]);
   });
 

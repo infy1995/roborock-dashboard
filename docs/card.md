@@ -252,9 +252,13 @@ The saved [obstacle photos](photos.md) of the vacuum.
 The card has this tab while photos of the vacuum are saved, also after saving
 or the photos in the Roborock app were switched off. Without saved photos it has
 the tab only if more can come: the vacuum supports obstacle photos, "Save
-obstacle photos" is on in the [options](entities.md#options), and the robot did
-not say that obstacle photos are off in the Roborock app (until it has been
-asked, the tab is there). The tab follows these as they change. It appears once
+obstacle photos" is on in the [options](entities.md#options), and obstacle
+photos are not known to be off in the Roborock app. With saving on, the
+integration asks the robot about that setting with the updates of the core
+Roborock integration, at most every 10 minutes; until the robot has answered,
+the tab is there. A vacuum that supports obstacle photos also keeps the tab
+while the saved photos cannot be read, so that the tab can say so. The tab
+follows these as they change. It appears once
 the card has the data of the vacuum, and is left out if that data cannot be
 loaded. A tab you have open is not taken away: after the last photo goes, it
 says why no more come (see below), and it is gone once you choose another.
@@ -311,9 +315,9 @@ Instead of photos the panel may say the first of these that applies:
 
 | Text | Meaning |
 | --- | --- |
-| No photos are saved. This vacuum does not send obstacle photos. | The vacuum supports no obstacle photos and none of it is saved any more, whether the last one was deleted or expired. Seen only while the tab stays open. |
+| No photos are saved. This vacuum does not send obstacle photos. | The vacuum supports no obstacle photos, or the installed Roborock library cannot ask for them, and none of it is saved any more, whether the last one was deleted or expired. Seen only while the tab stays open. |
 | Saving is off. Turn on "Save obstacle photos" in the options of the Roborock Dashboard integration. | No photo is saved and the [option](entities.md#options) is off. Seen only while the tab stays open. |
-| No photos are saved. Obstacle photos are off in the Roborock app. | No photo is saved and the robot said that it takes no photos of obstacles, a setting of the Roborock app. Seen only while the tab stays open. |
+| No photos are saved. Obstacle photos are off in the Roborock app. | No photo is saved and the robot's last answer was that it takes no photos of obstacles, a setting of the Roborock app. Seen only while the tab stays open. |
 | No photos yet. They appear after a clean in which the vacuum saw an obstacle. | Everything is on and nothing is saved so far (see [what is saved](photos.md#what-is-saved-and-when)). |
 | The photos cannot be read. See the log of Home Assistant. | The list of saved photos cannot be used (see [Troubleshooting](troubleshooting.md#common-checks)). |
 | No photos in this filter. | There are photos, but none that the chosen filter shows. |

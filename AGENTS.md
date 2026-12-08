@@ -33,7 +33,11 @@ goes into this file.
 - While a clean runs the history may read older, finished cleans; the clean in
   progress is read only after it ended.
 - Obstacle photos may be read while a clean runs, one at a time, only after live
-  reads and the history, and only with the option to save them on.
+  reads and the history, and only with the option to save them on. The same
+  holds for the question whether the robot takes photos (a setting of the
+  Roborock app), asked at most every 10 minutes: before photos are fetched, and
+  also when it alone decides the card's Photos tab (no photo saved, none to
+  fetch).
 - The card's own re-reads (after a history push, or a repeat of a read that the
   integration answered) send `fetch: false`; only opening a record may let the
   integration ask the robot, also when that read is repeated because the

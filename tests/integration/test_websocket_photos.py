@@ -16,6 +16,7 @@ from homeassistant.helpers import storage
 
 from custom_components.roborock_dashboard import websocket_photos
 from custom_components.roborock_dashboard.const import PHOTO_URL_HOURS
+from custom_components.roborock_dashboard.photos import PHOTO_RUN
 from tests.entity_helpers import coordinator, manager_of, register_core_device
 from tests.live_helpers import make_properties_api
 from tests.photo_helpers import DUID, JPG, UIDS, photo, seed, seen_at, setup_integration
@@ -346,6 +347,47 @@ async def test_without_photos_the_tab_follows_saving_and_the_app(
     assert (await _event(live))["has_photos_tab"] is True
 
 
+async def test_an_unreadable_index_keeps_the_tab_of_a_vacuum_with_photos(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    hass_ws_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Whether photos are saved is not known, so the card can say why."""
+    entry, entity = await _setup(hass, make_roborock_entry, hass_storage, [])
+    manager = manager_of(entry, DUID)
+    monkeypatch.setattr(
+        type(manager.photos.store), "readable", property(lambda _: False)
+    )
+    client = await hass_ws_client(hass)
+    # Without photo support there is nothing to say.
+    assert (await _ask(client, "live", entity))["result"]["has_photos_tab"] is False
+    manager.source._api.obstacle_photos = object()
+    # Also with saving off.
+    assert (await _ask(client, "live", entity))["result"]["has_photos_tab"] is True
+
+
+async def test_a_library_without_the_photo_channel_counts_as_unsupported(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    hass_ws_client,
+) -> None:
+    entry, entity = await _setup(hass, make_roborock_entry, hass_storage, [])
+    hass.config_entries.async_update_entry(
+        entry, options={"save_obstacle_photos": True, "photo_retention_days": 7}
+    )
+    await hass.async_block_till_done()
+    manager = manager_of(entry, DUID)
+    manager.source._api.obstacle_photos = object()
+    client = await hass_ws_client(hass)
+    assert (await _ask(client, "live", entity))["result"]["has_photos_tab"] is True
+    hass.data[PHOTO_RUN].unsupported = True
+    assert (await _ask(client, "live", entity))["result"]["has_photos_tab"] is False
+    assert (await _ask(client, "photos", entity))["result"]["supported"] is False
+
+
 async def test_a_new_manager_takes_the_subscription_over(
     hass: HomeAssistant,
     make_roborock_entry,
@@ -369,6 +411,8 @@ async def test_a_new_manager_takes_the_subscription_over(
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     assert len(store._listeners) == before + 2
+    # The old collector keeps nobody.
+    assert manager.photos._listeners == []
     collector = manager_of(entry, DUID).photos
     assert len(collector._listeners) == 2
     for number in (subscribed["id"], live["id"]):

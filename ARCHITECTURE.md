@@ -254,10 +254,14 @@ unreadable, the robot has no photo trait, the library has another photo channel
 or photo requests are stopped. A wanted photo is one of the current map that the
 store does not know (saved or deleted) and that has not failed
 `PHOTO_MAX_ATTEMPTS` times: the one that failed least, and among equals the
-first on the map. Without a wanted photo there is no job. With one, the robot is
-asked first whether it takes photos (`"enabled"`), again after
-`PHOTO_CAPTURE_CHECK_SECONDS` (judged when a job is chosen; no timer); while
-that answer is no or unknown, nothing is asked. Each job is one `async_run`,
+first on the map. With one, the robot is asked first whether it takes photos
+(`"enabled"`), again after `PHOTO_CAPTURE_CHECK_SECONDS` (judged when a job is
+chosen; no timer); while that answer is no or unknown, no photo is asked.
+Without a wanted photo there is no job, except that same question while no
+saved photo has its file: its answer alone then decides `has_photos_tab`
+(logged once when that starts). With saving off, a stopped run or an unreadable
+index nothing is asked. A failed question unsets the gate (`_enabled`) but keeps
+the last real answer (`_answer`, behind `capture_off`). Each job is one `async_run`,
 which never raises, and one job runs at a time: a photo takes two requests to
 the robot (a key, then the picture), the capture check one. In a job the picture
 is saved with `async_add`, which says whether it did; a failure, also one to
@@ -415,14 +419,17 @@ lost the file, and is then left out.
   warning quotes it. No part of a request goes into a path of a file.
 - The websocket commands of `websocket_photos.py` list what has a file, with
   links signed for `PHOTO_URL_HOURS`, and star and delete through the store.
-  A subscription hears every change of the store (`add_listener`) and of the
-  collector's last capture answer (`PhotoCollector.add_listener`, told only when
-  `capture_off` changes), as does that of the live clean for `has_photos_tab`.
-  `has_photos_tab` (`websocket.py`) is true while a saved photo has its file,
-  else only if more can come: `supports_photos`, the option on and not
-  `capture_off`. It asks the robot nothing; `capture_off` is the answer the
-  collector already has, false until it asked, which it does only with the
-  option on. An option change reloads the entry, and the subscriptions move to
+  A subscription hears every change of the store (`add_listener`) and of what
+  the collector knows (`PhotoCollector.add_listener`, told only when
+  `capture_off` or `supported` really changes), as does that of the live clean
+  for `has_photos_tab`. `supported` is `supports_photos` unless the run found
+  that the library has another photo channel; only the collector whose request
+  found it tells its listeners. `has_photos_tab` (`websocket.py`) is true while
+  a saved photo has its file; else, for a supported vacuum, while the index is
+  unreadable (whether photos exist is not known, and the card can say so), or
+  with the option on and not `capture_off`. It asks the robot nothing;
+  `capture_off` is the answer the collector already has, false until the robot
+  answered. An option change reloads the entry, and the subscriptions move to
   the new manager. A star or delete that cannot be
   written to the index changes nothing; the listeners hear the old state again,
   for a subscription that began during the write.

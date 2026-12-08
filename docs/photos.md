@@ -36,7 +36,10 @@ The [dashboard card](card.md#photos) has a "Photos" tab with the saved photos of
 its vacuum, by day, with filters. There you can open a photo, add it to your
 favorites and delete it. While no photo is saved, the tab is there only if
 photos can come: the vacuum supports them, "Save obstacle photos" is on, and
-obstacle photos are not known to be off in the Roborock app.
+obstacle photos are not known to be off in the Roborock app. To know that, the
+integration asks the robot about this setting while saving is on and no photo
+is saved, at most every 10 minutes and only with the updates of the core
+Roborock integration.
 
 ### In the Media panel
 

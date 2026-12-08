@@ -71,7 +71,7 @@ def photos_payload(manager: VacuumManager, links: _Links) -> dict[str, Any]:
     store = manager.photos.store
     options = manager.entry.options
     return {
-        "supported": manager.source.supports_photos,
+        "supported": manager.photos.supported,
         "saving": save_photos(options),
         # The robot's last answer: no photos, switched off in the Roborock app.
         "capture_off": manager.photos.capture_off,

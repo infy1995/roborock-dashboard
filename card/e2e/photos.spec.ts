@@ -26,16 +26,23 @@ const loaded = (image: Locator) =>
   image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0);
 
 /**
- * Whether the whole of a loaded picture is drawn: fitted into its box, or in a
- * box of its own proportions, so that nothing of it is cut off.
+ * Whether the whole of a loaded picture is drawn: its box lies inside its
+ * frame, which cuts off what is outside, and the picture is fitted into the box
+ * or the box has its proportions.
  */
 const whole = (image: Locator) =>
   image.evaluate((element: HTMLImageElement) => {
     const fit = getComputedStyle(element).objectFit;
     const box = element.getBoundingClientRect();
+    const frame = element.closest('.photo-frame')!.getBoundingClientRect();
+    const inside =
+      box.left >= frame.left - 0.5 &&
+      box.top >= frame.top - 0.5 &&
+      box.right <= frame.right + 0.5 &&
+      box.bottom <= frame.bottom + 0.5;
     const same =
       Math.abs(box.width / box.height - element.naturalWidth / element.naturalHeight) < 0.01;
-    return fit === 'contain' || fit === 'scale-down' || same;
+    return inside && (fit === 'contain' || fit === 'scale-down' || same);
   });
 
 test('the photos are by day, newest first, with filters', async ({ page }, testInfo) => {
@@ -112,6 +119,19 @@ test('a photo opens in the place of the grid, and Back returns to the same place
   expect(Math.abs((await pageY(page)) - before)).toBeLessThanOrEqual(1);
   // The grid stayed under the photo: its pictures are the same elements.
   expect(await image!.evaluate((element) => element.isConnected)).toBe(true);
+});
+
+test('in a card narrower than a tile the tiles fit it', async ({ page }) => {
+  const card = await openPhotos(page);
+  // Less than the 9.5rem (152 px) of a tile is left inside the card.
+  await setWidth(page, 160);
+  await drawn(page);
+  const list = card.locator('.photo-day ul').first();
+  const room = (await list.boundingBox())!;
+  expect(room.width).toBeLessThan(152);
+  const tile = (await tiles(card).nth(0).boundingBox())!;
+  expect(tile.x).toBeGreaterThanOrEqual(room.x - 0.5);
+  expect(tile.x + tile.width).toBeLessThanOrEqual(room.x + room.width + 0.5);
 });
 
 test('in the panel view the list keeps its place too @desktop', async ({ page }) => {

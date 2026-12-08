@@ -43,8 +43,9 @@ Returns the current payload once, as the result of the command.
 
 The command first returns an empty result, then sends an event message with the
 current payload, and another one after every successful read of the timeline,
-every change of the status fields, every change of the saved photos and every
-change of the robot's answer whether it takes obstacle photos (for
+every change of the status fields, every change of the saved photos, every
+change of the robot's answer whether it takes obstacle photos, and when a photo
+request of this vacuum finds that the library cannot ask for photos (for
 `has_photos_tab`). Each message carries the whole payload, not a difference. End it with the standard `unsubscribe_events` command, passing the
 `id` of the subscription.
 
@@ -52,7 +53,7 @@ change of the robot's answer whether it takes obstacle photos (for
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `has_photos_tab` | boolean | Whether there are obstacle photos to show, or they can come: at least one saved photo has its file, or the vacuum supports them, "Save obstacle photos" is on and the robot did not answer that they are off in the Roborock app (`capture_off` of the [photos](#roborock_dashboardphotos)). |
+| `has_photos_tab` | boolean | Whether there are obstacle photos to show, or they can come: at least one saved photo has its file, or the vacuum supports them (`supported` of the [photos](#roborock_dashboardphotos)) and either the list of saved photos cannot be read, or "Save obstacle photos" is on and they are not known to be off in the Roborock app (`capture_off`). |
 | `supports_live` | boolean | Whether the robot reports a live clean timeline. |
 | `active` | boolean | Whether a clean is in progress (see [When a clean starts](entities.md#when-a-clean-starts)). |
 | `state` | string or null | The robot state as core reports it, for example `cleaning`. |
@@ -239,9 +240,9 @@ the other photo commands send anything to the robot.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `supported` | boolean | Whether the vacuum supports obstacle photos. |
+| `supported` | boolean | Whether the vacuum supports obstacle photos, and the installed Roborock library can ask for them. |
 | `saving` | boolean | Whether the option "Save obstacle photos" is on. |
-| `capture_off` | boolean | Whether the robot's last answer was that it takes no obstacle photos, a setting of the Roborock app. False until it has been asked, which happens only with saving on. |
+| `capture_off` | boolean | Whether the robot's last answer was that it takes no obstacle photos, a setting of the Roborock app. False until it has answered; it is asked only with saving on. A question that fails leaves the last answer. |
 | `readable` | boolean | False if the list of saved photos cannot be used; `photos` is then empty. |
 | `keep_days` | integer | The option "Keep photos for": unstarred photos older than this many days are deleted. |
 | `max_unstarred` | integer | The most unstarred photos kept (500); the oldest go first. |
@@ -285,7 +286,8 @@ the picture is answered with 404, which is not counted as a failed login. Each
 Returns an empty result, then sends an event message with the same payload as
 `roborock_dashboard/photos`, at once and whenever the saved photos change: one is
 saved, expires, is starred, unstarred or deleted, or a load of the list finds it
-changed; and when the robot's answer for `capture_off` changes. Within a subscription a photo keeps its link for 12 hours after it was
+changed; and when `capture_off` changes, or a photo request of this vacuum
+finds that the library cannot ask for photos (`supported`). Within a subscription a photo keeps its link for 12 hours after it was
 signed, so that a message does not make a client load every picture again; a
 message sent later carries a new one. No message is sent only because a link gets
 old: subscribe again for new links. End it with `unsubscribe_events`.
