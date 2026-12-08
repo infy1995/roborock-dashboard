@@ -353,9 +353,10 @@ keep nothing else from being deleted.
 ### A tap on an obstacle
 
 `roborock_dashboard/obstacle_photo` calls the manager's `async_obstacle_photo`
-with our uid of the photo, which answers with where the picture is (`saved` or
-`memory`) or why there is none (`not_found`, `busy`, `no_photo`,
-`unavailable`); the websocket handler signs the link. In order:
+with our uid of the photo, which answers with a `PhotoAnswer`: none of an error
+when there is a picture (saved or in memory, which the photo view finds by the
+uid), else why there is none (`not_found`, `busy`, `no_photo`, `unavailable`);
+the websocket handler signs the link. In order:
 
 1. A saved photo with its file, or a picture in memory, answers at once.
 2. The uid must be a photo of the current map (`PhotoCollector.find`), or of an
@@ -372,7 +373,10 @@ with our uid of the photo, which answers with where the picture is (`saved` or
 5. `_start_photo`, shared with the collector, takes the claim of the run, without
    queueing for a tap (`claim(queue=False)`: a refusal changes no vacuum's turn,
    and a tap does not jump one), and creates the task. For a tap it then
-   abandons a background history request.
+   abandons a background history request, and for any job it notes the request
+   of the update (`_photo_sent`), but only when a request was started: a task
+   that ended at once because the library has another photo channel
+   (`PhotosUnsupported`) sent nothing, so it does neither.
 
 The task is `PhotoCollector.async_tap`, which saves the picture with saving on
 and otherwise, or when the store does not take it, holds it in memory. Failures
@@ -727,7 +731,11 @@ Rules of the card:
   seen) only while the loaded picture is the one it measured; the pins also need
   the size the integration placed them for, and the card editor shows none. They
   are buttons in a layer of their own (`.map-over`) that a zoom moves, kept at a
-  constant size. The view of one is a native modal `<dialog>` outside the map,
+  constant size. "Now" keeps the pin with the focus above the switch between a
+  clean and the last one, so that when the pins come back after their layer
+  went (another map, a picture of another size) the focus goes to the pin of
+  the same obstacle, or near the map, if nothing else took it meanwhile. The
+  view of one is a native modal `<dialog>` outside the map,
   so the map's gestures never see its events. It asks for a photo
   (`obstaclePhoto` of `DashboardData`) only when the user opens or steps to an
   obstacle, once, and drops an answer that comes for another showing. A press on
