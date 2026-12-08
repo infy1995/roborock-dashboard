@@ -55,8 +55,10 @@ PHOTO_MAX_ATTEMPTS = 3
 # The answer whether the robot takes photos is asked again after this long.
 PHOTO_CAPTURE_CHECK_SECONDS = 600
 # Photo requests that timed out with no photo saved between them: then none is
-# sent for the rest of the run. Three timeouts in a row make the library restart
-# core's cloud connection.
+# sent for the rest of the run. Three timeouts in a row on an account's cloud
+# session, core's requests counted too, make the library restart it (at most once
+# in 30 minutes): photo requests alone never reach three, but they can add to
+# core's.
 PHOTO_MAX_TIMEOUTS = 2
 # Only one photo job runs at a time, for all vacuums. A vacuum refused for that
 # goes first next time, unless it did not come back within this long.

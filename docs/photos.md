@@ -35,6 +35,10 @@ first. A photo is named after the obstacle and the time, such as "Cat, 21:17".
 The day and the time are when Home Assistant saved the photo, which can be later
 than when the robot took it.
 
+Roborock Dashboard is listed in Media also while the option is off, empty while
+no photo is saved, and the integration turns on Home Assistant's media sources, so Media appears in
+the sidebar even in a setup without `default_config:`.
+
 A "Starred" folder appears when a photo is starred. Stars come with the photo
 gallery of the dashboard card, which is not there yet.
 

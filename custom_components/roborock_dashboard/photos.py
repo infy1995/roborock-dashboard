@@ -48,7 +48,8 @@ class PhotoRun:
     # Failed small pictures: vacuum hash -> photo uid -> attempts.
     attempts: dict[str, dict[str, int]] = field(default_factory=dict)
     # The one photo job in flight, of any vacuum: the library restarts the
-    # account's cloud session after timeouts in a row, whichever vacuum's.
+    # account's cloud session after three timeouts in a row, whichever vacuum's
+    # and core's too, so photo requests alone never reach three.
     holder: object | None = None
     # The vacuum of the last job, and the vacuums refused since, with when.
     last: str | None = None

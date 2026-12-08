@@ -17,7 +17,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), expiring old photos, and the photo timeouts and failures counted for the Home Assistant run. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate. It sends nothing and does not log. |
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, and which timeline events are new. |
-| `options.py` | The numbers of the options flow, read with their defaults and limits. |
+| `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, and the switch "Save obstacle photos", on only when it is true. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel. |
 | `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: sending one request at a time (a record or its timeline), by the fill or on demand, second reads of early records and notifying listeners. |
 | `history_jobs.py` | The order of the requests: which record or timeline comes next. |
@@ -264,8 +264,12 @@ ever). A cancelled
 job counts and stores nothing, though a store write that began goes on.
 
 Timeouts (`PhotoTimeout`) are counted in `hass.data` for the Home Assistant
-run, for all vacuums, so that the integration never causes the library's
-restart of core's cloud connection after three in a row: a large picture that
+run, for all vacuums. The library restarts core's cloud connection after three
+timeouts in a row on it (at most once in 30 minutes, `RESTART_COOLDOWN` of its
+`HealthManager`); its count is one per MQTT session, so per account, and core's
+own requests (a map refresh, say) count toward it too. The integration can only
+make sure that photo requests alone never reach three in a row; a photo timeout
+can still add to core's, and then the library may reconnect. A large picture that
 times out stops all large ones (the photo stays untried), and
 `PHOTO_MAX_TIMEOUTS` timeouts of any photo request (also the capture check)
 without a photo saved between them stop every photo request. Only a saved
@@ -371,7 +375,8 @@ what goes in (see [Obstacle photos](#obstacle-photos)).
   not saved, temporary ones, and a large picture the entry does not name. A
   starred photo keeps every picture of its id, listed or not; only its temporary
   files go.
-- An index that lists an id twice is not ours.
+- An index that lists a photo twice, or an id both as a photo and in `gone`, is
+  not ours. An id repeated within `gone` is kept once.
 - Changes run one at a time and to their end, also when the caller is cancelled,
   so that no picture is left that the index does not list.
 - `async_delete_photos` removes the folder and then the store of one vacuum.
