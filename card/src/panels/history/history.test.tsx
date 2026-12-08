@@ -59,6 +59,7 @@ function element(
         usePhotos: () => ({ status: 'loading' }),
         starPhoto: () => Promise.resolve(null),
         deletePhoto: () => Promise.resolve(null),
+        obstaclePhoto: () => Promise.resolve({ code: 'not_found' }),
         mapPicture: () => null,
         failedPictures: new Set(),
         mapShape: {},

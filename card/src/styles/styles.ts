@@ -283,10 +283,6 @@ dt {
 }
 .map-view {
   position: relative;
-  /* \`clip\`, as the browser may still scroll \`hidden\`, past where a zoom ends;
-     a browser too old for it keeps the zoomed map inside with \`hidden\`. */
-  overflow: hidden;
-  overflow: clip;
   border-radius: 8px;
   /* The whole map is sized by the view (ui/room.ts measures the same). */
   container-type: size;
@@ -302,14 +298,21 @@ dt {
   /* One finger scrolls the page; a pinch is for the map, not to zoom the page. */
   touch-action: pan-x pan-y;
 }
-/* Zoomed, the map can be dragged, also by one finger (ui/zoom-gestures.ts). */
+/* Zoomed, the map can be dragged, also by one finger (ui/zoom-gestures.ts), and
+   the view cuts it off: \`clip\`, as the browser may still scroll \`hidden\`, past
+   where a zoom ends; a browser too old for it keeps the map inside with
+   \`hidden\`. Whole, nothing of the picture lies outside the view, and the pins of
+   the obstacles at its edges stand out of it. */
 .map-view.zoomed {
+  overflow: hidden;
+  overflow: clip;
   cursor: grab;
   touch-action: none;
 }
 .map-view.zoomed:active {
   cursor: grabbing;
 }
+/* The picture, which may be larger than the whole map. */
 .map {
   position: absolute;
   top: var(--img-top, 0);
@@ -332,11 +335,26 @@ dt {
 .map-zoom {
   transform-origin: 0 0;
 }
-/* The whole map keeps the round corners; zoomed, it fills the view, which
-   clips it with its own. */
-.map-view:not(.zoomed) .map-zoom {
+/* The picture of the whole map keeps the round corners; zoomed, it fills the
+   view, which clips it with its own. */
+.map-clip {
+  position: absolute;
+  inset: 0;
+}
+.map-view:not(.zoomed) :is(.map-zoom, .map-clip) {
   border-radius: inherit;
+}
+.map-view:not(.zoomed) .map-clip {
+  overflow: hidden;
   overflow: clip;
+}
+/* The layer over the picture has the box of the whole map, not the larger one
+   of the picture, which would widen the page where it is not cut off. Only what
+   is drawn on it takes a click; else the map does. */
+.map-over {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 .map-controls {
   position: absolute;
@@ -377,6 +395,203 @@ dt {
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
+}
+/* An obstacle on the map (panels/now/obstacles.tsx): a pin whose tip is where it
+   lies, as large at any zoom: it undoes the zoom of its layer around its tip. The
+   pin is white with the colour of its kind in every theme; several in one are
+   filled with the primary colour and counted. */
+.map-pin {
+  position: absolute;
+  /* --x and --y are fractions of the picture, placed in its box as the picture is. */
+  left: calc(var(--img-left, 0%) + var(--img-width, 100%) * var(--x));
+  top: calc(var(--img-top, 0%) + var(--img-height, 100%) * var(--y));
+  box-sizing: border-box;
+  width: 32px;
+  height: 40px;
+  min-height: 0;
+  padding: 0;
+  transform: translate(-50%, -100%) scale(var(--unzoom, 1));
+  transform-origin: 50% 100%;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+.map-pin svg {
+  display: block;
+  width: 32px;
+  height: 40px;
+  overflow: visible;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.45));
+}
+.map-pin .pin-head {
+  fill: #fff;
+  stroke: currentColor;
+  stroke-width: 2.5;
+}
+.map-pin .pin-tail, .map-pin .pin-glyph {
+  fill: currentColor;
+}
+.map-pin.group {
+  color: var(--primary-color);
+}
+.map-pin.group .pin-head {
+  fill: currentColor;
+}
+.pin-count {
+  fill: #fff;
+  font-size: 15px;
+  font-weight: 700;
+}
+.pin-count.small {
+  font-size: 12px;
+}
+.pin-focus {
+  display: none;
+  fill: none;
+  stroke: var(--primary-color);
+  stroke-width: 2.5;
+}
+/* The focus rings the circle, and its pin is above the others. */
+.map-pin:focus-visible {
+  z-index: 1;
+  outline: none;
+}
+.map-pin:focus-visible .pin-focus {
+  display: inline;
+}
+/* The view of an obstacle (panels/now/obstacles.tsx), a modal dialog with
+   styles of its own: the forms of the card do not reach it. On a small screen it
+   fills it, as an opened photo fills the card, with "Back" on top; otherwise it
+   is a box in the middle over the dimmed page, closed with its X. Its content
+   fills it, so that a click beside it is one on the dialog itself. */
+.obstacle-dialog {
+  box-sizing: border-box;
+  width: min(56rem, calc(100vw - 48px));
+  max-width: none;
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--card-background-color);
+  color: var(--primary-text-color);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.obstacle-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+.obstacle-view {
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 8px 16px 20px;
+  container-type: inline-size;
+}
+.obstacle-bar {
+  display: flex;
+  justify-content: flex-end;
+}
+.obstacle-back {
+  display: none;
+}
+.obstacle-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  margin-right: -8px;
+  border-radius: 50%;
+  color: var(--primary-text-color);
+}
+.obstacle-close svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+/* The picture whole in a frame of 4:3, as an opened photo is shown. */
+.obstacle-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  background: var(--secondary-background-color);
+}
+.obstacle-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.obstacle-message {
+  padding: 16px;
+  color: var(--secondary-text-color);
+  text-align: center;
+}
+.obstacle-facts {
+  margin-top: 16px;
+}
+.obstacle-facts > .secondary {
+  margin-top: 4px;
+}
+.obstacle-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  margin-top: 8px;
+}
+.obstacle-steps span {
+  color: var(--secondary-text-color);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.obstacle-steps button[aria-disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+/* The picture as wide as the box leaves it beside the facts. */
+@container (min-width: 36rem) {
+  .obstacle-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(12rem, 16rem);
+    gap: 20px;
+    align-items: start;
+  }
+  .obstacle-facts {
+    margin-top: 0;
+  }
+}
+@media (max-width: 600px), (max-height: 500px) {
+  .obstacle-dialog {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .obstacle-view {
+    padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+      max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+  .obstacle-bar {
+    justify-content: flex-start;
+  }
+  .obstacle-back {
+    display: block;
+  }
+  .obstacle-close {
+    display: none;
+  }
+  /* A low screen: the picture no higher than the screen leaves it. */
+  .obstacle-frame {
+    max-height: calc(100dvh - 72px);
+  }
 }
 /* Drawn over the picture, which would cover an outline inside the view; one
    outside it could be cut off by a column that scrolls. */

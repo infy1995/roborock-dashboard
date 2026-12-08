@@ -3,7 +3,7 @@ import { mapPicture } from '../data/hass';
 import { createTranslator } from '../i18n';
 import { STYLES } from '../styles/styles';
 import { fakeHass, mount } from '../testing/fake-hass';
-import { MapPicture, type ShapeMemory } from './map-picture';
+import { MapPicture, type OverlayPlace, type ShapeMemory } from './map-picture';
 import type { ZoomMemory } from './zoom-store';
 
 const t = createTranslator('en');
@@ -468,7 +468,7 @@ describe('map picture zoom', () => {
     expect(labels(root)).toEqual([]);
     await load(root);
     expect(labels(root)).toEqual(['Zoom in', 'Zoom out', 'Show the whole map']);
-    expect(root.querySelector('.map-view > .map-zoom > img.map')).not.toBeNull();
+    expect(root.querySelector('.map-view > .map-zoom > .map-clip > img.map')).not.toBeNull();
     expect(root.querySelector('.map-view > .map-controls')).not.toBeNull();
     expect(transformOf(root)).toBe('');
     // A new picture in the same image keeps them, and a focus on one of them.
@@ -754,5 +754,128 @@ describe('map picture zoom', () => {
     expect(logged).toEqual([ZOOMED]);
     await press(root, 'Zoom out');
     expect(logged).toEqual([ZOOMED, AGAIN]);
+  });
+});
+
+describe('map picture overlay', () => {
+  /** What the overlay was told, each time it was drawn. */
+  let places: OverlayPlace[];
+  let size: { width: number; height: number } | null;
+  const overlay = (place: OverlayPlace) => {
+    places.push(place);
+    return <span class="drawn" />;
+  };
+
+  beforeEach(() => {
+    places = [];
+    size = null;
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => size?.width ?? 0);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(() => size?.height ?? 0);
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+  });
+
+  const element = () => (
+    <MapPicture
+      picture={picture()}
+      failed={failed}
+      shape={shapeMemory}
+      {...zoomProps()}
+      overlay={overlay}
+      t={t}
+    />
+  );
+  /** The picture loads with the size it has. */
+  const loaded = (root: ParentNode, width: number, height: number) =>
+    act(() => {
+      const img = image(root)!;
+      Object.defineProperty(img, 'naturalWidth', { value: width, configurable: true });
+      Object.defineProperty(img, 'naturalHeight', { value: height, configurable: true });
+      img.dispatchEvent(new Event('load'));
+    });
+  const layer = (root: ParentNode) => root.querySelector<HTMLElement>('.map-zoom > .map-over');
+
+  it('draws nothing over a picture that has not loaded, or that has no size', async () => {
+    const root = await mount(element());
+    expect(layer(root)).toBeNull();
+    await loaded(root, 0, 0);
+    expect(layer(root)).toBeNull();
+    expect(places).toEqual([]);
+  });
+
+  it('draws over the loaded picture, in a layer beside the one that cuts it off', async () => {
+    const root = await mount(element());
+    await loaded(root, 400, 300);
+    expect(layer(root)!.querySelector('.drawn')).not.toBeNull();
+    expect(layer(root)!.style.getPropertyValue('--unzoom')).toBe('1');
+    expect(root.querySelector('.map-clip .drawn')).toBeNull();
+    const place = places.at(-1)!;
+    expect(place.natural).toEqual({ width: 400, height: 300 });
+    // Not measured.
+    expect(place.shown).toBeNull();
+    expect(place.scale).toBe(1);
+    expect([place.seen(0, 0), place.seen(1, 1), place.seen(0.5, 0.5)]).toEqual([true, true, true]);
+  });
+
+  it('tells the size shown and what is seen of a zoomed map', async () => {
+    size = { width: 400, height: 300 };
+    zoomMemory.places.set('image.map', { scale: 2, x: 0.25, y: 0.25 });
+    const root = await mount(element());
+    await loaded(root, 400, 300);
+    expect(layer(root)!.style.getPropertyValue('--unzoom')).toBe('0.5');
+    const place = places.at(-1)!;
+    expect(place.shown).toEqual({ width: 400, height: 300 });
+    expect(place.scale).toBe(2);
+    // The left upper quarter is seen.
+    expect([place.seen(0, 0), place.seen(0.5, 0.5), place.seen(0.51, 0.2)]).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    expect(place.seen(0.2, 0.51)).toBe(false);
+  });
+
+  it('counts in the area of the picture that holds the map', async () => {
+    // Opaque from 100 to 300 across and 50 to 250 down: with its margin the
+    // area is 208 px square from 96, 46.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: () => {},
+      getImageData: (_x: number, _y: number, width: number, height: number) => {
+        const data = new Uint8ClampedArray(width * height * 4);
+        for (let y = 50; y < 250; y++)
+          for (let x = 100; x < 300; x++) data[(y * width + x) * 4 + 3] = 255;
+        return { data };
+      },
+    } as unknown as CanvasRenderingContext2D);
+    size = { width: 208, height: 208 };
+    const root = await mount(element());
+    await loaded(root, 400, 300);
+    const place = places.at(-1)!;
+    // The whole picture is larger than the map it shows.
+    expect(place.shown).toEqual({ width: 400, height: 300 });
+    expect(place.seen(0.5, 0.5)).toBe(true);
+    // Left of the area, and below it.
+    expect(place.seen(0.1, 0.5)).toBe(false);
+    expect(place.seen(0.5, 0.95)).toBe(false);
+  });
+
+  it('draws nothing while the picture has another size than the shape it knows', async () => {
+    const root = await mount(element());
+    await loaded(root, 400, 300);
+    expect(layer(root)).not.toBeNull();
+    // A picture of another size is in the image before its load is heard of.
+    Object.defineProperty(image(root)!, 'naturalWidth', { value: 500, configurable: true });
+    await mount(element(), root);
+    expect(layer(root)).toBeNull();
+    Object.defineProperty(image(root)!, 'naturalWidth', { value: 400, configurable: true });
+    Object.defineProperty(image(root)!, 'naturalHeight', { value: 200, configurable: true });
+    await mount(element(), root);
+    expect(layer(root)).toBeNull();
   });
 });

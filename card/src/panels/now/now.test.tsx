@@ -21,10 +21,14 @@ const idle = liveIdle as unknown as LivePayload;
 
 const ready = <T,>(data: T) => ({ status: 'ready' as const, data });
 /** What the panels get of the photos, which this one does not use. */
-const noPhotos: Pick<DashboardData, 'usePhotos' | 'starPhoto' | 'deletePhoto'> = {
+const noPhotos: Pick<
+  DashboardData,
+  'usePhotos' | 'starPhoto' | 'deletePhoto' | 'obstaclePhoto'
+> = {
   usePhotos: () => ({ status: 'loading' }),
   starPhoto: () => Promise.resolve(null),
   deletePhoto: () => Promise.resolve(null),
+  obstaclePhoto: () => Promise.resolve({ code: 'not_found' }),
 };
 const list = (items: RecordSummary[], complete = true) =>
   ready<HistoryPayload>({ records: items, total: items.length, complete });

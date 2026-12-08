@@ -268,6 +268,23 @@ describe('element', () => {
     expect(shell()).toBe('shell wide');
   });
 
+  it('draws no obstacle on the map while it is previewed', async () => {
+    const fake = fakeConnection();
+    const { element, root } = await add(config, fakeHass({ connection: fake.connection }));
+    await settle(() => fake.latest('live').send(liveActive));
+    await settle(() => {
+      const img = root.querySelector<HTMLImageElement>('img.map')!;
+      Object.defineProperty(img, 'naturalWidth', { value: 1024, configurable: true });
+      Object.defineProperty(img, 'naturalHeight', { value: 768, configurable: true });
+      img.dispatchEvent(new Event('load'));
+    });
+    expect(root.querySelectorAll('.map-pin')).toHaveLength(2);
+    await settle(() => {
+      element.preview = true;
+    });
+    expect(root.querySelectorAll('.map-pin')).toHaveLength(0);
+  });
+
   it('takes the layout before it has anything to show', async () => {
     stubWidth(800);
     const element = document.createElement(CARD_TYPE) as RoborockDashboardCard;

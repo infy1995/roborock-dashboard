@@ -8,6 +8,7 @@ export const RECORD = 'roborock_dashboard/record';
 export const SUBSCRIBE_PHOTOS = 'roborock_dashboard/subscribe_photos';
 export const PHOTO_UPDATE = 'roborock_dashboard/photo_update';
 export const PHOTO_DELETE = 'roborock_dashboard/photo_delete';
+export const OBSTACLE_PHOTO = 'roborock_dashboard/obstacle_photo';
 
 export interface Handlers<T> {
   data(payload: T): void;
@@ -154,6 +155,21 @@ export function updatePhoto(
 
 export function deletePhoto(hass: Hass, entityId: string, uid: string): Promise<string | null> {
   return change(hass, { type: PHOTO_DELETE, entity_id: entityId, uid });
+}
+
+/**
+ * Asks for the photo of an obstacle on the map. Resolves to its link, or to the
+ * code the command was refused with; neither is logged.
+ */
+export function requestObstaclePhoto(
+  hass: Hass,
+  entityId: string,
+  uid: string,
+): Promise<{ url: string } | { code: string }> {
+  return hass.callWS<{ url: string }>({ type: OBSTACLE_PHOTO, entity_id: entityId, uid }).then(
+    ({ url }) => ({ url }),
+    (error: unknown) => ({ code: failed(OBSTACLE_PHOTO, error) }),
+  );
 }
 
 /**
