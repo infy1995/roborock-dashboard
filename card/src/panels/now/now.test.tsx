@@ -25,7 +25,7 @@ const noPhotos: Pick<DashboardData, 'usePhotos' | 'starPhoto' | 'deletePhoto'> =
   starPhoto: () => Promise.resolve(null),
   deletePhoto: () => Promise.resolve(null),
 };
-const list =(items: RecordSummary[], complete = true) =>
+const list = (items: RecordSummary[], complete = true) =>
   ready<HistoryPayload>({ records: items, total: items.length, complete });
 
 async function show(data: Partial<DashboardData>, nav: Partial<Nav> = {}, language = 'en') {

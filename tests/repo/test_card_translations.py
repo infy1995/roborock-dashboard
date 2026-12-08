@@ -69,6 +69,18 @@ def test_the_card_names_obstacles_as_the_integration_does(language: str) -> None
     } == {f"obstacle.{name}": common[f"obstacle_{name}"] for name in names}
 
 
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_card_quotes_the_photo_option_as_the_options_name_it(
+    language: str,
+) -> None:
+    """The text of a gallery with saving off names the option to turn on."""
+    options = json.loads(
+        (TRANSLATIONS / f"{language}.json").read_text(encoding="utf-8")
+    )["options"]["step"]["init"]["data"]
+    quoted = re.findall(r"[“„](.+?)”", _texts(language)["photos.saving_off"])
+    assert quoted == [options["save_obstacle_photos"]]
+
+
 def test_the_card_knows_the_error_codes() -> None:
     """The card gets errors as numbers; its table names them like the library."""
     assert _load("format/error_codes.json") == {

@@ -132,8 +132,8 @@ export function Shell(props: {
   // What was logged last of each tab that comes and goes.
   const logged = useRef(new Map<PanelId, boolean>());
   useEffect(() => {
-    // Until the live data is there, nothing is known about them.
-    if (live.status !== 'ready') {
+    // Until the live data answers, nothing is known about them; a failure hides them.
+    if (live.status === 'loading') {
       return;
     }
     for (const panel of panels.filter((one) => one.shown)) {

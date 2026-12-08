@@ -204,6 +204,21 @@ describe('shell and the photos', () => {
     expect(said()).toEqual(['photos hidden', 'photos shown', 'photos hidden']);
   });
 
+  it('logs the Photos tab hidden when the live data fails', async () => {
+    const said = () =>
+      (debug.mock.calls as unknown[][])
+        .filter(([text]) => text === 'roborock-dashboard-card: the %s tab is %s')
+        .map(([, id, state]) => `${id} ${state}`);
+    const { root, fake } = await show(PANELS);
+    await live(fake, true);
+    expect(said()).toEqual(['photos shown']);
+    // The connection returns and the live data is refused.
+    await settle(fake.reconnect);
+    await settle(() => fake.latest('live').reject({ code: 'unavailable' }));
+    expect(texts(root, 'nav button')).toEqual(['Now', 'History']);
+    expect(said()).toEqual(['photos shown', 'photos hidden']);
+  });
+
   it('does not open a panel whose tab is not shown', async () => {
     const { root } = await show([
       {
