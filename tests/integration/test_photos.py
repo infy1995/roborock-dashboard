@@ -417,11 +417,31 @@ async def test_a_photo_the_store_did_not_save_is_not_called_saved(
     assert not_saved in caplog.messages
     saved = f"Obstacle photo of {SHORT} saved: code 49, accuracy None"
     assert saved not in caplog.messages
-    # No attempt of that photo, and the first timeout still counts.
+    # No attempt of that photo; the picture came, which ends the row of
+    # timeouts as a saved one does: a tap may be given it from memory.
     run = setup.hass.data[photos_module.PHOTO_RUN]
     assert run.attempts[VACUUM] == {uid(0): PHOTO_MAX_ATTEMPTS}
+    assert run.timeouts == 0
     assert await setup.poll() == [f"photo {IDS[1]}"]  # times out
-    assert run.stopped
+    assert run.timeouts == 1
+    assert not run.stopped
+
+
+async def test_a_photo_that_came_but_could_not_be_written_ends_the_timeouts(
+    setup: Setup,
+) -> None:
+    setup.robot.errors["photo"] = [PhotoTimeout(), None, PhotoTimeout()]
+    assert await setup.poll() == ["enabled"]
+    assert await setup.poll() == [f"photo {IDS[0]}"]  # times out
+    with patch.object(PhotoStore, "async_add", AsyncMock(side_effect=OSError)):
+        assert await setup.poll() == [f"photo {IDS[1]}"]
+    # The failed write counts an attempt of that photo, and the picture came.
+    run = setup.hass.data[photos_module.PHOTO_RUN]
+    assert run.attempts[VACUUM] == {uid(0): PHOTO_MAX_ATTEMPTS, uid(1): 1}
+    assert run.timeouts == 0
+    assert await setup.poll() == [f"photo {IDS[2]}"]  # times out
+    assert run.timeouts == 1
+    assert not run.stopped
 
 
 async def test_expired_photo_on_the_map_is_not_fetched_again(

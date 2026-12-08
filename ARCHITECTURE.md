@@ -294,11 +294,12 @@ own requests (a map refresh, say) count toward it too. The integration can only
 make sure that photo requests alone never reach three in a row; a photo timeout
 can still add to core's, and then the library may reconnect.
 `PHOTO_MAX_TIMEOUTS` timeouts of any photo request (also the capture check)
-without a photo saved, or delivered to a tap, between them stop every photo
-request; as a photo that
+without a picture that came between them stop every photo request; as a photo
+that
 timed out is not asked again, those are two different photos or capture checks,
-in any mix. A saved picture resets that count, as does a picture a tap got,
-saved or not, and so does an answer to the
+in any mix. A picture that came resets that count, saved or not (one not saved
+is held in memory, where a tap that joined its request gets it; a failed write
+still counts an attempt of that photo), and so does an answer to the
 capture question asked only for the Photos tab, while the count has not stopped
 the requests: that question is asked while nothing is saved, so its timeouts
 days apart would else stop every vacuum. An answer to the question asked before

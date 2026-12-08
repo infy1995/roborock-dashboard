@@ -434,6 +434,9 @@ class PhotoCollector:
         except Exception as err:
             self._count_failure(ref, uid, err)
             return
+        # The picture came, which ends the row of timeouts, saved or not: a
+        # picture held in memory is given to a tap that waits for it.
+        self._run.timeouts = 0
         try:
             saved = await self.store.async_add(
                 uid, ref.code, content, unix_now(), ref.accuracy
@@ -451,7 +454,6 @@ class PhotoCollector:
             why = "known before" if self.store.readable else "index unreadable"
             self._hold(uid, content, why)
             return
-        self._run.timeouts = 0
         self._note_saved(ref)
 
     def _note_saved(self, ref: ObstaclePhotoRef) -> None:
