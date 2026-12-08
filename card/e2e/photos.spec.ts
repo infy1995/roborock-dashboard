@@ -183,11 +183,46 @@ test('a refusal that comes after Back is shown over the photos', async ({ page }
     viewer.querySelector<HTMLButtonElement>('.back')!.click();
   });
   await expect(card.locator('.photo-viewer')).toHaveCount(0);
-  await expect(card.locator('.photo-grid').getByRole('alert')).toHaveText(
-    'The change could not be saved (unavailable).',
+  const notice = card.locator('.photo-grid').getByRole('alert');
+  // It names the photo it is about.
+  await expect(notice).toHaveText(
+    /^The change to the photo “.+, \d\d:\d\d” could not be saved \(unavailable\)\.$/,
   );
+  // With a gap to the first day.
+  const below = (await notice.boundingBox())!;
+  const heading = (await card.locator('.photo-day h3').first().boundingBox())!;
+  expect(heading.y - (below.y + below.height)).toBeGreaterThanOrEqual(12);
   await card.locator('.photo-filters button').nth(1).click();
   await expect(card.getByRole('alert')).toHaveCount(0);
+});
+
+test('a change on its way and its refusal outlast another tab', async ({ page }) => {
+  const card = await openPhotos(page, { state: 'photos-refused' });
+  await tiles(card).nth(0).click();
+  // The star, and another tab at once, before the answer comes.
+  await card.locator('.photo-viewer').evaluate((viewer) => {
+    viewer.querySelector<HTMLButtonElement>('.photo-actions button')!.click();
+    viewer.closest('.shell')!.querySelector<HTMLButtonElement>('nav button')!.click();
+  });
+  await expect(card.locator('.photo-viewer')).toHaveCount(0);
+  await card.getByRole('button', { name: 'Photos' }).click();
+  await expect(card.locator('.photo-grid').getByRole('alert')).toContainText(
+    'could not be saved (unavailable)',
+  );
+});
+
+test('the focus moves on when a photo left with Back is deleted', async ({ page }) => {
+  const card = await openPhotos(page);
+  await tiles(card).nth(2).click();
+  await card.getByRole('button', { name: 'Delete', exact: true }).click();
+  // Both clicks at once, before the answer comes.
+  await card.locator('.photo-viewer').evaluate((viewer) => {
+    viewer.querySelector<HTMLButtonElement>('.photo-question .danger')!.click();
+    viewer.querySelector<HTMLButtonElement>('.back')!.click();
+  });
+  await expect(tiles(card)).toHaveCount(ALL - 1);
+  await expect(tiles(card).nth(2)).toHaveAccessibleName('Plastic bag, 00:30');
+  await expect(tiles(card).nth(2)).toBeFocused();
 });
 
 test('Back while a delete is on its way returns to the photo’s own tile', async ({ page }) => {
@@ -200,8 +235,8 @@ test('Back while a delete is on its way returns to the photo’s own tile', asyn
     viewer.querySelector<HTMLButtonElement>('.back')!.click();
   });
   await expect(tiles(card).nth(2)).toBeFocused();
-  await expect(card.locator('.photo-grid').getByRole('alert')).toHaveText(
-    'The change could not be saved (unavailable).',
+  await expect(card.locator('.photo-grid').getByRole('alert')).toContainText(
+    'could not be saved (unavailable)',
   );
   await expect(tiles(card).nth(2)).toBeFocused();
 });

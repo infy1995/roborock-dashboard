@@ -3,6 +3,7 @@ import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
 import record from '../../../../tests/fixtures/websocket/record.json';
 import { PANELS, type DashboardData, type Nav } from '../../card/panels';
 import { Shell } from '../../card/shell';
+import { PhotoChanges } from '../../data/photo-changes';
 import type {
   HistoryPayload,
   RecordPayload,
@@ -62,6 +63,7 @@ function element(
         failedPictures: new Set(),
         mapShape: {},
         mapZoom: { places: new Map() },
+        photoChanges: new PhotoChanges(),
         ...data,
       }}
       nav={{ panel: 'history', recordId: null, available: () => true, open: () => {}, ...nav }}

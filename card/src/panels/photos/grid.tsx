@@ -32,14 +32,15 @@ export function Star() {
 }
 
 /**
- * The frame of a picture, 4:3. A picture that failed to load leaves it saying
- * so until its link changes.
+ * The frame of a picture, 4:3. A picture that failed to load leaves it empty
+ * until its link changes, and says so once new links did not help either.
  */
 export function Picture({
   photo,
   alt,
   lazy,
   failed,
+  gaveUp,
   onFail,
   t,
 }: {
@@ -47,13 +48,14 @@ export function Picture({
   alt: string;
   lazy?: boolean;
   failed: ReadonlySet<string>;
+  gaveUp: ReadonlySet<string>;
   onFail(photo: Photo): void;
   t: Translate;
 }) {
   return (
     <span class="photo-frame">
       {failed.has(photo.url) ? (
-        <span class="photo-missing">{t('photos.picture_failed')}</span>
+        gaveUp.has(photo.url) && <span class="photo-missing">{t('photos.picture_failed')}</span>
       ) : (
         <img
           src={photo.url}
@@ -107,6 +109,7 @@ function byDay(photos: Photo[]) {
 export function Grid({
   photos,
   failed,
+  gaveUp,
   onFail,
   onOpen,
   t,
@@ -115,6 +118,7 @@ export function Grid({
   /** The photos of the filter, newest first. */
   photos: Photo[];
   failed: ReadonlySet<string>;
+  gaveUp: ReadonlySet<string>;
   onFail(photo: Photo): void;
   onOpen(photo: Photo, tile: HTMLElement): void;
   t: Translate;
@@ -139,7 +143,7 @@ export function Grid({
                   : t('photos.tile', { name, accuracy: photo.accuracy, time });
               // The star is drawn; the name says it.
               const named = photo.starred ? t('photos.tile_favorite', { tile }) : tile;
-              const label = failed.has(photo.url)
+              const label = gaveUp.has(photo.url)
                 ? t('photos.tile_failed', { tile: named })
                 : named;
               return (
@@ -151,7 +155,15 @@ export function Grid({
                     aria-label={label}
                     onClick={(event) => onOpen(photo, event.currentTarget)}
                   >
-                    <Picture photo={photo} alt="" lazy failed={failed} onFail={onFail} t={t} />
+                    <Picture
+                      photo={photo}
+                      alt=""
+                      lazy
+                      failed={failed}
+                      gaveUp={gaveUp}
+                      onFail={onFail}
+                      t={t}
+                    />
                     {photo.starred && (
                       <span class="photo-star">
                         <Star />

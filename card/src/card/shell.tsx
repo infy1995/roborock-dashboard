@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { deletePhoto, updatePhoto } from '../data/client';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, usePhotos, useRecord } from '../data/hooks';
+import { PhotoChanges } from '../data/photo-changes';
 import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
 import { useForm, useTall } from '../ui/form';
@@ -25,12 +26,15 @@ export interface CardMemory {
   mapShape: ShapeMemory;
   /** How far each map is zoomed in, and where. */
   mapZoom: ZoomMemory;
+  /** The photo changes on their way and the refused ones, also while another tab is open. */
+  photoChanges: PhotoChanges;
 }
 
 export const newCardMemory = (): CardMemory => ({
   failedPictures: new Set(),
   mapShape: {},
   mapZoom: { places: new Map() },
+  photoChanges: new PhotoChanges(),
 });
 
 export function Shell(props: {
@@ -123,6 +127,7 @@ export function Shell(props: {
     failedPictures: memory.failedPictures,
     mapShape: memory.mapShape,
     mapZoom: memory.mapZoom,
+    photoChanges: memory.photoChanges,
   };
   // The open panel is never taken away from the user.
   const tabs = panels.filter(

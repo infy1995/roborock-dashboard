@@ -2,6 +2,7 @@
 // removed where that lets the next cleanup delete the photo, ask first, inline.
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { DashboardData } from '../../card/panels';
+import type { Change } from '../../data/photo-changes';
 import type { Photo, PhotosPayload } from '../../data/types';
 import { dayLabel, formatTime } from '../../format/dates';
 import { obstacleName } from '../../format/labels';
@@ -26,14 +27,13 @@ export function deletedWithoutStar(photo: Photo, payload: PhotosPayload, now: nu
 }
 
 type Question = 'delete' | 'unstar';
-/** A change that is sent. */
-export type Change = 'star' | 'delete';
 
 export function Viewer({
   photo,
   payload,
   data,
   failed,
+  gaveUp,
   onFail,
   onBack,
   sending,
@@ -48,6 +48,7 @@ export function Viewer({
   payload: PhotosPayload;
   data: DashboardData;
   failed: ReadonlySet<string>;
+  gaveUp: ReadonlySet<string>;
   onFail(photo: Photo): void;
   onBack(): void;
   /**
@@ -166,7 +167,14 @@ export function Viewer({
         {t('photos.back')}
       </button>
       <div class="photo-view">
-        <Picture photo={photo} alt={name} failed={failed} onFail={onFail} t={t} />
+        <Picture
+          photo={photo}
+          alt={name}
+          failed={failed}
+          gaveUp={gaveUp}
+          onFail={onFail}
+          t={t}
+        />
         <div class="photo-facts">
           <h2>{name}</h2>
           <p class="secondary">

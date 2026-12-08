@@ -3,6 +3,7 @@ import example from '../../../../tests/fixtures/websocket/photos.json';
 import { PANELS, type DashboardData, type Nav } from '../../card/panels';
 import { Shell } from '../../card/shell';
 import type { Loadable } from '../../data/hooks';
+import { PhotoChanges } from '../../data/photo-changes';
 import type { Photo, PhotosPayload } from '../../data/types';
 import { dayLabel, formatTime } from '../../format/dates';
 import { createTranslator } from '../../i18n';
@@ -79,6 +80,7 @@ function element(
         failedPictures: new Set(),
         mapShape: {},
         mapZoom: { places: new Map() },
+        photoChanges: new PhotoChanges(),
         ...more,
       }}
       nav={nav}
@@ -94,10 +96,14 @@ async function show(
   more: Partial<DashboardData> = {},
   language = 'en',
 ) {
-  const root = await mount(element(photos, more, language));
+  // One for the card, which outlives the panel.
+  const kept = { photoChanges: new PhotoChanges(), ...more };
+  const root = await mount(element(photos, kept, language));
   /** Shows another answer of the subscription in the same panel. */
-  const update = (next: Loadable<PhotosPayload>) => mount(element(next, more, language), root);
-  return { root, update };
+  const update = (next: Loadable<PhotosPayload>) => mount(element(next, kept, language), root);
+  /** Another tab is chosen, and then Photos again. */
+  const leave = () => mount(<p>Now</p>, root);
+  return { root, update, leave };
 }
 
 const tiles = (root: ParentNode) => [...root.querySelectorAll<HTMLButtonElement>('.photo-tile')];
@@ -128,6 +134,11 @@ afterEach(() => {
 });
 
 const GONE = 'roborock-dashboard-card: the open photo is no longer listed; back to the photos';
+const LEFT =
+  'roborock-dashboard-card: a photo left with Back is no longer shown; focus to its neighbour';
+/** What the list says of a refusal for a photo that is still listed. */
+const refusalOf = (name: string, one: Photo, code: string) =>
+  `The change to the photo “${name}, ${formatTime(one.seen)}” could not be saved (${code}).`;
 
 /** What the card logged, with the arguments in their places. */
 const logged = () =>
@@ -372,7 +383,7 @@ describe('photo viewer', () => {
     await settle(() => button(root, 'Back')!.click());
     await settle(() => answer('unavailable'));
     expect(grid(root).querySelector('[role="alert"]')?.textContent).toBe(
-      'The change could not be saved (unavailable).',
+      refusalOf('Pet', pet, 'unavailable'),
     );
     await settle(() => filter(root, 'Pets').click());
     expect(root.querySelector('[role="alert"]')).toBeNull();
@@ -387,6 +398,81 @@ describe('photo viewer', () => {
     await settle(() => button(root, 'Back')!.click());
     expect(active()).toBe(tiles(root)[1]);
     expect(tiles(root)[1].dataset.photo).toBe(bag.uid);
+  });
+
+  it('moves the focus on, without scrolling, when a photo left with Back goes after its delete', async () => {
+    let answer!: (code: string | null) => void;
+    const deletePhoto = vi.fn(() => new Promise<string | null>((resolve) => (answer = resolve)));
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    const { root, update } = await show(ready(fixture), { deletePhoto });
+    await open(root, 1);
+    await settle(() => button(root, 'Delete')!.click());
+    await settle(() => root.querySelector<HTMLButtonElement>('.photo-question .danger')!.click());
+    await settle(() => button(root, 'Back')!.click());
+    expect(active()).toBe(tiles(root)[1]);
+    // The next tile is lower than the deleted one was: it is not scrolled to its place.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return { top: this.dataset.photo ? 300 : 0, height: 0 } as DOMRect;
+    });
+    // Home Assistant tells the list without it before it answers.
+    await update(payload([pet, plain]));
+    expect(active()).toBe(tiles(root)[1]);
+    expect(tiles(root)[1].dataset.photo).toBe(plain.uid);
+    expect(scrollBy).not.toHaveBeenCalled();
+    expect(logged()).toContain(LEFT);
+    await settle(() => answer(null));
+    expect(logged().filter((line) => line === LEFT)).toHaveLength(1);
+  });
+
+  it('moves the focus on when a photo left with Back leaves the filter after its star', async () => {
+    let answer!: (code: string | null) => void;
+    const starPhoto = vi.fn(() => new Promise<string | null>((resolve) => (answer = resolve)));
+    const list = [1, 2, 3].map((n) => photo(n, { starred: true }));
+    const { root, update } = await show(payload(list), { starPhoto });
+    await settle(() => filter(root, 'Favorites').click());
+    await open(root, 1);
+    await settle(() => button(root, 'Remove from favorites')!.click());
+    await settle(() => button(root, 'Back')!.click());
+    await update(payload([list[0], { ...list[1], starred: false }, list[2]]));
+    expect(active()).toBe(tiles(root)[1]);
+    expect(tiles(root)[1].dataset.photo).toBe(list[2].uid);
+    await settle(() => answer(null));
+  });
+
+  it('moves the focus to the filters when the last photo left with Back goes', async () => {
+    const deletePhoto = vi.fn(() => new Promise<string | null>(() => {}));
+    const { root, update } = await show(payload([pet]), { deletePhoto });
+    await open(root, 0);
+    await settle(() => button(root, 'Delete')!.click());
+    await settle(() => root.querySelector<HTMLButtonElement>('.photo-question .danger')!.click());
+    await settle(() => button(root, 'Back')!.click());
+    await update(payload([]));
+    expect(active()).toBe(filter(root, 'All'));
+  });
+
+  it('forgets a photo left with Back once its change is answered, or another opens', async () => {
+    let answer!: (code: string | null) => void;
+    const deletePhoto = vi.fn(() => new Promise<string | null>((resolve) => (answer = resolve)));
+    const { root, update } = await show(ready(fixture), { deletePhoto });
+    const leaveDeleting = async (index: number) => {
+      await open(root, index);
+      await settle(() => button(root, 'Delete')!.click());
+      await settle(() => root.querySelector<HTMLButtonElement>('.photo-question .danger')!.click());
+      await settle(() => button(root, 'Back')!.click());
+    };
+    await leaveDeleting(0);
+    await settle(() => answer('unavailable'));
+    // Deleted elsewhere later: not this card's doing.
+    await update(payload([bag, plain]));
+    await leaveDeleting(0);
+    // A list that fails says nothing of the photo.
+    await update({ status: 'error', code: 'unavailable' });
+    await update(payload([bag, plain]));
+    await open(root, 1);
+    await update(payload([plain]));
+    expect(logged()).not.toContain(LEFT);
   });
 
   it('keeps the buttons blocked for a photo opened again while its change is on its way', async () => {
@@ -426,7 +512,45 @@ describe('photo viewer', () => {
     await settle(() => answer('busy'));
     expect(texts(root, '[role="alert"]')).toEqual(['The change could not be saved (unavailable).']);
     await settle(() => button(root, 'Back')!.click());
-    expect(texts(root, '[role="alert"]')).toEqual(['The change could not be saved (busy).']);
+    expect(texts(root, '[role="alert"]')).toEqual([refusalOf('Pet', pet, 'busy')]);
+  });
+
+  it('shows every refusal over the list, each named by its photo', async () => {
+    const answers = new Map<string, (code: string | null) => void>();
+    const starPhoto = vi.fn(
+      (uid: string) => new Promise<string | null>((resolve) => answers.set(uid, resolve)),
+    );
+    const { root } = await show(ready(fixture), { starPhoto });
+    for (const index of [0, 2]) {
+      await open(root, index);
+      await settle(() => button(root, 'Add to favorites')!.click());
+      await settle(() => button(root, 'Back')!.click());
+    }
+    await settle(() => answers.get(pet.uid)!('busy'));
+    await settle(() => answers.get(plain.uid)!('unavailable'));
+    expect(texts(root, '.photo-grid [role="alert"]')).toEqual([
+      refusalOf('Pet', pet, 'busy'),
+      refusalOf('Obstacle', plain, 'unavailable'),
+    ]);
+  });
+
+  it('keeps a change on its way and its refusal while another tab is open', async () => {
+    let answer!: (code: string | null) => void;
+    const starPhoto = vi.fn(() => new Promise<string | null>((resolve) => (answer = resolve)));
+    const { root, update, leave } = await show(ready(fixture), { starPhoto });
+    await open(root, 0);
+    await settle(() => button(root, 'Add to favorites')!.click());
+    await leave();
+    await update(ready(fixture));
+    await open(root, 0);
+    expect(button(root, 'Add to favorites')!.getAttribute('aria-disabled')).toBe('true');
+    await settle(() => button(root, 'Back')!.click());
+    await leave();
+    await settle(() => answer('unavailable'));
+    await update(ready(fixture));
+    expect(texts(root, '.photo-grid [role="alert"]')).toEqual([
+      refusalOf('Pet', pet, 'unavailable'),
+    ]);
   });
 
   it('keeps the delete mark of an open photo when another photo’s delete is refused', async () => {
@@ -660,6 +784,16 @@ describe('star and delete', () => {
     expect(card.starPhoto).not.toHaveBeenCalled();
   });
 
+  it('does not count a photo listed after it as newer, also one seen at the same time', async () => {
+    const card = changes();
+    const tie = photo(1, { uid: 'b'.repeat(20), starred: true });
+    const { root } = await show(payload([tie, photo(1)], { max_unstarred: 1 }), card);
+    await open(root, 0);
+    await settle(() => button(root, 'Remove from favorites')!.click());
+    expect(root.querySelector('.photo-question')).toBeNull();
+    expect(card.starPhoto).toHaveBeenCalledWith(tie.uid, false);
+  });
+
   it('asks before it deletes, and goes to the next tile after', async () => {
     const card = changes();
     const { root } = await show(ready(fixture), card);
@@ -799,6 +933,34 @@ describe('the place in the list', () => {
     expect(scrollBy).not.toHaveBeenCalled();
   });
 
+  it('measures without the notices over the list that come with Back', async () => {
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    let answer!: (code: string | null) => void;
+    const deletePhoto = vi.fn(() => new Promise<string | null>((resolve) => (answer = resolve)));
+    const { root } = await show(ready(fixture), { deletePhoto });
+    // The notices over the list push the tiles down by their height.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.classList.contains('photo-notices')) {
+        return { top: 0, height: 40 } as DOMRect;
+      }
+      const shown = root.querySelector('.photo-grid:not([hidden]) [role="alert"]') ? 40 : 0;
+      return { top: (this.dataset.photo ? 100 : 0) + shown, height: 0 } as DOMRect;
+    });
+    await open(root, 0);
+    await settle(() => button(root, 'Delete')!.click());
+    await settle(() => root.querySelector<HTMLButtonElement>('.photo-question .danger')!.click());
+    await settle(() => button(root, 'Back')!.click());
+    await open(root, 2);
+    // The first photo's refusal comes while the other one is open.
+    await settle(() => answer('busy'));
+    await settle(() => button(root, 'Back')!.click());
+    expect(grid(root).querySelector('[role="alert"]')).not.toBeNull();
+    expect(scrollBy).not.toHaveBeenCalled();
+    expect(logged()).toContain('roborock-dashboard-card: back to the photos: no scroll needed');
+  });
+
   it('scrolls nothing when the tile is where it was', async () => {
     const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
     const { root } = await show();
@@ -881,11 +1043,10 @@ describe('photos that do not load', () => {
     await fail(1);
     expect(subscriptions()).toHaveLength(2);
     expect(subscriptions()[0].unsubscribe).toHaveBeenCalledTimes(1);
-    // A frame that says so keeps the place of the picture, and the name says it.
+    // An empty frame keeps the place of the picture while new links are asked for.
     expect(tiles(root)[1].querySelector('.photo-frame img')).toBeNull();
-    expect(texts(tiles(root)[1], '.photo-frame')).toEqual(['The picture could not be loaded']);
-    expect(tiles(root)[1].getAttribute('aria-label')).toMatch(/, picture not loaded$/);
-    expect(tiles(root)[0].getAttribute('aria-label')).not.toMatch(/not loaded/);
+    expect(texts(tiles(root)[1], '.photo-frame')).toEqual(['']);
+    expect(tiles(root)[1].getAttribute('aria-label')).not.toMatch(/not loaded/);
     // Other pictures of the same list ask nothing more, and say so once.
     await fail(0);
     await fail(0);
@@ -901,13 +1062,17 @@ describe('photos that do not load', () => {
   });
 
   it('does not ask again when the new links fail too, but does for a later list', async () => {
-    const { subscriptions, send, fail } = await card();
+    const { root, subscriptions, send, fail } = await card();
     await send(1);
     await fail(0);
     await send(2);
     await fail(0);
     expect(subscriptions()).toHaveLength(2);
     expect(said()).toEqual([NEW, STOP]);
+    // Given up: the frame and the name say so.
+    expect(texts(tiles(root)[0], '.photo-frame')).toEqual(['The picture could not be loaded']);
+    expect(tiles(root)[0].getAttribute('aria-label')).toMatch(/, picture not loaded$/);
+    expect(tiles(root)[1].getAttribute('aria-label')).not.toMatch(/not loaded/);
     // A later list of the same subscription, with a photo that fails.
     await send(2, [photo(0), ...fixture.photos]);
     await fail(0);
@@ -924,6 +1089,11 @@ describe('photos that do not load', () => {
     });
     expect(subscriptions()).toHaveLength(2);
     expect(viewer(root)!.querySelector('img')).toBeNull();
+    expect(texts(viewer(root)!, '.photo-frame')).toEqual(['']);
+    await send(2);
+    await settle(() => {
+      viewer(root)!.querySelector('img')!.dispatchEvent(new Event('error'));
+    });
     expect(texts(viewer(root)!, '.photo-frame')).toEqual(['The picture could not be loaded']);
   });
 });

@@ -2,6 +2,7 @@
 // here; panels get their data ready and never see `hass`.
 import type { FunctionComponent } from 'preact';
 import type { Loadable } from '../data/hooks';
+import type { PhotoChanges } from '../data/photo-changes';
 import type { HistoryPayload, LivePayload, PhotosPayload, RecordPayload } from '../data/types';
 import type { MessageKey, Translate } from '../i18n';
 import { HistoryPanel } from '../panels/history';
@@ -49,6 +50,8 @@ export interface DashboardData {
   mapShape: ShapeMemory;
   /** How far each map is zoomed in, and where, kept for the life of the card. */
   mapZoom: ZoomMemory;
+  /** The photo changes on their way and the refused ones, kept for the life of the card. */
+  photoChanges: PhotoChanges;
 }
 
 export interface Nav {

@@ -21,6 +21,7 @@
   "photos.delete_question": "Usunąć to zdjęcie?",
   "photos.cancel": "Anuluj",
   "photos.change_failed": "Nie udało się zapisać zmiany ({code}).",
+  "photos.change_failed_of": "Nie udało się zapisać zmiany zdjęcia „{name}, {time}” ({code}).",
   "photos.saving_off": "Zapisywanie jest wyłączone. Włącz „Zapisuj zdjęcia przeszkód” w opcjach integracji Roborock Dashboard.",
   "photos.empty": "Nie ma jeszcze zdjęć. Pojawią się po sprzątaniu, w którym robot zobaczy przeszkodę.",
   "photos.none": "Nie ma zapisanych zdjęć. Ten robot nie wysyła zdjęć przeszkód.",

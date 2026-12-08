@@ -2,6 +2,7 @@ import history from '../../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
 import type { DashboardData, Nav } from '../../card/panels';
+import { PhotoChanges } from '../../data/photo-changes';
 import type { HistoryPayload, LivePayload, RecordSummary, TimelineEvent } from '../../data/types';
 import { dayLabel, formatTime } from '../../format/dates';
 import { groupSteps } from '../../format/steps';
@@ -44,6 +45,7 @@ async function show(data: Partial<DashboardData>, nav: Partial<Nav> = {}, langua
         failedPictures: new Set(),
         mapShape: {},
         mapZoom: { places: new Map() },
+        photoChanges: new PhotoChanges(),
         ...data,
       }}
       nav={{ panel: 'now', recordId: null, available: () => true, open, ...nav }}
@@ -83,6 +85,7 @@ describe('now panel while cleaning', () => {
           failedPictures: new Set(),
           mapShape: {},
           mapZoom: { places: new Map() },
+          photoChanges: new PhotoChanges(),
         }}
         nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
         t={t}
@@ -412,6 +415,7 @@ describe('now panel map', () => {
           failedPictures,
           mapShape: {},
           mapZoom: { places: new Map() },
+          photoChanges: new PhotoChanges(),
         }}
         nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
         t={t}
@@ -461,6 +465,7 @@ describe('now panel map', () => {
           failedPictures: new Set(),
           mapShape: {},
           mapZoom: { places: new Map() },
+          photoChanges: new PhotoChanges(),
         }}
         nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
         t={t}
@@ -515,6 +520,7 @@ describe('now panel map', () => {
     const { root } = await show({
       mapPicture: mapPicture(),
       mapZoom: { places },
+      photoChanges: new PhotoChanges(),
       live: ready({ ...live, map_entity: 'image.map' }),
     });
     expect(root.querySelector<HTMLElement>('.map-zoom')!.style.transform).toBe(
@@ -555,6 +561,7 @@ describe('now panel in a fixed card', () => {
         failedPictures: new Set(),
         mapShape: {},
         mapZoom: { places: new Map() },
+        photoChanges: new PhotoChanges(),
       }}
       nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
       t={createTranslator(language)}

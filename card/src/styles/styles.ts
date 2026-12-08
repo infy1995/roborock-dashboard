@@ -509,8 +509,17 @@ dt {
   background: var(--primary-color);
   color: var(--text-primary-color, #fff);
 }
-.photo-filters + .notice, .photo-filters + .photo-day, .photo-day + .photo-day {
+.photo-filters + .notice, .photo-filters + .photo-day, .photo-day + .photo-day,
+.photo-notices + .notice, .photo-notices + .photo-day {
   margin-top: 16px;
+}
+/* The notices over the list hold their gap above, so that their height is all
+   that they move the tiles by. */
+.photo-notices {
+  padding-top: 16px;
+}
+.photo-notices .notice + .notice {
+  margin-top: 8px;
 }
 .photo-day ul {
   display: grid;

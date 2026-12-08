@@ -21,6 +21,7 @@
   "photos.delete_question": "Delete this photo?",
   "photos.cancel": "Cancel",
   "photos.change_failed": "The change could not be saved ({code}).",
+  "photos.change_failed_of": "The change to the photo “{name}, {time}” could not be saved ({code}).",
   "photos.saving_off": "Saving is off. Turn on “Save obstacle photos” in the options of the Roborock Dashboard integration.",
   "photos.empty": "No photos yet. They appear after a clean in which the vacuum saw an obstacle.",
   "photos.none": "No photos are saved. This vacuum does not send obstacle photos.",
