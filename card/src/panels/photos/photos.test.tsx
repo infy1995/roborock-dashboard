@@ -472,6 +472,10 @@ describe('photo viewer', () => {
     await update(payload([bag, plain]));
     await open(root, 1);
     await update(payload([plain]));
+    // A filter the user chose takes it out of view, which is not the change.
+    await update(payload([pet, plain]));
+    await leaveDeleting(0);
+    await settle(() => filter(root, 'Obstacles').click());
     expect(logged()).not.toContain(LEFT);
   });
 

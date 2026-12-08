@@ -232,6 +232,8 @@ export function PhotosPanel({ data, t, language }: PanelProps) {
     setOpenUid(photo.uid);
   };
   const onFilter = (next: PhotoFilter) => {
+    // A tile the filter takes away has not gone with the change.
+    left.current = null;
     changes.clearRefused();
     setFilter(next);
   };
