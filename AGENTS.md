@@ -14,7 +14,12 @@ goes into this file.
 
 ## Scope and safety
 
-- The integration only reads. It never changes anything on a vacuum.
+- The integration never changes anything on a vacuum. The only changes it makes
+  are to what Home Assistant saved: obstacle photos can be added to favorites,
+  removed from them and deleted, by any signed-in user.
+- The photo view keeps `requires_auth = False` and checks the signed-in flag
+  itself, answering 404, so that an old link never counts as a failed login. No
+  photo uid or link goes into a log line.
 - `python-roborock` is the copy core ships. Send only read-only `get_*`
   commands. Any future command that writes needs an explicit allowlist and
   confirmation design, agreed before it is implemented.

@@ -130,6 +130,14 @@ export function PhotosPanel({ data, t, language }: PanelProps) {
   const shown = payload ? newestFirst(payload.photos).filter(FILTERS[filter]) : [];
   const [openUid, setOpenUid] = useState<string | null>(null);
   const place = useRef<Place | null>(null);
+  // The last refused change. Shown with its photo; an answer that comes after
+  // the photo closed is shown over the photos, until a photo opens or the filter
+  // changes. A photo that closes takes what was shown with it.
+  const [refused, setRefused] = useState<{ uid: string; code: string } | null>(null);
+  const close = () => {
+    setRefused(null);
+    setOpenUid(null);
+  };
   // It closes only when it leaves the list, not the filter.
   const viewed = payload?.photos.find((photo) => photo.uid === openUid);
   if (viewed && shown.some((photo) => photo.uid === viewed.uid)) {
@@ -143,11 +151,13 @@ export function PhotosPanel({ data, t, language }: PanelProps) {
     if (openUid !== null) {
       // Also the user's own delete: Home Assistant tells the list before it answers.
       console.debug(
-        place.current.deleted
-          ? 'roborock-dashboard-card: the deleted photo is no longer listed; back to the photos'
-          : 'roborock-dashboard-card: the open photo is no longer listed; back to the photos',
+        photos.status === 'error'
+          ? 'roborock-dashboard-card: the photo list failed; back to the photos'
+          : place.current.deleted
+            ? 'roborock-dashboard-card: the deleted photo is no longer listed; back to the photos'
+            : 'roborock-dashboard-card: the open photo is no longer listed; back to the photos',
       );
-      setOpenUid(null);
+      close();
     }
     returnTo(root.current!, place.current);
     place.current = null;
@@ -158,7 +168,12 @@ export function PhotosPanel({ data, t, language }: PanelProps) {
       order: shown.map((one) => one.uid),
       top: tile.getBoundingClientRect().top,
     };
+    setRefused(null);
     setOpenUid(photo.uid);
+  };
+  const onFilter = (next: PhotoFilter) => {
+    setRefused(null);
+    setFilter(next);
   };
 
   let content;
@@ -173,7 +188,10 @@ export function PhotosPanel({ data, t, language }: PanelProps) {
     content = (
       <>
         <div class="photo-grid" hidden={viewed !== undefined}>
-          <Filters filter={filter} onFilter={setFilter} t={t} />
+          <Filters filter={filter} onFilter={onFilter} t={t} />
+          {refused && !viewed && (
+            <Notice alert>{t('photos.change_failed', { code: refused.code })}</Notice>
+          )}
           {photos.data.photos.length === 0 ? (
             <Notice>{t(saving ? 'photos.empty' : 'photos.saving_off')}</Notice>
           ) : (
@@ -195,7 +213,7 @@ export function PhotosPanel({ data, t, language }: PanelProps) {
             data={data}
             failed={failed}
             onFail={onFail}
-            onBack={() => setOpenUid(null)}
+            onBack={close}
             onDeleting={(sending) => {
               if (place.current?.uid === viewed.uid) {
                 place.current.deleted = sending;
@@ -208,6 +226,8 @@ export function PhotosPanel({ data, t, language }: PanelProps) {
                 setOpenUid(null);
               }
             }}
+            refused={refused?.uid === viewed.uid ? refused.code : null}
+            onRefused={(code) => setRefused(code === null ? null : { uid: viewed.uid, code })}
             t={t}
             language={language}
           />

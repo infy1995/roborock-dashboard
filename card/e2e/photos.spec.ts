@@ -169,6 +169,25 @@ test('a change that cannot be saved says so and changes nothing', async ({ page 
   await card.getByRole('button', { name: 'Add to favorites', exact: true }).click();
   await expect(card.getByRole('alert')).toHaveText('The change could not be saved (unavailable).');
   await expect(card.getByRole('button', { name: 'Add to favorites', exact: true })).toBeVisible();
+  // Back takes the notice with the photo.
+  await card.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(card.getByRole('alert')).toHaveCount(0);
+});
+
+test('a refusal that comes after Back is shown over the photos', async ({ page }) => {
+  const card = await openPhotos(page, { state: 'photos-refused' });
+  await tiles(card).nth(0).click();
+  // Both clicks at once, before the answer comes.
+  await card.locator('.photo-viewer').evaluate((viewer) => {
+    viewer.querySelector<HTMLButtonElement>('.photo-actions button')!.click();
+    viewer.querySelector<HTMLButtonElement>('.back')!.click();
+  });
+  await expect(card.locator('.photo-viewer')).toHaveCount(0);
+  await expect(card.locator('.photo-grid').getByRole('alert')).toHaveText(
+    'The change could not be saved (unavailable).',
+  );
+  await card.locator('.photo-filters button').nth(1).click();
+  await expect(card.getByRole('alert')).toHaveCount(0);
 });
 
 test('pictures whose links expired come back with new links', async ({ page }) => {

@@ -12,12 +12,14 @@ import { Picture, seenAt, Star } from './grid';
 const DAY_S = 86_400;
 
 /**
- * Whether the next cleanup would delete the photo without its star: it is older
- * than the keeping time, or as many newer unstarred photos are kept as may be.
+ * Whether the next cleanup would delete the photo without its star: the keeping
+ * time ends within a day, or as many newer unstarred photos are kept as may be.
+ * The day is a margin for the browser's clock, which may be behind.
  */
 export function deletedWithoutStar(photo: Photo, payload: PhotosPayload, now: number): boolean {
   const newer = payload.photos.filter((other) => !other.starred && other.seen > photo.seen);
-  return now / 1000 - photo.seen > payload.keep_days * DAY_S || newer.length >= payload.max_unstarred;
+  const age = now / 1000 - photo.seen;
+  return age + DAY_S > payload.keep_days * DAY_S || newer.length >= payload.max_unstarred;
 }
 
 type Question = 'delete' | 'unstar';
@@ -31,6 +33,8 @@ export function Viewer({
   onBack,
   onDeleting,
   onDeleted,
+  refused,
+  onRefused,
   t,
   language,
 }: {
@@ -45,14 +49,19 @@ export function Viewer({
    * list without the photo before it answers, so the panel learns it first.
    */
   onDeleting(sending: boolean): void;
-  /** The photo was deleted, or was gone already. */
+  /** The photo was deleted. */
   onDeleted(): void;
+  /** The code of the last change of this photo that was refused. */
+  refused: string | null;
+  /**
+   * A change was refused (its code), or a new one starts (null). The panel keeps
+   * it, to show it over the photos when the answer comes after this one closed.
+   */
+  onRefused(code: string | null): void;
   t: Translate;
   language: string;
 }) {
   const [question, setQuestion] = useState<Question | null>(null);
-  /** The code of the last change that was refused. */
-  const [refused, setRefused] = useState<string | null>(null);
   // While a change is on its way, no other is sent: a double click would take
   // back what the first click did, once the list tells the first one.
   const [busy, setBusy] = useState(false);
@@ -77,34 +86,48 @@ export function Viewer({
     }
   }, [question]);
 
-  /** Runs a change; a photo that is gone already counts as done. */
+  /**
+   * Runs a change. Any refusal is shown, `not_found` too: a photo deleted
+   * elsewhere has closed before, so then the vacuum is not loaded.
+   */
   const run = async (
     change: () => Promise<string | null>,
     done: () => void = () => {},
     refusedThen: () => void = () => {},
   ) => {
     setBusy(true);
-    const code = await change();
-    setBusy(false);
-    if (code === 'not_found') {
-      console.debug('roborock-dashboard-card: a photo change found the photo gone; taken as done');
+    let code: string | null;
+    try {
+      code = await change();
+    } catch {
+      // The error is not logged: it could hold the photo.
+      console.debug('roborock-dashboard-card: a photo change failed without an answer');
+      code = 'unknown';
     }
-    if (code === null || code === 'not_found') {
+    setBusy(false);
+    if (code === null) {
       done();
     } else {
       refusedThen();
-      setRefused(code);
+      onRefused(code);
     }
   };
   const ask = (asked: Question) => {
     asker.current = asked;
     setQuestion(asked);
   };
-  const toggleStar = () => {
+  /** Whether a change is on its way, which a click then waits for. */
+  const waiting = () => {
     if (busy) {
+      console.debug('roborock-dashboard-card: a photo change is on its way; click ignored');
+    }
+    return busy;
+  };
+  const toggleStar = () => {
+    if (waiting()) {
       return;
     }
-    setRefused(null);
+    onRefused(null);
     if (photo.starred && deletedWithoutStar(photo, payload, Date.now())) {
       ask('unstar');
     } else {
@@ -112,8 +135,8 @@ export function Viewer({
     }
   };
   const askDelete = () => {
-    if (!busy) {
-      setRefused(null);
+    if (!waiting()) {
+      onRefused(null);
       ask('delete');
     }
   };

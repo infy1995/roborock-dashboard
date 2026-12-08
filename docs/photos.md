@@ -64,7 +64,8 @@ The card marks a favorite with a star.
   has 500 or more newer photos outside favorites, deletes it: not at once, but
   with the next deletion of old photos, which usually comes with the next update
   of the core Roborock integration. The card asks before it removes such a photo
-  from favorites.
+  from favorites, and also when "Keep photos for" ends within the next day, so
+  that a clock of your device that is a little behind cannot skip the question.
 - Deleting a photo removes its file from Home Assistant for good. The card asks
   first. A deleted photo is not saved again while it is among the last 2000
   deleted ones, and backups made before keep their copy.
@@ -108,5 +109,5 @@ home.
 - The photos of a vacuum that is no longer in Home Assistant are not shown in
   the card or the Media panel. They expire like the others, but the expired ones are deleted
   only when Home Assistant restarts or the integration reloads.
-- Removing the integration deletes all of them, starred ones too. Backups made
+- Removing the integration deletes all of them, favorites too. Backups made
   before keep their copies.

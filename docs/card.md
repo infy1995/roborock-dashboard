@@ -279,10 +279,12 @@ you were.
 - While a change is being saved, these buttons wait for it, so a double click
   does not undo it.
 
-Any user who can sign in to your Home Assistant can do both. Other open cards
-show the change too, and an opened photo that is deleted elsewhere or expires
-closes. If a change cannot be saved, the card says "The change could not be saved"
-with a code.
+Any user who can sign in to your Home Assistant can add photos to favorites,
+remove them and delete them. Other open cards show the change too, and an opened
+photo that is deleted elsewhere or expires closes. If a change cannot be saved,
+the card says "The change could not be saved" with a code, also over the list
+when the answer comes after you went back; it goes when you open a photo or
+choose a filter.
 
 The links of the pictures stop working after a day and when Home Assistant
 restarts. When a picture does not load, the card asks for new links by itself.
