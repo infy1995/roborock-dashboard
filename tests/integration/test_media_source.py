@@ -211,10 +211,10 @@ async def test_starred_folder_only_when_there_is_one(
     await setup_integration(hass)
 
     vacuum = await _browse(hass, VACUUM_ID)
-    assert _titles(vacuum) == ["Starred", day_of(first), day_of(second)]
+    assert _titles(vacuum) == ["Favorites", day_of(first), day_of(second)]
     assert vacuum.children[0].media_content_id == f"{VACUUM_ID}/starred"
     starred = await _browse(hass, f"{VACUUM_ID}/starred")
-    assert starred.title == "Starred"
+    assert starred.title == "Favorites"
     assert _titles(starred) == ["Pet, 09:30"]
     # A starred photo is also listed with its day.
     day = await _browse(hass, f"{VACUUM_ID}/day/{day_of(second)}")
@@ -254,8 +254,8 @@ async def test_titles_follow_the_language(
         "Przeszkoda (kod 99), 21:16",
         "Przeszkoda, 21:15",
     ]
-    assert _titles(await _browse(hass, VACUUM_ID))[0] == "Zatrzymane"
-    assert (await _browse(hass, f"{VACUUM_ID}/starred")).title == "Zatrzymane"
+    assert _titles(await _browse(hass, VACUUM_ID))[0] == "Ulubione"
+    assert (await _browse(hass, f"{VACUUM_ID}/starred")).title == "Ulubione"
 
 
 async def test_one_picture_is_thumbnail_and_full_view(
@@ -444,9 +444,9 @@ async def test_a_folder_is_not_played_and_a_photo_is_not_browsed(
 @pytest.mark.parametrize(
     ("name", "names", "unknown", "starred"),
     [
-        ("strings.json", EN, "Obstacle (code {code})", "Starred"),
-        ("translations/en.json", EN, "Obstacle (code {code})", "Starred"),
-        ("translations/pl.json", PL, "Przeszkoda (kod {code})", "Zatrzymane"),
+        ("strings.json", EN, "Obstacle (code {code})", "Favorites"),
+        ("translations/en.json", EN, "Obstacle (code {code})", "Favorites"),
+        ("translations/pl.json", PL, "Przeszkoda (kod {code})", "Ulubione"),
     ],
 )
 def test_every_obstacle_key_has_a_translation(

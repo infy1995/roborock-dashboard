@@ -129,10 +129,12 @@ export function Grid({
             {day.photos.map((photo) => {
               const name = obstacleName(photo, t);
               const time = formatTime(photo.seen);
-              const label =
+              const tile =
                 photo.accuracy === null
                   ? t('photos.tile_without_accuracy', { name, time })
                   : t('photos.tile', { name, accuracy: photo.accuracy, time });
+              // The star is drawn; the name says it.
+              const label = photo.starred ? t('photos.tile_favorite', { tile }) : tile;
               return (
                 <li key={photo.uid}>
                   <button

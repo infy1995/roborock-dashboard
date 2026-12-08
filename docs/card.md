@@ -4,7 +4,7 @@ The card shows one vacuum: its name and battery level, a "Now" panel with the
 current clean or the last one, a "History" panel with the past cleans and, for a
 vacuum with obstacle photos, a "Photos" panel with the saved ones. It controls
 nothing on the vacuum. The only things it changes are the saved photos in your
-Home Assistant, which you can [star and delete](#photos).
+Home Assistant, which you can [add to favorites and delete](#photos).
 
 ## Adding it
 
@@ -255,24 +255,29 @@ of the vacuum, and is left out if that data cannot be loaded. A tab you have ope
 is not taken away.
 
 The photos are grouped by the day they were saved, the newest first. Each shows
-the name of the obstacle and the time, and a star if it is starred; screen readers
-also hear how sure the robot was. The buttons above choose which ones you see:
+the name of the obstacle and the time, and a star if it is a favorite; screen
+readers also hear how sure the robot was, and "favorite". The buttons above
+choose which ones you see:
 
 | Filter | Shows |
 | --- | --- |
 | All | Every saved photo. |
 | Pets | The photos of pets. |
 | Obstacles | All the others. |
-| Starred | The starred ones. |
+| Favorites | The favorites. |
 
 Select a photo to see it large, with its name, day, time and, if the robot gave
 one, the accuracy. It takes the place of the list, and "Back" returns to where
 you were.
 
-- "Add star" and "Remove star" keep a photo from expiring, or let it expire
-  again. If a photo would be [deleted without its star](photos.md#star-and-delete),
-  the card asks before it removes the star.
+- "Add to favorites" keeps a photo from expiring; "Remove from favorites" lets it
+  expire again. If a photo would be
+  [deleted outside favorites](photos.md#favorites-and-delete), the card asks
+  "Outside favorites, this photo will be deleted. Remove it from favorites?"
+  first.
 - "Delete" asks "Delete this photo?" and then removes it for good.
+- While a change is being saved, these buttons wait for it, so a double click
+  does not undo it.
 
 Any user who can sign in to your Home Assistant can do both. Other open cards
 show the change too, and an opened photo that is deleted elsewhere or expires

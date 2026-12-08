@@ -614,6 +614,11 @@ dt {
 .photo-actions .starred svg {
   fill: currentColor;
 }
+/* While a change is on its way. */
+.photo-actions button[aria-disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
 .photo-question {
   margin-top: 12px;
   padding-top: 12px;

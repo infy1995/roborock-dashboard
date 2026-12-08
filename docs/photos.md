@@ -33,8 +33,8 @@ cloud. If something is missing, see
 ### In the dashboard card
 
 The [dashboard card](card.md#photos) has a "Photos" tab with the saved photos of
-its vacuum, by day, with filters. There you can open a photo, star it and delete
-it.
+its vacuum, by day, with filters. There you can open a photo, add it to your
+favorites and delete it.
 
 ### In the Media panel
 
@@ -51,17 +51,20 @@ Roborock Dashboard is listed in Media also while the option is off, empty while
 no photo is saved, and the integration turns on Home Assistant's media sources, so Media appears in
 the sidebar even in a setup without `default_config:`.
 
-A "Starred" folder appears when a photo is starred. Photos are starred and
-deleted in the card; the Media panel only shows them.
+A "Favorites" folder appears when a photo is a favorite. Photos are added to
+favorites and deleted in the card; the Media panel only shows them.
 
-## Star and delete
+## Favorites and delete
 
-- A starred photo does not expire and does not count towards the limit of
+The card marks a favorite with a star.
+
+- A favorite does not expire and does not count towards the limit of
   [how long they stay](#how-long-they-stay).
-- Removing the star from a photo that is older than "Keep photos for", or that
-  has 500 or more newer unstarred photos, deletes it: not at once, but with the
-  next deletion of old photos, which usually comes with the next update of the
-  core Roborock integration. The card asks before it removes such a star.
+- Removing a photo from favorites when it is older than "Keep photos for", or
+  has 500 or more newer photos outside favorites, deletes it: not at once, but
+  with the next deletion of old photos, which usually comes with the next update
+  of the core Roborock integration. The card asks before it removes such a photo
+  from favorites.
 - Deleting a photo removes its file from Home Assistant for good. The card asks
   first. A deleted photo is not saved again while it is among the last 2000
   deleted ones, and backups made before keep their copy.
@@ -72,7 +75,7 @@ deleted in the card; the Media panel only shows them.
 ## Who can see them
 
 Every user who can sign in to your Home Assistant, not only administrators, can
-see the photos, star them and delete them.
+see the photos, add them to favorites and delete them.
 
 Without signing in, a picture is served only through a link that Home Assistant
 signed for it. The links made to show or play a photo, in the card, in Media or
@@ -94,8 +97,8 @@ home.
 
 - A photo is deleted after the days set in
   [Keep photos for](entities.md#options): 7 unless you change it, from 1 to 90.
-- At most 500 unstarred photos are kept for each vacuum; the oldest go first.
-  Starred photos do not expire and do not count.
+- At most 500 photos outside favorites are kept for each vacuum; the oldest go
+  first. Favorites do not expire and do not count.
 - Old photos are deleted with the updates of the core Roborock integration. For a
   vacuum that stays offline that is only once it answers again, or when Home
   Assistant restarts or the integration reloads.

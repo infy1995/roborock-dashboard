@@ -31,7 +31,7 @@ test('the photos are by day, newest first, with filters', async ({ page }, testI
   await expect(card.locator('.photo-day h3').nth(0)).toHaveText('Today');
   await expect(card.locator('.photo-day h3').nth(1)).toHaveText('Yesterday');
   await expect(tiles(card).nth(0)).toHaveAccessibleName('Pet, 62%, 11:00');
-  await expect(tiles(card).nth(1)).toHaveAccessibleName('Cords/wires, 75%, 07:30');
+  await expect(tiles(card).nth(1)).toHaveAccessibleName('Cords/wires, 75%, 07:30, favorite');
   // No accuracy reported.
   await expect(tiles(card).nth(3)).toHaveAccessibleName('Plastic bag, 00:30');
   await expect(card.locator('.photo-tile .photo-star')).toHaveCount(5);
@@ -52,7 +52,7 @@ test('the photos are by day, newest first, with filters', async ({ page }, testI
   await expect(tiles(card)).toHaveCount(9);
   await filter(card, 'Obstacles').click();
   await expect(tiles(card)).toHaveCount(ALL - 9);
-  await filter(card, 'Starred').click();
+  await filter(card, 'Favorites').click();
   await expect(tiles(card)).toHaveCount(5);
   await expect(card.locator('.photo-tile:not(:has(.photo-star))')).toHaveCount(0);
   await filter(card, 'All').click();
@@ -118,8 +118,8 @@ test('in the panel view the list keeps its place too @desktop', async ({ page })
 test('a star is added, and removing an old one asks first', async ({ page }, testInfo) => {
   const card = await openPhotos(page);
   await tiles(card).nth(0).click();
-  await card.getByRole('button', { name: 'Add star', exact: true }).click();
-  await expect(card.getByRole('button', { name: 'Remove star', exact: true })).toBeFocused();
+  await card.getByRole('button', { name: 'Add to favorites', exact: true }).click();
+  await expect(card.getByRole('button', { name: 'Remove from favorites', exact: true })).toBeFocused();
   await card.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(tiles(card).nth(0).locator('.photo-star')).toHaveCount(1);
 
@@ -128,20 +128,21 @@ test('a star is added, and removing an old one asks first', async ({ page }, tes
   await expect(card.locator('.photo-facts .secondary').first()).toHaveText(
     'Wednesday 3 June, 10:30',
   );
-  await card.getByRole('button', { name: 'Remove star', exact: true }).click();
+  await card.getByRole('button', { name: 'Remove from favorites', exact: true }).click();
   const question = card.locator('.photo-question');
-  await expect(question.locator('p')).toHaveText(
-    'Without the star this photo will be deleted. Remove the star?',
-  );
+  const text = 'Outside favorites, this photo will be deleted. Remove it from favorites?';
+  await expect(question.locator('p')).toHaveText(text);
+  // Named by its text, which a screen reader says as the focus enters it.
+  await expect(card.getByRole('group', { name: text })).toBeVisible();
   await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
   expect(await sticking(card)).toEqual([]);
   await shot(card, testInfo, 'photo-unstar-question');
   await page.keyboard.press('Enter');
   await expect(question).toHaveCount(0);
-  await expect(card.getByRole('button', { name: 'Remove star', exact: true })).toBeFocused();
-  await card.getByRole('button', { name: 'Remove star', exact: true }).click();
-  await question.getByRole('button', { name: 'Remove star' }).click();
-  await expect(card.getByRole('button', { name: 'Add star', exact: true })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Remove from favorites', exact: true })).toBeFocused();
+  await card.getByRole('button', { name: 'Remove from favorites', exact: true }).click();
+  await question.getByRole('button', { name: 'Remove from favorites' }).click();
+  await expect(card.getByRole('button', { name: 'Add to favorites', exact: true })).toBeVisible();
 });
 
 test('a delete asks first, and the focus goes to the next photo', async ({ page }) => {
@@ -150,6 +151,7 @@ test('a delete asks first, and the focus goes to the next photo', async ({ page 
   await card.getByRole('button', { name: 'Delete', exact: true }).click();
   const question = card.locator('.photo-question');
   await expect(question.locator('p')).toHaveText('Delete this photo?');
+  await expect(card.getByRole('group', { name: 'Delete this photo?' })).toBeVisible();
   await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await question.getByRole('button', { name: 'Cancel' }).click();
   await expect(card.getByRole('button', { name: 'Delete', exact: true })).toBeFocused();
@@ -164,9 +166,9 @@ test('a delete asks first, and the focus goes to the next photo', async ({ page 
 test('a change that cannot be saved says so and changes nothing', async ({ page }) => {
   const card = await openPhotos(page, { state: 'photos-refused' });
   await tiles(card).nth(0).click();
-  await card.getByRole('button', { name: 'Add star', exact: true }).click();
+  await card.getByRole('button', { name: 'Add to favorites', exact: true }).click();
   await expect(card.getByRole('alert')).toHaveText('The change could not be saved (unavailable).');
-  await expect(card.getByRole('button', { name: 'Add star', exact: true })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Add to favorites', exact: true })).toBeVisible();
 });
 
 test('pictures whose links expired come back with new links', async ({ page }) => {
@@ -205,8 +207,13 @@ test('the photos in Polish and the dark theme', async ({ page }, testInfo) => {
   await expect(filter(card, 'Zwierzęta')).toHaveCSS('color', 'rgb(225, 225, 225)');
   await expect.poll(() => loaded(tiles(card).nth(0).locator('img'))).toBe(true);
   await shot(card, testInfo, 'photos-pl-dark');
+  await expect(tiles(card).nth(1)).toHaveAccessibleName('Przewody/kable, 75%, 07:30, ulubione');
+  await expect(filter(card, 'Ulubione')).toBeVisible();
   await tiles(card).nth(1).click();
-  await expect(card.getByRole('button', { name: 'Usuń gwiazdkę', exact: true })).toBeVisible();
+  await expect(
+    card.getByRole('button', { name: 'Usuń z ulubionych', exact: true }),
+  ).toBeVisible();
+  expect(await sticking(card)).toEqual([]);
   await expect(card.locator('.photo-facts .secondary')).toHaveText([
     'Dzisiaj, 07:30',
     'Pewność 75%',

@@ -18,7 +18,7 @@ Assistant. No command changes anything on the vacuum.
 | [`roborock_dashboard/record`](#roborock_dashboardrecord) | One finished clean, in full. |
 | [`roborock_dashboard/photos`](#roborock_dashboardphotos) | The saved obstacle photos, once. |
 | [`roborock_dashboard/subscribe_photos`](#roborock_dashboardsubscribe_photos) | The saved obstacle photos, on every change. |
-| [`roborock_dashboard/photo_update`](#roborock_dashboardphoto_update) | Nothing; it stars or unstars a photo. |
+| [`roborock_dashboard/photo_update`](#roborock_dashboardphoto_update) | Nothing; it stars or unstars a photo (adds it to favorites or removes it). |
 | [`roborock_dashboard/photo_delete`](#roborock_dashboardphoto_delete) | Nothing; it deletes a photo. |
 
 ## Input
@@ -296,7 +296,7 @@ old: subscribe again for new links. End it with `unsubscribe_events`.
 
 Stars (`"starred": true`) or unstars a photo. The result is null. Setting the
 value a photo already has succeeds and changes nothing. An unstarred photo that
-is [due](photos.md#star-and-delete) is deleted with the next deletion of old
+is [due](photos.md#favorites-and-delete) is deleted with the next deletion of old
 photos.
 
 ## `roborock_dashboard/photo_delete`

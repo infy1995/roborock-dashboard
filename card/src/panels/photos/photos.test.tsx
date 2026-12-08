@@ -127,6 +127,8 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+const GONE = 'roborock-dashboard-card: the open photo is no longer listed; back to the photos';
+
 /** What the card logged, with the arguments in their places. */
 const logged = () =>
   (debug.mock.calls as unknown[][]).map(([text, ...args]) =>
@@ -140,7 +142,7 @@ describe('photo grid', () => {
     expect(day(plain.seen)).toBe('Yesterday');
     expect(labels(root)).toEqual([
       `Pet, 86%, ${formatTime(pet.seen)}`,
-      `Plastic bag, 79%, ${formatTime(bag.seen)}`,
+      `Plastic bag, 79%, ${formatTime(bag.seen)}, favorite`,
       `Obstacle, ${formatTime(plain.seen)}`,
     ]);
     const images = [...root.querySelectorAll('.photo-tile img')];
@@ -183,9 +185,10 @@ describe('photo grid', () => {
       'Wszystkie',
       'Zwierzęta',
       'Przeszkody',
-      'Zatrzymane',
+      'Ulubione',
     ]);
     expect(labels(root)[0]).toBe(`Zwierzę, 86%, ${formatTime(pet.seen)}`);
+    expect(labels(root)[1]).toBe(`Plastikowa torba, 79%, ${formatTime(bag.seen)}, ulubione`);
   });
 
   it('filters by pets, other obstacles and stars', async () => {
@@ -194,7 +197,7 @@ describe('photo grid', () => {
       [...root.querySelectorAll('.photo-filters button')].map((node) =>
         node.getAttribute('aria-pressed'),
       );
-    expect(texts(root, '.photo-filters button')).toEqual(['All', 'Pets', 'Obstacles', 'Starred']);
+    expect(texts(root, '.photo-filters button')).toEqual(['All', 'Pets', 'Obstacles', 'Favorites']);
     expect(pressed()).toEqual(['true', 'false', 'false', 'false']);
     await settle(() => filter(root, 'Pets').click());
     expect(pressed()).toEqual(['false', 'true', 'false', 'false']);
@@ -202,7 +205,7 @@ describe('photo grid', () => {
     expect(texts(root, '.photo-day h3')).toEqual(['Today']);
     await settle(() => filter(root, 'Obstacles').click());
     expect(tiles(root).map((tile) => tile.dataset.photo)).toEqual([bag.uid, plain.uid]);
-    await settle(() => filter(root, 'Starred').click());
+    await settle(() => filter(root, 'Favorites').click());
     expect(tiles(root).map((tile) => tile.dataset.photo)).toEqual([bag.uid]);
     await settle(() => filter(root, 'All').click());
     expect(tiles(root)).toHaveLength(3);
@@ -276,7 +279,7 @@ describe('photo viewer', () => {
     expect(picture.getAttribute('src')).toBe(pet.url);
     expect(picture.getAttribute('alt')).toBe('Pet');
     expect(picture.getAttribute('loading')).toBeNull();
-    expect(texts(shown, 'button')).toEqual(['Back', 'Add star', 'Delete']);
+    expect(texts(shown, 'button')).toEqual(['Back', 'Add to favorites', 'Delete']);
     expect(active()).toBe(button(shown, 'Back'));
     // Hidden, not removed: its pictures and place stay.
     expect(grid(root).hidden).toBe(true);
@@ -302,19 +305,43 @@ describe('photo viewer', () => {
 
   it('stays open when its photo leaves the filter, and closes when it leaves the list', async () => {
     const { root, update } = await show();
-    await settle(() => filter(root, 'Starred').click());
+    await settle(() => filter(root, 'Favorites').click());
     await open(root, 0);
     expect(viewer(root)?.querySelector('h2')?.textContent).toBe('Plastic bag');
     await update(payload([pet, { ...bag, starred: false }, plain]));
     expect(viewer(root)?.querySelector('h2')?.textContent).toBe('Plastic bag');
-    expect(button(root, 'Add star')).toBeDefined();
+    expect(button(root, 'Add to favorites')).toBeDefined();
     await update(payload([pet, plain]));
     expect(viewer(root)).toBeNull();
     // Nothing is left in the filter: the focus goes to its first button.
     expect(active()).toBe(filter(root, 'All'));
-    expect(logged()).toContain(
-      'roborock-dashboard-card: the open photo is no longer listed; back to the photos',
-    );
+    expect(logged()).toContain(GONE);
+  });
+
+  it('says that a photo deleted elsewhere left, also after a delete here was refused', async () => {
+    const deletePhoto = vi.fn(() => Promise.resolve('unavailable'));
+    const { root, update } = await show(ready(fixture), { deletePhoto });
+    await open(root, 0);
+    await settle(() => button(root, 'Delete')!.click());
+    await settle(() => root.querySelector<HTMLButtonElement>('.photo-question .danger')!.click());
+    expect(viewer(root)).not.toBeNull();
+    await update(payload([bag, plain]));
+    expect(viewer(root)).toBeNull();
+    expect(logged()).toContain(GONE);
+    expect(logged().join('\n')).not.toContain('the deleted photo');
+  });
+
+  it('takes a refusal calmly that comes after the photo closed', async () => {
+    let answer!: (code: string | null) => void;
+    const deletePhoto = vi.fn(() => new Promise<string | null>((resolve) => (answer = resolve)));
+    const { root, update } = await show(ready(fixture), { deletePhoto });
+    await open(root, 0);
+    await settle(() => button(root, 'Delete')!.click());
+    await settle(() => root.querySelector<HTMLButtonElement>('.photo-question .danger')!.click());
+    await update(payload([bag, plain]));
+    await settle(() => answer('unavailable'));
+    expect(viewer(root)).toBeNull();
+    expect(root.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('takes the answer to a delete calmly when the list without the photo came first', async () => {
@@ -327,6 +354,11 @@ describe('photo viewer', () => {
     await update(payload([bag, plain]));
     expect(viewer(root)).toBeNull();
     expect(active()).toBe(tiles(root)[0]);
+    // The user's own delete, which Home Assistant tells before it answers.
+    expect(logged()).toContain(
+      'roborock-dashboard-card: the deleted photo is no longer listed; back to the photos',
+    );
+    expect(logged()).not.toContain(GONE);
     // Another photo is open when the answer comes.
     await open(root, 1);
     await settle(() => answer(null));
@@ -371,20 +403,69 @@ describe('photo viewer', () => {
   });
 });
 
+/** The question is a group named by its text, which a screen reader says on entering. */
+function expectAnnounced(root: ParentNode, text: string) {
+  const group = root.querySelector('.photo-question')!;
+  expect(group.getAttribute('role')).toBe('group');
+  const id = group.getAttribute('aria-labelledby')!;
+  expect(group.querySelector('p')!.id).toBe(id);
+  expect(group.querySelector('p')!.textContent).toBe(text);
+  expect(group.contains(active())).toBe(true);
+}
+
 describe('star and delete', () => {
+  it('takes no second change while one is on its way', async () => {
+    let answer!: (code: string | null) => void;
+    const starPhoto = vi.fn(() => new Promise<string | null>((resolve) => (answer = resolve)));
+    const deletePhoto = vi.fn(() => Promise.resolve(null));
+    const { root } = await show(ready(fixture), { starPhoto, deletePhoto });
+    await open(root, 0);
+    const star = button(root, 'Add to favorites')!;
+    const remove = button(root, 'Delete')!;
+    await settle(() => star.click());
+    expect(star.getAttribute('aria-disabled')).toBe('true');
+    expect(remove.getAttribute('aria-disabled')).toBe('true');
+    // A double click would take back what the first one did.
+    await settle(() => star.click());
+    await settle(() => remove.click());
+    expect(starPhoto).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('.photo-question')).toBeNull();
+    await settle(() => answer(null));
+    expect(star.getAttribute('aria-disabled')).toBeNull();
+    expect(remove.getAttribute('aria-disabled')).toBeNull();
+    await settle(() => star.click());
+    expect(starPhoto).toHaveBeenCalledTimes(2);
+  });
+
+  it('blocks the buttons while a delete is on its way, and frees them when it is refused', async () => {
+    let answer!: (code: string | null) => void;
+    const deletePhoto = vi.fn(() => new Promise<string | null>((resolve) => (answer = resolve)));
+    const starPhoto = vi.fn(() => Promise.resolve(null));
+    const { root } = await show(ready(fixture), { starPhoto, deletePhoto });
+    await open(root, 0);
+    await settle(() => button(root, 'Delete')!.click());
+    await settle(() => root.querySelector<HTMLButtonElement>('.photo-question .danger')!.click());
+    await settle(() => button(root, 'Add to favorites')!.click());
+    await settle(() => button(root, 'Delete')!.click());
+    expect(starPhoto).not.toHaveBeenCalled();
+    expect(root.querySelector('.photo-question')).toBeNull();
+    await settle(() => answer('unavailable'));
+    expect(button(root, 'Delete')!.getAttribute('aria-disabled')).toBeNull();
+  });
+
   it('stars and unstars a photo', async () => {
     const card = changes();
     const { root, update } = await show(ready(fixture), card);
     await open(root, 0);
-    await settle(() => button(root, 'Add star')!.click());
+    await settle(() => button(root, 'Add to favorites')!.click());
     expect(card.starPhoto).toHaveBeenCalledWith(pet.uid, true);
     // The list tells what is saved.
     await update(payload([{ ...pet, starred: true }, bag, plain]));
-    expect(button(root, 'Add star')).toBeUndefined();
+    expect(button(root, 'Add to favorites')).toBeUndefined();
     // A new photo loses its star without a question.
-    await settle(() => button(root, 'Remove star')!.click());
+    await settle(() => button(root, 'Remove from favorites')!.click());
     expect(card.starPhoto).toHaveBeenLastCalledWith(pet.uid, false);
-    expect(root.textContent).not.toContain('Without the star');
+    expect(root.textContent).not.toContain('Outside favorites');
   });
 
   it('asks before removing the star of a photo older than the keeping time', async () => {
@@ -392,23 +473,24 @@ describe('star and delete', () => {
     const old = photo(8 * 24, { starred: true });
     const { root } = await show(payload([pet, old], { keep_days: 7 }), card);
     await open(root, 1);
-    const star = button(root, 'Remove star')!;
+    const star = button(root, 'Remove from favorites')!;
     await settle(() => star.click());
     expect(card.starPhoto).not.toHaveBeenCalled();
     expect(root.querySelector('.photo-question p')?.textContent).toBe(
-      'Without the star this photo will be deleted. Remove the star?',
+      'Outside favorites, this photo will be deleted. Remove it from favorites?',
     );
-    expect(texts(root, '.photo-question button')).toEqual(['Remove star', 'Cancel']);
+    expect(texts(root, '.photo-question button')).toEqual(['Remove from favorites', 'Cancel']);
     expect(active()).toBe(button(root, 'Cancel'));
+    expectAnnounced(root, 'Outside favorites, this photo will be deleted. Remove it from favorites?');
     await settle(() => button(root, 'Cancel')!.click());
     expect(root.querySelector('.photo-question')).toBeNull();
     expect(card.starPhoto).not.toHaveBeenCalled();
-    expect(active()).toBe(button(root, 'Remove star'));
-    await settle(() => button(root, 'Remove star')!.click());
+    expect(active()).toBe(button(root, 'Remove from favorites'));
+    await settle(() => button(root, 'Remove from favorites')!.click());
     await settle(() => root.querySelector<HTMLButtonElement>('.photo-question .danger')!.click());
     expect(card.starPhoto).toHaveBeenCalledWith(old.uid, false);
     expect(root.querySelector('.photo-question')).toBeNull();
-    expect(active()).toBe(button(root, 'Remove star'));
+    expect(active()).toBe(button(root, 'Remove from favorites'));
   });
 
   it('does not ask for a photo just inside the keeping time', async () => {
@@ -416,7 +498,7 @@ describe('star and delete', () => {
     const recent = { ...photo(0, { starred: true }), seen: Date.now() / 1000 - 7 * DAY };
     const { root } = await show(payload([recent], { keep_days: 7 }), card);
     await open(root, 0);
-    await settle(() => button(root, 'Remove star')!.click());
+    await settle(() => button(root, 'Remove from favorites')!.click());
     expect(card.starPhoto).toHaveBeenCalledWith(recent.uid, false);
   });
 
@@ -426,7 +508,7 @@ describe('star and delete', () => {
     const list = [photo(1), photo(2, { starred: true }), starred, photo(4)];
     const { root } = await show(payload(list, { max_unstarred: 2 }), card);
     await open(root, 2);
-    await settle(() => button(root, 'Remove star')!.click());
+    await settle(() => button(root, 'Remove from favorites')!.click());
     expect(root.querySelector('.photo-question')).toBeNull();
     expect(card.starPhoto).toHaveBeenCalledTimes(1);
     const { root: other } = await show(
@@ -434,7 +516,7 @@ describe('star and delete', () => {
       card,
     );
     await open(other, 3);
-    await settle(() => button(other, 'Remove star')!.click());
+    await settle(() => button(other, 'Remove from favorites')!.click());
     expect(other.querySelector('.photo-question')).not.toBeNull();
     expect(card.starPhoto).toHaveBeenCalledTimes(1);
   });
@@ -447,6 +529,7 @@ describe('star and delete', () => {
     expect(root.querySelector('.photo-question p')?.textContent).toBe('Delete this photo?');
     expect(texts(root, '.photo-question button')).toEqual(['Delete', 'Cancel']);
     expect(active()).toBe(button(root, 'Cancel'));
+    expectAnnounced(root, 'Delete this photo?');
     await settle(() => button(root, 'Cancel')!.click());
     expect(card.deletePhoto).not.toHaveBeenCalled();
     expect(active()?.textContent).toBe('Delete');
@@ -462,7 +545,7 @@ describe('star and delete', () => {
     const card = changes('not_found');
     const { root } = await show(ready(fixture), card);
     await open(root, 0);
-    await settle(() => button(root, 'Add star')!.click());
+    await settle(() => button(root, 'Add to favorites')!.click());
     expect(root.querySelector('[role="alert"]')).toBeNull();
     await settle(() => button(root, 'Delete')!.click());
     await settle(() => root.querySelector<HTMLButtonElement>('.photo-question .danger')!.click());
@@ -479,11 +562,11 @@ describe('star and delete', () => {
     const card = changes('unavailable');
     const { root } = await show(ready(fixture), card);
     await open(root, 0);
-    await settle(() => button(root, 'Add star')!.click());
+    await settle(() => button(root, 'Add to favorites')!.click());
     expect(root.querySelector('[role="alert"]')?.textContent).toBe(
       'The change could not be saved (unavailable).',
     );
-    expect(button(root, 'Add star')).toBeDefined();
+    expect(button(root, 'Add to favorites')).toBeDefined();
     await settle(() => button(root, 'Delete')!.click());
     // The next action clears it.
     expect(root.querySelector('[role="alert"]')).toBeNull();
@@ -527,6 +610,7 @@ describe('the place in the list', () => {
     place({ [bag.uid]: 120 });
     await settle(() => button(root, 'Back')!.click());
     expect(scrollBy).toHaveBeenCalledWith(0, -180);
+    expect(logged()).toContain('roborock-dashboard-card: back to the photos: scrolled the page by -180 px');
   });
 
   it('scrolls nothing when the tile is where it was', async () => {
@@ -535,6 +619,7 @@ describe('the place in the list', () => {
     await open(root, 1);
     await settle(() => button(root, 'Back')!.click());
     expect(scrollBy).not.toHaveBeenCalled();
+    expect(logged()).toContain('roborock-dashboard-card: back to the photos: no scroll needed');
   });
 
   it('scrolls the box around the card where that scrolls', async () => {
@@ -558,6 +643,9 @@ describe('the place in the list', () => {
     await settle(() => button(root, 'Back')!.click());
     expect(top).toBe(550);
     expect(scrollBy).not.toHaveBeenCalled();
+    expect(logged()).toContain(
+      'roborock-dashboard-card: back to the photos: scrolled the box that holds them by 50 px',
+    );
   });
 });
 

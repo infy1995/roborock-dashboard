@@ -16,7 +16,10 @@ interface Place {
   order: string[];
   /** How far below the top of the window its tile was. */
   top: number;
-  /** Deleted by the user, so its tile does not get the focus back. */
+  /**
+   * Deleted by the user, or a delete is on its way, so its tile does not get the
+   * focus back; a refused delete clears it.
+   */
   deleted?: boolean;
 }
 
@@ -42,6 +45,7 @@ function scroller(element: Element): Element | null {
 function keepPlace(tile: HTMLElement, top: number): void {
   const by = tile.getBoundingClientRect().top - top;
   if (by === 0) {
+    console.debug('roborock-dashboard-card: back to the photos: no scroll needed');
     return;
   }
   const box = scroller(tile);
@@ -50,6 +54,11 @@ function keepPlace(tile: HTMLElement, top: number): void {
   } else {
     window.scrollBy(0, by);
   }
+  console.debug(
+    'roborock-dashboard-card: back to the photos: scrolled %s by %s px',
+    box ? 'the box that holds them' : 'the page',
+    by,
+  );
 }
 
 /**
@@ -132,7 +141,12 @@ export function PhotosPanel({ data, t, language }: PanelProps) {
       return;
     }
     if (openUid !== null) {
-      console.debug('roborock-dashboard-card: the open photo is no longer listed; back to the photos');
+      // Also the user's own delete: Home Assistant tells the list before it answers.
+      console.debug(
+        place.current.deleted
+          ? 'roborock-dashboard-card: the deleted photo is no longer listed; back to the photos'
+          : 'roborock-dashboard-card: the open photo is no longer listed; back to the photos',
+      );
       setOpenUid(null);
     }
     returnTo(root.current!, place.current);
@@ -182,6 +196,11 @@ export function PhotosPanel({ data, t, language }: PanelProps) {
             failed={failed}
             onFail={onFail}
             onBack={() => setOpenUid(null)}
+            onDeleting={(sending) => {
+              if (place.current?.uid === viewed.uid) {
+                place.current.deleted = sending;
+              }
+            }}
             onDeleted={() => {
               // The list without it may have closed it already, before the answer.
               if (place.current?.uid === viewed.uid) {

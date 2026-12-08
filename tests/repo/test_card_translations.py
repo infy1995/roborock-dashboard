@@ -70,6 +70,14 @@ def test_the_card_names_obstacles_as_the_integration_does(language: str) -> None
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
+def test_the_card_names_favorites_as_the_media_panel_does(language: str) -> None:
+    common = json.loads(
+        (TRANSLATIONS / f"{language}.json").read_text(encoding="utf-8")
+    )["common"]
+    assert _texts(language)["photos.filter_starred"] == common["photos_starred"]
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
 def test_the_card_quotes_the_photo_option_as_the_options_name_it(
     language: str,
 ) -> None:

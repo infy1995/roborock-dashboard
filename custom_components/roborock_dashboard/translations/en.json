@@ -20,7 +20,7 @@
     "obstacle_card": "Card",
     "obstacle_obstacle": "Obstacle",
     "obstacle_unknown": "Obstacle (code {code})",
-    "photos_starred": "Starred"
+    "photos_starred": "Favorites"
   },
   "config": {
     "step": {

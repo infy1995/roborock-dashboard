@@ -420,7 +420,8 @@ lost the file, and is then left out.
   written to the index changes nothing.
 - The media source (`media_source.py`, the manifest depends on `media_source`)
   has the identifiers: none (one folder per vacuum with photos, named as its
-  device), `<vacuum>` ("Starred" if any, then a folder per local day),
+  device), `<vacuum>` ("Favorites", the starred photos, if any, then a folder
+  per local day),
   `<vacuum>/starred`, `<vacuum>/day/<date>` and `<vacuum>/photo/<uid>`. The
   view's path of a photo is both its thumbnail and what it resolves to. The
   obstacle names are the `common` translations in Home Assistant's language.

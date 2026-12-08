@@ -1,6 +1,6 @@
 // One photo, large, with its star and a way to delete it. A delete, and a star
 // removed where that lets the next cleanup delete the photo, ask first, inline.
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { DashboardData } from '../../card/panels';
 import type { Photo, PhotosPayload } from '../../data/types';
 import { dayLabel, formatTime } from '../../format/dates';
@@ -29,6 +29,7 @@ export function Viewer({
   failed,
   onFail,
   onBack,
+  onDeleting,
   onDeleted,
   t,
   language,
@@ -39,6 +40,11 @@ export function Viewer({
   failed: ReadonlySet<string>;
   onFail(photo: Photo): void;
   onBack(): void;
+  /**
+   * A delete is sent (true), or was refused (false). Home Assistant tells the
+   * list without the photo before it answers, so the panel learns it first.
+   */
+  onDeleting(sending: boolean): void;
   /** The photo was deleted, or was gone already. */
   onDeleted(): void;
   t: Translate;
@@ -47,6 +53,10 @@ export function Viewer({
   const [question, setQuestion] = useState<Question | null>(null);
   /** The code of the last change that was refused. */
   const [refused, setRefused] = useState<string | null>(null);
+  // While a change is on its way, no other is sent: a double click would take
+  // back what the first click did, once the list tells the first one.
+  const [busy, setBusy] = useState(false);
+  const questionId = useId();
   const back = useRef<HTMLButtonElement>(null);
   const star = useRef<HTMLButtonElement>(null);
   const remove = useRef<HTMLButtonElement>(null);
@@ -68,14 +78,21 @@ export function Viewer({
   }, [question]);
 
   /** Runs a change; a photo that is gone already counts as done. */
-  const run = async (change: Promise<string | null>, done: () => void) => {
-    const code = await change;
+  const run = async (
+    change: () => Promise<string | null>,
+    done: () => void = () => {},
+    refusedThen: () => void = () => {},
+  ) => {
+    setBusy(true);
+    const code = await change();
+    setBusy(false);
     if (code === 'not_found') {
       console.debug('roborock-dashboard-card: a photo change found the photo gone; taken as done');
     }
     if (code === null || code === 'not_found') {
       done();
     } else {
+      refusedThen();
       setRefused(code);
     }
   };
@@ -84,21 +101,32 @@ export function Viewer({
     setQuestion(asked);
   };
   const toggleStar = () => {
+    if (busy) {
+      return;
+    }
     setRefused(null);
     if (photo.starred && deletedWithoutStar(photo, payload, Date.now())) {
       ask('unstar');
     } else {
-      void run(data.starPhoto(photo.uid, !photo.starred), () => {});
+      void run(() => data.starPhoto(photo.uid, !photo.starred));
+    }
+  };
+  const askDelete = () => {
+    if (!busy) {
+      setRefused(null);
+      ask('delete');
     }
   };
   const confirm = () => {
     setQuestion(null);
     if (question === 'delete') {
-      void run(data.deletePhoto(photo.uid), onDeleted);
+      onDeleting(true);
+      void run(() => data.deletePhoto(photo.uid), onDeleted, () => onDeleting(false));
     } else {
-      void run(data.starPhoto(photo.uid, false), () => {});
+      void run(() => data.starPhoto(photo.uid, false));
     }
   };
+  const blocked = busy ? 'true' : undefined;
 
   const name = obstacleName(photo, t);
   return (
@@ -126,25 +154,22 @@ export function Viewer({
                 ref={star}
                 type="button"
                 class={photo.starred ? 'starred' : undefined}
+                aria-disabled={blocked}
                 onClick={toggleStar}
               >
                 <Star />
                 {t(photo.starred ? 'photos.unstar' : 'photos.star')}
               </button>
-              <button
-                ref={remove}
-                type="button"
-                onClick={() => {
-                  setRefused(null);
-                  ask('delete');
-                }}
-              >
+              <button ref={remove} type="button" aria-disabled={blocked} onClick={askDelete}>
                 {t('photos.delete')}
               </button>
             </div>
           ) : (
-            <div class="photo-question">
-              <p>{t(question === 'delete' ? 'photos.delete_question' : 'photos.unstar_question')}</p>
+            // Named by its text, which a screen reader says as the focus enters it.
+            <div class="photo-question" role="group" aria-labelledby={questionId}>
+              <p id={questionId}>
+                {t(question === 'delete' ? 'photos.delete_question' : 'photos.unstar_question')}
+              </p>
               <div class="photo-actions">
                 <button type="button" class="danger" onClick={confirm}>
                   {t(question === 'delete' ? 'photos.delete' : 'photos.unstar')}

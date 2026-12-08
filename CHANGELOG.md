@@ -16,11 +16,11 @@ changes bump the minor version.
   Assistant's Media panel, named with the obstacle and, when the robot gave it,
   how sure it was. They are deleted after 7 days unless you change that.
 - **Photo gallery in the card.** A new "Photos" tab shows the saved obstacle
-  photos by day, with filters for pets, other obstacles and starred ones. Open a
-  photo to see it large, star it so that it does not expire, or delete it.
-  Everyone who can sign in to your Home Assistant can star and delete. Removing
-  the star from a photo that would have expired by now deletes it; the card asks
-  first.
+  photos by day, with filters for pets, other obstacles and favorites. Open a
+  photo to see it large, add it to your favorites so that it does not expire, or
+  delete it. Everyone who can sign in to your Home Assistant can do both.
+  Removing a photo from favorites that would have expired by now deletes it; the
+  card asks first. In the Media panel, favorites have a "Favorites" folder.
 - Websocket API: new commands `roborock_dashboard/photos`,
   `roborock_dashboard/subscribe_photos`, `roborock_dashboard/photo_update` and
   `roborock_dashboard/photo_delete`, and the live payload has `has_photos_tab`.
