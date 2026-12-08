@@ -111,7 +111,7 @@ async def _loaded(hass: HomeAssistant, vacuum: str = VACUUM) -> PhotoStore:
 
 
 def _star(tmp_path: Path, uid: str) -> None:
-    """Star a photo in the index file; the store has no call for it yet."""
+    """Star a photo in the index file, behind the store's back."""
     data = _stored(tmp_path)
     for item in data["photos"]:
         if item["uid"] == uid:
@@ -839,3 +839,218 @@ async def test_a_stored_accuracy_in_range_is_read(
     store = await _loaded(hass)
 
     assert store.get(UID).accuracy == accuracy
+
+
+def _fail_writes(patched: pytest.MonkeyPatch) -> None:
+    def fail(*_: Any) -> None:
+        raise WriteError("disk full")
+
+    patched.setattr(REAL_STORE_IO, "async_write", fail)
+
+
+def _heard(store: PhotoStore) -> list[None]:
+    calls: list[None] = []
+    store.add_listener(lambda: calls.append(None))
+    return calls
+
+
+async def test_a_star_is_kept_over_a_load(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = await _loaded(hass)
+    await store.async_add(UID, 49, JPEG, NOW)
+
+    assert await store.async_set_starred(UID, True) is True
+
+    assert store.get(UID).starred
+    assert (await _loaded(hass)).get(UID).starred
+    assert f"Obstacle photo index {VACUUM[:6]}: a photo starred" in caplog.text
+    assert UID not in caplog.text
+
+
+async def test_unstarred_again_it_expires_with_the_next_prune(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = await _loaded(hass)
+    await store.async_add(UID, 49, JPEG, NOW - 8 * DAY)
+    await store.async_set_starred(UID, True)
+    assert await store.async_prune(NOW, 7) == 0
+
+    assert await store.async_set_starred(UID, False) is True
+
+    assert await store.async_prune(NOW, 7) == 1
+    assert f"Obstacle photo index {VACUUM[:6]}: a photo unstarred" in caplog.text
+
+
+async def test_delete_removes_it_for_good(
+    hass: HomeAssistant, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = await _loaded(hass)
+    await store.async_add(UID, 49, JPEG, NOW)
+    await store.async_add(UID_2, 49, PNG, NOW)
+
+    assert await store.async_delete(UID) is True
+
+    assert [photo.uid for photo in store.photos()] == [UID_2]
+    assert _files(tmp_path) == {f"{UID_2}.png": PNG}
+    assert _stored(tmp_path)["gone"] == [UID]
+    assert await store.async_add(UID, 49, JPEG, NOW) is False
+    assert f"Obstacle photo index {VACUUM[:6]}: a photo deleted" in caplog.text
+
+
+async def test_a_star_that_cannot_be_written_changes_nothing(
+    hass: HomeAssistant, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = await _loaded(hass)
+    await store.async_add(UID, 49, JPEG, NOW)
+    calls = _heard(store)
+
+    with monkeypatch.context() as patched:
+        _fail_writes(patched)
+        with pytest.raises(OSError, match="index cannot be written"):
+            await store.async_set_starred(UID, True)
+
+    assert not store.get(UID).starred
+    assert calls == []
+    await store.async_flush()
+    assert _stored(tmp_path)["photos"][0]["starred"] is False
+
+
+async def test_a_delete_that_cannot_be_written_changes_nothing(
+    hass: HomeAssistant, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = await _loaded(hass)
+    for uid in (UID, UID_2, UID_3):
+        await store.async_add(uid, 49, JPEG, NOW)
+    calls = _heard(store)
+
+    with monkeypatch.context() as patched:
+        _fail_writes(patched)
+        with pytest.raises(OSError, match="index cannot be written"):
+            await store.async_delete(UID_2)
+
+    assert store.get(UID_2) is not None
+    assert store.path(UID_2) is not None
+    assert calls == []
+    await store.async_flush()
+    assert [item["uid"] for item in _stored(tmp_path)["photos"]] == [UID, UID_2, UID_3]
+    assert _stored(tmp_path)["gone"] == []
+    assert f"{UID_2}.jpg" in _files(tmp_path)
+
+
+async def test_a_deleted_file_that_stays_goes_with_the_next_prune(
+    hass: HomeAssistant, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = await _loaded(hass)
+    await store.async_add(UID, 49, JPEG, NOW)
+
+    def refuse(self: Path, missing_ok: bool = False) -> None:
+        raise PermissionError
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "unlink", refuse)
+        assert await store.async_delete(UID) is True
+    assert f"{UID}.jpg" in _files(tmp_path)
+
+    await store.async_prune(NOW, 7)
+
+    assert _files(tmp_path) == {}
+
+
+async def test_a_deleted_starred_photo_loses_its_other_files_at_the_next_load(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    store = await _loaded(hass)
+    await store.async_add(UID, 49, JPEG, NOW)
+    await store.async_set_starred(UID, True)
+    (_folder(tmp_path) / f"{UID}.png").write_bytes(PNG)
+
+    await store.async_delete(UID)
+    await _loaded(hass)
+
+    assert _files(tmp_path) == {}
+
+
+async def test_a_starred_photo_without_its_file_can_be_deleted(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    store = await _loaded(hass)
+    await store.async_add(UID, 49, JPEG, NOW)
+    await store.async_set_starred(UID, True)
+    (_folder(tmp_path) / f"{UID}.jpg").unlink()
+    again = await _loaded(hass)
+    assert again.path(UID) is None
+
+    assert await again.async_delete(UID) is True
+
+    assert _stored(tmp_path) == {"photos": [], "gone": [UID]}
+
+
+async def test_star_and_delete_of_an_unknown_photo_change_nothing(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    store = await _loaded(hass)
+    await store.async_add(UID, 49, JPEG, NOW)
+    calls = _heard(store)
+
+    assert await store.async_set_starred(UID_2, True) is False
+    assert await store.async_delete(UID_2) is False
+
+    assert calls == []
+    assert _stored(tmp_path)["gone"] == []
+
+
+async def test_star_and_delete_need_a_readable_index(hass: HomeAssistant) -> None:
+    store = PhotoStore(hass, VACUUM)
+
+    assert await store.async_set_starred(UID, True) is False
+    assert await store.async_delete(UID) is False
+
+
+async def test_listeners_hear_each_change_and_only_changes(
+    hass: HomeAssistant,
+) -> None:
+    store = PhotoStore(hass, VACUUM)
+    calls: list[None] = []
+    remove = store.add_listener(lambda: calls.append(None))
+
+    await store.async_load()
+    assert len(calls) == 1
+    await store.async_add(UID, 49, JPEG, NOW)
+    await store.async_add(UID, 49, JPEG, NOW)
+    assert len(calls) == 2
+    await store.async_set_starred(UID, True)
+    await store.async_set_starred(UID, True)
+    assert len(calls) == 3
+    await store.async_set_starred(UID, False)
+    await store.async_prune(NOW, 7)
+    assert len(calls) == 4
+    await store.async_prune(NOW + 8 * DAY, 7)
+    assert len(calls) == 5
+    await store.async_add(UID_2, 49, JPEG, NOW)
+    await store.async_delete(UID_2)
+    assert len(calls) == 7
+
+    remove()
+    await store.async_add(UID_3, 49, JPEG, NOW)
+    assert len(calls) == 7
+
+
+async def test_a_failing_listener_stops_nothing(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = await _loaded(hass)
+
+    def fail() -> None:
+        raise KeyError(UID)
+
+    store.add_listener(fail)
+    calls = _heard(store)
+
+    assert await store.async_add(UID, 49, JPEG, NOW) is True
+
+    assert len(calls) == 1
+    assert (
+        f"Obstacle photo index {VACUUM[:6]}: a listener failed: KeyError" in caplog.text
+    )
+    assert UID not in caplog.text

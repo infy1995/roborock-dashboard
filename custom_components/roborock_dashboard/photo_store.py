@@ -15,7 +15,7 @@ import re
 import shutil
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 from typing import Any
 
@@ -188,6 +188,12 @@ class PhotoStore:
         # Those of them already logged as not deleted.
         self._reported: set[Path] = set()
         self._lock = asyncio.Lock()
+        self._listeners: list[Callable[[], None]] = []
+
+    def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Call ``listener`` after each change of the photos; return its removal."""
+        self._listeners.append(listener)
+        return lambda: self._listeners.remove(listener)
 
     @property
     def hass(self) -> HomeAssistant:
@@ -228,7 +234,12 @@ class PhotoStore:
         its file is dropped, and files that no entry lists are deleted,
         but no picture of a starred photo.
         """
-        await self._async_change(self._async_load)
+
+        async def load() -> None:
+            await self._async_load()
+            self._notify()
+
+        await self._async_change(load)
 
     async def async_add(
         self,
@@ -263,9 +274,61 @@ class PhotoStore:
             self._pending.discard(path)
             self._reported.discard(path)
             await self._async_save()
+            self._notify()
             return True
 
         return await self._async_change(add)
+
+    async def async_set_starred(self, uid: str, starred: bool) -> bool:
+        """Star or unstar a photo; ``False`` without such a photo.
+
+        Raises ``OSError``, and changes nothing, when the index cannot be
+        written: a photo shown as starred must not be pruned after a restart.
+        """
+
+        async def star() -> bool:
+            if not self._readable or (photo := self._photos.get(uid)) is None:
+                return False
+            if photo.starred == starred:
+                return True
+            self._photos[uid] = replace(photo, starred=starred)
+            if not await self._async_save():
+                self._photos[uid] = photo
+                raise OSError("the photo index cannot be written")
+            _LOGGER.debug(
+                "Obstacle photo index %s: a photo %s",
+                self._name,
+                "starred" if starred else "unstarred",
+            )
+            self._notify()
+            return True
+
+        return await self._async_change(star)
+
+    async def async_delete(self, uid: str) -> bool:
+        """Delete a photo for good; ``False`` without such a photo.
+
+        The file goes once the index no longer lists the photo. Raises
+        ``OSError``, and changes nothing, when the index cannot be written: a
+        deleted photo must not come back after a restart.
+        """
+
+        async def delete() -> bool:
+            if not self._readable or uid not in self._photos:
+                return False
+            photos, gone = dict(self._photos), dict(self._gone)
+            path = self.path(uid)
+            self._forget(uid)
+            if not await self._async_save():
+                self._photos, self._gone = photos, gone
+                raise OSError("the photo index cannot be written")
+            if path is not None:
+                self._pending |= await self._async_delete_files([path])
+            _LOGGER.debug("Obstacle photo index %s: a photo deleted", self._name)
+            self._notify()
+            return True
+
+        return await self._async_change(delete)
 
     async def async_prune(self, now: float, days: int) -> int:
         """Delete the unstarred photos that are too old or too many.
@@ -298,6 +361,7 @@ class PhotoStore:
                 self._pending |= await self._async_delete_files(paths)
             else:
                 self._pending.update(paths)
+            self._notify()
             return len(expired)
 
         return await self._async_change(prune)
@@ -396,6 +460,18 @@ class PhotoStore:
             self._pending = await self._async_delete_files(
                 [self._folder / name for name in unlisted]
             )
+
+    def _notify(self) -> None:
+        for listener in list(self._listeners):
+            try:
+                listener()
+            except Exception as err:
+                # The change is made; a listener cannot undo it.
+                _LOGGER.debug(
+                    "Obstacle photo index %s: a listener failed: %s",
+                    self._name,
+                    type(err).__name__,
+                )
 
     def _log_unreadable(self, reason: str) -> None:
         _LOGGER.debug("Obstacle photo index %s unreadable: %s", self._name, reason)
