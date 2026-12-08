@@ -74,6 +74,8 @@ def _title(shown: _Shown, names: dict[str, str]) -> str:
         name = names[f"obstacle_{key}"]
     else:
         name = names["obstacle_unknown"].replace("{code}", str(code))
+    if shown.photo.accuracy is not None:
+        name = f"{name} · {shown.photo.accuracy}%"
     local = dt_util.as_local(dt_util.utc_from_timestamp(shown.photo.seen))
     return f"{name}, {local:%H:%M}"
 

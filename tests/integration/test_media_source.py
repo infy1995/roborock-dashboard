@@ -457,3 +457,30 @@ def test_every_obstacle_key_has_a_translation(
     assert common == {
         f"obstacle_{key}": text for key, text in zip(NAMES, names, strict=True)
     } | {"obstacle_unknown": unknown, "photos_starred": starred}
+
+
+async def test_the_title_says_how_sure_the_robot_was(
+    hass: HomeAssistant, make_roborock_entry, hass_storage: dict[str, Any]
+) -> None:
+    make_roborock_entry([_coordinator(DUID)])
+    first, second, third = seen_at(1, 21, 17), seen_at(1, 21, 16), seen_at(1, 21, 15)
+    seed(
+        hass,
+        hass_storage,
+        [
+            photo(UIDS[0], first, 69, accuracy=86),
+            photo(UIDS[1], second, 99, accuracy=50),
+            photo(UIDS[2], third, None, accuracy=1),
+        ],
+    )
+    await setup_integration(hass)
+    day_id = f"{VACUUM_ID}/day/{day_of(first)}"
+
+    assert _titles(await _browse(hass, day_id)) == [
+        "Plastic bag · 86%, 21:17",
+        "Obstacle (code 99) · 50%, 21:16",
+        "Obstacle · 1%, 21:15",
+    ]
+    await hass.config.async_update(language="pl")
+    await hass.async_block_till_done()
+    assert _titles(await _browse(hass, day_id))[0] == "Plastikowa torba · 86%, 21:17"

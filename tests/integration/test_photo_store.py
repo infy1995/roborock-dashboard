@@ -315,6 +315,10 @@ async def test_broken_index_touches_nothing(
             "gone": [],
         },
         {"photos": [_entry(starred=1)], "gone": []},
+        {"photos": [_entry(accuracy=0)], "gone": []},
+        {"photos": [_entry(accuracy=101)], "gone": []},
+        {"photos": [_entry(accuracy=86.5)], "gone": []},
+        {"photos": [_entry(accuracy=True)], "gone": []},
         {"photos": [], "gone": [""]},
         {"photos": [], "gone": [5]},
         {"photos": [_entry()], "gone": [UID]},
@@ -796,3 +800,42 @@ async def test_delete_photos_keeps_the_index_if_files_stay(
 
     assert _index(tmp_path).exists()
     assert f"Obstacle photos {VACUUM[:6]} not deleted: PermissionError" in caplog.text
+
+
+async def test_the_accuracy_is_kept(hass: HomeAssistant, tmp_path: Path) -> None:
+    store = await _loaded(hass)
+    await store.async_add(UID, 69, JPEG, NOW, 86)
+
+    again = await _loaded(hass)
+
+    assert again.photos() == [SavedPhoto(UID, 69, NOW, "jpg", False, 86)]
+    assert _stored(tmp_path)["photos"][0]["accuracy"] == 86
+
+
+async def test_an_entry_without_an_accuracy_is_read(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    """The index of the first version of the photo saving has none."""
+    _write_index(tmp_path, {"photos": [_entry()], "gone": []})
+    _folder(tmp_path).mkdir(parents=True)
+    (_folder(tmp_path) / f"{UID}.jpg").write_bytes(JPEG)
+
+    store = await _loaded(hass)
+
+    assert store.readable
+    assert store.photos() == [SavedPhoto(UID, 49, NOW, "jpg", False, None)]
+    await store.async_add(UID_2, 50, JPEG, NOW)
+    assert [item["accuracy"] for item in _stored(tmp_path)["photos"]] == [None, None]
+
+
+@pytest.mark.parametrize("accuracy", [None, 1, 100])
+async def test_a_stored_accuracy_in_range_is_read(
+    hass: HomeAssistant, tmp_path: Path, accuracy: int | None
+) -> None:
+    _write_index(tmp_path, {"photos": [_entry(accuracy=accuracy)], "gone": []})
+    _folder(tmp_path).mkdir(parents=True)
+    (_folder(tmp_path) / f"{UID}.jpg").write_bytes(JPEG)
+
+    store = await _loaded(hass)
+
+    assert store.get(UID).accuracy == accuracy

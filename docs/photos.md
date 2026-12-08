@@ -32,7 +32,10 @@ cloud. If something is missing, see
 
 Open Media in the sidebar and choose Roborock Dashboard. There is a folder for
 each vacuum that has saved photos, and in it one folder for each day, newest
-first. A photo is named after the obstacle and the time, such as "Pet, 21:17".
+first. A photo is named after the obstacle and the time, such as
+"Plastic bag · 86%, 21:17". The percentage is how sure the robot was of what it
+saw; it is left out when the robot gave none, and for the unnamed obstacle types
+(codes 18 and 42).
 The day and the time are when Home Assistant saved the photo, which can be later
 than when the robot took it.
 
