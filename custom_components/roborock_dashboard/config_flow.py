@@ -14,6 +14,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -21,11 +22,16 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     CONF_LIVE_INTERVAL,
+    CONF_PHOTO_DAYS,
     CONF_RETENTION,
+    CONF_SAVE_PHOTOS,
     DEFAULT_LIVE_INTERVAL,
+    DEFAULT_PHOTO_DAYS,
     DEFAULT_RETENTION,
     DOMAIN,
+    MAX_PHOTO_DAYS,
     MAX_RETENTION,
+    MIN_PHOTO_DAYS,
     MIN_RETENTION,
     ROBOROCK_DOMAIN,
 )
@@ -71,7 +77,7 @@ class DashboardConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class DashboardOptionsFlow(OptionsFlow):
-    """Retention and live refresh interval."""
+    """Retention, live refresh interval and the saving of obstacle photos."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -89,6 +95,14 @@ class DashboardOptionsFlow(OptionsFlow):
                     CONF_LIVE_INTERVAL,
                     default=options.get(CONF_LIVE_INTERVAL, DEFAULT_LIVE_INTERVAL),
                 ): _number(5, 120, "s"),
+                probatio.Required(
+                    CONF_SAVE_PHOTOS,
+                    default=options.get(CONF_SAVE_PHOTOS, False),
+                ): BooleanSelector(),
+                probatio.Required(
+                    CONF_PHOTO_DAYS,
+                    default=options.get(CONF_PHOTO_DAYS, DEFAULT_PHOTO_DAYS),
+                ): _number(MIN_PHOTO_DAYS, MAX_PHOTO_DAYS, "d"),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)

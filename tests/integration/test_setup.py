@@ -27,6 +27,7 @@ from custom_components.roborock_dashboard.manager import (
     VacuumManager,
     async_get_managers,
 )
+from custom_components.roborock_dashboard.photo_store import vacuum_hash
 from custom_components.roborock_dashboard.record_retries import FAILURES
 from tests.live_helpers import ACTIVE, FakeCoordinator, make_properties_api
 
@@ -638,12 +639,15 @@ async def test_entry_remembers_the_vacuums_with_a_history_without_reloading(
         _announce(hass, core_entry, _coordinator("b"))
         await hass.async_block_till_done()
     reload_mock.assert_not_awaited()
-    keys = [history_store_key("a"), history_store_key("b")]
-    assert entry.data == {"history_keys": keys}
+    keys = {
+        "history_keys": [history_store_key("a"), history_store_key("b")],
+        "photo_keys": [vacuum_hash("a"), vacuum_hash("b")],
+    }
+    assert entry.data == keys
 
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    assert entry.data == {"history_keys": keys}
+    assert entry.data == keys
 
 
 async def test_reload_keeps_the_history_and_fetches_only_what_is_missing(

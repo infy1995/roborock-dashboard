@@ -23,8 +23,10 @@ from .const import (
 )
 from .history import CleanHistory
 from .live import HandledEvents, LiveClean, current_room, status_fields
-from .options import live_interval, retention
+from .options import live_interval, photo_days, retention, save_photos
 from .parsing import CleanRecordDetail, CleanTimeline, CleanTimelineEvent
+from .photo_store import PhotoStore, vacuum_hash
+from .photos import PhotoCollector, unix_now
 from .source import NO_MAP, CleanDataSource, RawCommandSource
 from .util import short_id
 
@@ -44,14 +46,30 @@ class VacuumManager:
     """Owns the clean history of one vacuum, read from a core coordinator."""
 
     def __init__(
-        self, hass: HomeAssistant, entry: ConfigEntry, coordinator: Any
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        coordinator: Any,
+        photo_store: PhotoStore | None = None,
     ) -> None:
+        """``photo_store``: the vacuum's photos, loaded already by the setup.
+
+        Without it the manager makes its own and loads it when it starts.
+        """
         self.hass = hass
         self.entry = entry
         self.coordinator = coordinator
         self.duid: str = coordinator.duid
         self.source: CleanDataSource = RawCommandSource(coordinator.properties_api)
         self.history = CleanHistory(hass, self.duid, self.source, self.retention)
+        self._photos_loaded = photo_store is not None
+        self.photos = PhotoCollector(
+            self.duid,
+            self.source,
+            photo_store or PhotoStore(hass, vacuum_hash(self.duid)),
+            lambda: save_photos(self.entry.options),
+            lambda: photo_days(self.entry.options),
+        )
         self._activity = CleanActivity()
         self.live = LiveClean(
             **self._status_fields(), supports_live=self.source.supports_live
@@ -67,6 +85,16 @@ class VacuumManager:
         self._history_started = 0.0
         # The history request a due live read was last logged as waiting for.
         self._waited_for: asyncio.Task[Any] | None = None
+        # The obstacle photo request in flight, if any; never alongside another
+        # request, and when it started (``time.monotonic()``).
+        self._photo_task: asyncio.Task[None] | None = None
+        self._photo_started = 0.0
+        # The photo request a due live read was last logged as waiting for.
+        self._waited_for_photo: asyncio.Task[None] | None = None
+        # Whether a photo request was sent since the last core update.
+        self._photo_sent = False
+        # The deletion of expired photos, while it runs.
+        self._expire_task: asyncio.Task[None] | None = None
         # Set when an attempt starts, so failed attempts are throttled too.
         self._last_refresh: float | None = None
         # Whether the timeline request in flight delivered a timeline.
@@ -307,6 +335,13 @@ class VacuumManager:
         await self.history.async_load()
         if self._stopped:
             return
+        if not self._photos_loaded:
+            await self.photos.store.async_load()
+            if self._stopped:
+                return
+        await self.photos.async_expire(unix_now())
+        if self._stopped:
+            return
         self._unsubscribe_updates = self.coordinator.async_add_listener(self._on_update)
         supports_live = self.source.supports_live
         rooms = self._read_room_names()
@@ -333,6 +368,7 @@ class VacuumManager:
         if self._stopped:
             return
         self._history_sent = False
+        self._photo_sent = False
         try:
             # What may fail is read before the activity moves on.
             source_fields: dict[str, Any] = {
@@ -377,6 +413,8 @@ class VacuumManager:
             self._schedule()
             self.history.async_observe()
             self._schedule_history()
+            self._schedule_photos()
+            self._start_expire()
         except Exception as err:  # never raise into core
             _LOGGER.debug(
                 "Status update of %s ignored: %s",
@@ -417,14 +455,15 @@ class VacuumManager:
         ):
             return None
         # Before the throttle slot and the closing read are taken: a read that
-        # waits is still due when the history request ends.
-        if not force and self._waits_for_history(now):
+        # waits is still due when the history or photo request ends.
+        if not force and (self._waits_for_history(now) or self._waits_for_photo(now)):
             return None
         self._last_refresh = now
         self._activity.final_pending = False
         # One request per vacuum at a time: a forced read, or one the history
         # request yielded to, abandons it.
         self._cancel_history("timeline read")
+        self._cancel_photo("timeline read")
         self._delivered = False
         task = self.entry.async_create_background_task(
             self.hass, self._refresh(), f"{DOMAIN} live timeline {short_id(self.duid)}"
@@ -468,6 +507,26 @@ class VacuumManager:
         )
         return False
 
+    def _waits_for_photo(self, now: float) -> bool:
+        """Whether a due live read waits for the photo request in flight.
+
+        As for the history: while the request is at most
+        ``HISTORY_YIELD_SECONDS`` old; an older one yields and is abandoned.
+        """
+        task = self._photo_task
+        if task is None or task.done():
+            return False
+        short = short_id(self.duid)
+        if now - self._photo_started <= HISTORY_YIELD_SECONDS:
+            if self._waited_for_photo is not task:
+                self._waited_for_photo = task
+                _LOGGER.debug(
+                    "Live timeline of %s waits for the obstacle photo request", short
+                )
+            return True
+        _LOGGER.debug("Obstacle photo of %s yielded to the live timeline", short)
+        return False
+
     def _forget_yielded(self) -> None:
         """The robot is idle: the ids that yielded may be asked again."""
         if self._yielded:
@@ -503,6 +562,16 @@ class VacuumManager:
             except Exception as err:  # as in a core update: log, never raise
                 _LOGGER.debug(
                     "Record fetch of %s after the timeline read skipped: %s",
+                    short_id(self.duid),
+                    type(err).__name__,
+                )
+            # A photo waited for the read; after the history. After a failed
+            # read it waits for the next update: the robot just did not answer.
+            try:
+                self._schedule_photos()
+            except Exception as err:  # as in a core update: log, never raise
+                _LOGGER.debug(
+                    "Obstacle photo request of %s after the timeline read skipped: %s",
                     short_id(self.duid),
                     type(err).__name__,
                 )
@@ -543,6 +612,10 @@ class VacuumManager:
         before, skip = self._history_limits()
         if (reason := self._record_blocker()) is not None:
             self.history.async_note_wait(reason, early, before)
+        elif self._photo_task is not None:
+            self.history.async_note_wait(
+                "obstacle photo request in flight", early, before
+            )
         elif self._history_sent:
             self.history.async_note_wait(
                 "one record request per core update", early, before
@@ -625,6 +698,8 @@ class VacuumManager:
 
     async def _ensure_record(self, record_id: int) -> CleanRecordDetail | None:
         """Run the history job for a record asked for on demand."""
+        # What a user asked for goes before a photo.
+        self._cancel_photo("record on demand")
         task = self._start_history(
             self.history.async_ensure(record_id, early=self._activity.in_tail)
         )
@@ -675,6 +750,88 @@ class VacuumManager:
                 short_id(self.duid),
                 type(err).__name__,
             )
+
+    def _schedule_photos(self) -> None:
+        """Let the collector send one photo request, if the robot is free.
+
+        At most one per core update, only when no other request of this vacuum
+        is in flight and core's last update did not fail; also during a clean
+        and in the tail after it.
+        """
+        if (
+            self._stopped
+            or self._task is not None
+            or self._history_task is not None
+            or self._photo_task is not None
+            or self._photo_sent
+            or read_attr(self.coordinator, "last_update_success") is False
+        ):
+            return
+        if (job := self.photos.next_job()) is None:
+            return
+        # One photo job at a time for all vacuums of the run.
+        if (claim := self.photos.claim()) is None:
+            return
+        self._photo_sent = True
+        run = self.photos.async_run(job)
+        try:
+            task = self.entry.async_create_background_task(
+                self.hass, run, f"{DOMAIN} obstacle photo {short_id(self.duid)}"
+            )
+        except BaseException:
+            run.close()
+            self.photos.release(claim)
+            raise
+        # However the job ends, also cancelled before it ran.
+        task.add_done_callback(lambda _: self.photos.release(claim))
+        if not task.done():
+            self._photo_task = task
+            self._photo_started = time.monotonic()
+            task.add_done_callback(self._photo_done)
+
+    def _cancel_photo(self, reason: str) -> None:
+        """Abandon the photo request in flight; nothing of it is counted."""
+        task, self._photo_task = self._photo_task, None
+        self._waited_for_photo = None
+        if task is not None:
+            _LOGGER.debug(
+                "Abandoning the obstacle photo request of %s: %s",
+                short_id(self.duid),
+                reason,
+            )
+            task.cancel()
+
+    def _photo_done(self, task: asyncio.Task[None]) -> None:
+        if self._photo_task is not task or self._stopped:
+            return  # abandoned (whoever abandoned it goes on), or stopping
+        self._photo_task = None
+        self._waited_for_photo = None
+        # A live read or a history request that waited starts now; the next
+        # photo waits for the next update.
+        try:
+            self._schedule()
+            self._schedule_history()
+        except Exception as err:  # as in a core update: log, never raise
+            _LOGGER.debug(
+                "Requests of %s after the obstacle photo request skipped: %s",
+                short_id(self.duid),
+                type(err).__name__,
+            )
+
+    def _start_expire(self) -> None:
+        """Delete the expired photos in the background, unless that runs."""
+        if self._expire_task is not None:
+            return
+        self._expire_task = self.entry.async_create_background_task(
+            self.hass,
+            self.photos.async_expire(unix_now()),
+            f"{DOMAIN} photo expiry {short_id(self.duid)}",
+        )
+        self._expire_task.add_done_callback(self._expire_done)
+
+    def _expire_done(self, task: asyncio.Task[None]) -> None:
+        if self._expire_task is task:
+            self._expire_task = None
 
     async def _refresh(self) -> None:
         """Fetch the live timeline and publish it; failures keep the old state."""
@@ -782,11 +939,21 @@ class VacuumManager:
         unsubscribe, self._unsubscribe_updates = self._unsubscribe_updates, None
         if unsubscribe is not None:
             unsubscribe()
-        tasks = {task for task in (self._task, self._history_task) if task}
+        expire, self._expire_task = self._expire_task, None
+        tasks: set[asyncio.Task[Any]] = {
+            task
+            for task in (self._task, self._history_task, self._photo_task, expire)
+            if task
+        }
         self._cancel_refresh()
         self._cancel_history("stop")
+        self._cancel_photo("stop")
+        if expire is not None:
+            expire.cancel()
         if tasks:
             await asyncio.wait(tasks)
+        # A photo write outlives its cancelled job; it ends before this returns.
+        await self.photos.store.async_flush()
         await self.history.async_stop()
         _LOGGER.debug("Manager for %s stopped", short_id(self.duid))
 

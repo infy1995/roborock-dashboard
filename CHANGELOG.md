@@ -9,6 +9,12 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Added
+
+- **Obstacle photos.** Turn on "Save obstacle photos" in the integration's
+  options and find the pictures your vacuum takes of obstacles and pets in Home
+  Assistant's Media panel. They are deleted after 7 days unless you change that.
+
 ## [0.6.0] - 2026-12-07
 
 ### Added

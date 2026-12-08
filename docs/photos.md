@@ -1,0 +1,76 @@
+# Obstacle photos
+
+Some Roborock vacuums take a photo of the obstacles and pets they meet. Roborock
+Dashboard can keep those photos in your Home Assistant and show them in the Media
+panel. They are camera pictures of your home, so this is off until you turn it
+on.
+
+## Turning it on
+
+1. In the Roborock app, switch obstacle photos on for the vacuum. Without that
+   the robot has no photos to give.
+2. In Home Assistant, choose Configure on the integration (Settings > Devices &
+   services > Roborock Dashboard) and turn on
+   [Save obstacle photos](entities.md#options).
+
+## What is saved, and when
+
+- Only the photos of the obstacles that the vacuum's current map shows, as in
+  the Roborock app. Nothing from past cleans, and the photos of another floor
+  only once that floor is the current map.
+- A photo that was not saved before the map lost it (with the next clean) cannot
+  be had later, so saving has to be on beforehand.
+- One photo at a time, with the updates of the core Roborock integration and
+  after the timeline and the clean history, also while the vacuum cleans.
+- The full picture of the robot's camera is saved.
+
+The pictures are read through the core Roborock integration over the Roborock
+cloud. If something is missing, see
+[Troubleshooting](troubleshooting.md#common-checks).
+
+## Where to see them
+
+Open Media in the sidebar and choose Roborock Dashboard. There is a folder for
+each vacuum that has saved photos, and in it one folder for each day, newest
+first. A photo is named after the obstacle and the time, such as "Pet, 21:17".
+The day and the time are when Home Assistant saved the photo, which can be later
+than when the robot took it.
+
+Roborock Dashboard is listed in Media also while the option is off, empty while
+no photo is saved, and the integration turns on Home Assistant's media sources, so Media appears in
+the sidebar even in a setup without `default_config:`.
+
+A "Starred" folder appears when a photo is starred. Stars come with the photo
+gallery of the dashboard card, which is not there yet.
+
+Every user who can sign in to your Home Assistant can see the photos. Without
+signing in, a picture is served only through a link that Home Assistant signed
+for it. The links Home Assistant makes to show or play a photo, for example on a
+media player, stop working after 24 hours.
+
+## Where the files are
+
+- The pictures: `<config>/roborock_dashboard/photos/`, one folder for each
+  vacuum, named by a hash of its id.
+- The list of them: `<config>/.storage/roborock_dashboard.photos.<hash>`.
+
+Both are part of Home Assistant's backups. So a backup holds pictures of your
+home.
+
+## How long they stay
+
+- A photo is deleted after the days set in
+  [Keep photos for](entities.md#options): 7 unless you change it, from 1 to 90.
+- At most 500 unstarred photos are kept for each vacuum; the oldest go first.
+  Starred photos do not expire and do not count.
+- Old photos are deleted with the updates of the core Roborock integration. For a
+  vacuum that stays offline that is only once it answers again, or when Home
+  Assistant restarts or the integration reloads.
+- The last 2000 deleted photos of a vacuum are remembered and not saved again.
+- Turning "Save obstacle photos" off asks for no more photos. The saved ones
+  stay in the Media panel until they expire.
+- The photos of a vacuum that is no longer in Home Assistant are not shown in
+  the Media panel. They expire like the others, but the expired ones are deleted
+  only when Home Assistant restarts or the integration reloads.
+- Removing the integration deletes all of them, starred ones too. Backups made
+  before keep their copies.

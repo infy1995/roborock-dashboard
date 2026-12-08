@@ -27,6 +27,8 @@ goes into this file.
   in flight.
 - While a clean runs the history may read older, finished cleans; the clean in
   progress is read only after it ended.
+- Obstacle photos may be read while a clean runs, one at a time, only after live
+  reads and the history, and only with the option to save them on.
 - The card's own re-reads (after a history push, or a repeat of a read that the
   integration answered) send `fetch: false`; only opening a record may let the
   integration ask the robot, also when that read is repeated because the
@@ -44,6 +46,9 @@ goes into this file.
 - `parsing/` is shaped like a module of `python-roborock`: it imports nothing
   from Home Assistant, follows the library's naming and types, and never logs or
   echoes payloads.
+- Private attributes of `python-roborock` are touched only in `source.py`, each
+  pinned in `test_core_compat.py`; the ones there now go once the library joins
+  the frames of a large photo (its issue 991).
 - Entities sit on the vacuum device that core registered and do not duplicate
   what core's entities already show.
 - Never raise into core: a failure in a core callback is caught and logged, and

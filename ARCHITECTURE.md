@@ -12,11 +12,12 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 
 | Module | What it does |
 | --- | --- |
-| `__init__.py` | Setup and unload. Registers the card and the websocket commands once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded, reloads when a core entry unloads or the options change, and deletes the histories when the integration is removed. |
-| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline and record requests, including those a user asks for, and notifies its listeners of the live state. |
+| `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo view once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded, reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted, and deletes the histories and photos when the integration is removed. |
+| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for, and notifies its listeners of the live state. |
+| `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), expiring old photos, and the photo timeouts and failures counted for the Home Assistant run. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate. It sends nothing and does not log. |
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, and which timeline events are new. |
-| `options.py` | The numbers of the options flow, read with their defaults and limits. |
+| `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, and the switch "Save obstacle photos", on only when it is true. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel. |
 | `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: sending one request at a time (a record or its timeline), by the fill or on demand, second reads of early records and notifying listeners. |
 | `history_jobs.py` | The order of the requests: which record or timeline comes next. |
@@ -24,6 +25,9 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `history_timelines.py` | `HistoryTimelines`: which cached records still lack their timeline, and the failed reads of those. |
 | `history_entry.py` | `HistoryEntry`: the summary and the result (completed or interrupted) of a cached record, which the "Clean finished" event and the websocket share. |
 | `history_file.py` | The persistence of a history: the store key, loading with validation, saving and removal of the `Store`. |
+| `photo_store.py` | `PhotoStore`, the saved obstacle photos of one vacuum: their files, the index of them and of the deleted ones, pruning, and the deletion of all of a vacuum's photos. |
+| `photo_view.py` | `PhotoView`, the HTTP view that serves one saved picture to a signed-in user, and `photo_url`, its path. |
+| `media_source.py` | The media source of the saved photos: their folders in Home Assistant's Media panel and the link a photo resolves to. |
 | `record_retries.py` | The failed requests, of records and of timelines apart: the retry delay and limit, and records that wait for the end of the dock work. |
 | `history_progress.py` | The log lines about how far a history is, written on change. |
 | `entity.py` | `DashboardEntity`, the base of the entities, linked to the vacuum device core registered, and `LiveDashboardEntity` for those following the live clean; adds the entities of each manager once that device exists. |
@@ -39,6 +43,8 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/models.py` | Timeline models: `CleanTimelineEvent`, `CleanTimeline` and `TimelinePage`. |
 | `parsing/converter.py` | Turns a raw timeline response into a `TimelinePage`, and an event back into its raw form. |
 | `parsing/record.py` | `CleanRecordDetail` and its parser: record responses of the robot, multi-phase merging, and the dict form kept in the store. |
+| `parsing/obstacles.py` | The obstacles of the maps that have a photo (`ObstaclePhotoRef`, `obstacle_photo_refs`) and the translation keys of the obstacle types (`OBSTACLE_KEYS`). |
+| `parsing/blob.py` | A blob decoder that joins the 300 and 301 frames of a large obstacle photo, with limits on size and on unfinished responses (`create_blob_response_decoder`). |
 
 Besides the code: `manifest.json` (dependencies and the one place of the
 version), `strings.json` with `translations/en.json` and `translations/pl.json`,
@@ -52,6 +58,8 @@ core Roborock coordinator
        -> CleanDataSource -> parsing -> LiveClean -> entities, websocket
        -> CleanHistory -> CleanDataSource -> parsing -> Store
             -> "Clean finished" event entity, websocket
+       -> PhotoCollector -> CleanDataSource -> PhotoStore (files and Store)
+            -> media source (Media panel), photo view (HTTP)
 ```
 
 ### Attaching
@@ -235,6 +243,87 @@ and the cached `events` (`websocket.py`), and the room names of the record's map
 (`record_rooms`) and the entity id of core's image entity of that map
 (`record_map_entity`); all are taken when answering and not stored with the record.
 
+### Obstacle photos
+
+Each manager owns a `PhotoCollector` (`manager.photos`, with its `store` and
+the `vacuum` hash) and runs its jobs in a third request slot, `_photo_task`,
+only with the option "Save obstacle photos" on. The collector decides in
+`next_job`, which sends nothing: nothing while saving is off, the store is
+unreadable, the robot has no photo trait, the library has another photo channel
+or photo requests are stopped. A wanted photo is one of the current map that the
+store does not know (saved or deleted) and that has not failed
+`PHOTO_MAX_ATTEMPTS` times: the one that failed least, and among equals the
+first on the map. Without a wanted photo there is no job. With one, the robot is
+asked first whether it takes photos (`"enabled"`), again after
+`PHOTO_CAPTURE_CHECK_SECONDS` (judged when a job is chosen; no timer); while
+that answer is no or unknown, nothing is asked. Each job is one `async_run`,
+which never raises, and one job runs at a time: a photo takes two requests to
+the robot (a key, then the picture), the capture check one. In a job the picture
+is saved with `async_add`, which says whether it did; a failure, also one to
+write it, counts one attempt in memory. A photo whose request ends in
+`PhotoTimeout` counts as `PHOTO_MAX_ATTEMPTS` at once, so it is not asked again
+in the run: its retries alone would reach the stop below. `PhotosUnsupported`
+from the request counts none: the library is then taken to have another photo
+channel for the rest of the run, for all vacuums. A cancelled job counts and
+stores nothing, though a store write that began goes on.
+
+Timeouts (`PhotoTimeout`) are counted in `hass.data` for the Home Assistant
+run, for all vacuums. The library restarts core's cloud connection after three
+timeouts in a row on it (at most once in 30 minutes, `RESTART_COOLDOWN` of its
+`HealthManager`); its count is one per MQTT session, so per account, and core's
+own requests (a map refresh, say) count toward it too. The integration can only
+make sure that photo requests alone never reach three in a row; a photo timeout
+can still add to core's, and then the library may reconnect.
+`PHOTO_MAX_TIMEOUTS` timeouts of any photo request (also the capture check)
+without a photo saved between them stop every photo request; as a photo that
+timed out is not asked again, those are two different photos or capture checks,
+in any mix. Only a saved picture resets that count. A reload resets neither it
+nor the failed attempts.
+As the library's count is one per account, and so for all vacuums, at most one
+photo job of any vacuum is in flight in the run (`PhotoRun.claim`): with the
+stop after two timeouts and the check before a job starts, photo requests alone
+never reach the third timeout in a row. The manager takes the claim before it
+starts the task and releases it in the task's done callback, which runs however
+the job ends (answered, failed, cancelled before or after it began, by a stop,
+a reload or a removal), and at once if the task cannot be created. Refused
+vacuums take turns: the one that has waited longest goes first, whoever asks,
+and one that waits keeps its place. A vacuum not refused again within
+`PHOTO_TURN_SECONDS` waits no more, so one that went away holds nothing back for
+longer.
+
+`_schedule_photos` is called on core updates after `_schedule_history`, and
+after a live timeline read that delivered, after the history; after a failed one
+the photo waits for the next core update, so that none is put to a robot that
+just did not answer. It starts a job only if the manager is not stopping, no
+live read, history request or photo request is in flight, no photo request was
+sent since the last core update (`_photo_sent`), core's last update did not fail
+and the claim of the run is free (see above); also during a clean and in the
+tail. A history request waits while a photo request runs
+(`obstacle photo request in flight`); the end of a photo request lets a waiting
+live read and the history go on, but the next photo waits for the next update,
+as it does after a history request. A due live read waits for the photo
+request while it is at most `HISTORY_YIELD_SECONDS` old (`_waits_for_photo`),
+and cancels an older one; a forced read, a record or timeline asked on demand
+and a stop cancel it at once. Cancelling clears the slot first.
+
+On every core update the manager starts `async_expire` in the background,
+unless it still runs, whether saving is on or off: photos older than the option
+"Keep photos for" go. `async_stop` cancels both tasks, waits for them and then
+for the store (`async_flush`), so that no write is under way when it returns.
+
+The setup loads and prunes the store of every vacuum hash in the entry data
+(`photo_keys`, noted with the history keys) before anything else, also before
+it gives up as not ready, so the photos of a vacuum that is gone still expire
+when core's integration is gone too. A load that fails is logged and does not
+fail the setup. It then hands each manager the store of its vacuum. The stores
+are kept in `hass.data`, one per vacuum for the Home Assistant run (also over
+retried setups and reloads, and one a new vacuum's manager made), so there is
+never a second store at work on the same files. Removing the integration deletes
+the photos of every noted hash after the managers stopped: `async_remove_entry`
+stops them itself, as Home Assistant removes an entry also when its unload
+failed. A history or the photos of a vacuum that cannot be deleted are logged and
+keep nothing else from being deleted.
+
 ## History storage
 
 `history_file.py` reads and writes it.
@@ -263,13 +352,78 @@ and the cached `events` (`websocket.py`), and the room names of the record's map
   can delete the stores. A change of the entry data alone does not reload the
   integration.
 
+## Photo storage
+
+`photo_store.py` keeps the obstacle photos. They are camera pictures of a home,
+so a doubt about the index means that nothing is deleted. `photos.py` decides
+what goes in (see [Obstacle photos](#obstacle-photos)).
+
+- A vacuum is named by `vacuum_hash` (of the device id), a photo by `photo_uid`
+  (of the robot's photo id). No other id appears in a path or in the index.
+- The files lie in `<config>/roborock_dashboard/photos/<vacuum>/`, as
+  `<uid>.<ext>` (`png` or `jpg`, by their first bytes), one per photo, written
+  under a temporary name and renamed.
+- One `Store` per vacuum holds the photos (id, obstacle code, when first saved,
+  the extension, starred) and `gone`, the ids of the deleted ones (the newest
+  `PHOTO_MAX_GONE`), which are not saved again. It is written after every
+  change, without a delay.
+- Home Assistant only logs a failed write, and while it stops it writes later,
+  so the index is read back after a write. Files are deleted only after the
+  index that no longer lists them is on disk, and the first file of a vacuum is
+  written only after an index is.
+- The index is unreadable when it cannot be read (also another version), holds
+  anything that is not ours, is missing while the folder holds files (Home
+  Assistant moves a broken file aside and reads nothing), or lists photos while
+  there is no folder. Then nothing is saved or deleted and no photo is listed.
+- Unstarred photos older than the given days, and those beyond the newest
+  `PHOTO_MAX_UNSTARRED`, are pruned. Starred ones stay and do not count.
+- Every prune, also one where nothing expires, first repeats a write of the
+  index that failed and, once the index is on disk, deletes the files still to be
+  deleted: those of a prune whose index was not written and those that could not
+  be deleted. They are kept in memory; a load forgets them, as it finds the
+  unlisted files itself, and a picture saved again under such a name is taken off
+  them. The same failure is logged once, not with every prune.
+- Loading drops an unstarred entry whose file is missing into `gone`. A starred
+  entry is never dropped; `path` gives `None` for a file it misses.
+- Then, once the index on disk is current, loading deletes every file of the
+  folder that no entry lists: those of deleted photos, of a write whose index was
+  not saved, and temporary ones. A starred photo keeps every file whose name
+  starts with its id and a dot, listed or not; only its temporary files go.
+- An index that lists a photo twice, or an id both as a photo and in `gone`, is
+  not ours. An id repeated within `gone` is kept once.
+- Changes run one at a time and to their end, also when the caller is cancelled,
+  so that no picture is left that the index does not list.
+- `async_delete_photos` removes the folder and then the store of one vacuum.
+
+## Showing the photos
+
+Both read the stores of the loaded managers only (`manager.photos.store`, found
+by the vacuum's hash), so the photos of a vacuum that is gone are not shown, and
+an unreadable store shows none. Whether a photo has its picture is what
+`PhotoStore.path` returns, not what its entry says: a starred photo may have
+lost the file, and is then left out.
+
+- `PhotoView` (`photo_view.py`), registered once in `async_setup`, answers
+  `GET /api/roborock_dashboard/photo/<vacuum>/<uid>` with the
+  file the store names, as `Cache-Control: private`, or 404. It needs a signed-in
+  user or a path Home Assistant signed (`media_source/resolve_media` and media
+  players do that). No part of a request goes into a path of a file.
+- The media source (`media_source.py`, the manifest depends on `media_source`)
+  has the identifiers: none (one folder per vacuum with photos, named as its
+  device), `<vacuum>` ("Starred" if any, then a folder per local day),
+  `<vacuum>/starred`, `<vacuum>/day/<date>` and `<vacuum>/photo/<uid>`. The
+  view's path of a photo is both its thumbnail and what it resolves to. The
+  obstacle names are the `common` translations in Home Assistant's language.
+
 ## The data source seam
 
 Clean data (the live timeline, record ids, records, the timelines of past
 cleans, room names and what the robot supports) reaches the manager and the
 history only through `CleanDataSource`: `supports_live`, `supports_history`,
 `supports_dust_count`, `live_timeline`, `record_ids`, `record`, `timeline`,
-`room_names`, `rooms_of_map`, `current_map_flag` and `map_name`. The seam does not cover the rest: `manager.py`
+`room_names`, `rooms_of_map`, `current_map_flag` and `map_name`, and for the
+obstacle photos `supports_photos`, `obstacle_photos`, `photo` and
+`photos_enabled`. The seam does not cover the rest: `manager.py`
 reads core's status trait (through `activity.py` and `live.py`) and the
 coordinator's `last_update_success` itself, subscribes to the coordinator for
 its updates, and creates the `RawCommandSource`.
@@ -277,6 +431,34 @@ its updates, and creates the `RawCommandSource`.
 `room_names` names the rooms of the current map, for the live clean;
 `rooms_of_map` those of one cached map, for a past clean, which may be of another
 floor. Both send nothing.
+
+`obstacle_photos` reads the obstacles that have a photo from the map core
+holds (`home_map_content`) under the current map flag (`maps.current_map`) and
+sends nothing; nothing without a current map. The maps of other floors, which
+core keeps (also cached from earlier runs), are not read: their photos are
+collected once that floor is the current one. A photo is asked with the
+library's photo trait, which the robot has only with obstacle recognition
+(`supports_photos`; without it `PhotosUnsupported` and nothing is sent). One
+photo is two requests: `get_random_pkey` over the local connection when there is
+one, else MQTT, then `get_photo`, which goes over core's cloud connection only.
+`photo` asks for the large picture (`get_photo` with `type` 0; the trait's own
+call asks for the small one) on the trait's channel, through the joining decoder
+below.
+`photos_enabled` asks whether taking such photos is switched on in the app. An
+unanswered request is raised as `PhotoTimeout`. A robot's error answer to
+`get_photo` (an expired id, say) probably looks like one as well, as the blob
+channel waits for a picture only. `photos.py` sends them.
+
+A large picture comes in several frames (protocol 300, the last one 301), and
+the library's blob decoder takes one. So `_joining_channel` in `source.py`
+builds, for each request, a copy of the trait's blob channel whose strategies
+use the decoder of `parsing/blob.py`, which joins them. For that it reaches into
+private attributes of the library (`_raw_blob_rpc_channel` and `_rpc_channel`,
+`_security_data` of the blob channel, `_rpc_strategies_cb` and `_logger` of the
+raw one). `tests/integration/test_core_compat.py` pins them, and a channel of
+another shape raises `PhotosUnsupported` before anything is sent. An answer the
+decoder refuses is logged there and then ends as a timeout. All of this goes
+away once python-roborock joins the frames itself (their issue 991).
 
 `current_map_flag` and `map_name` read the current map flag and a map's name from
 core's map traits, also without sending anything. The manager turns them into

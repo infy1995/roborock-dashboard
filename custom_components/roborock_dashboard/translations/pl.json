@@ -1,4 +1,27 @@
 {
+  "common": {
+    "obstacle_wire": "Przewód",
+    "obstacle_cords": "Przewody/kable",
+    "obstacle_pet_waste": "Nieczystości zwierząt",
+    "obstacle_shoe": "Obuwie",
+    "obstacle_pedestal": "Stopień",
+    "obstacle_power_strip": "Listwa zasilania",
+    "obstacle_scale": "Waga",
+    "obstacle_fabric": "Materiał",
+    "obstacle_dustpan": "Szufelka",
+    "obstacle_crossbar_furniture": "Meble powodujące łatwe zablokowanie",
+    "obstacle_pet": "Zwierzę",
+    "obstacle_curled_fabric": "Tkanina / papierowe kulki",
+    "obstacle_floor_mirror": "Stojące lustro",
+    "obstacle_green_plant": "Roślinność",
+    "obstacle_hanger": "Wieszak",
+    "obstacle_plastic_bag": "Plastikowa torba",
+    "obstacle_carryout_bag": "Torba na zakupy",
+    "obstacle_card": "Karta",
+    "obstacle_obstacle": "Przeszkoda",
+    "obstacle_unknown": "Przeszkoda (kod {code})",
+    "photos_starred": "Zatrzymane"
+  },
   "config": {
     "step": {
       "user": {
@@ -17,11 +40,15 @@
         "title": "Opcje Roborock Dashboard",
         "data": {
           "retention_cleans": "Liczba sprzątań do zachowania na odkurzacz",
-          "live_refresh_seconds": "Interwał odświeżania na żywo"
+          "live_refresh_seconds": "Interwał odświeżania na żywo",
+          "save_obstacle_photos": "Zapisuj zdjęcia przeszkód",
+          "photo_retention_days": "Przechowuj zdjęcia przez"
         },
         "data_description": {
           "retention_cleans": "Liczba minionych sprzątań przechowywanych w historii każdego odkurzacza. Od 10 do 1000.",
-          "live_refresh_seconds": "Minimalna liczba sekund między odczytami osi czasu sprzątania na żywo, gdy odkurzacz sprząta (od 5 do 120)."
+          "live_refresh_seconds": "Minimalna liczba sekund między odczytami osi czasu sprzątania na żywo, gdy odkurzacz sprząta (od 5 do 120).",
+          "save_obstacle_photos": "Przechowuje na tym Home Assistancie (także w kopiach zapasowych) zdjęcia przeszkód i zwierząt robione przez odkurzacz. To zdjęcia z kamery w Twoim domu.",
+          "photo_retention_days": "Po tylu dniach zdjęcie jest usuwane (od 1 do 90)."
         }
       }
     }
