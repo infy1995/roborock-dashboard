@@ -1,5 +1,6 @@
 import liveActive from '../../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
+import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { DashboardData } from '../../card/panels';
 import type { Loadable } from '../../data/hooks';
@@ -82,7 +83,13 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // Unmounted first, so that no card of this test listens in the next one.
+  await act(() => {
+    for (const child of document.body.children) {
+      render(null, child as HTMLElement);
+    }
+  });
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
@@ -254,9 +261,7 @@ describe('obstacle pins', () => {
   ])('is a twentieth of the width of a %s map, from 32 to 56 px', async (_name, shownAs, width) => {
     size = shownAs;
     const { root } = await shown();
-    for (const one of pins(root)) {
-      expect(one.style.getPropertyValue('--pin')).toBe(width);
-    }
+    expect(pins(root).map((one) => one.style.getPropertyValue('--pin'))).toEqual([width, width]);
   });
 
   it('keeps its size when the map is zoomed in', async () => {
@@ -286,6 +291,15 @@ describe('obstacle pins', () => {
       ['below', 0],
       ['above', -1],
     ]);
+  });
+
+  it('keeps a pin whose head stands out of the whole map in the tab order', async () => {
+    // Nothing cuts off a pin of the whole map: its head, above the top edge,
+    // is there to be tapped.
+    size = { width: 400, height: 300 };
+    const top = { ...WIRE, key: 'top', x: 0.5, y: 0.015 };
+    const { root } = await shown(withItems([top]));
+    expect(pins(root).map((one) => one.tabIndex)).toEqual([0]);
   });
 
   it('groups them again only when what they depend on changes', async () => {
@@ -665,6 +679,21 @@ describe('obstacle view', () => {
     expect(document.activeElement).toBe(pin(root, 'Wire'));
   });
 
+  it('stays closed when the card is drawn again before the dialog tells it closed', async () => {
+    const { root, update } = await shown();
+    await tap(pin(root, 'Wire'));
+    // Closed, as by Escape; the live data comes before its close event.
+    dialog(root).close();
+    await update(ready({ ...active, battery: 10 }));
+    await settle();
+    expect(dialog(root).open).toBe(false);
+    expect(dialog(root).textContent).toBe('');
+    expect(document.activeElement).toBe(pin(root, 'Wire'));
+    expect(lines()).toContain(
+      'roborock-dashboard-card: obstacle view was closed; not shown again before it says so',
+    );
+  });
+
   it('closes for a click beside it that began there, and not for a double click', async () => {
     const { root } = await shown();
     await tap(pin(root, 'Wire'));
@@ -937,6 +966,15 @@ describe('the focus after the obstacle view', () => {
     focusBack(shell.querySelector('dialog')!, 'gone');
     expect(document.activeElement).toBe(shell.querySelector('.map-view'));
     expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+  });
+
+  it('does not go to the pin of its obstacle where it is out of sight', () => {
+    // Out of the tab order: cut off by a zoomed map.
+    const shell = panel(
+      '<button class="map-pin" data-keys="k" tabindex="-1"></button><button class="map-reset"></button>',
+    );
+    focusBack(shell.querySelector('dialog')!, 'k');
+    expect(document.activeElement).toBe(shell.querySelector('.map-reset'));
   });
 
   it('goes to the tab where the map cannot take it', () => {

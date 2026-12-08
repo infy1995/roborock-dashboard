@@ -33,6 +33,18 @@ const box = async (found: Locator) => (await found.boundingBox())!;
  */
 const afterOpening = (page: Page) => page.waitForTimeout(500);
 
+/**
+ * Stops the clock of the page, which the test installed: from then on its time
+ * passes only by `runFor`, so a slow runner cannot move a click that is to come
+ * right after the view opened past `QUICK`.
+ */
+async function pause(page: Page) {
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+}
+
+/** Longer than `QUICK` of obstacles.tsx, by the clock of the page. */
+const PAST_QUICK = 600;
+
 async function openObstacles(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
   const card = await openDemo(page, { state: 'obstacles', ...params });
   await loadedMap(card);
@@ -140,8 +152,9 @@ test('a pin at the top of the whole map stands out of it, not cut off', async ({
   const at = await tip(plant);
   const want = await spot(card, SPOTS.plant);
   expect(Math.abs(at.y - want.y)).toBeLessThan(1);
-  // The part above the map is there to be tapped.
+  // The part above the map is there to be tapped, and the keyboard reaches it.
   expect(await hit(card, { x: head.x + head.width / 2, y: head.y + 6 })).toBe(NAMES.plant);
+  await expect(plant).toHaveAttribute('tabindex', '0');
 });
 
 test('the layer of the pins does not widen the page', async ({ page }) => {
@@ -305,19 +318,25 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
   test('the second click of a double click that opened the view does nothing in it', async ({
     page,
   }) => {
+    await page.clock.install();
     const card = await openObstacles(page);
     const dialog = view(card);
+    await pause(page);
     // The second click comes where the button is, before the view opened long.
     await pin(card, 'both').click();
     const next = await box(dialog.getByRole('button', { name: 'Next' }));
     await page.mouse.click(next.x + next.width / 2, next.y + next.height / 2);
     await expect(dialog.locator('.obstacle-steps span')).toHaveText('1 of 3');
     await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
     await pin(card, 'both').click();
     const close = await box(dialog.getByRole('button', { name: 'Close' }));
     await page.mouse.click(close.x + close.width / 2, close.y + close.height / 2);
-    await drawn(page);
     await expect(dialog).toBeVisible();
+    // A while later, a click counts.
+    await page.clock.runFor(PAST_QUICK);
+    await page.mouse.click(next.x + next.width / 2, next.y + next.height / 2);
+    await expect(dialog.locator('.obstacle-steps span')).toHaveText('2 of 3');
   });
 
   test('a pin with the focus keeps it when it moves above the others', async ({ page }) => {
@@ -527,6 +546,21 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     expect(await view(card).evaluate((dialog) => dialog.matches(':modal'))).toBe(true);
     expect(await focused(card)).toBe('Close');
   });
+
+  test('stays closed when new data comes before it says it closed', async ({ page }) => {
+    const card = await openObstacles(page);
+    await pin(card, 'wire').click();
+    await expect(view(card)).toBeVisible();
+    // Closed, and the switch of the demo at once: the card is drawn again before
+    // the dialog's close event comes.
+    await card.evaluate((host) => {
+      host.shadowRoot!.querySelector('dialog')!.close();
+      document.querySelector<HTMLButtonElement>('#next')!.click();
+    });
+    await expect(card.locator('h2').first()).toHaveText('Docked');
+    await drawn(page);
+    await expect(view(card)).toBeHidden();
+  });
 });
 
 test.describe('the view of an obstacle on a phone', { tag: '@phone' }, () => {
@@ -551,8 +585,10 @@ test.describe('the view of an obstacle on a phone', { tag: '@phone' }, () => {
   test('the second tap of a double tap that opened the view does nothing in it', async ({
     page,
   }) => {
+    await page.clock.install();
     const card = await openObstacles(page);
     const dialog = view(card);
+    await pause(page);
     await pin(card, 'both').tap();
     await expect(dialog).toBeVisible();
     // A finger counts it as a tap of its own, pressed in the view.
@@ -560,11 +596,10 @@ test.describe('the view of an obstacle on a phone', { tag: '@phone' }, () => {
       const button = await box(dialog.getByRole('button', { name }));
       await page.touchscreen.tap(button.x + button.width / 2, button.y + button.height / 2);
     }
-    await drawn(page);
     await expect(dialog).toBeVisible();
     await expect(dialog.locator('.obstacle-steps span')).toHaveText('1 of 3');
     // A while later, a tap counts.
-    await afterOpening(page);
+    await page.clock.runFor(PAST_QUICK);
     await dialog.getByRole('button', { name: 'Next' }).tap();
     await expect(dialog.locator('.obstacle-steps span')).toHaveText('2 of 3');
   });

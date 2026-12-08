@@ -211,8 +211,8 @@ export function ObstaclePins({
               several ? t('map.obstacles', { count: group.keys.length }) : obstacleLabel(first, t)
             }
             // Only those whose head is in what is seen of a zoomed map are in the
-            // tab order.
-            tabIndex={place.seen(group.x, group.y - lift) ? 0 : -1}
+            // tab order; on the whole map nothing cuts a pin off.
+            tabIndex={scale > 1 && !place.seen(group.x, group.y - lift) ? -1 : 0}
             style={{
               // Fractions of the picture; the stylesheet places them in its box.
               '--x': rounded(group.x),
@@ -293,12 +293,14 @@ function refusalState(code: string): PhotoState {
 
 /**
  * Focuses, without scrolling, the pin in `scope` that holds one of these
- * obstacles, else the button that shows the whole map, else the map, else the
- * tab of "Now". Says which, or null if none.
+ * obstacles, if it is in the tab order (not cut off by a zoomed map), else the
+ * button that shows the whole map, else the map, else the tab of "Now". Says
+ * which, or null if none.
  */
 function focusNear(scope: HTMLElement, keys: readonly string[]): string | null {
-  const pin = [...scope.querySelectorAll<HTMLElement>('.map-pin')].find((one) =>
-    one.dataset.keys!.split(' ').some((key) => keys.includes(key)),
+  const pin = [...scope.querySelectorAll<HTMLElement>('.map-pin')].find(
+    (one) =>
+      one.tabIndex >= 0 && one.dataset.keys!.split(' ').some((key) => keys.includes(key)),
   );
   const view = scope.querySelector<HTMLElement>('.map-view');
   const targets: [string, HTMLElement | null | undefined][] = [
@@ -372,22 +374,37 @@ export function ObstacleView({
   // when the press of the next click began in it, null for none.
   const opened = useRef(0);
   const began = useRef<number | null>(null);
+  // Shown for what is wanted: closed meanwhile, it was dismissed (by Escape, a
+  // button or a click beside it), and its close event, which comes later, tells
+  // so. A draw before that does not show it again.
+  const shownNow = useRef(false);
   // The element follows what is wanted, from what it is: a dialog shown
   // otherwise than modal is shown again as one.
   useLayoutEffect(() => {
     const element = dialog.current!;
     if (wanted) {
       if (!element.open) {
+        if (shownNow.current) {
+          console.debug(
+            'roborock-dashboard-card: obstacle view was closed; not shown again before it says so',
+          );
+          return;
+        }
+        shownNow.current = true;
         began.current = null;
         opened.current = performance.now();
         element.showModal();
       } else if (!element.matches(':modal')) {
         console.debug('roborock-dashboard-card: obstacle view was not modal; shown again');
+        shownNow.current = true;
         element.close();
         element.showModal();
       }
-    } else if (element.open) {
-      element.close();
+    } else {
+      shownNow.current = false;
+      if (element.open) {
+        element.close();
+      }
     }
   });
   useLayoutEffect(() => {
@@ -397,6 +414,7 @@ export function ObstacleView({
       if (element.open) {
         return;
       }
+      shownNow.current = false;
       latest.current.onClosed();
       focusBack(element, latest.current.key);
     };
