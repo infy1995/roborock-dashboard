@@ -414,6 +414,14 @@ def test_the_ignored_type_is_compared_as_one_byte() -> None:
     assert codes(map_obstacles(content_)) == [50]
 
 
+def test_a_type_of_two_bytes_is_compared_as_one_byte_on_both_sides() -> None:
+    content_ = picture(
+        obstacles=[at(1, 1, 0x0100 + 49), at(2, 2, 50)],
+        ignored_obstacles_with_photo=[at(1, 1, 0x0100 + 49)],
+    )
+    assert codes(map_obstacles(content_)) == [50]
+
+
 def test_an_ignored_obstacle_without_a_type_matches_the_place() -> None:
     content_ = picture(
         obstacles=[at(1, 1, 49), at(1, 1, None), at(2, 1, 50)],

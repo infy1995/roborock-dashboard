@@ -178,7 +178,8 @@ def _one_byte(code: Any) -> Any:
 
 def _is_ignored(item: Any, ignored: set[tuple[Any, Any, Any]]) -> bool:
     """Whether an obstacle is one the user ignored, by its place and type."""
-    code = item.details.type
+    # As the ignored ones are kept.
+    code = _one_byte(item.details.type)
     # An ignored entry of the old form has no type: the place decides.
     return (item.x, item.y, code) in ignored or (item.x, item.y, None) in ignored
 
