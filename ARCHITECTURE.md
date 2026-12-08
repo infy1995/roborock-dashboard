@@ -249,20 +249,21 @@ Each manager owns a `PhotoCollector` (`manager.photos`, with its `store` and
 the `vacuum` hash) and runs its jobs in a third request slot, `_photo_task`,
 only with the option "Save obstacle photos" on. The collector decides in
 `next_job`, which sends nothing: nothing while saving is off, the store is
-unreadable, the robot has no photo trait or photo requests are stopped. A
-wanted photo is the first one of the current map that the store does not know
-(saved or deleted) and that has not failed `PHOTO_MAX_ATTEMPTS` times (small),
-else the first saved one on the map whose large picture was not tried yet
-(large). Without a wanted photo there is no job. With one, the robot is asked
-first whether it takes photos (`"enabled"`), again after
+unreadable, the robot has no photo trait, the library has another photo channel
+or photo requests are stopped. A wanted photo is one of the current map that the
+store does not know (saved or deleted) and that has not failed
+`PHOTO_MAX_ATTEMPTS` times: the one that failed least, and among equals the
+first on the map. Without a wanted photo there is no job. With one, the robot is
+asked first whether it takes photos (`"enabled"`), again after
 `PHOTO_CAPTURE_CHECK_SECONDS` (judged when a job is chosen; no timer); while
 that answer is no or unknown, nothing is asked. Each job is one `async_run`,
 which never raises, and one job runs at a time: a photo takes two requests to
-the robot (a key, then the picture), the capture check one. In a job a small picture is saved with `async_add`
-(a failure counts one attempt in memory), a large one with `async_set_large`,
-or that there is none after a failure, also one to write it (one try per photo,
-ever). A cancelled
-job counts and stores nothing, though a store write that began goes on.
+the robot (a key, then the picture), the capture check one. In a job the picture
+is saved with `async_add`, which says whether it did; a failure, also one to
+write it, counts one attempt in memory. `PhotosUnsupported` from the request
+counts none: the library is then taken to have another photo channel for the
+rest of the run, for all vacuums. A cancelled job counts and stores nothing,
+though a store write that began goes on.
 
 Timeouts (`PhotoTimeout`) are counted in `hass.data` for the Home Assistant
 run, for all vacuums. The library restarts core's cloud connection after three
@@ -270,11 +271,10 @@ timeouts in a row on it (at most once in 30 minutes, `RESTART_COOLDOWN` of its
 `HealthManager`); its count is one per MQTT session, so per account, and core's
 own requests (a map refresh, say) count toward it too. The integration can only
 make sure that photo requests alone never reach three in a row; a photo timeout
-can still add to core's, and then the library may reconnect. A large picture that
-times out stops all large ones (the photo stays untried), and
+can still add to core's, and then the library may reconnect.
 `PHOTO_MAX_TIMEOUTS` timeouts of any photo request (also the capture check)
 without a photo saved between them stop every photo request. Only a saved
-picture resets that count. A reload resets neither, nor the failed attempts.
+picture resets that count. A reload resets neither it nor the failed attempts.
 As the library's count is one per account, and so for all vacuums, at most one
 photo job of any vacuum is in flight in the run (`PhotoRun.claim`): with the
 stop after two timeouts and the check before a job starts, photo requests alone
@@ -353,11 +353,10 @@ what goes in (see [Obstacle photos](#obstacle-photos)).
 - A vacuum is named by `vacuum_hash` (of the device id), a photo by `photo_uid`
   (of the robot's photo id). No other id appears in a path or in the index.
 - The files lie in `<config>/roborock_dashboard/photos/<vacuum>/`, as
-  `<uid>-small.<ext>` and `<uid>-large.<ext>` (`png` or `jpg`, by their first
-  bytes), written under a temporary name and renamed.
+  `<uid>.<ext>` (`png` or `jpg`, by their first bytes), one per photo, written under a temporary name and renamed.
 - One `Store` per vacuum holds the photos (id, obstacle code, when first saved,
-  the extensions, starred) and `gone`, the ids of the deleted ones (the newest
-  `PHOTO_MAX_GONE`), which are never saved again. It is written after every
+  the extension, starred) and `gone`, the ids of the deleted ones (the newest
+  `PHOTO_MAX_GONE`), which are not saved again. It is written after every
   change, without a delay.
 - Home Assistant only logs a failed write, and while it stops it writes later,
   so the index is read back after a write. Files are deleted only after the
@@ -369,13 +368,12 @@ what goes in (see [Obstacle photos](#obstacle-photos)).
   there is no folder. Then nothing is saved or deleted and no photo is listed.
 - Unstarred photos older than the given days, and those beyond the newest
   `PHOTO_MAX_UNSTARRED`, are pruned. Starred ones stay and do not count.
-- Loading drops an unstarred entry whose small file is missing into `gone`. A
-  starred entry is never dropped; `path` gives `None` for a file it misses.
+- Loading drops an unstarred entry whose file is missing into `gone`. A starred
+  entry is never dropped; `path` gives `None` for a file it misses.
 - Then, once the index on disk is current, loading deletes every file of the
   folder that no entry lists: those of deleted photos, of a write whose index was
-  not saved, temporary ones, and a large picture the entry does not name. A
-  starred photo keeps every picture of its id, listed or not; only its temporary
-  files go.
+  not saved, and temporary ones. A starred photo keeps every file whose name
+  starts with its id and a dot, listed or not; only its temporary files go.
 - An index that lists a photo twice, or an id both as a photo and in `gone`, is
   not ours. An id repeated within `gone` is kept once.
 - Changes run one at a time and to their end, also when the caller is cancelled,
@@ -386,20 +384,20 @@ what goes in (see [Obstacle photos](#obstacle-photos)).
 
 Both read the stores of the loaded managers only (`manager.photos.store`, found
 by the vacuum's hash), so the photos of a vacuum that is gone are not shown, and
-an unreadable store shows none. Which pictures a photo has is what
+an unreadable store shows none. Whether a photo has its picture is what
 `PhotoStore.path` returns, not what its entry says: a starred photo may have
-lost files, and one with none is left out.
+lost the file, and is then left out.
 
 - `PhotoView` (`photo_view.py`), registered once in `async_setup`, answers
-  `GET /api/roborock_dashboard/photo/<vacuum>/<uid>/<small or large>` with the
+  `GET /api/roborock_dashboard/photo/<vacuum>/<uid>` with the
   file the store names, as `Cache-Control: private`, or 404. It needs a signed-in
   user or a path Home Assistant signed (`media_source/resolve_media` and media
   players do that). No part of a request goes into a path of a file.
 - The media source (`media_source.py`, the manifest depends on `media_source`)
   has the identifiers: none (one folder per vacuum with photos, named as its
   device), `<vacuum>` ("Starred" if any, then a folder per local day),
-  `<vacuum>/starred`, `<vacuum>/day/<date>` and `<vacuum>/photo/<uid>`. A photo
-  resolves to the view's path of its large picture, else of the small one. The
+  `<vacuum>/starred`, `<vacuum>/day/<date>` and `<vacuum>/photo/<uid>`. The
+  view's path of a photo is both its thumbnail and what it resolves to. The
   obstacle names are the `common` translations in Home Assistant's language.
 
 ## The data source seam
@@ -428,12 +426,24 @@ library's photo trait, which the robot has only with obstacle recognition
 (`supports_photos`; without it `PhotosUnsupported` and nothing is sent). One
 photo is two requests: `get_random_pkey` over the local connection when there is
 one, else MQTT, then `get_photo`, which goes over core's cloud connection only.
-`photo` asks for the small image through the trait; `large_photo` sends the same
-command with `type` 0 on the trait's channel, as the trait has no call for it.
+`photo` asks for the large picture (`get_photo` with `type` 0; the trait's own
+call asks for the small one) on the trait's channel, through the joining decoder
+below.
 `photos_enabled` asks whether taking such photos is switched on in the app. An
 unanswered request is raised as `PhotoTimeout`. A robot's error answer to
 `get_photo` (an expired id, say) probably looks like one as well, as the blob
 channel waits for a picture only. `photos.py` sends them.
+
+A large picture comes in several frames (protocol 300, the last one 301), and
+the library's blob decoder takes one. So `_joining_channel` in `source.py`
+builds, for each request, a copy of the trait's blob channel whose strategies
+use the decoder of `parsing/blob.py`, which joins them. For that it reaches into
+private attributes of the library (`_raw_blob_rpc_channel` and `_rpc_channel`,
+`_security_data` of the blob channel, `_rpc_strategies_cb` and `_logger` of the
+raw one). `tests/integration/test_core_compat.py` pins them, and a channel of another shape raises
+`PhotosUnsupported` before anything is sent. An answer the decoder refuses is
+logged there and then ends as a timeout. All of this goes away once
+python-roborock joins the frames itself (their issue 991).
 
 `current_map_flag` and `map_name` read the current map flag and a map's name from
 core's map traits, also without sending anything. The manager turns them into

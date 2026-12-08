@@ -243,7 +243,7 @@ class PhotoCollector:
         uid = photo_uid(ref.photo_id)
         try:
             content = await self.source.photo(ref.photo_id)
-            await self.store.async_add(uid, ref.code, content, unix_now())
+            saved = await self.store.async_add(uid, ref.code, content, unix_now())
         except PhotosUnsupported as err:
             # Nothing was sent, and it says nothing about the photo.
             self._failed(ref, err)
@@ -257,9 +257,12 @@ class PhotoCollector:
                     "Obstacle photo of %s given up: code %s", self._short, ref.code
                 )
             return
-        self._saved(ref)
-
-    def _saved(self, ref: ObstaclePhotoRef) -> None:
+        if not saved:
+            _LOGGER.debug(
+                "Obstacle photo of %s not saved: already known or no store",
+                self._short,
+            )
+            return
         self._run.timeouts = 0
         _LOGGER.debug("Obstacle photo of %s saved: code %s", self._short, ref.code)
 

@@ -461,6 +461,24 @@ async def test_a_photo_that_cannot_be_written_counts_an_attempt(
     assert setup.store.knows(uid(0))
 
 
+async def test_a_photo_the_store_did_not_save_is_not_called_saved(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    setup.robot.errors["photo"] = [PhotoTimeout(), None, PhotoTimeout()]
+    assert await setup.poll() == ["enabled"]
+    assert await setup.poll() == [f"photo {IDS[0]}"]  # times out
+    with patch.object(PhotoStore, "async_add", AsyncMock(return_value=False)):
+        assert await setup.poll() == [f"photo {IDS[1]}"]
+    not_saved = f"Obstacle photo of {SHORT} not saved: already known or no store"
+    assert not_saved in caplog.messages
+    assert f"Obstacle photo of {SHORT} saved: code 49" not in caplog.messages
+    # No attempt of that photo, and the first timeout still counts.
+    run = setup.hass.data[photos_module.PHOTO_RUN]
+    assert run.attempts[VACUUM] == {uid(0): 1}
+    assert await setup.poll() == [f"photo {IDS[1]}"]  # times out
+    assert run.stopped
+
+
 async def test_expired_photo_on_the_map_is_not_fetched_again(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -883,7 +901,7 @@ async def test_setup_prunes_the_photos_of_a_vacuum_that_is_gone(
     make_roborock_entry([])
     await set_up(hass, {CONF_PHOTO_KEYS: [gone]})
     folder = tmp_path / DOMAIN / "photos" / gone
-    assert sorted(p.name for p in folder.iterdir()) == [f"{uid(1)}-small.jpg"]
+    assert sorted(p.name for p in folder.iterdir()) == [f"{uid(1)}.jpg"]
     assert f"Obstacle photos of {gone[:6]}: 1 expired and deleted" in caplog.messages
 
 
@@ -1041,7 +1059,7 @@ async def test_old_photos_expire_without_a_loaded_core_entry(
 
     assert entry.state is ConfigEntryState.SETUP_RETRY
     folder = photo_helpers.folder(hass, VACUUM)
-    assert [path.name for path in folder.iterdir()] == [f"{new}-small.jpg"]
+    assert [path.name for path in folder.iterdir()] == [f"{new}.jpg"]
     stored = hass_storage[f"{DOMAIN}.photos.{VACUUM}"]["data"]
     assert stored["gone"] == [old]
     assert f"Obstacle photos of {VACUUM[:6]}: 1 expired and deleted" in caplog.messages

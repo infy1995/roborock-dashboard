@@ -22,7 +22,7 @@ from custom_components.roborock_dashboard.photo_view import photo_url
 from tests.integration.test_setup import _coordinator
 from tests.photo_helpers import (
     DUID,
-    LARGE_JPG,
+    JPG,
     UIDS,
     VACUUM,
     day_of,
@@ -113,8 +113,8 @@ async def test_browse_root_days_and_photos(
         hass_storage,
         [
             photo(UIDS[0], older, 50),
-            photo(UIDS[1], night, 48, large="jpg"),
-            photo(UIDS[2], evening, 49, small="png"),
+            photo(UIDS[1], night, 48),
+            photo(UIDS[2], evening, 49, extension="png"),
         ],
     )
     await setup_integration(hass)
@@ -143,11 +143,11 @@ async def test_browse_root_days_and_photos(
     assert item.media_content_type == "image/png"
     assert item.can_play
     assert not item.can_expand
-    assert item.thumbnail == photo_url(VACUUM, UIDS[2], "small")
+    assert item.thumbnail == photo_url(VACUUM, UIDS[2])
 
     day = await _browse(hass, f"{VACUUM_ID}/day/{day_of(night)}")
     assert _titles(day) == ["Cords/wires, 00:30"]
-    assert day.children[0].thumbnail == photo_url(VACUUM, UIDS[1], "small")
+    assert day.children[0].thumbnail == photo_url(VACUUM, UIDS[1])
 
 
 async def test_root_comes_without_an_identifier_or_with_an_empty_one(
@@ -258,7 +258,7 @@ async def test_titles_follow_the_language(
     assert (await _browse(hass, f"{VACUUM_ID}/starred")).title == "Zatrzymane"
 
 
-async def test_resolve_prefers_the_large_picture(
+async def test_one_picture_is_thumbnail_and_full_view(
     hass: HomeAssistant, make_roborock_entry, hass_storage: dict[str, Any]
 ) -> None:
     make_roborock_entry([_coordinator(DUID)])
@@ -266,25 +266,20 @@ async def test_resolve_prefers_the_large_picture(
     seed(
         hass,
         hass_storage,
-        [
-            photo(UIDS[0], seen, large="png"),
-            photo(UIDS[1], seen, large=False),
-            photo(UIDS[2], seen, large=None, small="png"),
-        ],
+        [photo(UIDS[0], seen), photo(UIDS[1], seen - 60, extension="png")],
     )
     await setup_integration(hass)
 
-    for uid, size, mime_type in (
-        (UIDS[0], "large", "image/png"),
-        (UIDS[1], "small", "image/jpeg"),
-        (UIDS[2], "small", "image/png"),
+    day = await _browse(hass, f"{VACUUM_ID}/day/{day_of(seen)}")
+    for item, uid, mime_type in zip(
+        day.children, UIDS[:2], ("image/jpeg", "image/png"), strict=True
     ):
         media = await _resolve(hass, f"{VACUUM_ID}/photo/{uid}")
-        assert media.url == photo_url(VACUUM, uid, size)
-        assert media.mime_type == mime_type
+        assert media.url == item.thumbnail == photo_url(VACUUM, uid)
+        assert media.mime_type == item.media_content_type == mime_type
 
 
-async def test_a_photo_is_shown_by_the_files_that_are_there(
+async def test_a_photo_without_its_file_is_left_out(
     hass: HomeAssistant, make_roborock_entry, hass_storage: dict[str, Any]
 ) -> None:
     make_roborock_entry([_coordinator(DUID)])
@@ -293,32 +288,19 @@ async def test_a_photo_is_shown_by_the_files_that_are_there(
         hass,
         hass_storage,
         [
-            photo(UIDS[0], seen, large="jpg", starred=True),
-            photo(UIDS[1], seen - 60, large="png", starred=True),
-            photo(UIDS[2], seen - 120, starred=True),
+            photo(UIDS[0], seen, starred=True),
+            photo(UIDS[1], seen - 60, starred=True),
         ],
-        without=(
-            f"{UIDS[0]}-large.jpg",
-            f"{UIDS[1]}-small.jpg",
-            f"{UIDS[2]}-small.jpg",
-        ),
+        without=(f"{UIDS[1]}.jpg",),
     )
     await setup_integration(hass)
 
     starred = await _browse(hass, f"{VACUUM_ID}/starred")
     assert [child.thumbnail for child in starred.children] == [
-        photo_url(VACUUM, UIDS[0], "small"),
-        photo_url(VACUUM, UIDS[1], "large"),
+        photo_url(VACUUM, UIDS[0])
     ]
-    media = await _resolve(hass, f"{VACUUM_ID}/photo/{UIDS[0]}")
-    assert media.url == photo_url(VACUUM, UIDS[0], "small")
-    media = await _resolve(hass, f"{VACUUM_ID}/photo/{UIDS[1]}")
-    assert (media.url, media.mime_type) == (
-        photo_url(VACUUM, UIDS[1], "large"),
-        "image/png",
-    )
     with pytest.raises(Unresolvable):
-        await _resolve(hass, f"{VACUUM_ID}/photo/{UIDS[2]}")
+        await _resolve(hass, f"{VACUUM_ID}/photo/{UIDS[1]}")
 
 
 async def test_a_vacuum_with_no_file_to_show_has_no_folder(
@@ -329,7 +311,7 @@ async def test_a_vacuum_with_no_file_to_show_has_no_folder(
         hass,
         hass_storage,
         [photo(UIDS[0], seen_at(1, 12, 0), starred=True)],
-        without=(f"{UIDS[0]}-small.jpg",),
+        without=(f"{UIDS[0]}.jpg",),
     )
     await setup_integration(hass)
 
@@ -374,7 +356,8 @@ async def test_the_signed_link_works_without_a_header(
     hass_client_no_auth,
 ) -> None:
     make_roborock_entry([_coordinator(DUID)])
-    seed(hass, hass_storage, [photo(UIDS[0], seen_at(1, 12, 0), large="jpg")])
+    seen = seen_at(1, 12, 0)
+    seed(hass, hass_storage, [photo(UIDS[0], seen), photo(UIDS[1], seen)])
     await setup_integration(hass)
     ws_client = await hass_ws_client(hass)
 
@@ -387,16 +370,16 @@ async def test_the_signed_link_works_without_a_header(
     result = (await ws_client.receive_json())["result"]
     assert result["mime_type"] == "image/jpeg"
     url = result["url"]
-    path = photo_url(VACUUM, UIDS[0], "large")
+    path = photo_url(VACUUM, UIDS[0])
     assert url.startswith(f"{path}?authSig=")
 
     client = await hass_client_no_auth()
     response = await client.get(url)
     assert response.status == HTTPStatus.OK
-    assert await response.read() == LARGE_JPG
+    assert await response.read() == JPG
     assert (await client.get(path)).status == HTTPStatus.UNAUTHORIZED
     # The signature is for that one picture.
-    other = url.replace("/large?", "/small?")
+    other = url.replace(UIDS[0], UIDS[1])
     assert (await client.get(other)).status == HTTPStatus.UNAUTHORIZED
 
 

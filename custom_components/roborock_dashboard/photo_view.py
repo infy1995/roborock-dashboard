@@ -16,16 +16,13 @@ from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 
 from .const import DOMAIN
 from .manager import VacuumManager, async_get_managers
-from .photo_store import PhotoSize
 
 _LOGGER = logging.getLogger(__name__)
 
-_SIZES: dict[str, PhotoSize] = {"small": "small", "large": "large"}
 
-
-def photo_url(vacuum: str, uid: str, size: PhotoSize) -> str:
+def photo_url(vacuum: str, uid: str) -> str:
     """Return the path of one picture; Home Assistant can sign it."""
-    return f"/api/{DOMAIN}/photo/{vacuum}/{uid}/{size}"
+    return f"/api/{DOMAIN}/photo/{vacuum}/{uid}"
 
 
 def content_type(path: Path) -> str:
@@ -42,22 +39,18 @@ def async_find_manager(hass: HomeAssistant, vacuum: str) -> VacuumManager | None
 
 
 class PhotoView(HomeAssistantView):
-    """Serves one picture of a saved obstacle photo."""
+    """Serves the picture of a saved obstacle photo."""
 
-    url = f"/api/{DOMAIN}/photo/{{vacuum}}/{{uid}}/{{size}}"
+    url = f"/api/{DOMAIN}/photo/{{vacuum}}/{{uid}}"
     name = f"api:{DOMAIN}:photo"
     requires_auth = True
 
-    async def get(
-        self, request: web.Request, vacuum: str, uid: str, size: str
-    ) -> web.Response:
+    async def get(self, request: web.Request, vacuum: str, uid: str) -> web.Response:
         """Return the file the store names for this photo, or 404."""
         hass = request.app[KEY_HASS]
-        if (wanted := _SIZES.get(size)) is None:
-            return _not_found("unknown size")
         if (manager := async_find_manager(hass, vacuum)) is None:
             return _not_found("unknown vacuum")
-        if (path := manager.photos.store.path(uid, wanted)) is None:
+        if (path := manager.photos.store.path(uid)) is None:
             return _not_found("no such file")
         try:
             content = await hass.async_add_executor_job(path.read_bytes)

@@ -26,13 +26,12 @@ from .const import DOMAIN
 from .entity import async_get_core_device
 from .manager import VacuumManager, async_get_managers
 from .parsing.obstacles import OBSTACLE_KEYS
-from .photo_store import PhotoSize, SavedPhoto
+from .photo_store import SavedPhoto
 from .photo_view import async_find_manager, content_type, photo_url
 
 _LOGGER = logging.getLogger(__name__)
 
 _NAME = "Roborock Dashboard"
-_SIZES: tuple[PhotoSize, ...] = ("small", "large")
 
 
 async def async_get_media_source(hass: HomeAssistant) -> MediaSource:
@@ -42,11 +41,9 @@ async def async_get_media_source(hass: HomeAssistant) -> MediaSource:
 
 @dataclass(frozen=True)
 class _Shown:
-    """A saved photo with a file: which pictures stand for it."""
+    """A saved photo whose file is there."""
 
     photo: SavedPhoto
-    thumbnail: PhotoSize
-    full: PhotoSize
     mime_type: str
 
 
@@ -54,28 +51,14 @@ class _Shown:
 def _shown(manager: VacuumManager) -> list[_Shown]:
     """Return the photos of a vacuum that have a file, newest first.
 
-    An unreadable store has none, and a starred photo may have lost its files.
+    An unreadable store has none, and a starred photo may have lost its file.
     """
     store = manager.photos.store
-    shown = []
-    for photo in store.photos():
-        paths = {
-            size: path
-            for size in _SIZES
-            if (path := store.path(photo.uid, size)) is not None
-        }
-        if not paths:
-            continue
-        full: PhotoSize = "large" if "large" in paths else "small"
-        shown.append(
-            _Shown(
-                photo,
-                "small" if "small" in paths else "large",
-                full,
-                content_type(paths[full]),
-            )
-        )
-    return shown
+    return [
+        _Shown(photo, content_type(path))
+        for photo in store.photos()
+        if (path := store.path(photo.uid)) is not None
+    ]
 
 
 def _day(shown: _Shown) -> str:
@@ -124,16 +107,14 @@ class PhotoMediaSource(MediaSource):
         self.hass = hass
 
     async def async_resolve_media(self, item: MediaSourceItem) -> PlayMedia:
-        """Return the large picture of a photo, or the small one without it."""
+        """Return the picture of a photo."""
         match (item.identifier or "").split("/"):
             case [vacuum, "photo", uid] if manager := async_find_manager(
                 self.hass, vacuum
             ):
                 for shown in _shown(manager):
                     if shown.photo.uid == uid:
-                        return PlayMedia(
-                            photo_url(vacuum, uid, shown.full), shown.mime_type
-                        )
+                        return PlayMedia(photo_url(vacuum, uid), shown.mime_type)
         _LOGGER.debug("Obstacle photo not resolved: unknown identifier")
         raise Unresolvable("Unknown obstacle photo")
 
@@ -202,7 +183,7 @@ class PhotoMediaSource(MediaSource):
                 title=_title(shown, names),
                 can_play=True,
                 can_expand=False,
-                thumbnail=photo_url(vacuum, shown.photo.uid, shown.thumbnail),
+                thumbnail=photo_url(vacuum, shown.photo.uid),
             )
             for shown in photos
         ]

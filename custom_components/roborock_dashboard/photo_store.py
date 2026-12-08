@@ -1,8 +1,9 @@
 """The saved obstacle photos of one vacuum: their files and the index of them.
 
 The pictures lie under ``<config>/roborock_dashboard/photos/<vacuum hash>/`` and
-a ``Store`` lists them, with the ids of the deleted ones, which are never saved
-again. Which photo is asked from the robot, and when, is not decided here.
+a ``Store`` lists them, with the ids of the last ``PHOTO_MAX_GONE`` deleted ones,
+which are not saved again. Which photo is asked from the robot, and when, is not
+decided here.
 """
 
 from __future__ import annotations
@@ -14,9 +15,9 @@ import re
 import shutil
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
-from dataclasses import asdict, dataclass, fields, replace
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers.storage import Store
@@ -31,8 +32,6 @@ _UID = re.compile(r"[0-9a-f]{20}")
 _EXTENSIONS = ("jpg", "png")
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 _DAY_SECONDS = 86400
-
-type PhotoSize = Literal["small", "large"]
 
 
 def vacuum_hash(duid: str) -> str:
@@ -58,10 +57,8 @@ class SavedPhoto:
     code: int | None
     # When it was first saved, in unix seconds.
     seen: int
-    # The extension of the small picture.
-    small: str
-    # That of the large one; ``None``: not tried yet, ``False``: tried, none.
-    large: str | Literal[False] | None
+    # The extension of its picture.
+    extension: str
     starred: bool
 
 
@@ -75,8 +72,8 @@ def _store(hass: HomeAssistant, vacuum: str) -> Store[dict[str, Any]]:
     )
 
 
-def _file_name(uid: str, size: PhotoSize, extension: str) -> str:
-    return f"{uid}-{size}.{extension}"
+def _file_name(uid: str, extension: str) -> str:
+    return f"{uid}.{extension}"
 
 
 def _extension(content: bytes) -> str:
@@ -89,14 +86,6 @@ def _file_names(folder: Path) -> set[str] | None:
         return {path.name for path in folder.iterdir()}
     except FileNotFoundError:
         return None
-
-
-def _listed(photo: SavedPhoto) -> list[str]:
-    """Return the names of the files an entry of the index lists."""
-    names = [_file_name(photo.uid, "small", photo.small)]
-    if photo.large:
-        names.append(_file_name(photo.uid, "large", photo.large))
-    return names
 
 
 def _write(path: Path, content: bytes) -> None:
@@ -135,8 +124,7 @@ def _is_photo(photo: SavedPhoto) -> bool:
         _is_uid(photo.uid)
         and (photo.code is None or type(photo.code) is int)
         and type(photo.seen) is int
-        and photo.small in _EXTENSIONS
-        and (photo.large is None or photo.large is False or photo.large in _EXTENSIONS)
+        and photo.extension in _EXTENSIONS
         and type(photo.starred) is bool
     )
 
@@ -207,17 +195,14 @@ class PhotoStore:
         """Whether this photo is saved now or was deleted before."""
         return uid in self._photos or uid in self._gone
 
-    def path(self, uid: str, size: PhotoSize) -> Path | None:
+    def path(self, uid: str) -> Path | None:
         """Return the file of a saved photo, never one of another id.
 
         ``None`` also for a file that was missing at the load.
         """
         if (photo := self._photos.get(uid)) is None:
             return None
-        extension = photo.small if size == "small" else photo.large
-        if not extension:
-            return None
-        name = _file_name(photo.uid, size, extension)
+        name = _file_name(photo.uid, photo.extension)
         return None if name in self._missing else self._folder / name
 
     async def async_load(self) -> None:
@@ -226,60 +211,43 @@ class PhotoStore:
         An index that cannot be used leaves everything as it is: no index may
         mean that Home Assistant just moved a broken one aside, and no folder
         that it is only elsewhere for now. Otherwise an unstarred photo without
-        its small file is dropped, and files that no entry lists are deleted,
+        its file is dropped, and files that no entry lists are deleted,
         but no picture of a starred photo.
         """
         await self._async_change(self._async_load)
 
     async def async_add(
         self, uid: str, code: int | None, content: bytes, now: float
-    ) -> None:
-        """Save the small picture of a new photo.
+    ) -> bool:
+        """Save the picture of a new photo; return whether it was saved.
 
-        A saved or deleted photo is left as it is. Raises ``OSError`` when it
-        cannot be written, and ``ValueError`` for a ``uid`` that ``photo_uid``
-        did not make: it names the file, and the index is only read with such.
+        A saved or deleted photo is left as it is, and without a readable index
+        nothing is saved. Raises ``OSError`` when it cannot be written, and
+        ``ValueError`` for a ``uid`` that ``photo_uid`` did not make: it names
+        the file, and the index is only read with such.
         """
         if not _is_uid(uid):
             raise ValueError("not a photo uid")
 
-        async def add() -> None:
+        async def add() -> bool:
             if not self._readable or self.knows(uid):
-                return
+                return False
             if not self._indexed and not await self._async_save():
                 raise OSError("the photo index cannot be written")
-            extension = _extension(content)
-            await self._async_write(uid, "small", extension, content)
-            self._photos[uid] = SavedPhoto(uid, code, int(now), extension, None, False)
+            photo = SavedPhoto(uid, code, int(now), _extension(content), False)
+            path = self._folder / _file_name(uid, photo.extension)
+            await self._hass.async_add_executor_job(_write, path, content)
+            self._photos[uid] = photo
             await self._async_save()
+            return True
 
-        await self._async_change(add)
-
-    async def async_set_large(self, uid: str, content: bytes | None) -> None:
-        """Save the large picture of a saved photo, or that there is none.
-
-        Only the first answer counts. Raises ``OSError`` when the picture cannot
-        be written.
-        """
-
-        async def set_large() -> None:
-            photo = self._photos.get(uid)
-            if photo is None or photo.large is not None:
-                return
-            large: str | Literal[False] = False
-            if content is not None:
-                large = _extension(content)
-                await self._async_write(uid, "large", large, content)
-            self._photos[uid] = replace(photo, large=large)
-            await self._async_save()
-
-        await self._async_change(set_large)
+        return await self._async_change(add)
 
     async def async_prune(self, now: float, days: int) -> int:
         """Delete the unstarred photos that are too old or too many.
 
         Return how many were deleted. The index is written before the files are
-        deleted, so that none of them is ever asked from the robot again.
+        deleted, so that none of them is asked from the robot again.
         """
 
         async def prune() -> int:
@@ -293,13 +261,7 @@ class PhotoStore:
             if not expired:
                 return 0
             paths = [
-                path
-                for photo in expired
-                for path in (
-                    self.path(photo.uid, "small"),
-                    self.path(photo.uid, "large"),
-                )
-                if path is not None
+                path for photo in expired if (path := self.path(photo.uid)) is not None
             ]
             for photo in expired:
                 self._forget(photo.uid)
@@ -359,11 +321,13 @@ class PhotoStore:
         dropped = [
             uid
             for uid, photo in self._photos.items()
-            if not photo.starred and _file_name(uid, "small", photo.small) not in names
+            if not photo.starred and _file_name(uid, photo.extension) not in names
         ]
         for uid in dropped:
             self._forget(uid)
-        listed = {name for photo in self._photos.values() for name in _listed(photo)}
+        listed = {
+            _file_name(uid, photo.extension) for uid, photo in self._photos.items()
+        }
         self._missing = listed - names
         if self._missing:
             _LOGGER.debug(
@@ -383,10 +347,7 @@ class PhotoStore:
         # Left by a delete or a write that failed or was interrupted. A starred
         # photo keeps every picture of it, also one the index does not name.
         starred = tuple(
-            f"{uid}-{size}."
-            for uid, photo in self._photos.items()
-            if photo.starred
-            for size in ("small", "large")
+            f"{uid}." for uid, photo in self._photos.items() if photo.starred
         )
         if unlisted := {
             name
@@ -409,12 +370,6 @@ class PhotoStore:
         self._gone[uid] = None
         while len(self._gone) > PHOTO_MAX_GONE:
             del self._gone[next(iter(self._gone))]
-
-    async def _async_write(
-        self, uid: str, size: PhotoSize, extension: str, content: bytes
-    ) -> None:
-        path = self._folder / _file_name(uid, size, extension)
-        await self._hass.async_add_executor_job(_write, path, content)
 
     async def _async_delete_files(self, paths: list[Path]) -> None:
         if errors := await self._hass.async_add_executor_job(_unlink, paths):

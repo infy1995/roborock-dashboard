@@ -27,7 +27,6 @@ DUID = "fake-duid-media-1234"
 VACUUM = vacuum_hash(DUID)
 JPG = b"\xff\xd8\xff not a real picture"
 PNG = b"\x89PNG\r\n\x1a\n not a real picture"
-LARGE_JPG = b"\xff\xd8\xff not a real large picture"
 UIDS = tuple(photo_uid(f"FAKEPHOTO-{number}") for number in range(5))
 
 
@@ -43,8 +42,8 @@ def day_of(seen: int) -> str:
 
 
 def photo(uid: str, seen: int, code: int | None = 49, **changes: Any) -> SavedPhoto:
-    """An entry: unstarred, a small jpg, the large picture not tried."""
-    return replace(SavedPhoto(uid, code, seen, "jpg", None, False), **changes)
+    """An entry: an unstarred jpg."""
+    return replace(SavedPhoto(uid, code, seen, "jpg", False), **changes)
 
 
 def folder(hass: HomeAssistant, vacuum: str = VACUUM) -> Path:
@@ -69,17 +68,9 @@ def seed(
     path = folder(hass, vacuum)
     path.mkdir(parents=True, exist_ok=True)
     for item in photos:
-        files = {f"{item.uid}-small.{item.small}": item.small}
-        if item.large:
-            files[f"{item.uid}-large.{item.large}"] = str(item.large)
-        for name, extension in files.items():
-            if name in without:
-                continue
-            if extension == "png":
-                content = PNG
-            else:
-                content = LARGE_JPG if "-large." in name else JPG
-            (path / name).write_bytes(content)
+        name = f"{item.uid}.{item.extension}"
+        if name not in without:
+            (path / name).write_bytes(PNG if item.extension == "png" else JPG)
 
 
 async def setup_integration(hass: HomeAssistant) -> MockConfigEntry:

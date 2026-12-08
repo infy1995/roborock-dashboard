@@ -15,13 +15,14 @@ on.
 
 ## What is saved, and when
 
-- Only the photos of the obstacles that the vacuum's current map shows. Nothing
-  from past cleans, and the photos of another floor only once that floor is the
-  current map.
+- Only the photos of the obstacles that the vacuum's current map shows, as in
+  the Roborock app. Nothing from past cleans, and the photos of another floor
+  only once that floor is the current map.
+- A photo that was not saved before the map lost it (with the next clean) cannot
+  be had later, so saving has to be on beforehand.
 - One photo at a time, with the updates of the core Roborock integration and
   after the timeline and the clean history, also while the vacuum cleans.
-- First the small picture, later the large one. Some obstacles may have no large
-  picture.
+- The full picture of the robot's camera is saved.
 
 The pictures are read through the core Roborock integration over the Roborock
 cloud. If something is missing, see

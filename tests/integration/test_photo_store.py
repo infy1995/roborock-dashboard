@@ -18,7 +18,6 @@ from homeassistant.util.file import WriteError
 from custom_components.roborock_dashboard import photo_store
 from custom_components.roborock_dashboard.history_file import history_store_key
 from custom_components.roborock_dashboard.photo_store import (
-    PhotoSize,
     PhotoStore,
     SavedPhoto,
     async_delete_photos,
@@ -35,9 +34,8 @@ OTHER = vacuum_hash("fake-duid-0002")
 UID = photo_uid("p1")
 UID_2 = photo_uid("p2")
 UID_3 = photo_uid("p3")
-JPEG = b"\xff\xd8\xff\xe0 small"
-JPEG_LARGE = b"\xff\xd8\xff\xe0 large"
-PNG = b"\x89PNG\r\n\x1a\n small"
+JPEG = b"\xff\xd8\xff\xe0 picture"
+PNG = b"\x89PNG\r\n\x1a\n picture"
 DAY = 86400
 NOW = 1_800_000_000
 UNREADABLE = f"Obstacle photo index {VACUUM[:6]} unreadable: "
@@ -84,8 +82,8 @@ def _all_paths(tmp_path: Path) -> list[str]:
 
 def _leave_unlisted(tmp_path: Path) -> None:
     """Add what a crash between two writes can leave behind."""
-    (_folder(tmp_path) / f"{UID_3}-small.jpg").write_bytes(JPEG)
-    (_folder(tmp_path) / f"{UID_3}-small.jpg.tmp").write_bytes(JPEG)
+    (_folder(tmp_path) / f"{UID_3}.jpg").write_bytes(JPEG)
+    (_folder(tmp_path) / f"{UID_3}.jpg.tmp").write_bytes(JPEG)
 
 
 def _write_index(tmp_path: Path, data: Any, version: int = 1) -> None:
@@ -100,8 +98,7 @@ def _entry(uid: str = UID, **changes: Any) -> dict[str, Any]:
         "uid": uid,
         "code": 49,
         "seen": NOW,
-        "small": "jpg",
-        "large": None,
+        "extension": "jpg",
         "starred": False,
         **changes,
     }
@@ -139,14 +136,14 @@ async def test_add_and_reload(hass: HomeAssistant, tmp_path: Path) -> None:
     await store.async_flush()
 
     again = await _loaded(hass)
-    first = SavedPhoto(UID, 49, NOW, "jpg", None, False)
-    second = SavedPhoto(UID_2, None, NOW + 5, "png", None, False)
+    first = SavedPhoto(UID, 49, NOW, "jpg", False)
+    second = SavedPhoto(UID_2, None, NOW + 5, "png", False)
     assert again.photos() == [second, first]
     assert again.get(UID) == first
     assert again.knows(UID)
     assert not again.knows(UID_3)
-    assert _files(tmp_path) == {f"{UID}-small.jpg": JPEG, f"{UID_2}-small.png": PNG}
-    assert again.path(UID, "small") == _folder(tmp_path) / f"{UID}-small.jpg"
+    assert _files(tmp_path) == {f"{UID}.jpg": JPEG, f"{UID_2}.png": PNG}
+    assert again.path(UID) == _folder(tmp_path) / f"{UID}.jpg"
 
 
 async def test_nothing_of_the_robot_is_stored(
@@ -154,7 +151,6 @@ async def test_nothing_of_the_robot_is_stored(
 ) -> None:
     store = await _loaded(hass)
     await store.async_add(UID, 49, JPEG, NOW)
-    await store.async_set_large(UID, JPEG_LARGE)
 
     paths = _all_paths(tmp_path)
     assert any(UID in path for path in paths)
@@ -163,31 +159,14 @@ async def test_nothing_of_the_robot_is_stored(
     assert "p1" not in text
 
 
-async def test_large_states(hass: HomeAssistant, tmp_path: Path) -> None:
+async def test_add_says_whether_it_saved(hass: HomeAssistant) -> None:
     store = await _loaded(hass)
-    await store.async_add(UID, 49, JPEG, NOW)
-    await store.async_add(UID_2, 50, JPEG, NOW)
-    assert store.get(UID).large is None
-    assert store.path(UID, "large") is None
 
-    await store.async_set_large(UID, JPEG_LARGE)
-    await store.async_set_large(UID_2, None)
-    assert store.get(UID).large == "jpg"
-    assert store.get(UID_2).large is False
-
-    again = await _loaded(hass)
-    assert again.get(UID).large == "jpg"
-    assert again.get(UID_2).large is False
-    assert again.path(UID, "large") == _folder(tmp_path) / f"{UID}-large.jpg"
-    assert again.path(UID_2, "large") is None
-    assert _files(tmp_path)[f"{UID}-large.jpg"] == JPEG_LARGE
-
-    # One try per photo: a second answer changes nothing.
-    await again.async_set_large(UID, None)
-    await again.async_set_large(UID_2, JPEG_LARGE)
-    assert again.get(UID).large == "jpg"
-    assert again.get(UID_2).large is False
-    assert f"{UID_2}-large.jpg" not in _files(tmp_path)
+    assert await store.async_add(UID, 49, JPEG, NOW) is True
+    assert await store.async_add(UID, 49, JPEG, NOW) is False
+    # Nor a deleted one.
+    await store.async_prune(NOW + 8 * DAY, 7)
+    assert await store.async_add(UID, 49, JPEG, NOW) is False
 
 
 async def test_adding_a_known_photo_changes_nothing(
@@ -198,8 +177,8 @@ async def test_adding_a_known_photo_changes_nothing(
 
     await store.async_add(UID, 50, PNG, NOW + DAY)
 
-    assert store.photos() == [SavedPhoto(UID, 49, NOW, "jpg", None, False)]
-    assert _files(tmp_path) == {f"{UID}-small.jpg": JPEG}
+    assert store.photos() == [SavedPhoto(UID, 49, NOW, "jpg", False)]
+    assert _files(tmp_path) == {f"{UID}.jpg": JPEG}
 
 
 async def test_only_a_photo_uid_is_added(hass: HomeAssistant, tmp_path: Path) -> None:
@@ -211,7 +190,7 @@ async def test_only_a_photo_uid_is_added(hass: HomeAssistant, tmp_path: Path) ->
         with pytest.raises(ValueError, match="not a photo uid"):
             await store.async_add(uid, 49, JPEG, NOW)
 
-    assert _files(tmp_path) == {f"{UID}-small.jpg": JPEG}
+    assert _files(tmp_path) == {f"{UID}.jpg": JPEG}
     again = await _loaded(hass)
     assert again.readable
     assert [photo.uid for photo in again.photos()] == [UID]
@@ -222,7 +201,6 @@ async def test_prune_by_age_and_count(
 ) -> None:
     store = await _loaded(hass)
     await store.async_add(UID, 49, JPEG, NOW - 8 * DAY)
-    await store.async_set_large(UID, JPEG_LARGE)
     await store.async_add(UID_2, 50, JPEG, NOW - 30 * DAY)
     _star(tmp_path, UID_2)
     store = await _loaded(hass)
@@ -232,7 +210,7 @@ async def test_prune_by_age_and_count(
     assert store.get(UID) is None
     assert store.knows(UID)
     assert store.get(UID_2).starred
-    assert _files(tmp_path) == {f"{UID_2}-small.jpg": JPEG}
+    assert _files(tmp_path) == {f"{UID_2}.jpg": JPEG}
     assert (await _loaded(hass)).knows(UID)
     assert await store.async_prune(NOW, 7) == 0
 
@@ -245,7 +223,7 @@ async def test_prune_by_age_and_count(
     assert await store.async_prune(NOW, 7) == 1
 
     assert [photo.uid for photo in store.photos()] == [uids[2], uids[1], UID_2]
-    assert f"{uids[0]}-small.jpg" not in _files(tmp_path)
+    assert f"{uids[0]}.jpg" not in _files(tmp_path)
 
 
 async def test_the_deleted_ids_are_limited(
@@ -279,10 +257,9 @@ async def test_unreadable_store_touches_nothing(
     assert not store.readable
     assert store.photos() == []
     assert store.get(UID) is None
-    assert store.path(UID, "small") is None
+    assert store.path(UID) is None
     assert await store.async_prune(NOW, 7) == 0
-    await store.async_add(UID_2, 50, JPEG, NOW)
-    await store.async_set_large(UID, JPEG_LARGE)
+    assert await store.async_add(UID_2, 50, JPEG, NOW) is False
     await store.async_flush()
     assert _index(tmp_path).read_bytes() == index
     assert _files(tmp_path) == files
@@ -322,14 +299,27 @@ async def test_broken_index_touches_nothing(
         {"photos": [_entry("../../secrets")], "gone": []},
         {"photos": [_entry(code="49")], "gone": []},
         {"photos": [_entry(seen=None)], "gone": []},
-        {"photos": [_entry(small="../x")], "gone": []},
-        {"photos": [_entry(large=True)], "gone": []},
+        {"photos": [_entry(extension="../x")], "gone": []},
+        # The layout with two pictures was never released.
+        {
+            "photos": [
+                {
+                    "uid": UID,
+                    "code": 49,
+                    "seen": NOW,
+                    "small": "jpg",
+                    "large": None,
+                    "starred": False,
+                }
+            ],
+            "gone": [],
+        },
         {"photos": [_entry(starred=1)], "gone": []},
         {"photos": [], "gone": [""]},
         {"photos": [], "gone": [5]},
         {"photos": [_entry()], "gone": [UID]},
         # One uid twice: keeping either entry could lose the star of the other.
-        {"photos": [_entry(starred=True), _entry(small="png")], "gone": []},
+        {"photos": [_entry(starred=True), _entry(extension="png")], "gone": []},
     ],
 )
 async def test_data_of_another_shape_touches_nothing(
@@ -369,9 +359,8 @@ async def test_missing_file_drops_the_entry(
 ) -> None:
     store = await _loaded(hass)
     await store.async_add(UID, 49, JPEG, NOW)
-    await store.async_set_large(UID, JPEG_LARGE)
     await store.async_add(UID_2, 50, JPEG, NOW)
-    (_folder(tmp_path) / f"{UID}-small.jpg").unlink()
+    (_folder(tmp_path) / f"{UID}.jpg").unlink()
 
     store = await _loaded(hass)
 
@@ -380,7 +369,7 @@ async def test_missing_file_drops_the_entry(
     assert store.knows(UID)
     assert _stored(tmp_path)["gone"] == [UID]
     assert [item["uid"] for item in _stored(tmp_path)["photos"]] == [UID_2]
-    assert _files(tmp_path) == {f"{UID_2}-small.jpg": JPEG}
+    assert _files(tmp_path) == {f"{UID_2}.jpg": JPEG}
     assert f"Obstacle photo index {VACUUM[:6]}: 1 entries without a file" in caplog.text
 
 
@@ -419,56 +408,48 @@ async def test_no_folder_is_fine_while_no_photo_is_listed(
 
     assert store.readable
     await store.async_add(UID_2, 50, JPEG, NOW)
-    assert _files(tmp_path) == {f"{UID_2}-small.jpg": JPEG}
+    assert _files(tmp_path) == {f"{UID_2}.jpg": JPEG}
 
 
-@pytest.mark.parametrize(("missing", "left"), [("small", "large"), ("large", "small")])
 async def test_a_starred_photo_with_a_missing_file_stays(
-    hass: HomeAssistant,
-    tmp_path: Path,
-    caplog: pytest.LogCaptureFixture,
-    missing: PhotoSize,
-    left: PhotoSize,
+    hass: HomeAssistant, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     store = await _loaded(hass)
     await store.async_add(UID, 49, JPEG, NOW)
-    await store.async_set_large(UID, JPEG_LARGE)
     _star(tmp_path, UID)
-    (_folder(tmp_path) / f"{UID}-{missing}.jpg").unlink()
-    index, files = _index(tmp_path).read_bytes(), _files(tmp_path)
+    (_folder(tmp_path) / f"{UID}.jpg").unlink()
+    index = _index(tmp_path).read_bytes()
 
     for _ in range(2):
         store = await _loaded(hass)
 
-        assert store.get(UID) == SavedPhoto(UID, 49, NOW, "jpg", "jpg", True)
-        assert store.path(UID, missing) is None
-        assert store.path(UID, left) == _folder(tmp_path) / f"{UID}-{left}.jpg"
+        assert store.get(UID) == SavedPhoto(UID, 49, NOW, "jpg", True)
+        assert store.path(UID) is None
         assert _index(tmp_path).read_bytes() == index
-        assert _files(tmp_path) == files
+        assert _files(tmp_path) == {}
     assert (
         f"Obstacle photo index {VACUUM[:6]}: 1 files of saved photos are missing"
         in caplog.text
     )
 
 
-@pytest.mark.parametrize("large", [None, False])
 async def test_a_starred_photo_keeps_all_its_pictures(
-    hass: HomeAssistant, tmp_path: Path, large: bool | None
+    hass: HomeAssistant, tmp_path: Path
 ) -> None:
-    """A crash can leave a picture of it that the index does not name."""
-    _write_index(tmp_path, {"photos": [_entry(starred=True, large=large)], "gone": []})
+    """Also a file of its id that the index does not name."""
+    _write_index(tmp_path, {"photos": [_entry(starred=True)], "gone": []})
     _folder(tmp_path).mkdir(parents=True)
-    pictures = {f"{UID}-large.jpg": JPEG_LARGE, f"{UID}-small.png": PNG}
+    pictures = {f"{UID}.png": PNG, f"{UID}.other.jpg": JPEG}
     for name, content in pictures.items():
         (_folder(tmp_path) / name).write_bytes(content)
-    for name in (f"{UID}-large.jpg.tmp", f"{UID}-small.jpg.tmp"):
+    # Temporary files, and a name that only begins like the id.
+    for name in (f"{UID}.jpg.tmp", f"{UID}.png.tmp", f"{UID}-small.jpg"):
         (_folder(tmp_path) / name).write_bytes(JPEG)
 
     store = await _loaded(hass)
 
     assert store.get(UID).starred
-    assert store.path(UID, "small") is None
-    assert store.path(UID, "large") is None
+    assert store.path(UID) is None
     assert _files(tmp_path) == pictures
 
 
@@ -478,18 +459,16 @@ async def test_unlisted_files_are_deleted_on_load(
     store = await _loaded(hass)
     await store.async_add(UID, 49, JPEG, NOW)
     await store.async_add(UID_2, 50, JPEG, NOW)
-    await store.async_set_large(UID_2, None)
     _leave_unlisted(tmp_path)
-    # Large pictures that were written but never listed as such.
-    (_folder(tmp_path) / f"{UID}-large.jpg").write_bytes(JPEG_LARGE)
-    (_folder(tmp_path) / f"{UID_2}-large.jpg").write_bytes(JPEG_LARGE)
+    # A second file of a listed id, which the entry does not name.
+    (_folder(tmp_path) / f"{UID}.png").write_bytes(PNG)
 
     store = await _loaded(hass)
 
-    assert _files(tmp_path) == {f"{UID}-small.jpg": JPEG, f"{UID_2}-small.jpg": JPEG}
+    assert _files(tmp_path) == {f"{UID}.jpg": JPEG, f"{UID_2}.jpg": JPEG}
     assert not store.knows(UID_3)
     assert (
-        f"Obstacle photo index {VACUUM[:6]}: deleting 4 unlisted files" in caplog.text
+        f"Obstacle photo index {VACUUM[:6]}: deleting 3 unlisted files" in caplog.text
     )
 
 
@@ -508,7 +487,7 @@ async def test_prune_saves_before_it_deletes(
     with monkeypatch.context() as patched:
         patched.setattr(Path, "unlink", fail)
         assert await store.async_prune(NOW, 7) == 1
-        assert _files(tmp_path) == {f"{UID}-small.jpg": JPEG}
+        assert _files(tmp_path) == {f"{UID}.jpg": JPEG}
         assert (
             f"Obstacle photo index {VACUUM[:6]}: 1 files not deleted: PermissionError"
             in caplog.text
@@ -526,9 +505,7 @@ async def test_no_file_for_a_pruned_uid(hass: HomeAssistant, tmp_path: Path) -> 
     await store.async_add(UID, 49, JPEG, NOW - 8 * DAY)
     await store.async_prune(NOW, 7)
 
-    await store.async_set_large(UID, JPEG_LARGE)
     await store.async_add(UID, 49, JPEG, NOW)
-    await store.async_set_large(UID_2, JPEG_LARGE)
 
     assert store.photos() == []
     assert _files(tmp_path) == {}
@@ -538,9 +515,8 @@ async def test_path_only_for_known(hass: HomeAssistant) -> None:
     store = await _loaded(hass)
     await store.async_add(UID, 49, JPEG, NOW)
 
-    assert store.path("../x", "small") is None
-    assert store.path(UID_2, "small") is None
-    assert store.path(UID, "large") is None
+    assert store.path("../x") is None
+    assert store.path(UID_2) is None
 
 
 async def test_no_file_before_the_index_is_written(
@@ -569,7 +545,7 @@ async def test_unwritten_index_keeps_the_files(
 ) -> None:
     store = await _loaded(hass)
     await store.async_add(UID, 49, JPEG, NOW - 8 * DAY)
-    (_folder(tmp_path) / f"{UID_2}-small.jpg").write_bytes(JPEG)
+    (_folder(tmp_path) / f"{UID_2}.jpg").write_bytes(JPEG)
 
     async def fail(self: Any, mode: str, json_data: str | bytes) -> None:
         raise OSError("read-only file system")
@@ -577,7 +553,7 @@ async def test_unwritten_index_keeps_the_files(
     with monkeypatch.context() as patched:
         patched.setattr(REAL_STORE_IO, "async_write", fail)
         assert await store.async_prune(NOW, 7) == 1
-    assert f"{UID}-small.jpg" in _files(tmp_path)
+    assert f"{UID}.jpg" in _files(tmp_path)
 
     await store.async_flush()
     assert _stored(tmp_path) == {"photos": [], "gone": [UID]}
@@ -588,8 +564,7 @@ async def test_unwritten_index_after_dropping_an_entry(
 ) -> None:
     store = await _loaded(hass)
     await store.async_add(UID, 49, JPEG, NOW)
-    await store.async_set_large(UID, JPEG_LARGE)
-    (_folder(tmp_path) / f"{UID}-small.jpg").unlink()
+    (_folder(tmp_path) / f"{UID}.jpg").unlink()
     _leave_unlisted(tmp_path)
     files = _files(tmp_path)
 
@@ -613,7 +588,7 @@ async def test_while_stopping_no_file_is_deleted(
 
     assert await store.async_prune(NOW, 7) == 1
 
-    assert _files(tmp_path) == {f"{UID}-small.jpg": JPEG}
+    assert _files(tmp_path) == {f"{UID}.jpg": JPEG}
 
 
 async def test_failed_file_write_leaves_nothing(
@@ -658,7 +633,7 @@ async def test_a_cancelled_caller_leaves_no_file_without_its_entry(
 
     assert adding.cancelled()
     assert [item["uid"] for item in _stored(tmp_path)["photos"]] == [UID]
-    assert _files(tmp_path) == {f"{UID}-small.jpg": JPEG}
+    assert _files(tmp_path) == {f"{UID}.jpg": JPEG}
 
 
 async def test_delete_photos(
@@ -672,7 +647,7 @@ async def test_delete_photos(
 
     assert not _folder(tmp_path).exists()
     assert not _index(tmp_path).exists()
-    assert _files(tmp_path, OTHER) == {f"{UID}-small.jpg": JPEG}
+    assert _files(tmp_path, OTHER) == {f"{UID}.jpg": JPEG}
     assert _index(tmp_path, OTHER).exists()
     assert f"Deleted the obstacle photos {VACUUM[:6]}" in caplog.text
     # Nothing there: deleting again is fine.
@@ -691,7 +666,7 @@ async def test_delete_photos_needs_a_vacuum_hash(
 
     await async_delete_photos(hass, vacuum)
 
-    assert _files(tmp_path) == {f"{UID}-small.jpg": JPEG}
+    assert _files(tmp_path) == {f"{UID}.jpg": JPEG}
     assert "Not deleting obstacle photos: not a vacuum hash" in caplog.text
 
 

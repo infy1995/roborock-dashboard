@@ -15,7 +15,6 @@ from tests.integration.test_setup import _coordinator
 from tests.photo_helpers import (
     DUID,
     JPG,
-    LARGE_JPG,
     PNG,
     UIDS,
     VACUUM,
@@ -51,7 +50,7 @@ def _ours(caplog: pytest.LogCaptureFixture) -> str:
 
 def test_photo_url_is_a_bare_path() -> None:
     # Home Assistant signs only a path without a query.
-    assert photo_url("v", "u", "small") == "/api/roborock_dashboard/photo/v/u/small"
+    assert photo_url("v", "u") == "/api/roborock_dashboard/photo/v/u"
 
 
 async def test_view_serves_the_photo(
@@ -65,22 +64,38 @@ async def test_view_serves_the_photo(
     seed(
         hass,
         hass_storage,
-        [photo(UIDS[0], seen, large="jpg"), photo(UIDS[1], seen, small="png")],
+        [photo(UIDS[0], seen), photo(UIDS[1], seen, extension="png")],
     )
     await setup_integration(hass)
     client = await hass_client()
 
-    for uid, size, content, content_type in (
-        (UIDS[0], "small", JPG, "image/jpeg"),
-        (UIDS[0], "large", LARGE_JPG, "image/jpeg"),
-        (UIDS[1], "small", PNG, "image/png"),
+    for uid, content, content_type in (
+        (UIDS[0], JPG, "image/jpeg"),
+        (UIDS[1], PNG, "image/png"),
     ):
-        response = await client.get(photo_url(VACUUM, uid, size))
+        response = await client.get(photo_url(VACUUM, uid))
         assert response.status == HTTPStatus.OK
         assert response.content_type == content_type
         assert response.headers["Cache-Control"] == "private"
         assert response.headers["X-Content-Type-Options"] == "nosniff"
         assert await response.read() == content
+
+
+async def test_old_url_with_a_size_is_not_served(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    hass_client,
+) -> None:
+    make_roborock_entry([_coordinator(DUID)])
+    seed(hass, hass_storage, [photo(UIDS[0], seen_at(1, 12, 0))])
+    await setup_integration(hass)
+    client = await hass_client()
+
+    for size in ("small", "large"):
+        response = await client.get(f"{photo_url(VACUUM, UIDS[0])}/{size}")
+        assert response.status == HTTPStatus.NOT_FOUND
+        assert JPG not in await response.read()
 
 
 async def test_view_needs_auth(
@@ -95,9 +110,9 @@ async def test_view_needs_auth(
     client = await hass_client_no_auth()
 
     for url in (
-        photo_url(VACUUM, UIDS[0], "small"),
-        photo_url(VACUUM, UIDS[0], "small") + "?authSig=forged",
-        photo_url(VACUUM, UNKNOWN_UID, "small"),
+        photo_url(VACUUM, UIDS[0]),
+        photo_url(VACUUM, UIDS[0]) + "?authSig=forged",
+        photo_url(VACUUM, UNKNOWN_UID),
     ):
         response = await client.get(url)
         assert response.status == HTTPStatus.UNAUTHORIZED
@@ -116,9 +131,9 @@ async def test_view_only_reads(
     client = await hass_client()
 
     for method in (client.post, client.put, client.delete):
-        response = await method(photo_url(VACUUM, UIDS[0], "small"))
+        response = await method(photo_url(VACUUM, UIDS[0]))
         assert response.status == HTTPStatus.METHOD_NOT_ALLOWED
-    assert (folder(hass) / f"{UIDS[0]}-small.jpg").is_file()
+    assert (folder(hass) / f"{UIDS[0]}.jpg").is_file()
 
 
 async def test_view_404(
@@ -129,38 +144,38 @@ async def test_view_404(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     make_roborock_entry([_coordinator(DUID)])
-    # Saved, but without a large picture.
-    seed(hass, hass_storage, [photo(UIDS[0], seen_at(1, 12, 0), large=False)])
-    await setup_integration(hass)
-    # A file of another size must not be reachable by naming that size.
-    await hass.async_add_executor_job(
-        (folder(hass) / f"{UIDS[0]}-huge.jpg").write_bytes, b"other"
+    # Starred, so it stays although its file is gone.
+    seed(
+        hass,
+        hass_storage,
+        [photo(UIDS[0], seen_at(1, 12, 0)), photo(UIDS[1], 0, starred=True)],
+        without=(f"{UIDS[1]}.jpg",),
     )
+    await setup_integration(hass)
     client = await hass_client()
 
-    for vacuum, uid, size, reason in (
-        ("0" * 16, UIDS[0], "small", "unknown vacuum"),
-        ("nonsense", UIDS[0], "small", "unknown vacuum"),
-        (VACUUM, UNKNOWN_UID, "small", "no such file"),
-        (VACUUM, "..%5C..%5Csecrets.yaml", "small", "no such file"),
-        (VACUUM, UIDS[0], "huge", "unknown size"),
-        (VACUUM, UIDS[0], "large", "no such file"),
+    for vacuum, uid, reason in (
+        ("0" * 16, UIDS[0], "unknown vacuum"),
+        ("nonsense", UIDS[0], "unknown vacuum"),
+        (VACUUM, UNKNOWN_UID, "no such file"),
+        (VACUUM, "..%5C..%5Csecrets.yaml", "no such file"),
+        (VACUUM, UIDS[1], "no such file"),
     ):
         caplog.clear()
-        url = f"/api/roborock_dashboard/photo/{vacuum}/{uid}/{size}"
+        url = f"/api/roborock_dashboard/photo/{vacuum}/{uid}"
         response = await client.get(url)
         assert response.status == HTTPStatus.NOT_FOUND, url
         assert f"Obstacle photo not served: {reason}" in _ours(caplog)
-        assert UIDS[0] not in _ours(caplog)
+        assert uid not in _ours(caplog)
         assert DUID not in _ours(caplog)
 
 
 @pytest.mark.parametrize(
     "tail",
     [
-        "..%2F../small",
+        "..%2F..",
         f"{UIDS[0]}/..%2F..%2Fsecrets.yaml",
-        "..%2F..%2F..%2Fsecrets.yaml/small",
+        "..%2F..%2F..%2Fsecrets.yaml",
     ],
 )
 async def test_view_refuses_a_path_out_of_the_folder(
@@ -195,7 +210,7 @@ async def test_view_404_for_a_pruned_photo(
     seed(hass, hass_storage, [photo(UIDS[0], seen)])
     entry = await setup_integration(hass)
     client = await hass_client()
-    url = photo_url(VACUUM, UIDS[0], "small")
+    url = photo_url(VACUUM, UIDS[0])
     assert (await client.get(url)).status == HTTPStatus.OK
 
     await entry.runtime_data[0].photos.store.async_prune(seen + 2 * 86400, 1)
@@ -214,9 +229,9 @@ async def test_view_404_for_a_file_gone_since_the_load(
     seed(hass, hass_storage, [photo(UIDS[0], seen_at(1, 12, 0))])
     await setup_integration(hass)
     client = await hass_client()
-    (folder(hass) / f"{UIDS[0]}-small.jpg").unlink()
+    (folder(hass) / f"{UIDS[0]}.jpg").unlink()
 
-    response = await client.get(photo_url(VACUUM, UIDS[0], "small"))
+    response = await client.get(photo_url(VACUUM, UIDS[0]))
 
     assert response.status == HTTPStatus.NOT_FOUND
     assert "Obstacle photo not served: FileNotFoundError" in _ours(caplog)
@@ -233,15 +248,14 @@ async def test_view_404_for_a_starred_photo_without_files(
     seed(
         hass,
         hass_storage,
-        [photo(UIDS[0], seen_at(1, 12, 0), large="jpg", starred=True)],
-        without=(f"{UIDS[0]}-small.jpg", f"{UIDS[0]}-large.jpg"),
+        [photo(UIDS[0], seen_at(1, 12, 0), starred=True)],
+        without=(f"{UIDS[0]}.jpg",),
     )
     await setup_integration(hass)
     client = await hass_client()
 
-    for size in ("small", "large"):
-        response = await client.get(photo_url(VACUUM, UIDS[0], size))
-        assert response.status == HTTPStatus.NOT_FOUND
+    response = await client.get(photo_url(VACUUM, UIDS[0]))
+    assert response.status == HTTPStatus.NOT_FOUND
 
 
 async def test_view_404_once_the_integration_is_unloaded(
@@ -257,5 +271,5 @@ async def test_view_404_once_the_integration_is_unloaded(
 
     assert await hass.config_entries.async_unload(entry.entry_id)
 
-    response = await client.get(photo_url(VACUUM, UIDS[0], "small"))
+    response = await client.get(photo_url(VACUUM, UIDS[0]))
     assert response.status == HTTPStatus.NOT_FOUND
