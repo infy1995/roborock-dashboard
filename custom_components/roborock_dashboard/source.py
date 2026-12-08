@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from dataclasses import fields, replace
 from typing import Any, Protocol
 
+from roborock.data.v1.v1_code_mappings import RoborockDockTypeCode
 from roborock.devices.rpc.v1_channel import BlobRpcChannel, RpcChannel, RpcStrategy
 from roborock.devices.traits.v1.obstacle_photos import parse_photo_data
 from roborock.exceptions import RoborockException
@@ -444,7 +445,16 @@ class RawCommandSource:
             return None
         if is_rotated_map(content):
             raise MapRotated("the current map is rotated")
-        return map_obstacles(content)
+        return map_obstacles(content, other_dock=self._has_other_dock())
+
+    def _has_other_dock(self) -> bool:
+        """Whether core reports a dock that is more than the plain charging one."""
+        dock = getattr(getattr(self._api, "status", None), "dock_type", None)
+        return dock not in (
+            None,
+            RoborockDockTypeCode.o0_dock,
+            RoborockDockTypeCode.unknown,
+        )
 
     def _current_map_content(self) -> Any:
         """The library's ``MapContent`` of the current map, if core holds it."""

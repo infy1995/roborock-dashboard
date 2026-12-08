@@ -315,7 +315,13 @@ class VacuumManager:
                     note = "none, no map data"
                 else:
                     photos = sum(item.uid is not None for item in found.obstacles)
-                    note = f"{len(found.obstacles)}, {photos} with a photo"
+                    skipped = found.skipped
+                    note = (
+                        f"{len(found.obstacles)}, {photos} with a photo, left out: "
+                        f"{skipped.ignored} ignored, {skipped.near_dock} near the "
+                        f"dock, {skipped.outside} outside the picture, "
+                        f"{skipped.duplicate} duplicate"
+                    )
         self._log_obstacles(note)
         return found
 

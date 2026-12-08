@@ -36,10 +36,10 @@ from custom_components.roborock_dashboard.parsing import (
     CleanRecordDetail,
     CleanTimeline,
     ObstaclePhotoRef,
+    photo_uid,
 )
 from custom_components.roborock_dashboard.photo_store import (
     PhotoStore,
-    photo_uid,
     vacuum_hash,
 )
 from custom_components.roborock_dashboard.photos import PhotoRun

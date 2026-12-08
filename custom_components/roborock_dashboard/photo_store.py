@@ -25,9 +25,6 @@ from homeassistant.helpers.storage import Store
 from .const import DOMAIN, PHOTO_MAX_GONE, PHOTO_MAX_UNSTARRED, PHOTO_STORAGE_VERSION
 from .parsing.obstacles import MAX_ACCURACY
 
-# Re-exported, as the store's callers name photos by it; mypy needs the alias.
-from .parsing.obstacles import photo_uid as photo_uid  # noqa: PLC0414
-
 _LOGGER = logging.getLogger(__name__)
 
 # Both go into paths, so nothing but these hashes is ever accepted.

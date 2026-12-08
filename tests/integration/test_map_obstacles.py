@@ -7,6 +7,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from PIL import Image
 from pytest_homeassistant.common import MockConfigEntry
+from roborock.data.v1.v1_code_mappings import RoborockDockTypeCode
 from roborock.devices.traits.v1.map_content import MapContent
 from vacuum_map_parser_base.config.image_config import ImageConfig
 from vacuum_map_parser_base.map_data import (
@@ -61,7 +62,9 @@ def make_manager(
     entity: list[str | None],
 ) -> VacuumManager:
     """A manager whose map entity is ``entity[0]``; the lookup has its own tests."""
-    manager = VacuumManager(hass, MockConfigEntry(domain="roborock"), FakeCoordinator(api))
+    manager = VacuumManager(
+        hass, MockConfigEntry(domain="roborock"), FakeCoordinator(api)
+    )
     monkeypatch.setattr(manager, "_read_map_entity", lambda: entity[0])
     return manager
 
@@ -77,7 +80,8 @@ def read(manager: VacuumManager, entity: str | None = FOUND) -> int | None:
 def test_the_source_reads_the_current_map_only() -> None:
     contents = {1: content(obstacle()), 2: content(obstacle(), obstacle(20))}
     found = RawCommandSource(api_of(contents, 2)).map_obstacles()
-    assert found is not None and len(found.obstacles) == 2
+    assert found is not None
+    assert len(found.obstacles) == 2
 
 
 @pytest.mark.parametrize(
@@ -188,4 +192,73 @@ async def test_core_updates_push_the_obstacles_on_change(
     coordinator.poll()
 
     assert pushed == [2]
+    await manager.async_stop()
+
+
+@pytest.mark.parametrize(
+    ("dock_type", "shown"),
+    [
+        (None, 1),
+        (RoborockDockTypeCode.unknown, 1),
+        (RoborockDockTypeCode.o0_dock, 1),
+        (RoborockDockTypeCode.o1_dock, 0),
+    ],
+)
+def test_the_source_takes_the_dock_type_from_the_status(
+    dock_type: RoborockDockTypeCode | None, shown: int
+) -> None:
+    # 450 robot units from the dock: only another dock than the plain one hides it.
+    found_ = content(obstacle(10))
+    assert found_.map_data is not None
+    found_.map_data.charger = Point(10 * 50 + 450, 10 * 50)
+    api = api_of({1: found_})
+    api.status.dock_type = dock_type
+    found = RawCommandSource(api).map_obstacles()
+    assert found is not None
+    assert len(found.obstacles) == shown
+
+
+async def test_what_was_left_out_is_logged(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    contents = {1: content(obstacle(10), obstacle(10), obstacle(500))}
+    manager = make_manager(hass, api_of(contents), monkeypatch, [FOUND])
+    assert read(manager) == 1
+    # Only what was left out changes.
+    contents[1] = content(obstacle(10), obstacle(500), obstacle(600))
+    assert read(manager) == 1
+
+    counts = "1, 0 with a photo, left out: 0 ignored, 0 near the dock, "
+    assert counts + "1 outside the picture, 1 duplicate" in caplog.text
+    assert counts + "2 outside the picture, 0 duplicate" in caplog.text
+
+
+async def test_a_core_update_reads_the_obstacles_of_its_own_map_entity(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    coordinator = FakeCoordinator(api_of({1: content(obstacle())}))
+    entry = MockConfigEntry(domain="roborock")
+    entry.add_to_hass(hass)
+    manager = VacuumManager(hass, entry, coordinator)
+    entity: list[str | None] = [None]
+    monkeypatch.setattr(manager, "_read_map_entity", lambda: entity[0])
+    await manager.async_start()
+    assert manager.live.obstacles is None
+
+    entity[0] = FOUND
+    coordinator.poll()
+    assert manager.live.obstacles is not None
+
+    def broken() -> None:
+        raise ValueError
+
+    monkeypatch.setattr(manager.source, "map_obstacles", broken)
+    coordinator.poll()
+    assert manager.live.obstacles is not None
+    entity[0] = "image.another_map"
+    coordinator.poll()
+    assert manager.live.obstacles is None
     await manager.async_stop()

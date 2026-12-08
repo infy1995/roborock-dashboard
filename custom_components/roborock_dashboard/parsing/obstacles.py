@@ -1,6 +1,8 @@
 """The obstacles of the maps: where they are and which have a photo."""
 
 import hashlib
+import math
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -38,17 +40,35 @@ class MapObstacle:
 
 
 @dataclass(frozen=True)
+class SkippedObstacles:
+    """How many obstacles of a map's list got no icon, by the reason."""
+
+    ignored: int = 0
+    near_dock: int = 0
+    outside: int = 0
+    duplicate: int = 0
+
+
+@dataclass(frozen=True)
 class MapObstacles:
     """The obstacles of one map and the size of its picture in pixels."""
 
     width: int
     height: int
     obstacles: tuple[MapObstacle, ...]
+    # For the log: a change of these alone is no change of what is shown.
+    skipped: SkippedObstacles = field(default=SkippedObstacles(), compare=False)
 
 
 def photo_uid(photo_id: str) -> str:
     """Return our id of a photo; the robot's own id is never kept."""
     return hashlib.sha256(photo_id.encode()).hexdigest()[:20]
+
+
+# As the app: no icon this close to the dock, in the robot's units, and farther
+# out where the dock is more than the plain charging one.
+_NEAR_DOCK = 300
+_NEAR_OTHER_DOCK = 600
 
 
 # The unnamed obstacles, for which the app shows no accuracy.
@@ -148,11 +168,33 @@ def _first_list(preferred: Any, other: Any) -> Any:
     return (other if preferred is None else preferred) or ()
 
 
-def map_obstacles(content: Any) -> MapObstacles | None:
+def _one_byte(code: Any) -> Any:
+    # The app reads the type of an ignored obstacle as one byte, the library as
+    # two.
+    return code & 0xFF if type(code) is int else code
+
+
+def _is_ignored(item: Any, ignored: set[tuple[Any, Any, Any]]) -> bool:
+    """Whether an obstacle is one the user ignored, by its place and type."""
+    code = item.details.type
+    # An ignored entry of the old form has no type: the place decides.
+    return (item.x, item.y, code) in ignored or (item.x, item.y, None) in ignored
+
+
+def _near_dock(item: Any, charger: Any, radius: int) -> bool:
+    # A charger without a place (also at 0) says nothing about what is near.
+    if charger is None or not (charger.x and charger.y):
+        return False
+    return math.hypot(item.x - charger.x, item.y - charger.y) <= radius
+
+
+def map_obstacles(content: Any, *, other_dock: bool = False) -> MapObstacles | None:
     """Return the obstacles to show on the picture of one ``MapContent``.
 
-    Without those the user ignored and those outside the picture, each ``key``
-    once. ``None`` without a picture to place them on, also a rotated one.
+    Without those the user ignored, those near the dock and those outside the
+    picture, each ``key`` once. ``other_dock``: the robot's dock is more than the
+    plain charging one, which hides more around it. ``None`` without a picture
+    to place them on, also a rotated one.
     """
     map_data = content.map_data
     image = getattr(map_data, "image", None)
@@ -164,27 +206,38 @@ def map_obstacles(content: Any) -> MapObstacles | None:
     if width <= 0 or height <= 0:
         return None
     ignored = {
-        (item.x, item.y, item.details.type)
+        (item.x, item.y, _one_byte(item.details.type))
         for item in _first_list(
             map_data.ignored_obstacles_with_photo, map_data.ignored_obstacles
         )
     }
+    radius = _NEAR_OTHER_DOCK if other_dock else _NEAR_DOCK
+    skipped: Counter[str] = Counter()
     found: dict[str, MapObstacle] = {}
     for item in _first_list(map_data.obstacles_with_photo, map_data.obstacles):
-        if (item.x, item.y, item.details.type) in ignored:
+        if _is_ignored(item, ignored):
+            skipped["ignored"] += 1
+            continue
+        if _near_dock(item, map_data.charger, radius):
+            skipped["near_dock"] += 1
             continue
         point = dimensions.to_img(item)
         x, y = point.x / width, point.y / height
         if not (0 <= x <= 1 and 0 <= y <= 1):
+            skipped["outside"] += 1
             continue
         code = _code(item.details.type)
         photo_id = _photo_id(item.details.photo_name)
         uid = None if photo_id is None else photo_uid(photo_id)
         place = f"{item.x},{item.y},{code}".encode()
         key = uid or hashlib.sha256(place).hexdigest()[:16]
+        if key in found:
+            skipped["duplicate"] += 1
+            continue
         accuracy = _accuracy(code, item.details.confidence_level)
-        found.setdefault(
-            key,
-            MapObstacle(photo_id, uid, key, code, accuracy, round(x, 4), round(y, 4)),
+        found[key] = MapObstacle(
+            photo_id, uid, key, code, accuracy, round(x, 4), round(y, 4)
         )
-    return MapObstacles(width, height, tuple(found.values()))
+    return MapObstacles(
+        width, height, tuple(found.values()), SkippedObstacles(**skipped)
+    )

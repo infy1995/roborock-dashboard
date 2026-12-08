@@ -23,6 +23,7 @@ from custom_components.roborock_dashboard.parsing import (
     MapObstacle,
     MapObstacles,
     ObstaclePhotoRef,
+    SkippedObstacles,
     map_obstacles,
     obstacle_photo_refs,
     obstacle_type,
@@ -403,3 +404,112 @@ def test_the_position_is_where_the_library_draws_the_obstacle() -> None:
     for dx, dy in ((0, 0), (SCALE - 1, SCALE - 1)):
         assert plain.image.data.getpixel((x + dx, y + dy))[:3] == wall_colour
     assert plain.image.data.getpixel((x, y - 1))[:3] != wall_colour
+
+
+def test_the_ignored_type_is_compared_as_one_byte() -> None:
+    content_ = picture(
+        obstacles=[at(1, 1, 49), at(2, 2, 50)],
+        ignored_obstacles_with_photo=[at(1, 1, 0x0100 + 49)],
+    )
+    assert codes(map_obstacles(content_)) == [50]
+
+
+def test_an_ignored_obstacle_without_a_type_matches_the_place() -> None:
+    content_ = picture(
+        obstacles=[at(1, 1, 49), at(1, 1, None), at(2, 1, 50)],
+        ignored_obstacles=[at(1, 1, None)],
+    )
+    assert codes(map_obstacles(content_)) == [50]
+
+
+# Where the dock stands in these tests, in the robot's units.
+DOCK = ((LEFT + 20) * 50, (TOP + 20) * 50)
+
+
+def around_the_dock(distance: float, photo: str | None = None) -> Obstacle:
+    details = ObstacleDetails(type=49, photo_name=photo)
+    return Obstacle(DOCK[0] + distance, DOCK[1], details)
+
+
+def near(distance: float, *, other_dock: bool, photo: str | None) -> int:
+    content_ = picture(obstacles=[around_the_dock(distance, photo)])
+    assert content_.map_data is not None
+    content_.map_data.charger = Point(*DOCK)
+    found = map_obstacles(content_, other_dock=other_dock)
+    assert found is not None
+    assert found.skipped.near_dock == 1 - len(found.obstacles)
+    return len(found.obstacles)
+
+
+@pytest.mark.parametrize("photo", [None, "p1"])
+@pytest.mark.parametrize(
+    ("distance", "other_dock", "shown"),
+    [
+        (0, False, 0),
+        (300, False, 0),
+        (301, False, 1),
+        (600, False, 1),
+        (301, True, 0),
+        (600, True, 0),
+        (601, True, 1),
+    ],
+)
+def test_no_icon_near_the_dock(
+    distance: float, other_dock: bool, shown: int, photo: str | None
+) -> None:
+    assert near(distance, other_dock=other_dock, photo=photo) == shown
+
+
+@pytest.mark.parametrize("charger", [None, Point(0, DOCK[1]), Point(DOCK[0], 0)])
+def test_a_dock_without_a_place_hides_nothing(charger: Point | None) -> None:
+    place = DOCK if charger is None else (charger.x, charger.y)
+    content_ = picture(
+        obstacles=[Obstacle(*place, ObstacleDetails())], frame=(0, 0, 1000, 1000)
+    )
+    assert content_.map_data is not None
+    content_.map_data.charger = charger
+    found = map_obstacles(content_)
+    assert found is not None
+    assert len(found.obstacles) == 1
+
+
+def test_what_was_left_out_is_counted() -> None:
+    content_ = picture(
+        obstacles=[
+            at(1, 1, 1),
+            at(2, 2, 2),
+            around_the_dock(0),
+            at(-5, 1),
+            at(-6, 1),
+            at(-7, 1),
+            at(3, 3, 3),
+            at(3, 3, 3),
+            at(3, 3, 3),
+            at(3, 3, 3),
+            at(3, 3, 3),
+        ],
+        ignored_obstacles=[at(1, 1, 1)],
+    )
+    assert content_.map_data is not None
+    content_.map_data.charger = Point(*DOCK)
+    found = map_obstacles(content_)
+    assert found is not None
+    assert codes(found) == [2, 3]
+    assert found.skipped == SkippedObstacles(
+        ignored=1, near_dock=1, outside=3, duplicate=4
+    )
+
+
+def test_the_counts_alone_are_no_change() -> None:
+    assert MapObstacles(1, 1, (), SkippedObstacles(ignored=1)) == MapObstacles(1, 1, ())
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+@pytest.mark.parametrize("axis", ["x", "y"])
+def test_a_position_that_is_no_number_is_left_out(value: float, axis: str) -> None:
+    thing = at(1, 1)
+    setattr(thing, axis, value)
+    found = map_obstacles(picture(obstacles=[thing]))
+    assert found is not None
+    assert found.obstacles == ()
+    assert found.skipped.outside == 1
