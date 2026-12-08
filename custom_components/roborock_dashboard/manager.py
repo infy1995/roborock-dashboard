@@ -55,13 +55,12 @@ type PhotoError = Literal["not_found", "busy", "no_photo", "unavailable"]
 
 @dataclass(frozen=True)
 class PhotoAnswer:
-    """What a tap on an obstacle gets: where its picture is, or why there is none.
+    """What a tap on an obstacle gets: a picture, or why there is none.
 
-    A picture is served by the photo view under the obstacle's uid, from the
-    saved photos or from memory.
+    Without an error the picture is served by the photo view under the
+    obstacle's uid, from the saved photos or from memory.
     """
 
-    where: Literal["saved", "memory"] | None = None
     error: PhotoError | None = None
     # Why, for the log and the websocket's error message; never an id.
     reason: str | None = field(default=None, compare=False)
@@ -872,7 +871,9 @@ class VacuumManager:
         does not queue for, so a refused tap holds no other vacuum up. The
         claim is released however the task ends, also cancelled before it ran.
         ``None`` when refused; the task also when it finished at once, which
-        then never took the slot.
+        then never took the slot. One that finished at once because the
+        library has another photo channel sent nothing, so it counts as no
+        request of the update and abandons no history request.
         """
         if (claim := self.photos.claim(queue=not tap)) is None:
             return None
@@ -885,13 +886,20 @@ class VacuumManager:
             run.close()
             self.photos.release(claim)
             raise
+        task.add_done_callback(lambda _: self.photos.release(claim))
+        if task.done() and not self.photos.supported:
+            _LOGGER.debug(
+                "Obstacle photo request of %s not sent: library has another "
+                "photo channel",
+                short_id(self.duid),
+            )
+            return task
         # Only for a request that exists.
         self._photo_sent = True
         if tap:
             # A user waits: a background history request gives way, as it does
             # to a live read.
             self._cancel_history("obstacle photo tap")
-        task.add_done_callback(lambda _: self.photos.release(claim))
         if not task.done():
             self._photo_task = task
             self._photo_uid = uid
@@ -1025,16 +1033,15 @@ class VacuumManager:
     def _photo_at_hand(self, uid: str) -> PhotoAnswer | None:
         """The answer to a tap from a saved picture or one in memory, if any."""
         if self.photos.store.path(uid) is not None:
-            where: Literal["saved", "memory"] = "saved"
             note = "the saved photo"
         elif self.photos.held(uid) is not None:
-            where, note = "memory", "the photo in memory"
+            note = "the photo in memory"
         else:
             return None
         _LOGGER.debug(
             "Obstacle photo tap of %s: answered from %s", short_id(self.duid), note
         )
-        return PhotoAnswer(where=where)
+        return PhotoAnswer()
 
     def _tap_refused(self, error: PhotoError, reason: str) -> PhotoAnswer:
         _LOGGER.debug(
