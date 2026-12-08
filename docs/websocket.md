@@ -364,7 +364,8 @@ from memory for 60 seconds, at most 4 for each vacuum, and written to no file.
 After that it is dropped from memory at the next use of the pictures in memory,
 or at a reload; not by a timer.
 The link is signed like those of the [photos](#roborock_dashboardphotos), but
-one to a picture in memory works only as long as it is held, so load it at once.
+one to a picture in memory works only as long as it is served, 60 seconds, so
+load it at once.
 The picture itself never goes over the websocket.
 
 Requests are not queued. The command answers `busy` while a live timeline read,

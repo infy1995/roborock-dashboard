@@ -112,7 +112,8 @@ obstacle on the map, which asks the robot for its photo.
 Without signing in, a picture is served only through a link that Home Assistant
 signed for it. The links made to show or play a photo, in the card, in Media or
 on a media player, stop working after 24 hours and when Home Assistant restarts;
-that of a photo held only in memory works only as long as it is held.
+that of a photo held only in memory works only as long as it is served, about a
+minute.
 A link that no longer works, or that was never signed, is answered with "not
 found" (404). It is not counted as a failed login, so it brings no notification
 and bans no address.

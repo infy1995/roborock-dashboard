@@ -733,16 +733,21 @@ Rules of the card:
   seen) only while the loaded picture is the one it measured; the pins also need
   the size the integration placed them for, and the card editor shows none. They
   are buttons in a layer of their own (`.map-over`) that a zoom moves, kept at a
-  constant size. "Now" keeps the pin with the focus above the switch between a
+  constant size. On a zoomed map only the pins whose head is in what is seen are
+  in the tab order; on the whole map, which cuts nothing off, all are. "Now"
+  keeps the pin with the focus above the switch between a
   clean and the last one, so that when the pins come back after their layer
   went in a redraw (another map, a picture of another size) the focus goes to
-  the pin of the same obstacle, or near the map, if nothing else took it
-  meanwhile. It is forgotten when `MapPicture` reports with `onHidden` that the
+  the pin of the same obstacle if it is in the tab order, or near the map, if
+  nothing else took it meanwhile; so does the focus when the view closes. It is forgotten when `MapPicture` reports with `onHidden` that the
   picture it showed left the page (the card out of view, a hidden tab, a held
   picture), and when the user presses a pointer or focuses anything while the
   pin is gone (listeners on the document, removed with it). The
   view of one is a native modal `<dialog>` outside the map,
-  so the map's gestures never see its events. It asks for a photo
+  so the map's gestures never see its events. It follows whether a view is
+  wanted; one the user closed (Escape, a button, a click beside it) stays closed
+  until its `close` event tells "Now", also through a redraw before that event,
+  while one the browser shows otherwise than modal is shown again as modal. It asks for a photo
   (`obstaclePhoto` of `DashboardData`) only when the user opens or steps to an
   obstacle, once, and drops an answer that comes for another showing. A press on
   a pin drags the map only once it moves (`card/src/ui/zoom-gestures.ts`).
