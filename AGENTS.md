@@ -117,6 +117,13 @@ A change that adds behaviour must be understandable from a debug log.
   what the card shows or does adds or updates a spec in `card/e2e/` (the
   `no-e2e` label only when there is nothing to see). Behaviour that needs a real
   browser (layout, scrolling, focus) gets a spec there.
+- Browser tests are few and slow: a spec is only for what needs a real browser
+  (the geometry of the layout, which element a click or touch hits, real focus,
+  scrolling, touch). Each condition, branch and state that a unit test can pin
+  stays in the unit tests, which are fast. One spec per behaviour, not one per
+  width or per condition; it is parametrised only where the layout really differs
+  (card view and panel view, a narrow and a wide map). Neither a builder nor a
+  reviewer adds a spec for a case a unit test already covers.
 - A new browser test is shown to fail with the behaviour broken before it is
   trusted.
 - `scripts/wsl_test.sh` and `scripts/wsl_card.sh` each build in one folder
