@@ -394,3 +394,49 @@ def test_the_modules_import_no_logging_and_no_home_assistant(module: Any) -> Non
     assert not [name for name in imported if "homeassistant" in name]
     assert "homeassistant" not in source.lower()
     assert "logging" not in source
+
+
+# Blocks whose header is only the fixed 8 bytes, with no count.
+
+
+def test_plank_directions_are_counted_by_the_payload_without_a_count() -> None:
+    raw = b"\x02" + u16s(0) + b"\x03" + u16s(90) + b"\x07" + u16s(180)
+    assert decode_plank_directions(parsed(block(32, raw))) == (
+        PlankDirection(2, 0),
+        PlankDirection(3, 90),
+        PlankDirection(7, 180),
+    )
+    assert decode_plank_directions(parsed(block(32, b""))) == ()
+    assert decode_plank_directions(parsed(block(32, raw, count=3))) == (
+        decode_plank_directions(parsed(block(32, raw)))
+    )
+    assert reason_of(decode_plank_directions, block(32, raw[:-1])) == "length"
+    assert reason_of(decode_plank_directions, block(32, raw, count=2)) == "length"
+    assert reason_of(decode_plank_directions, block(32, b"", count=1)) == "length"
+
+
+@pytest.mark.parametrize(
+    ("block_id", "payload", "field", "expected"),
+    [
+        (17, bytes([1, 0, 8, 16, 0, 0]), "carpet", None),
+        (18, b"\x01\x00\x01", "mop_path_flags", b"\x01\x00\x01"),
+        (24, bytes([0, 3, 4]), "floor_materials", bytes([0, 3, 4])),
+        (26, le(7, 4), "station_kind", 7),
+        (33, le(123456, 8), "stamp", 123456),
+        (32, b"\x02" + u16s(90), "plank_directions", (PlankDirection(2, 90),)),
+    ],
+)
+def test_blocks_with_an_eight_byte_header_decode(
+    block_id: int, payload: bytes, field: str, expected: object
+) -> None:
+    raw = block(block_id, payload)
+    assert len(raw) == 8 + len(payload)
+    result = decoded(raw)
+    assert result.problems == ()
+    assert result.raw == ()
+    value = getattr(result, field)
+    if block_id == 17:
+        assert value is not None
+        assert value.carpet == {0}
+    else:
+        assert value == expected

@@ -564,8 +564,16 @@ def decode_furniture(block: MapBlock) -> tuple[Furniture, ...]:
 
 
 def decode_plank_directions(block: MapBlock) -> tuple[PlankDirection, ...]:
-    """Decode the plank directions: 3 bytes each."""
-    return _each(block, _PLANK_SIZE, _plank_direction)
+    """Decode the plank directions: 3 bytes each, counted by the payload.
+
+    A real block has no count in its header; one that has a count must agree.
+    """
+    size, rest = divmod(len(block.payload), _PLANK_SIZE)
+    if rest or (block.count is not None and block.count != size):
+        raise MapBlockError("length")
+    return tuple(
+        _plank_direction(reader) for reader in _readers(block.payload, _PLANK_SIZE)
+    )
 
 
 def decode_carpet_mode_zones(block: MapBlock) -> tuple[CarpetModeZone, ...]:
