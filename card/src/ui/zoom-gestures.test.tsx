@@ -1017,6 +1017,58 @@ describe('map zoom gestures in a view with room to spare', () => {
     y: zoom().y + (y / 100 - 0.5) / zoom().scale,
   });
 
+  // The view holds the map at 0.8, so the room is 3.75 across and 1.25 down: the
+  // map is no larger than the view in height until its scale passes 1.25, and
+  // nothing can move before that, although the scale is above 1.
+  describe('while the map is still smaller than the view', () => {
+    const SMALL: Zoom = { scale: 1.2, x: 0.5, y: 0.5 };
+    const LARGER: Zoom = { scale: 1.3, x: 0.5, y: 0.5 };
+
+    it('is not zoomed, has no tab stop and starts no drag', async () => {
+      const root = await shown({ at: SMALL });
+      expect(view(root).classList.contains('zoomed')).toBe(false);
+      expect(view(root).hasAttribute('tabindex')).toBe(false);
+      await pointer(image(root), 'pointerdown', { x: 150, y: 50 });
+      await pointer(view(root), 'pointermove', { x: 100, y: 50 });
+      expect(capture).not.toHaveBeenCalled();
+      expect(zoom()).toEqual(SMALL);
+    });
+
+    it('is zoomed and can be dragged once it is larger than the view', async () => {
+      const root = await shown({ at: LARGER });
+      expect(view(root).classList.contains('zoomed')).toBe(true);
+      expect(view(root).getAttribute('tabindex')).toBe('0');
+      await pointer(image(root), 'pointerdown', { x: 150, y: 50 });
+      expect(capture).toHaveBeenCalled();
+    });
+
+    it('leaves one finger to the page, and takes it once the map can move', async () => {
+      const root = await shown({ at: SMALL });
+      const start = await touch(image(root), 'touchstart', [[1, 150, 50]]);
+      const move = await touch(image(root), 'touchmove', [[1, 150, 10]]);
+      await touch(image(root), 'touchend', [[1, 150, 10]]);
+      expect(start.defaultPrevented).toBe(false);
+      expect(move.defaultPrevented).toBe(false);
+      expect(zoom()).toEqual(SMALL);
+      memory.places.set('image.map', LARGER);
+      await act(() => {});
+      const taken = await touch(image(root), 'touchstart', [[2, 150, 50]]);
+      await touch(image(root), 'touchend', [[2, 150, 50]]);
+      expect(taken.defaultPrevented).toBe(true);
+    });
+
+    it('hands the focus to the button when a zoom leaves nothing to move', async () => {
+      const root = await shown({ at: { scale: 1.5, x: 0.5, y: 0.5 } });
+      view(root).focus();
+      expect(view(root).matches(':focus')).toBe(true);
+      // To 1.17: not whole, but the view has nothing to move any more.
+      await wheel(image(root), { ctrlKey: true, deltaY: 25 });
+      expect(zoom().scale).toBeCloseTo(1.5 * Math.exp(-0.25));
+      expect(view(root).hasAttribute('tabindex')).toBe(false);
+      expect(document.activeElement).toBe(root.querySelector('button.map-reset'));
+    });
+  });
+
   it('zooms around the pointer, in fractions of the map', async () => {
     const root = await shown({ at: { scale: 3.5, x: 0.5, y: 0.5 } });
     const before = under(100, 0);

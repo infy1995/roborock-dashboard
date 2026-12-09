@@ -335,9 +335,25 @@ describe('map picture without container units', () => {
     const rules = STYLES.slice(fallback);
     expect(rules).toContain('.map-view {\n    width: min(100%, ');
     expect(rules).toContain('.fixed .map-view {\n    aspect-ratio: var(--map-w, 4)');
+    // The whole map is drawn at 0.8 of the view, whose box the buttons keep.
     expect(rules).toContain(
-      '.map-zoom, .map-placeholder {\n    width: 100%;\n    height: 0;\n    padding-bottom: calc(100% * var(--map-h, 3) / var(--map-w, 4));',
+      '.map-zoom, .map-placeholder {\n    width: calc(100% * 0.8);\n    height: 0;\n    padding-bottom: calc(100% * 0.8 * var(--map-h, 3) / var(--map-w, 4));',
     );
+  });
+
+  it('draws the whole map at 0.8 of the box the view holds it in, and keeps that box for the buttons', () => {
+    const rule = (selector: string) => {
+      const start = STYLES.indexOf(`\n${selector} {`);
+      return STYLES.slice(start, STYLES.indexOf('\n}', start));
+    };
+    const fit = (axis: 'width' | 'height') =>
+      axis === 'width'
+        ? 'min(100cqw, 100cqh * var(--map-w, 4) / var(--map-h, 3))'
+        : 'min(100cqh, 100cqw * var(--map-h, 3) / var(--map-w, 4))';
+    expect(rule('.map-zoom, .map-placeholder')).toContain(`width: calc(0.8 * ${fit('width')});`);
+    expect(rule('.map-zoom, .map-placeholder')).toContain(`height: calc(0.8 * ${fit('height')});`);
+    expect(rule('.map-whole')).toContain(`width: ${fit('width')};`);
+    expect(rule('.map-whole')).toContain(`height: ${fit('height')};`);
   });
 
   it('has a view high enough for the buttons in its corner, whatever the map', () => {
