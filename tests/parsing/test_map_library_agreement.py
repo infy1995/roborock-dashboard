@@ -71,7 +71,11 @@ def photo(x: int, y: int, kind: int, name: bytes) -> bytes:
 
 
 def the_file(*, robot_angle: bool = True) -> bytes:
-    robot = le((LEFT + 3) * 50, 4) + le((TOP + 2) * 50, 4) + (le(200, 4) if robot_angle else b"")
+    robot = (
+        le((LEFT + 3) * 50, 4)
+        + le((TOP + 2) * 50, 4)
+        + (le(200, 4) if robot_angle else b"")
+    )
     return map_file(
         block(1, le(2500, 4) + le(3000, 4) + le(90, 4)),
         grid_block(WIDTH, HEIGHT, CELLS, origin=(TOP, LEFT), header_length=32),
@@ -113,7 +117,9 @@ def ours(data: bytes) -> MapData:
 
 
 def corners(quad: object) -> tuple[int, ...]:
-    return tuple(coordinate for point in quad.points for coordinate in (point.x, point.y))  # type: ignore[attr-defined]
+    return tuple(
+        coordinate for point in quad.points for coordinate in (point.x, point.y)
+    )  # type: ignore[attr-defined]
 
 
 def test_the_fields_both_decode_are_equal() -> None:
@@ -254,7 +260,10 @@ def test_the_grid_of_a_32_byte_header_is_the_same() -> None:
     theirs, mine = library_parse(data), ours(data)
     image = theirs.image
     assert mine.grid is not None
-    assert (mine.grid.top, mine.grid.left) == (image.dimensions.top, image.dimensions.left)
+    assert (mine.grid.top, mine.grid.left) == (
+        image.dimensions.top,
+        image.dimensions.left,
+    )
     assert (mine.grid.height, mine.grid.width) == (
         image.dimensions.height,
         image.dimensions.width,
