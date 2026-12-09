@@ -901,7 +901,7 @@ Rules of the card:
   the `zoomed` class (drag, grab cursor), the keyboard group, a drag, one
   finger (which then scrolls the page) and the focus hand-over use it, not
   `scale > 1`. A pin is `1 / INSET` times as wide as a twentieth of the map as
-  drawn (`pinWidth` of `obstacles.tsx` works from the fit box). A new size of
+  drawn (`pinWidth` of `card/src/panels/now/obstacles.tsx` works from the fit box). A new size of
   the view thus changes only what is shown and writes nothing. `useZoomGestures` listens on
   the view itself, with `addEventListener` as the wheel and touch listeners must
   not be passive, and follows the element, which is a new one after a picture
