@@ -123,7 +123,7 @@ def test_a_block_of_each_id_decodes_into_its_field() -> None:
     assert result.goto_path == MapPath(4, 9, (MapPoint(5, 6),))
     assert result.planned_path == MapPath(4, 9, (MapPoint(7, 8),))
     assert result.clean_zones == (MapZone(1, 2, 3, 4),)
-    assert result.extra_zones == (QUAD_POINTS,)
+    assert result.quad_zones == (QUAD_POINTS,)
     assert result.goto_target == MapPoint(7, 8)
     assert result.no_go_zones == (QUAD_POINTS,)
     assert result.no_mop_zones == (QUAD_POINTS,)

@@ -674,7 +674,7 @@ class MapData:
     goto_path: MapPath | None = None
     planned_path: MapPath | None = None
     clean_zones: tuple[MapZone, ...] = ()
-    extra_zones: tuple[MapQuad, ...] = ()
+    quad_zones: tuple[MapQuad, ...] = ()
     goto_target: MapPoint | None = None
     no_go_zones: tuple[MapQuad, ...] = ()
     no_mop_zones: tuple[MapQuad, ...] = ()
@@ -733,7 +733,7 @@ _DECODERS: dict[int, tuple[str, Callable[[MapBlock], Any]]] = {
     BlockType.STATION_KIND: ("station_kind", decode_whole_integer),
     BlockType.PLANK_DIRECTIONS: ("plank_directions", decode_plank_directions),
     BlockType.STAMP: ("stamp", decode_whole_integer),
-    BlockType.ZONE_QUADS_36: ("extra_zones", decode_quads),
+    BlockType.ZONE_QUADS_36: ("quad_zones", decode_quads),
     BlockType.CARPET_MODE_ZONES: ("carpet_mode_zones", decode_carpet_mode_zones),
 }
 
