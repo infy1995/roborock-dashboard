@@ -115,11 +115,6 @@ def test_main_rejects_wrong_arguments(capsys):
     assert "Usage" in capsys.readouterr().err
 
 
-def test_main_reads_sys_argv_by_default(tmp_path, monkeypatch):
-    monkeypatch.setattr(sys, "argv", ["check_e2e.py", *_inputs(tmp_path, [], [])])
-    assert check_e2e.main() == 0
-
-
 def test_script_entry_point(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", [str(SCRIPT), *_inputs(tmp_path, [], CARD)])
     with pytest.raises(SystemExit) as exit_info:

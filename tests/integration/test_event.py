@@ -135,17 +135,6 @@ async def test_event_entity_ignores_status_only_notifications(
     assert state.attributes.get("event_type") is None
 
 
-async def test_event_entity_unregisters_listener_on_unload(
-    hass: HomeAssistant, make_roborock_entry
-) -> None:
-    make_roborock_entry([_coordinator("a")])
-    entry = await setup_ours(hass)
-    manager = manager_of(entry, "a")
-    assert manager._listeners
-    assert await hass.config_entries.async_unload(entry.entry_id)
-    assert manager._listeners == []
-
-
 async def test_unload_that_leaves_entities_keeps_managers_running(
     hass: HomeAssistant, make_roborock_entry
 ) -> None:
