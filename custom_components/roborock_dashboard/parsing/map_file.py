@@ -23,6 +23,9 @@ _COUNT_END = 12
 class MapFileParseError(Exception):
     """The file is not a usable map file (the container only).
 
+    Raised for an unusable header (wrong magic, too short, a header length that
+    is too small or beyond the data) and, apart from that, for a file over
+    ``MAX_MAP_BYTES``, which raises even with a valid header.
     The message is a fixed word and never holds any of the file's bytes.
     """
 
