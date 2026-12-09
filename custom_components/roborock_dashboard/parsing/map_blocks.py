@@ -254,14 +254,31 @@ def decode_grid(block: MapBlock) -> MapGrid:
 
 @dataclass(frozen=True)
 class CarpetFlags:
-    """The flags of the carpet block, as the sets of the cell indexes they mark."""
+    """The flags of the carpet block: one byte for each cell of the grid.
 
-    # Cells with the carpet bit, as the library counts them: a removed cell too.
-    carpet: frozenset[int] = field(repr=False)
-    # Cells of a removed border or a removed area.
-    removed: frozenset[int] = field(repr=False)
-    # Cells with any other bit set.
-    unknown_bits: frozenset[int] = field(repr=False)
+    The bytes are kept as they came; the sets of the cell indexes they mark are
+    built when asked for, so that decoding costs no memory for each cell.
+    """
+
+    flags: bytes = field(repr=False)
+
+    def _marked(self, mask: int) -> frozenset[int]:
+        return frozenset(i for i, value in enumerate(self.flags) if value & mask)
+
+    @property
+    def carpet(self) -> frozenset[int]:
+        """Cells with the carpet bit, as the library counts them: removed too."""
+        return self._marked(_FLAG_CARPET)
+
+    @property
+    def removed(self) -> frozenset[int]:
+        """Cells of a removed border or a removed area."""
+        return self._marked(_FLAGS_REMOVED)
+
+    @property
+    def unknown_bits(self) -> frozenset[int]:
+        """Cells with any other bit set."""
+        return self._marked(~_FLAGS_KNOWN)
 
     @property
     def visible_carpet(self) -> frozenset[int]:
@@ -270,18 +287,13 @@ class CarpetFlags:
 
 
 def decode_carpet_flags(payload: bytes) -> CarpetFlags:
-    """Decode the carpet block: one flag byte per cell of the grid."""
-    carpet: set[int] = set()
-    removed: set[int] = set()
-    unknown: set[int] = set()
-    for index, value in enumerate(payload):
-        if value & _FLAG_CARPET:
-            carpet.add(index)
-        if value & _FLAGS_REMOVED:
-            removed.add(index)
-        if value & ~_FLAGS_KNOWN:
-            unknown.add(index)
-    return CarpetFlags(frozenset(carpet), frozenset(removed), frozenset(unknown))
+    """Decode the carpet block: one flag byte per cell of the grid.
+
+    A block longer than the largest grid cannot belong to one.
+    """
+    if len(payload) > MAX_GRID_CELLS:
+        raise MapBlockError("length")
+    return CarpetFlags(payload)
 
 
 def floor_material(materials: bytes | None, room: int) -> int | None:
@@ -366,13 +378,21 @@ def _readers(payload: bytes, stride: int) -> Iterator[_Reader]:
 def _each[T](
     block: MapBlock, stride: int, read: Callable[[_Reader], T]
 ) -> tuple[T, ...]:
-    """Read the records of a block: ``num`` of them, ``stride`` bytes each."""
-    count = block.count
-    if count is None:
-        raise MapBlockError("header")
-    if count * stride != len(block.payload):
-        raise MapBlockError("length")
+    """Read the records of a block, ``stride`` bytes each.
+
+    The payload says how many there are; a count in the header, which the real
+    robot omits on several blocks, must agree with it.
+    """
+    _record_count(block, stride)
     return tuple(read(reader) for reader in _readers(block.payload, stride))
+
+
+def _record_count(block: MapBlock, stride: int) -> int:
+    """Return how many ``stride`` byte records the payload holds, if it agrees."""
+    count, rest = divmod(len(block.payload), stride)
+    if rest or (block.count is not None and block.count != count):
+        raise MapBlockError("length")
+    return count
 
 
 def _point(reader: _Reader) -> MapPoint:
@@ -487,15 +507,18 @@ def _photo_obstacle(reader: _Reader, size: int) -> MapObstacleRecord:
 def decode_photo_obstacles(block: MapBlock) -> tuple[MapObstacleRecord, ...]:
     """Decode the obstacles with a photo, as the library does.
 
-    The size of a record is the payload over ``num``, and decides what it holds.
+    The size of a record is the payload over ``num``, and decides what it holds,
+    so unlike the others the count is needed unless the payload is empty.
     """
     count = block.count
+    if not block.payload:
+        if count:
+            raise MapBlockError("length")
+        return ()
     if count is None:
         raise MapBlockError("header")
     if count == 0:
-        if block.payload:
-            raise MapBlockError("length")
-        return ()
+        raise MapBlockError("length")
     size, rest = divmod(len(block.payload), count)
     if rest or size < _OBSTACLE_PLACE_SIZE:
         raise MapBlockError("length")
@@ -568,21 +591,12 @@ def decode_plank_directions(block: MapBlock) -> tuple[PlankDirection, ...]:
 
     A real block has no count in its header; one that has a count must agree.
     """
-    size, rest = divmod(len(block.payload), _PLANK_SIZE)
-    if rest or (block.count is not None and block.count != size):
-        raise MapBlockError("length")
-    return tuple(
-        _plank_direction(reader) for reader in _readers(block.payload, _PLANK_SIZE)
-    )
+    return _each(block, _PLANK_SIZE, _plank_direction)
 
 
 def decode_carpet_mode_zones(block: MapBlock) -> tuple[CarpetModeZone, ...]:
     """Decode the carpet mode zones: all the quads first, then all the modes."""
-    count = block.count
-    if count is None:
-        raise MapBlockError("header")
-    if count * _MODE_ZONE_SIZE != len(block.payload):
-        raise MapBlockError("length")
+    count = _record_count(block, _MODE_ZONE_SIZE)
     reader = _Reader(block.payload)
     quads = [_quad(reader) for _ in range(count)]
     return tuple(CarpetModeZone(quad, reader.u32()) for quad in quads)

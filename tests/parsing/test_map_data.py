@@ -8,6 +8,7 @@ import pytest
 
 from custom_components.roborock_dashboard.parsing import map_blocks, map_file
 from custom_components.roborock_dashboard.parsing.map_blocks import (
+    MAX_GRID_CELLS,
     AutoZone,
     BlockType,
     CarpetModeZone,
@@ -325,7 +326,7 @@ def test_carpet_mode_zones_have_their_quads_first_and_their_modes_after() -> Non
     assert reason_of(decode_carpet_mode_zones, block(39, raw[:-1], count=2)) == "length"
     assert reason_of(decode_carpet_mode_zones, block(39, raw, count=1)) == "length"
     assert decode_carpet_mode_zones(parsed(block(39, b"", count=0))) == ()
-    assert reason_of(decode_carpet_mode_zones, block(39, raw)) == "header"
+    assert len(decode_carpet_mode_zones(parsed(block(39, raw)))) == 2
 
 
 # Nothing of a block leaks.
@@ -346,8 +347,10 @@ def test_the_reasons_are_fixed_words_and_hold_no_bytes() -> None:
     assert {p.reason for p in result.problems} <= {"length", "header", "size"}
     assert len(result.problems) == len(bad)
     for problem in result.problems:
-        assert "SECRET" not in repr(problem)
-        assert repr(SECRET) not in repr(problem)
+        shown = repr(problem)
+        assert "xde" not in shown
+        assert repr(SECRET) not in shown
+        assert SECRET.decode("latin-1") not in shown
 
 
 def test_the_repr_of_a_decoded_map_shows_no_bytes() -> None:
@@ -440,3 +443,41 @@ def test_blocks_with_an_eight_byte_header_decode(
         assert value.carpet == {0}
     else:
         assert value == expected
+
+
+# The carpet flags are held as the bytes they came in.
+
+
+def test_a_carpet_block_without_a_grid_costs_no_memory_per_cell() -> None:
+    size = MAX_GRID_CELLS
+    result = decoded(block(17, bytes(size)))
+    assert result.problems == ()
+    assert result.carpet is not None
+    assert isinstance(result.carpet.flags, bytes)
+    assert len(result.carpet.flags) == size
+    held = vars(result.carpet).values()
+    assert not [value for value in held if isinstance(value, set | frozenset)]
+
+
+def test_a_carpet_block_over_the_cell_cap_is_a_problem_with_or_without_a_grid() -> None:
+    size = MAX_GRID_CELLS + 1
+    for blocks in (
+        [block(17, bytes(size))],
+        [grid_block(3, 2, GRID_CELLS), block(17, bytes(size))],
+    ):
+        result = decoded(*blocks)
+        assert result.carpet is None
+        assert result.problems == (Problem(17, "length"),)
+        assert [b.type for b in result.raw] == [17]
+
+
+def test_the_last_grid_decides_the_size_of_the_carpet() -> None:
+    first = grid_block(3, 2, GRID_CELLS)
+    last = grid_block(4, 3, bytes(12))
+    good = decoded(first, last, block(17, bytes(12)))
+    assert good.carpet is not None
+    assert good.problems == ()
+    # Sized for the first grid, it does not fit the last.
+    bad = decoded(first, last, block(17, bytes(6)))
+    assert bad.carpet is None
+    assert bad.problems == (Problem(17, "length"),)

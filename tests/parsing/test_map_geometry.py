@@ -12,6 +12,9 @@ from custom_components.roborock_dashboard.parsing.map_blocks import (
     MapQuad,
     MapWall,
     MapZone,
+    decode_auto_zones,
+    decode_carpet_mode_zones,
+    decode_furniture,
     decode_ignored_photo_obstacles,
     decode_path,
     decode_photo_obstacles,
@@ -162,22 +165,62 @@ def test_records_by_num_and_stride(
     assert reason_of(decoder, block(6, bytes(stride), count=0)) == "length"
 
 
-@pytest.mark.parametrize(
-    "decoder",
-    [
-        decode_zones,
-        decode_walls,
-        decode_quads,
-        decode_selected_rooms,
-        decode_plain_obstacles,
-        decode_photo_obstacles,
-        decode_ignored_photo_obstacles,
-    ],
-)
-def test_a_block_header_without_num_is_refused(
-    decoder: Callable[[MapBlock], Any],
+# A count in the header is optional: the real robot leaves it out on several
+# blocks, and the payload then says how many records there are.
+COUNTED = {
+    6: decode_zones,
+    9: decode_quads,
+    10: decode_walls,
+    11: decode_selected_rooms,
+    12: decode_quads,
+    13: decode_plain_obstacles,
+    14: decode_plain_obstacles,
+    15: decode_photo_obstacles,
+    16: decode_ignored_photo_obstacles,
+    19: decode_quads,
+    21: decode_auto_zones,
+    22: decode_quads,
+    25: decode_furniture,
+    36: decode_quads,
+    39: decode_carpet_mode_zones,
+}
+
+
+@pytest.mark.parametrize("block_id", sorted(COUNTED))
+def test_an_empty_block_with_an_eight_byte_header_is_no_problem(
+    block_id: int,
 ) -> None:
-    assert reason_of(decoder, block(6, bytes(16))) == "header"
+    assert COUNTED[block_id](parsed(block(block_id))) == ()
+
+
+@pytest.mark.parametrize(
+    ("block_id", "stride", "records"),
+    [(25, 23, 2), (36, 16, 3), (13, 5, 2), (16, 6, 2), (6, 8, 2), (21, 18, 1)],
+)
+def test_records_are_counted_by_the_payload_without_a_count(
+    block_id: int, stride: int, records: int
+) -> None:
+    decoder = COUNTED[block_id]
+    assert len(decoder(parsed(block(block_id, bytes(stride * records))))) == records
+    assert reason_of(decoder, block(block_id, bytes(stride * records + 1))) == "length"
+    # A count that agrees is as good, one that does not is a problem.
+    payload = bytes(stride * records)
+    assert len(decoder(parsed(block(block_id, payload, count=records)))) == records
+    assert reason_of(decoder, block(block_id, payload, count=records + 1)) == "length"
+    assert reason_of(decoder, block(block_id, payload, count=0)) == "length"
+
+
+def test_photo_obstacles_need_a_count_to_know_their_size() -> None:
+    assert reason_of(decode_photo_obstacles, block(15, bytes(16))) == "header"
+    assert reason_of(decode_photo_obstacles, block(15, b"", count=1)) == "length"
+
+
+def test_carpet_mode_zones_are_counted_by_the_payload_without_a_count() -> None:
+    assert len(decode_carpet_mode_zones(parsed(block(39, bytes(40))))) == 2
+    assert reason_of(decode_carpet_mode_zones, block(39, bytes(41))) == "length"
+    assert reason_of(decode_carpet_mode_zones, block(39, bytes(40), count=1)) == (
+        "length"
+    )
 
 
 def test_selected_rooms_are_one_byte_each() -> None:
@@ -239,9 +282,11 @@ def test_a_stride_below_six_has_no_type_and_one_between_gives_no_name() -> None:
     assert decode_photo_obstacles(parsed(block(15, u16s(1, 2), count=1))) == (
         MapObstacleRecord(1, 2, None, None, None, None),
     )
-    assert (
-        decode_photo_obstacles(parsed(block(15, bytes(30), count=1)))[0].photo_id
-        is None
+    # A name is there only at size 28: at 30 bytes the same bytes are not read.
+    long_record = u16s(1, 2, 3, 4, 5) + bytes(2) + b"photo-0123456789" + bytes(2)
+    assert len(long_record) == 30
+    assert decode_photo_obstacles(parsed(block(15, long_record, count=1))) == (
+        MapObstacleRecord(1, 2, 3, 4, 5, None),
     )
 
 
