@@ -119,6 +119,9 @@ A change that adds behaviour must be understandable from a debug log.
   browser (layout, scrolling, focus) gets a spec there.
 - A new browser test is shown to fail with the behaviour broken before it is
   trusted.
+- `scripts/wsl_test.sh` and `scripts/wsl_card.sh` each build in one folder
+  shared by all checkouts and worktrees: never run two of the same at once.
+  After a change of the pins run `wsl_test.sh` with `REFRESH=1`.
 - The built card bundle is never committed; CI and the release workflow build it.
 - Fixtures hold no real data; see
   [tests/fixtures/README.md](tests/fixtures/README.md).
@@ -128,6 +131,8 @@ A change that adds behaviour must be understandable from a debug log.
 
 - Work happens on `develop`: branches start from it and pull requests, also
   Dependabot's, target it.
+- A new clone or worktree may start on `main`, the default branch: before new
+  work check its base and start from `origin/develop`.
 - `main` holds only releases and stays the default branch. A release is the only
   way into `main`: nothing is committed to it directly or merged into it from
   another branch than `develop`, and it is not merged back.
