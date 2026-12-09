@@ -84,13 +84,21 @@ What the card does today, in every panel:
   come). A part with nothing to show is left out, also a tile or a section. A
   part read on its own (the steps of the last clean) is left out while it loads
   and after a failed read.
-- **Failed read:** a notice in the alert role with the code. While Home
-  Assistant is away it says the card asks again by itself; it does, without
-  timers. Data shown before stays while it is asked for again. Two failures
-  keep it: a failed request for more of it (older cleans of the history), which
-  shows the notice with it, and a failed new read of an open clean after a
-  change of the history, which only logs. Any other rejection, also of a
-  request repeated after a reconnect, shows the notice in place of the data.
+- **Failed read:** where a read fails, data shown before stays while it is
+  asked for again, and what then shows depends on the read:
+  - Older cleans of the history: the list stays, with a notice in the alert
+    role, without a code, that it may be out of date, and "Try again"; the
+    card also asks again when the connection returns or the integration comes
+    up.
+  - A new read of a record after a change of the history (an open clean in
+    History, or the steps of the last clean on "Now"): what is shown stays,
+    and the failure is only logged.
+  - The first read of the steps of the last clean on "Now": no notice; the
+    steps are left out and the reason is logged.
+  - Any other read (the live data, the history, an open clean, the photos),
+    also one repeated after a reconnect: a notice in the alert role with the
+    code, in place of the data. While Home Assistant is away it says the card
+    asks again by itself; it does, without timers.
 - **Missing picture:** an empty frame keeps the room of a map that comes back by
   itself; a photo that cannot be loaded says so in its frame.
 
@@ -107,8 +115,10 @@ What the card does today, in every panel:
   without a History tab), if they had it.
 - **Nothing jumps:** "Show earlier" opens below its button; the steps of a
   running clean stay at their end until the user scrolls away, also the list
-  beside the map in two columns, and the user's last scroll of either counts
-  when a change of width makes the other one scroll; the history list keeps its place when a newer
+  beside the map in two columns; the user's last scroll of either counts when
+  a change of width makes the other one scroll, which then shows at its top
+  the step the user saw there (never the end the browser kept for it), and a
+  new clean starts at its newest step; the history list keeps its place when a newer
   clean arrives; a warning that comes or goes, a clean that starts or ends and a
   change of width remount nothing.
 

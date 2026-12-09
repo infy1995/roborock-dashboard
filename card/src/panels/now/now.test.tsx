@@ -1,3 +1,4 @@
+import { act } from 'preact/test-utils';
 import history from '../../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
@@ -668,10 +669,11 @@ describe('now panel in a fixed card', () => {
     document.body.replaceChildren();
   });
 
-  const element = (live: LivePayload, fixed: boolean | undefined, language = 'en') => (
+  /** `live` null: while the live data loads. */
+  const element = (live: LivePayload | null, fixed: boolean | undefined, language = 'en') => (
     <NowPanel
       data={{
-        live: ready(live),
+        live: live === null ? { status: 'loading' } : ready(live),
         history: list(records),
         stateText: 'Cleaning',
         loadMore: () => {},
@@ -765,6 +767,48 @@ describe('now panel in a fixed card', () => {
     // At rest the columns follow nothing.
     await mount(element(idle, true), root);
     expect(set).toHaveBeenCalledTimes(6);
+  });
+
+  it('starts a clean that began while the live data was away at its newest step', async () => {
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(500);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(100);
+    let top = 0;
+    const set = vi.fn((value: number) => {
+      top = value;
+    });
+    const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+    Object.defineProperty(Element.prototype, 'scrollTop', { configurable: true, get: () => top, set });
+    onTestFinished(() => {
+      if (descriptor) {
+        Object.defineProperty(Element.prototype, 'scrollTop', descriptor);
+      } else {
+        delete (Element.prototype as { scrollTop?: number }).scrollTop;
+      }
+    });
+    // The steps scroll on their own, as in three columns.
+    const real = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((found, pseudo) =>
+      found.matches('.steps') ? ({ overflowY: 'auto' } as CSSStyleDeclaration) : real.call(window, found, pseudo),
+    );
+    const root = await mount(element(active, true));
+    const scrollUp = async () => {
+      top = 0;
+      await act(() => {
+        root.querySelector('.steps')!.dispatchEvent(new Event('scroll'));
+      });
+    };
+    await scrollUp();
+    set.mockClear();
+    // The live data goes and comes back with the same clean: it stays where the user left it.
+    await mount(element(null, true), root);
+    expect(root.querySelector('.steps')).toBeNull();
+    await mount(element(active, true), root);
+    expect(set).not.toHaveBeenCalled();
+    // Another clean began meanwhile: it starts at its newest step.
+    await scrollUp();
+    await mount(element(null, true), root);
+    await mount(element({ ...active, begin: begin + 3600 }, true), root);
+    expect(set).toHaveBeenCalledWith(500);
   });
 });
 

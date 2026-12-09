@@ -2,12 +2,13 @@ import { render } from 'preact';
 import { useRef } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 import { mount } from '../testing/fake-hass';
-import { type StickMemory, useStickToEnd } from './stick';
+import { forClean, type StickMemory, useStickToEnd } from './stick';
 
 function Probe({ changes, on }: { changes: unknown; on?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useStickToEnd(ref, changes, on);
-  return <div ref={ref} />;
+  // A box the stylesheet lets scroll.
+  return <div ref={ref} style={{ overflowY: 'auto' }} />;
 }
 
 const FOLLOWS = 'roborock-dashboard-card: the steps follow the newest one: %s';
@@ -159,17 +160,32 @@ describe('useStickToEnd', () => {
     expect(view.top()).toBe(400);
   });
 
-  it('does not count a scroll of a box that cannot scroll', async () => {
+  it('does not count a scroll of a box the stylesheet does not let scroll', async () => {
     const view = await shown('a');
     await view.scroll(50);
     expect(debug.mock.calls).toEqual([[FOLLOWS, 'no']]);
-    // The stylesheet lets it scroll no more: the browser moves it to its top.
-    high = 100;
+    // The browser moves it to its top.
+    (view.box as HTMLElement).style.overflowY = 'visible';
     await view.scroll(0);
     high = 400;
     await view.update('b');
     expect(view.top()).toBe(0);
     expect(debug.mock.calls).toEqual([[FOLLOWS, 'no']]);
+  });
+
+  it('counts a box whose content came to fit as at its end', async () => {
+    const view = await shown('a');
+    await view.scroll(50);
+    // "Hide earlier": the content fits, and the browser moves the box to its top.
+    high = 100;
+    await view.scroll(0);
+    expect(debug.mock.calls).toEqual([
+      [FOLLOWS, 'no'],
+      [FOLLOWS, 'yes'],
+    ]);
+    high = 400;
+    await view.update('b');
+    expect(view.top()).toBe(300);
   });
 
   it('stops listening when it ends', async () => {
@@ -183,45 +199,79 @@ describe('useStickToEnd', () => {
 });
 
 /**
- * The columns of "Now" and the steps inside them, as the panel has them: which
- * of the two scrolls depends on the width, and they share where the user left
- * them. The steps are there only while it cleans.
+ * The columns of "Now" and the steps inside them, as the panel has them: in
+ * three columns the steps scroll, in two the columns, where the tiles come
+ * first. They share where the user left them. The steps are there only while
+ * it cleans.
  */
-function Pair({ changes, on, memory }: { changes: unknown; on: boolean; memory: StickMemory }) {
+function Pair({ changes, on, memory, steps }: { changes: unknown; on: boolean; memory: StickMemory; steps: number }) {
   const outer = useRef<HTMLDivElement>(null);
   useStickToEnd(outer, changes, on, memory);
-  return <div ref={outer}>{on && <Inner changes={changes} memory={memory} />}</div>;
+  return (
+    <div ref={outer} class="outer">
+      {on && <Inner changes={changes} memory={memory} steps={steps} />}
+    </div>
+  );
 }
 
-function Inner({ changes, memory }: { changes: unknown; memory: StickMemory }) {
+function Inner({ changes, memory, steps }: { changes: unknown; memory: StickMemory; steps: number }) {
   const ref = useRef<HTMLDivElement>(null);
   useStickToEnd(ref, changes, true, memory);
-  return <div ref={ref} class="inner" />;
+  return (
+    <div ref={ref} class="inner">
+      {Array.from({ length: steps }, (_, index) => (
+        <div key={index} class="step" data-at={index * 100} />
+      ))}
+    </div>
+  );
 }
 
 describe('useStickToEnd with a memory of two boxes', () => {
-  /** The height of the content of each box, of which 100 px are seen; 100 does not scroll. */
-  const heights = new Map<Element, number>();
-  const tops = new Map<Element, number>();
+  /** Where each box that scrolls is; the browser keeps it while the box does not scroll. */
+  const saved = new Map<Element, number>();
+  let columns: 'three' | 'two';
   let resized: () => void;
+
+  const outerOf = () => document.querySelector('.outer')!;
+  const innerOf = () => document.querySelector('.inner');
+  const scrolls = (element: Element) =>
+    (element === innerOf() && columns === 'three') || (element === outerOf() && columns === 'two');
+  const steps = () => document.querySelectorAll('.step').length;
+  /** 100 px are seen of each box; the tiles take 100 px above the steps in two columns. */
+  const contentHeight = (element: Element) =>
+    !scrolls(element) ? 100 : element === outerOf() ? 500 : steps() * 100;
+  const top = (element: Element): number => {
+    if (element === outerOf()) {
+      return 0;
+    }
+    if (element === innerOf()) {
+      return columns === 'two' ? 100 - outerOf().scrollTop : 0;
+    }
+    return top(innerOf()!) + Number((element as HTMLElement).dataset.at) - innerOf()!.scrollTop;
+  };
 
   beforeEach(() => {
     debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
-    heights.clear();
-    tops.clear();
-    const height = (element: Element) => heights.get(element) ?? 300;
+    saved.clear();
+    columns = 'three';
     vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
-      return height(this);
+      return contentHeight(this);
     });
     vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(100);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const at = top(this);
+      return { top: at, bottom: at + 100 } as DOMRect;
+    });
     const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
     Object.defineProperty(Element.prototype, 'scrollTop', {
       configurable: true,
       get(this: Element) {
-        return tops.get(this) ?? 0;
+        return scrolls(this) ? (saved.get(this) ?? 0) : 0;
       },
       set(this: Element, value: number) {
-        tops.set(this, Math.max(0, Math.min(value, height(this) - 100)));
+        if (scrolls(this)) {
+          saved.set(this, Math.max(0, Math.min(value, contentHeight(this) - 100)));
+        }
       },
     });
     const callbacks: (() => void)[] = [];
@@ -251,17 +301,27 @@ describe('useStickToEnd with a memory of two boxes', () => {
     document.body.replaceChildren();
   });
 
-  async function pair(changes: unknown, on = true) {
-    const memory: StickMemory = { current: true };
-    const root = await mount(<Pair changes={changes} on={on} memory={memory} />);
-    const outer = () => root.firstElementChild!;
-    const inner = () => root.querySelector('.inner')!;
+  /** The stylesheet lets that box scroll, and the boxes change their size. */
+  async function layout(count: 'three' | 'two') {
+    columns = count;
+    for (const element of [outerOf(), innerOf()]) {
+      if (element) {
+        (element as HTMLElement).style.overflowY = scrolls(element) ? 'auto' : 'visible';
+      }
+    }
+    await act(() => resized());
+  }
+
+  async function pair(memory: StickMemory = { current: true }) {
+    const root = await mount(<Pair changes="a" on memory={memory} steps={4} />);
+    await layout('three');
     return {
-      outer,
-      inner,
-      update: (next: unknown, now = true) => mount(<Pair changes={next} on={now} memory={memory} />, root),
+      memory,
+      update: (changes: unknown, on = true, count = 4) =>
+        mount(<Pair changes={changes} on={on} memory={memory} steps={count} />, root),
+      /** The user scrolls the box there. */
       scroll: async (box: Element, to: number) => {
-        tops.set(box, to);
+        saved.set(box, to);
         await act(() => {
           box.dispatchEvent(new Event('scroll'));
         });
@@ -269,48 +329,87 @@ describe('useStickToEnd with a memory of two boxes', () => {
     };
   }
 
-  it('keeps a scroll up of one box when the other scrolls instead', async () => {
-    const view = await pair('a');
-    // Three columns: the steps scroll, the columns do not, at their top.
-    heights.set(view.outer(), 100);
-    await view.scroll(view.outer(), 0);
-    await view.scroll(view.inner(), 50);
-    // Two columns: the columns scroll, the steps do not, and the browser moves
-    // them to their top.
-    heights.set(view.outer(), 400);
-    heights.set(view.inner(), 100);
-    await view.scroll(view.inner(), 0);
-    await act(() => resized());
-    expect(tops.get(view.outer()) ?? 0).toBe(0);
+  it('keeps a scroll up of one box when the other scrolls instead, the step at the top in view', async () => {
+    const view = await pair();
+    const inner = innerOf()!;
+    const outer = outerOf();
+    expect(inner.scrollTop).toBe(300);
+    // Following, each box is at its end.
+    await layout('two');
+    expect(outer.scrollTop).toBe(400);
+    await layout('three');
+    expect(inner.scrollTop).toBe(300);
+    // Scrolled up to the second step: the columns, which the browser gives back
+    // at their end, show it at their top instead.
+    await view.scroll(inner, 100);
+    await layout('two');
+    expect(outer.scrollTop).toBe(200);
+    expect(top(document.querySelectorAll('.step')[1])).toBe(0);
+    // The scroll that moved them is not the user's.
+    await act(() => {
+      outer.dispatchEvent(new Event('scroll'));
+    });
     await view.update('b');
-    expect(tops.get(view.outer()) ?? 0).toBe(0);
-    // Back at the end of the columns, both follow again.
-    await view.scroll(view.outer(), 300);
-    heights.set(view.outer(), 500);
+    expect(outer.scrollTop).toBe(200);
+    expect(debug.mock.calls).toEqual([[FOLLOWS, 'no']]);
+    // Back at the end, then up to the top of the list: the steps start at
+    // their first step.
+    await view.scroll(outer, 400);
+    await view.scroll(outer, 0);
+    await layout('three');
+    expect(inner.scrollTop).toBe(0);
     await view.update('c');
-    expect(view.outer().scrollTop).toBe(400);
+    expect(inner.scrollTop).toBe(0);
     expect(debug.mock.calls).toEqual([
       [FOLLOWS, 'no'],
       [FOLLOWS, 'yes'],
+      [FOLLOWS, 'no'],
     ]);
-    // And the other way round: three columns again, after a scroll up of the columns.
-    await view.scroll(view.outer(), 100);
-    heights.set(view.outer(), 100);
-    heights.set(view.inner(), 400);
-    await view.scroll(view.outer(), 0);
-    await act(() => resized());
-    await view.update('d');
-    expect(view.inner().scrollTop).toBe(0);
+  });
+
+  it('moves a box off its end without the step that was at the top', async () => {
+    const view = await pair();
+    const outer = outerOf();
+    await layout('two');
+    await layout('three');
+    await view.scroll(innerOf()!, 100);
+    // The steps went.
+    await view.update('a', true, 0);
+    await layout('two');
+    expect(outer.scrollTop).toBe(0);
+    // Not at its end, it stays where it is.
+    await view.scroll(outer, 50);
+    await layout('three');
+    await layout('two');
+    expect(outer.scrollTop).toBe(50);
+    expect(debug.mock.calls).toEqual([[FOLLOWS, 'no']]);
   });
 
   it('starts a new clean at the end of both boxes', async () => {
-    const view = await pair('a');
-    await view.scroll(view.inner(), 50);
+    const view = await pair();
+    view.memory.clean = 1;
+    await view.scroll(innerOf()!, 50);
     await view.update('a', false);
     // At rest only the columns are there, and a scroll of them does not count.
-    await view.scroll(view.outer(), 50);
-    heights.set(view.outer(), 100);
+    await view.scroll(outerOf(), 50);
+    expect(view.memory.clean).toBeUndefined();
     await view.update('b', true);
-    expect(view.inner().scrollTop).toBe(200);
+    expect(innerOf()!.scrollTop).toBe(300);
+  });
+});
+
+describe('forClean', () => {
+  it('starts the memory of another clean at the end', () => {
+    const memory: StickMemory = { current: false };
+    forClean(memory, null);
+    expect(memory).toEqual({ current: false });
+    forClean(memory, 1);
+    forClean(memory, 1);
+    expect(memory).toEqual({ current: false, clean: 1 });
+    forClean(memory, null);
+    expect(memory).toEqual({ current: false, clean: 1 });
+    memory.anchor = { item: document.body, offset: 0 };
+    forClean(memory, 2);
+    expect(memory).toEqual({ current: true, clean: 2 });
   });
 });

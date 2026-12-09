@@ -690,7 +690,14 @@ and follows it (`useStickToEnd` on the columns, only while it cleans; a scroll
 at rest does not count). The columns and the steps share whether the user left
 them at the end (a `StickMemory` of `NowPanel`), so that the last scroll of
 either counts when the width makes the other scroll; a scroll event of a box
-that cannot scroll (the browser moving it to its top) does not count. In three columns each column scrolls; the last clean
+the stylesheet does not let scroll (the browser moving it to its top) does not
+count, one of a box whose content came to fit does. Away from the end the
+memory keeps the step at the top of what the user saw; a box that changes its
+size then (one that scrolls again, where the browser gives back its old
+position) shows that step there, or without it leaves its end, and the scroll
+it causes does not count. The memory outlives the columns, which go while the
+live data loads or fails, so `forClean` starts it at the end for a clean with
+another `begin`. In three columns each column scrolls; the last clean
 with steps is a flex column whose steps (`.last-steps`) take the room between
 its head and the cleans before it and the totals, where that room is at least
 10rem (`roomy`); otherwise the steps do not scroll and the column scrolls as a

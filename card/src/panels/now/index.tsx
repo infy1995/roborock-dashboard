@@ -6,7 +6,7 @@ import { capitalize, DASH } from '../../format/values';
 import { MapPicture, type OverlayPlace } from '../../ui/map-picture';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { useScrollRegions } from '../../ui/region';
-import { type StickMemory, useStickToEnd } from '../../ui/stick';
+import { forClean, type StickMemory, useStickToEnd } from '../../ui/stick';
 import { CleanHeading, CleanSteps, stepsKey } from './current-clean';
 import { LastClean } from './last-clean';
 import { Tiles, Warnings } from './tiles';
@@ -114,8 +114,9 @@ export function NowPanel(props: PanelProps) {
   // Above the switch too, so that a pin with the focus outlives its map.
   const focusedPin = useRef<FocusedPin | null>(null);
   // Where the user left the steps, whichever box scrolled them: the width of
-  // the card decides whether the steps or the columns scroll.
-  const atEnd = useRef(true);
+  // the card decides whether the steps or the columns scroll. Above the switch
+  // and the columns, which go while the live data loads or fails.
+  const [atEnd] = useState<StickMemory>(() => ({ current: true }));
   // Not past the panel: it stops listening for the user going elsewhere.
   useEffect(() => () => forgetPin(focusedPin), []);
   // The map left the page as the card cannot be seen: who comes back to it
@@ -204,6 +205,12 @@ export function NowPanel(props: PanelProps) {
     <Warnings warnings={data.facts.warnings} t={t} memory={data.photoChanges} />
   );
   const cleaning = live.data.active;
+  // Another clean than the one the user scrolled starts at its newest step,
+  // also one that began while the columns were not there. Before the steps
+  // follow, which they do as they come.
+  if (cleaning) {
+    forClean(atEnd, live.data.begin);
+  }
   return (
     <>
       {cleaning ? (
