@@ -770,6 +770,7 @@ describe('now panel in a fixed card', () => {
   });
 
   it('starts a clean that began while the live data was away at its newest step', async () => {
+    const NEW_CLEAN = 'roborock-dashboard-card: another clean; the steps follow the newest one again';
     vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(500);
     vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(100);
     let top = 0;
@@ -807,8 +808,10 @@ describe('now panel in a fixed card', () => {
     // Another clean began meanwhile: it starts at its newest step.
     await scrollUp();
     await mount(element(null, true), root);
+    expect(console.debug).not.toHaveBeenCalledWith(NEW_CLEAN);
     await mount(element({ ...active, begin: begin + 3600 }, true), root);
     expect(set).toHaveBeenCalledWith(500);
+    expect(console.debug).toHaveBeenCalledWith(NEW_CLEAN);
   });
 });
 

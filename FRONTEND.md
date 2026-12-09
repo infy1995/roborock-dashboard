@@ -96,9 +96,10 @@ What the card does today, in every panel:
   - The first read of the steps of the last clean on "Now": no notice; the
     steps are left out and the reason is logged.
   - Any other read (the live data, the history, an open clean, the photos),
-    also one repeated after a reconnect: a notice in the alert role with the
-    code, in place of the data. While Home Assistant is away it says the card
-    asks again by itself; it does, without timers.
+    also one repeated after a reconnect: a notice in the alert role in place
+    of the data. `not_found` and `unavailable` have words of their own,
+    without the code; any other code is named. While Home Assistant is away it
+    says the card asks again by itself; it does, without timers.
 - **Missing picture:** an empty frame keeps the room of a map that comes back by
   itself; a photo that cannot be loaded says so in its frame.
 
@@ -116,9 +117,10 @@ What the card does today, in every panel:
 - **Nothing jumps:** "Show earlier" opens below its button; the steps of a
   running clean stay at their end until the user scrolls away, also the list
   beside the map in two columns; the user's last scroll of either counts when
-  a change of width makes the other one scroll, which then shows at its top
-  the step the user saw there (never the end the browser kept for it), and a
-  new clean starts at its newest step; the history list keeps its place when a newer
+  a change of width makes the other one scroll, which then starts at its top
+  (not where the browser kept it, which may be its end) while the user is away
+  from the end; a box that scrolls already is never moved by a change of its
+  size then; a new clean starts at its newest step; the history list keeps its place when a newer
   clean arrives; a warning that comes or goes, a clean that starts or ends and a
   change of width remount nothing.
 

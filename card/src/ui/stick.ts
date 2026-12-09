@@ -5,27 +5,15 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 /** Less than this from the end, in px, counts as at the end. */
 const END = 4;
 
-/** What the user reads in such a box: the steps of a clean. */
-const ITEM = '.step';
-
 /**
- * Whether the user left the content at its end (`current`), and otherwise the
- * item at the top of what they saw, `offset` px below the top of the box. Boxes
- * that show the same content, of which the stylesheet lets one or the other
- * scroll, share one, so that the user's last scroll counts whichever of them
- * scrolled. `clean` is what the memory is of (see `forClean`).
+ * Whether the user left the content at its end (`current`). Boxes that show
+ * the same content, of which the stylesheet lets one or the other scroll, share
+ * one, so that the user's last scroll counts whichever of them scrolled.
+ * `clean` is the clean it is of (see `forClean`).
  */
 export interface StickMemory {
   current: boolean;
-  anchor?: { item: Element; offset: number };
   clean?: unknown;
-}
-
-/** The memory follows the newest content again, of no clean yet. */
-function startOver(memory: StickMemory): void {
-  memory.current = true;
-  delete memory.anchor;
-  delete memory.clean;
 }
 
 /**
@@ -37,8 +25,9 @@ export function forClean(memory: StickMemory, clean: unknown): void {
   if (clean === null) {
     return;
   }
-  if (memory.clean !== undefined && memory.clean !== clean) {
-    startOver(memory);
+  if (memory.clean !== undefined && memory.clean !== clean && !memory.current) {
+    memory.current = true;
+    console.debug('roborock-dashboard-card: another clean; the steps follow the newest one again');
   }
   memory.clean = clean;
 }
@@ -46,25 +35,11 @@ export function forClean(memory: StickMemory, clean: unknown): void {
 /** Whether the stylesheet lets the box scroll; its content may still fit. */
 const scrolls = (element: Element) => ['auto', 'scroll'].includes(getComputedStyle(element).overflowY);
 
-/** The first item the user sees at the top of the box, if any. */
-function anchorOf(element: Element): StickMemory['anchor'] {
-  const top = element.getBoundingClientRect().top;
-  for (const item of element.querySelectorAll(ITEM)) {
-    const box = item.getBoundingClientRect();
-    if (box.bottom > top) {
-      return { item, offset: box.top - top };
-    }
-  }
-  return undefined;
-}
-
 /**
  * Scrolls `ref` to its end on mount, when `changes` changes and when the box
- * changes its size, unless the user scrolled away from the end. A box that
- * changes its size then, as one that scrolls again after a change of width
- * (where the browser gives back where it was before), shows the item the user
- * last saw at the top where they saw it, and without one it does not stay at
- * its end.
+ * changes its size, unless the user scrolled away from the end. Then a box
+ * that the stylesheet starts to let scroll, as after a change of width, starts
+ * at its top: not where the browser kept it, which may be its end.
  */
 export function useStickToEnd(
   ref: RefObject<HTMLElement | null>,
@@ -81,9 +56,12 @@ export function useStickToEnd(
   following.current = on;
   // Where the box itself moved to; the scroll that follows is not the user's.
   const placed = useRef<number | null>(null);
+  // Whether the stylesheet let the box scroll when it was last looked at.
+  const scrolled = useRef(false);
 
   useLayoutEffect(() => {
     const element = ref.current!;
+    scrolled.current = scrolls(element);
     const look = () => {
       if (placed.current !== null && Math.abs(element.scrollTop - placed.current) < 1) {
         placed.current = null;
@@ -97,7 +75,6 @@ export function useStickToEnd(
         return;
       }
       const now = element.scrollHeight - element.clientHeight - element.scrollTop < END;
-      atEnd.anchor = now ? undefined : anchorOf(element);
       if (now !== atEnd.current) {
         atEnd.current = now;
         console.debug(
@@ -111,52 +88,44 @@ export function useStickToEnd(
   }, []);
 
   const follow = () => {
-    if (atEnd.current && following.current) {
-      ref.current!.scrollTop = ref.current!.scrollHeight;
-    }
-  };
-
-  /** Off the end, where the user left the content, after a change of size. */
-  const place = () => {
     const element = ref.current!;
-    if (atEnd.current || !following.current || !scrolls(element)) {
+    const was = scrolled.current;
+    scrolled.current = scrolls(element);
+    if (!following.current) {
       return;
     }
-    const { anchor } = atEnd;
-    let to: number | null = null;
-    if (anchor?.item.isConnected && element.contains(anchor.item)) {
-      const shift = anchor.item.getBoundingClientRect().top - element.getBoundingClientRect().top;
-      to = element.scrollTop + shift - anchor.offset;
-    } else if (element.scrollHeight - element.clientHeight - element.scrollTop < END) {
-      to = 0;
-    }
-    if (to !== null && Math.abs(to - element.scrollTop) >= 1) {
-      element.scrollTop = to;
+    if (atEnd.current) {
+      element.scrollTop = element.scrollHeight;
+    } else if (scrolled.current && !was && element.scrollTop > 0) {
+      // Once, as it starts to scroll; never on a mere change of its size.
+      element.scrollTop = 0;
       placed.current = element.scrollTop;
+      console.debug('roborock-dashboard-card: the steps are not followed; the box that scrolls now starts at its top');
     }
   };
 
-  // A lower box hides its end without a scroll; one that scrolls again after a
-  // change of width is where the browser kept it.
+  // A lower box hides its end without a scroll, and a change of width may make
+  // this box the one that scrolls.
   useLayoutEffect(() => {
     if (typeof ResizeObserver === 'undefined') {
       return;
     }
-    const observer = new ResizeObserver(() => {
-      follow();
-      place();
-    });
+    const observer = new ResizeObserver(follow);
     observer.observe(ref.current!);
     return () => observer.disconnect();
   }, []);
 
   // Something to follow again starts at the end. Already when it ends: a box
   // that shares the memory and comes with the next clean follows before this
-  // one sees it start.
+  // one sees it start. The clean ended is no longer the one of the memory; one
+  // that starts keeps what `forClean` set for it.
   const was = useRef(on);
   useLayoutEffect(() => {
     if (on !== was.current) {
-      startOver(atEnd);
+      atEnd.current = true;
+      if (!on) {
+        delete atEnd.clean;
+      }
     }
     was.current = on;
     follow();

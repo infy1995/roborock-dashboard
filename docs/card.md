@@ -469,9 +469,10 @@ scroll. What does not fit scrolls on its own:
 While the vacuum cleans, the steps stay at the newest one. Scroll up to read
 earlier steps and they stay where you left them; scroll back to the end to follow
 again. That holds also when the window gets narrower or wider and the list
-beside the map scrolls instead of the steps, or the other way round: the step
-you saw at the top stays at the top, and a new step does not move them. A new
-clean starts at its newest step. "Show earlier" does not scroll; if you have not scrolled the steps
+beside the map scrolls instead of the steps, or the other way round: that one
+then starts at its top, and a new step does not move it. A list that scrolls
+already stays where you put it when its size changes. A new clean starts at
+its newest step. "Show earlier" does not scroll; if you have not scrolled the steps
 yourself, the next new step shows the end again.
 
 Each part that scrolls can be reached with the Tab key and scrolled with the

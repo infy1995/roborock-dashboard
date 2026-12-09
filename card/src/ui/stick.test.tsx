@@ -12,6 +12,8 @@ function Probe({ changes, on }: { changes: unknown; on?: boolean }) {
 }
 
 const FOLLOWS = 'roborock-dashboard-card: the steps follow the newest one: %s';
+const TOP = 'roborock-dashboard-card: the steps are not followed; the box that scrolls now starts at its top';
+const NEW_CLEAN = 'roborock-dashboard-card: another clean; the steps follow the newest one again';
 
 let debug: ReturnType<typeof vi.spyOn>;
 /** The height of the content, of which 100 px are seen. */
@@ -220,7 +222,7 @@ function Inner({ changes, memory, steps }: { changes: unknown; memory: StickMemo
   return (
     <div ref={ref} class="inner">
       {Array.from({ length: steps }, (_, index) => (
-        <div key={index} class="step" data-at={index * 100} />
+        <div key={index} class="step" />
       ))}
     </div>
   );
@@ -240,15 +242,6 @@ describe('useStickToEnd with a memory of two boxes', () => {
   /** 100 px are seen of each box; the tiles take 100 px above the steps in two columns. */
   const contentHeight = (element: Element) =>
     !scrolls(element) ? 100 : element === outerOf() ? 500 : steps() * 100;
-  const top = (element: Element): number => {
-    if (element === outerOf()) {
-      return 0;
-    }
-    if (element === innerOf()) {
-      return columns === 'two' ? 100 - outerOf().scrollTop : 0;
-    }
-    return top(innerOf()!) + Number((element as HTMLElement).dataset.at) - innerOf()!.scrollTop;
-  };
 
   beforeEach(() => {
     debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
@@ -258,10 +251,6 @@ describe('useStickToEnd with a memory of two boxes', () => {
       return contentHeight(this);
     });
     vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(100);
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      const at = top(this);
-      return { top: at, bottom: at + 100 } as DOMRect;
-    });
     const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
     Object.defineProperty(Element.prototype, 'scrollTop', {
       configurable: true,
@@ -329,59 +318,46 @@ describe('useStickToEnd with a memory of two boxes', () => {
     };
   }
 
-  it('keeps a scroll up of one box when the other scrolls instead, the step at the top in view', async () => {
+  it('starts a box that begins to scroll at its top while the user is away from the end', async () => {
     const view = await pair();
     const inner = innerOf()!;
     const outer = outerOf();
     expect(inner.scrollTop).toBe(300);
-    // Following, each box is at its end.
+    // Following, each box is at its end, and the browser keeps that.
     await layout('two');
     expect(outer.scrollTop).toBe(400);
     await layout('three');
     expect(inner.scrollTop).toBe(300);
-    // Scrolled up to the second step: the columns, which the browser gives back
-    // at their end, show it at their top instead.
+    // Scrolled up: the columns, which the browser gives back at their end,
+    // start at their top instead.
     await view.scroll(inner, 100);
     await layout('two');
-    expect(outer.scrollTop).toBe(200);
-    expect(top(document.querySelectorAll('.step')[1])).toBe(0);
+    expect(outer.scrollTop).toBe(0);
     // The scroll that moved them is not the user's.
     await act(() => {
       outer.dispatchEvent(new Event('scroll'));
     });
+    // A box that scrolls already stays where the user puts it, also when it
+    // changes its size or a step comes.
+    await view.scroll(outer, 150);
+    await act(() => resized());
     await view.update('b');
-    expect(outer.scrollTop).toBe(200);
-    expect(debug.mock.calls).toEqual([[FOLLOWS, 'no']]);
-    // Back at the end, then up to the top of the list: the steps start at
-    // their first step.
-    await view.scroll(outer, 400);
-    await view.scroll(outer, 0);
+    expect(outer.scrollTop).toBe(150);
+    // The other way round: the steps, kept at 100, start at their top.
     await layout('three');
     expect(inner.scrollTop).toBe(0);
-    await view.update('c');
-    expect(inner.scrollTop).toBe(0);
-    expect(debug.mock.calls).toEqual([
-      [FOLLOWS, 'no'],
-      [FOLLOWS, 'yes'],
-      [FOLLOWS, 'no'],
-    ]);
+    // Back at the end, the other box follows again.
+    await view.scroll(inner, 300);
+    await layout('two');
+    expect(outer.scrollTop).toBe(400);
+    expect(debug.mock.calls).toEqual([[FOLLOWS, 'no'], [TOP], [TOP], [FOLLOWS, 'yes']]);
   });
 
-  it('moves a box off its end without the step that was at the top', async () => {
+  it('leaves a box that begins to scroll at its top as it is', async () => {
     const view = await pair();
-    const outer = outerOf();
-    await layout('two');
-    await layout('three');
     await view.scroll(innerOf()!, 100);
-    // The steps went.
-    await view.update('a', true, 0);
     await layout('two');
-    expect(outer.scrollTop).toBe(0);
-    // Not at its end, it stays where it is.
-    await view.scroll(outer, 50);
-    await layout('three');
-    await layout('two');
-    expect(outer.scrollTop).toBe(50);
+    expect(outerOf().scrollTop).toBe(0);
     expect(debug.mock.calls).toEqual([[FOLLOWS, 'no']]);
   });
 
@@ -392,9 +368,13 @@ describe('useStickToEnd with a memory of two boxes', () => {
     await view.update('a', false);
     // At rest only the columns are there, and a scroll of them does not count.
     await view.scroll(outerOf(), 50);
+    // The clean that ended is not the one of the memory any more.
     expect(view.memory.clean).toBeUndefined();
+    // The panel names the clean that starts before the boxes see it start.
+    view.memory.clean = 7;
     await view.update('b', true);
     expect(innerOf()!.scrollTop).toBe(300);
+    expect(view.memory.clean).toBe(7);
   });
 });
 
@@ -408,8 +388,13 @@ describe('forClean', () => {
     expect(memory).toEqual({ current: false, clean: 1 });
     forClean(memory, null);
     expect(memory).toEqual({ current: false, clean: 1 });
-    memory.anchor = { item: document.body, offset: 0 };
+    expect(debug).not.toHaveBeenCalled();
     forClean(memory, 2);
     expect(memory).toEqual({ current: true, clean: 2 });
+    expect(debug.mock.calls).toEqual([[NEW_CLEAN]]);
+    // Following already, there is nothing to start over.
+    forClean(memory, 3);
+    expect(memory).toEqual({ current: true, clean: 3 });
+    expect(debug).toHaveBeenCalledTimes(1);
   });
 });

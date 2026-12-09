@@ -638,8 +638,8 @@ test('warnings that grow alone crowd three columns without a loop of sizes', {
 // In three columns the steps of a clean scroll, in two the columns: where the
 // user left the one counts for the other when the width changes which scrolls.
 // The browser keeps where a box was scrolled while it does not scroll, and
-// gives it back when it scrolls again: there the card shows the step the user
-// saw last instead.
+// gives it back when it scrolls again, maybe at its end: while the user is
+// away from the end, the card puts it at its top instead, once.
 test('a change of width keeps where the user left the steps', { tag: '@desktop' }, async ({ page }) => {
   await page.setViewportSize({ width: 2400, height: 560 });
   const card = await open(page, { view: 'panel' });
@@ -674,15 +674,18 @@ test('a change of width keeps where the user left the steps', { tag: '@desktop' 
     await expect(columns).toHaveCount(1);
     await expect(steps).toHaveCount(0);
   };
-  /** The step at the top of what the box shows, and how far below its top. */
-  const atTop = (region: Locator) =>
-    region.evaluate((element) => {
-      const top = element.getBoundingClientRect().top;
-      const step = [...element.querySelectorAll('.step')].find(
-        (found) => found.getBoundingClientRect().bottom > top + 1,
-      )!;
-      return [step.textContent, Math.round(step.getBoundingClientRect().top - top)];
-    });
+  const top = (region: Locator) => region.evaluate((element) => element.scrollTop);
+  /** The user opens or closes the earlier steps, without moving the focus or the page. */
+  const toggle = async () => {
+    await card.locator('button.earlier').evaluate((button: HTMLElement) => button.click());
+    await drawn(page);
+  };
+  const moved: string[] = [];
+  page.on('console', (message) => {
+    if (message.text().includes('the box that scrolls now starts at its top')) {
+      moved.push(message.text());
+    }
+  });
   await three();
   await card.getByRole('button', { name: 'Show earlier', exact: true }).click();
   // "Show earlier" does not scroll; the user goes to the newest step.
@@ -693,20 +696,29 @@ test('a change of width keeps where the user left the steps', { tag: '@desktop' 
   await expect.poll(() => below(columns)).toBeLessThan(4);
   await three();
   await expect.poll(() => below(steps)).toBeLessThan(4);
-  // Scrolled up, the other box, which the browser gives back at its end, shows
-  // the step the user saw at the top: from three columns to two ...
+  // Scrolled up, the other box, which the browser gives back at its end,
+  // starts at its top: from three columns to two ...
   await scroll(steps, -200);
-  const read = await atTop(steps);
   await two();
+  await expect.poll(() => top(columns)).toBe(0);
   expect(await below(columns)).toBeGreaterThan(100);
-  expect(await atTop(columns)).toEqual(read);
-  // ... and from two to three.
-  await scroll(columns, 'end');
-  await scroll(columns, -150);
-  const again = await atTop(columns);
+  // A list that scrolls already stays where the user put it: after the earlier
+  // steps were closed and opened, a few px of width move nothing.
+  await scroll(columns, 300);
+  await toggle();
+  await toggle();
+  const at = await top(columns);
+  expect(at).toBeGreaterThan(0);
+  expect(await below(columns)).toBeGreaterThan(100);
+  await page.setViewportSize({ width: 1180, height: 560 });
+  await drawn(page);
+  await drawn(page);
+  expect(Math.abs((await top(columns)) - at)).toBeLessThanOrEqual(1);
+  // ... and from two columns to three.
   await three();
+  await expect.poll(() => top(steps)).toBe(0);
   expect(await below(steps)).toBeGreaterThan(100);
-  expect(await atTop(steps)).toEqual(again);
+  expect(moved).toHaveLength(2);
   // Back at the end, the other box follows again.
   await scroll(steps, 'end');
   await two();
