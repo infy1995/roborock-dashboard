@@ -2,6 +2,7 @@
 // steps. A wide card puts the steps beside the rest.
 import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import type { DashboardData, PanelProps } from '../../card/panels';
+import { AWAY } from '../../data/client';
 import type { RecordPayload } from '../../data/types';
 import { dayLabel, formatTime } from '../../format/dates';
 import { formatError, typeName, withAreaNames } from '../../format/labels';
@@ -29,10 +30,16 @@ export function Details(props: DetailsProps) {
   const record = data.useRecord(recordId, ask);
   // Only the read that opening the clean caused may make the integration ask the robot
   // for its map: not a record that came from a read for a push, as after a first read
-  // that failed. Decided once, when the first answer comes.
+  // that failed. Decided once, when the first answer comes: not by a first read that the
+  // integration did not answer (`AWAY`), which `useRecord` repeats with the permission to
+  // ask the robot, so that its repeat may be the opening read.
   const opening = useRef<boolean | null>(null);
-  if (opening.current === null && record.status !== 'loading') {
-    opening.current = ask && record.status === 'ready' && !record.viaPush;
+  if (opening.current === null) {
+    if (record.status === 'ready') {
+      opening.current = ask && !record.viaPush;
+    } else if (record.status === 'error' && !AWAY.includes(record.code)) {
+      opening.current = false;
+    }
   }
   const button = useRef<HTMLButtonElement>(null);
   // Opening a clean in one column removes the row or button that had the focus,

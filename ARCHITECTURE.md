@@ -1032,7 +1032,7 @@ Rules of the card:
   wheel over it scrolls the clean and only Ctrl with the wheel zooms. A map in
   the page makes the whole `.clean` the one scrolling box ("Clean") in a wide
   `fixed` card, the map spanning both columns above the facts and the timeline,
-  which then do not scroll on their own (`details.tsx`, `styles.ts`). Panels get it as `mapPicture(entityId)` in `DashboardData`,
+  which then do not scroll on their own (`card/src/panels/history/details.tsx`, `card/src/styles/styles.ts`). Panels get it as `mapPicture(entityId)` in `DashboardData`,
   made by the shell from `hass` (`mapPicture` in `card/src/data/hass.ts`): its
   url carries the entity's state, so a new image under the same token shows, and
   it is not asked for while `hass.connected` is false and, after the connection

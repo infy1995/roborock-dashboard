@@ -360,17 +360,19 @@ A pin opens the obstacle as on "Now", with the photo saved for it if the
 integration saved one ([photos](photos.md)), otherwise "No photo". The card never
 asks the robot for the photo of an obstacle of a past clean.
 
-Only cleans that finished while this Home Assistant ran with the option "Keep
-maps of past cleans" on have a kept map. When you select a clean that has none
-yet, the card may ask the integration for it, which may ask the robot: an empty
-frame with "Loading…" keeps its place meanwhile. The clean that is
+With the option "Keep maps of past cleans" on, the integration keeps the map of
+each clean that finishes while this Home Assistant runs. When you select a clean
+that has none yet, and the integration says it may still get one, the card asks
+for it once, which may make the integration ask the robot: an empty frame with
+"Loading…" keeps its place meanwhile. A clean for which the integration says
+there is none (for example with the option off) is not asked for. The clean that is
 [shown by itself](#beside-each-other), and a clean after a change of the history,
 asks for nothing. Where there is no map to show, the card says why or shows the
 map of the same floor as it is today, never the map of another floor:
 
 | Text | Meaning |
 | --- | --- |
-| Today's map of this floor | No map of this clean is kept or could be read now. The picture is today's map of the floor the clean was made on, without pins; it may differ from what the robot drew then. |
+| Today's map of this floor | No map of this clean is kept or could be read now, or its picture could not be loaded. The picture is today's map of the floor the clean was made on, without pins; it may differ from what the robot drew then. |
 | Keeping the maps of past cleans is switched off. | The option is off and no map of this clean was kept; there is no map of this floor to show either. |
 | No map of this clean is kept. | None was kept or can be read, and there is no map of the floor to show instead. |
 

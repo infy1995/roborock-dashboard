@@ -42,7 +42,8 @@ does today.
   map, the map comes first, above the facts and the timeline, across both of their
   columns in a wide card, and the whole clean scrolls as one box under it (the
   region "Clean"; the facts and the timeline then have no scrollbar of their own):
-  the map stays in view at the top and the wheel over it scrolls the clean, in a
+  the map starts at the top, in view, and scrolls away with the clean (it is not
+  pinned as the map of "Now" is); the wheel over it scrolls the clean, in a
   panel view too, where only Ctrl with the wheel zooms it. The map is as high as
   a map may be but at most half the window. "Photos": the photos,
   below the tabs.

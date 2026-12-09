@@ -1453,6 +1453,59 @@ describe('history map', () => {
     expect(note(root)).toBe('Aktualna mapa tego piętra');
   });
 
+  it.each(['unknown_command', 'connection_lost'])(
+    'still asks for the map when the first read was not answered (%s) and its repeat brings the record',
+    async (code) => {
+      const usePastMap = vi.fn<DashboardData['usePastMap']>(() => ({ kind: 'loading' }));
+      const read: { current: Loadable<RecordPayload> } = { current: { status: 'error', code } };
+      const data = { usePastMap, useRecord: () => read.current };
+      const root = await mount(element(data, opened));
+      expect(usePastMap).not.toHaveBeenCalled();
+      read.current = ready({ ...full, past_map: { status: 'pending' } });
+      await mount(element(data, opened), root);
+      expect(usePastMap.mock.calls.map((call) => call[2])).toEqual([true]);
+    },
+  );
+
+  it('does not ask for the map when a push brings the record after an unanswered first read', async () => {
+    const usePastMap = vi.fn<DashboardData['usePastMap']>(() => ({ kind: 'loading' }));
+    const read: { current: Loadable<RecordPayload> } = {
+      current: { status: 'error', code: 'unknown_command' },
+    };
+    const data = { usePastMap, useRecord: () => read.current };
+    const root = await mount(element(data, opened));
+    read.current = {
+      status: 'ready',
+      data: { ...full, past_map: { status: 'pending' } },
+      viaPush: true,
+    };
+    await mount(element(data, opened), root);
+    expect(usePastMap.mock.calls.map((call) => call[2])).toEqual([false]);
+  });
+
+  it('shows the floor map and the line when the picture of the kept map does not load', async () => {
+    const failedPictures = new Set<string>();
+    const root = await showMap({ failedPictures });
+    expect(image(root)!.getAttribute('src')).toBe(kept.url);
+    await settle(() => {
+      image(root)!.dispatchEvent(new Event('error'));
+    });
+    expect(failedPictures.has(kept.url)).toBe(true);
+    // Not an empty frame: today's map of the floor, said so, and no pins.
+    expect(image(root)!.getAttribute('src')).toBe(FLOOR.url);
+    expect(note(root)).toBe("Today's map of this floor");
+    expect(pins(root)).toEqual([]);
+  });
+
+  it('says why there is no map when the kept picture does not load and there is no floor map', async () => {
+    const root = await showMap({ mapPicture: () => null });
+    await settle(() => {
+      image(root)!.dispatchEvent(new Event('error'));
+    });
+    expect(root.querySelector('.past-map .map-frame')).toBeNull();
+    expect(note(root)).toBe('No map of this clean is kept.');
+  });
+
   it('keeps an empty frame while the map is on its way', async () => {
     const root = await showMap({ usePastMap: () => ({ kind: 'loading' }) });
     expect(image(root)).toBeNull();

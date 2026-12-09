@@ -101,6 +101,8 @@ export function MapPicture({
    * (out of view, a hidden tab) or the picture is held; not for one never shown.
    */
   onHidden?: () => void;
+  /** A picture that was shown did not load; it is in `failed` by then. */
+  onFailed?: () => void;
   t: Translate;
 }) {
   if (picture === null) {
@@ -136,6 +138,7 @@ function Frame({
   fixed,
   overlay,
   onHidden,
+  onFailed,
   t,
 }: {
   picture: Picture | 'held';
@@ -146,6 +149,7 @@ function Frame({
   fixed: boolean;
   overlay?: (place: OverlayPlace) => ComponentChildren;
   onHidden?: () => void;
+  onFailed?: () => void;
   t: Translate;
 }) {
   const frame = useRef<HTMLDivElement>(null);
@@ -355,6 +359,7 @@ function Frame({
                           );
                           failed.add(shown.url);
                           redraw();
+                          onFailed?.();
                         }}
                       />
                     </div>

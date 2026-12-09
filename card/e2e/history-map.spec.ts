@@ -158,7 +158,10 @@ test.describe('a low wide panel view with a map', { tag: '@desktop' }, () => {
     await expect(card.getByRole('region')).toHaveCount(2);
     await expect(card.getByRole('region', { name: 'Clean', exact: true })).toHaveCount(1);
     await expect(card.locator('.past-map .map-view')).toBeInViewport({ ratio: 1 });
-    for (const button of await card.locator('.past-map .map-controls button').all()) {
+    // The three zoom buttons: a loop over none would pass without checking anything.
+    const controls = card.locator('.past-map .map-controls button');
+    await expect(controls).toHaveCount(3);
+    for (const button of await controls.all()) {
       await expect(button).toBeInViewport({ ratio: 1 });
     }
     expect(await sticking(card)).toEqual([]);

@@ -1,6 +1,7 @@
 // The map of a past clean, above its facts: the map as it was kept, with the
 // obstacles the robot saw, or, where none is kept, today's map of the floor it
 // was made on, or just the reason there is none. It is not a section.
+import { useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { PastMapFallback, PastMapView } from '../../data/hooks';
 import type { RecordPayload } from '../../data/types';
@@ -17,6 +18,8 @@ export interface PastMapShown {
   floor: Picture | 'held' | null;
   /** Whether a frame of a map is in the page, which the layout needs to know. */
   framed: boolean;
+  /** Tells that the picture of the kept map did not load, so that it is left out. */
+  failed(): void;
 }
 
 /**
@@ -24,10 +27,23 @@ export interface PastMapShown {
  * the user's opening of the clean allows, may the integration be asked for it.
  */
 export function usePastMapShown(data: Data, record: RecordPayload, ask: boolean): PastMapShown {
-  const view = data.usePastMap(record.record_id, record.past_map, ask);
+  const [, redraw] = useState(0);
+  const asked = data.usePastMap(record.record_id, record.past_map, ask);
+  // A picture that did not load counts as no map: the floor map or the reason shows in
+  // its place, not an empty frame. Its link stays the same, so it stays failed until
+  // the integration signs a new one.
+  const view: PastMapView =
+    asked.kind === 'ready' && data.failedPictures.has(asked.map.url)
+      ? { kind: 'fallback', reason: 'unavailable' }
+      : asked;
   const floor =
     view.kind === 'fallback' && record.map_entity ? data.mapPicture(record.map_entity) : null;
-  return { view, floor, framed: view.kind !== 'fallback' || floor !== null };
+  return {
+    view,
+    floor,
+    framed: view.kind !== 'fallback' || floor !== null,
+    failed: () => redraw((count) => count + 1),
+  };
 }
 
 /** What there is to say where no map is shown at all. */
@@ -93,6 +109,7 @@ export function PastMap({
           {...common}
           overlay={kept ? overlay : undefined}
           onHidden={onHidden}
+          onFailed={shown.failed}
         />
         {!kept && (
           <p class="past-map-note secondary" role="status">
