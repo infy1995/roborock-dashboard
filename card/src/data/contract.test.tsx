@@ -11,17 +11,20 @@ import pastMaps from '../../../tests/fixtures/websocket/past_map.json';
 import photos from '../../../tests/fixtures/websocket/photos.json';
 import record from '../../../tests/fixtures/websocket/record.json';
 import { createTranslator } from '../i18n';
-import { fakeConnection, fakeHass, mount, VACUUM } from '../testing/fake-hass';
+import { fakeConnection, fakeHass, mount, settle, VACUUM } from '../testing/fake-hass';
 import { ErrorNotice } from '../ui/notice';
 import {
   deletePhoto,
+  RECORD_MAP,
   requestObstaclePhoto,
   requestRecord,
+  requestRecordMap,
   subscribeHistory,
   subscribeLive,
   subscribePhotos,
   updatePhoto,
 } from './client';
+import { usePastMap, type PastMapView } from './hooks';
 import type {
   HistoryPayload,
   LivePayload,
@@ -134,23 +137,74 @@ describe('the requests', () => {
     ]);
   });
 
-  it('ask for the map of a past clean as the integration expects', () => {
+  it('ask for the map of a past clean as the integration expects', async () => {
     expect(requests.record_map).toEqual({
       type: 'roborock_dashboard/record_map',
       entity_id: requests.record.entity_id,
       record_id: RECORD_ID,
     });
     expect(requests.record_map_without_fetch).toEqual({ ...requests.record_map, fetch: false });
-    // One side only until the card asks: the refusals are the integration's.
+    expect(RECORD_MAP).toBe(requests.record_map.type);
+    const callWS = vi.fn<(message: object) => Promise<unknown>>(() =>
+      Promise.resolve(pastMaps.ready),
+    );
+    const hass = fakeHass({ callWS: callWS as never });
+    // The answer of the example is what the card shows.
+    expect(await requestRecordMap(hass, VACUUM, RECORD_ID)).toEqual(pastMaps.ready);
+    await requestRecordMap(hass, VACUUM, RECORD_ID, true);
+    await requestRecordMap(hass, VACUUM, RECORD_ID, false);
+    expect(callWS.mock.calls.map(([message]) => message)).toEqual([
+      requests.record_map,
+      requests.record_map,
+      requests.record_map_without_fetch,
+    ]);
     expect(errors.record_map).toEqual(['busy', 'not_found', 'unavailable']);
     expect(pastMaps.busy.code).toBe('busy');
     expect(errors.record_map).toContain(pastMaps.busy.code);
+  });
+
+  it.each(errors.record_map)('report the code %s of a refusal of the map of a past clean', async (code) => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const hass = fakeHass({
+      callWS: (() => Promise.reject({ code, message: 'No map of this clean now' })) as never,
+    });
+    expect(await requestRecordMap(hass, VACUUM, RECORD_ID)).toEqual({ code });
+    // By code only: neither the message nor the clean is logged.
+    expect(debug.mock.calls).toEqual([
+      ['roborock-dashboard-card: %s failed: %s', 'roborock_dashboard/record_map', code],
+    ]);
   });
 
   it('report the code of the refusal of the example', async () => {
     const hass = fakeHass({ callWS: (() => Promise.reject(obstaclePhoto.error)) as never });
     vi.spyOn(console, 'debug').mockImplementation(() => {});
     expect(await requestObstaclePhoto(hass, VACUUM, UID)).toEqual({ code: obstaclePhoto.error.code });
+  });
+});
+
+describe('the refusals of the map of a past clean', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  // What the card does with each: the floor map, and nothing asked again.
+  it.each(errors.record_map)('are treated by the card as the floor map (%s)', async (code) => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const seen: PastMapView[] = [];
+    const callWS = vi.fn(() => Promise.reject({ code, message: 'No map of this clean now' }));
+    const hass = fakeHass({ callWS: callWS as never });
+    function Probe() {
+      seen.push(usePastMap(hass, VACUUM, RECORD_ID, { status: 'pending' }, true));
+      return null;
+    }
+    await mount(<Probe />);
+    await settle();
+    expect(callWS.mock.calls).toEqual([[requests.record_map]]);
+    expect(seen.at(-1)).toEqual({
+      kind: 'fallback',
+      reason: code === pastMaps.busy.code ? 'busy' : 'refused',
+    });
   });
 });
 

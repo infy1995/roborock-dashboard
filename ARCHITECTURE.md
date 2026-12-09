@@ -446,7 +446,8 @@ them), stops the maps of that vacuum for the run (`PhotoRun.maps_stopped`: a rob
 without past maps times out once, not once per clean) and gives the record up.
 
 A client's `record_map` request (the websocket command; the `record` command only
-reads `past_map_state`, and the current card sends only that) asks
+reads `past_map_state`; the card sends `record_map` too, once for a clean
+the user opened whose map is `pending`) asks
 `async_past_map(record_id, fetch)`, which answers
 with a `PastMapAnswer`, whose `status` is `ready` (kept), `pending` (none kept,
 nothing asked: `fetch` was false or the integration may fetch it later),
@@ -494,8 +495,8 @@ A restart or a reload of the integration (any change of the options) between a
 clean and its map job leaves that record without a map until a client asks for
 it with an explicit [`record_map`](docs/websocket.md#roborock_dashboardrecord_map)
 request (`fetch` true): the due ones are not persisted. The `record` command only
-reads the status, so the card, which sends only that (a request for the map is
-deferred to a later change of the card), does not recover such a clean.
+reads the status, so the card recovers such a clean only when the user opens it
+(`usePastMap` then asks once, see [Dashboard card](#dashboard-card)).
 
 ## History storage
 
@@ -775,11 +776,11 @@ how it is built.
 | Folder in `card/src/` | What it holds |
 | --- | --- |
 | `card/` | The custom element (`card/src/card/element.tsx`), the configuration and editor form (`card/src/card/config.ts`), the header and tabs (`card/src/card/shell.tsx`) and the panel registry (`card/src/card/panels.ts`). |
-| `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`), their payload types (`card/src/data/types.ts`) the hooks that hold the data (`card/src/data/hooks.ts`), the photo changes on their way and refused (`card/src/data/photo-changes.ts`), and what core's entities say about the vacuum and its dock, found in the registry by translation key (the charging sensor, which has none, by its device class `battery_charging`) and read from `hass.states` (`card/src/data/facts.ts`). |
+| `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`, among them `requestRecordMap`, the `record_map` call), their payload types (`card/src/data/types.ts`) the hooks that hold the data (`card/src/data/hooks.ts`, among them `usePastMap`), the photo changes on their way and refused (`card/src/data/photo-changes.ts`), and what core's entities say about the vacuum and its dock, found in the registry by translation key (the charging sensor, which has none, by its device class `battery_charging`) and read from `hass.states` (`card/src/data/facts.ts`). |
 | `panels/now/` | The "Now" panel: the current clean, or the last one (`card/src/panels/now/last-clean.tsx`) with its steps, the three cleans before it and the totals (`card/src/panels/now/recent.tsx`); the warnings and the tiles of what core's entities say (`card/src/panels/now/tiles.tsx`, from `facts` of `DashboardData`); what "Now" last logged, kept with the vacuum's `photoChanges` so that a line is logged on change only (`card/src/panels/now/said.ts`). |
-| `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one clean with its facts and timeline (`card/src/panels/history/details.tsx`), which of the two are shown (`card/src/panels/history/index.tsx`: one of them, or in a medium or wide card both side by side, with the newest clean until one is opened) and the mark of an interrupted clean (`card/src/panels/history/result.tsx`). |
+| `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one clean with its facts and timeline (`card/src/panels/history/details.tsx`), the map of that clean above them (`card/src/panels/history/past-map.tsx`), which of the two are shown (`card/src/panels/history/index.tsx`: one of them, or in a medium or wide card both side by side, with the newest clean until one is opened) and the mark of an interrupted clean (`card/src/panels/history/result.tsx`). |
 | `panels/photos/` | The "Photos" panel: the filters and the saved photos by day (`card/src/panels/photos/grid.tsx`), one photo with its star and delete (`card/src/panels/photos/viewer.tsx`), and which of the two is shown, new links for pictures that fail, the refusals shown over the grid (those whose photo is not open), and the place and focus on the way back, also when a photo left during its change goes (`card/src/panels/photos/index.tsx`). The changes on their way and the refused ones, by photo, are kept for the life of the card element in `CardMemory.photoChanges`, one `PhotoChanges` (`card/src/data/photo-changes.ts`) for each vacuum entity, so they outlast a switch of tabs and of the card's vacuum. |
-| `ui/` | Parts panels share: the one section of every panel, its frame, spacing and title (`card/src/ui/section.tsx`), the battery icon of the header (`card/src/ui/battery.tsx`), the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), the arithmetic of a zoomed map (`card/src/ui/zoom.ts`), what the mouse and fingers do with it (`card/src/ui/zoom-gestures.ts`) and where the zoom of each map is kept (`card/src/ui/zoom-store.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`), whether the card can be seen (`card/src/ui/visible.ts`), and the pins of the obstacles on a map and the view of one with its photo (`card/src/ui/obstacles.tsx`), which pins join into one (`card/src/ui/cluster.ts`) and the symbol and colour of each kind (`card/src/ui/kinds.ts`). |
+| `ui/` | Parts panels share: the one section of every panel, its frame, spacing and title (`card/src/ui/section.tsx`), the battery icon of the header (`card/src/ui/battery.tsx`), the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), the arithmetic of a zoomed map (`card/src/ui/zoom.ts`), what the mouse and fingers do with it (`card/src/ui/zoom-gestures.ts`) and where the zoom of each map is kept (`card/src/ui/zoom-store.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`), whether the card can be seen (`card/src/ui/visible.ts`), the pins of the obstacles on a map and the view of one with its photo (`card/src/ui/obstacles.tsx`), the state around them that "Now" and "History" share (`card/src/ui/use-obstacle-view.tsx`), which pins join into one (`card/src/ui/cluster.ts`) and the symbol and colour of each kind (`card/src/ui/kinds.ts`). |
 | `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`), which also gives a clean start the fields of the clean-start event sent in the same second. `card/src/format/settings.ts` decodes what a settings step changed, without texts. `card/src/format/starts.ts` decides what the start of a clean or a room shows, without texts. |
 | `i18n/` | The texts, in English and Polish. |
 | `styles/` | The styles of the shadow root. |
@@ -996,12 +997,42 @@ Rules of the card:
 - The configuration is `type` and `entity`. Unknown keys are ignored, so later
   versions can add some without breaking dashboards.
 - The map is the picture of core's image entity that the live payload names
-  (`map_entity`); only "Now" shows it. The record payload carries it too, but
-  the details of a clean do not render it: the image entity always draws the
-  current map, not the one of the clean. The map of a past clean is not that
+  (`map_entity`); "Now" shows it. The record payload carries it too, and
+  History shows it only as the fallback below: the image entity always draws
+  the current map, not the one of the clean. The map of a past clean is not that
   picture: the integration keeps and serves it itself ([Maps of past
-  cleans](#maps-of-past-cleans)), and the record payload's `past_map` says where
-  it stands, but the card does not show it yet. Panels get it as `mapPicture(entityId)` in `DashboardData`,
+  cleans](#maps-of-past-cleans)), and History shows it
+  (`card/src/panels/history/past-map.tsx`, above the facts of the open clean,
+  through the same `MapPicture`). `usePastMap` (`card/src/data/hooks.ts`) turns
+  the record's `past_map` into what is shown: `ready` (the kept picture, whose
+  signed link the integration keeps stable, with its pins), `loading`, or a
+  fallback with a reason. Only with `ask` (the user opened the clean), and only
+  if the record as it was first seen said `pending`, it calls `record_map`
+  (`requestRecordMap`), once for each connection, vacuum and record for as long
+  as the view lives (what it knows is kept by record): not again after a refusal
+  or an answer without a map, not when a later read turns to `pending`, and never
+  for a clean shown by itself or for a record that came from a read for a push
+  (`Details` lets only the read that opening caused count: `useRecord` marks the
+  other with `viaPush`), so the card asks the robot for a map at most once per
+  opening. A status it does not know counts as no map. A record read again that holds the map wins over what `record_map`
+  answered. In a fallback the card shows today's map of the record's
+  `map_entity` with the line "Today's map of this floor", and no pins, or only
+  the reason where the clean has no such entity. It logs the fallback reason on
+  change. The pins (`useObstacleView`, which `PastMap` calls above the map so
+  that an open view survives a redraw) carry a `photo_url` (our saved photo) or
+  none and `id` null, so `ObstacleView` shows the saved photo or "No photo" and
+  never calls `obstaclePhoto`. The map has memories of its own in `CardMemory`,
+  apart from those of "Now": `pastMapShape` and `pastMapZoom`, the latter
+  `volatile` (`card/src/ui/zoom-store.ts`: kept in memory only, `localStorage`
+  is neither read nor written, as there is a map for each clean), so a clean
+  opened again in the same session returns as it was zoomed, and a reload
+  forgets it. The floor map of a fallback is the one of "Now" (same entity,
+  `mapShape` and `mapZoom`), so its zoom is remembered and stored. A kept map is
+  keyed `past:<vacuum entity id>:<record id>` and is given `fixed: false` also in a panel view, so the
+  wheel over it scrolls the clean and only Ctrl with the wheel zooms. A map in
+  the page makes the whole `.clean` the one scrolling box ("Clean") in a wide
+  `fixed` card, the map spanning both columns above the facts and the timeline,
+  which then do not scroll on their own (`card/src/panels/history/details.tsx`, `card/src/styles/styles.ts`). Panels get it as `mapPicture(entityId)` in `DashboardData`,
   made by the shell from `hass` (`mapPicture` in `card/src/data/hass.ts`): its
   url carries the entity's state, so a new image under the same token shows, and
   it is not asked for while `hass.connected` is false and, after the connection

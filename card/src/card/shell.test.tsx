@@ -4,6 +4,7 @@ import historyExample from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import type { Hass } from '../data/hass';
+import type { PastMapPayload } from '../data/types';
 import { createTranslator } from '../i18n';
 import {
   button,
@@ -911,5 +912,78 @@ describe('shell in the panel view', () => {
 
   it('has the styles of a fixed card inside the same height', () => {
     expect(STYLES).toContain('@media (min-height: 500px)');
+  });
+});
+
+describe('shell and the map of a past clean', () => {
+  const ready = { status: 'ready' as const, url: '/past?authSig=1', obstacles: null };
+
+  /** A card whose only panel shows what the hook of the past map says. */
+  async function card(answer: () => Promise<unknown>, ask: boolean, past: PastMapPayload | undefined) {
+    const calls: object[] = [];
+    const hass = fakeHass({
+      callWS: <T,>(message: object) => {
+        calls.push(message);
+        return answer() as Promise<T>;
+      },
+    });
+    const memories: DashboardData[] = [];
+    const root = await mount(
+      <Shell
+        hass={hass}
+        entityId={VACUUM}
+        name="Robot"
+        stateText="Cleaning"
+        panels={[
+          {
+            id: 'now',
+            titleKey: 'panel.now',
+            component: ({ data }) => {
+              memories.push(data);
+              const view = data.usePastMap(7, past, ask);
+              return <p>{view.kind === 'fallback' ? `${view.kind} ${view.reason}` : view.kind}</p>;
+            },
+          },
+        ]}
+        t={createTranslator('en')}
+      />,
+    );
+    return { root, calls, memories };
+  }
+
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('gives the panels the hook, which asks record_map for the vacuum of the card', async () => {
+    const { root, calls } = await card(() => Promise.resolve(ready), true, { status: 'pending' });
+    await settle();
+    expect(calls).toEqual([
+      { type: 'roborock_dashboard/record_map', entity_id: VACUUM, record_id: 7 },
+    ]);
+    expect(texts(root, 'p')).toEqual(['ready']);
+  });
+
+  it('asks nothing for a clean that is not opened', async () => {
+    const { root, calls } = await card(() => Promise.resolve(ready), false, { status: 'pending' });
+    await settle();
+    expect(calls).toEqual([]);
+    expect(texts(root, 'p')).toEqual(['fallback pending']);
+  });
+
+  it('gives the history its own shape memory and zoom, in memory only, and the same each time', async () => {
+    const { memories } = await card(() => Promise.resolve(ready), false, ready);
+    const [data] = memories;
+    expect(data.pastMapShape).not.toBe(data.mapShape);
+    expect(data.pastMapZoom).not.toBe(data.mapZoom);
+    expect(data.pastMapZoom.volatile).toBe(true);
+    expect(data.mapZoom.volatile).toBeUndefined();
+    const memory = newCardMemory();
+    expect(memory.pastMapZoom).toEqual({ places: new Map(), volatile: true });
+    expect(memory.pastMapShape).toEqual({});
+    expect(memories.every((one) => one.pastMapShape === data.pastMapShape)).toBe(true);
   });
 });

@@ -7,6 +7,11 @@ export interface ZoomMemory {
   places: Map<string, Zoom>;
   /** The storage failed, which was logged. */
   broken?: boolean;
+  /**
+   * Kept in memory only: the storage is neither read nor written. For the maps of
+   * past cleans, of which there is one for each clean.
+   */
+  volatile?: boolean;
 }
 
 const keyOf = (entity: string) => `roborock-dashboard-card:map-zoom:${entity}`;
@@ -42,7 +47,9 @@ function parse(stored: string): Zoom | null {
 
 /** The zoom the storage holds for a map, else the whole map. */
 function restore(memory: ZoomMemory, entity: string): Zoom {
-  const stored = inStorage(memory, (storage) => storage.getItem(keyOf(entity)));
+  const stored = memory.volatile
+    ? undefined
+    : inStorage(memory, (storage) => storage.getItem(keyOf(entity)));
   if (typeof stored !== 'string') {
     return WHOLE;
   }
@@ -73,7 +80,7 @@ export function writeZoom(
   { store = true }: { store?: boolean } = {},
 ): void {
   memory.places.set(entity, zoom);
-  if (!store) {
+  if (!store || memory.volatile) {
     return;
   }
   inStorage(memory, (storage) => {

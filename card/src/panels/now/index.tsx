@@ -1,16 +1,16 @@
 // "Now": the current clean while the vacuum cleans, otherwise the last one.
 import type { ComponentChildren } from 'preact';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import { capitalize, DASH } from '../../format/values';
-import { MapPicture, type OverlayPlace } from '../../ui/map-picture';
+import { MapPicture } from '../../ui/map-picture';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { useScrollRegions } from '../../ui/region';
 import { forClean, type StickMemory, useStickToEnd } from '../../ui/stick';
 import { CleanHeading, CleanSteps, stepsKey } from './current-clean';
 import { LastClean } from './last-clean';
 import { Tiles, Warnings } from './tiles';
-import { type FocusedPin, forgetPin, ObstaclePins, ObstacleView } from '../../ui/obstacles';
+import { useObstacleView } from '../../ui/use-obstacle-view';
 
 /** The least height, in rem, of what scrolls below the warnings or in the last clean. */
 const FLOOR = 10;
@@ -96,74 +96,25 @@ function NowColumns({
   );
 }
 
-/** The obstacles the view was opened with, the one it shows, and which showing that is. */
-interface Opened {
-  keys: string[];
-  key: string;
-  showing: number;
-}
-
 export function NowPanel(props: PanelProps) {
   const { data, t } = props;
   const { live, stateText } = data;
+  const obstacles = live.status === 'ready' ? live.data.obstacles : undefined;
   // Above the switch between a clean and the last one, so that a clean that
-  // starts or ends keeps the view open.
-  const [opened, setOpened] = useState<Opened | null>(null);
-  const showings = useRef(0);
-  const logged = useRef<string | null>(null);
-  // Above the switch too, so that a pin with the focus outlives its map.
-  const focusedPin = useRef<FocusedPin | null>(null);
+  // starts or ends keeps the view open, and a pin with the focus outlives its map.
+  const { view, overlay, onHidden } = useObstacleView({
+    obstacles,
+    data,
+    preview: !!props.preview,
+    t,
+  });
   // Where the user left the steps, whichever box scrolled them: the width of
   // the card decides whether the steps or the columns scroll. Above the switch
   // and the columns, which go while the live data loads or fails.
   const [atEnd] = useState<StickMemory>(() => ({ current: true }));
-  // Not past the panel: it stops listening for the user going elsewhere.
-  useEffect(() => () => forgetPin(focusedPin), []);
-  // The map left the page as the card cannot be seen: who comes back to it
-  // comes from elsewhere.
-  const onHidden = () => forgetPin(focusedPin, 'the map is not shown');
-  const obstacles = live.status === 'ready' ? live.data.obstacles : undefined;
-  const items = obstacles?.items ?? [];
-  // Those of the view that are still on the map; it closes when its own leaves.
-  const left = opened ? opened.keys.filter((key) => items.some((item) => item.key === key)) : [];
-  const shown = opened && left.includes(opened.key) ? opened.key : null;
-  const obstacle = items.find((item) => item.key === shown) ?? null;
-  const gone = useRef<Opened | null>(null);
-  useLayoutEffect(() => {
-    if (opened && !shown) {
-      // Once, until the dialog tells it closed.
-      if (gone.current !== opened) {
-        gone.current = opened;
-        console.debug('roborock-dashboard-card: the obstacle of the view left the map; closing it');
-      }
-    } else if (opened && left.length < opened.keys.length) {
-      // Gone for good: one that comes back is not stepped to.
-      setOpened({ ...opened, keys: left });
-    }
-  });
   const follow = useMemo(
     () => (live.status === 'ready' && live.data.active ? stepsKey(props.fixed, live.data) : ''),
     [live, props.fixed],
-  );
-  const view = (
-    <ObstacleView
-      key="obstacle-view"
-      obstacle={obstacle}
-      index={shown ? left.indexOf(shown) : 0}
-      count={left.length}
-      showing={opened?.showing ?? 0}
-      onStep={(by) =>
-        setOpened({
-          ...opened!,
-          key: left[left.indexOf(shown!) + by],
-          showing: (showings.current += 1),
-        })
-      }
-      // A view opened since then stays.
-      onClosed={(closed) => setOpened((now) => (now && now.showing !== closed ? now : null))}
-      data={data}
-      t={t}
-    />
   );
   if (live.status === 'loading') {
     return (
@@ -181,20 +132,6 @@ export function NowPanel(props: PanelProps) {
       </>
     );
   }
-  const overlay = (place: OverlayPlace) => (
-    <ObstaclePins
-      obstacles={obstacles}
-      place={place}
-      preview={!!props.preview}
-      onOpen={(keys) => {
-        console.debug('roborock-dashboard-card: obstacle view opened, %s obstacles', keys.length);
-        setOpened({ keys, key: keys[0], showing: (showings.current += 1) });
-      }}
-      logged={logged}
-      focused={focusedPin}
-      t={t}
-    />
-  );
   // Last in the columns, wherever the stylesheet shows them.
   const tiles = (
     <Tiles facts={data.facts} live={live.data} t={t} language={props.language} memory={data.photoChanges} />

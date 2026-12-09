@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { deletePhoto, requestObstaclePhoto, updatePhoto } from '../data/client';
 import { vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
-import { useHistory, useLive, usePhotos, useRecord } from '../data/hooks';
+import { useHistory, useLive, usePastMap, usePhotos, useRecord } from '../data/hooks';
 import { PhotoChanges } from '../data/photo-changes';
 import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
@@ -28,6 +28,10 @@ export interface CardMemory {
   mapShape: ShapeMemory;
   /** How far each map is zoomed in, and where. */
   mapZoom: ZoomMemory;
+  /** The shape of the kept map of a past clean shown last, apart from the one of Now. */
+  pastMapShape: ShapeMemory;
+  /** How far the kept maps of past cleans are zoomed in, in memory only. */
+  pastMapZoom: ZoomMemory;
   /**
    * The photo changes on their way and the refused ones, by vacuum, also while
    * another tab is open or the card shows another vacuum.
@@ -39,6 +43,8 @@ export const newCardMemory = (): CardMemory => ({
   failedPictures: new Set(),
   mapShape: {},
   mapZoom: { places: new Map() },
+  pastMapShape: {},
+  pastMapZoom: { places: new Map(), volatile: true },
   photoChanges: new Map(),
 });
 
@@ -128,6 +134,7 @@ export function Shell(props: {
       const pushed = history.status === 'ready' ? history.data : undefined;
       return useRecord(hass, entityId, recordId, pushed, ask);
     },
+    usePastMap: (recordId, past, ask) => usePastMap(hass, entityId, recordId, past, ask),
     usePhotos: (photoRetries) => usePhotos(hass, entityId, photoRetries),
     starPhoto: (uid, starred) => updatePhoto(hass, entityId, uid, starred),
     deletePhoto: (uid) => deletePhoto(hass, entityId, uid),
@@ -146,6 +153,9 @@ export function Shell(props: {
     failedPictures: memory.failedPictures,
     mapShape: memory.mapShape,
     mapZoom: memory.mapZoom,
+    pastMapShape: memory.pastMapShape,
+    pastMapZoom: memory.pastMapZoom,
+    entityId,
     photoChanges: photoChangesOf(memory, entityId),
   };
   // The open panel is never taken away from the user.

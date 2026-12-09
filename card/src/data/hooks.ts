@@ -6,6 +6,7 @@ import {
   AWAY,
   RECORD,
   requestRecord,
+  requestRecordMap,
   SUBSCRIBE_HISTORY,
   SUBSCRIBE_LIVE,
   SUBSCRIBE_PHOTOS,
@@ -15,7 +16,13 @@ import {
   type Handlers,
 } from './client';
 import { partsUp, watchedEntities, type Hass } from './hass';
-import type { HistoryPayload, LivePayload, PhotosPayload, RecordPayload } from './types';
+import type {
+  HistoryPayload,
+  LivePayload,
+  PastMapPayload,
+  PhotosPayload,
+  RecordPayload,
+} from './types';
 
 export type Loadable<T> =
   | { status: 'loading' }
@@ -27,6 +34,11 @@ export type Loadable<T> =
        * limit, was rejected with this code. `data` is the smaller answer.
        */
       moreError?: string;
+      /**
+       * Set by `useRecord` when the record is the one read for a push of the history,
+       * not the first read that opening it caused.
+       */
+      viaPush?: true;
     }
   | { status: 'error'; code: string };
 
@@ -348,5 +360,145 @@ export function useRecord(
   });
   const again = useListedAgain(hass, entityId, recordId, pushed);
   shown.current = again !== null;
-  return again ? { status: 'ready', data: again } : first;
+  return again ? { status: 'ready', data: again, viaPush: true } : first;
+}
+
+/** Why History shows today's map of the floor, or nothing, in place of the kept one. */
+export type PastMapFallback =
+  | 'pending'
+  | 'unavailable'
+  | 'saving_off'
+  | 'busy'
+  | 'refused'
+  | 'missing';
+
+/** What the map of a past clean is, as far as the card knows. */
+export type PastMapView =
+  | { kind: 'ready'; map: Extract<PastMapPayload, { status: 'ready' }> }
+  /** `record_map` is on its way. */
+  | { kind: 'loading' }
+  | { kind: 'fallback'; reason: PastMapFallback };
+
+const fallback = (reason: PastMapFallback): PastMapView => ({ kind: 'fallback', reason });
+
+/** The fallback for a map the integration says it has none of. */
+const withoutMap = (past: Extract<PastMapPayload, { status: 'unavailable' }>): PastMapView =>
+  fallback(past.reason === 'saving off' ? 'saving_off' : 'unavailable');
+
+/** What a payload of the map says, for a record or an answer; a status not known is no map. */
+function fromPayload(past: PastMapPayload | undefined): PastMapView {
+  switch (past?.status) {
+    case 'ready':
+      return { kind: 'ready', map: past };
+    case 'pending':
+      return fallback('pending');
+    case 'unavailable':
+      return withoutMap(past);
+    default:
+      return fallback('missing');
+  }
+}
+
+/** What an answer of `record_map` means. */
+function answered(result: PastMapPayload | { code: string }): PastMapView {
+  return 'code' in result ? fallback(result.code === 'busy' ? 'busy' : 'refused') : fromPayload(result);
+}
+
+/** What the hook knows of one record, which it keeps for as long as the caller lives. */
+interface Known {
+  /** Whether the first read of the record that was seen said `pending`. */
+  firstPending: boolean;
+  /** Whether it was asked for. */
+  asked: boolean;
+  answer?: PastMapPayload | { code: string };
+}
+
+/**
+ * The map of a clean that was read, as `past` (its `past_map`): what the record
+ * holds is what is shown, and a record read later with a ready map always wins.
+ * With `ask`, which the user's opening of the clean allows, the integration is
+ * asked for the map with `record_map` only if the record as first seen said
+ * `pending`, and once for each connection, vacuum and record for as long as the
+ * caller lives: not when a later read of the record turns to pending, not again
+ * after a refusal or an answer without a map, nor after the record is read again
+ * for a push of the history. What is known is kept by record, so a record shown
+ * again neither asks anew nor loses its answer. Nothing is retried; what failed
+ * is replaced when a later read of the record brings the map.
+ */
+export function usePastMap(
+  hass: Hass,
+  entityId: string,
+  recordId: number,
+  past: PastMapPayload | undefined,
+  ask: boolean,
+): PastMapView {
+  const { connection } = hass;
+  const subject = `${entityId} ${recordId}`;
+  const latest = useRef(hass);
+  latest.current = hass;
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
+  const [, changed] = useState(0);
+  // By record, for one connection: a new connection starts over.
+  const memory = useRef<{ connection: object; known: Map<string, Known> }>({
+    connection,
+    known: new Map(),
+  });
+  if (memory.current.connection !== connection) {
+    memory.current = { connection, known: new Map() };
+  }
+  const { known } = memory.current;
+  let mine = known.get(subject);
+  if (!mine) {
+    mine = { firstPending: past?.status === 'pending', asked: false };
+    known.set(subject, mine);
+  }
+  const asking = ask && mine.firstPending && past?.status === 'pending';
+  useEffect(() => {
+    const here = memory.current.known.get(subject);
+    if (!asking || !here || here.asked) {
+      return;
+    }
+    here.asked = true;
+    console.debug('roborock-dashboard-card: asking for the map of a past clean');
+    void requestRecordMap(latest.current, entityId, recordId).then((result) => {
+      if (mounted.current) {
+        console.debug(
+          'roborock-dashboard-card: the map of a past clean: %s',
+          'code' in result ? result.code : result.status,
+        );
+        here.answer = result;
+        changed((count) => count + 1);
+      }
+    });
+  }, [connection, subject, asking]);
+
+  let view: PastMapView;
+  if (past?.status !== 'pending') {
+    view = fromPayload(past);
+  } else if (mine.answer) {
+    view = answered(mine.answer);
+  } else {
+    view = ask && mine.firstPending ? { kind: 'loading' } : fallback('pending');
+  }
+  // Said when it changes.
+  const logged = useRef<string | null>(null);
+  const reason = view.kind === 'fallback' ? view.reason : null;
+  useEffect(() => {
+    if (reason !== logged.current) {
+      logged.current = reason;
+      if (reason !== null) {
+        console.debug(
+          "roborock-dashboard-card: the map of a past clean is not shown, today's map is: %s",
+          reason,
+        );
+      }
+    }
+  }, [reason]);
+  return view;
 }

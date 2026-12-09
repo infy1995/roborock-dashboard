@@ -106,3 +106,27 @@ describe('zoom store in the browser', () => {
     },
   );
 });
+
+describe('zoom store of a volatile memory', () => {
+  const volatile = (): ZoomMemory => ({ places: new Map(), volatile: true });
+
+  it('keeps a zoom in memory and never touches the browser storage', () => {
+    localStorage.setItem(KEY, '{"scale":3,"x":0.5,"y":0.5}');
+    const get = vi.spyOn(Storage.prototype, 'getItem');
+    const set = vi.spyOn(Storage.prototype, 'setItem');
+    const remove = vi.spyOn(Storage.prototype, 'removeItem');
+    const places = volatile();
+    // What the storage holds for the same entity is not read.
+    expect(readZoom(places, 'image.map')).toStrictEqual(WHOLE);
+    writeZoom(places, 'image.map', TWICE);
+    writeZoom(places, 'image.other', TWICE, { store: false });
+    expect(readZoom(places, 'image.map')).toEqual(TWICE);
+    writeZoom(places, 'image.map', WHOLE);
+    expect(readZoom(places, 'image.map')).toStrictEqual(WHOLE);
+    expect(get).not.toHaveBeenCalled();
+    expect(set).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+    expect(localStorage.getItem(KEY)).toBe('{"scale":3,"x":0.5,"y":0.5}');
+    expect(debug).not.toHaveBeenCalled();
+  });
+});

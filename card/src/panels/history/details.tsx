@@ -1,7 +1,8 @@
 // One past clean: when it began, how it ended, what the robot recorded and its
 // steps. A wide card puts the steps beside the rest.
 import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
-import type { PanelProps } from '../../card/panels';
+import type { DashboardData, PanelProps } from '../../card/panels';
+import { AWAY } from '../../data/client';
 import type { RecordPayload } from '../../data/types';
 import { dayLabel, formatTime } from '../../format/dates';
 import { formatError, typeName, withAreaNames } from '../../format/labels';
@@ -13,6 +14,7 @@ import { ErrorNotice, Notice } from '../../ui/notice';
 import { scrollRegion } from '../../ui/region';
 import { Section } from '../../ui/section';
 import { Timeline } from '../../ui/timeline';
+import { PastMap, usePastMapShown } from './past-map';
 import { Interrupted } from './result';
 
 interface DetailsProps extends PanelProps {
@@ -24,8 +26,21 @@ interface DetailsProps extends PanelProps {
 }
 
 export function Details(props: DetailsProps) {
-  const { data, nav, t, language, form, fixed, recordId, ask, back } = props;
+  const { data, nav, t, language, form, fixed, preview, recordId, ask, back } = props;
   const record = data.useRecord(recordId, ask);
+  // Only the read that opening the clean caused may make the integration ask the robot
+  // for its map: not a record that came from a read for a push, as after a first read
+  // that failed. Decided once, when the first answer comes: not by a first read that the
+  // integration did not answer (`AWAY`), which `useRecord` repeats with the permission to
+  // ask the robot, so that its repeat may be the opening read.
+  const opening = useRef<boolean | null>(null);
+  if (opening.current === null) {
+    if (record.status === 'ready') {
+      opening.current = ask && !record.viaPush;
+    } else if (record.status === 'error' && !AWAY.includes(record.code)) {
+      opening.current = false;
+    }
+  }
   const button = useRef<HTMLButtonElement>(null);
   // Opening a clean in one column removes the row or button that had the focus,
   // and so does a card that becomes too narrow for the list.
@@ -48,6 +63,9 @@ export function Details(props: DetailsProps) {
       ) : (
         <Clean
           record={record.data}
+          data={data}
+          ask={opening.current === true}
+          preview={preview}
           t={t}
           language={language}
           // A wide card scrolls the facts and the timeline apart, else as one.
@@ -61,17 +79,28 @@ export function Details(props: DetailsProps) {
 
 function Clean({
   record,
+  data,
+  ask,
+  preview,
   t,
   language,
   apart,
   together,
 }: {
   record: RecordPayload;
+  data: DashboardData;
+  ask: boolean;
+  preview?: boolean;
   t: Translate;
   language: string;
   apart?: boolean;
   together?: boolean;
 }) {
+  const past = usePastMapShown(data, record, ask);
+  // Under a map the facts and the steps scroll with it, also in a wide card: the wheel
+  // over the map then scrolls them, and it stays in view at the top.
+  const asOne = together || (apart && past.framed);
+  const separately = apart && !past.framed;
   const count = (value: number | null) => (value === null ? DASH : String(value));
   // Without a count the robot only says whether it emptied the dust bin.
   const dust = (value: number | null) =>
@@ -94,8 +123,9 @@ function Clean({
     ['details.error', formatError(record.error, t)],
   ];
   return (
-    <div class="clean" {...scrollRegion(together, t('region.clean'))}>
-      <Section class="clean-facts" {...scrollRegion(apart, t('region.clean'))}>
+    <div class="clean" {...scrollRegion(asOne, t('region.clean'))}>
+      <PastMap record={record} shown={past} data={data} preview={preview} t={t} />
+      <Section class="clean-facts" {...scrollRegion(separately, t('region.clean'))}>
         <h2>
           {record.begin === null
             ? DASH
@@ -116,7 +146,7 @@ function Clean({
           ))}
         </dl>
       </Section>
-      <PastSteps record={record} t={t} apart={apart} />
+      <PastSteps record={record} t={t} apart={separately} />
     </div>
   );
 }

@@ -170,13 +170,15 @@ export interface RecordPayload extends RecordSummary {
   rooms?: Record<string, string>;
   /**
    * The entity id of the image entity of the map the clean was made on; null
-   * when there is none. Missing in an older integration. The card does not show
-   * it yet: the image entity holds the current map, not that of the clean.
+   * when there is none. Missing in an older integration. Its picture is today's
+   * map of that floor: History shows it, labelled so, where the clean has no
+   * kept map of its own.
    */
   map_entity?: string | null;
   /**
-   * The kept map of the clean. Missing in an older integration. The card does
-   * not show it yet.
+   * The kept map of the clean, with its pins; History shows it. Missing in an
+   * older integration, which counts as no map. A `pending` one may be asked for
+   * once with `record_map`, for a clean that the user opened.
    */
   past_map?: PastMapPayload;
 }

@@ -340,8 +340,41 @@ open while you look at "Now". Open details follow the history: if the record
 changes, as after its [second read](entities.md#clean-history), they show the new
 values. A clean that cannot be read right now says so; open it again later.
 
-The details show no map yet. Core's image entity always draws the map as it is
-now, not as it was during the clean, so a map there would mislead.
+### Map of the clean
+
+Above the details the clean shows its map: the floor plan as the robot drew it
+then, with the path it cleaned, from the picture the integration
+[kept](entities.md#clean-history) when the clean finished, and a pin where the
+robot saw each obstacle. Zoom it as the [map](#map) of "Now" (buttons, Ctrl and
+the wheel, a pinch, a double click). Its zoom is remembered only while the page
+stays open (a clean you open again shows it as you left it) and is lost when the
+page is loaded again; a clean you open for the first time starts with its whole
+map. Today's map of the floor, where it is shown instead, is the map of "Now" and
+keeps its remembered zoom as there. The wheel
+alone scrolls the clean, also in a [panel view](#panel-view), where the map is
+not a column of its own. In a wide card the map spans the width of the details
+and the timeline, which scroll together under it. It is at most as high as a map
+may be and never more than half the window.
+
+A pin opens the obstacle as on "Now", with the photo saved for it if the
+integration saved one ([photos](photos.md)), otherwise "No photo". The card never
+asks the robot for the photo of an obstacle of a past clean.
+
+With the option "Keep maps of past cleans" on, the integration keeps the map of
+each clean that finishes while this Home Assistant runs. When you select a clean
+that has none yet, and the integration says it may still get one, the card asks
+for it once, which may make the integration ask the robot: an empty frame with
+"Loading…" keeps its place meanwhile. A clean for which the integration says
+there is none (for example with the option off) is not asked for. The clean that is
+[shown by itself](#beside-each-other), and a clean after a change of the history,
+asks for nothing. Where there is no map to show, the card says why or shows the
+map of the same floor as it is today, never the map of another floor:
+
+| Text | Meaning |
+| --- | --- |
+| Today's map of this floor | No map of this clean is kept or could be read now, or its picture could not be loaded. The picture is today's map of the floor the clean was made on, without pins; it may differ from what the robot drew then. |
+| Keeping the maps of past cleans is switched off. | The option is off and no map of this clean was kept; there is no map of this floor to show either. |
+| No map of this clean is kept. | None was kept or can be read, and there is no map of the floor to show instead. |
 
 ### Timeline
 
@@ -475,7 +508,10 @@ scroll. What does not fit scrolls on its own:
   warnings stay at the top of the list beside the map, what you reach with the
   Tab key comes into view below them.
 - "History": the list of cleans and, from 1000 px, the details and the timeline
-  apart; below that the details and the timeline of a clean together.
+  apart; below that the details and the timeline of a clean together. Under the
+  [map of a clean](#map-of-the-clean) the whole clean scrolls as one, the map
+  staying at the top: the wheel over the map scrolls it, and Ctrl with the wheel
+  zooms.
 - "Photos": the photos, below the tabs, which stay.
 
 While the vacuum cleans, the steps stay at the newest one. Scroll up to read

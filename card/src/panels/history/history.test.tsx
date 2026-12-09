@@ -1,11 +1,14 @@
 import history from '../../../../tests/fixtures/websocket/history.json';
 import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
 import record from '../../../../tests/fixtures/websocket/record.json';
+import { act } from 'preact/test-utils';
 import { PANELS, type DashboardData, type Nav } from '../../card/panels';
-import { Shell } from '../../card/shell';
+import { newCardMemory, Shell } from '../../card/shell';
+import type { Loadable, PastMapView } from '../../data/hooks';
 import { PhotoChanges } from '../../data/photo-changes';
 import type {
   HistoryPayload,
+  PastMapPayload,
   RecordPayload,
   RecordSummary,
   TimelineEvent,
@@ -47,6 +50,7 @@ function element(
   language = 'en',
   form: Form = 'narrow',
   fixed?: boolean,
+  preview?: boolean,
 ) {
   return (
     <HistoryPanel
@@ -65,6 +69,13 @@ function element(
         failedPictures: new Set(),
         mapShape: {},
         mapZoom: { places: new Map() },
+        usePastMap: (_id, past) =>
+          past?.status === 'ready'
+            ? { kind: 'ready', map: past }
+            : { kind: 'fallback', reason: 'missing' },
+        pastMapShape: {},
+        pastMapZoom: { places: new Map(), volatile: true },
+        entityId: VACUUM,
         photoChanges: new PhotoChanges(),
         facts: noFacts(),
         ...data,
@@ -74,6 +85,7 @@ function element(
       form={form}
       fixed={fixed}
       language={language}
+      preview={preview}
     />
   );
 }
@@ -391,8 +403,12 @@ describe('history details: timeline', () => {
     const { root } = await show(detail(), opened);
     expect(texts(root, 'h3')).toEqual(['Timeline']);
     const parts = [...root.querySelector('.clean')!.children];
-    expect(parts.map((part) => part.className)).toEqual(['section clean-facts', 'section past-steps']);
-    expect(parts[0].lastElementChild).toBe(root.querySelector('dl'));
+    expect(parts.map((part) => part.className)).toEqual([
+      'past-map',
+      'section clean-facts',
+      'section past-steps',
+    ]);
+    expect(parts[1].lastElementChild).toBe(root.querySelector('dl'));
     expect(labels(root)).toEqual(['Start: Kitchen', 'Unknown step (99)']);
     expect(said(root)).toEqual([]);
   });
@@ -1109,10 +1125,14 @@ describe('history in a fixed card', () => {
       box.getAttribute('tabindex'),
     ]);
 
-  it.each<[Form, string, [string, string, string][]]>([
+  it.each<[Form, string, boolean, [string, string, string][]]>([
+    // Under a map the clean scrolls as one, as in a medium card.
+    ['wide', 'en', true, [['history', 'List of cleans', '0'], ['clean', 'Clean', '0']]],
+    ['wide', 'pl', true, [['history', 'Lista sprzątań', '0'], ['clean', 'Sprzątanie', '0']]],
     [
       'wide',
       'en',
+      false,
       [
         ['history', 'List of cleans', '0'],
         ['section clean-facts', 'Clean', '0'],
@@ -1122,6 +1142,7 @@ describe('history in a fixed card', () => {
     [
       'wide',
       'pl',
+      false,
       [
         ['history', 'Lista sprzątań', '0'],
         ['section clean-facts', 'Sprzątanie', '0'],
@@ -1132,16 +1153,18 @@ describe('history in a fixed card', () => {
     [
       'medium',
       'en',
+      true,
       [
         ['history', 'List of cleans', '0'],
         ['clean', 'Clean', '0'],
       ],
     ],
-  ])('names what scrolls on its own in a %s card (%s)', async (form, language, expected) => {
+  ])('names what scrolls on its own in a %s card (%s, with a map: %s)', async (form, language, mapped, expected) => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
-    const root = await mount(element({}, {}, language, form, true));
+    const data = mapped ? {} : { usePastMap: () => ({ kind: 'fallback' as const, reason: 'missing' as const }) };
+    const root = await mount(element(data, {}, language, form, true));
     expect(regions(root)).toEqual(expected);
-    await mount(element({}, {}, language, form, false), root);
+    await mount(element(data, {}, language, form, false), root);
     expect(regions(root)).toEqual([]);
   });
 
@@ -1150,5 +1173,422 @@ describe('history in a fixed card', () => {
     const root = await mount(element({ history: page([]) }, {}, 'en', 'wide', true));
     expect(root.querySelector('.history')).not.toBeNull();
     expect(regions(root)).toEqual([]);
+  });
+});
+
+describe('history map', () => {
+  const FLOOR = { url: '/api/image_proxy/image.floor?token=a&_=1', name: 'Downstairs' };
+  const opened = { recordId: full.record_id };
+  const kept = full.past_map as Extract<PastMapPayload, { status: 'ready' }>;
+  const [PET, OTHER] = kept.obstacles!.items;
+  const floorOf = (id: string | null | undefined) => (id === full.map_entity ? FLOOR : null);
+
+  let debug: ReturnType<typeof vi.spyOn>;
+  let photo: ReturnType<typeof vi.fn<DashboardData['obstaclePhoto']>>;
+
+  beforeEach(() => {
+    debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    photo = vi.fn<DashboardData['obstaclePhoto']>(() => Promise.resolve({ code: 'not_found' }));
+  });
+
+  /** The details of the opened clean, with the data the test changes. */
+  const showMap = (
+    data: Partial<DashboardData> = {},
+    options: { form?: Form; fixed?: boolean; language?: string; preview?: boolean } = {},
+  ) =>
+    mount(
+      element(
+        { obstaclePhoto: photo, mapPicture: floorOf, ...data },
+        opened,
+        options.language,
+        options.form,
+        options.fixed,
+        options.preview,
+      ),
+    );
+  const image = (root: ParentNode) => root.querySelector<HTMLImageElement>('.past-map img.map');
+  const loadMap = (root: ParentNode, width = 800, height = 600) =>
+    act(() => {
+      const img = image(root)!;
+      Object.defineProperty(img, 'naturalWidth', { value: width, configurable: true });
+      Object.defineProperty(img, 'naturalHeight', { value: height, configurable: true });
+      img.dispatchEvent(new Event('load'));
+    });
+  const pins = (root: ParentNode) => [...root.querySelectorAll<HTMLButtonElement>('.map-pin')];
+  const note = (root: ParentNode) => root.querySelector('.past-map-note')?.textContent;
+  const dialog = (root: ParentNode) => root.querySelector<HTMLDialogElement>('dialog')!;
+  const message = (root: ParentNode) => root.querySelector('.obstacle-message')?.textContent;
+  const lines = (): string[] => debug.mock.calls.map((call: unknown[]) => call.join(' '));
+  const unavailable = (reason: PastMapView & { kind: 'fallback' }): Partial<DashboardData> => ({
+    usePastMap: () => reason,
+  });
+
+  it('shows the kept map with pins', async () => {
+    const usePastMap = vi.fn<DashboardData['usePastMap']>((_id, past) => ({
+      kind: 'ready',
+      map: past as typeof kept,
+    }));
+    const mapPicture = vi.fn(floorOf);
+    const root = await showMap({ usePastMap, mapPicture });
+    expect(usePastMap).toHaveBeenCalledWith(full.record_id, full.past_map, true);
+    const parts = [...root.querySelector('.clean')!.children];
+    expect(parts.map((part) => part.className)).toEqual([
+      'past-map',
+      'section clean-facts',
+      'section past-steps',
+    ]);
+    // The signed link as it came: nothing is added to it.
+    expect(image(root)!.getAttribute('src')).toBe(kept.url);
+    expect(image(root)!.alt).toBe('Map: this clean');
+    await loadMap(root);
+    expect(pins(root).map((pin) => pin.getAttribute('aria-label'))).toEqual([
+      'Pet, accuracy 86%',
+      'Obstacle',
+    ]);
+    expect(pins(root)[0].parentElement!.className).toBe('map-over');
+    // No line about today's map, and the floor map is not asked for.
+    expect(note(root)).toBeUndefined();
+    expect(mapPicture).not.toHaveBeenCalled();
+    expect(root.querySelector('.past-map .map-frame')).not.toBeNull();
+  });
+
+  it('draws no pins in the card editor', async () => {
+    const root = await showMap({}, { preview: true });
+    await loadMap(root);
+    expect(pins(root)).toEqual([]);
+    expect(lines()).toContain(
+      'roborock-dashboard-card: obstacle markers: %s hidden: the card is shown in the card editor',
+    );
+  });
+
+  it('draws no pins for a map that could not be placed', async () => {
+    const usePastMap = () => ({ kind: 'ready' as const, map: { ...kept, obstacles: null } });
+    const root = await showMap({ usePastMap });
+    await loadMap(root);
+    expect(image(root)).not.toBeNull();
+    expect(pins(root)).toEqual([]);
+  });
+
+  it('a pin with a saved photo opens it and sends nothing', async () => {
+    const root = await showMap();
+    await loadMap(root);
+    await settle(() => pins(root)[0].click());
+    expect(dialog(root).open).toBe(true);
+    // At once, from the link of the payload.
+    const photoImage = dialog(root).querySelector<HTMLImageElement>('.obstacle-frame img')!;
+    expect(photoImage.getAttribute('src')).toBe(PET.photo_url);
+    expect(photoImage.alt).toBe('Pet');
+    expect(message(root)).toBeUndefined();
+    expect(texts(dialog(root), '.obstacle-facts > .secondary')).toEqual(['Accuracy 86%']);
+    await settle();
+    expect(photo).not.toHaveBeenCalled();
+    expect(lines().join('\n')).not.toContain('authSig');
+    expect(lines().join('\n')).not.toContain('asking for the photo');
+  });
+
+  it('says that a saved photo that does not load is not available, and asks nothing', async () => {
+    const root = await showMap();
+    await loadMap(root);
+    await settle(() => pins(root)[0].click());
+    await settle(() => {
+      dialog(root).querySelector('img')!.dispatchEvent(new Event('error'));
+    });
+    expect(message(root)).toBe('The photo is not available now');
+    expect(photo).not.toHaveBeenCalled();
+  });
+
+  it('a pin with no saved photo never asks the robot, whatever its id', async () => {
+    const obstacles = {
+      ...kept.obstacles!,
+      items: [{ ...OTHER, id: 'robot-id', photo_url: null }],
+    };
+    const usePastMap = () => ({ kind: 'ready' as const, map: { ...kept, obstacles } });
+    const root = await showMap({ usePastMap });
+    await loadMap(root);
+    await settle(() => pins(root)[0].click());
+    expect(message(root)).toBe('No photo');
+    await settle();
+    expect(photo).not.toHaveBeenCalled();
+  });
+
+  it('asks the robot for the map only if the first read of the clean brought the record', async () => {
+    const usePastMap = vi.fn<DashboardData['usePastMap']>(() => ({ kind: 'loading' }));
+    const read: { current: Loadable<RecordPayload> } = {
+      current: { status: 'error', code: 'unavailable' },
+    };
+    const data = { usePastMap, useRecord: () => read.current };
+    const root = await mount(element(data, opened));
+    // A push brings the record after the first read failed: it is not the opening read.
+    read.current = {
+      status: 'ready',
+      data: { ...full, past_map: { status: 'pending' } },
+      viaPush: true,
+    };
+    await mount(element(data, opened), root);
+    expect(usePastMap.mock.calls.map((call) => call[2])).toEqual([false]);
+  });
+
+  it('asks for the map when the first read brings the record, and a push read changes nothing', async () => {
+    const usePastMap = vi.fn<DashboardData['usePastMap']>(() => ({ kind: 'loading' }));
+    const read: { current: Loadable<RecordPayload> } = { current: { status: 'loading' } };
+    const data = { usePastMap, useRecord: () => read.current };
+    const root = await mount(element(data, opened));
+    read.current = ready({ ...full, past_map: { status: 'pending' } });
+    await mount(element(data, opened), root);
+    expect(usePastMap.mock.calls.map((call) => call[2])).toEqual([true]);
+    read.current = { ...ready({ ...full, past_map: { status: 'pending' } }), viaPush: true };
+    await mount(element(data, opened), root);
+    expect(usePastMap.mock.calls.map((call) => call[2])).toEqual([true, true]);
+  });
+
+  it('a pin without one says "no photo" and sends nothing', async () => {
+    const root = await showMap();
+    await loadMap(root);
+    await settle(() => pins(root)[1].click());
+    expect(dialog(root).open).toBe(true);
+    expect(dialog(root).querySelector('h2')!.textContent).toBe('Obstacle');
+    expect(message(root)).toBe('No photo');
+    await settle();
+    expect(message(root)).toBe('No photo');
+    expect(photo).not.toHaveBeenCalled();
+    expect(OTHER.photo_url).toBeNull();
+    expect(OTHER.id).toBeNull();
+  });
+
+  it('gives the focus back to the pin when the view closes, as on Now', async () => {
+    const root = await showMap();
+    await loadMap(root);
+    await settle(() => pins(root)[0].click());
+    await settle(() => root.querySelector<HTMLButtonElement>('.obstacle-back')!.click());
+    await settle();
+    expect(dialog(root).open).toBe(false);
+    expect(document.activeElement).toBe(pins(root)[0]);
+  });
+
+  it.each<[string, PastMapView & { kind: 'fallback' }]>([
+    ['busy', { kind: 'fallback', reason: 'busy' }],
+    ['unavailable', { kind: 'fallback', reason: 'unavailable' }],
+    ['pending', { kind: 'fallback', reason: 'pending' }],
+  ])(
+    'a map that is %s shows the floor map with the line "today\'s map of this floor" and no pins',
+    async (_name, reason) => {
+      const root = await showMap(unavailable(reason));
+      expect(image(root)!.getAttribute('src')).toBe(FLOOR.url);
+      expect(image(root)!.alt).toBe('Map: Downstairs');
+      await loadMap(root, 800, 600);
+      // The payload still holds obstacles; they are those of another map.
+      expect(pins(root)).toEqual([]);
+      expect(note(root)).toBe("Today's map of this floor");
+      expect(root.querySelector('.past-map-note')!.className).toBe('past-map-note secondary');
+    },
+  );
+
+  it('shows the floor map of the clean, not the one of another floor', async () => {
+    const mapPicture = vi.fn(floorOf);
+    await showMap({ ...unavailable({ kind: 'fallback', reason: 'busy' }), mapPicture });
+    expect(mapPicture).toHaveBeenCalledWith(full.map_entity);
+    expect(mapPicture).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the empty frame of a floor map that comes back by itself', async () => {
+    const root = await showMap({
+      ...unavailable({ kind: 'fallback', reason: 'busy' }),
+      mapPicture: () => 'held',
+    });
+    expect(image(root)).toBeNull();
+    expect(root.querySelector('.past-map .map-placeholder')).not.toBeNull();
+    expect(note(root)).toBe("Today's map of this floor");
+  });
+
+  it.each<[string, string, string, string]>([
+    ['saving_off', 'en', 'Keeping the maps of past cleans is switched off.', 'No map of this clean is kept.'],
+    ['saving_off', 'pl', 'Zapisywanie map poprzednich sprzątań jest wyłączone.', 'Nie ma zapisanej mapy tego sprzątania.'],
+    ['unavailable', 'en', 'No map of this clean is kept.', 'No map of this clean is kept.'],
+    ['unavailable', 'pl', 'Nie ma zapisanej mapy tego sprzątania.', 'Nie ma zapisanej mapy tego sprzątania.'],
+  ])(
+    'no entity and no map shows nothing and the reason (%s, %s)',
+    async (reason, language, text) => {
+      const root = await showMap(
+        {
+          ...unavailable({ kind: 'fallback', reason: reason as 'saving_off' | 'unavailable' }),
+          mapPicture: () => null,
+        },
+        { language },
+      );
+      expect(root.querySelector('.past-map .map-frame')).toBeNull();
+      expect(root.querySelector('.past-map img')).toBeNull();
+      expect(root.querySelectorAll('.past-map-note')).toHaveLength(1);
+      expect(note(root)).toBe(text);
+      expect(root.querySelector('.past-map-note')!.className).toBe('past-map-note secondary');
+      // The facts are still there.
+      expect(root.querySelector('.clean-facts dl')).not.toBeNull();
+    },
+  );
+
+  it('asks for no floor map of a clean that names none, and says there is no map', async () => {
+    const mapPicture = vi.fn(() => FLOOR);
+    const root = await showMap({
+      ...unavailable({ kind: 'fallback', reason: 'busy' }),
+      useRecord: () => ready({ ...full, map_entity: null }),
+      mapPicture,
+    });
+    expect(mapPicture).not.toHaveBeenCalled();
+    expect(root.querySelector('.past-map img')).toBeNull();
+    expect(note(root)).toBe('No map of this clean is kept.');
+  });
+
+  it.each(['pending', 'busy', 'refused', 'missing'] as const)(
+    'with no picture says that no map is kept for the reason %s',
+    async (reason) => {
+      const root = await showMap({
+        ...unavailable({ kind: 'fallback', reason }),
+        mapPicture: () => null,
+      });
+      expect(note(root)).toBe('No map of this clean is kept.');
+    },
+  );
+
+  it('speaks Polish about today\'s map', async () => {
+    const root = await showMap(unavailable({ kind: 'fallback', reason: 'busy' }), { language: 'pl' });
+    expect(note(root)).toBe('Aktualna mapa tego piętra');
+  });
+
+  it.each(['unknown_command', 'connection_lost'])(
+    'still asks for the map when the first read was not answered (%s) and its repeat brings the record',
+    async (code) => {
+      const usePastMap = vi.fn<DashboardData['usePastMap']>(() => ({ kind: 'loading' }));
+      const read: { current: Loadable<RecordPayload> } = { current: { status: 'error', code } };
+      const data = { usePastMap, useRecord: () => read.current };
+      const root = await mount(element(data, opened));
+      expect(usePastMap).not.toHaveBeenCalled();
+      read.current = ready({ ...full, past_map: { status: 'pending' } });
+      await mount(element(data, opened), root);
+      expect(usePastMap.mock.calls.map((call) => call[2])).toEqual([true]);
+    },
+  );
+
+  it('does not ask for the map when a push brings the record after an unanswered first read', async () => {
+    const usePastMap = vi.fn<DashboardData['usePastMap']>(() => ({ kind: 'loading' }));
+    const read: { current: Loadable<RecordPayload> } = {
+      current: { status: 'error', code: 'unknown_command' },
+    };
+    const data = { usePastMap, useRecord: () => read.current };
+    const root = await mount(element(data, opened));
+    read.current = {
+      status: 'ready',
+      data: { ...full, past_map: { status: 'pending' } },
+      viaPush: true,
+    };
+    await mount(element(data, opened), root);
+    expect(usePastMap.mock.calls.map((call) => call[2])).toEqual([false]);
+  });
+
+  it('shows the floor map and the line when the picture of the kept map does not load', async () => {
+    const failedPictures = new Set<string>();
+    const root = await showMap({ failedPictures });
+    expect(image(root)!.getAttribute('src')).toBe(kept.url);
+    await settle(() => {
+      image(root)!.dispatchEvent(new Event('error'));
+    });
+    expect(failedPictures.has(kept.url)).toBe(true);
+    // Not an empty frame: today's map of the floor, said so, and no pins.
+    expect(image(root)!.getAttribute('src')).toBe(FLOOR.url);
+    expect(note(root)).toBe("Today's map of this floor");
+    expect(pins(root)).toEqual([]);
+  });
+
+  it('says why there is no map when the kept picture does not load and there is no floor map', async () => {
+    const root = await showMap({ mapPicture: () => null });
+    await settle(() => {
+      image(root)!.dispatchEvent(new Event('error'));
+    });
+    expect(root.querySelector('.past-map .map-frame')).toBeNull();
+    expect(note(root)).toBe('No map of this clean is kept.');
+  });
+
+  it('keeps an empty frame while the map is on its way', async () => {
+    const root = await showMap({ usePastMap: () => ({ kind: 'loading' }) });
+    expect(image(root)).toBeNull();
+    expect(root.querySelector('.past-map .map-frame .map-placeholder')).not.toBeNull();
+    expect(texts(root, '.past-map [role="status"]')).toEqual(['Loading…']);
+    expect(note(root)).toBe('Loading…');
+  });
+
+  it('the picture url stays the same across a re-read', async () => {
+    // What the card keeps for as long as it lives.
+    const memory = { pastMapShape: {}, pastMapZoom: { places: new Map(), volatile: true } };
+    const root = await showMap(memory);
+    await loadMap(root);
+    const before = image(root)!;
+    const src = before.getAttribute('src');
+    // The record is read again after a push: a new payload with the same link.
+    const again = { ...full, past_map: { ...kept, obstacles: { ...kept.obstacles! } } };
+    await mount(element({ useRecord: () => ready(again), mapPicture: floorOf, ...memory }, opened), root);
+    expect(image(root)).toBe(before);
+    expect(image(root)!.getAttribute('src')).toBe(src);
+    expect(image(root)!.getAttribute('src')).toBe(kept.url);
+    expect(pins(root)).toHaveLength(2);
+  });
+
+  it.each<Form>(['medium', 'wide'])(
+    'the wheel over the map scrolls the details column, not the map, in a panel view (%s)',
+    async (form) => {
+    const root = await showMap({}, { form, fixed: true });
+    // The clean is the one box that scrolls, with the map in it.
+    expect(root.querySelector('.clean')!.getAttribute('role')).toBe('region');
+    expect(root.querySelector('.past-map')!.closest('[role="region"]')).toBe(root.querySelector('.clean'));
+    await loadMap(root);
+    const view = root.querySelector<HTMLElement>('.past-map .map-view')!;
+    const wheel = (ctrlKey: boolean) => {
+      const event = new WheelEvent('wheel', { deltaY: -100, ctrlKey, bubbles: true, cancelable: true });
+      act(() => {
+        view.dispatchEvent(event);
+      });
+      return event.defaultPrevented;
+    };
+    // Not taken for the zoom: the browser scrolls what holds the map.
+    expect(wheel(false)).toBe(false);
+    // Ctrl and the wheel still zoom it.
+    expect(wheel(true)).toBe(true);
+    },
+  );
+
+  it('History has its own shape memory and focus memory', async () => {
+    const memory = newCardMemory();
+    expect(memory.pastMapShape).not.toBe(memory.mapShape);
+    expect(memory.pastMapZoom).not.toBe(memory.mapZoom);
+    expect(memory.mapZoom.volatile).toBeUndefined();
+    expect(memory.pastMapZoom.volatile).toBe(true);
+    const root = await showMap({ pastMapShape: memory.pastMapShape, pastMapZoom: memory.pastMapZoom, mapShape: memory.mapShape, mapZoom: memory.mapZoom });
+    await loadMap(root);
+    // The shape of the kept map is not the one of the floor map shown on Now.
+    expect(memory.pastMapShape.current).toMatchObject({ width: 800, height: 600 });
+    expect(memory.mapShape.current).toBeUndefined();
+    // Its zoom is kept in memory, per clean, and never written to the storage.
+    await settle(() => root.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!.click());
+    expect([...memory.pastMapZoom.places.keys()]).toEqual([`past:${VACUUM}:${full.record_id}`]);
+    expect(memory.pastMapZoom.places.get(`past:${VACUUM}:${full.record_id}`)!.scale).toBeGreaterThan(1);
+    expect(memory.mapZoom.places.size).toBe(0);
+    expect(localStorage.length).toBe(0);
+    // The pin with the focus is its own: Now's is another one.
+    await settle(() => pins(root)[0].focus());
+    expect(document.activeElement).toBe(pins(root)[0]);
+  });
+
+  it('the floor map uses the shape memory and the stored zoom of Now, not those of the kept maps', async () => {
+    const memory = newCardMemory();
+    const root = await showMap({
+      ...unavailable({ kind: 'fallback', reason: 'busy' }),
+      mapShape: memory.mapShape,
+      mapZoom: memory.mapZoom,
+      pastMapShape: memory.pastMapShape,
+      pastMapZoom: memory.pastMapZoom,
+    });
+    await loadMap(root, 520, 480);
+    expect(memory.mapShape.current).toMatchObject({ width: 520, height: 480 });
+    expect(memory.pastMapShape.current).toBeUndefined();
+    await settle(() => root.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!.click());
+    expect([...memory.mapZoom.places.keys()]).toEqual([full.map_entity]);
+    expect(localStorage.length).toBe(1);
   });
 });

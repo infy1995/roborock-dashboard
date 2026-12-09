@@ -9,6 +9,7 @@ import {
   PHOTO_DELETE,
   PHOTO_UPDATE,
   RECORD,
+  RECORD_MAP,
   SUBSCRIBE_HISTORY,
   SUBSCRIBE_LIVE,
   SUBSCRIBE_PHOTOS,
@@ -19,6 +20,8 @@ import type {
   LivePayload,
   MapObstacle,
   MapObstacles,
+  PastMapPayload,
+  PastMapObstacle,
   Photo,
   PhotosPayload,
   RecordPayload,
@@ -53,6 +56,9 @@ export const SCENARIOS = {
   'late-timeline': 'Timeline that arrives late',
   'new-clean': 'Clean added to the history',
   'more-steps': 'Cleaning, with a step that arrives',
+  'past-map': 'Map of a past clean',
+  'past-map-pending': 'Map of a past clean, read when opened',
+  'past-map-unavailable': 'No map of a past clean: today\x27s map of the floor',
   photos: 'Obstacle photos',
   'photos-off': 'Photos: saving off, one left',
   'photos-app-off': 'Photos: off in the Roborock app, one left',
@@ -340,8 +346,45 @@ function timeline(summary: RecordSummary): Partial<RecordPayload> {
   return { timeline_status: 'ready', events: stepsFrom(events, summary.begin) };
 }
 
+/**
+ * The map of a past clean ('MAP_SVG' is today's): a drawing of 800 x 600, with the
+ * pins of obstacles that fit it, one with a saved photo and one without. Its
+ * link is an inline picture, as the signed one of the integration is a link.
+ */
+const PAST_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">' +
+  '<rect width="800" height="600" fill="#eceff1"/>' +
+  '<path d="M60 60h300v250H60zM360 60h380v250H360zM60 310h680v230H60z" fill="#fff" stroke="#90a4ae" stroke-width="6"/>' +
+  '<path d="M110 470C200 380 290 520 390 430S560 400 660 470M150 250C200 200 260 260 320 200" fill="none" stroke="#03a9f4" stroke-width="5"/>' +
+  '<circle cx="660" cy="470" r="12" fill="#03a9f4"/>' +
+  '</svg>';
+const PAST_PICTURE = `data:image/svg+xml,${encodeURIComponent(PAST_SVG)}`;
+const PAST_ITEMS: PastMapObstacle[] = [
+  { key: 'p-pet', id: null, type: 'pet', code: 49, accuracy: 86, x: 0.27, y: 0.62, photo_url: drawnPhoto('pet', 0) },
+  { key: 'p-wire', id: null, type: 'wire', code: 0, accuracy: null, x: 0.72, y: 0.3, photo_url: null },
+  { key: 'p-shoe', id: null, type: 'shoe', code: 2, accuracy: 91, x: 0.5, y: 0.82, photo_url: drawnPhoto('shoe', 2) },
+  // At the left edge of the map: its head stands out of the map by half a pin.
+  { key: 'p-edge', id: null, type: 'plastic_bag', code: 69, accuracy: 70, x: 0.01, y: 0.2, photo_url: null },
+];
+const PAST_READY: PastMapPayload = {
+  status: 'ready',
+  url: PAST_PICTURE,
+  obstacles: { width: 800, height: 600, items: PAST_ITEMS },
+};
+
+/** What a clean says of its map in a scenario. */
+function pastMapOf(scenario: Scenario): PastMapPayload {
+  if (scenario === 'past-map-pending') {
+    return { status: 'pending' };
+  }
+  // Without the entity of today's map ('no-map') there is no fallback either.
+  return scenario === 'past-map-unavailable' || scenario === 'sparse' || scenario === 'no-map'
+    ? { status: 'unavailable' }
+    : PAST_READY;
+}
+
 /** The example record for its own id; the other listed cleans borrow its details. */
-function recordPayload(scenario: Scenario, updated: boolean, id: number): RecordPayload {
+function baseRecord(scenario: Scenario, updated: boolean, id: number): RecordPayload {
   if (scenario === 'sparse') {
     return {
       ...record,
@@ -383,6 +426,11 @@ function recordPayload(scenario: Scenario, updated: boolean, id: number): Record
     ...(id === older[3].record_id && { dust_count_supported: false, dust_collection_status: 1 }),
     ...(id === older[4].record_id && { dust_count_supported: false, dust_collection_status: 0 }),
   };
+}
+
+/** The record, with the map of the clean as the scenario has it. */
+function recordPayload(scenario: Scenario, updated: boolean, id: number): RecordPayload {
+  return { ...baseRecord(scenario, updated, id), past_map: pastMapOf(scenario) };
 }
 
 /** The image entity the examples name as the map (`map_entity`). */
@@ -753,6 +801,14 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             const answered = obstacleAnswer(uid) as T;
             report(`answered ${type}`);
             return answered;
+          }
+          if (type === RECORD_MAP) {
+            // Only a clean that says it is pending is asked for.
+            if (!allRecords.some((item) => item.record_id === record_id)) {
+              throw { code: 'not_found' };
+            }
+            report(`answered ${type} ${record_id}`);
+            return PAST_READY as T;
           }
           if (type !== RECORD) {
             throw { code: 'unknown_command' };
