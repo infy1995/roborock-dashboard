@@ -40,6 +40,23 @@ does today.
   as one, the warnings with them. "History": the list,
   and the facts with the timeline of a clean, as columns. "Photos": the photos,
   below the tabs.
+- The whole map is drawn at 0.8 of the size its view fits it in, in the middle,
+  with a margin (a tenth of that box) on every side; zooming in goes on from
+  there, and the largest magnification on screen is what it was (5 times that
+  box, 6.25 times the map as drawn). A remembered zoom is a fraction of the
+  smaller whole map, so it looks 20% smaller than before. Pins keep their size,
+  a twentieth of that box, so on the smaller map they lie closer and more of
+  them join into groups.
+- The three zoom buttons of the map lie in the lower right corner of the full
+  box the view fits the map in (not of the smaller map, nor of a view that is
+  larger than that box), on every screen, and stay there when it is zoomed. The
+  margin makes it less likely that they cover a corner of the map: it clears
+  them where that box is about 400px high or more; on a lower map the corner
+  is partly inside the buttons' band, and zooming moves a pin out.
+- Nothing can be moved while the map is larger than the view in neither
+  direction (it needs a scale above the smaller room), so before then there is
+  no drag, no grab cursor, no tab stop for the arrow keys, and one finger
+  scrolls the page.
 
 ## Look
 

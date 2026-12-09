@@ -80,7 +80,7 @@ describe('zoom store in the browser', () => {
 
   it('reads a stored zoom within the limits', () => {
     localStorage.setItem(KEY, '{"scale":99,"x":-1,"y":2}');
-    expect(readZoom(memory(), 'image.map')).toEqual({ scale: 5, x: 0.1, y: 0.9 });
+    expect(readZoom(memory(), 'image.map')).toEqual({ scale: 6.25, x: 0.08, y: 0.92 });
   });
 
   it.each(['getItem', 'setItem', 'removeItem', 'localStorage'] as const)(

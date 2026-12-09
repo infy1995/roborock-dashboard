@@ -283,10 +283,12 @@ describe('obstacle pins', () => {
   it('takes a pin into the tab order by its head, not its tip', async () => {
     size = { width: 400, height: 300 };
     memory.zoom.places.set('image.saros_10r_downstairs', { scale: 3.375, x: 0.5, y: 0.5 });
-    // What is seen reaches from 0.352 to 0.648 down; a head stands 26 px, here
-    // 0.026 of the picture, above its tip.
-    const below = { ...WIRE, key: 'below', x: 0.5, y: 0.665 };
-    const above = { ...PET, key: 'above', x: 0.5, y: 0.37 };
+    // What is seen reaches from 0.315 to 0.685 down (the map is drawn at 0.8 of
+    // the view, which holds it 1.25 times); a head stands 26 px, here
+    // 0.032 of the picture, above its tip. One tip is outside what is seen and its
+    // head inside, the other the way round.
+    const below = { ...WIRE, key: 'below', x: 0.5, y: 0.7 };
+    const above = { ...PET, key: 'above', x: 0.5, y: 0.33 };
     const { root } = await shown(withItems([below, above]));
     expect(pins(root).map((one) => [one.dataset.keys, one.tabIndex])).toEqual([
       ['below', 0],
@@ -299,6 +301,16 @@ describe('obstacle pins', () => {
     // is there to be tapped.
     size = { width: 400, height: 300 };
     const top = { ...WIRE, key: 'top', x: 0.5, y: 0.015 };
+    const { root } = await shown(withItems([top]));
+    expect(pins(root).map((one) => one.tabIndex)).toEqual([0]);
+  });
+
+  it('keeps every pin in the tab order while the map is larger than whole but cannot move', async () => {
+    // 1.2 times: the view holds the map 1.25 times, so nothing cuts it off; the
+    // head of a pin at the top edge stands out of it.
+    size = { width: 400, height: 300 };
+    memory.zoom.places.set('image.saros_10r_downstairs', { scale: 1.2, x: 0.5, y: 0.5 });
+    const top = { ...WIRE, key: 'top', x: 0.5, y: 0 };
     const { root } = await shown(withItems([top]));
     expect(pins(root).map((one) => one.tabIndex)).toEqual([0]);
   });

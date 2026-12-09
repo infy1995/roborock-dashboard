@@ -869,20 +869,40 @@ Rules of the card:
   not cut off) is as wide as its frame,
   as high as the map's proportions allow under `--map-max-height` and, where the
   card is `fixed`, as high as its column, but never lower than its buttons need;
-  the whole map (`.map-zoom`) keeps its proportions in the middle of it, sized
-  with container units (in a browser without them the view is only as large as
-  the map, or higher for the buttons, and the map's padding keeps its
-  proportions). A zoom is a CSS transform
-  of that layer around the image, so it keeps the element and its URL and
-  requests nothing; its buttons lie in the corner of the view, outside that
-  layer. The zoom (`card/src/ui/zoom.ts`) counts in fractions of the whole map:
+  the largest box with the map's proportions that holds in the view (the fit
+  box, sized with container units; in a browser without them the view is only
+  as large as the map, or higher for the buttons, and the map's padding keeps
+  its proportions) is not the map: the whole map (`.map-zoom`, and the
+  placeholder) is drawn at `INSET` (0.8, `card/src/ui/zoom.ts`) of that box, in
+  the middle of it, a margin of a tenth of the box on every side. A zoom is a
+  CSS transform of that layer around the image, so it keeps the element and its
+  URL and requests nothing; its buttons lie on the layer `.map-whole`, which
+  keeps the full fit box (the container-unit formula without `INSET`, at least
+  as large as the buttons; in a browser without container units the whole
+  view), outside the zoomed layer, so they stay in the lower right corner of
+  that box when the map is zoomed; the layer lets clicks through, only the
+  buttons take them. The zoom (`card/src/ui/zoom.ts`) counts in fractions of
+  the whole map, and scale 1 is the whole map as drawn, also the smallest:
   `useSize` (`card/src/ui/room.ts`) follows the size of the view with a
   `ResizeObserver`, and `roomOf` says how many times as wide or as high as the
-  map it is (1 without an observer or a size). The kept zoom is clamped by that
-  room only for what is shown, and every change starts from what is shown: on an
-  axis where the map is not larger than the view it stays in the middle, else
-  it moves until its edge meets that of the view. A new size of the view thus
-  changes only what is shown and writes nothing. `useZoomGestures` listens on
+  map it is, the margin included (so at least `1 / INSET` in both axes with a
+  size; `NO_ROOM`, 1, while the view has no measured size, that is before the
+  first measure and where there is no observer: nothing is drawn over the map
+  then, but the stylesheet's margin applies all the same, so the room and the
+  CSS disagree until it is measured).
+  `MAX_SCALE` is `5 / INSET` (6.25), so the largest magnification on screen is
+  5 times the fit box, as before the margin. The kept zoom is a fraction of the
+  smaller map: an old one looks 20% smaller, and nothing is migrated. The kept
+  zoom is clamped by the room only for what is shown, and every change starts
+  from what is shown: on an axis where the map is not larger than the view it
+  stays in the middle, else it moves until its edge meets that of the view. As
+  the room is at least `1 / INSET`, a scale between 1 and the smaller room has
+  nothing to move: `movable` says so (the scale is above the smaller room), and
+  the `zoomed` class (drag, grab cursor), the keyboard group, a drag, one
+  finger (which then scrolls the page) and the focus hand-over use it, not
+  `scale > 1`. A pin is `1 / INSET` times as wide as a twentieth of the map as
+  drawn (`pinWidth` of `card/src/panels/now/obstacles.tsx` works from the fit box). A new size of
+  the view thus changes only what is shown and writes nothing. `useZoomGestures` listens on
   the view itself, with `addEventListener` as the wheel and touch listeners must
   not be passive, and follows the element, which is a new one after a picture
   that failed. It takes the wheel without Ctrl only where the card is `fixed`,

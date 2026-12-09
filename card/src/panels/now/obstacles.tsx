@@ -7,6 +7,7 @@ import type { MapObstacle, MapObstacles } from '../../data/types';
 import { obstacleName } from '../../format/labels';
 import type { Translate } from '../../i18n';
 import type { OverlayPlace } from '../../ui/map-picture';
+import { INSET } from '../../ui/zoom';
 import { cluster, type Group } from './cluster';
 import { colourOf, glyphOf } from './kinds';
 
@@ -61,9 +62,12 @@ const OF_MAP = 0.05;
 /** How far above its tip the middle of a pin's head is, in widths of the pin. */
 const HEAD = 26 / 32;
 
-/** How wide a pin is on a map shown this large: a twentieth of it, from 32 to 56 px. */
+/**
+ * How wide a pin is on a map shown this large: a twentieth of the box the view
+ * fits it in, which is the map as drawn divided by `INSET`, from 32 to 56 px.
+ */
 function pinWidth(whole: { width: number } | null): number {
-  const width = whole ? whole.width * OF_MAP : NARROWEST;
+  const width = whole ? (whole.width / INSET) * OF_MAP : NARROWEST;
   return Math.round(Math.min(WIDEST, Math.max(NARROWEST, width)) * 10) / 10;
 }
 
@@ -210,8 +214,9 @@ export function ObstaclePins({
             aria-label={
               several ? t('map.obstacles', { count: group.keys.length }) : obstacleLabel(first, t)
             }
-            // Only those whose head is in what is seen of a zoomed map are in the
-            // tab order; on the whole map nothing cuts a pin off.
+            // Only those whose head is in what the view shows of a map that can
+            // move are in the tab order (`seen` says all of one that cannot, which
+            // nothing cuts off).
             tabIndex={scale > 1 && !place.seen(group.x, group.y - lift) ? -1 : 0}
             style={{
               // Fractions of the picture; the stylesheet places them in its box.

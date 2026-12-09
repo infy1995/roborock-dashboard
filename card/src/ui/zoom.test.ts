@@ -1,4 +1,16 @@
-import { clamp, MAX_SCALE, panBy, pinch, STEP, transform, WHOLE, zoomAt, type Zoom } from './zoom';
+import {
+  clamp,
+  INSET,
+  MAX_SCALE,
+  movable,
+  panBy,
+  pinch,
+  STEP,
+  transform,
+  WHOLE,
+  zoomAt,
+  type Zoom,
+} from './zoom';
 
 const mid = { x: 0.5, y: 0.5 };
 
@@ -9,14 +21,17 @@ function expectZoom(found: Zoom, scale: number, x: number, y: number) {
 }
 
 describe('zoom', () => {
-  it('starts from the whole map and goes to 5, by half as much again a press', () => {
+  it('starts from the whole map and goes to 6.25, by half as much again a press', () => {
     expect(WHOLE).toEqual({ scale: 1, x: 0.5, y: 0.5 });
-    expect(MAX_SCALE).toBe(5);
+    // The whole map is drawn at 0.8 of the view's fit, so 6.25 times it is the
+    // 5 times of the fit that the largest magnification always was.
+    expect(INSET).toBe(0.8);
+    expect(MAX_SCALE).toBe(6.25);
     expect(STEP).toBe(1.5);
   });
 
   it('keeps the scale within its limits and the view within the map', () => {
-    expectZoom(clamp({ scale: 9, x: 0, y: 1 }), 5, 0.1, 0.9);
+    expectZoom(clamp({ scale: 9, x: 0, y: 1 }), 6.25, 0.08, 0.92);
     expect(clamp({ scale: 0.5, x: 0.2, y: 0.2 })).toStrictEqual(WHOLE);
     // A view with the shape of the map, the default.
     expectZoom(clamp({ scale: 4, x: 0, y: 1 }, { x: 1, y: 1 }), 4, 0.125, 0.875);
@@ -24,7 +39,7 @@ describe('zoom', () => {
 
   it('takes a scale that is all but at a limit as the limit', () => {
     expect(clamp({ scale: 1 + 1e-12, x: 0.2, y: 0.8 })).toStrictEqual(WHOLE);
-    expect(clamp({ scale: 5 - 1e-12, x: 0.5, y: 0.5 }).scale).toBe(5);
+    expect(clamp({ scale: MAX_SCALE - 1e-12, x: 0.5, y: 0.5 }).scale).toBe(MAX_SCALE);
   });
 
   it('keeps the point of the view it zooms at where it is', () => {
@@ -34,7 +49,7 @@ describe('zoom', () => {
   });
 
   it('changes nothing at a limit', () => {
-    const most = { scale: 5, x: 0.3, y: 0.7 };
+    const most = { scale: MAX_SCALE, x: 0.3, y: 0.7 };
     expect(zoomAt(most, STEP, mid)).toBe(most);
     expect(zoomAt(WHOLE, 1 / STEP, mid)).toBe(WHOLE);
   });
@@ -92,9 +107,9 @@ describe('zoom', () => {
     const now = { x: at.x + by.x, y: at.y + by.y };
     const moved = panBy(before, by);
     expectZoom(pinch(before, 1, at, now), moved.scale, moved.x, moved.y);
-    const most = { scale: 5, x: 0.4, y: 0.6 };
+    const most = { scale: MAX_SCALE, x: 0.4, y: 0.6 };
     const movedMost = panBy(most, by);
-    expectZoom(pinch(most, 2, at, now), 5, movedMost.x, movedMost.y);
+    expectZoom(pinch(most, 2, at, now), MAX_SCALE, movedMost.x, movedMost.y);
     expect(pinch(WHOLE, 0.5, at, now)).toStrictEqual(WHOLE);
     // Within the room of the view.
     const wide = { x: 2, y: 1 };
@@ -106,6 +121,40 @@ describe('zoom', () => {
     expect(transform({ scale: 1.5, x: 0.5, y: 0.5 })).toBe('translate(-25%, -25%) scale(1.5)');
     expect(transform({ scale: 2, x: 0.25, y: 0.25 })).toBe('translate(0%, 0%) scale(2)');
     expect(transform(WHOLE)).toBeUndefined();
+  });
+
+  it('can be moved only once the map is larger than the view in at least one direction', () => {
+    // A view of the map's shape has the room 1.25 of the margin; a view three
+    // times as wide as the map has 3.75 across and 1.25 down; a high one 1.25 and 2.
+    // The smaller room counts: at 1.3 the map is larger than the view in one
+    // direction in each of these, although the other room is larger.
+    const rooms = [
+      { x: 1.25, y: 1.25 },
+      { x: 3.75, y: 1.25 },
+      { x: 1.25, y: 2 },
+    ];
+    for (const room of rooms) {
+      // The map is smaller than the view in one axis until its scale passes the
+      // smaller room: nothing can move before that.
+      for (const scale of [1, 1.2, 1.25]) {
+        expect(movable({ scale, x: 0.5, y: 0.5 }, room), `${scale} in ${room.x}x${room.y}`).toBe(
+          false,
+        );
+      }
+      for (const scale of [1.3, 1.5, 6.25]) {
+        expect(movable({ scale, x: 0.5, y: 0.5 }, room), `${scale} in ${room.x}x${room.y}`).toBe(
+          true,
+        );
+      }
+    }
+    // The smaller room counts, not the larger.
+    expect(movable({ scale: 1.6, x: 0.5, y: 0.5 }, { x: 1.6, y: 3 })).toBe(false);
+    expect(movable({ scale: 1.7, x: 0.5, y: 0.5 }, { x: 1.6, y: 3 })).toBe(true);
+    // A scale that is all but at the room, as steps there and back leave it.
+    expect(movable({ scale: 1.25 + 1e-12, x: 0.5, y: 0.5 }, rooms[0]!)).toBe(false);
+    // Without a room, the whole map is the one that cannot move.
+    expect(movable(WHOLE, { x: 1, y: 1 })).toBe(false);
+    expect(movable({ scale: 1.1, x: 0.5, y: 0.5 }, { x: 1, y: 1 })).toBe(true);
   });
 
   it('is exactly whole again after as many steps back', () => {

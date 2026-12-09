@@ -2,15 +2,15 @@
 // click) and by touch (a pinch, and one finger on a zoomed map).
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { panBy, pinch, same, WHOLE, zoomAt, type Point, type Zoom } from './zoom';
+import { movable, panBy, pinch, same, WHOLE, zoomAt, type Point, type Zoom } from './zoom';
 
 /** The most of a turn of the wheel that counts at once, in pixels. */
 const MOST = 25;
 /** The pixels a wheel that counts in lines or pages means by one of them. */
 const LINE = 16;
 /**
- * The scale below which a touch leaves the map whole: it looks whole, but would
- * keep one finger from scrolling the page.
+ * The scale below which a pinch that ends leaves the map whole: a pinch back
+ * means the whole map, and a scale that is not exactly 1 would be stored.
  */
 const NEARLY_WHOLE = 1.05;
 /** How far a press may stray, in pixels, and still be a click. */
@@ -166,7 +166,8 @@ export function useZoomGestures(
       if (event.button !== 0 || tapped || onButtons(event.target)) {
         return;
       }
-      if (!hasImage() || latest.current.current().scale === 1) {
+      // Nothing to drag while the map is no larger than the view.
+      if (!hasImage() || !movable(latest.current.current(), latest.current.room)) {
         return;
       }
       const held = !onPin(event.target);
@@ -253,9 +254,10 @@ export function useZoomGestures(
       if (onButtons(event.target)) {
         return;
       }
-      const { current } = latest.current;
+      const { current, room } = latest.current;
       const fingers = onMap(event.touches);
-      const wanted = fingers.length === 2 || (fingers.length === 1 && current().scale > 1);
+      // One finger moves a map that can move, else it scrolls the page.
+      const wanted = fingers.length === 2 || (fingers.length === 1 && movable(current(), room));
       if (!hasImage() || !wanted) {
         letGo();
         return;

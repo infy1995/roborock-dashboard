@@ -81,9 +81,13 @@ async function withoutTiles(page: Page, card: Locator) {
   await loadedMap(card);
 }
 
-/** How wide a pin is to be: a twentieth of the whole map, from 32 to 56 px. */
+/**
+ * How wide a pin is to be: a twentieth of the box the whole map is fitted in (the
+ * map is drawn at 0.8 of it, which keeps the pins as large as they were), from
+ * 32 to 56 px.
+ */
 async function pinWidth(card: Locator) {
-  const { width } = await box(card.locator('.map-zoom'));
+  const { width } = await box(card.locator('.map-whole'));
   return Math.min(56, Math.max(32, width / 20));
 }
 
@@ -163,7 +167,8 @@ test.describe('the size of a pin', { tag: '@desktop' }, () => {
 test('a pin at the top of the whole map stands out of it, not cut off', async ({ page }) => {
   const card = await openObstacles(page);
   const plant = pin(card, 'plant');
-  const top = (await box(card.locator('.map-view'))).y;
+  // The edge of the whole map, which the view lies beyond by the margin.
+  const top = (await box(card.locator('.map-zoom'))).y;
   const head = await box(plant);
   expect(head.y).toBeLessThan(top - 4);
   const at = await tip(plant);
