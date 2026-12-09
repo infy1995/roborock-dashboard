@@ -182,6 +182,19 @@ class PhotoCollector:
         """Whether the vacuum has obstacle photos that this run can ask for."""
         return self.source.supports_photos and not self._run.unsupported
 
+    @property
+    def run_stopped(self) -> bool:
+        """Whether the run stopped all photo and map requests (too many timeouts)."""
+        return self._run.stopped
+
+    def note_answer(self) -> None:
+        """The robot answered a map request: that ends the row of timeouts."""
+        self._run.timeouts = 0
+
+    def note_map_timeout(self) -> None:
+        """A map request timed out: it counts with the photo requests."""
+        self._note_timeout()
+
     def has_saved(self) -> bool:
         """Whether a saved photo has its file."""
         return any(

@@ -51,6 +51,7 @@ class Robot:
     supports_history = True
     supports_dust_count = False
     supports_live = True
+    supports_past_maps = False
 
     def __init__(self) -> None:
         self.supports_photos = True

@@ -47,6 +47,7 @@ PHOTO_URL_HOURS = 24
 # Entry data: the vacuum hashes with saved photos, to expire and delete them.
 CONF_PHOTO_KEYS = "photo_keys"
 CONF_SAVE_PHOTOS = "save_obstacle_photos"
+CONF_KEEP_PAST_MAPS = "keep_past_maps"
 CONF_PHOTO_DAYS = "photo_retention_days"
 DEFAULT_PHOTO_DAYS = 7
 MIN_PHOTO_DAYS = 1
