@@ -1178,3 +1178,31 @@ async def test_open_needs_a_readable_history_but_serves_a_kept_map(
         assert answer.reason == "history not readable"
         assert await asked(setup, OLD) == PastMapAnswer("ready")
     assert setup.robot.maps() == [OLD]
+
+
+async def test_a_reload_keeps_a_give_up_that_did_not_stop_the_maps(
+    setup: Setup,
+) -> None:
+    await news(setup, N1)
+    setup.robot.errors["map"] = [PastMapUnavailable("empty")]
+    assert await setup.poll() == [f"map {N1}"]
+    assert not setup.manager._maps_stopped
+    await setup.reload()
+    answer = await asked(setup, N1)
+    assert answer == PastMapAnswer("unavailable")
+    assert answer.reason == "given up: no map: empty"
+    assert setup.robot.maps() == [N1]
+
+
+async def test_two_joiners_of_an_unstored_job_hear_the_same(setup: Setup) -> None:
+    await news(setup, N1)
+    await hold_map(setup)
+    first = asyncio.ensure_future(asked(setup, N1))
+    second = asyncio.ensure_future(asked(setup, N1))
+    await steps()
+    setup.manager.history._cache.reread.add(N1)  # not read for good after all
+    await setup.release()
+    for joined in (first, second):
+        answer = await joined
+        assert answer.status == "unavailable"
+        assert answer.reason == "not stored: not read for good yet"

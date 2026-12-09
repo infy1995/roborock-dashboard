@@ -95,7 +95,10 @@ class PastMapAnswer:
 
     ``ready``: the map is kept. ``pending``: none is kept and nothing was asked
     (the client asked for no request, or the integration may fetch it later).
-    ``unavailable``: none is kept and none will be, for now and for this run.
+    ``unavailable``: none is kept and none is fetched now: given up, stopped or
+    not supported in this run, the robot does not list the clean (also when its
+    list cannot be read), or the map was left unstored. Some of these change, so
+    a client asks again after the next push.
     ``busy``: a request would go out, but not now.
     """
 
@@ -1492,7 +1495,7 @@ class VacuumManager:
             return self._map_refused("unavailable", "stopping")
         if (why := self._maps_given_up.get(record_id)) is not None:
             return self._map_refused("unavailable", f"given up: {why}")
-        if (why := self._maps_unkept.pop(record_id, None)) is not None:
+        if (why := self._maps_unkept.get(record_id)) is not None:
             return self._map_refused("unavailable", why)
         return self._map_refused("busy", "the request was abandoned")
 
