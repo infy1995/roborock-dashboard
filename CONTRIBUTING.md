@@ -242,7 +242,7 @@ The critical modules are those where a bug costs most or shows least:
 - Card: the websocket client and the hooks that hold the card's state
   (`src/data/`), what turns payloads into text (`src/format/`), the card's
   configuration (`src/card/config.ts`), asking for an obstacle's photo
-  (`src/panels/now/obstacles.tsx`), starring and deleting photos
+  (`src/ui/obstacles.tsx`), starring and deleting photos
   (`src/panels/photos/`), and zoom and pan of the map (`src/ui/zoom*.ts`).
 
 The rest (entities, the config flow, the release helpers, layout and
