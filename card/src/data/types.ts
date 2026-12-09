@@ -62,6 +62,28 @@ export interface MapObstacles {
   items: MapObstacle[];
 }
 
+/** One obstacle on the kept map of a past clean. It never asks the robot: `id` is null. */
+export interface PastMapObstacle extends MapObstacle {
+  /** A signed link to the saved photo of this obstacle; null when none is saved. */
+  photo_url: string | null;
+}
+
+/** The map of a past clean, as the record and `record_map` answer. */
+export type PastMapPayload =
+  | {
+      status: 'ready';
+      /** A signed link to the picture, the same on every read of one connection. */
+      url: string;
+      /** The pins on the picture; null for a map that could not be placed (rotated). */
+      obstacles: { width: number; height: number; items: PastMapObstacle[] } | null;
+    }
+  | { status: 'pending' }
+  | {
+      status: 'unavailable';
+      /** `saving off` only; any other reason is left out. */
+      reason?: string;
+    };
+
 /** One saved obstacle photo. */
 export interface Photo {
   uid: string;
@@ -148,8 +170,15 @@ export interface RecordPayload extends RecordSummary {
   rooms?: Record<string, string>;
   /**
    * The entity id of the image entity of the map the clean was made on; null
-   * when there is none. Missing in an older integration. The card does not show
-   * it yet: the image entity holds the current map, not that of the clean.
+   * when there is none. Missing in an older integration. Its picture is today's
+   * map of that floor: History shows it, labelled so, where the clean has no
+   * kept map of its own.
    */
   map_entity?: string | null;
+  /**
+   * The kept map of the clean, with its pins; History shows it. Missing in an
+   * older integration, which counts as no map. A `pending` one may be asked for
+   * once with `record_map`, for a clean that the user opened.
+   */
+  past_map?: PastMapPayload;
 }

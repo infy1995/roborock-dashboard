@@ -205,14 +205,14 @@ for (const screen of [
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, `monitor-${screen.width}x${screen.height}-history`);
 
-    // The newest clean: its facts and its steps, without a map.
+    // The newest clean: the map of the clean over its facts and its steps.
     await card.locator('.record').first().click();
     await expect(card.locator('dt').filter({ visible: true })).toHaveCount(10);
     await expect(card.locator('dl > div', { hasText: 'Duration' }).locator('dd')).toHaveText(
       '15 min',
     );
     await expect(card.locator('.past-steps .step').filter({ visible: true })).toHaveCount(2);
-    await expect(card.locator('.map-frame')).toHaveCount(0);
+    await expect(card.locator('.past-map .map-frame')).toHaveCount(1);
     expect((await card.boundingBox())!.width).toBe(screen.width - 256);
     await expectColumns(card, 'wide');
     // The facts fill their column, and a value stays near its label however

@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from .const import (
+    CONF_KEEP_PAST_MAPS,
     CONF_LIVE_INTERVAL,
     CONF_PHOTO_DAYS,
     CONF_RETENTION,
@@ -43,6 +44,11 @@ def retention(options: Mapping[str, Any]) -> int:
 def save_photos(options: Mapping[str, Any]) -> bool:
     """Whether obstacle photos are saved; only a true option turns it on."""
     return options.get(CONF_SAVE_PHOTOS) is True
+
+
+def keep_past_maps(options: Mapping[str, Any]) -> bool:
+    """Whether the maps of past cleans are kept; on unless switched off."""
+    return options.get(CONF_KEEP_PAST_MAPS) is not False
 
 
 def photo_days(options: Mapping[str, Any]) -> int:

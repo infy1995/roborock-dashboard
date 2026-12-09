@@ -2,9 +2,15 @@
 // here; panels get their data ready and never see `hass`.
 import type { FunctionComponent } from 'preact';
 import type { VacuumFacts } from '../data/facts';
-import type { Loadable } from '../data/hooks';
+import type { Loadable, PastMapView } from '../data/hooks';
 import type { PhotoChanges } from '../data/photo-changes';
-import type { HistoryPayload, LivePayload, PhotosPayload, RecordPayload } from '../data/types';
+import type {
+  HistoryPayload,
+  LivePayload,
+  PastMapPayload,
+  PhotosPayload,
+  RecordPayload,
+} from '../data/types';
 import type { MessageKey, Translate } from '../i18n';
 import { HistoryPanel } from '../panels/history';
 import { NowPanel } from '../panels/now';
@@ -33,6 +39,14 @@ export interface DashboardData {
    */
   useRecord(recordId: number, ask?: boolean): Loadable<RecordPayload>;
   /**
+   * A hook: call it as one. The map of an opened clean, from its `past_map`;
+   * only with `ask`, and while `past` says pending, is the integration asked for
+   * it (once), which may make it ask the robot.
+   */
+  usePastMap(recordId: number, past: PastMapPayload | undefined, ask: boolean): PastMapView;
+  /** The vacuum the card shows, which what is kept by clean is kept under. */
+  entityId: string;
+  /**
    * A hook: call it as one. The list is subscribed while the caller lives; a
    * higher `retries` subscribes anew.
    */
@@ -59,6 +73,10 @@ export interface DashboardData {
   mapShape: ShapeMemory;
   /** How far each map is zoomed in, and where, kept for the life of the card. */
   mapZoom: ZoomMemory;
+  /** The shape of the kept map of a past clean shown last, apart from `mapShape`. */
+  pastMapShape: ShapeMemory;
+  /** How far the kept maps are zoomed in, in memory only and apart from `mapZoom`. */
+  pastMapZoom: ZoomMemory;
   /** The photo changes on their way and the refused ones, kept for the life of the card. */
   photoChanges: PhotoChanges;
 }

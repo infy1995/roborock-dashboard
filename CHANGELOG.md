@@ -9,9 +9,31 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-09
+
+### Added
+
+- **The map of a past clean in History.** Open a clean in History and see its
+  map above the details, as the vacuum drew it then, with a pin where it saw
+  each obstacle. Select a pin to see the photo saved for it, or "No photo"; a
+  pin never asks the vacuum for anything. You can zoom the map as the one on
+  "Now"; the zoom is remembered until the page is loaded again.
+- **Maps for cleans that have none.** A clean without a kept map, for example
+  one that finished before 0.7.0 or with "Keep maps of past cleans" off, shows
+  today's map of its floor with that said under it, or says why there is no map.
+  When you open such a clean, the card may ask for its map once, which can read
+  it from the vacuum.
+
 ## [0.7.0] - 2026-12-09
 
 ### Added
+
+- **Maps of past cleans are kept.** The integration now reads the map of each
+  clean that finishes while it runs, as the vacuum drew it then, and keeps it
+  with its obstacle pins in Home Assistant's storage and so in its backups. The
+  card shows these maps in a later release. A new option "Keep maps of past
+  cleans" (on by default) turns it off: nothing is then read or stored, and the
+  maps already kept stay until their cleans leave the history.
 
 - **Obstacle photos.** Turn on "Save obstacle photos" in the integration's
   options and find the pictures your vacuum takes of obstacles and pets in Home

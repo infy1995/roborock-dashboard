@@ -63,6 +63,7 @@ class FakeRecords:
     """The record side of a ``CleanDataSource``, of a robot without timelines."""
 
     supports_history = False
+    supports_past_maps = False
 
     def __init__(self, *ids: int) -> None:
         self.ids = list(ids)

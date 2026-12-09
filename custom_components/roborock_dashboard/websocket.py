@@ -17,10 +17,19 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from .const import MAX_RETENTION, ROBOROCK_DOMAIN, SIGNAL_MANAGER_ADDED
 from .history import CleanHistory
 from .history_entry import HistoryEntry
+from .links import SignedLinks, connection_links
 from .live import LiveClean
-from .manager import RecordNotListed, VacuumManager, async_get_managers
+from .manager import (
+    REASON_SAVING_OFF,
+    RecordNotListed,
+    VacuumManager,
+    async_get_managers,
+)
 from .options import save_photos
 from .parsing import CleanTimelineEvent, MapObstacles, obstacle_type
+from .past_map_store import StoredMap
+from .past_map_view import past_map_url
+from .photo_view import photo_url
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -29,9 +38,11 @@ COMMAND_SUBSCRIBE_LIVE = "roborock_dashboard/subscribe_live"
 COMMAND_HISTORY = "roborock_dashboard/history"
 COMMAND_SUBSCRIBE_HISTORY = "roborock_dashboard/subscribe_history"
 COMMAND_RECORD = "roborock_dashboard/record"
+COMMAND_RECORD_MAP = "roborock_dashboard/record_map"
 
 DEFAULT_HISTORY_LIMIT = 50
 ERR_UNAVAILABLE = "unavailable"
+ERR_BUSY = "busy"
 
 
 def summary_payload(entry: HistoryEntry) -> dict[str, object]:
@@ -160,6 +171,64 @@ def obstacles_payload(found: MapObstacles | None) -> dict[str, Any] | None:
             }
             for item in found.obstacles
         ],
+    }
+
+
+def past_obstacles_payload(
+    manager: VacuumManager, stored: dict[str, Any] | None, links: SignedLinks
+) -> dict[str, Any] | None:
+    """Return the pins of a kept map, as the payload of the live map has them.
+
+    A pin never asks the robot for its photo: its ``id`` is null, and the link of
+    our saved photo is ``photo_url``, null when none is saved. The index has only
+    our own photo ids, never the robot's.
+    """
+    if stored is None:
+        return None
+    store = manager.photos.store
+    vacuum = manager.photos.vacuum
+    return {
+        "width": stored["width"],
+        "height": stored["height"],
+        "items": [
+            {
+                "key": item["key"],
+                "id": None,
+                "type": obstacle_type(item["code"]),
+                "code": item["code"],
+                "accuracy": item["accuracy"],
+                "x": item["x"],
+                "y": item["y"],
+                "photo_url": (
+                    links.url(photo_url(vacuum, item["id"]))
+                    if item["id"] is not None and store.path(item["id"]) is not None
+                    else None
+                ),
+            }
+            for item in stored["items"]
+        ],
+    }
+
+
+def past_map_payload(
+    manager: VacuumManager, record_id: int, links: SignedLinks
+) -> dict[str, Any]:
+    """Return where the map of a past clean stands, without asking the robot.
+
+    ``ready``: its signed link and pins. ``pending``: none is kept, and the
+    integration may still fetch it. ``unavailable``: none is kept and none will
+    be; ``reason`` is ``saving off`` when that is why, and left out otherwise.
+    """
+    state = manager.past_map_state(record_id)
+    if not isinstance(state, StoredMap):
+        payload: dict[str, Any] = {"status": state.status}
+        if state.reason == REASON_SAVING_OFF:
+            payload["reason"] = REASON_SAVING_OFF
+        return payload
+    return {
+        "status": "ready",
+        "url": links.url(past_map_url(manager.photos.vacuum, record_id)),
+        "obstacles": past_obstacles_payload(manager, state.obstacles, links),
     }
 
 
@@ -413,11 +482,57 @@ async def ws_record(
         )
         return
     entry = HistoryEntry(record_id, record)
+    links = connection_links(hass, connection)
     connection.send_result(
         msg["id"],
         record_payload(entry, manager.source.supports_dust_count)
-        | timeline_payload(manager, entry),
+        | timeline_payload(manager, entry)
+        | {"past_map": past_map_payload(manager, record_id, links)},
     )
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): COMMAND_RECORD_MAP,
+        probatio.Required("entity_id"): cv.entity_id,
+        probatio.Required("record_id"): int,
+        probatio.Optional("fetch", default=True): bool,
+    }
+)
+@websocket_api.async_response
+async def ws_record_map(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send where the map of a past clean stands, asking the robot if it may.
+
+    Unless ``fetch`` is false, a map that is not kept yet is read from the robot,
+    where that is possible now. The picture itself never goes over the
+    websocket: the answer has the link to it.
+    """
+    # A vacuum that is not loaded (a reload, say) is no answer about the map.
+    manager = require_manager(hass, connection, msg, ERR_UNAVAILABLE)
+    if manager is None:
+        return
+    record_id = msg["record_id"]
+    if manager.history.get(record_id) is None:
+        _LOGGER.debug(
+            "record_map of %s refused: record not in the history", msg["entity_id"]
+        )
+        connection.send_error(
+            msg["id"], websocket_api.ERR_NOT_FOUND, "Record not found"
+        )
+        return
+    answer = await manager.async_past_map(record_id, msg["fetch"])
+    if answer.status == "busy":
+        _LOGGER.debug("record_map of %s refused: %s", msg["entity_id"], answer.reason)
+        connection.send_error(
+            msg["id"], ERR_BUSY, f"No map of this clean now: {answer.reason}"
+        )
+        return
+    links = connection_links(hass, connection)
+    connection.send_result(msg["id"], past_map_payload(manager, record_id, links))
 
 
 @callback
@@ -428,3 +543,4 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_history)
     websocket_api.async_register_command(hass, ws_subscribe_history)
     websocket_api.async_register_command(hass, ws_record)
+    websocket_api.async_register_command(hass, ws_record_map)

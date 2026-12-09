@@ -286,6 +286,7 @@ class FakeSource:
     """A ``CleanDataSource`` serving queued timelines (or raising queued errors)."""
 
     supports_history = False
+    supports_past_maps = False
 
     def __init__(self, results: list[Any], *, supports_live: bool = True) -> None:
         self.supports_live = supports_live

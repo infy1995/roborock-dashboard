@@ -56,6 +56,10 @@ class PhotoRun:
     # The refused vacuums, the one that has waited longest first, with when
     # each was last refused.
     waiting: dict[str, float] = field(default_factory=dict)
+    # What the map requests learned, by vacuum hash: the records not asked again,
+    # and the vacuums whose map request timed out (no more are asked).
+    maps_given_up: dict[str, dict[int, str]] = field(default_factory=dict)
+    maps_stopped: set[str] = field(default_factory=set)
 
     @property
     def stopped(self) -> bool:
@@ -138,6 +142,7 @@ class PhotoCollector:
         self._days = days
         self._run = store.hass.data.setdefault(PHOTO_RUN, PhotoRun())
         self._attempts = self._run.attempts.setdefault(self.vacuum, {})
+        self.maps_given_up = self._run.maps_given_up.setdefault(self.vacuum, {})
         # Whether photos may be asked now: the robot's answer whether it takes
         # photos, ``None`` after a question that failed; and when it was asked
         # (``time.monotonic()``).
@@ -181,6 +186,25 @@ class PhotoCollector:
     def supported(self) -> bool:
         """Whether the vacuum has obstacle photos that this run can ask for."""
         return self.source.supports_photos and not self._run.unsupported
+
+    @property
+    def run_stopped(self) -> bool:
+        """Whether the run stopped all photo and map requests (too many timeouts)."""
+        return self._run.stopped
+
+    def note_answer(self) -> None:
+        """The robot answered a map request: that ends the row of timeouts."""
+        self._run.timeouts = 0
+
+    @property
+    def maps_stopped(self) -> bool:
+        """Whether a map timeout stopped the map requests of this vacuum."""
+        return self.vacuum in self._run.maps_stopped
+
+    def note_map_timeout(self) -> None:
+        """A map request timed out: it counts with the photo requests."""
+        self._run.maps_stopped.add(self.vacuum)
+        self._note_timeout()
 
     def has_saved(self) -> bool:
         """Whether a saved photo has its file."""

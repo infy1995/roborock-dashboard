@@ -56,6 +56,10 @@ export default defineConfig(({ command }) => ({
         'src/card/config.ts': CRITICAL,
         // A tap on an obstacle asks the robot for its photo.
         'src/ui/obstacles.tsx': CRITICAL,
+        // The state around the pins and their view, shared by Now and History.
+        'src/ui/use-obstacle-view.tsx': CRITICAL,
+        // The map of a past clean in History, and the ways it can be missing.
+        'src/panels/history/past-map.tsx': CRITICAL,
         // Starring and deleting saved photos.
         'src/panels/photos/**': CRITICAL,
         // Zoom and pan of the map by pointer, wheel and touch.

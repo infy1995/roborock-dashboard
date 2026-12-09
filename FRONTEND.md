@@ -38,7 +38,14 @@ does today.
   steps there and the list follows the newest step. Where the warnings leave
   less than 10rem below them (the columns marked `crowded`), the columns scroll
   as one, the warnings with them. "History": the list,
-  and the facts with the timeline of a clean, as columns. "Photos": the photos,
+  and the facts with the timeline of a clean, as columns. When the clean shows a
+  map, the map comes first, above the facts and the timeline, across both of their
+  columns in a wide card, and the whole clean scrolls as one box under it (the
+  region "Clean"; the facts and the timeline then have no scrollbar of their own):
+  the map starts at the top, in view, and scrolls away with the clean (it is not
+  pinned as the map of "Now" is); the wheel over it scrolls the clean, in a
+  panel view too, where only Ctrl with the wheel zooms it. The map is as high as
+  a map may be but at most half the window. "Photos": the photos,
   below the tabs.
 - The whole map is drawn at 0.8 of the size its view fits it in, in the middle,
   with a margin (a tenth of that box) on every side; zooming in goes on from
@@ -119,6 +126,27 @@ What the card does today, in every panel:
     says the card asks again by itself; it does, without timers.
 - **Missing picture:** an empty frame keeps the room of a map that comes back by
   itself; a photo that cannot be loaded says so in its frame.
+- **The map of a past clean (History):** above the facts, the map as it was
+  kept, with the pins of the obstacles the robot saw. Its zoom is kept in memory
+  only, apart from the zoom of "Now", for as long as the page is open: a clean
+  opened again in the same session returns as it was zoomed, and a reload
+  forgets it. The fallback below is the map of "Now" and shares its remembered,
+  stored zoom. While it is asked
+  for (a clean the user opened, whose map the integration may read from the robot)
+  an empty frame keeps its room, with "Loading…" under it. Where no map is kept
+  or it cannot be had now (the integration has none, the robot has none, the
+  request was refused or the integration was busy), the card shows today's map of
+  the floor the clean was made on, if it has one, with the line "Today's map of
+  this floor" under it and no pins; where it has none either, only a line that
+  says why: "Keeping the maps of past cleans is switched off." or "No map of this
+  clean is kept." The card asks for the map only once for each clean it is
+  opened, never for the newest clean it shows by itself and never after a push of
+  the history. A pin in History asks the robot for nothing: it opens the photo
+  the integration saved for it, or says "No photo". In a wide panel view the
+  clean is the one scrolling box only while a map frame is in the page; where a
+  loading map ends as a line only, the facts and the timeline scroll on their own
+  again, a switch accepted as rare (what is shown stays, but a scroll position or a
+  focus on the box may be lost).
 
 ## Interaction
 
@@ -154,5 +182,7 @@ What the card does today, in every panel:
 - The browser specs in `card/e2e/` hold the rules that need a real browser:
   `card/e2e/width.spec.ts` (rule 1, every tab), `card/e2e/look.spec.ts` (rule 3,
   every tab), `card/e2e/now-layout.spec.ts` and `card/e2e/panel.spec.ts`
-  (rules 2, 7 and 8). The width and look specs walk the tabs by their buttons,
+  (rules 2, 7 and 8), and `card/e2e/history-map.spec.ts` (rule 2 for the map of
+  a past clean: in view, one scrolling box, the wheel scrolls and Ctrl zooms, a
+  tap hits a pin). The width and look specs walk the tabs by their buttons,
   so a new panel is checked by them without editing them.

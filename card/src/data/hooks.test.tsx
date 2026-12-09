@@ -1,9 +1,19 @@
 import { render } from 'preact';
+import commands from '../../../tests/fixtures/websocket/commands.json';
+import pastMaps from '../../../tests/fixtures/websocket/past_map.json';
 import photos from '../../../tests/fixtures/websocket/photos.json';
-import { fakeConnection, fakeHass, mount, settle, VACUUM } from '../testing/fake-hass';
+import { fakeConnection, fakeHass, mount, pendingWS, settle, VACUUM } from '../testing/fake-hass';
 import type { Hass } from './hass';
-import type { HistoryPayload, RecordPayload } from './types';
-import { useHistory, useLive, usePhotos, useRecord, type Loadable } from './hooks';
+import type { HistoryPayload, PastMapPayload, RecordPayload } from './types';
+import {
+  useHistory,
+  useLive,
+  usePastMap,
+  usePhotos,
+  useRecord,
+  type Loadable,
+  type PastMapView,
+} from './hooks';
 
 const live = { active: true };
 
@@ -785,6 +795,16 @@ describe('useRecord with the history', () => {
     return { ...hook, first };
   }
 
+  it('says that a record came from a read for a push, not from the first read', async () => {
+    silenceDebug();
+    const hook = await read5();
+    expect(hook.last()).toEqual(shown(1));
+    expect(hook.last()).not.toHaveProperty('viaPush');
+    await hook.show(push(5));
+    await settle(() => hook.calls[1].resolve(read(2)));
+    expect(hook.last()).toEqual({ ...shown(2), viaPush: true });
+  });
+
   it('reads the record anew with a push that lists it, keeping it until then', async () => {
     const debug = silenceDebug();
     const hook = await read5();
@@ -793,11 +813,11 @@ describe('useRecord with the history', () => {
     expect(hook.calls).toHaveLength(2);
     expect(debug.mock.calls).toEqual([again]);
     await settle(() => hook.calls[1].resolve(read(2)));
-    expect(hook.last()).toEqual(shown(2));
+    expect(hook.last()).toEqual({ ...shown(2), viaPush: true });
     expect(hook.seen.slice(before).map((state) => state.status)).not.toContain('loading');
     await hook.show(push(5));
     await settle(() => hook.calls[2].resolve(read(3)));
-    expect(hook.last()).toEqual(shown(3));
+    expect(hook.last()).toEqual({ ...shown(3), viaPush: true });
   });
 
   const asked = { type: RECORD, entity_id: VACUUM, record_id: 5 };
@@ -878,7 +898,7 @@ describe('useRecord with the history', () => {
     await settle(() => hook.calls[1].resolve(read(2)));
     await settle(hook.fake.reconnect);
     expect(hook.calls.map((call) => call.message)).toStrictEqual([asked, fromHistory, fromHistory]);
-    expect(hook.last()).toEqual(shown(2));
+    expect(hook.last()).toEqual({ ...shown(2), viaPush: true });
   });
 
   it('asks nothing while nothing is pushed', async () => {
@@ -917,10 +937,10 @@ describe('useRecord with the history', () => {
     expect(hook.calls).toHaveLength(2);
     await hook.show(push(5));
     await settle(() => hook.calls[2].resolve(read(2)));
-    expect(hook.last()).toEqual(shown(2));
+    expect(hook.last()).toEqual({ ...shown(2), viaPush: true });
     await hook.show(push(5));
     await settle(() => hook.calls[3].reject({ code: 'unavailable' }));
-    expect(hook.last()).toEqual(shown(2));
+    expect(hook.last()).toEqual({ ...shown(2), viaPush: true });
   });
 
   it('keeps an error until the record is read for a push that lists it', async () => {
@@ -931,7 +951,7 @@ describe('useRecord with the history', () => {
     await hook.show(push(5));
     expect(hook.last()).toEqual({ status: 'error', code: 'unavailable' });
     await settle(() => hook.calls[1].resolve(read(2)));
-    expect(hook.last()).toEqual(shown(2));
+    expect(hook.last()).toEqual({ ...shown(2), viaPush: true });
   });
 
   it('lets only the latest read for a push count', async () => {
@@ -945,7 +965,7 @@ describe('useRecord with the history', () => {
     await settle(() => hook.calls[1].resolve(read(2)));
     expect(hook.last()).toEqual(shown(1));
     await settle(() => hook.calls[2].resolve(read(3)));
-    expect(hook.last()).toEqual(shown(3));
+    expect(hook.last()).toEqual({ ...shown(3), viaPush: true });
   });
 
   it('prefers the read made for a push to a first read that answers later', async () => {
@@ -955,7 +975,7 @@ describe('useRecord with the history', () => {
     await hook.show(push(5, 4));
     await settle(() => hook.calls[1].resolve(read(2)));
     await settle(() => hook.calls[0].resolve(read(1)));
-    expect(hook.last()).toEqual(shown(2));
+    expect(hook.last()).toEqual({ ...shown(2), viaPush: true });
   });
 
   it('ends with the record', async () => {
@@ -992,5 +1012,280 @@ describe('useRecord with the history', () => {
     expect(hook.last()).toEqual({ status: 'loading' });
     await hook.show(push(5), 5, other);
     expect(hook.calls).toHaveLength(4);
+  });
+});
+
+describe('usePastMap', () => {
+  const MAP = 'roborock_dashboard/record_map';
+  const ID = commands.requests.record_map.record_id;
+  const ready = { ...pastMaps.ready, status: 'ready' } as PastMapPayload;
+  const pending: PastMapPayload = { status: 'pending' };
+  const unavailable: PastMapPayload = { status: 'unavailable' };
+  const savingOff: PastMapPayload = { status: 'unavailable', reason: 'saving off' };
+
+  /** Each call of the command is answered by the test. */
+  function asking() {
+    const { calls, callWS } = pendingWS();
+    const connection = fakeConnection().connection;
+    const hass = (shared = connection) => fakeHass({ connection: shared, callWS });
+    const seen: PastMapView[] = [];
+    function Probe(props: {
+      hass: Hass;
+      past: PastMapPayload | undefined;
+      ask: boolean;
+      record: number;
+    }) {
+      seen.push(usePastMap(props.hass, VACUUM, props.record, props.past, props.ask));
+      return null;
+    }
+    let container: HTMLElement | undefined;
+    return {
+      calls,
+      hass,
+      last: () => seen.at(-1),
+      async show(past: PastMapPayload | undefined, ask = true, record = ID, with_ = hass()) {
+        container = await mount(
+          <Probe hass={with_} past={past} ask={ask} record={record} />,
+          container,
+        );
+      },
+      async remove() {
+        await settle(() => render(null, container!));
+      },
+    };
+  }
+
+  it('shows the map the record holds, and asks nothing', async () => {
+    const debug = silenceDebug();
+    const hook = asking();
+    await hook.show(ready);
+    expect(hook.last()).toEqual({ kind: 'ready', map: ready });
+    expect(hook.calls).toEqual([]);
+    expect(JSON.stringify(debug.mock.calls)).not.toContain('authSig');
+  });
+
+  it('asks record_map once when pending and ask is true', async () => {
+    const debug = silenceDebug();
+    const hook = asking();
+    await hook.show(pending);
+    expect(hook.last()).toEqual({ kind: 'loading' });
+    expect(hook.calls.map((call) => call.message)).toEqual([
+      { type: MAP, entity_id: VACUUM, record_id: ID },
+    ]);
+    // Replaced hass, and the same record read again: still the one request.
+    await hook.show(pending);
+    await hook.show({ status: 'pending' });
+    expect(hook.calls).toHaveLength(1);
+    expect(hook.last()).toEqual({ kind: 'loading' });
+    await settle(() => hook.calls[0].resolve(ready));
+    expect(hook.last()).toEqual({ kind: 'ready', map: ready });
+    expect(hook.calls).toHaveLength(1);
+    expect(debug.mock.calls.map((call) => call.join(' '))).toEqual([
+      'roborock-dashboard-card: asking for the map of a past clean',
+      'roborock-dashboard-card: the map of a past clean: %s ready',
+    ]);
+    expect(JSON.stringify(debug.mock.calls)).not.toContain('authSig');
+  });
+
+  it('never asks when ask is false or after a push', async () => {
+    silenceDebug();
+    // Without ask the newest clean is shown by itself: today's map, nothing sent.
+    const quiet = asking();
+    await quiet.show(pending, false);
+    await quiet.show({ status: 'pending' }, false);
+    expect(quiet.calls).toEqual([]);
+    expect(quiet.last()).toEqual({ kind: 'fallback', reason: 'pending' });
+    // With it, once: the reads that pushes of the history bring ask nothing more.
+    const hook = asking();
+    await hook.show(pending);
+    await settle(() => hook.calls[0].resolve(pending));
+    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'pending' });
+    // A push of the history: the record read again with fetch false, still pending.
+    await hook.show({ status: 'pending' });
+    await hook.show({ status: 'pending' });
+    expect(hook.calls).toHaveLength(1);
+    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'pending' });
+    // A record whose opening read said there is none is not asked about when a push
+    // read says pending: only the opening read counts.
+    const later = asking();
+    await later.show(savingOff);
+    await later.show(pending);
+    await later.show({ status: 'pending' });
+    expect(later.calls).toEqual([]);
+    expect(later.last()).toEqual({ kind: 'fallback', reason: 'pending' });
+    const gone = asking();
+    await gone.show(undefined);
+    await gone.show(pending);
+    expect(gone.calls).toEqual([]);
+  });
+
+  it.each<[string, PastMapPayload, PastMapView]>([
+    ['pending', pending, { kind: 'fallback', reason: 'pending' }],
+    ['unavailable', unavailable, { kind: 'fallback', reason: 'unavailable' }],
+    ['unavailable, saving off', savingOff, { kind: 'fallback', reason: 'saving_off' }],
+  ])('shows the floor map for the answer %s, and asks no more', async (_name, answer, view) => {
+    silenceDebug();
+    const hook = asking();
+    await hook.show(pending);
+    await settle(() => hook.calls[0].resolve(answer));
+    expect(hook.last()).toEqual(view);
+    await hook.show(pending);
+    expect(hook.calls).toHaveLength(1);
+  });
+
+  // A new code needs a decision of what it means to the user.
+  const refusals: [string, string][] = [
+    ['busy', 'busy'],
+    ['not_found', 'refused'],
+    ['unavailable', 'refused'],
+  ];
+
+  it('knows every code the integration refuses the map with', () => {
+    expect(refusals.map(([code]) => code).sort()).toEqual([...commands.errors.record_map].sort());
+  });
+
+  it.each([...refusals, ['unknown_error', 'refused']])(
+    'shows the floor map for a refusal with %s (%s), and asks no more',
+    async (code, reason) => {
+      const debug = silenceDebug();
+      const hook = asking();
+      await hook.show(pending);
+      await settle(() => hook.calls[0].reject({ code, message: 'No map now' }));
+      expect(hook.last()).toEqual({ kind: 'fallback', reason });
+      await hook.show(pending);
+      expect(hook.calls).toHaveLength(1);
+      expect(debug.mock.calls.map((call) => call.join(' '))).toContain(
+        `roborock-dashboard-card: the map of a past clean: %s ${code}`,
+      );
+    },
+  );
+
+  it('lets a later read of the record with a ready map win', async () => {
+    silenceDebug();
+    const hook = asking();
+    await hook.show(pending);
+    await settle(() => hook.calls[0].reject({ code: 'busy' }));
+    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'busy' });
+    await hook.show(ready);
+    expect(hook.last()).toEqual({ kind: 'ready', map: ready });
+    expect(hook.calls).toHaveLength(1);
+  });
+
+  it('lets a ready map win over an answer still on its way', async () => {
+    silenceDebug();
+    const hook = asking();
+    await hook.show(pending);
+    await hook.show(ready);
+    expect(hook.last()).toEqual({ kind: 'ready', map: ready });
+    await settle(() => hook.calls[0].resolve(unavailable));
+    expect(hook.last()).toEqual({ kind: 'ready', map: ready });
+  });
+
+  it('does not ask again when the record is pending once more', async () => {
+    silenceDebug();
+    const hook = asking();
+    await hook.show(pending);
+    await settle(() => hook.calls[0].resolve(pending));
+    await hook.show(unavailable);
+    await hook.show(pending);
+    expect(hook.calls).toHaveLength(1);
+    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'pending' });
+  });
+
+  it('follows a record that says unavailable, without asking', async () => {
+    const hook = asking();
+    await hook.show(savingOff);
+    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'saving_off' });
+    await hook.show(unavailable);
+    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'unavailable' });
+    expect(hook.calls).toEqual([]);
+  });
+
+  it('shows the floor map for a record of an older integration, without asking', async () => {
+    const hook = asking();
+    await hook.show(undefined);
+    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'missing' });
+    expect(hook.calls).toEqual([]);
+  });
+
+  it('asks once for each record, and anew on a new connection', async () => {
+    silenceDebug();
+    const hook = asking();
+    await hook.show(pending);
+    await hook.show(pending, true, ID + 1);
+    expect(hook.calls.map((call) => call.message)).toEqual([
+      { type: MAP, entity_id: VACUUM, record_id: ID },
+      { type: MAP, entity_id: VACUUM, record_id: ID + 1 },
+    ]);
+    // The answer for a record no longer shown is not shown for the next.
+    await settle(() => hook.calls[0].resolve(ready));
+    expect(hook.last()).toEqual({ kind: 'loading' });
+    await hook.show(pending, true, ID + 1, hook.hass(fakeConnection().connection));
+    expect(hook.calls).toHaveLength(3);
+    expect(hook.last()).toEqual({ kind: 'loading' });
+  });
+
+  it('says what it decided once, and nothing for a map that is ready', async () => {
+    const debug = silenceDebug();
+    const hook = asking();
+    await hook.show(undefined);
+    await hook.show(undefined);
+    await hook.show(unavailable);
+    await hook.show(unavailable);
+    await hook.show(ready);
+    expect(debug.mock.calls.map((call) => call.join(' '))).toEqual([
+      "roborock-dashboard-card: the map of a past clean is not shown, today's map is: %s missing",
+      "roborock-dashboard-card: the map of a past clean is not shown, today's map is: %s unavailable",
+    ]);
+  });
+
+  it('ignores an answer that comes after the removal', async () => {
+    silenceDebug();
+    const hook = asking();
+    await hook.show(pending);
+    await hook.remove();
+    await settle(() => hook.calls[0].resolve(ready));
+  });
+});
+
+describe('usePastMap keeps what it knows for each record', () => {
+  const ID = commands.requests.record_map.record_id;
+  const ready = { ...pastMaps.ready, status: 'ready' } as PastMapPayload;
+  const pending: PastMapPayload = { status: 'pending' };
+
+  it('treats a status it does not know as no map, and asks nothing', async () => {
+    const debug = silenceDebug();
+    const { calls, callWS } = pendingWS();
+    const seen: PastMapView[] = [];
+    const odd = { status: 'archived' } as unknown as PastMapPayload;
+    function Probe() {
+      seen.push(usePastMap(fakeHass({ callWS }), VACUUM, ID, odd, true));
+      return null;
+    }
+    await mount(<Probe />);
+    expect(seen.at(-1)).toEqual({ kind: 'fallback', reason: 'missing' });
+    expect(calls).toEqual([]);
+    expect(debug.mock.calls.map((call) => call.join(' '))).toContain(
+      "roborock-dashboard-card: the map of a past clean is not shown, today's map is: %s missing",
+    );
+  });
+
+  it('does not ask again, and keeps the answer, when a record is shown again', async () => {
+    silenceDebug();
+    const { calls, callWS } = pendingWS();
+    const connection = fakeConnection().connection;
+    const seen: PastMapView[] = [];
+    function Probe(props: { record: number }) {
+      seen.push(usePastMap(fakeHass({ connection, callWS }), VACUUM, props.record, pending, true));
+      return null;
+    }
+    const root = await mount(<Probe record={ID} />);
+    await settle(() => calls[0].resolve(ready));
+    await mount(<Probe record={ID + 1} />, root);
+    expect(calls).toHaveLength(2);
+    await mount(<Probe record={ID} />, root);
+    // Back on the first: its answer is still there and nothing is sent.
+    expect(calls).toHaveLength(2);
+    expect(seen.at(-1)).toEqual({ kind: 'ready', map: ready });
   });
 });

@@ -18,7 +18,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 
 from custom_components.roborock_dashboard.const import MAX_RETENTION
-from custom_components.roborock_dashboard.manager import PhotoError
+from custom_components.roborock_dashboard.manager import PastMapStatus, PhotoError
 from tests.integration.test_websocket import _setup
 
 COMMANDS = json.loads(
@@ -68,6 +68,8 @@ async def test_every_request_of_the_card_is_accepted(
         ("subscribe_history_most", {"limit": MAX_RETENTION + 1}),
         ("record", {"record_id": "1700090000"}),
         ("record_without_fetch", {"fetch": "no"}),
+        ("record_map", {"record_id": "1700090000"}),
+        ("record_map_without_fetch", {"fetch": "no"}),
         ("photo_update", {"uid": "0000000000000000000g"}),
         ("photo_delete", {"uid": "00000000000000000001" * 2}),
         ("obstacle_photo", {"uid": None}),
@@ -96,3 +98,9 @@ def test_the_card_sends_every_command_it_has_codes_for() -> None:
 def test_the_codes_of_a_photo_refusal_are_the_listed_ones() -> None:
     """The card decides what each of them means to the user."""
     assert sorted(get_args(PhotoError.__value__)) == sorted(ERRORS["obstacle_photo"])
+
+
+def test_the_codes_of_a_map_refusal_are_the_listed_ones() -> None:
+    """A busy robot and a vacuum that is not loaded; the rest is a status."""
+    assert ERRORS["record_map"] == ["busy", "not_found", "unavailable"]
+    assert set(get_args(PastMapStatus.__value__)) >= {"busy"}

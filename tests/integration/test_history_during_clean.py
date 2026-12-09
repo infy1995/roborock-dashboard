@@ -64,6 +64,7 @@ class Robot:
     """A robot with a live timeline, a list of past cleans and their timelines."""
 
     supports_history = True
+    supports_past_maps = False
     supports_dust_count = False
 
     def __init__(self) -> None:

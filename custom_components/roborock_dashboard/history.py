@@ -144,6 +144,18 @@ class CleanHistory:
     def get(self, record_id: int) -> CleanRecordDetail | None:
         return self._cache.records.get(record_id)
 
+    def is_final(self, record_id: int) -> bool:
+        """Whether a cached record is read for good: not waiting for its second read."""
+        return record_id in self._cache.records and record_id not in self._cache.reread
+
+    def map_candidates(self) -> list[int]:
+        """Return the final records that were news in this run, newest first.
+
+        Only these get their map in the background: a silent or old record is
+        never backfilled.
+        """
+        return [i for i in sorted(self._cache.fresh, reverse=True) if self.is_final(i)]
+
     def listed_ids(self) -> list[int]:
         """Return the robot's list of past cleans; empty if it cannot be read."""
         try:

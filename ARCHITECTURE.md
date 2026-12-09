@@ -12,12 +12,12 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 
 | Module | What it does |
 | --- | --- |
-| `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo view once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded, reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted and loads its past map stores, and deletes the histories, photos and maps when the integration is removed. |
-| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), and notifies its listeners of the live state. It holds the vacuum's `PastMapStore` (`past_maps`): it prunes it to the history's records at the start, and flushes it and tells the history's change listeners of a kept map. |
+| `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo and past map views once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded, reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted and loads its past map stores, and deletes the histories, photos and maps when the integration is removed. |
+| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`): it prunes it to the history's records at the start, and flushes it and tells the history's change listeners of a kept map. |
 | `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), the request of a tap (`async_tap`), the pictures held in memory, expiring old photos, and the photo timeouts and failures counted for the Home Assistant run. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate. It sends nothing and does not log. |
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, and which timeline events are new. |
-| `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, and the switch "Save obstacle photos", on only when it is true. |
+| `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, and the switch "Keep maps of past cleans", on unless it is false. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel. |
 | `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: sending one request at a time (a record or its timeline), by the fill or on demand, second reads of early records and notifying listeners. |
 | `history_jobs.py` | The order of the requests: which record or timeline comes next. |
@@ -27,6 +27,8 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `history_file.py` | The persistence of a history: the store key, loading with validation, saving and removal of the `Store`. |
 | `photo_store.py` | `PhotoStore`, the saved obstacle photos of one vacuum: their files, the index of them and of the deleted ones, pruning, and the deletion of all of a vacuum's photos. |
 | `past_map_store.py` | `PastMapStore`, the kept maps of past cleans of one vacuum: the PNG of each and an index with its obstacles, retention by the records the history holds, and the deletion of all of a vacuum's maps. |
+| `past_map_view.py` | `PastMapView`, the HTTP view that serves the picture of one kept map of a past clean to a signed-in user, for a record the history still holds, and `past_map_url`, its path. |
+| `links.py` | `SignedLinks`, the signed links one websocket connection gets to pictures that Home Assistant serves (photos and maps), kept until half their life is over, and `connection_links`, which keeps them with the connection. |
 | `photo_view.py` | `PhotoView`, the HTTP view that serves one picture, saved or held in memory, to a signed-in user, and `photo_url`, its path. |
 | `websocket_photos.py` | The commands that list, star and delete the saved photos and give the photo of an obstacle on the map, with the signed links of their pictures ([docs/websocket.md](docs/websocket.md)). |
 | `media_source.py` | The media source of the saved photos: their folders in Home Assistant's Media panel and the link a photo resolves to. |
@@ -35,7 +37,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `entity.py` | `DashboardEntity`, the base of the entities, linked to the vacuum device core registered, and `LiveDashboardEntity` for those following the live clean; adds the entities of each manager once that device exists. |
 | `event.py` | The event entities: "Clean timeline", one event per new timeline step, and "Clean finished", one per clean newly added to the history. |
 | `sensor.py` | The "Last clean event" and "Live timeline events" sensors. |
-| `websocket.py` | The commands that serve the live clean and the clean history to the card ([docs/websocket.md](docs/websocket.md)). |
+| `websocket.py` | The commands that serve the live clean and the clean history to the card, among them `record_map` and the `past_map` of a record ([docs/websocket.md](docs/websocket.md)). |
 | `card.py` | Serves the built card bundle and registers it as a dashboard resource, or as an extra JavaScript URL with YAML-mode resources. |
 | `config_flow.py` | The confirm-only config flow and the options flow. |
 | `const.py` | Domain, option names, defaults and limits, timing constants and signal names. |
@@ -65,7 +67,9 @@ core Roborock coordinator
             -> "Clean finished" event entity, websocket
        -> PhotoCollector -> CleanDataSource -> PhotoStore (files and Store)
             -> media source (Media panel), websocket, photo view (HTTP)
-       -> PastMapStore (files and Store), pruned to the records the history holds
+       -> past map job -> CleanDataSource -> parsing -> PastMapStore (files and Store)
+            -> websocket (record, record_map), past map view (HTTP);
+               pruned to the records the history holds
 
 card tap on a map obstacle -> websocket -> VacuumManager -> PhotoCollector
   -> PhotoStore, or memory -> signed link -> photo view (HTTP)
@@ -264,7 +268,8 @@ and the cached `events` (`websocket.py`), and the room names of the record's map
 ### Obstacle photos
 
 Each manager owns a `PhotoCollector` (`manager.photos`, with its `store` and
-the `vacuum` hash) and runs its jobs in a third request slot, `_photo_task`,
+the `vacuum` hash) and runs its jobs in a third request slot, `_photo_task`
+(a fourth, `_map_task`, reads [the map of a past clean](#maps-of-past-cleans)),
 only with the option "Save obstacle photos" on; a
 [tap](#a-tap-on-an-obstacle) uses the same slot whatever the option says. The
 collector decides in
@@ -291,13 +296,13 @@ from the request counts none: the library is then taken to have another photo
 channel for the rest of the run, for all vacuums. A cancelled job counts and
 stores nothing, though a store write that began goes on.
 
-Timeouts (`PhotoTimeout`) are counted in `hass.data` for the Home Assistant
-run, for all vacuums. The library restarts core's cloud connection after three
+Timeouts (`PhotoTimeout`, and `RobotTimeout` of a map request) are counted in
+`hass.data` for the Home Assistant run, for all vacuums. The library restarts core's cloud connection after three
 timeouts in a row on it (at most once in 30 minutes, `RESTART_COOLDOWN` of its
 `HealthManager`); its count is one per MQTT session, so per account, and core's
 own requests (a map refresh, say) count toward it too. The integration can only
-make sure that photo requests alone never reach three in a row; a photo timeout
-can still add to core's, and then the library may reconnect.
+make sure that photo and map requests alone never reach three in a row; a photo
+or map timeout can still add to core's, and then the library may reconnect.
 `PHOTO_MAX_TIMEOUTS` timeouts of any photo request (also the capture check)
 without a picture that came between them stop every photo request; as a photo
 that
@@ -311,7 +316,7 @@ days apart would else stop every vacuum. An answer to the question asked before
 a photo resets nothing, so photos that keep timing out still stop. A reload
 resets neither the count nor the failed attempts.
 As the library's count is one per account, and so for all vacuums, at most one
-photo job of any vacuum is in flight in the run (`PhotoRun.claim`): with the
+photo or map job of any vacuum is in flight in the run (`PhotoRun.claim`): with the
 stop after two timeouts and the check before a job starts, photo requests alone
 never reach the third timeout in a row. The manager takes the claim before it
 starts the task and releases it in the task's done callback, which runs however
@@ -400,6 +405,99 @@ Pictures in memory live in the collector: `PHOTO_HELD_SECONDS`, at most
 at the stop. They are not sent over the websocket, whose messages Home Assistant
 logs at debug level.
 
+### Maps of past cleans
+
+The map of a finished clean (the floor plan as the robot drew it then, its path
+and the obstacles placed on it as pins) is kept by `PastMapStore` ([Past map
+storage](#past-map-storage)). It is read with `CleanDataSource.record_map`, one
+`get_clean_record_map` with the record's start time, only with the option "Keep
+maps of past cleans" on (`_maps_on`, which logs once when it is off). The
+manager runs it in `_map_task`, with the claim of the run that the photos share
+(`PhotoRun.claim(queue=False)`, released in the task's done callback), so at
+most one photo or map job of all vacuums is in flight. A job never abandons
+another request; the same record asked twice shares one.
+
+In the background (`_schedule_past_maps`) it is the last job of a core update,
+after the live read, the history and the photos. It starts only when:
+
+- the record is news of this run and final (`CleanHistory.map_candidates`: not
+  silent, not waiting for its second read), listed by the robot, with no map kept
+  and not given up; the newest first, and an older or silent record is never
+  backfilled;
+- no other request of this vacuum is in flight or was sent since the last
+  update, nothing else is due (`async_next_due`), no clean or dock work is on, and core's last update did not fail;
+- the vacuum's maps and the run's photo requests are not stopped, the robot and
+  library support past maps (`supports_past_maps`), and the history and the map
+  index are readable.
+
+A live read that falls due waits for the job while it is at most
+`HISTORY_YIELD_SECONDS` old and abandons an older one (`_waits_for_map`); a
+forced read and a stop cancel it. A history request waits for it (`past map
+request in flight`), a record asked on demand waits for it too (again while another map request took its place), and a tap on an
+obstacle is told `busy`.
+
+A map that came is kept (`async_add`) only if the history still holds the record
+and it is final; a rotated map is kept without pins. A record is given up for
+the run (`_maps_given_up`, with the reason logged; kept in `PhotoRun` by vacuum hash, so a reload keeps it) when the robot answered with
+no map (`PastMapUnavailable`), the library or robot has none
+(`PastMapsUnsupported`), the request failed, or the store refused the map. A
+`RobotTimeout` counts with the photo timeouts (any answer, photo or map, resets
+them), stops the maps of that vacuum for the run (`PhotoRun.maps_stopped`: a robot
+without past maps times out once, not once per clean) and gives the record up.
+
+A client's `record_map` request (the websocket command; the `record` command only
+reads `past_map_state`; the card sends `record_map` too, once for a clean
+the user opened whose map is `pending`) asks
+`async_past_map(record_id, fetch)`, which answers
+with a `PastMapAnswer`, whose `status` is `ready` (kept), `pending` (none kept,
+nothing asked: `fetch` was false or the integration may fetch it later),
+`unavailable` (none kept and none to come in this run) or `busy` (a request
+would go out, but not now); `reason` is for the log and the error message. In
+order (`_past_map_answer`):
+
+1. stopping, or a record the history does not hold: `unavailable` (the payload,
+   `past_map_state`, answers the same way, without a request);
+2. a kept map: `ready`, whatever the option says;
+3. `_map_unavailable`: the option off (`saving off`), no past maps in the robot or
+   library, given up, the vacuum's maps or the run's photo requests stopped, an
+   unreadable history or map index, or an id the robot does not list (it would
+   time out; also when its list cannot be read): `unavailable`;
+4. without `fetch`: `pending`;
+5. a map request for the same record in flight: wait for it;
+6. `_map_busy`: a live read, a history request or another photo or map
+   request in flight; a clean in progress whose begin
+   is not known or that is this very record; the dock work; a failed core
+   update; or a record still read again after the dock work: `busy`;
+7. otherwise the job starts, with the claim without queueing (refused: `busy`),
+   and the answer waits for it with `asyncio.wait`, so a caller that goes away
+   cancels nothing.
+
+Nothing there is queued or abandoned, and it also runs during a clean, for an
+older finished one. The `record` command adds `past_map` read with
+`past_map_state` (nothing asked), and `record_map` calls `async_past_map` and
+answers `busy` as an error; `unavailable` is a result, the reason of which the
+card is told only when it is `saving off` ([docs/websocket.md](docs/websocket.md)).
+The pins of a kept map carry the link of our saved photo when there is one, else
+none, and no robot photo id, so showing them asks the robot for nothing.
+
+The picture goes over HTTP, never the websocket. `PastMapView`
+(`past_map_view.py`) answers `GET /api/roborock_dashboard/past_map/<vacuum>/<record
+id>` with the file the index names, as `Cache-Control: private`, or 404 for
+every refusal (not signed in, unknown vacuum, a record id that is no number, a
+record the history no longer holds, no such map, a file that cannot be read). It
+checks the signed-in flag itself, with `requires_auth` off, like the photo view,
+and logs only the reason. The links are signed by `SignedLinks`, one set per
+websocket connection (kept among its subscriptions, so it goes with the
+connection), for `PHOTO_URL_HOURS` and renewed after half of that, so a push or
+a read again keeps the same address.
+
+A restart or a reload of the integration (any change of the options) between a
+clean and its map job leaves that record without a map until a client asks for
+it with an explicit [`record_map`](docs/websocket.md#roborock_dashboardrecord_map)
+request (`fetch` true): the due ones are not persisted. The `record` command only
+reads the status, so the card recovers such a clean only when the user opens it
+(`usePastMap` then asks once, see [Dashboard card](#dashboard-card)).
+
 ## History storage
 
 `history_file.py` reads and writes it.
@@ -477,9 +575,10 @@ what goes in (see [Obstacle photos](#obstacle-photos)).
 
 ## Past map storage
 
-`past_map_store.py` keeps the maps of past cleans. Nothing reads a map from the
-robot yet (`record_map` in `source.py` is not called), so the store is empty
-until that does; what exists is the store, its retention and its removal. A map
+`past_map_store.py` keeps the maps of past cleans, which the manager fills
+([Maps of past cleans](#maps-of-past-cleans)); this is the store, its retention
+and its removal. With the option "Keep maps of past cleans" off nothing is added,
+but the maps kept stay and are pruned with their records. A map
 shows a home's floor plan, so a doubt about the history or the index means that
 nothing is deleted.
 
@@ -609,7 +708,8 @@ over) and parsed with the trait's own converter, so core's map is not touched.
 `ValueError` when it is not; then `PastMapsUnsupported` and nothing is sent).
 An answer without bytes or picture is `PastMapUnavailable("empty")`, one that
 does not parse `PastMapUnavailable("unparseable")`. An unanswered request is a
-`RobotTimeout`, of which `PhotoTimeout` is a kind. Nothing calls it yet.
+`RobotTimeout`, of which `PhotoTimeout` is a kind. The manager's map jobs call it
+([Maps of past cleans](#maps-of-past-cleans)).
 
 `map_obstacles` reads the same current map for the pins of the card, and the
 dock type from core's status trait, which sets how far around the dock no
@@ -676,11 +776,11 @@ how it is built.
 | Folder in `card/src/` | What it holds |
 | --- | --- |
 | `card/` | The custom element (`card/src/card/element.tsx`), the configuration and editor form (`card/src/card/config.ts`), the header and tabs (`card/src/card/shell.tsx`) and the panel registry (`card/src/card/panels.ts`). |
-| `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`), their payload types (`card/src/data/types.ts`) the hooks that hold the data (`card/src/data/hooks.ts`), the photo changes on their way and refused (`card/src/data/photo-changes.ts`), and what core's entities say about the vacuum and its dock, found in the registry by translation key (the charging sensor, which has none, by its device class `battery_charging`) and read from `hass.states` (`card/src/data/facts.ts`). |
+| `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`, among them `requestRecordMap`, the `record_map` call), their payload types (`card/src/data/types.ts`) the hooks that hold the data (`card/src/data/hooks.ts`, among them `usePastMap`), the photo changes on their way and refused (`card/src/data/photo-changes.ts`), and what core's entities say about the vacuum and its dock, found in the registry by translation key (the charging sensor, which has none, by its device class `battery_charging`) and read from `hass.states` (`card/src/data/facts.ts`). |
 | `panels/now/` | The "Now" panel: the current clean, or the last one (`card/src/panels/now/last-clean.tsx`) with its steps, the three cleans before it and the totals (`card/src/panels/now/recent.tsx`); the warnings and the tiles of what core's entities say (`card/src/panels/now/tiles.tsx`, from `facts` of `DashboardData`); what "Now" last logged, kept with the vacuum's `photoChanges` so that a line is logged on change only (`card/src/panels/now/said.ts`). |
-| `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one clean with its facts and timeline (`card/src/panels/history/details.tsx`), which of the two are shown (`card/src/panels/history/index.tsx`: one of them, or in a medium or wide card both side by side, with the newest clean until one is opened) and the mark of an interrupted clean (`card/src/panels/history/result.tsx`). |
+| `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one clean with its facts and timeline (`card/src/panels/history/details.tsx`), the map of that clean above them (`card/src/panels/history/past-map.tsx`), which of the two are shown (`card/src/panels/history/index.tsx`: one of them, or in a medium or wide card both side by side, with the newest clean until one is opened) and the mark of an interrupted clean (`card/src/panels/history/result.tsx`). |
 | `panels/photos/` | The "Photos" panel: the filters and the saved photos by day (`card/src/panels/photos/grid.tsx`), one photo with its star and delete (`card/src/panels/photos/viewer.tsx`), and which of the two is shown, new links for pictures that fail, the refusals shown over the grid (those whose photo is not open), and the place and focus on the way back, also when a photo left during its change goes (`card/src/panels/photos/index.tsx`). The changes on their way and the refused ones, by photo, are kept for the life of the card element in `CardMemory.photoChanges`, one `PhotoChanges` (`card/src/data/photo-changes.ts`) for each vacuum entity, so they outlast a switch of tabs and of the card's vacuum. |
-| `ui/` | Parts panels share: the one section of every panel, its frame, spacing and title (`card/src/ui/section.tsx`), the battery icon of the header (`card/src/ui/battery.tsx`), the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), the arithmetic of a zoomed map (`card/src/ui/zoom.ts`), what the mouse and fingers do with it (`card/src/ui/zoom-gestures.ts`) and where the zoom of each map is kept (`card/src/ui/zoom-store.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`), whether the card can be seen (`card/src/ui/visible.ts`), and the pins of the obstacles on a map and the view of one with its photo (`card/src/ui/obstacles.tsx`), which pins join into one (`card/src/ui/cluster.ts`) and the symbol and colour of each kind (`card/src/ui/kinds.ts`). |
+| `ui/` | Parts panels share: the one section of every panel, its frame, spacing and title (`card/src/ui/section.tsx`), the battery icon of the header (`card/src/ui/battery.tsx`), the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), the arithmetic of a zoomed map (`card/src/ui/zoom.ts`), what the mouse and fingers do with it (`card/src/ui/zoom-gestures.ts`) and where the zoom of each map is kept (`card/src/ui/zoom-store.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`), whether the card can be seen (`card/src/ui/visible.ts`), the pins of the obstacles on a map and the view of one with its photo (`card/src/ui/obstacles.tsx`), the state around them that "Now" and "History" share (`card/src/ui/use-obstacle-view.tsx`), which pins join into one (`card/src/ui/cluster.ts`) and the symbol and colour of each kind (`card/src/ui/kinds.ts`). |
 | `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`), which also gives a clean start the fields of the clean-start event sent in the same second. `card/src/format/settings.ts` decodes what a settings step changed, without texts. `card/src/format/starts.ts` decides what the start of a clean or a room shows, without texts. |
 | `i18n/` | The texts, in English and Polish. |
 | `styles/` | The styles of the shadow root. |
@@ -897,9 +997,42 @@ Rules of the card:
 - The configuration is `type` and `entity`. Unknown keys are ignored, so later
   versions can add some without breaking dashboards.
 - The map is the picture of core's image entity that the live payload names
-  (`map_entity`); only "Now" shows it. The record payload carries it too, but
-  the details of a clean do not render it: the image entity always draws the
-  current map, not the one of the clean. Panels get it as `mapPicture(entityId)` in `DashboardData`,
+  (`map_entity`); "Now" shows it. The record payload carries it too, and
+  History shows it only as the fallback below: the image entity always draws
+  the current map, not the one of the clean. The map of a past clean is not that
+  picture: the integration keeps and serves it itself ([Maps of past
+  cleans](#maps-of-past-cleans)), and History shows it
+  (`card/src/panels/history/past-map.tsx`, above the facts of the open clean,
+  through the same `MapPicture`). `usePastMap` (`card/src/data/hooks.ts`) turns
+  the record's `past_map` into what is shown: `ready` (the kept picture, whose
+  signed link the integration keeps stable, with its pins), `loading`, or a
+  fallback with a reason. Only with `ask` (the user opened the clean), and only
+  if the record as it was first seen said `pending`, it calls `record_map`
+  (`requestRecordMap`), once for each connection, vacuum and record for as long
+  as the view lives (what it knows is kept by record): not again after a refusal
+  or an answer without a map, not when a later read turns to `pending`, and never
+  for a clean shown by itself or for a record that came from a read for a push
+  (`Details` lets only the read that opening caused count: `useRecord` marks the
+  other with `viaPush`), so the card asks the robot for a map at most once per
+  opening. A status it does not know counts as no map. A record read again that holds the map wins over what `record_map`
+  answered. In a fallback the card shows today's map of the record's
+  `map_entity` with the line "Today's map of this floor", and no pins, or only
+  the reason where the clean has no such entity. It logs the fallback reason on
+  change. The pins (`useObstacleView`, which `PastMap` calls above the map so
+  that an open view survives a redraw) carry a `photo_url` (our saved photo) or
+  none and `id` null, so `ObstacleView` shows the saved photo or "No photo" and
+  never calls `obstaclePhoto`. The map has memories of its own in `CardMemory`,
+  apart from those of "Now": `pastMapShape` and `pastMapZoom`, the latter
+  `volatile` (`card/src/ui/zoom-store.ts`: kept in memory only, `localStorage`
+  is neither read nor written, as there is a map for each clean), so a clean
+  opened again in the same session returns as it was zoomed, and a reload
+  forgets it. The floor map of a fallback is the one of "Now" (same entity,
+  `mapShape` and `mapZoom`), so its zoom is remembered and stored. A kept map is
+  keyed `past:<vacuum entity id>:<record id>` and is given `fixed: false` also in a panel view, so the
+  wheel over it scrolls the clean and only Ctrl with the wheel zooms. A map in
+  the page makes the whole `.clean` the one scrolling box ("Clean") in a wide
+  `fixed` card, the map spanning both columns above the facts and the timeline,
+  which then do not scroll on their own (`card/src/panels/history/details.tsx`, `card/src/styles/styles.ts`). Panels get it as `mapPicture(entityId)` in `DashboardData`,
   made by the shell from `hass` (`mapPicture` in `card/src/data/hass.ts`): its
   url carries the entity's state, so a new image under the same token shows, and
   it is not asked for while `hass.connected` is false and, after the connection

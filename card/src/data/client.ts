@@ -1,6 +1,12 @@
 // The websocket commands of the integration (docs/websocket.md).
 import type { Hass, HassConnection } from './hass';
-import type { HistoryPayload, LivePayload, PhotosPayload, RecordPayload } from './types';
+import type {
+  HistoryPayload,
+  LivePayload,
+  PastMapPayload,
+  PhotosPayload,
+  RecordPayload,
+} from './types';
 
 export const SUBSCRIBE_LIVE = 'roborock_dashboard/subscribe_live';
 export const SUBSCRIBE_HISTORY = 'roborock_dashboard/subscribe_history';
@@ -9,6 +15,7 @@ export const SUBSCRIBE_PHOTOS = 'roborock_dashboard/subscribe_photos';
 export const PHOTO_UPDATE = 'roborock_dashboard/photo_update';
 export const PHOTO_DELETE = 'roborock_dashboard/photo_delete';
 export const OBSTACLE_PHOTO = 'roborock_dashboard/obstacle_photo';
+export const RECORD_MAP = 'roborock_dashboard/record_map';
 
 export interface Handlers<T> {
   data(payload: T): void;
@@ -207,4 +214,29 @@ export function requestRecord(
   return () => {
     ended = true;
   };
+}
+
+/**
+ * Asks for the map of a past clean. With `fetch` the integration may read it
+ * from the robot, which only a clean that the user opened allows; without it,
+ * it answers from what it keeps. Resolves to the map's status as the record
+ * holds it, or to the code the command was refused with; the clean is not logged.
+ */
+export function requestRecordMap(
+  hass: Hass,
+  entityId: string,
+  recordId: number,
+  fetch = true,
+): Promise<PastMapPayload | { code: string }> {
+  const message = {
+    type: RECORD_MAP,
+    entity_id: entityId,
+    record_id: recordId,
+    // Left out when true, which is the default of the command.
+    ...(fetch ? {} : { fetch: false }),
+  };
+  return hass.callWS<PastMapPayload>(message).then(
+    (payload) => payload,
+    (error: unknown) => ({ code: failed(RECORD_MAP, error) }),
+  );
 }

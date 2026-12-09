@@ -986,6 +986,26 @@ dt {
 .medium, .wide {
   --map-max-height: max(28rem, 100dvh - 14rem);
 }
+/* The map of a past clean, above its facts. It is not a section: no frame. As high
+   as a map may be but never more than half the window, so that it is in view with
+   the facts below it. The wheel over it scrolls the clean (it is not told it is in
+   a panel view), and Ctrl with the wheel zooms. */
+.past-map {
+  --map-max-height: min(28rem, 50dvh);
+  margin-bottom: 16px;
+  /* The pins move when the map is zoomed: scroll anchoring would take that for a
+     change above what is in view and scroll the clean under the user's hand. */
+  overflow-anchor: none;
+}
+.past-map .map-frame {
+  margin-top: 0;
+}
+.past-map-note {
+  margin-top: 8px;
+}
+.past-map-note:first-child {
+  margin-top: 0;
+}
 /* The steps of a past clean, below its facts. */
 .past-steps {
   margin-top: 16px;
@@ -1046,6 +1066,11 @@ dt {
 }
 .wide .clean > .past-steps {
   margin-top: 0;
+}
+/* The map, or what is said of it, above both columns. */
+.wide .clean > .past-map {
+  grid-column: 1 / -1;
+  margin-bottom: 0;
 }
 /* Whatever a rule below sets as its display: the grid of photos under an
    opened one stays in the page, hidden. */
@@ -1488,6 +1513,16 @@ dt {
     aspect-ratio: auto;
     max-height: none;
   }
+  /* The map of a past clean is not a column: it keeps its proportions and its cap,
+     and the clean scrolls under it. */
+  .fixed .past-map .map-frame {
+    container-type: normal;
+  }
+  .fixed .past-map .map-view {
+    height: auto;
+    aspect-ratio: var(--map-w, 4) / var(--map-h, 3);
+    max-height: var(--map-max-height, 28rem);
+  }
   .fixed .history-panel.columns {
     grid-template-rows: minmax(0, 1fr);
     align-items: stretch;
@@ -1504,6 +1539,21 @@ dt {
     grid-template-rows: minmax(0, 1fr);
     align-items: stretch;
     min-height: 0;
+  }
+  .wide.fixed .clean:has(> .past-map) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  /* With a map in the page the whole clean scrolls under it, as one box (the clean is
+     the region then, details.tsx): the map stays in view at the top, and the wheel
+     over it scrolls the facts and the steps. */
+  .wide.fixed .clean:has(> .past-map > .map-frame) {
+    grid-template-rows: none;
+    align-items: start;
+    overflow: auto;
+  }
+  .wide.fixed .clean:has(> .past-map > .map-frame) > :is(.clean-facts, .past-steps) {
+    min-height: auto;
+    overflow: visible;
   }
   .wide.fixed .clean-facts, .wide.fixed .past-steps {
     min-height: 0;

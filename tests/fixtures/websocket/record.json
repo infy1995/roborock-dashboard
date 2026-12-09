@@ -67,5 +67,35 @@
     "16": "Kitchen",
     "17": "Living room"
   },
-  "map_entity": "image.saros_10r_downstairs"
+  "map_entity": "image.saros_10r_downstairs",
+  "past_map": {
+    "status": "ready",
+    "url": "/api/roborock_dashboard/past_map/0123456789abcdef/1700090000?authSig=example",
+    "obstacles": {
+      "width": 800,
+      "height": 600,
+      "items": [
+        {
+          "key": "00000000000000000001",
+          "id": null,
+          "type": "pet",
+          "code": 49,
+          "accuracy": 86,
+          "x": 0.25,
+          "y": 0.5,
+          "photo_url": "/api/roborock_dashboard/photo/0123456789abcdef/00000000000000000001?authSig=example"
+        },
+        {
+          "key": "0123456789abcdef",
+          "id": null,
+          "type": "obstacle",
+          "code": null,
+          "accuracy": null,
+          "x": 0.75,
+          "y": 0.25,
+          "photo_url": null
+        }
+      ]
+    }
+  }
 }

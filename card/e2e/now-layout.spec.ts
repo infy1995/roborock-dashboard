@@ -269,6 +269,9 @@ test.describe('a medium panel view', { tag: '@desktop' }, () => {
     }) => {
       const card = await open(page, { view: 'panel', state: 'idle' });
       await expect(card.locator('.shell')).toHaveClass('shell medium fixed');
+      // The steps of the last clean come with its record and make the list higher:
+      // a wheel turned before they are there stops short of the end of the list.
+      await expect(card.locator('.last-steps .step').first()).toBeVisible();
       if (!units) {
         await withoutContainerUnits(card);
       }

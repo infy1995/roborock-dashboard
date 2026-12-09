@@ -39,6 +39,7 @@ from .history_file import async_delete_history, history_store_key
 from .manager import VacuumManager
 from .options import photo_days, save_photos
 from .past_map_store import PastMapStore, async_delete_past_maps
+from .past_map_view import PastMapView
 from .photo_store import PhotoStore, async_delete_photos, is_vacuum_hash, vacuum_hash
 from .photo_view import PhotoView
 from .photos import async_expire_photos, unix_now
@@ -70,6 +71,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_register_commands(hass)
     async_register_photo_commands(hass)
     hass.http.register_view(PhotoView())
+    hass.http.register_view(PastMapView())
     return True
 
 
