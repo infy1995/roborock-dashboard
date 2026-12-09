@@ -1,11 +1,11 @@
 """The contract with the card, from the integration's side.
 
 `tests/fixtures/websocket/commands.json` holds the requests exactly as the card
-sends them (its `src/data/contract.test.tsx` checks that) and the codes each
-command may refuse with. Here each request goes through Home Assistant's real
-websocket, schema included, and may only be answered or refused with a listed
-code. The payloads are checked against their examples where they are made
-(test_websocket*.py).
+sends them (its `src/data/contract.test.tsx` and `src/card/shell.test.tsx`
+check that) and the refusal codes the card handles. Here each request goes
+through Home Assistant's real websocket, schema included, and may only be
+answered or refused with a listed code. The payloads are checked against their
+examples where they are made (test_websocket*.py).
 """
 
 from __future__ import annotations

@@ -103,7 +103,8 @@ A change that adds behaviour must be understandable from a debug log.
 
 - Tests, linters and builds run on Linux; on Windows use WSL. Either run
   `scripts/wsl_test.sh` through `wsl -- bash -l`, or install
-  `requirements_test.txt` and run `pytest --cov`.
+  `requirements_test.txt`, run `pytest --cov --cov-report=json` and then
+  `python scripts/check_coverage.py`.
 - Coverage has minimums, not a target: Python 85% of lines and 80% of
   branches, the card 85% of lines and 80% of branches, each measured on its own;
   the critical modules have more, file by file (95% or 100%). The numbers and

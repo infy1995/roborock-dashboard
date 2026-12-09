@@ -221,7 +221,10 @@ minimums, and the effort goes where a bug would hurt.
 The Python and card numbers are measured apart, and lines apart from branches:
 coverage.py's own `fail_under` mixes the two, so `scripts/check_coverage.py`
 checks them from the JSON report instead. It also fails when a listed module is
-missing from the report, so a renamed file cannot drop out of its tier.
+missing from the report, so a renamed file cannot drop out of its tier. The card
+has no such guard: Vitest checks nothing for a pattern of
+`card/vite.config.ts` that matches no file, so a renamed critical file of the
+card needs its pattern changed with it.
 
 The critical modules are those where a bug costs most or shows least:
 

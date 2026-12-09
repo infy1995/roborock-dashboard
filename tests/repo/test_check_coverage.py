@@ -46,7 +46,7 @@ def _report(**files: dict[str, int]) -> dict[str, Any]:
     totals["covered_branches"] = sum(
         file["summary"]["covered_branches"] for file in named.values()
     )
-    return {"files": named, "totals": totals}
+    return {"meta": {"branch_coverage": True}, "files": named, "totals": totals}
 
 
 def _minimums(text: str = PYPROJECT) -> check_coverage.Minimums:
@@ -96,6 +96,19 @@ def test_a_file_without_statements_counts_as_covered() -> None:
     """An empty `__init__.py` in a tier passes, in lines and in branches."""
     report = _report(a=_summary(0, 0, 0, 0), parsing__b=_summary(1, 1, 0, 0))
     assert check_coverage.check(report, _minimums()) == []
+
+
+@pytest.mark.parametrize("meta", [{"branch_coverage": False}, {}, None])
+def test_a_report_without_branch_coverage_fails(meta: dict[str, bool] | None) -> None:
+    """Without branch data every file would pass its branch minimum unseen."""
+    report = _report(a=_summary(1, 1, 0, 0), parsing__b=_summary(1, 1, 0, 0))
+    if meta is None:
+        del report["meta"]
+    else:
+        report["meta"] = meta
+    assert check_coverage.check(report, _minimums()) == [
+        "the report was measured without branch coverage"
+    ]
 
 
 def test_a_module_missing_from_the_report_fails() -> None:
@@ -201,8 +214,26 @@ def test_a_report_without_totals_cannot_be_read(
     assert "KeyError" in capsys.readouterr().err
 
 
+def test_a_minimum_that_is_not_a_number_cannot_be_read(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Exit 2, not the 1 of a miss, and no traceback."""
+    report, pyproject = _write(
+        tmp_path, _report(a=_summary(1, 1, 0, 0), parsing__b=_summary(1, 1, 0, 0))
+    )
+    Path(pyproject).write_text(
+        PYPROJECT.replace("lines = 85", "lines = [85]"), encoding="utf-8"
+    )
+    assert check_coverage.main([report, pyproject]) == 2
+    assert "TypeError" in capsys.readouterr().err
+
+
 def test_the_minimums_of_the_project() -> None:
-    """The repository's own table: the agreed floors, and modules that exist."""
+    """The repository's own table: the agreed floors, and modules that exist.
+
+    The floors are written here again on purpose: lowering one then changes this
+    test too, so that it is never done in passing.
+    """
     minimums = _minimums((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert (minimums.lines, minimums.branches) == (85, 80)
     tiers = {tier.name: tier for tier in minimums.tiers}

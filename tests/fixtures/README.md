@@ -4,7 +4,7 @@
 compare what the commands send with these files, as JSON, and the card's tests
 and demo use the same ones (`scripts/card_common.sh` copies them), so a change
 of format has to change them. `websocket/commands.json` holds the requests
-exactly as the card sends them and the codes each command may refuse with; both
+exactly as the card sends them and the refusal codes the card handles; both
 sides test against it.
 
 Policy, enforced by `tests/repo/test_fixtures_policy.py`:

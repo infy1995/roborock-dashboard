@@ -13,7 +13,8 @@ and for each tier of modules, the minimums every one of its files must reach on
 its own. Modules are named by their path from the repository root, as the
 report has them. A module of a tier that the report does not list fails the
 check, so that a renamed file cannot drop out of it unnoticed. A file without
-branches counts as fully covered in branches.
+branches counts as fully covered in branches, but a report measured without
+branch coverage fails.
 
 Exit code 1 (with one line per miss on stderr) when a minimum is not reached,
 2 on wrong arguments or an unreadable file.
@@ -99,6 +100,8 @@ def check(report: dict[str, Any], minimums: Minimums) -> list[str]:
     """Return one message per minimum that the report misses."""
     misses: list[str] = []
     total = _counts(report["totals"])
+    if not report.get("meta", {}).get("branch_coverage", False):
+        misses.append("the report was measured without branch coverage")
     if total.line_percent < minimums.lines:
         misses.append(
             f"lines {_short(total.line_percent)} of all code, below the "
@@ -147,7 +150,7 @@ def main(argv: list[str] | None = None) -> int:
         minimums = load_minimums(tomllib.loads(pyproject_path.read_text("utf-8")))
         misses = check(report, minimums)
         total = _counts(report["totals"])
-    except (OSError, ValueError, KeyError) as err:
+    except (OSError, ValueError, KeyError, TypeError) as err:
         print(f"Cannot read the coverage minimums or report: {err!r}", file=sys.stderr)
         return 2
     print(

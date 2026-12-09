@@ -927,8 +927,9 @@ Rules of the card:
   is read once for each map, and where it fails the zoom stays in memory.
 - The card's tests build on the payload examples in `tests/fixtures/websocket/`,
   which the integration's tests compare with what it sends.
-  `tests/fixtures/websocket/commands.json` holds the requests the card sends and the codes each
-  command may refuse with: `card/src/data/contract.test.tsx` checks that the card
+  `tests/fixtures/websocket/commands.json` holds the requests the card sends and
+  the refusal codes the card handles: `card/src/data/contract.test.tsx` (and, for
+  the longest history, `card/src/card/shell.test.tsx`) checks that the card
   sends exactly those requests and that the payload examples fit
   `card/src/data/types.ts`, and `tests/integration/test_websocket_contract.py`
   sends them through Home Assistant's websocket.
