@@ -495,7 +495,7 @@ dt {
   stroke: currentColor;
   stroke-width: 2;
 }
-/* An obstacle on the map (panels/now/obstacles.tsx): a teardrop whose tip is
+/* An obstacle on the map (ui/obstacles.tsx): a teardrop whose tip is
    where it lies. It is --pin wide, a twentieth of the shown map from 32 to 56 px,
    and as large at any zoom: it undoes the zoom of its layer around its tip. Its
    drawing counts in units of a pin 32 px wide, so that the outline, the glyph and
@@ -561,7 +561,7 @@ dt {
 .map-pin:focus-visible .pin-focus {
   display: inline;
 }
-/* The view of an obstacle (panels/now/obstacles.tsx), a modal dialog with
+/* The view of an obstacle (ui/obstacles.tsx), a modal dialog with
    styles of its own: the forms of the card do not reach it. On a small screen it
    fills it, as an opened photo fills the card, with "Back" on top; otherwise it
    is a box in the middle over the dimmed page, closed with its X. Its content

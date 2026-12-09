@@ -2,12 +2,12 @@
 // a view of one with its photo, which a tap on its pin opens.
 import type { RefObject } from 'preact';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { DashboardData } from '../../card/panels';
-import type { MapObstacle, MapObstacles } from '../../data/types';
-import { obstacleName } from '../../format/labels';
-import type { Translate } from '../../i18n';
-import type { OverlayPlace } from '../../ui/map-picture';
-import { INSET } from '../../ui/zoom';
+import type { DashboardData } from '../card/panels';
+import type { MapObstacle, MapObstacles } from '../data/types';
+import { obstacleName } from '../format/labels';
+import type { Translate } from '../i18n';
+import type { OverlayPlace } from './map-picture';
+import { INSET } from './zoom';
 import { cluster, type Group } from './cluster';
 import { colourOf, glyphOf } from './kinds';
 

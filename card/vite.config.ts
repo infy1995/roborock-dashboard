@@ -55,7 +55,7 @@ export default defineConfig(({ command }) => ({
         'src/format/**': CRITICAL,
         'src/card/config.ts': CRITICAL,
         // A tap on an obstacle asks the robot for its photo.
-        'src/panels/now/obstacles.tsx': CRITICAL,
+        'src/ui/obstacles.tsx': CRITICAL,
         // Starring and deleting saved photos.
         'src/panels/photos/**': CRITICAL,
         // Zoom and pan of the map by pointer, wheel and touch.

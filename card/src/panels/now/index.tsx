@@ -10,7 +10,7 @@ import { forClean, type StickMemory, useStickToEnd } from '../../ui/stick';
 import { CleanHeading, CleanSteps, stepsKey } from './current-clean';
 import { LastClean } from './last-clean';
 import { Tiles, Warnings } from './tiles';
-import { type FocusedPin, forgetPin, ObstaclePins, ObstacleView } from './obstacles';
+import { type FocusedPin, forgetPin, ObstaclePins, ObstacleView } from '../../ui/obstacles';
 
 /** The least height, in rem, of what scrolls below the warnings or in the last clean. */
 const FLOOR = 10;

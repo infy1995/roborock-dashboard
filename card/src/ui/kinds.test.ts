@@ -1,5 +1,5 @@
 import { mdiChairRolling } from '@mdi/js';
-import en from '../../i18n/en.json';
+import en from '../i18n/en.json';
 import { colourOf, glyphOf, GLYPHS, OTHER } from './kinds';
 
 /** The contrast of a colour with white, as WCAG counts it. */
