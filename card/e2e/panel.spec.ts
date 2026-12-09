@@ -59,7 +59,7 @@ async function expectStill(page: Page, card: Locator) {
 
 /**
  * The view of the map fills its column, in the window, and the whole map lies in
- * its middle, as large as one side of the column allows.
+ * its middle, at 0.8 of what one side of the column allows.
  */
 async function expectMapInside(page: Page, card: Locator) {
   const view = (await card.locator('.map-view').boundingBox())!;
@@ -73,8 +73,12 @@ async function expectMapInside(page: Page, card: Locator) {
   expect(Math.abs(view.width - frame.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(view.height - frame.height)).toBeLessThanOrEqual(1);
   expect(Math.abs(map.width / map.height - 408 / 416)).toBeLessThan(0.01);
-  const room = Math.min(view.width - map.width, view.height - map.height);
-  expect(Math.abs(room)).toBeLessThanOrEqual(1);
+  // The map is drawn at 0.8 of the largest box with its shape that the view holds
+  // (the number is written out here), a margin of a tenth of that box all round
+  // on the side that fits.
+  const fit = Math.min(view.width, (view.height * 408) / 416);
+  expect(Math.abs(map.width - 0.8 * fit)).toBeLessThanOrEqual(1);
+  expect(Math.abs(map.height - (0.8 * fit * 416) / 408)).toBeLessThanOrEqual(1);
   expect(Math.abs(map.x + map.width / 2 - (view.x + view.width / 2))).toBeLessThanOrEqual(1);
   expect(Math.abs(map.y + map.height / 2 - (view.y + view.height / 2))).toBeLessThanOrEqual(1);
 }

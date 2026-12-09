@@ -7,6 +7,7 @@ import type { MapObstacle, MapObstacles } from '../../data/types';
 import { obstacleName } from '../../format/labels';
 import type { Translate } from '../../i18n';
 import type { OverlayPlace } from '../../ui/map-picture';
+import { INSET } from '../../ui/zoom';
 import { cluster, type Group } from './cluster';
 import { colourOf, glyphOf } from './kinds';
 
@@ -61,9 +62,12 @@ const OF_MAP = 0.05;
 /** How far above its tip the middle of a pin's head is, in widths of the pin. */
 const HEAD = 26 / 32;
 
-/** How wide a pin is on a map shown this large: a twentieth of it, from 32 to 56 px. */
+/**
+ * How wide a pin is on a map shown this large: a twentieth of the box the view
+ * fits it in, which is the map as drawn divided by `INSET`, from 32 to 56 px.
+ */
 function pinWidth(whole: { width: number } | null): number {
-  const width = whole ? whole.width * OF_MAP : NARROWEST;
+  const width = whole ? (whole.width / INSET) * OF_MAP : NARROWEST;
   return Math.round(Math.min(WIDEST, Math.max(NARROWEST, width)) * 10) / 10;
 }
 

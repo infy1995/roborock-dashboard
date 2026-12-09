@@ -1,8 +1,9 @@
 // The room the view of the map has around the whole map, which the stylesheet
-// places in its middle: the view fills its frame, the map keeps its shape.
+// places in its middle: the view fills its frame, the map keeps its shape and is
+// drawn at `INSET` of the box the view fits it in, so with a margin.
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
-import { NO_ROOM, type Point } from './zoom';
+import { INSET, NO_ROOM, type Point } from './zoom';
 
 export interface Size {
   width: number;
@@ -11,14 +12,18 @@ export interface Size {
 
 /**
  * How many times as wide and as high as the whole map, `map` in any unit, a view
- * of `view` is; no room without a size of the view.
+ * of `view` is: the whole map is `INSET` of the box that fits the view, which is
+ * `1 / INSET` times as wide and high as it in the direction that fits and more in
+ * the other. No room without a size of the view, where nothing is drawn.
  */
 export function roomOf(view: Size | null, map: Size): Point {
   if (!view) {
     return NO_ROOM;
   }
   const wider = view.width / view.height / (map.width / map.height);
-  return wider >= 1 ? { x: wider, y: 1 } : { x: 1, y: 1 / wider };
+  return wider >= 1
+    ? { x: wider / INSET, y: 1 / INSET }
+    : { x: 1 / INSET, y: 1 / wider / INSET };
 }
 
 /**

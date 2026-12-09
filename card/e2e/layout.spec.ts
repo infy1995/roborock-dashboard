@@ -37,11 +37,12 @@ const wideRoom = (content: number) =>
 const BESIDE = '.now-columns > .steps, .now-columns > .beside';
 
 /**
- * The whole map is as wide as its room, but no wider than the cap of its height
- * allows, and has the proportions of the shown area. The view around it is as
- * wide as the room and as high as the map, and the map lies in its middle. The
- * cap is 28rem (448 px), in a medium or wide card the window less 14rem (224 px)
- * if that is more.
+ * The box the whole map is fitted in is as wide as its room, but no wider than
+ * the cap of its height allows, and has the proportions of the shown area; the
+ * whole map is drawn at 0.8 of it (the number is written out here, not taken
+ * from the card). The view around it is as wide as the room and as high as that
+ * box, and the map lies in its middle. The cap is 28rem (448 px), in a medium or
+ * wide card the window less 14rem (224 px) if that is more.
  */
 async function expectProportions(card: Locator, form: Form) {
   const view = card.locator('.map-view');
@@ -58,10 +59,10 @@ async function expectProportions(card: Locator, form: Form) {
       const inner = (await map.boundingBox())!;
       const width = Math.min(room, (cap * 408) / 416);
       return Math.max(
-        Math.abs(inner.width - width),
-        Math.abs(inner.height - (width * 416) / 408),
+        Math.abs(inner.width - 0.8 * width),
+        Math.abs(inner.height - (0.8 * width * 416) / 408),
         Math.abs(outer.width - room),
-        Math.abs(outer.height - inner.height),
+        Math.abs(outer.height - inner.height / 0.8),
         Math.abs(inner.x + inner.width / 2 - (outer.x + outer.width / 2)),
         Math.abs(inner.y + inner.height / 2 - (outer.y + outer.height / 2)),
       );

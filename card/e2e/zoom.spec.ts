@@ -172,12 +172,15 @@ for (const view of ['card', 'panel'] as const) {
       const frame = card.locator('.map-view');
       const first = await box(image);
       await button(card, 'Zoom in').focus();
-      // Twice, so that the map is wider than the view, which may be wider than it.
+      // Three times, so that the map is wider than the view, which may be wider
+      // than it, by more than a tenth of the view (the map is drawn at 0.8 of the
+      // box the view fits it in).
+      await page.keyboard.press('Enter');
       await page.keyboard.press('Enter');
       await page.keyboard.press('Enter');
       await expect
         .poll(async () => (await box(image)).width)
-        .toBeGreaterThan(first.width * 2.2);
+        .toBeGreaterThan(first.width * 3.3);
       // The view stands before its buttons in the order of the Tab key.
       await page.keyboard.press('Shift+Tab');
       await expect(frame).toBeFocused();
@@ -338,6 +341,9 @@ for (const view of ['card', 'panel'] as const) {
     await shot(card, testInfo, `no-container-units-${view}`);
     // Zoomed, the view clips the map: just outside it, the map is not there.
     await showPicture(card, 408, 416);
+    // Three presses: the map is drawn at 0.8 of the view, so 2.25 times it does
+    // not yet reach twice the view.
+    await button(card, 'Zoom in').click();
     await button(card, 'Zoom in').click();
     await button(card, 'Zoom in').click();
     await expect

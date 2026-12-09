@@ -9,6 +9,7 @@ import { useVisible } from './visible';
 import {
   clamp,
   MAX_SCALE,
+  movable,
   panBy,
   same,
   STEP,
@@ -48,7 +49,10 @@ export interface OverlayPlace {
   whole: Size | null;
   /** How far the map is zoomed in; what is drawn at a constant size undoes it. */
   scale: number;
-  /** Whether a point of the picture, in fractions of it, is in what is seen. */
+  /**
+   * Whether a point of the picture, in fractions of it, is in what is seen: where
+   * the view cuts the map off, which it does only once the map can move.
+   */
   seen(x: number, y: number): boolean;
   /** The frame of the map, which holds its buttons. */
   frame: HTMLElement;
@@ -183,11 +187,12 @@ function Frame({
           : 'roborock-dashboard-card: the map is zoomed',
       );
     }
-    // The whole map cannot hold the focus, so its button takes it over, if it is
-    // there: a double click can come before the picture loaded. `matches` and not
-    // `activeElement`, which in a shadow root is not seen from outside.
+    // A map with nothing to move cannot hold the focus (the view has no tab stop
+    // then), so its button takes it over, if it is there: a double click can come
+    // before the picture loaded. `matches` and not `activeElement`, which in a
+    // shadow root is not seen from outside.
     // No view: a touch can end because the map left the page.
-    if (next.scale === 1 && view.current?.matches(':focus')) {
+    if (!movable(next, room) && view.current?.matches(':focus')) {
       reset.current?.focus({ preventScroll: true });
     }
     writeZoom(memory, entity, next, { store });
@@ -209,8 +214,9 @@ function Frame({
     }
   };
   // The keyboard reaches the map only while there is something to move.
+  const canMove = movable(zoom, room);
   const keyboard =
-    shown && zoom.scale > 1
+    shown && canMove
       ? ({ tabIndex: 0, role: 'group', 'aria-label': t('map.zoomed'), onKeyDown } as const)
       : {};
   /** What the overlay is told; null while there is no loaded picture to draw on. */
@@ -242,6 +248,10 @@ function Frame({
       whole,
       scale: zoom.scale,
       seen: (x, y) => {
+        // Nothing cuts a map off that can not move, however far it is larger.
+        if (!canMove) {
+          return true;
+        }
         // In fractions of the map, which the zoom counts in.
         const across = (x * found.width - box.x) / box.width;
         const down = (y * found.height - box.y) / box.height;
@@ -260,7 +270,7 @@ function Frame({
         // The shape of the last picture that loaded, also for the placeholder
         // that holds its room while the picture is not requested.
         <div
-          class={shown && zoom.scale > 1 ? 'map-view zoomed' : 'map-view'}
+          class={shown && canMove ? 'map-view zoomed' : 'map-view'}
           ref={view}
           style={shape.current && shapeStyle(shape.current)}
           {...keyboard}

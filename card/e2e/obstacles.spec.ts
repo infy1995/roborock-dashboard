@@ -167,7 +167,8 @@ test.describe('the size of a pin', { tag: '@desktop' }, () => {
 test('a pin at the top of the whole map stands out of it, not cut off', async ({ page }) => {
   const card = await openObstacles(page);
   const plant = pin(card, 'plant');
-  const top = (await box(card.locator('.map-view'))).y;
+  // The edge of the whole map, which the view lies beyond by the margin.
+  const top = (await box(card.locator('.map-zoom'))).y;
   const head = await box(plant);
   expect(head.y).toBeLessThan(top - 4);
   const at = await tip(plant);

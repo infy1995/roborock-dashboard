@@ -552,12 +552,15 @@ describe('map picture zoom', () => {
     expect(transformOf(root)).toBe('');
     // Not `disabled`, which would lose the focus.
     expect(root.querySelector('button[disabled]')).toBeNull();
+    // 6.25 times the map (5 times the box it is fitted in) takes five presses.
     for (let count = 0; count < 4; count += 1) {
       await press(root, 'Zoom in');
     }
+    expect(disabled(root)).toEqual([]);
+    await press(root, 'Zoom in');
     expect(disabled(root)).toEqual(['Zoom in']);
     const most = transformOf(root);
-    expect(most).toContain('scale(5)');
+    expect(most).toContain('scale(6.25)');
     await press(root, 'Zoom in');
     expect(transformOf(root)).toBe(most);
   });
@@ -692,7 +695,7 @@ describe('map picture zoom', () => {
     it('keeps the map in the middle where it does not fill the view, and stores nothing', async () => {
       const written = vi.spyOn(Storage.prototype, 'setItem');
       const root = await shownAt(AT);
-      expect(transformOf(root)).toBe('translate(-50%, 0%) scale(2)');
+      expect(transformOf(root)).toBe('translate(-50%, -12.5%) scale(2)');
       expect(zoomMemory.places.get('image.map')).toEqual(AT);
       expect(written).not.toHaveBeenCalled();
     });
@@ -702,16 +705,16 @@ describe('map picture zoom', () => {
       const root = await shownAt(AT);
       // Now four times as high as a map of 4:3 that is as wide as the view.
       await resize(100, 300);
-      expect(transformOf(root)).toBe('translate(0%, -50%) scale(2)');
+      expect(transformOf(root)).toBe('translate(-12.5%, -50%) scale(2)');
       // The same size again, and one that is only lower: twice as high as the map.
       await resize(100, 300);
       await resize(100, 150);
-      expect(transformOf(root)).toBe('translate(0%, -50%) scale(2)');
+      expect(transformOf(root)).toBe('translate(-12.5%, -50%) scale(2)');
       // No size, as in a hidden tab: the last one stays.
       await resize(0, 0);
-      expect(transformOf(root)).toBe('translate(0%, -50%) scale(2)');
+      expect(transformOf(root)).toBe('translate(-12.5%, -50%) scale(2)');
       await resize(400, 100);
-      expect(transformOf(root)).toBe('translate(-50%, 0%) scale(2)');
+      expect(transformOf(root)).toBe('translate(-50%, -12.5%) scale(2)');
       expect(zoomMemory.places.get('image.map')).toEqual(AT);
       expect(written).not.toHaveBeenCalled();
     });
@@ -732,7 +735,7 @@ describe('map picture zoom', () => {
       zoomMemory.places.set('image.map', { scale: 5, x: 0.2, y: 0.5 });
       const root = await mount(element());
       // Not loaded yet: a map of 4:3, which is wider than the view at 5 times.
-      expect(transformOf(root)).toBe('translate(-100%, -200%) scale(5)');
+      expect(transformOf(root)).toBe('translate(-137.5%, -200%) scale(5)');
       await act(() => {
         const img = image(root)!;
         Object.defineProperty(img, 'naturalWidth', { value: 600, configurable: true });
@@ -747,7 +750,7 @@ describe('map picture zoom', () => {
       const root = await shownAt({ scale: 5, x: 0.5, y: 0.5 });
       await key(view(root), 'ArrowLeft');
       await key(view(root), 'ArrowUp');
-      expect(transformOf(root)).toBe('translate(-170%, -190%) scale(5)');
+      expect(transformOf(root)).toBe('translate(-162.5%, -187.5%) scale(5)');
     });
 
     it('stores where a change leaves the map, within the view', async () => {
@@ -773,7 +776,7 @@ describe('map picture zoom', () => {
       await load(root);
       expect(observing.size).toBe(1);
       await resize(100, 300);
-      expect(transformOf(root)).toBe('translate(0%, -50%) scale(2)');
+      expect(transformOf(root)).toBe('translate(-12.5%, -50%) scale(2)');
     });
   });
 
@@ -866,15 +869,32 @@ describe('map picture overlay', () => {
     await loaded(root, 400, 300);
     expect(layer(root)!.style.getPropertyValue('--unzoom')).toBe('0.5');
     const place = places.at(-1)!;
-    expect(place.shown).toEqual({ width: 400, height: 300 });
+    // The map is drawn at 0.8 of the view that fits it.
+    expect(place.shown).toEqual({ width: 320, height: 240 });
+    expect(place.whole).toEqual({ width: 320, height: 240 });
     expect(place.scale).toBe(2);
-    // The left upper quarter is seen.
-    expect([place.seen(0, 0), place.seen(0.5, 0.5), place.seen(0.51, 0.2)]).toEqual([
+    // The view is 1.25 times the map: at 2 times, 0.3125 of the map is seen to
+    // each side of the centre, which the map's edge holds at 0.3125: the left upper
+    // 0.625 of it.
+    expect([place.seen(0, 0), place.seen(0.5, 0.5), place.seen(0.63, 0.2)]).toEqual([
       true,
       true,
       false,
     ]);
-    expect(place.seen(0.2, 0.51)).toBe(false);
+    expect(place.seen(0.2, 0.63)).toBe(false);
+  });
+
+  it('sees all of a map that is larger than whole but cannot move, which nothing cuts off', async () => {
+    size = { width: 400, height: 300 };
+    // 1.2 times: still smaller than the view, which holds 1.25 times the map.
+    zoomMemory.places.set('image.map', { scale: 1.2, x: 0.5, y: 0.5 });
+    const root = await mount(element());
+    await loaded(root, 400, 300);
+    const place = places.at(-1)!;
+    expect(place.scale).toBe(1.2);
+    // Beyond the edge of the map, as the head of a pin at its top can be.
+    expect(place.seen(0.5, -0.03)).toBe(true);
+    expect(place.seen(1.04, 0.5)).toBe(true);
   });
 
   it('counts in the area of the picture that holds the map', async () => {
@@ -894,12 +914,14 @@ describe('map picture overlay', () => {
     await loaded(root, 400, 300);
     const place = places.at(-1)!;
     // The whole picture is larger than the map it shows.
-    expect(place.shown).toEqual({ width: 400, height: 300 });
-    expect(place.whole).toEqual({ width: 208, height: 208 });
+    expect(place.shown!.width).toBeCloseTo(320);
+    expect(place.shown!.height).toBeCloseTo(240);
+    expect(place.whole!.width).toBeCloseTo(166.4);
+    expect(place.whole!.height).toBeCloseTo(166.4);
     expect(place.seen(0.5, 0.5)).toBe(true);
-    // Left of the area, and below it.
-    expect(place.seen(0.1, 0.5)).toBe(false);
-    expect(place.seen(0.5, 0.95)).toBe(false);
+    // Nothing cuts off the whole map, whatever is left of the area.
+    expect(place.seen(0.1, 0.5)).toBe(true);
+    expect(place.seen(0.5, 0.95)).toBe(true);
   });
 
   it('draws nothing while the picture has another size than the shape it knows', async () => {
