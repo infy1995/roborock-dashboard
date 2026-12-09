@@ -269,12 +269,17 @@ Requests are not queued, so ask again later.
 | --- | --- | --- |
 | `ready` | The map is kept. | `url`, `obstacles` |
 | `pending` | None is kept yet; the integration may still fetch it (in the background after a clean, or on [`record_map`](#roborock_dashboardrecord_map)). | none |
-| `unavailable` | None is kept and none will be fetched in this run: the robot or the library cannot read it, the robot does not list the clean, reading it was given up or the index of kept maps is unreadable, the record is not in the history, or the option is off. | `reason`, only `saving off` (the option "Keep maps of past cleans" is off); left out for every other cause |
+| `unavailable` | None is kept and none will be fetched now: the robot or the library cannot read it, the robot does not list the clean, reading it was given up or the maps of the vacuum were stopped in this run, the index of kept maps or the history is unreadable, the record is not in the history, the integration is stopping, or the option is off. | `reason`, only `saving off` (the option "Keep maps of past cleans" is off); left out for every other cause |
 
 A map that is kept is shown whatever the option says, for as long as its record
 is in the history. A card that gets `pending` may ask
-[`record_map`](#roborock_dashboardrecord_map); `unavailable` is final for the
-run.
+[`record_map`](#roborock_dashboardrecord_map). `unavailable` is mostly final for
+the run (given up, stopped, unsupported, the option off; the run is Home
+Assistant's, so a reload of the integration keeps it), but it can be temporary:
+an empty or unreadable list of the robot's cleans gives `unavailable` (the robot
+does not list the clean), and a map left unstored because its record was read
+again or left the history is asked again later. A card asks again after the next
+push.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -309,9 +314,11 @@ asked for the map of this one clean (the read-only `get_clean_record_map`, for
 the begin of the clean), the answer waits for it and the map is kept, when:
 
 - the option "Keep maps of past cleans" is on, the robot and the library can
-  read past maps, the robot lists the clean, the clean is read for good (not
-  while its record waits for a second read after the dock work) and reading its
-  map was not given up or stopped in this run;
+  read past maps, the history is readable, the robot lists the clean, and
+  reading its map was not given up or stopped in this run (otherwise the status
+  is `unavailable`);
+- the clean is read for good (not while its record waits for a second read after
+  the dock work);
 - no photo or past map request of any vacuum is in flight, and no live timeline
   read, record or past timeline of this vacuum;
 - the last update of the core Roborock integration did not fail, and the

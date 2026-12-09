@@ -433,16 +433,16 @@ after the live read, the history and the photos. It starts only when:
 A live read that falls due waits for the job while it is at most
 `HISTORY_YIELD_SECONDS` old and abandons an older one (`_waits_for_map`); a
 forced read and a stop cancel it. A history request waits for it (`past map
-request in flight`), a record asked on demand waits for it too, and a tap on an
+request in flight`), a record asked on demand waits for it too (again while another map request took its place), and a tap on an
 obstacle is told `busy`.
 
 A map that came is kept (`async_add`) only if the history still holds the record
 and it is final; a rotated map is kept without pins. A record is given up for
-the run (`_maps_given_up`, with the reason logged) when the robot answered with
+the run (`_maps_given_up`, with the reason logged; kept in `PhotoRun` by vacuum hash, so a reload keeps it) when the robot answered with
 no map (`PastMapUnavailable`), the library or robot has none
 (`PastMapsUnsupported`), the request failed, or the store refused the map. A
 `RobotTimeout` counts with the photo timeouts (any answer, photo or map, resets
-them), stops the maps of that vacuum for the run (`_maps_stopped`: a robot
+them), stops the maps of that vacuum for the run (`PhotoRun.maps_stopped`: a robot
 without past maps times out once, not once per clean) and gives the record up.
 
 A user's open of a record asks `async_past_map(record_id, fetch)`, which answers
@@ -452,15 +452,17 @@ nothing asked: `fetch` was false or the integration may fetch it later),
 would go out, but not now); `reason` is for the log and the error message. In
 order (`_past_map_answer`):
 
-1. stopping, or a record the history does not hold: `unavailable`;
+1. stopping, or a record the history does not hold: `unavailable` (the payload,
+   `past_map_state`, answers the same way, without a request);
 2. a kept map: `ready`, whatever the option says;
 3. `_map_unavailable`: the option off (`saving off`), no past maps in the robot or
-   library, given up, an unreadable map index, or an id the robot does not list
-   (it would time out): `unavailable`;
+   library, given up, the vacuum's maps or the run's photo requests stopped, an
+   unreadable history or map index, or an id the robot does not list (it would
+   time out; also when its list cannot be read): `unavailable`;
 4. without `fetch`: `pending`;
 5. a map request for the same record in flight: wait for it;
-6. `_map_busy`: maps or photo requests stopped; a live read, a history request
-   or another photo or map request in flight; a clean in progress whose begin
+6. `_map_busy`: a live read, a history request or another photo or map
+   request in flight; a clean in progress whose begin
    is not known or that is this very record; the dock work; a failed core
    update; or a record still read again after the dock work: `busy`;
 7. otherwise the job starts, with the claim without queueing (refused: `busy`),

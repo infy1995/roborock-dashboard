@@ -68,12 +68,13 @@ describe('the payload examples', () => {
       { ...pastMaps.unavailable, status: 'unavailable' },
       { ...pastMaps.unavailable_saving_off, status: 'unavailable' },
     ];
+    // What the examples say, not what was just set above.
+    expect(kept.map(({ status }) => status)).toEqual(
+      [record.past_map, pastMaps.ready, pastMaps.pending, pastMaps.unavailable, pastMaps.unavailable_saving_off].map(
+        ({ status }) => status,
+      ),
+    );
     expect(kept.map(({ status }) => status)).toEqual(['ready', 'ready', 'pending', 'unavailable', 'unavailable']);
-    expect([record.past_map.status, pastMaps.ready.status, pastMaps.pending.status]).toEqual([
-      'ready',
-      'ready',
-      'pending',
-    ]);
     // The pins of a past map never ask the robot for a photo, and give a link or none.
     expect(record.past_map.obstacles.items.map((pin) => pin.id)).toEqual([null, null]);
     const live: Required<LivePayload>[] = [liveActive, liveIdle].map((payload) => ({

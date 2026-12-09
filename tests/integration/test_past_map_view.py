@@ -191,3 +191,27 @@ async def test_view_404_once_the_integration_is_unloaded(
 
     response = await client.get(past_map_url(VACUUM, RECORD))
     assert response.status == HTTPStatus.NOT_FOUND
+
+
+@pytest.mark.parametrize(
+    ("digits", "status"), [(12, HTTPStatus.OK), (13, HTTPStatus.NOT_FOUND)]
+)
+async def test_the_id_may_have_twelve_digits_and_no_more(  # noqa: PLR0913, PLR0917 - fixtures
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_client,
+    caplog: pytest.LogCaptureFixture,
+    digits: int,
+    status: HTTPStatus,
+) -> None:
+    manager = await _manager(hass, make_roborock_entry)
+    long_id = 10 ** (digits - 1)
+    # Kept, and in the history: only the length of the id decides.
+    manager.coordinator.properties_api.clean_summary.records = [long_id]
+    manager.history._add(long_id, CleanRecordDetail(begin=long_id), False)
+    assert await manager.past_maps.async_add(long_id, PNG, None, WALL)
+    caplog.clear()
+    response = await (await hass_client()).get(past_map_url(VACUUM, long_id))
+    assert response.status == status
+    if status is HTTPStatus.NOT_FOUND:
+        assert "Past map not served: bad record id" in _ours(caplog)

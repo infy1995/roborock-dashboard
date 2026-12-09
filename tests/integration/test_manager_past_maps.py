@@ -24,6 +24,7 @@ from custom_components.roborock_dashboard.const import (
     HISTORY_YIELD_SECONDS,
     PHOTO_MAX_TIMEOUTS,
 )
+from custom_components.roborock_dashboard.history import CleanHistory
 from custom_components.roborock_dashboard.history_jobs import HistoryJob
 from custom_components.roborock_dashboard.manager import PastMapAnswer
 from custom_components.roborock_dashboard.options import keep_past_maps
@@ -585,7 +586,7 @@ async def test_timeout_stops_maps_of_the_vacuum_and_counts_for_the_run(
     assert answer.status == "unavailable"
     assert answer.reason is not None
     assert "given up" in answer.reason
-    assert (await asked(setup, N1)).status == "busy"
+    assert (await asked(setup, N1)).status == "unavailable"
     # Only the second timeout of the row stops the photos too.
     assert setup.manager.photos.run_stopped is (before + 1 >= PHOTO_MAX_TIMEOUTS)
     assert setup.robot.maps() == [N2]
@@ -613,10 +614,10 @@ async def test_stopped_photo_run_blocks_map_jobs(setup: Setup) -> None:
     await news(setup, N1)
     run(setup).timeouts = PHOTO_MAX_TIMEOUTS
     assert await setup.poll() == []
-    busy = await asked(setup, N1)
-    assert busy.status == "busy"
-    assert busy.reason == "photo requests stopped"
-    assert (await asked(setup, N1, fetch=False)).status == "pending"
+    stopped = await asked(setup, N1)
+    assert stopped == PastMapAnswer("unavailable")
+    assert stopped.reason == "photo requests stopped"
+    assert (await asked(setup, N1, fetch=False)).status == "unavailable"
     assert setup.robot.maps() == []
 
 
@@ -1055,3 +1056,125 @@ async def test_a_joiner_and_a_record_on_demand_are_told_of_the_stop(
         await setup.manager.async_stop()
         assert await joined == PastMapAnswer("unavailable")
         assert await record is None
+
+
+# The run's memory, the window of a record on demand, and what a client is told.
+
+
+async def test_a_reload_keeps_what_the_run_learned_about_maps(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    await news(setup, N1, N2)
+    setup.robot.errors["map"] = [RobotTimeout("a map request timed out")]
+    assert await setup.poll() == [f"map {N2}"]
+    assert run(setup).timeouts == 1
+    # Every change of the options reloads the integration.
+    await setup.reload()
+    assert await asked(setup, N2) == PastMapAnswer("unavailable")  # given up
+    answer = await asked(setup, N1)
+    assert answer.status == "unavailable"  # maps stay stopped for this vacuum
+    assert answer.reason == "maps stopped for this run"
+    assert await asked(setup, N1, fetch=False) == PastMapAnswer("unavailable")
+    assert setup.robot.maps() == [N2]
+    assert run(setup).timeouts == 1  # the reload asked nothing
+
+
+async def test_a_second_map_job_in_the_window_still_holds_the_record_back(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await news(setup, N1)
+    await hold_map(setup)
+    # The background history has nothing to start when the first job ends.
+    monkeypatch.setattr(setup.manager, "_schedule_history", lambda: None)
+    first_gate = setup.robot.gate
+    task = setup.manager._map_task
+    assert task is not None
+    assert first_gate is not None
+
+    def start_another(_: object) -> None:
+        # Another client's job takes the slot between the end of the first one
+        # and the moment the waiting caller runs again.
+        setup.robot.gate = asyncio.Event()
+        assert setup.manager._start_past_map(OLD, OLD) is not None
+
+    task.add_done_callback(start_another)
+    setup.robot.ids.append(N2)
+    record = asyncio.ensure_future(setup.manager.async_get_record(N2))
+    await steps()
+    first_gate.set()
+    await steps()
+    # The second map request is in flight: no record request goes out beside it.
+    assert setup.manager._map_task is not None
+    assert setup.robot.requests.count(f"record {N2}") == 0
+    assert not record.done()
+    assert setup.robot.gate is not None
+    setup.robot.gate.set()
+    async with asyncio.timeout(ANSWER_SECONDS):
+        assert await record is not None
+    assert setup.robot.requests.count(f"record {N2}") == 1
+
+
+async def test_the_payload_says_unavailable_once_maps_are_stopped_or_the_manager_stops(
+    setup: Setup,
+) -> None:
+    manager = setup.manager
+    assert manager.past_map_state(OLD) == PastMapAnswer("pending")
+    run(setup).timeouts = PHOTO_MAX_TIMEOUTS
+    assert manager.past_map_state(OLD) == PastMapAnswer("unavailable")
+    run(setup).timeouts = 0
+    assert manager.past_map_state(OLD) == PastMapAnswer("pending")
+    manager.photos.note_map_timeout()  # a map timeout stops the vacuum's maps
+    assert manager.past_map_state(OLD) == PastMapAnswer("unavailable")
+    run(setup).maps_stopped.clear()
+    assert manager.past_map_state(OLD) == PastMapAnswer("pending")
+    await manager.async_stop()
+    assert manager.past_map_state(OLD) == PastMapAnswer("unavailable")
+
+
+async def test_a_refused_background_map_does_not_queue_for_the_run(
+    setup: Setup,
+) -> None:
+    await news(setup, N1)
+    run(setup).holder = object()  # another vacuum's photo or map job
+    assert await setup.poll() == []
+    # Not queued: it must not hold another vacuum's photos back.
+    assert run(setup).waiting == {}
+
+
+async def test_a_joiner_is_not_told_busy_when_the_map_was_left_unstored(
+    setup: Setup,
+) -> None:
+    await news(setup, N1)
+    await hold_map(setup)
+    joined = asyncio.ensure_future(asked(setup, N1))
+    await steps()
+    setup.manager.history._cache.reread.add(N1)  # not read for good after all
+    await setup.release()
+    answer = await joined
+    assert answer.status == "unavailable"
+    assert answer.reason == "not stored: not read for good yet"
+
+
+async def test_a_joiner_hears_that_the_record_left_the_history(setup: Setup) -> None:
+    await news(setup, N1)
+    await hold_map(setup)
+    joined = asyncio.ensure_future(asked(setup, N1))
+    await steps()
+    del setup.manager.history._cache.records[N1]
+    await setup.release()
+    answer = await joined
+    assert answer.status == "unavailable"
+    assert answer.reason == "not stored: no longer in the history"
+
+
+async def test_open_needs_a_readable_history_but_serves_a_kept_map(
+    setup: Setup,
+) -> None:
+    assert await asked(setup, OLD) == PastMapAnswer("ready")
+    await news(setup, N1)
+    with patch.object(CleanHistory, "readable", False):
+        answer = await asked(setup, N1)
+        assert answer == PastMapAnswer("unavailable")
+        assert answer.reason == "history not readable"
+        assert await asked(setup, OLD) == PastMapAnswer("ready")
+    assert setup.robot.maps() == [OLD]

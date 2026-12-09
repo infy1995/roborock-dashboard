@@ -556,3 +556,17 @@ async def test_links_are_forgotten_when_the_connection_closes(
     links()
 
     assert links.url("/a") == "/a?authSig=2"
+
+
+async def test_the_payload_is_unavailable_while_the_run_has_stopped_the_maps(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    hass_ws_client,
+) -> None:
+    env = await _setup(hass, make_roborock_entry, hass_storage)
+    client = await hass_ws_client(hass)
+    assert (await _past_map(client, env, OTHER)) == {"status": "pending"}
+    env.manager.photos.note_map_timeout()
+    # No reason is shown to the card, only "saving off" is one.
+    assert (await _past_map(client, env, OTHER)) == {"status": "unavailable"}
