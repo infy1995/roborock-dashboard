@@ -61,6 +61,12 @@ changes bump the minor version.
   `roborock_dashboard/photo_delete` and `roborock_dashboard/obstacle_photo`, and
   the live payload has `has_photos_tab` and `obstacles`.
 
+### Fixed
+
+- **Zoom buttons on the map.** The three buttons now sit at the lower right
+  corner of the map itself, where in a wide window or a tall column they were
+  beside or below it.
+
 ## [0.6.0] - 2026-12-07
 
 ### Added

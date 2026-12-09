@@ -183,8 +183,9 @@ off, all but a small border, so the map is drawn as large as its room allows. A
 picture without such margins, or one that the browser does not let the card
 read, is shown whole.
 
-The three buttons in the lower right corner of the frame around the map zoom in,
-zoom out and show the whole map again; the map can be enlarged up to 5 times.
+The three buttons in the lower right corner of the whole map, which they do not
+leave when it is zoomed, zoom in, zoom out and show the whole map again; the map
+can be enlarged up to 5 times.
 The frame is as wide as the map's place on the card (in a
 [panel view](#panel-view) as high as its column too); the whole map lies in the
 middle of it, and a zoomed one spreads into the empty sides. It can be moved as

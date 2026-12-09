@@ -40,6 +40,9 @@ does today.
   as one, the warnings with them. "History": the list,
   and the facts with the timeline of a clean, as columns. "Photos": the photos,
   below the tabs.
+- The three zoom buttons of the map lie in the lower right corner of the whole
+  map, on every screen, also where the view is larger than the map, and stay
+  there when it is zoomed; they cover that corner.
 
 ## Look
 

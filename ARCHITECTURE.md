@@ -874,8 +874,10 @@ Rules of the card:
   the map, or higher for the buttons, and the map's padding keeps its
   proportions). A zoom is a CSS transform
   of that layer around the image, so it keeps the element and its URL and
-  requests nothing; its buttons lie in the corner of the view, outside that
-  layer. The zoom (`card/src/ui/zoom.ts`) counts in fractions of the whole map:
+  requests nothing; its buttons lie on the layer `.map-whole`, which has the
+  box of the whole map (the same formula as `.map-zoom`, at least as large as
+  the buttons), outside the zoomed one, so they stay in its lower right corner
+  when it is zoomed; the layer lets clicks through, only the buttons take them. The zoom (`card/src/ui/zoom.ts`) counts in fractions of the whole map:
   `useSize` (`card/src/ui/room.ts`) follows the size of the view with a
   `ResizeObserver`, and `roomOf` says how many times as wide or as high as the
   map it is (1 without an observer or a size). The kept zoom is clamped by that
