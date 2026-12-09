@@ -404,7 +404,10 @@ logs at debug level.
 - One Home Assistant `Store` per vacuum, written atomically and with a short
   delay. When the manager stops, a history that saved anything in this run is
   written once more with `async_save`: a delayed write may still be running, and
-  the next load must not see the previous file.
+  the next load must not see the previous file. `Store.async_save` only logs a
+  failed write, so the file is read back (like the photo index): a write that
+  did not land is reported and its changes stay pending, and while Home
+  Assistant stops, a write handed to the store waits for its own final write.
 - The key holds a hash of the device id (`history_store_key`), because Home
   Assistant names stores in its messages.
 - It holds the records, keyed by the requested id (not by the record's `begin`),

@@ -427,12 +427,15 @@ class CleanHistory:
         return reason
 
     async def async_stop(self) -> None:
-        """Abandon the request in flight and make sure the history is on disk.
+        """Abandon the request in flight and try to put the history on disk.
 
         If anything was saved in this run, it is written once more, also when the
         delayed write has started: that write may still be running, and a reload
-        must not load the previous file and announce a record again. Nothing is
-        written after this returns. Safe to call more than once.
+        must not load the previous file and announce a record again. The file is
+        read back; a write that failed leaves the changes pending, and a call
+        again repeats it. While Home Assistant stops, the store writes later, at
+        its final write, what was handed to it. No write of ours starts after
+        this returns. Safe to call more than once.
         """
         self._stopped = True
         self._listeners.clear()
