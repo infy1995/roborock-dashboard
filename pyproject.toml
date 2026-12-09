@@ -81,6 +81,7 @@ modules = [
   "custom_components/roborock_dashboard/parsing/map_file.py",
   "custom_components/roborock_dashboard/parsing/models.py",
   "custom_components/roborock_dashboard/parsing/obstacles.py",
+  "custom_components/roborock_dashboard/parsing/past_map.py",
   "custom_components/roborock_dashboard/parsing/record.py",
   # The history, its file, and the order of its requests to the robot.
   "custom_components/roborock_dashboard/history.py",
@@ -93,6 +94,7 @@ modules = [
   # Obstacle photos, their files, and the saved ones in the media browser.
   "custom_components/roborock_dashboard/photos.py",
   "custom_components/roborock_dashboard/photo_store.py",
+  "custom_components/roborock_dashboard/past_map_store.py",
   "custom_components/roborock_dashboard/media_source.py",
   # The commands the card sends.
   "custom_components/roborock_dashboard/websocket.py",

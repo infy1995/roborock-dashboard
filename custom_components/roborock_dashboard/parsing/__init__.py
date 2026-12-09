@@ -1,5 +1,6 @@
 """Pure parsing of clean timelines, clean records, the obstacles of the maps,
-the map file and blob responses, shaped like a future python-roborock module.
+the map of a past clean, the map file and blob responses, shaped like a future
+python-roborock module.
 
 Must not import anything from Home Assistant. Nothing calls the map file parser
 yet.
@@ -65,6 +66,7 @@ from .obstacles import (
     obstacle_type,
     photo_uid,
 )
+from .past_map import PastMap, PastMapUnavailable, past_map_from_content
 from .record import CleanRecordDetail, CleanRecordParseError, parse_record_response
 
 __all__ = [
@@ -103,6 +105,8 @@ __all__ = [
     "MapWall",
     "MapZone",
     "ObstaclePhotoRef",
+    "PastMap",
+    "PastMapUnavailable",
     "PlankDirection",
     "Problem",
     "SkippedObstacles",
@@ -119,6 +123,7 @@ __all__ = [
     "parse_event",
     "parse_record_response",
     "parse_timeline_page",
+    "past_map_from_content",
     "photo_uid",
     "room_of",
     "split_map_file",

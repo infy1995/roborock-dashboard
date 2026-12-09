@@ -100,6 +100,9 @@ class HistoryFile:
         self._store = history_store(hass, history_store_key(duid))
         # Set when the store could not be read: its file is then left alone.
         self._read_only = False
+        # Whether the last load took over everything the store held: false for a
+        # store that cannot be read, content replaced or entries dropped.
+        self._readable = True
         # Whether anything was handed to the store since the last write of our
         # own (`async_flush`), which has to repeat it.
         self._unflushed = False
@@ -108,6 +111,16 @@ class HistoryFile:
     def key(self) -> str:
         return self._store.key
 
+    @property
+    def readable(self) -> bool:
+        """Whether the load took over all the store held.
+
+        A store that is missing, or that Home Assistant moved aside, reads as
+        empty and is still readable: a caller that deletes by the records
+        (their maps) must also treat a history without records as doubtful.
+        """
+        return self._readable
+
     async def async_load(self) -> StoredHistory | None:
         """Read the stored history; ``None`` if there is none to take over.
 
@@ -115,10 +128,12 @@ class HistoryFile:
         that cannot be read at all (a read error, another version) keeps its
         file: nothing is saved from then on.
         """
+        self._readable = True
         try:
             data = await self._store.async_load()
         except Exception as err:
             self._read_only = True
+            self._readable = False
             _LOGGER.debug(
                 "History of %s unreadable (%s); the file is kept and nothing is "
                 "saved in this run",
@@ -131,6 +146,7 @@ class HistoryFile:
         try:
             return self._parse(data)
         except Exception as err:
+            self._readable = False
             _LOGGER.debug(
                 "History of %s unreadable (%s); starting empty",
                 short_id(self.duid),
@@ -205,6 +221,7 @@ class HistoryFile:
             else:
                 timelines[record_id] = events
         if dropped:
+            self._readable = False
             _LOGGER.debug(
                 "History of %s: %d unusable entries dropped",
                 short_id(self.duid),

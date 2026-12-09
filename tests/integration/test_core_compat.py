@@ -11,6 +11,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from roborock.devices.rpc import v1_channel
 from roborock.devices.traits.v1 import PropertiesApi
 from roborock.devices.traits.v1.home import HomeTrait
+from roborock.devices.traits.v1.map_content import MapContent, MapContentTrait
 from roborock.devices.traits.v1.obstacle_photos import (
     ObstaclePhotoTrait,
     parse_photo_data,
@@ -104,3 +105,29 @@ def test_library_still_words_a_timeout_as_the_source_expects() -> None:
     # The library has no exception of its own for it on this path.
     source = inspect.getsource(v1_channel)
     assert 'RoborockException(f"Command timed out after' in source
+
+
+def test_library_offers_the_map_trait_as_the_past_map_read_uses_it() -> None:
+    # ``record_map`` sends ``get_clean_record_map`` over the map trait's channel
+    # and parses the answer with the trait's converter, as the trait's refresh.
+    assert RoborockCommand.GET_CLEAN_RECORD_MAP == "get_clean_record_map"
+    assert "map_content" in PropertiesApi.__annotations__
+    # The library's decorator makes the class a factory, so look at an instance.
+    trait = MapContentTrait()
+    assert isinstance(type(trait).rpc_channel, property)
+    converter = trait.converter
+    assert inspect.iscoroutinefunction(converter.async_parse_map_content)
+    assert list(inspect.signature(converter.async_parse_map_content).parameters) == [
+        "response"
+    ]
+    # ``supports_past_maps`` rests on this: a trait not set up has no channel.
+    # A trait the library has built but not yet wired has no ``_rpc_channel`` at all
+    # (its constructor does not set one); an unset one is ``None``.
+    with pytest.raises(AttributeError):
+        _ = MapContentTrait().rpc_channel
+    unset = MapContentTrait()
+    unset._rpc_channel = None
+    with pytest.raises(ValueError, match="invalid state"):
+        _ = unset.rpc_channel
+    names = {field.name for field in fields(MapContent)}
+    assert {"image_content", "map_data"} <= names

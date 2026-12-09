@@ -38,6 +38,7 @@ from .const import (
 from .history_file import async_delete_history, history_store_key
 from .manager import VacuumManager
 from .options import photo_days, save_photos
+from .past_map_store import PastMapStore, async_delete_past_maps
 from .photo_store import PhotoStore, async_delete_photos, is_vacuum_hash, vacuum_hash
 from .photo_view import PhotoView
 from .photos import async_expire_photos, unix_now
@@ -53,6 +54,11 @@ PLATFORMS = [Platform.EVENT, Platform.SENSOR]
 
 # The photo store of each vacuum hash; see ``_async_load_photos``.
 _PHOTO_STORES: HassKey[dict[str, PhotoStore]] = HassKey(f"{DOMAIN}_photo_stores")
+
+# The past map store of each vacuum hash; see ``_async_load_past_maps``.
+_PAST_MAP_STORES: HassKey[dict[str, PastMapStore]] = HassKey(
+    f"{DOMAIN}_past_map_stores"
+)
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -78,6 +84,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
     # Photos of every vacuum the entry noted, also of one that is gone, expire.
     # Before anything can end the setup: without core's entry it is never ready.
     photo_stores = await _async_load_photos(hass, entry)
+    past_map_stores = await _async_load_past_maps(hass, entry)
     core_entries = hass.config_entries.async_entries(ROBOROCK_DOMAIN)
     _LOGGER.debug(
         "Setting up entry %s; core Roborock entries: %d (loaded: %d)",
@@ -131,9 +138,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
             core_entry.async_on_unload(reload_this_entry)
         # The store the setup loaded, if any: never two at work on one vacuum.
         vacuum = vacuum_hash(coordinator.duid)
-        manager = VacuumManager(hass, entry, coordinator, photo_stores.get(vacuum))
-        # A later setup takes the one a new vacuum's manager made.
+        manager = VacuumManager(
+            hass,
+            entry,
+            coordinator,
+            photo_stores.get(vacuum),
+            past_map_stores.get(vacuum),
+        )
+        # A later setup takes the ones a new vacuum's manager made.
         hass.data.setdefault(_PHOTO_STORES, {})[vacuum] = manager.photos.store
+        hass.data.setdefault(_PAST_MAP_STORES, {})[vacuum] = manager.past_maps
         managers.append(manager)
         _LOGGER.debug(
             "Attached V1 coordinator %s of core entry %s",
@@ -243,6 +257,29 @@ async def _async_load_photos(
     return stores
 
 
+async def _async_load_past_maps(
+    hass: HomeAssistant, entry: DashboardConfigEntry
+) -> dict[str, PastMapStore]:
+    """Load the past map stores of every vacuum the entry noted; never raises.
+
+    As the photos: a vacuum has one store for the whole Home Assistant run, and a
+    manager attached later takes its own from the result. Nothing is pruned here:
+    that needs the history, and the manager does it once it has loaded it.
+    """
+    known = hass.data.setdefault(_PAST_MAP_STORES, {})
+    stores: dict[str, PastMapStore] = {}
+    # The photos' load has logged the ones that are no hash.
+    for vacuum in filter(is_vacuum_hash, _noted_photos(entry)):
+        if (store := known.get(vacuum)) is None:
+            store = known[vacuum] = PastMapStore(hass, vacuum)
+        stores[vacuum] = store
+        try:
+            await store.async_load()
+        except Exception as err:
+            _LOGGER.debug("Past maps %s not loaded: %s", vacuum[:6], type(err).__name__)
+    return stores
+
+
 def _noted_photos(entry: DashboardConfigEntry) -> list[Any]:
     """Return the vacuum hashes the entry noted; anything but a list is none."""
     noted = entry.data.get(CONF_PHOTO_KEYS, [])
@@ -293,6 +330,14 @@ async def async_remove_entry(hass: HomeAssistant, entry: DashboardConfigEntry) -
         except Exception as err:
             _LOGGER.debug(
                 "Obstacle photos %s not deleted: %s", vacuum[:6], type(err).__name__
+            )
+    _LOGGER.debug("Deleting the past maps of %d vacuums", len(vacuums))
+    for vacuum in vacuums:
+        try:
+            await async_delete_past_maps(hass, vacuum)
+        except Exception as err:
+            _LOGGER.debug(
+                "Past maps %s not deleted: %s", vacuum[:6], type(err).__name__
             )
 
 

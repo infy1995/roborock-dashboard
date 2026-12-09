@@ -12,8 +12,8 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 
 | Module | What it does |
 | --- | --- |
-| `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo view once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded, reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted, and deletes the histories and photos when the integration is removed. |
-| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), and notifies its listeners of the live state. |
+| `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo view once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded, reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted and loads its past map stores, and deletes the histories, photos and maps when the integration is removed. |
+| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), and notifies its listeners of the live state. It holds the vacuum's `PastMapStore` (`past_maps`): it prunes it to the history's records at the start, and flushes it and tells the history's change listeners of a kept map. |
 | `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), the request of a tap (`async_tap`), the pictures held in memory, expiring old photos, and the photo timeouts and failures counted for the Home Assistant run. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate. It sends nothing and does not log. |
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, and which timeline events are new. |
@@ -26,6 +26,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `history_entry.py` | `HistoryEntry`: the summary and the result (completed or interrupted) of a cached record, which the "Clean finished" event and the websocket share. |
 | `history_file.py` | The persistence of a history: the store key, loading with validation, saving and removal of the `Store`. |
 | `photo_store.py` | `PhotoStore`, the saved obstacle photos of one vacuum: their files, the index of them and of the deleted ones, pruning, and the deletion of all of a vacuum's photos. |
+| `past_map_store.py` | `PastMapStore`, the kept maps of past cleans of one vacuum: the PNG of each and an index with its obstacles, retention by the records the history holds, and the deletion of all of a vacuum's maps. |
 | `photo_view.py` | `PhotoView`, the HTTP view that serves one picture, saved or held in memory, to a signed-in user, and `photo_url`, its path. |
 | `websocket_photos.py` | The commands that list, star and delete the saved photos and give the photo of an obstacle on the map, with the signed links of their pictures ([docs/websocket.md](docs/websocket.md)). |
 | `media_source.py` | The media source of the saved photos: their folders in Home Assistant's Media panel and the link a photo resolves to. |
@@ -45,6 +46,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/converter.py` | Turns a raw timeline response into a `TimelinePage`, and an event back into its raw form. |
 | `parsing/record.py` | `CleanRecordDetail` and its parser: record responses of the robot, multi-phase merging, and the dict form kept in the store. |
 | `parsing/obstacles.py` | The obstacles of the maps: those with a photo (`ObstaclePhotoRef`, `obstacle_photo_refs`), those of one map placed on its picture (`MapObstacles`, `map_obstacles`), our id of a photo (`photo_uid`) and the translation keys of the obstacle types (`OBSTACLE_KEYS`, `obstacle_type`). |
+| `parsing/past_map.py` | The map of a past clean: `PastMap` (its PNG and the obstacles placed on it, none for a rotated map), `past_map_from_content` which builds it from the library's parsed `MapContent`, and `PastMapUnavailable` with the reasons `empty` and `unparseable`. |
 | `parsing/map_file.py` | The container of the robot's map file: `split_map_file` reads its header and cuts it into `MapBlock`s with every length bounded, and keeps the blocks before any damage (`MapFile.truncated`). Nothing uses it yet. |
 | `parsing/map_blocks.py` | The blocks of the map file with a known layout, decoded into typed records in millimetres (`decode_map` gives a `MapData`): the grid with its cell kinds, room boxes and the one conversion from millimetres to cells (`MapGrid`, `classify_cell`, `to_cells`), the carpet flags, the positions, paths, zones, walls and obstacles, and the smaller blocks. A block that does not fit its layout, a repeated one that is superseded and every block without a decoder stay as raw bytes in `MapData.raw`, a misfit with a `Problem` that names a fixed reason (`length`, `header`, `size`, or `records` for more than `MAX_RECORDS` of them) and never any bytes. Nothing uses it yet: the integration neither reads the map file nor calls `decode_map`. |
 | `parsing/blob.py` | A blob decoder that joins the 300 and 301 frames of a large obstacle photo, with limits on size and on unfinished responses (`create_blob_response_decoder`). |
@@ -63,6 +65,7 @@ core Roborock coordinator
             -> "Clean finished" event entity, websocket
        -> PhotoCollector -> CleanDataSource -> PhotoStore (files and Store)
             -> media source (Media panel), websocket, photo view (HTTP)
+       -> PastMapStore (files and Store), pruned to the records the history holds
 
 card tap on a map obstacle -> websocket -> VacuumManager -> PhotoCollector
   -> PhotoStore, or memory -> signed link -> photo view (HTTP)
@@ -472,6 +475,55 @@ what goes in (see [Obstacle photos](#obstacle-photos)).
   so that no picture is left that the index does not list.
 - `async_delete_photos` removes the folder and then the store of one vacuum.
 
+## Past map storage
+
+`past_map_store.py` keeps the maps of past cleans. Nothing reads a map from the
+robot yet (`record_map` in `source.py` is not called), so the store is empty
+until that does; what exists is the store, its retention and its removal. A map
+shows a home's floor plan, so a doubt about the history or the index means that
+nothing is deleted.
+
+- A vacuum is named by `vacuum_hash`, a map by its record id, the begin time of
+  its clean (a positive integer). No device id and no other id appears in a path,
+  in the store key or in the index.
+- The files lie in `<config>/roborock_dashboard/maps/<vacuum>/<record id>.png`,
+  one per record, written under a temporary name and renamed. Only a PNG of at
+  most `PAST_MAP_MAX_BYTES` is kept; anything else is refused and logged.
+- One `Store` per vacuum (`roborock_dashboard.maps.<vacuum>`, version
+  `PAST_MAP_STORAGE_VERSION`) lists the maps: record id, when kept, and the
+  obstacles placed on the picture as plain JSON (width, height, and per pin its
+  key, our photo uid if it has a photo, obstacle code, accuracy, and its place
+  as fractions of the picture). The robot's own photo id is never stored.
+- It is written and read back as the photo index is, with the same rules:
+  files are deleted only after the index that no longer lists them is on disk,
+  the first file is written only after an index is, an unreadable index (cannot
+  be read, another version, not ours, missing while the folder holds files, or
+  listing maps while there is no folder) saves and deletes nothing, loading drops
+  an entry whose file is missing and deletes files no entry lists, and changes
+  run one at a time and to their end.
+- A record that has a map keeps the first one: a second `async_add` for it
+  returns `False`.
+- Retention follows the history. At the start, after the history is loaded, the
+  manager prunes the store to the ids the history holds (`async_prune`). A map
+  goes with its record when the retention option drops it (changing the option
+  reloads the entry, so the prune runs) and, for a record that ages out during a
+  run, at the next start or reload: the prune runs only then. It prunes only
+  when both the history (`CleanHistory.readable`: the store was read, its
+  content not replaced, no entry dropped) and the map index are readable, and
+  only when the history holds at least one record: a history file that Home
+  Assistant moved aside loads as empty and still counts as readable, so an
+  empty history prunes nothing (and logs it). On the next start, once the
+  history has records again, the maps of records no longer in it are pruned. The
+  store does not know the history: a map added for a record the history does not
+  hold stays until the next start's prune.
+- `async_delete_past_maps` removes the folder and then the store of one vacuum;
+  `async_remove_entry` does it for every vacuum the entry noted (the hashes of
+  `photo_keys`), one failure leaving the others.
+- The setup loads one store per noted vacuum for the run (`_PAST_MAP_STORES` in
+  `hass.data`), and a manager takes its vacuum's from there.
+- A listener of the store (the manager's) hears of each change; it makes the
+  history call its change listeners, as a kept map changes what a record shows.
+
 ## Showing the photos
 
 The view, the websocket commands and the media source read the stores of the
@@ -522,7 +574,8 @@ history only through `CleanDataSource`: `supports_live`, `supports_history`,
 `supports_dust_count`, `live_timeline`, `record_ids`, `record`, `timeline`,
 `room_names`, `rooms_of_map`, `current_map_flag` and `map_name`, and for the
 obstacles and their photos `supports_photos`, `obstacle_photos`,
-`map_obstacles`, `photo` and `photos_enabled`. The seam does not cover the rest: `manager.py`
+`map_obstacles`, `photo` and `photos_enabled`, and for the map of a past clean
+`supports_past_maps` and `record_map`. The seam does not cover the rest: `manager.py`
 reads core's status trait (through `activity.py` and `live.py`) and the
 coordinator's `last_update_success` itself, subscribes to the coordinator for
 its updates, and creates the `RawCommandSource`.
@@ -547,6 +600,16 @@ below.
 unanswered request is raised as `PhotoTimeout`. A robot's error answer to
 `get_photo` (an expired id, say) probably looks like one as well, as the blob
 channel waits for a picture only. `photos.py` sends them.
+
+`record_map(begin)` reads the map of one past clean: the one request
+`get_clean_record_map` with the record's `begin` as `start_time`, sent over the
+map trait's channel (`map_content.rpc_channel`, which core reads its live map
+over) and parsed with the trait's own converter, so core's map is not touched.
+`supports_past_maps` is whether that channel is set up (the library raises
+`ValueError` when it is not; then `PastMapsUnsupported` and nothing is sent).
+An answer without bytes or picture is `PastMapUnavailable("empty")`, one that
+does not parse `PastMapUnavailable("unparseable")`. An unanswered request is a
+`RobotTimeout`, of which `PhotoTimeout` is a kind. Nothing calls it yet.
 
 `map_obstacles` reads the same current map for the pins of the card, and the
 dock type from core's status trait, which sets how far around the dock no
