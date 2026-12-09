@@ -129,7 +129,11 @@ def test_walls() -> None:
 
 
 def test_quads_have_four_points_in_file_order() -> None:
-    raw = block(9, u16s(1, 2, 3, 4, 5, 6, 7, 8) + u16s(0, 0, 65535, 0, 65535, 65535, 0, 1), count=2)
+    raw = block(
+        9,
+        u16s(1, 2, 3, 4, 5, 6, 7, 8) + u16s(0, 0, 65535, 0, 65535, 65535, 0, 1),
+        count=2,
+    )
     first, second = decode_quads(parsed(raw))
     assert first == MapQuad(
         (MapPoint(1, 2), MapPoint(3, 4), MapPoint(5, 6), MapPoint(7, 8))
@@ -139,7 +143,12 @@ def test_quads_have_four_points_in_file_order() -> None:
 
 @pytest.mark.parametrize(
     ("decoder", "stride"),
-    [(decode_zones, 8), (decode_walls, 8), (decode_quads, 16), (decode_selected_rooms, 1)],
+    [
+        (decode_zones, 8),
+        (decode_walls, 8),
+        (decode_quads, 16),
+        (decode_selected_rooms, 1),
+    ],
 )
 def test_records_by_num_and_stride(
     decoder: Callable[[MapBlock], tuple[Any, ...]], stride: int
@@ -155,8 +164,15 @@ def test_records_by_num_and_stride(
 
 @pytest.mark.parametrize(
     "decoder",
-    [decode_zones, decode_walls, decode_quads, decode_selected_rooms]
-    + [decode_plain_obstacles, decode_photo_obstacles, decode_ignored_photo_obstacles],
+    [
+        decode_zones,
+        decode_walls,
+        decode_quads,
+        decode_selected_rooms,
+        decode_plain_obstacles,
+        decode_photo_obstacles,
+        decode_ignored_photo_obstacles,
+    ],
 )
 def test_a_block_header_without_num_is_refused(
     decoder: Callable[[MapBlock], Any],
@@ -200,8 +216,8 @@ def test_ignored_photo_obstacles_have_a_one_byte_type_and_an_unread_byte() -> No
     )
 
 
-def photo_record(x: int, y: int, kind: int, u1: int, u2: int, name: bytes) -> bytes:
-    return u16s(x, y, kind, u1, u2) + b"\0\0" + name
+def photo_record(name: bytes, *numbers: int) -> bytes:
+    return u16s(*numbers) + b"\0\0" + name
 
 
 def test_photo_obstacles_of_stride_six_have_only_a_type() -> None:
@@ -223,7 +239,10 @@ def test_a_stride_below_six_has_no_type_and_one_between_gives_no_name() -> None:
     assert decode_photo_obstacles(parsed(block(15, u16s(1, 2), count=1))) == (
         MapObstacleRecord(1, 2, None, None, None, None),
     )
-    assert decode_photo_obstacles(parsed(block(15, bytes(30), count=1)))[0].photo_id is None
+    assert (
+        decode_photo_obstacles(parsed(block(15, bytes(30), count=1)))[0].photo_id
+        is None
+    )
 
 
 def test_photo_obstacles_of_stride_28_carry_the_photo_id() -> None:
@@ -231,7 +250,7 @@ def test_photo_obstacles_of_stride_28_carry_the_photo_id() -> None:
     absent = bytes(16)
     raw = block(
         15,
-        photo_record(1, 2, 3, 4, 5, name) + photo_record(6, 7, 8, 9, 10, absent),
+        photo_record(name, 1, 2, 3, 4, 5) + photo_record(absent, 6, 7, 8, 9, 10),
         count=2,
     )
     named, unnamed = decode_photo_obstacles(parsed(raw))
@@ -243,13 +262,13 @@ def test_photo_obstacles_of_stride_28_carry_the_photo_id() -> None:
 
 def test_a_photo_id_is_kept_byte_for_byte_with_its_nuls() -> None:
     name = b"ab" + bytes(14)
-    raw = block(15, photo_record(1, 2, 3, 4, 5, name), count=1)
+    raw = block(15, photo_record(name, 1, 2, 3, 4, 5), count=1)
     assert decode_photo_obstacles(parsed(raw))[0].photo_id == name.decode("ascii")
 
 
 def test_a_name_that_is_not_ascii_gives_no_id_and_keeps_the_record() -> None:
     name = b"ab\xc3\xa9defghijklmno"
-    raw = block(15, photo_record(1, 2, 3, 4, 5, name), count=1)
+    raw = block(15, photo_record(name, 1, 2, 3, 4, 5), count=1)
     assert decode_photo_obstacles(parsed(raw)) == (
         MapObstacleRecord(1, 2, 3, 4, 5, None),
     )

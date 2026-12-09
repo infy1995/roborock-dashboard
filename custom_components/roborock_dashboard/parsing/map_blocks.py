@@ -10,9 +10,10 @@ decoded only once something needs it: every other block is kept as it came, in
 from collections.abc import Callable, Iterator
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import Enum, IntEnum
+from typing import Any
 
-from .map_file import MapBlock
+from .map_file import MapBlock, MapFile
 
 # Millimetres in one cell of the grid.
 MM_PER_CELL = 50
@@ -58,6 +59,14 @@ _OBSTACLE_NUMBERS_SIZE = 10
 _OBSTACLE_NAMED_SIZE = 28
 _OBSTACLE_NAME_GAP = 2
 _OBSTACLE_NAME_SIZE = 16
+_AUTO_ZONE_SIZE = 18
+_AUTO_ZONE_TAIL_SIZE = 8
+_FURNITURE_SIZE = 23
+_FURNITURE_FLAGS = 5
+_PLANK_SIZE = 3
+_MODE_ZONE_SIZE = _QUAD_SIZE + 4
+_PATH_KIND_SIZE = 1
+_WHOLE_INTEGER_MAX_SIZE = 8
 
 # The bits of a carpet flag.
 _FLAG_CARPET = 1
@@ -492,4 +501,284 @@ def decode_photo_obstacles(block: MapBlock) -> tuple[MapObstacleRecord, ...]:
         raise MapBlockError("length")
     return tuple(
         _photo_obstacle(reader, size) for reader in _readers(block.payload, size)
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class AutoZone:
+    """A zone the robot made by itself, with the number it gave it."""
+
+    id: int
+    zone: MapZone
+    # The last 8 bytes of the record, whose meaning is not known.
+    tail: bytes = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
+class Furniture:
+    """A piece of furniture: its corners, a number and five small values."""
+
+    quad: MapQuad
+    value: int
+    flags: tuple[int, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class PlankDirection:
+    """The direction of the planks of the floor of a room."""
+
+    room: int
+    angle: int
+
+
+@dataclass(frozen=True, slots=True)
+class CarpetModeZone:
+    """An area with its own setting for the carpet."""
+
+    quad: MapQuad
+    mode: int
+
+
+def _auto_zone(reader: _Reader) -> AutoZone:
+    return AutoZone(reader.u16(), _zone(reader), reader.take(_AUTO_ZONE_TAIL_SIZE))
+
+
+def _furniture(reader: _Reader) -> Furniture:
+    quad = _quad(reader)
+    value = reader.u16()
+    return Furniture(quad, value, tuple(reader.u8() for _ in range(_FURNITURE_FLAGS)))
+
+
+def _plank_direction(reader: _Reader) -> PlankDirection:
+    return PlankDirection(reader.u8(), reader.u16())
+
+
+def decode_auto_zones(block: MapBlock) -> tuple[AutoZone, ...]:
+    """Decode the zones the robot made: 18 bytes each."""
+    return _each(block, _AUTO_ZONE_SIZE, _auto_zone)
+
+
+def decode_furniture(block: MapBlock) -> tuple[Furniture, ...]:
+    """Decode the furniture: exactly 23 bytes each."""
+    return _each(block, _FURNITURE_SIZE, _furniture)
+
+
+def decode_plank_directions(block: MapBlock) -> tuple[PlankDirection, ...]:
+    """Decode the plank directions: 3 bytes each."""
+    return _each(block, _PLANK_SIZE, _plank_direction)
+
+
+def decode_carpet_mode_zones(block: MapBlock) -> tuple[CarpetModeZone, ...]:
+    """Decode the carpet mode zones: all the quads first, then all the modes."""
+    count = block.count
+    if count is None:
+        raise MapBlockError("header")
+    if count * _MODE_ZONE_SIZE != len(block.payload):
+        raise MapBlockError("length")
+    reader = _Reader(block.payload)
+    quads = [_quad(reader) for _ in range(count)]
+    return tuple(CarpetModeZone(quad, reader.u32()) for quad in quads)
+
+
+def decode_path_kind(block: MapBlock) -> int:
+    """Decode the kind of the path: one byte."""
+    if len(block.payload) != _PATH_KIND_SIZE:
+        raise MapBlockError("length")
+    return block.payload[0]
+
+
+def decode_whole_integer(block: MapBlock) -> int:
+    """Decode a block that is one little endian integer of 1 to 8 bytes."""
+    if not 0 < len(block.payload) <= _WHOLE_INTEGER_MAX_SIZE:
+        raise MapBlockError("length")
+    return int.from_bytes(block.payload, "little")
+
+
+def _payload(block: MapBlock) -> bytes:
+    return block.payload
+
+
+def _carpet_flags(block: MapBlock) -> CarpetFlags:
+    return decode_carpet_flags(block.payload)
+
+
+class BlockType(IntEnum):
+    """The ids of the blocks that are decoded, by our own names."""
+
+    CHARGER = 1
+    GRID = 2
+    PATH = 3
+    GOTO_PATH = 4
+    GOTO_PLANNED_PATH = 5
+    CLEAN_ZONES = 6
+    GOTO_TARGET = 7
+    ROBOT = 8
+    NO_GO_ZONES = 9
+    VIRTUAL_WALLS = 10
+    SELECTED_ROOMS = 11
+    NO_MOP_ZONES = 12
+    OBSTACLES = 13
+    IGNORED_OBSTACLES = 14
+    PHOTO_OBSTACLES = 15
+    IGNORED_PHOTO_OBSTACLES = 16
+    CARPET_FLAGS = 17
+    MOP_PATH_FLAGS = 18
+    NO_CARPET_ZONES = 19
+    PATH_KIND = 20
+    AUTO_ZONES = 21
+    DRAWN_CARPETS = 22
+    FLOOR_MATERIALS = 24
+    FURNITURE = 25
+    STATION_KIND = 26
+    PLANK_DIRECTIONS = 32
+    STAMP = 33
+    ZONE_QUADS_36 = 36
+    CARPET_MODE_ZONES = 39
+
+
+@dataclass(frozen=True)
+class Problem:
+    """A block that did not fit its layout, and the fixed word for why."""
+
+    type: int
+    reason: str
+
+
+@dataclass(frozen=True)
+class MapData:
+    """A map file decoded.
+
+    A field is empty (``None`` or no items) when the file has no block for it or
+    the block is a problem. Blocks not decoded, superseded by a later block of
+    the same id or a problem are in ``raw``, in file order.
+    """
+
+    major: int
+    minor: int
+    index: int
+    sequence: int
+    grid: MapGrid | None = None
+    carpet: CarpetFlags | None = None
+    mop_path_flags: bytes | None = field(default=None, repr=False)
+    charger: MapPose | None = None
+    robot: MapPose | None = None
+    path: MapPath | None = None
+    goto_path: MapPath | None = None
+    planned_path: MapPath | None = None
+    clean_zones: tuple[MapZone, ...] = ()
+    extra_zones: tuple[MapQuad, ...] = ()
+    goto_target: MapPoint | None = None
+    no_go_zones: tuple[MapQuad, ...] = ()
+    no_mop_zones: tuple[MapQuad, ...] = ()
+    no_carpet_zones: tuple[MapQuad, ...] = ()
+    virtual_walls: tuple[MapWall, ...] = ()
+    selected_rooms: tuple[int, ...] = ()
+    obstacles: tuple[MapObstacleRecord, ...] = ()
+    ignored_obstacles: tuple[MapObstacleRecord, ...] = ()
+    photo_obstacles: tuple[MapObstacleRecord, ...] = ()
+    ignored_photo_obstacles: tuple[MapObstacleRecord, ...] = ()
+    floor_materials: bytes | None = field(default=None, repr=False)
+    plank_directions: tuple[PlankDirection, ...] = ()
+    auto_zones: tuple[AutoZone, ...] = ()
+    drawn_carpets: tuple[MapQuad, ...] = ()
+    carpet_mode_zones: tuple[CarpetModeZone, ...] = ()
+    furniture: tuple[Furniture, ...] = ()
+    station_kind: int | None = None
+    stamp: int | None = None
+    path_kind: int | None = None
+    raw: tuple[MapBlock, ...] = field(default=(), repr=False)
+    problems: tuple[Problem, ...] = ()
+    # Whether the file was damaged at its end and only read as far as it held.
+    truncated: bool = False
+
+
+# The id of a block and, for it, the field of ``MapData`` it fills and how it is
+# decoded.
+_DECODERS: dict[int, tuple[str, Callable[[MapBlock], Any]]] = {
+    BlockType.CHARGER: ("charger", decode_pose),
+    BlockType.GRID: ("grid", decode_grid),
+    BlockType.PATH: ("path", decode_path),
+    BlockType.GOTO_PATH: ("goto_path", decode_path),
+    BlockType.GOTO_PLANNED_PATH: ("planned_path", decode_path),
+    BlockType.CLEAN_ZONES: ("clean_zones", decode_zones),
+    BlockType.GOTO_TARGET: ("goto_target", decode_point),
+    BlockType.ROBOT: ("robot", decode_pose),
+    BlockType.NO_GO_ZONES: ("no_go_zones", decode_quads),
+    BlockType.VIRTUAL_WALLS: ("virtual_walls", decode_walls),
+    BlockType.SELECTED_ROOMS: ("selected_rooms", decode_selected_rooms),
+    BlockType.NO_MOP_ZONES: ("no_mop_zones", decode_quads),
+    BlockType.OBSTACLES: ("obstacles", decode_plain_obstacles),
+    BlockType.IGNORED_OBSTACLES: ("ignored_obstacles", decode_plain_obstacles),
+    BlockType.PHOTO_OBSTACLES: ("photo_obstacles", decode_photo_obstacles),
+    BlockType.IGNORED_PHOTO_OBSTACLES: (
+        "ignored_photo_obstacles",
+        decode_ignored_photo_obstacles,
+    ),
+    BlockType.CARPET_FLAGS: ("carpet", _carpet_flags),
+    BlockType.MOP_PATH_FLAGS: ("mop_path_flags", _payload),
+    BlockType.NO_CARPET_ZONES: ("no_carpet_zones", decode_quads),
+    BlockType.PATH_KIND: ("path_kind", decode_path_kind),
+    BlockType.AUTO_ZONES: ("auto_zones", decode_auto_zones),
+    BlockType.DRAWN_CARPETS: ("drawn_carpets", decode_quads),
+    BlockType.FLOOR_MATERIALS: ("floor_materials", _payload),
+    BlockType.FURNITURE: ("furniture", decode_furniture),
+    BlockType.STATION_KIND: ("station_kind", decode_whole_integer),
+    BlockType.PLANK_DIRECTIONS: ("plank_directions", decode_plank_directions),
+    BlockType.STAMP: ("stamp", decode_whole_integer),
+    BlockType.ZONE_QUADS_36: ("extra_zones", decode_quads),
+    BlockType.CARPET_MODE_ZONES: ("carpet_mode_zones", decode_carpet_mode_zones),
+}
+
+
+def _readable_grid(map_file: MapFile) -> MapGrid | None:
+    """Return the grid the file holds, ``None`` without a usable one."""
+    block = map_file.find(BlockType.GRID)
+    if block is None:
+        return None
+    try:
+        return decode_grid(block)
+    except MapBlockError:
+        return None
+
+
+def _check_carpet(block: MapBlock, grid: MapGrid | None) -> None:
+    """A carpet block holds one flag for each cell of the grid, if there is one."""
+    if grid is not None and len(block.payload) != grid.width * grid.height:
+        raise MapBlockError("length")
+
+
+def decode_map(map_file: MapFile) -> MapData:
+    """Decode every block of a map file that has a known layout.
+
+    Never raises for a block: one that does not fit is kept in ``raw`` with a
+    ``Problem``, and the others are decoded all the same. Of a repeated id the
+    last block decides; the earlier ones stay in ``raw``.
+    """
+    last = {block.type: index for index, block in enumerate(map_file.blocks)}
+    grid = _readable_grid(map_file)
+    values: dict[str, Any] = {}
+    raw: list[MapBlock] = []
+    problems: list[Problem] = []
+    for index, block in enumerate(map_file.blocks):
+        entry = _DECODERS.get(block.type)
+        if entry is None or last[block.type] != index:
+            raw.append(block)
+            continue
+        name, decoder = entry
+        try:
+            if block.type == BlockType.CARPET_FLAGS:
+                _check_carpet(block, grid)
+            values[name] = decoder(block)
+        except MapBlockError as error:
+            raw.append(block)
+            problems.append(Problem(block.type, error.reason))
+    return MapData(
+        map_file.major,
+        map_file.minor,
+        map_file.index,
+        map_file.sequence,
+        **values,
+        raw=tuple(raw),
+        problems=tuple(problems),
+        truncated=map_file.truncated,
     )
