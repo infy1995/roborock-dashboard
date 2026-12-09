@@ -92,6 +92,16 @@ class CleanHistory:
         self._cache.retention = value
 
     @property
+    def readable(self) -> bool:
+        """Whether the stored history was taken over whole by the load.
+
+        ``False`` for a store that could not be read, for content that was
+        replaced, and when entries were dropped: what depends on the records
+        (their maps) is then not deleted for the ids missing here.
+        """
+        return self._file.readable
+
+    @property
     def _ready(self) -> bool:
         return self._loaded and not self._stopped
 
@@ -644,6 +654,18 @@ class CleanHistory:
         if state == self._last_change_state:
             return
         self._last_change_state = state
+        self._call_change_listeners()
+
+    @callback
+    def async_notify_change(self) -> None:
+        """Tell the change listeners of a change this history does not see.
+
+        The map of a record was kept: what a payload shows of the record changed,
+        not the records themselves.
+        """
+        self._call_change_listeners()
+
+    def _call_change_listeners(self) -> None:
         for listener in tuple(self._change_listeners):
             try:
                 listener()

@@ -81,3 +81,8 @@ SIGNAL_COORDINATOR_ADDED = "roborock_coordinator_added_{}"
 # Dispatched by the setup once a manager exists for a vacuum, formatted with
 # our config entry id; the entity platforms add the entities for it.
 SIGNAL_MANAGER_ADDED = f"{DOMAIN}_manager_added_{{}}"
+
+# Version of the past map indexes. As above: another version is left untouched.
+PAST_MAP_STORAGE_VERSION = 1
+# The largest picture of a past clean's map that is kept; a larger one is refused.
+PAST_MAP_MAX_BYTES = 2 * 1024 * 1024

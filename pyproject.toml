@@ -94,6 +94,7 @@ modules = [
   # Obstacle photos, their files, and the saved ones in the media browser.
   "custom_components/roborock_dashboard/photos.py",
   "custom_components/roborock_dashboard/photo_store.py",
+  "custom_components/roborock_dashboard/past_map_store.py",
   "custom_components/roborock_dashboard/media_source.py",
   # The commands the card sends.
   "custom_components/roborock_dashboard/websocket.py",

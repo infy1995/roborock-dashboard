@@ -32,6 +32,7 @@ from .parsing import (
     ObstaclePhotoRef,
     photo_uid,
 )
+from .past_map_store import PastMapStore
 from .photo_store import PhotoStore, vacuum_hash
 from .photos import PhotoCollector, unix_now
 from .source import NO_MAP, CleanDataSource, MapRotated, RawCommandSource
@@ -75,10 +76,11 @@ class VacuumManager:
         entry: ConfigEntry,
         coordinator: Any,
         photo_store: PhotoStore | None = None,
+        past_map_store: PastMapStore | None = None,
     ) -> None:
-        """``photo_store``: the vacuum's photos, loaded already by the setup.
+        """``photo_store`` and ``past_map_store``: the vacuum's, loaded already.
 
-        Without it the manager makes its own and loads it when it starts.
+        Without one the manager makes its own and loads it when it starts.
         """
         self.hass = hass
         self.entry = entry
@@ -86,6 +88,12 @@ class VacuumManager:
         self.duid: str = coordinator.duid
         self.source: CleanDataSource = RawCommandSource(coordinator.properties_api)
         self.history = CleanHistory(hass, self.duid, self.source, self.retention)
+        self._past_maps_loaded = past_map_store is not None
+        self.past_maps = past_map_store or PastMapStore(hass, vacuum_hash(self.duid))
+        # A kept map changes what a payload of the history shows of its record.
+        self._unsubscribe_maps: Callable[[], None] | None = self.past_maps.add_listener(
+            self.history.async_notify_change
+        )
         self._photos_loaded = photo_store is not None
         self.photos = PhotoCollector(
             self.duid,
@@ -404,6 +412,13 @@ class VacuumManager:
         await self.history.async_load()
         if self._stopped:
             return
+        if not self._past_maps_loaded:
+            await self.past_maps.async_load()
+            if self._stopped:
+                return
+        await self._async_prune_past_maps()
+        if self._stopped:
+            return
         if not self._photos_loaded:
             await self.photos.store.async_load()
             if self._stopped:
@@ -432,6 +447,27 @@ class VacuumManager:
         if self.live.active:
             self._handled.baseline_pending = True
             self._schedule()
+
+    async def _async_prune_past_maps(self) -> None:
+        """Keep the maps of the records the history holds, and no other.
+
+        Only for a history and a map index that were both read whole: a doubt
+        about either never deletes a map.
+        """
+        short = short_id(self.duid)
+        if not self.history.readable:
+            _LOGGER.debug(
+                "Past maps of %s left as they are: the history is not readable", short
+            )
+        elif not self.past_maps.readable:
+            _LOGGER.debug(
+                "Past maps of %s left as they are: the map index is not readable",
+                short,
+            )
+        else:
+            await self.past_maps.async_prune(
+                {entry.record_id for entry in self.history.entries()}
+            )
 
     @callback
     def _on_update(self) -> None:
@@ -1218,8 +1254,13 @@ class VacuumManager:
         self.photos.clear_held()
         if tasks:
             await asyncio.wait(tasks)
+        # The store outlives this manager: nothing of it may call a stopped one.
+        unsubscribe_maps, self._unsubscribe_maps = self._unsubscribe_maps, None
+        if unsubscribe_maps is not None:
+            unsubscribe_maps()
         # A photo write outlives its cancelled job; it ends before this returns.
         await self.photos.store.async_flush()
+        await self.past_maps.async_flush()
         await self.history.async_stop()
         _LOGGER.debug("Manager for %s stopped", short_id(self.duid))
 
