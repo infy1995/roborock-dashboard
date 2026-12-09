@@ -452,7 +452,8 @@ class VacuumManager:
         """Keep the maps of the records the history holds, and no other.
 
         Only for a history and a map index that were both read whole: a doubt
-        about either never deletes a map.
+        about either never deletes a map. A history without any record is a
+        doubt too (a file Home Assistant moved aside reads as none).
         """
         short = short_id(self.duid)
         if not self.history.readable:
@@ -464,9 +465,16 @@ class VacuumManager:
                 "Past maps of %s left as they are: the map index is not readable",
                 short,
             )
-        else:
-            await self.past_maps.async_prune(
-                {entry.record_id for entry in self.history.entries()}
+        elif keep := {entry.record_id for entry in self.history.entries()}:
+            await self.past_maps.async_prune(keep)
+        elif self.past_maps.count:
+            # Home Assistant moves an unreadable history aside, which reads as
+            # no history at all: that must not delete every map.
+            _LOGGER.debug(
+                "Past maps of %s left as they are: the history holds no records "
+                "(%d maps)",
+                short,
+                self.past_maps.count,
             )
 
     @callback

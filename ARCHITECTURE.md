@@ -501,12 +501,18 @@ nothing is deleted.
 - A record that has a map keeps the first one: a second `async_add` for it
   returns `False`.
 - Retention follows the history. At the start, after the history is loaded, the
-  manager prunes the store to the ids the history holds (`async_prune`), so a
-  map goes with its record when the retention option drops it or the record
-  ages out. It prunes only when both the history (`CleanHistory.readable`: the
-  store was read, its content not replaced, no entry dropped) and the map index
-  are readable. The store does not know the history: a map added for a record
-  the history does not hold stays until the next start's prune.
+  manager prunes the store to the ids the history holds (`async_prune`). A map
+  goes with its record when the retention option drops it (changing the option
+  reloads the entry, so the prune runs) and, for a record that ages out during a
+  run, at the next start or reload: the prune runs only then. It prunes only
+  when both the history (`CleanHistory.readable`: the store was read, its
+  content not replaced, no entry dropped) and the map index are readable, and
+  only when the history holds at least one record: a history file that Home
+  Assistant moved aside loads as empty and still counts as readable, so an
+  empty history prunes nothing (and logs it). On the next start, once the
+  history has records again, the maps of records no longer in it are pruned. The
+  store does not know the history: a map added for a record the history does not
+  hold stays until the next start's prune.
 - `async_delete_past_maps` removes the folder and then the store of one vacuum;
   `async_remove_entry` does it for every vacuum the entry noted (the hashes of
   `photo_keys`), one failure leaving the others.

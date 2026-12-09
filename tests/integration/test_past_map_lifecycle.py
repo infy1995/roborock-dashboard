@@ -116,15 +116,32 @@ async def test_add_after_prune_is_not_kept_for_a_record_not_in_the_history(
     assert _files(tmp_path) == sorted(f"{record_id}.png" for record_id in held)
 
 
-async def test_nothing_in_the_history_to_wait_for_prunes_all(
-    setup: Setup, tmp_path: Path
+async def test_a_history_without_records_prunes_nothing(
+    setup: Setup, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    await _kept(setup, [BASE + 1])
+    """Home Assistant may have moved the history aside: that is not "no cleans"."""
+    await _kept(setup, [BASE + 1, BASE + 2])
+    assert setup.manager.history.entries() == []
 
     await setup.reload()
 
-    assert await setup.manager.past_maps.async_prune(set()) == 0
-    assert _files(tmp_path) == []
+    assert setup.manager.past_maps.get(BASE + 1) is not None
+    assert _files(tmp_path) == [f"{BASE + 1}.png", f"{BASE + 2}.png"]
+    assert (
+        "Past maps of ...1234 left as they are: the history holds no records "
+        "(2 maps)" in caplog.messages
+    )
+
+
+async def test_a_history_with_records_prunes_to_their_ids(
+    setup: Setup, tmp_path: Path
+) -> None:
+    held = await _filled(setup, 2)
+    await _kept(setup, [*held, BASE + 999])
+
+    await setup.reload()
+
+    assert _files(tmp_path) == sorted(f"{record_id}.png" for record_id in held)
 
 
 @pytest.mark.parametrize(
@@ -417,7 +434,13 @@ async def test_a_stop_during_the_prune_ends_the_start(
         await manager.async_stop()
         return 0
 
-    with patch.object(manager.past_maps, "async_prune", stopping):
+    with (
+        patch.object(manager.past_maps, "async_prune", stopping),
+        # Only a history with records prunes.
+        patch.object(
+            manager.history, "entries", return_value=[SimpleNamespace(record_id=BASE)]
+        ),
+    ):
         await manager.async_start()
 
     assert not manager.live.active

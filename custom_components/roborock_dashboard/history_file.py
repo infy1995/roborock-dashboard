@@ -114,8 +114,9 @@ class HistoryFile:
     def readable(self) -> bool:
         """Whether the load took over all the store held.
 
-        What is kept for the records of the history (their maps) is not deleted
-        on a history that may have lost some.
+        A store that is missing, or that Home Assistant moved aside, reads as
+        empty and is still readable: a caller that deletes by the records
+        (their maps) must also treat a history without records as doubtful.
         """
         return self._readable
 

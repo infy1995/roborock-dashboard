@@ -193,6 +193,11 @@ class PastMapStore:
         """Whether the index was read; without it nothing is saved or deleted."""
         return self._readable
 
+    @property
+    def count(self) -> int:
+        """How many maps the index lists."""
+        return len(self._maps)
+
     def get(self, record_id: int) -> StoredMap | None:
         """Return the kept map of a record, ``None`` also for a missing file."""
         if self.path(record_id) is None:

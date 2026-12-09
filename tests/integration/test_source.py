@@ -1053,11 +1053,14 @@ async def test_record_map_unparseable_answer(
     assert f"Past map answer unreadable: {type(error).__name__}" in caplog.messages
 
 
-async def test_record_map_sends_only_the_read_command_with_start_time() -> None:
+@pytest.mark.parametrize("begin", [1700000000, 1712345678])
+async def test_record_map_sends_only_the_read_command_with_start_time(
+    begin: int,
+) -> None:
     api, robot = make_map_api(parsed=_past_content())
-    await RawCommandSource(api).record_map(1700000000)
+    await RawCommandSource(api).record_map(begin)
     robot.send.assert_awaited_once_with(
-        RoborockCommand.GET_CLEAN_RECORD_MAP, params={"start_time": 1700000000}
+        RoborockCommand.GET_CLEAN_RECORD_MAP, params={"start_time": begin}
     )
     assert RoborockCommand.GET_CLEAN_RECORD_MAP == "get_clean_record_map"
     api.command.send.assert_not_awaited()
