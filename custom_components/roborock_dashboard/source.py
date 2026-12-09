@@ -21,12 +21,15 @@ from .parsing import (
     CleanTimelineParseError,
     MapObstacles,
     ObstaclePhotoRef,
+    PastMap,
+    PastMapUnavailable,
     create_blob_response_decoder,
     is_rotated_map,
     map_obstacles,
     obstacle_photo_refs,
     parse_record_response,
     parse_timeline_page,
+    past_map_from_content,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -51,11 +54,19 @@ class MapRotated(Exception):
     """The current map is rotated, so its obstacles cannot be placed on it."""
 
 
+class PastMapsUnsupported(Exception):
+    """The map of a past clean cannot be asked, with this library or robot."""
+
+
 class PhotosUnsupported(Exception):
     """Photos of obstacles cannot be asked, of this robot or with this library."""
 
 
-class PhotoTimeout(Exception):
+class RobotTimeout(Exception):
+    """A request to the robot was not answered in time."""
+
+
+class PhotoTimeout(RobotTimeout):
     """A request about the obstacle photos was not answered in time."""
 
 
@@ -67,10 +78,7 @@ class TimelineIncomplete(Exception):
 
 
 class CleanDataSource(Protocol):
-    """Where clean data comes from (raw commands now, a library later).
-
-    Later stages add ``record_map(record_id)``.
-    """
+    """Where clean data comes from (raw commands now, a library later)."""
 
     @property
     def supports_dust_count(self) -> bool:
@@ -95,8 +103,27 @@ class CleanDataSource(Protocol):
         """Whether the photos of obstacles can be read."""
         ...
 
+    @property
+    def supports_past_maps(self) -> bool:
+        """Whether the map of a past clean can be read (the map channel is set up)."""
+        ...
+
     async def live_timeline(self, current: CleanTimeline | None) -> CleanTimeline:
         """Return the live timeline updated from ``current`` (incremental)."""
+        ...
+
+    async def record_map(self, begin: int) -> PastMap:
+        """Fetch the map of one past clean, its picture and obstacles.
+
+        One read-only request, ``get_clean_record_map`` with the record's own
+        ``begin`` as ``start_time``, over the map channel; core's own map is not
+        changed. Without ``supports_past_maps`` it raises ``PastMapsUnsupported``
+        and sends nothing. ``PastMapUnavailable`` is raised for an answer that
+        is not bytes or has no picture (``empty``) and for one that cannot be
+        read as a map (``unparseable``). ``RobotTimeout`` is raised if the
+        request is not answered in time; other errors of the request pass
+        through. The obstacles are ``None`` for a rotated map.
+        """
         ...
 
     def record_ids(self) -> list[int]:
@@ -204,15 +231,17 @@ class CleanDataSource(Protocol):
 
 
 @contextmanager
-def _timeouts_told_apart() -> Iterator[None]:
-    """Raise ``PhotoTimeout`` for the library's error of an unanswered request."""
+def _timeouts_told_apart(
+    error: type[RobotTimeout] = PhotoTimeout, what: str = "photo"
+) -> Iterator[None]:
+    """Raise ``error`` for the library's error of an unanswered request."""
     try:
         yield
     except RoborockException as err:
         # The library has no exception of its own for it, only these words.
         if "timed out" not in str(err):
             raise
-        raise PhotoTimeout("a photo request timed out") from err
+        raise error(f"a {what} request timed out") from err
 
 
 def _decoder() -> Any:
@@ -427,6 +456,35 @@ class RawCommandSource:
     @property
     def supports_photos(self) -> bool:
         return getattr(self._api, "obstacle_photos", None) is not None
+
+    @property
+    def supports_past_maps(self) -> bool:
+        try:
+            return self._api.map_content.rpc_channel is not None
+        except (AttributeError, ValueError):
+            # No map trait, or one that is not set up (the library's ValueError).
+            return False
+
+    async def record_map(self, begin: int) -> PastMap:
+        if not self.supports_past_maps:
+            _LOGGER.debug("Past map not asked: no map channel")
+            raise PastMapsUnsupported("no map channel")
+        trait = self._api.map_content
+        with _timeouts_told_apart(RobotTimeout, "map"):
+            raw = await trait.rpc_channel.send_command(
+                RoborockCommand.GET_CLEAN_RECORD_MAP, params={"start_time": begin}
+            )
+        if not isinstance(raw, bytes) or not raw:
+            _LOGGER.debug("Past map answer is %s, not a map", type(raw).__name__)
+            raise PastMapUnavailable("empty")
+        try:
+            # As core's trait parses its own map; this changes nothing of core's.
+            content = await trait.converter.async_parse_map_content(raw)
+        except (TypeError, ValueError, RoborockException) as err:
+            # Only the type: the message may hold what the robot sent.
+            _LOGGER.debug("Past map answer unreadable: %s", type(err).__name__)
+            raise PastMapUnavailable("unparseable") from err
+        return past_map_from_content(content, other_dock=self._has_other_dock())
 
     def obstacle_photos(self) -> list[ObstaclePhotoRef]:
         """Return the photos of the current map core holds; sends nothing.

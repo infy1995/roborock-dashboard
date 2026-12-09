@@ -28,8 +28,10 @@ interaction and checks.
   itself, answering 404, so that an old link never counts as a failed login. No
   photo uid or link goes into a log line.
 - `python-roborock` is the copy core ships. Send only read-only `get_*`
-  commands. Any future command that writes needs an explicit allowlist and
-  confirmation design, agreed before it is implemented.
+  commands, among them `get_clean_record_map` with a record's start time, which
+  reads the map of a past clean and changes nothing of core's own map. Any
+  future command that writes needs an explicit allowlist and confirmation
+  design, agreed before it is implemented.
 - No second connection and no account or credentials of our own: reads go over
   the core Roborock integration's objects.
 - No polling timers of our own: work is triggered by core's updates. A

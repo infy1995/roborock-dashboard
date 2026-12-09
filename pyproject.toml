@@ -81,6 +81,7 @@ modules = [
   "custom_components/roborock_dashboard/parsing/map_file.py",
   "custom_components/roborock_dashboard/parsing/models.py",
   "custom_components/roborock_dashboard/parsing/obstacles.py",
+  "custom_components/roborock_dashboard/parsing/past_map.py",
   "custom_components/roborock_dashboard/parsing/record.py",
   # The history, its file, and the order of its requests to the robot.
   "custom_components/roborock_dashboard/history.py",

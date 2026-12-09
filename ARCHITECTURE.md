@@ -45,6 +45,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/converter.py` | Turns a raw timeline response into a `TimelinePage`, and an event back into its raw form. |
 | `parsing/record.py` | `CleanRecordDetail` and its parser: record responses of the robot, multi-phase merging, and the dict form kept in the store. |
 | `parsing/obstacles.py` | The obstacles of the maps: those with a photo (`ObstaclePhotoRef`, `obstacle_photo_refs`), those of one map placed on its picture (`MapObstacles`, `map_obstacles`), our id of a photo (`photo_uid`) and the translation keys of the obstacle types (`OBSTACLE_KEYS`, `obstacle_type`). |
+| `parsing/past_map.py` | The map of a past clean: `PastMap` (its PNG and the obstacles placed on it, none for a rotated map), `past_map_from_content` which builds it from the library's parsed `MapContent`, and `PastMapUnavailable` with the reasons `empty` and `unparseable`. |
 | `parsing/map_file.py` | The container of the robot's map file: `split_map_file` reads its header and cuts it into `MapBlock`s with every length bounded, and keeps the blocks before any damage (`MapFile.truncated`). Nothing uses it yet. |
 | `parsing/map_blocks.py` | The blocks of the map file with a known layout, decoded into typed records in millimetres (`decode_map` gives a `MapData`): the grid with its cell kinds, room boxes and the one conversion from millimetres to cells (`MapGrid`, `classify_cell`, `to_cells`), the carpet flags, the positions, paths, zones, walls and obstacles, and the smaller blocks. A block that does not fit its layout, a repeated one that is superseded and every block without a decoder stay as raw bytes in `MapData.raw`, a misfit with a `Problem` that names a fixed reason (`length`, `header`, `size`, or `records` for more than `MAX_RECORDS` of them) and never any bytes. Nothing uses it yet: the integration neither reads the map file nor calls `decode_map`. |
 | `parsing/blob.py` | A blob decoder that joins the 300 and 301 frames of a large obstacle photo, with limits on size and on unfinished responses (`create_blob_response_decoder`). |
@@ -519,7 +520,8 @@ history only through `CleanDataSource`: `supports_live`, `supports_history`,
 `supports_dust_count`, `live_timeline`, `record_ids`, `record`, `timeline`,
 `room_names`, `rooms_of_map`, `current_map_flag` and `map_name`, and for the
 obstacles and their photos `supports_photos`, `obstacle_photos`,
-`map_obstacles`, `photo` and `photos_enabled`. The seam does not cover the rest: `manager.py`
+`map_obstacles`, `photo` and `photos_enabled`, and for the map of a past clean
+`supports_past_maps` and `record_map`. The seam does not cover the rest: `manager.py`
 reads core's status trait (through `activity.py` and `live.py`) and the
 coordinator's `last_update_success` itself, subscribes to the coordinator for
 its updates, and creates the `RawCommandSource`.
@@ -544,6 +546,16 @@ below.
 unanswered request is raised as `PhotoTimeout`. A robot's error answer to
 `get_photo` (an expired id, say) probably looks like one as well, as the blob
 channel waits for a picture only. `photos.py` sends them.
+
+`record_map(begin)` reads the map of one past clean: the one request
+`get_clean_record_map` with the record's `begin` as `start_time`, sent over the
+map trait's channel (`map_content.rpc_channel`, which core reads its live map
+over) and parsed with the trait's own converter, so core's map is not touched.
+`supports_past_maps` is whether that channel is set up (the library raises
+`ValueError` when it is not; then `PastMapsUnsupported` and nothing is sent).
+An answer without bytes or picture is `PastMapUnavailable("empty")`, one that
+does not parse `PastMapUnavailable("unparseable")`. An unanswered request is a
+`RobotTimeout`, of which `PhotoTimeout` is a kind. Nothing calls it yet.
 
 `map_obstacles` reads the same current map for the pins of the card, and the
 dock type from core's status trait, which sets how far around the dock no
