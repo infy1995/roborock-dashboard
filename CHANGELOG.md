@@ -9,20 +9,20 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-09
+
 ### Added
 
 - **The map of a past clean in History.** Open a clean in History and see its
-  map above the details: the floor plan as the vacuum drew it then, from the map
-  kept for it, with a pin where it saw each obstacle. Select a pin to see the
-  photo saved for it, or "No photo"; a pin never asks the vacuum for anything.
-  A clean without a kept map, for example one that finished before this
-  version or with "Keep maps of past cleans" off, shows today's map of its
-  floor with that said under it, or says why there is no map. When you select
-  a clean that has no map yet, the card may ask for it once, which can read it
-  from the vacuum. You can zoom it as the one on "Now". The zoom of a kept map is remembered
-  until the page is loaded again, so a clean you open again shows it as you left
-  it; today's map of the floor, where it is shown instead, keeps its zoom as on
-  "Now".
+  map above the details, as the vacuum drew it then, with a pin where it saw
+  each obstacle. Select a pin to see the photo saved for it, or "No photo"; a
+  pin never asks the vacuum for anything. You can zoom the map as the one on
+  "Now"; the zoom is remembered until the page is loaded again.
+- **Maps for cleans that have none.** A clean without a kept map, for example
+  one that finished before 0.7.0 or with "Keep maps of past cleans" off, shows
+  today's map of its floor with that said under it, or says why there is no map.
+  When you open such a clean, the card may ask for its map once, which can read
+  it from the vacuum.
 
 ## [0.7.0] - 2026-12-09
 
