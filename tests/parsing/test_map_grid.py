@@ -165,7 +165,9 @@ def test_room_bounds_of_a_tall_grid() -> None:
     assert grid.room_bounds() == {1: (0, 1, 1, 3), 2: (0, 3, 1, 5)}
 
 
-@pytest.mark.parametrize("shape", [(MAX_GRID_CELLS, 1), (1, MAX_GRID_CELLS), (2000, 2000)])
+@pytest.mark.parametrize(
+    "shape", [(MAX_GRID_CELLS, 1), (1, MAX_GRID_CELLS), (2000, 2000)]
+)
 def test_room_bounds_of_the_largest_grid_are_fast(shape: tuple[int, int]) -> None:
     width, height = shape
     cells = bytearray(width * height)

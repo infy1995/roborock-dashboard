@@ -7,6 +7,7 @@ decoded only once something needs it: every other block is kept as it came, in
 ``Problem`` that names the reason and never holds any of its bytes.
 """
 
+from collections.abc import Callable, Iterator
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from enum import Enum
@@ -36,6 +37,27 @@ _LOW_FLOOR = 7
 # The cell values that are the floor of a room: the low three bits are 7, but
 # not the scan (7) and not the inside without a room (0xFF).
 _ROOM_VALUES = frozenset(range(15, 255, 8))
+
+# The sizes of what the blocks hold, in bytes.
+_POSE_SHORT_SIZE = 8
+_POSE_SIZE = 12
+_POINT_SIZE = 4
+_ZONE_SIZE = 8
+_QUAD_SIZE = 16
+_ROOM_SIZE = 1
+_PLAIN_OBSTACLE_SIZE = 5
+_IGNORED_PHOTO_OBSTACLE_SIZE = 6
+# A path header: the fixed 8 bytes, the number of points, the size of a point
+# and the angle. The number of points is not read: the payload says it.
+_PATH_HEADER_SKIP = 12
+# What a record of the photo obstacles holds by its size: the place (4), the
+# type (6), two numbers (10), and from 12 the robot's name of the photo.
+_OBSTACLE_PLACE_SIZE = 4
+_OBSTACLE_TYPE_SIZE = 6
+_OBSTACLE_NUMBERS_SIZE = 10
+_OBSTACLE_NAMED_SIZE = 28
+_OBSTACLE_NAME_GAP = 2
+_OBSTACLE_NAME_SIZE = 16
 
 # The bits of a carpet flag.
 _FLAG_CARPET = 1
@@ -81,8 +103,11 @@ class _Reader:
     def u32(self) -> int:
         return int.from_bytes(self.take(4), "little")
 
+    def i32(self) -> int:
+        return int.from_bytes(self.take(4), "little", signed=True)
 
-@dataclass(frozen=True)
+
+@dataclass(frozen=True, slots=True)
 class MapPoint:
     """A place on the map, in millimetres."""
 
@@ -169,8 +194,10 @@ class MapGrid:
         by_rows = self.height <= width
         boxes: dict[int, list[int]] = {}
         for number in range(self.height if by_rows else width):
-            line = cells[number * width : (number + 1) * width] if by_rows else (
-                cells[number::width]
+            line = (
+                cells[number * width : (number + 1) * width]
+                if by_rows
+                else (cells[number::width])
             )
             for value in _ROOM_VALUES & set(line):
                 low, high = line.find(value), line.rfind(value)
@@ -257,3 +284,212 @@ def floor_material(materials: bytes | None, room: int) -> int | None:
     if materials is None or not 0 <= room < len(materials):
         return None
     return materials[room]
+
+
+@dataclass(frozen=True, slots=True)
+class MapPose:
+    """The place and heading of the robot or the charger, in millimetres."""
+
+    x: int
+    y: int
+    # As the robot sends it (a signed number), ``None`` in a short block.
+    angle: int | None
+
+
+@dataclass(frozen=True)
+class MapPath:
+    """A path: the points of it, in the order the robot passed them."""
+
+    # The bytes of one point in the block, of which the first four are the place.
+    point_size: int
+    angle: int
+    points: tuple[MapPoint, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class MapZone:
+    """A rectangle given by two corners."""
+
+    x0: int
+    y0: int
+    x1: int
+    y1: int
+
+
+@dataclass(frozen=True, slots=True)
+class MapQuad:
+    """An area given by four corners."""
+
+    points: tuple[MapPoint, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class MapWall:
+    """A line from one point to another."""
+
+    x0: int
+    y0: int
+    x1: int
+    y1: int
+
+
+@dataclass(frozen=True, slots=True)
+class MapObstacleRecord:
+    """An obstacle of the map, as the block holds it.
+
+    ``u1`` and ``u2`` are two numbers whose ratio is the robot's confidence.
+    """
+
+    x: int
+    y: int
+    type: int | None
+    u1: int | None
+    u2: int | None
+    # The robot's name of the photo, byte for byte: never shown, never logged.
+    photo_id: str | None = field(repr=False)
+
+
+def _readers(payload: bytes, stride: int) -> Iterator[_Reader]:
+    for start in range(0, len(payload), stride):
+        yield _Reader(payload[start : start + stride])
+
+
+def _each[T](
+    block: MapBlock, stride: int, read: Callable[[_Reader], T]
+) -> tuple[T, ...]:
+    """Read the records of a block: ``num`` of them, ``stride`` bytes each."""
+    count = block.count
+    if count is None:
+        raise MapBlockError("header")
+    if count * stride != len(block.payload):
+        raise MapBlockError("length")
+    return tuple(read(reader) for reader in _readers(block.payload, stride))
+
+
+def _point(reader: _Reader) -> MapPoint:
+    return MapPoint(reader.u16(), reader.u16())
+
+
+def _zone(reader: _Reader) -> MapZone:
+    return MapZone(reader.u16(), reader.u16(), reader.u16(), reader.u16())
+
+
+def _wall(reader: _Reader) -> MapWall:
+    return MapWall(reader.u16(), reader.u16(), reader.u16(), reader.u16())
+
+
+def _quad(reader: _Reader) -> MapQuad:
+    return MapQuad(tuple(_point(reader) for _ in range(4)))
+
+
+def decode_pose(block: MapBlock) -> MapPose:
+    """Decode the robot or the charger: 8 bytes, or 12 with the angle."""
+    if len(block.payload) not in (_POSE_SHORT_SIZE, _POSE_SIZE):
+        raise MapBlockError("length")
+    reader = _Reader(block.payload)
+    x, y = reader.u32(), reader.u32()
+    angle = reader.i32() if len(block.payload) == _POSE_SIZE else None
+    return MapPose(x, y, angle)
+
+
+def decode_path(block: MapBlock) -> MapPath:
+    """Decode a path: the number of points is the payload over their size."""
+    header = _Reader(block.header, "header")
+    header.skip(_PATH_HEADER_SKIP)
+    size, angle = header.u32(), header.u32()
+    if not block.payload:
+        return MapPath(size, angle, ())
+    if size < _POINT_SIZE or len(block.payload) % size:
+        raise MapBlockError("size")
+    return MapPath(
+        size, angle, tuple(_point(reader) for reader in _readers(block.payload, size))
+    )
+
+
+def decode_zones(block: MapBlock) -> tuple[MapZone, ...]:
+    """Decode the rectangles of a block."""
+    return _each(block, _ZONE_SIZE, _zone)
+
+
+def decode_point(block: MapBlock) -> MapPoint:
+    """Decode a block that is one point."""
+    if len(block.payload) != _POINT_SIZE:
+        raise MapBlockError("length")
+    return _point(_Reader(block.payload))
+
+
+def decode_quads(block: MapBlock) -> tuple[MapQuad, ...]:
+    """Decode the four-cornered areas of a block."""
+    return _each(block, _QUAD_SIZE, _quad)
+
+
+def decode_walls(block: MapBlock) -> tuple[MapWall, ...]:
+    """Decode the walls of a block."""
+    return _each(block, _ZONE_SIZE, _wall)
+
+
+def decode_selected_rooms(block: MapBlock) -> tuple[int, ...]:
+    """Decode the room numbers of a block, one byte each."""
+    return _each(block, _ROOM_SIZE, _Reader.u8)
+
+
+def _plain_obstacle(reader: _Reader) -> MapObstacleRecord:
+    return MapObstacleRecord(reader.u16(), reader.u16(), reader.u8(), None, None, None)
+
+
+def _ignored_photo_obstacle(reader: _Reader) -> MapObstacleRecord:
+    # The sixth byte is not read.
+    return MapObstacleRecord(reader.u16(), reader.u16(), reader.u8(), None, None, None)
+
+
+def decode_plain_obstacles(block: MapBlock) -> tuple[MapObstacleRecord, ...]:
+    """Decode the obstacles of the old form: place and a one byte type."""
+    return _each(block, _PLAIN_OBSTACLE_SIZE, _plain_obstacle)
+
+
+def decode_ignored_photo_obstacles(block: MapBlock) -> tuple[MapObstacleRecord, ...]:
+    """Decode the ignored obstacles that had a photo: a one byte type, too."""
+    return _each(block, _IGNORED_PHOTO_OBSTACLE_SIZE, _ignored_photo_obstacle)
+
+
+def _photo_name(raw: bytes) -> str | None:
+    """Return the robot's name of a photo, ``None`` if it has none."""
+    if raw[0] == 0:
+        return None
+    try:
+        return raw.decode("ascii")
+    except UnicodeDecodeError:
+        return None
+
+
+def _photo_obstacle(reader: _Reader, size: int) -> MapObstacleRecord:
+    x, y = reader.u16(), reader.u16()
+    kind = reader.u16() if size >= _OBSTACLE_TYPE_SIZE else None
+    u1 = u2 = None
+    if size >= _OBSTACLE_NUMBERS_SIZE:
+        u1, u2 = reader.u16(), reader.u16()
+    photo_id = None
+    if size == _OBSTACLE_NAMED_SIZE:
+        reader.skip(_OBSTACLE_NAME_GAP)
+        photo_id = _photo_name(reader.take(_OBSTACLE_NAME_SIZE))
+    return MapObstacleRecord(x, y, kind, u1, u2, photo_id)
+
+
+def decode_photo_obstacles(block: MapBlock) -> tuple[MapObstacleRecord, ...]:
+    """Decode the obstacles with a photo, as the library does.
+
+    The size of a record is the payload over ``num``, and decides what it holds.
+    """
+    count = block.count
+    if count is None:
+        raise MapBlockError("header")
+    if count == 0:
+        if block.payload:
+            raise MapBlockError("length")
+        return ()
+    size, rest = divmod(len(block.payload), count)
+    if rest or size < _OBSTACLE_PLACE_SIZE:
+        raise MapBlockError("length")
+    return tuple(
+        _photo_obstacle(reader, size) for reader in _readers(block.payload, size)
+    )
