@@ -1,16 +1,22 @@
 # Project rules
 
 Rules for everyone who changes or reviews this repository, people and coding
-agents alike. Read this file and [ARCHITECTURE.md](ARCHITECTURE.md) first.
+agents alike. Read this file and [ARCHITECTURE.md](ARCHITECTURE.md) first, and
+for the card [FRONTEND.md](FRONTEND.md).
 Commands for development, changelog entries and releases are in
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Keep these files up to date
 
-`AGENTS.md` and `ARCHITECTURE.md` are living files. A pull request that adds,
-removes or repurposes a module, changes the data flow or changes a rule updates
-them in the same pull request, and the reviewer checks it. A new lasting rule
-goes into this file.
+`AGENTS.md`, `ARCHITECTURE.md` and `FRONTEND.md` are living files. A pull
+request that adds, removes or repurposes a module, changes the data flow or
+changes a rule updates them in the same pull request, and the reviewer checks
+it. A new lasting rule goes into this file, and a new lasting rule of the card
+into `FRONTEND.md`.
+
+A change in `card/` or of what the card shows reads
+[FRONTEND.md](FRONTEND.md) first and keeps it: its layout, look, content, states,
+interaction and checks.
 
 ## Scope and safety
 
@@ -163,8 +169,9 @@ Besides correctness, a review checks that the pull request keeps the rules
 above, in particular: tests and coverage, a spec in `card/e2e/` for a change of
 what the card shows or does (otherwise the `no-e2e` label), debug logging, a
 changelog entry where users need one (otherwise the `no-changelog` label and no
-entry), documentation, and up-to-date `AGENTS.md` and `ARCHITECTURE.md`. A
-missing one is an important finding.
+entry), documentation, and up-to-date `AGENTS.md`, `ARCHITECTURE.md` and
+`FRONTEND.md`. A change of what the card shows is checked against
+[FRONTEND.md](FRONTEND.md). A missing one is an important finding.
 
 Every reviewer, person or agent, reads
 the review checklist in `.claude/skills/review-checklist/SKILL.md` before

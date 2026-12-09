@@ -6,12 +6,18 @@ import { expect, loadedMap, openDemo, shot, test } from './card';
 // The demo dates its cleans from now: with the date fixed, so are the times.
 const NOON = new Date('2026-06-15T12:00:00Z');
 
-/** The steps have all the width of the card: 16 px of padding, 1 px of border. */
-async function expectStepsAlone(card: Locator) {
+/**
+ * Without a map the steps share the width of the card (less 16 px of padding and
+ * 1 px of border on each side) with the tiles beside them; in a narrow card they
+ * have it all, with the tiles below.
+ */
+async function expectStepsWithoutMap(card: Locator) {
   await expect
     .poll(async () => {
-      const outer = (await card.boundingBox())!.width;
-      return outer - 34 - (await card.locator('.steps').boundingBox())!.width;
+      const content = (await card.boundingBox())!.width - 34;
+      const narrow = (await card.locator('.shell').getAttribute('class'))!.includes('narrow');
+      const steps = (await card.locator('.steps').boundingBox())!.width;
+      return narrow ? content - steps : (content - 16) / 2 - steps;
     })
     .toBe(0);
 }
@@ -74,19 +80,36 @@ test('the card follows the vacuum to the end of its clean', async ({ page }) => 
   await expect(card.getByRole('heading', { level: 2 })).toHaveText('Kitchen');
   await page.getByRole('button', { name: 'Next update' }).click();
   await expect(card.getByRole('heading', { level: 2 })).toHaveText('Docked');
-  await expect(card.locator('.step')).toHaveCount(0);
-  await expect(card.locator('section p')).toHaveText([
+  await expect(card.locator('.now-columns > .steps')).toHaveCount(0);
+  await expect(card.locator('.last-clean > p')).toHaveText([
     '25 m² in 15 min',
     'Today, ended at 09:00',
   ]);
   await expect(card.getByRole('button', { name: 'Details', exact: true })).toBeVisible();
 });
 
-test('without a map the steps have the card to themselves', async ({ page }, testInfo) => {
+// The steps of the last clean are those of another record when a newer clean
+// arrives: the focus in them goes to Details, which stays.
+test('the focus in the steps of the last clean goes to Details for a newer clean', async ({ page }) => {
+  await page.clock.setFixedTime(NOON);
+  const card = await openDemo(page, { state: 'new-clean' });
+  const details = card.getByRole('button', { name: 'Details', exact: true });
+  const ended = card.locator('.last-clean > p.secondary');
+  await expect(ended).toHaveText('Today, ended at 09:00');
+  const toggle = card.locator('.last-steps button.earlier');
+  await toggle.focus();
+  await expect(toggle).toBeFocused();
+  // Not a click, which would take the focus from the card.
+  await page.getByRole('button', { name: 'Next update' }).evaluate((next: HTMLElement) => next.click());
+  await expect(ended).toHaveText('Today, ended at 10:00');
+  await expect(details).toBeFocused();
+});
+
+test('without a map the steps share the card with the tiles', async ({ page }, testInfo) => {
   const card = await openDemo(page, { state: 'no-map' });
   await expect(card.locator('.step').first()).toBeVisible();
   await expect(card.locator('.map-frame')).toHaveCount(0);
-  await expectStepsAlone(card);
+  await expectStepsWithoutMap(card);
   await shot(card, testInfo, 'no-map');
 });
 
@@ -104,7 +127,7 @@ test('a map picture that cannot be loaded gives its room back', async ({ page })
   await expect(frame).toHaveCount(1);
   await expect(frame).toBeHidden();
   await expect(card.locator('img.map')).toHaveCount(0);
-  await expectStepsAlone(card);
+  await expectStepsWithoutMap(card);
   await card.getByRole('button', { name: 'History', exact: true }).click();
   await expect(card.locator('.record').first()).toBeVisible();
   // Notes whether the frame that comes with "Now" ever holds anything: a picture
@@ -177,6 +200,6 @@ test('an integration that comes up is asked again by the card', async ({ page })
   );
   await page.getByRole('button', { name: 'Next update' }).click();
   await expect(card.getByRole('heading', { level: 2 })).toHaveText('Docked');
-  await expect(card.getByRole('heading', { level: 3 })).toHaveText('Last clean');
+  await expect(card.locator('.last-clean h3')).toHaveText('Last clean');
   await expect(card.getByRole('alert')).toHaveCount(0);
 });

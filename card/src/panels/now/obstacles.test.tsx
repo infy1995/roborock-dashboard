@@ -7,7 +7,7 @@ import type { Loadable } from '../../data/hooks';
 import { PhotoChanges } from '../../data/photo-changes';
 import type { LivePayload, MapObstacle } from '../../data/types';
 import { createTranslator } from '../../i18n';
-import { button, mount, settle, texts } from '../../testing/fake-hass';
+import { button, mount, noFacts, settle, texts } from '../../testing/fake-hass';
 import type { ShapeMemory } from '../../ui/map-picture';
 import type { ZoomMemory } from '../../ui/zoom-store';
 import { NowPanel } from '.';
@@ -123,6 +123,7 @@ function element(live: Loadable<LivePayload>, preview = false) {
             mapShape: memory.shape,
             mapZoom: memory.zoom,
             photoChanges: new PhotoChanges(),
+            facts: noFacts(),
           }}
           nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
           t={t}
@@ -389,10 +390,20 @@ describe('obstacle pins', () => {
       expect(document.activeElement).toBe(root.querySelector('.map-reset'));
     });
 
-    it('gives it back to the pin of its obstacle when a clean ends', async () => {
+    it('keeps it on the pin of its obstacle when a clean ends, as the map stays', async () => {
+      const { root, update } = await shown();
+      const wire = pin(root, 'Wire');
+      wire.focus();
+      await update(ready({ ...idle, obstacles: active.obstacles }));
+      expect(pin(root, 'Wire')).toBe(wire);
+      expect(document.activeElement).toBe(wire);
+    });
+
+    it('gives it back to the pin of its obstacle when its layer is drawn again', async () => {
       const { root, update } = await shown();
       pin(root, 'Wire').focus();
-      // The map of the last clean is another one, whose picture loads anew.
+      const img = root.querySelector<HTMLImageElement>('img.map')!;
+      Object.defineProperty(img, 'naturalWidth', { value: 800, configurable: true });
       await update(ready({ ...idle, obstacles: active.obstacles }));
       expect(pins(root)).toEqual([]);
       await load(root);
@@ -400,6 +411,18 @@ describe('obstacle pins', () => {
       expect(lines()).toContain(
         'roborock-dashboard-card: the obstacle marker with the focus went; focus to %s its marker',
       );
+    });
+
+    it('gives it back to the pin of its obstacle when a clean starts', async () => {
+      const { root, update } = await shown({ ...idle, obstacles: active.obstacles });
+      pin(root, 'Wire').focus();
+      await update(ready(active));
+      await load(root);
+      expect(document.activeElement).toBe(pin(root, 'Wire'));
+      // And back again when it ends.
+      await update(ready({ ...idle, obstacles: active.obstacles }));
+      await load(root);
+      expect(document.activeElement).toBe(pin(root, 'Wire'));
     });
 
     it('gives it to the button that shows the whole map when a clean ends without its obstacle', async () => {
@@ -454,6 +477,8 @@ describe('obstacle pins', () => {
     ])('forgets it when the user %s while the pins were away', async (_name, leave) => {
       const { root, update } = await shown();
       pin(root, 'Wire').focus();
+      const img = root.querySelector<HTMLImageElement>('img.map')!;
+      Object.defineProperty(img, 'naturalWidth', { value: 800, configurable: true });
       await update(ready({ ...idle, obstacles: active.obstacles }));
       leave(root);
       await load(root);
@@ -968,6 +993,22 @@ describe('obstacle view', () => {
     expect(view.open).toBe(true);
     expect(view.querySelector('h2')!.textContent).toBe('Pet');
     expect(memory.zoom.places.get('image.saros_10r_downstairs')!.scale).toBe(2);
+    expect(photo).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays open when a clean starts and ends again', async () => {
+    const { root, update } = await shown({ ...idle, obstacles: active.obstacles });
+    await tap(pin(root, 'Pet, accuracy 86%'));
+    const view = dialog(root);
+    await update(ready(active));
+    await settle();
+    expect(dialog(root)).toBe(view);
+    expect(view.open).toBe(true);
+    await update(ready({ ...idle, obstacles: active.obstacles }));
+    await settle();
+    expect(dialog(root)).toBe(view);
+    expect(view.open).toBe(true);
+    expect(view.querySelector('h2')!.textContent).toBe('Pet');
     expect(photo).toHaveBeenCalledTimes(1);
   });
 

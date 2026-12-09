@@ -36,6 +36,9 @@
       body.panel {
         padding: 0;
         --ha-card-border-width: 0;
+        /* The panel view makes the card square and keeps the theme's radius. */
+        --restore-card-border-radius: 12px;
+        --ha-card-border-radius: 0;
       }
       body.panel .bar {
         box-sizing: border-box;

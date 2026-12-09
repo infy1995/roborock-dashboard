@@ -13,7 +13,7 @@ import {
   SUBSCRIBE_LIVE,
   SUBSCRIBE_PHOTOS,
 } from '../src/data/client';
-import type { Hass, HassConnection } from '../src/data/hass';
+import type { Hass, HassConnection, HassEntity } from '../src/data/hass';
 import type {
   HistoryPayload,
   LivePayload,
@@ -63,6 +63,8 @@ export const SCENARIOS = {
   'photos-broken': 'Photos: pictures that do not load',
   'photos-unsupported': 'Photos: one left, on a vacuum that sends none',
   obstacles: 'Obstacles on the map',
+  warnings: 'Many warnings, gone after the next update',
+  'long-clean': 'Resting, the last clean with many steps',
 };
 export type Scenario = keyof typeof SCENARIOS;
 
@@ -361,7 +363,12 @@ function recordPayload(scenario: Scenario, updated: boolean, id: number): Record
     throw { code: 'not_found' };
   }
   if (id === record.record_id) {
-    return { ...record, ...summary, events: stepsFrom(record.events!, summary.begin) };
+    // The steps of the running clean, for a last clean with more than fit, and
+    // with earlier steps to show before a newer clean comes.
+    const many = scenario === 'long-clean' || scenario === 'new-clean';
+    const steps = many ? events : record.events!;
+    const rooms = many ? { ...record.rooms, ...active.rooms } : record.rooms;
+    return { ...record, ...summary, rooms, events: stepsFrom(steps, summary.begin) };
   }
   return {
     ...record,
@@ -398,9 +405,137 @@ const MAP_PICTURE = `data:image/svg+xml,${encodeURIComponent(MAP_SVG)}#`;
 const BROKEN_PICTURE = 'data:image/png;base64,AAAA#';
 
 const STATE_TEXTS: Record<string, Record<string, string>> = {
-  en: { cleaning: 'Cleaning', docked: 'Docked' },
-  pl: { cleaning: 'Sprzątanie', docked: 'Zadokowany' },
+  en: {
+    cleaning: 'Cleaning',
+    docked: 'Docked',
+    main_brush_jammed: 'Main brush jammed',
+    duct_blockage: 'Duct blockage',
+  },
+  pl: {
+    cleaning: 'Sprzątanie',
+    docked: 'Zadokowany',
+    main_brush_jammed: 'Zablokowana szczotka główna',
+    duct_blockage: 'Zablokowany kanał',
+  },
 };
+
+/** The devices of the vacuum and its dock, as core registers them. */
+const DEVICES: NonNullable<Hass['devices']> = {
+  demo: { identifiers: [['roborock', 'demo-robot']] },
+  'demo-dock': { identifiers: [['roborock', 'demo-robot_dock']] },
+};
+
+/**
+ * What core's entities of the vacuum and its dock say: translation key, device,
+ * unit, and the state at rest and while cleaning. One part is due, the dock's
+ * parts count uses, and the dirty water tank is full.
+ */
+const CORE_VALUES: readonly [key: string, dock: boolean, unit: string | null, rest: string, cleaning: string][] = [
+  // As core has them: durations in hours, with the fraction of an hour.
+  ['filter_time_left', false, 'h', '131.6', '131.6'],
+  ['main_brush_time_left', false, 'h', '281.4', '281.4'],
+  ['side_brush_time_left', false, 'h', '0', '0'],
+  ['sensor_time_left', false, 'h', '17.3', '17.3'],
+  ['cleaning_brush_time_left', true, 'h', '210', '210'],
+  ['strainer_time_left', true, 'h', '45', '45'],
+  ['clean_percent', false, '%', '100', '45'],
+  ['vacuum_error', false, null, 'none', 'none'],
+  ['dock_error', true, null, 'ok', 'ok'],
+  ['mop_drying_remaining_time', true, 'min', '40', '0'],
+  ['water_shortage', false, null, 'off', 'off'],
+  ['clean_box_empty', true, null, 'off', 'off'],
+  ['dirty_box_full', true, null, 'on', 'on'],
+  ['total_cleaning_count', false, null, '318', '318'],
+  ['total_cleaning_area', false, 'm²', '4512', '4512'],
+  ['total_cleaning_time', false, 'h', '152.5', '152.5'],
+];
+const coreId = (key: string) => `sensor.demo_robot_${key}`;
+const CORE_ENTITIES: Hass['entities'] = Object.fromEntries(
+  CORE_VALUES.map(([key, dock]) => [
+    coreId(key),
+    {
+      entity_id: coreId(key),
+      platform: 'roborock',
+      device_id: dock ? 'demo-dock' : 'demo',
+      translation_key: key,
+    },
+  ]),
+);
+/** Every warning there is: each water warning and an error of the vacuum and the dock. */
+const ALL_WARNINGS: Record<string, string> = {
+  vacuum_error: 'main_brush_jammed',
+  dock_error: 'duct_blockage',
+  water_shortage: 'on',
+  clean_box_empty: 'on',
+  dirty_box_full: 'on',
+};
+/** No warning, the mop not drying and no progress: nothing for a tile while cleaning. */
+const NO_TILES: Record<string, string> = {
+  dirty_box_full: 'off',
+  mop_drying_remaining_time: '0',
+  clean_percent: 'unavailable',
+};
+/** No warning at all. */
+const NO_WARNINGS: Record<string, string> = {
+  vacuum_error: 'none',
+  dock_error: 'ok',
+  water_shortage: 'off',
+  clean_box_empty: 'off',
+  dirty_box_full: 'off',
+};
+
+function coreStates(cleaning: boolean, scenario: Scenario, updated: boolean): Hass['states'] {
+  // Many warnings, gone after the next update; a robot that reports little has
+  // nothing for the tiles while it cleans.
+  const changed =
+    scenario === 'warnings' ? (updated ? NO_WARNINGS : ALL_WARNINGS) : scenario === 'sparse' ? NO_TILES : {};
+  return Object.fromEntries(
+    CORE_VALUES.map(([key, , unit, rest, during]) => [
+      coreId(key),
+      {
+        entity_id: coreId(key),
+        state: changed[key] ?? (cleaning ? during : rest),
+        attributes: unit === null ? {} : { unit_of_measurement: unit },
+      },
+    ]),
+  );
+}
+
+/** The part of `Intl.DurationFormat` (newer than the library of TypeScript) used here. */
+type DurationFormat = new (
+  language: string,
+  options: { style: 'narrow'; hoursDisplay?: 'always' },
+) => { format(duration: { hours?: number; minutes?: number }): string };
+
+/**
+ * As Home Assistant words a duration in hours: in whole hours and minutes, short
+ * ("288h 22m", "288 h i 22 min"), and "0 h" for none.
+ */
+function formatHours(hours: number, language: string): string {
+  const minutes = Math.round(hours * 60);
+  const Format = (Intl as unknown as { DurationFormat: DurationFormat }).DurationFormat;
+  if (minutes === 0) {
+    return new Format(language, { style: 'narrow', hoursDisplay: 'always' }).format({ hours: 0 });
+  }
+  return new Format(language, { style: 'narrow' }).format({
+    hours: Math.floor(minutes / 60),
+    minutes: minutes % 60,
+  });
+}
+
+/** As Home Assistant words a state: a number in the language, with its unit. */
+function formatState(entity: HassEntity, language: string): string {
+  const unit = entity.attributes.unit_of_measurement;
+  if (unit !== undefined && entity.state.trim() !== '' && !Number.isNaN(Number(entity.state))) {
+    // The sensors of core in hours are durations.
+    if (unit === 'h') {
+      return formatHours(Number(entity.state), language);
+    }
+    const number = new Intl.NumberFormat(language).format(Number(entity.state));
+    return `${number} ${unit}`;
+  }
+  return STATE_TEXTS[language]?.[entity.state] ?? entity.state;
+}
 
 export function createFakeHass(scenario: Scenario, report: (text: string) => void) {
   let lost = false;
@@ -579,6 +714,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     const broken = scenario === 'broken-map' && !updated;
     return {
       states: {
+        ...coreStates(state === 'cleaning', scenario, updated),
         [VACUUM]: { entity_id: VACUUM, state, attributes: { friendly_name: 'Demo robot' } },
         [OTHER]: { entity_id: OTHER, state, attributes: { friendly_name: 'Other vacuum' } },
         ...(scenario !== 'no-map' && {
@@ -596,10 +732,12 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       entities: {
         [VACUUM]: { entity_id: VACUUM, platform: 'roborock', device_id: 'demo' },
         [OTHER]: { entity_id: OTHER, platform: 'other', device_id: 'other' },
+        ...CORE_ENTITIES,
       },
+      devices: DEVICES,
       config: { components: loaded() ? ['roborock_dashboard'] : [] },
       language,
-      formatEntityState: (entity) => STATE_TEXTS[language]?.[entity.state] ?? entity.state,
+      formatEntityState: (entity) => formatState(entity, language),
       callWS<T>(message: object) {
         const { type, record_id, uid, starred } = message as {
           type: string;

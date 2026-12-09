@@ -1,11 +1,13 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { deletePhoto, requestObstaclePhoto, updatePhoto } from '../data/client';
+import { vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, usePhotos, useRecord } from '../data/hooks';
 import { PhotoChanges } from '../data/photo-changes';
 import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
+import { BatteryIcon } from '../ui/battery';
 import { useForm, useTall } from '../ui/form';
 import type { ShapeMemory } from '../ui/map-picture';
 import type { ZoomMemory } from '../ui/zoom-store';
@@ -119,6 +121,7 @@ export function Shell(props: {
     live,
     history,
     stateText: props.stateText,
+    facts: vacuumFacts(hass, entityId),
     loadMore: () => setLimit((old) => Math.min(old + HISTORY_PAGE, HISTORY_MAX)),
     retryMore: () => setRetries((old) => old + 1),
     useRecord: (recordId, ask) => {
@@ -190,6 +193,7 @@ export function Shell(props: {
         <div class="name">{props.name}</div>
         {live.status === 'ready' && (
           <div class="battery">
+            <BatteryIcon level={live.data.battery} charging={data.facts.charging === true} />
             {t('header.battery', { level: formatPercent(live.data.battery) })}
           </div>
         )}

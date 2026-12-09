@@ -2,7 +2,8 @@
 
 The project rules, for people and coding agents, are in
 [AGENTS.md](AGENTS.md); the modules, the data flow and the history storage are
-described in [ARCHITECTURE.md](ARCHITECTURE.md).
+described in [ARCHITECTURE.md](ARCHITECTURE.md), and how the card looks and
+behaves in [FRONTEND.md](FRONTEND.md).
 
 ## Branches
 

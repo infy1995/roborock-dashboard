@@ -11,6 +11,7 @@ import type { MessageKey, Translate } from '../../i18n';
 import { focusIfLost } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { scrollRegion } from '../../ui/region';
+import { Section } from '../../ui/section';
 import { Timeline } from '../../ui/timeline';
 import { Interrupted } from './result';
 
@@ -94,7 +95,7 @@ function Clean({
   ];
   return (
     <div class="clean" {...scrollRegion(together, t('region.clean'))}>
-      <div class="clean-facts" {...scrollRegion(apart, t('region.clean'))}>
+      <Section class="clean-facts" {...scrollRegion(apart, t('region.clean'))}>
         <h2>
           {record.begin === null
             ? DASH
@@ -114,7 +115,7 @@ function Clean({
             </div>
           ))}
         </dl>
-      </div>
+      </Section>
       <PastSteps record={record} t={t} apart={apart} />
     </div>
   );
@@ -147,13 +148,16 @@ function PastSteps({
     return null;
   }
   return (
-    <div class="past-steps" {...scrollRegion(apart, t('details.timeline'))}>
-      <h3>{t('details.timeline')}</h3>
+    <Section
+      class="past-steps"
+      title={t('details.timeline')}
+      {...scrollRegion(apart, t('details.timeline'))}
+    >
       {status === 'ready' && groups.length > 0 ? (
         <Timeline groups={groups} rooms={withAreaNames(record.rooms ?? {}, events!, t)} t={t} />
       ) : (
         <p class="secondary">{t(message)}</p>
       )}
-    </div>
+    </Section>
   );
 }

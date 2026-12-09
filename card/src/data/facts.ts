@@ -1,0 +1,291 @@
+// What core's Roborock integration already knows about a vacuum and its dock.
+// Its entities are found in the registry by their translation keys and read
+// from `hass.states`; nothing is asked of Home Assistant or the robot.
+import type { Hass, HassConnection, HassEntity } from './hass';
+
+export type PartKey = 'filter' | 'main_brush' | 'side_brush' | 'sensor' | 'dock_brush' | 'strainer';
+/**
+ * A part as the maintenance screen of the Roborock app counts it: the share of
+ * its life left in whole percent, rounded up, and the hours used, rounded.
+ */
+export interface Part {
+  key: PartKey;
+  /** Whole percent of the life left, rounded up; 0 when overdue; null if the unit is not one of a time. */
+  percent: number | null;
+  /** Whole hours used; null for the dock's parts, which count uses, and without a unit of a time. */
+  used: number | null;
+  /** 0..1 of the full life, for the bar; 0 when overdue; null if the unit is not one of a time. */
+  left: number | null;
+  /** The time left in Home Assistant's words, only for a part of the vacuum in another unit. */
+  text: string | null;
+  overdue: boolean;
+}
+export type WarningKey = 'water_shortage' | 'clean_water_empty' | 'dirty_water_full';
+export type Warning = { key: WarningKey } | { error: 'vacuum' | 'dock'; text: string };
+export interface VacuumFacts {
+  progress: string | null;
+  /** Whether the battery charges (or is full on the dock), as core's sensor of it says; null without one. */
+  charging: boolean | null;
+  /** The time left of drying the mop, only while there is some. */
+  drying: string | null;
+  warnings: Warning[];
+  parts: Part[];
+  /** The time also in whole hours, from one hour on. */
+  totals: { count: string | null; area: string | null; time: string | null; hours: number | null };
+}
+
+const KEYS = [
+  'filter_time_left',
+  'main_brush_time_left',
+  'side_brush_time_left',
+  'sensor_time_left',
+  'cleaning_brush_time_left',
+  'strainer_time_left',
+  'clean_percent',
+  'dock_error',
+  'vacuum_error',
+  'mop_drying_remaining_time',
+  'water_shortage',
+  'clean_box_empty',
+  'dirty_box_full',
+  'total_cleaning_count',
+  'total_cleaning_area',
+  'total_cleaning_time',
+] as const;
+type CoreKey = (typeof KEYS)[number];
+
+/**
+ * The parts and their full life in hours. The dock's brush and strainer count
+ * uses, which core labels as hours, so the same arithmetic gives their share;
+ * their number says nothing as a time, so they have no text.
+ */
+const PARTS: readonly { key: PartKey; from: CoreKey; life: number; uses?: boolean }[] = [
+  { key: 'filter', from: 'filter_time_left', life: 150 },
+  { key: 'main_brush', from: 'main_brush_time_left', life: 300 },
+  { key: 'side_brush', from: 'side_brush_time_left', life: 200 },
+  { key: 'sensor', from: 'sensor_time_left', life: 30 },
+  { key: 'dock_brush', from: 'cleaning_brush_time_left', life: 300, uses: true },
+  { key: 'strainer', from: 'strainer_time_left', life: 150, uses: true },
+];
+
+/** The hours in one of each unit Home Assistant may give a time in. */
+const HOURS = new Map([
+  // Greek mu, as core writes it.
+  ['μs', 1 / 3_600_000_000],
+  ['ms', 1 / 3_600_000],
+  ['s', 1 / 3600],
+  ['min', 1 / 60],
+  ['h', 1],
+  ['d', 24],
+  ['w', 168],
+]);
+
+const WARNINGS: readonly { key: WarningKey; from: CoreKey }[] = [
+  { key: 'water_shortage', from: 'water_shortage' },
+  { key: 'clean_water_empty', from: 'clean_box_empty' },
+  { key: 'dirty_water_full', from: 'dirty_box_full' },
+];
+
+/** The error sensors, each with its own word for no error. */
+const ERRORS: readonly { error: 'vacuum' | 'dock'; from: CoreKey; fine: string }[] = [
+  { error: 'vacuum', from: 'vacuum_error', fine: 'none' },
+  { error: 'dock', from: 'dock_error', fine: 'ok' },
+];
+
+/** The dock errors that say of a tank what its water warning says. */
+const TANK_ERRORS = new Map<string, WarningKey>([
+  ['water_empty', 'clean_water_empty'],
+  ['waste_water_tank_full', 'dirty_water_full'],
+]);
+
+/** Core's entities of a vacuum and its dock, by translation key. */
+interface Found {
+  dock: boolean;
+  ids: Map<string, string>;
+  /** The vacuum's binary sensors without a translation key, as the one of charging. */
+  untitled: string[];
+}
+
+/** Null for a vacuum without a device in the registry. */
+function search(
+  entities: Hass['entities'],
+  devices: Hass['devices'],
+  entityId: string,
+): Found | null {
+  const device = entities[entityId]?.device_id;
+  if (!device) {
+    return null;
+  }
+  // Core names the dock after its vacuum: `<id>_dock`.
+  const own = devices?.[device]?.identifiers?.find(([domain]) => domain === 'roborock')?.[1];
+  const dock = Object.entries(devices ?? {}).find(
+    ([, other]) =>
+      own !== undefined &&
+      other?.identifiers?.some(([domain, id]) => domain === 'roborock' && id === `${own}_dock`),
+  )?.[0];
+  const ids = new Map<string, string>();
+  const untitled: string[] = [];
+  for (const entry of Object.values(entities)) {
+    const ofIt = entry.device_id === device || (!!dock && entry.device_id === dock);
+    if (ofIt && entry.platform === 'roborock' && entry.translation_key) {
+      ids.set(entry.translation_key, entry.entity_id);
+    } else if (
+      entry.device_id === device &&
+      entry.platform === 'roborock' &&
+      entry.entity_id.startsWith('binary_sensor.')
+    ) {
+      untitled.push(entry.entity_id);
+    }
+  }
+  return { dock: !!dock, ids, untitled };
+}
+
+const searched = new WeakMap<
+  Hass['entities'],
+  Map<string, { devices: Hass['devices']; found: Found | null }>
+>();
+
+/** `search`, kept while both registries are the same objects. */
+function find(hass: Hass, entityId: string): Found | null {
+  let byVacuum = searched.get(hass.entities);
+  if (!byVacuum) {
+    byVacuum = new Map();
+    searched.set(hass.entities, byVacuum);
+  }
+  let kept = byVacuum.get(entityId);
+  if (!kept || kept.devices !== hass.devices) {
+    kept = { devices: hass.devices, found: search(hass.entities, hass.devices, entityId) };
+    byVacuum.set(entityId, kept);
+  }
+  return kept.found;
+}
+
+/** What was logged last, by connection, vacuum and subject. */
+const said = new WeakMap<HassConnection, Map<string, string>>();
+
+/** Logs a message when it differs from the last of its subject; null says nothing. */
+function logger(hass: Hass, entityId: string) {
+  let last = said.get(hass.connection);
+  if (!last) {
+    last = new Map();
+    said.set(hass.connection, last);
+  }
+  return (subject: string, message: string | null, ...args: unknown[]) => {
+    const key = `${entityId} ${subject}`;
+    const line = message === null ? '' : [message, ...args].join(' ');
+    if (message !== null && last.get(key) !== line) {
+      console.debug(message, ...args);
+    }
+    last.set(key, line);
+  };
+}
+
+/** A time in whole hours, from one hour on; null for less or another unit. */
+function wholeHours(entity: HassEntity | undefined): number | null {
+  const hours = Number(entity?.state) * (HOURS.get(entity?.attributes.unit_of_measurement ?? '') ?? NaN);
+  return hours >= 1 ? Math.round(hours) : null;
+}
+
+export function vacuumFacts(hass: Hass, entityId: string): VacuumFacts {
+  const log = logger(hass, entityId);
+  const found = find(hass, entityId);
+  log(
+    'registry',
+    found
+      ? null
+      : 'roborock-dashboard-card: no values of core: the vacuum has no device in the registry',
+  );
+  log('dock', !found || found.dock ? null : 'roborock-dashboard-card: no dock device of the vacuum');
+
+  const values = new Map<CoreKey, HassEntity>();
+  for (const key of KEYS) {
+    const id = found?.ids.get(key);
+    const entity = id ? hass.states[id] : undefined;
+    // An empty state would read as the number 0.
+    if (entity?.state.trim() && entity.state !== 'unknown' && entity.state !== 'unavailable') {
+      values.set(key, entity);
+    }
+  }
+  log(
+    'count',
+    found ? 'roborock-dashboard-card: values of core found: %s of 16' : null,
+    values.size,
+  );
+
+  const words = (key: CoreKey): string | null => {
+    const entity = values.get(key);
+    return entity ? hass.formatEntityState(entity) : null;
+  };
+
+  // A part that counts time: its share left rounded up, to six places first, so
+  // that a share of 0.7 is 70%, not 71%.
+  const timeLeft = (share: number) => Math.ceil(Number((share * 100).toFixed(6)));
+  // A part that counts uses: as the Roborock app counts them, from the uses
+  // spent, rounded up as it comes out.
+  const usesLeft = (count: number, total: number, overdue: boolean) =>
+    overdue ? 0 : Math.ceil(100 * (1 - (total - Math.min(count, total)) / total));
+  const parts: Part[] = [];
+  for (const { key, from, life, uses } of PARTS) {
+    const entity = values.get(from);
+    const value = Number(entity?.state);
+    if (!entity || !Number.isFinite(value)) {
+      continue;
+    }
+    const unit = entity.attributes.unit_of_measurement;
+    const hours = HOURS.get(unit!);
+    const overdue = value <= 0;
+    const share = hours === undefined ? null : Math.min((value * hours) / life, 1);
+    const left = overdue ? 0 : share;
+    const percent = left === null ? null : uses ? usesLeft(value * hours!, life, overdue) : timeLeft(left);
+    const used = hours === undefined || uses ? null : Math.max(0, Math.round(life - value * hours));
+    log(
+      key,
+      left === null ? 'roborock-dashboard-card: no bar for %s: its unit is %s' : null,
+      key,
+      unit || 'none',
+    );
+    const text = hours === undefined && !uses ? words(from) : null;
+    parts.push({ key, percent, used, left, text, overdue });
+  }
+
+  const warnings: Warning[] = WARNINGS.filter(({ from }) => values.get(from)?.state === 'on').map(
+    ({ key }) => ({ key }),
+  );
+  for (const { error, from, fine } of ERRORS) {
+    const entity = values.get(from);
+    const tank = error === 'dock' && entity ? TANK_ERRORS.get(entity.state) : undefined;
+    const repeated = warnings.some((warning) => 'key' in warning && warning.key === tank);
+    if (error === 'dock') {
+      log(
+        'tank',
+        repeated ? 'roborock-dashboard-card: dock error not shown, the %s warning says it' : null,
+        tank,
+      );
+    }
+    if (entity && entity.state !== fine && !repeated) {
+      const text = hass.formatEntityState(entity);
+      // Core has no words for some errors, which then show as their keys.
+      warnings.push({ error, text: text === entity.state ? text.replace(/_/g, ' ') : text });
+    }
+  }
+
+  const drying = Number(values.get('mop_drying_remaining_time')?.state) > 0;
+  // Core's sensor of charging has a device class instead of a translation key.
+  const charger = found?.untitled
+    .map((id) => hass.states[id])
+    .find((entity) => entity?.attributes.device_class === 'battery_charging');
+  const charging = charger?.state === 'on' ? true : charger?.state === 'off' ? false : null;
+  return {
+    progress: words('clean_percent'),
+    charging,
+    drying: drying ? words('mop_drying_remaining_time') : null,
+    warnings,
+    parts,
+    totals: {
+      count: words('total_cleaning_count'),
+      area: words('total_cleaning_area'),
+      time: words('total_cleaning_time'),
+      hours: wholeHours(values.get('total_cleaning_time')),
+    },
+  };
+}

@@ -48,6 +48,15 @@ export async function openDemo(page: Page, params: Partial<DemoParams> = {}): Pr
   return page.locator('roborock-dashboard-card');
 }
 
+/**
+ * The names of the tabs of a card opened on "Now", once its live data is there:
+ * that tells whether the Photos tab is, which a name taken before would miss.
+ */
+export async function tabNames(card: Locator): Promise<string[]> {
+  await expect(card.locator('.now-columns')).toBeVisible();
+  return card.locator('nav button').allTextContents();
+}
+
 /** Sets the width the page gives the card. */
 export async function setWidth(page: Page, px: number): Promise<void> {
   await page.locator('#stage').evaluate((stage: HTMLElement, width) => {
@@ -153,4 +162,28 @@ export function sticking(card: Locator): Promise<string[]> {
 /** Saves a picture of the card, to be looked at; nothing is compared with it. */
 export async function shot(card: Locator, testInfo: TestInfo, name: string): Promise<void> {
   await card.screenshot({ path: `e2e-screenshots/${testInfo.project.name}-${name}.png` });
+}
+
+/**
+ * Makes the stylesheet of the card what a browser without container units uses:
+ * without what it does not know (container units, containers, so that no
+ * container query holds, and `clip`) and with the rules it has for itself.
+ */
+export async function withoutContainerUnits(card: Locator) {
+  const left = await card.evaluate((host) => {
+    const style = [...host.shadowRoot!.querySelectorAll('style')].find((found) =>
+      found.textContent!.includes('@supports not (width: 1cqw)'),
+    )!;
+    // The text itself, which the card would not write again.
+    const text = style.firstChild as Text;
+    text.data = text.data
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace('@supports not (width: 1cqw)', '@supports (width: 1cqw)')
+      .replace(/[^;{}]*(\dcq(w|h|i|b|min|max)\b|container-type|\bcontainer:|overflow: clip)[^;{}]*;/g, '');
+    // Nothing of that is left but the condition of the rules for such a browser.
+    const rest = text.data.replace('@supports (width: 1cqw)', '');
+    return /\dcq|container-type|\bcontainer:|clip;|@supports/.exec(rest)?.[0] ?? null;
+  });
+  expect(left).toBeNull();
+  await drawn(card.page());
 }

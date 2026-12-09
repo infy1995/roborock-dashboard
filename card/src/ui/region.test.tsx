@@ -1,0 +1,156 @@
+import { useRef } from 'preact/hooks';
+import { mount } from '../testing/fake-hass';
+import { markScrolling, useScrollRegions } from './region';
+
+afterEach(() => document.body.replaceChildren());
+
+const attributes = (box: Element) => ['tabindex', 'role', 'aria-label'].map((name) => box.getAttribute(name));
+
+/** Holds what waits for the next frame; `next` runs it. */
+function frames() {
+  const waiting = new Map<number, () => void>();
+  let last = 0;
+  vi.stubGlobal('requestAnimationFrame', (callback: () => void) => {
+    waiting.set((last += 1), callback);
+    return last;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (handle: number) => waiting.delete(handle));
+  return {
+    waiting,
+    next() {
+      const now = [...waiting.values()];
+      waiting.clear();
+      now.forEach((callback) => callback());
+    },
+  };
+}
+
+describe('the boxes that may scroll', () => {
+  it('are regions exactly while the stylesheet lets them scroll', () => {
+    const root = document.body.appendChild(document.createElement('div'));
+    root.innerHTML = '<div data-scroll-name="List"></div><div data-scroll-name="Map" style="overflow-y: scroll"></div><p></p>';
+    const [list, map] = [...root.children] as HTMLElement[];
+    markScrolling(root);
+    expect([attributes(list), attributes(map)]).toEqual([
+      [null, null, null],
+      ['0', 'region', 'Map'],
+    ]);
+    list.style.overflowY = 'auto';
+    map.style.overflowY = 'visible';
+    markScrolling(root);
+    expect([attributes(list), attributes(map)]).toEqual([
+      ['0', 'region', 'List'],
+      [null, null, null],
+    ]);
+  });
+
+  it('are read again at each render, the box itself included', async () => {
+    function Box({ scrolls }: { scrolls: boolean }) {
+      const ref = useRef<HTMLDivElement>(null);
+      useScrollRegions(ref);
+      return <div ref={ref} data-scroll-name="Now" style={{ overflowY: scrolls ? 'auto' : 'visible' }} />;
+    }
+    const root = await mount(<Box scrolls />);
+    const box = root.querySelector('div')!;
+    expect(attributes(box)).toEqual(['0', 'region', 'Now']);
+    await mount(<Box scrolls={false} />, root);
+    expect(attributes(box)).toEqual([null, null, null]);
+  });
+
+  it('wait for a box that is not there', async () => {
+    function Nothing() {
+      useScrollRegions(useRef<HTMLDivElement>(null));
+      return <p>loading</p>;
+    }
+    const root = await mount(<Nothing />);
+    expect(root.textContent).toBe('loading');
+  });
+
+  it('follow the size of the box where the browser reports it', async () => {
+    const observed: Element[] = [];
+    let report = () => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          report = callback;
+        }
+        observe(element: Element) {
+          observed.push(element);
+        }
+        disconnect() {}
+      },
+    );
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    function Box() {
+      const ref = useRef<HTMLDivElement>(null);
+      useScrollRegions(ref);
+      return <div ref={ref} data-scroll-name="Now" />;
+    }
+    const frame = frames();
+    const root = await mount(<Box />);
+    const box = root.querySelector('div')!;
+    expect(observed).toEqual([box]);
+    box.style.overflowY = 'auto';
+    // In the next frame, once for all that were reported before it.
+    report();
+    report();
+    expect(attributes(box)).toEqual([null, null, null]);
+    expect(frame.waiting.size).toBe(1);
+    frame.next();
+    expect(attributes(box)).toEqual(['0', 'region', 'Now']);
+    // Not past the box.
+    report();
+    expect(frame.waiting.size).toBe(1);
+    await mount(<p />, root);
+    expect(frame.waiting.size).toBe(0);
+  });
+
+  it('arrange again when a box right in it changes its size alone', async () => {
+    const observed = new Set<Element>();
+    let report: (entries: { target: Element }[]) => void = () => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: typeof report) {
+          report = callback;
+        }
+        observe(element: Element) {
+          observed.add(element);
+        }
+        disconnect() {}
+      },
+    );
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    /** What the browser reports of a box whose size changed, if it is watched. */
+    const resize = (box: Element) => {
+      if (observed.has(box)) {
+        report([{ target: box }]);
+      }
+    };
+    const arrange = vi.fn();
+    function Box() {
+      const ref = useRef<HTMLDivElement>(null);
+      useScrollRegions(ref, arrange);
+      return (
+        <div ref={ref} data-scroll-name="Now">
+          <section class="warnings" />
+          <div class="list" />
+        </div>
+      );
+    }
+    const frame = frames();
+    const root = await mount(<Box />);
+    const warnings = root.querySelector('.warnings')!;
+    arrange.mockClear();
+    // The warnings grow while the columns keep their size.
+    resize(warnings);
+    frame.next();
+    expect(arrange).toHaveBeenCalledOnce();
+    expect(arrange).toHaveBeenCalledWith(root.querySelector('[data-scroll-name]'));
+  });
+});

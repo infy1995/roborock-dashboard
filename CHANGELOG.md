@@ -28,6 +28,34 @@ changes bump the minor version.
   obstacle. Select one to see what it is and its photo; with "Save obstacle
   photos" off, the photo is shown and not saved. If you turned on the Roborock
   integration's own obstacle drawing, you can turn it off to avoid double marks.
+- **"Now" uses a large screen.** From about 1400 px wide (a panel view on a
+  monitor) "Now" has three columns: tiles on the left, the map in the middle
+  and the clean on the right; they stay while a clean runs. There the cleans
+  before the last one and the totals stay at the bottom, and in a window high
+  enough the steps of the last clean scroll between them and its head. On a
+  laptop and a phone the tiles come below the clean, and in a panel view the
+  column beside the map scrolls as one list while the map stays; while a clean
+  runs that list ends at the newest step and follows it. Nowhere does a part
+  scroll inside another part that scrolls.
+- **One look and one width.** Every part of the card stands in the same thin
+  frame with a small title, in "Now", "History" and "Photos", and the header,
+  the tabs and every tab are at most 1600 px wide at the browser's default
+  text size (wider with larger text), in the middle of a large screen.
+- **Battery icon.** The battery level in the header has an icon that fills with
+  it, turns to the warning colour at 20% and shows a bolt while the vacuum
+  charges.
+- **Tiles with what Home Assistant knows about your vacuum and dock.** While
+  cleaning: progress, area and time of the clean. Between cleans: each part as
+  the Roborock app's maintenance screen shows it, the share of its life left,
+  the hours used and a bar, and "Replace" for one that is due. Always, while it
+  applies: the mop drying time. Warnings for the water tanks and for errors of
+  the vacuum and the dock come first, before the map. They come from the
+  entities of the Roborock integration; a value it does not have is left out,
+  and nothing on the vacuum can be changed from them.
+- **More about the last clean.** Between cleans "Now" shows the steps of the
+  last clean, the three cleans before it (each opens in the history) and the
+  totals of all cleans, the cleaning time in whole hours as in the Roborock app. The steps are read from the saved history, without
+  asking the robot.
 - Websocket API: new commands `roborock_dashboard/photos`,
   `roborock_dashboard/subscribe_photos`, `roborock_dashboard/photo_update`,
   `roborock_dashboard/photo_delete` and `roborock_dashboard/obstacle_photo`, and

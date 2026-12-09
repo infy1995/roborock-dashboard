@@ -6,7 +6,10 @@ description: Use when reviewing a change, a branch or a pull request of this rep
 # Review checklist
 
 First review the change as you normally would, for correctness and the rules in
-[AGENTS.md](../../../AGENTS.md), and report whatever you find. Then go through
+[AGENTS.md](../../../AGENTS.md), and report whatever you find. A change in
+`card/` or of what the card shows is also checked against
+[FRONTEND.md](../../../FRONTEND.md), each of its numbered rules; a broken one is
+a finding. Then go through
 these six checks: the kinds of problems that reviews here have passed and that
 were found later. They add to the review and do not limit what you look for.
 
@@ -69,7 +72,7 @@ cut off on a wide, low map.
 ### 6. A promise nothing keeps
 
 For each new or changed sentence in `README.md`, `docs/`, `CHANGELOG.md`,
-`ARCHITECTURE.md` or a docstring, find the code that makes it true, also when
+`ARCHITECTURE.md`, `FRONTEND.md` or a docstring, find the code that makes it true, also when
 something fails. Use the new behaviour in the card demo, and run a changed
 script with the options it accepts.
 

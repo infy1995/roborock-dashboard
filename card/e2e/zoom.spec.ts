@@ -2,7 +2,17 @@
 // picture is transformed, within the frame the card gave the map.
 import type { Locator, Page } from '@playwright/test';
 import type { RoborockDashboardCard } from '../src/card/element';
-import { drawn, expect, loadedMap, openDemo, setWidth, shot, sticking, test } from './card';
+import {
+  drawn,
+  expect,
+  loadedMap,
+  openDemo,
+  setWidth,
+  shot,
+  sticking,
+  test,
+  withoutContainerUnits,
+} from './card';
 
 const box = async (found: Locator) => (await found.boundingBox())!;
 
@@ -270,30 +280,6 @@ for (const view of ['card', 'panel'] as const) {
   });
 }
 
-/**
- * Makes the stylesheet of the card what a browser without container units uses:
- * without what it does not know (container units, `container-type` and `clip`)
- * and with the rules it has for itself.
- */
-async function withoutContainerUnits(card: Locator) {
-  const left = await card.evaluate((host) => {
-    const style = [...host.shadowRoot!.querySelectorAll('style')].find((found) =>
-      found.textContent!.includes('@supports not (width: 1cqw)'),
-    )!;
-    // The text itself, which the card would not write again.
-    const text = style.firstChild as Text;
-    text.data = text.data
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace('@supports not (width: 1cqw)', '@supports (width: 1cqw)')
-      .replace(/[^;{}]*(\dcq(w|h|i|b|min|max)\b|container-type|overflow: clip)[^;{}]*;/g, '');
-    // Nothing of that is left but the condition of the rules for such a browser.
-    const rest = text.data.replace('@supports (width: 1cqw)', '');
-    return /\dcq|container-type|clip;|@supports/.exec(rest)?.[0] ?? null;
-  });
-  expect(left).toBeNull();
-  await drawn(card.page());
-}
-
 for (const view of ['card', 'panel'] as const) {
   test(`without container units the map fits its view in the ${view} view`, async ({
     page,
@@ -433,6 +419,10 @@ for (const view of ['card', 'panel'] as const) {
     test('moves only as far as the view lets it, and not where it is narrower', async ({
       page,
     }, testInfo) => {
+      // A desktop below the three columns of a large panel, whose middle one is narrower.
+      if (testInfo.project.name === 'desktop') {
+        await page.setViewportSize({ width: 1300, height: 900 });
+      }
       const card = await open(page);
       const frame = card.locator('.map-view');
       const layer = card.locator('.map-zoom');

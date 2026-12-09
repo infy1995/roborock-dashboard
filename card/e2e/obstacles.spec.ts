@@ -3,6 +3,7 @@
 // demo's obstacles lie at made-up places of the drawn map; their photos are
 // drawings.
 import type { Locator, Page } from '@playwright/test';
+import type { RoborockDashboardCard } from '../src/card/element';
 import { drawn, expect, loadedMap, openDemo, resize, test } from './card';
 
 /** Where the demo puts its obstacles, in pixels of its map picture of 520 x 480. */
@@ -65,6 +66,21 @@ async function spot(card: Locator, at: { x: number; y: number }) {
   return { x: image.x + (at.x / 520) * image.width, y: image.y + (at.y / 480) * image.height };
 }
 
+/**
+ * The clean ends, and core tells nothing of the vacuum: without tiles the map of
+ * a large panel has all but the column of the last clean, as large as it gets.
+ */
+async function withoutTiles(page: Page, card: Locator) {
+  await page.getByRole('button', { name: 'Next update' }).click();
+  await expect(card.getByRole('heading', { level: 2 })).toHaveText('Docked');
+  await card.evaluate((element: RoborockDashboardCard) => {
+    const hass = element.hass!;
+    element.hass = { ...hass, entities: { 'vacuum.demo_robot': hass.entities['vacuum.demo_robot'] } };
+  });
+  await expect(card.locator('.tiles')).toHaveCount(0);
+  await loadedMap(card);
+}
+
 /** How wide a pin is to be: a twentieth of the whole map, from 32 to 56 px. */
 async function pinWidth(card: Locator) {
   const { width } = await box(card.locator('.map-zoom'));
@@ -124,6 +140,7 @@ test.describe('the size of a pin', { tag: '@desktop' }, () => {
   test('grows with a large map, up to 56 px', async ({ page }) => {
     await page.setViewportSize({ width: 2560, height: 1300 });
     const card = await openObstacles(page, { view: 'panel' });
+    await withoutTiles(page, card);
     const wanted = await pinWidth(card);
     expect(wanted).toBeGreaterThan(48);
     await expect
@@ -700,6 +717,7 @@ test.describe('pictures of the pins by the size of the map', { tag: '@desktop' }
       });
       await page.setViewportSize({ width: 2560, height: 1300 });
       const panel = await openObstacles(page, { theme, view: 'panel' });
+      await withoutTiles(page, panel);
       await expect
         .poll(async () => (await box(pin(panel, 'wire'))).width)
         .toBeGreaterThan(48);
