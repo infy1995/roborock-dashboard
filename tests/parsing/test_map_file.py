@@ -83,9 +83,13 @@ def test_an_unusable_file_header_raises(data: bytes) -> None:
         split_map_file(data)
 
 
-def test_a_file_over_the_limit_raises() -> None:
+def test_a_file_of_exactly_the_limit_is_read_and_one_byte_more_raises() -> None:
+    overhead = len(map_file(block(1)))
+    exact = map_file(block(1, bytes(MAX_MAP_BYTES - overhead)))
+    assert len(exact) == MAX_MAP_BYTES
+    assert [b.type for b in split_map_file(exact).blocks] == [1]
     with pytest.raises(MapFileParseError, match="too large"):
-        split_map_file(b"rr" + bytes(MAX_MAP_BYTES))
+        split_map_file(exact + b"\0")
 
 
 def test_errors_never_hold_the_bytes_of_the_file() -> None:

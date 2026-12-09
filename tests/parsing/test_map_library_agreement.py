@@ -18,6 +18,7 @@ from custom_components.roborock_dashboard.parsing.map_blocks import (
     MM_PER_CELL,
     MapData,
     MapPoint,
+    MapQuad,
     decode_map,
     to_cells,
 )
@@ -116,10 +117,10 @@ def ours(data: bytes) -> MapData:
     return decode_map(split_map_file(data))
 
 
-def corners(quad: object) -> tuple[int, ...]:
+def corners(quad: MapQuad) -> tuple[int, ...]:
     return tuple(
         coordinate for point in quad.points for coordinate in (point.x, point.y)
-    )  # type: ignore[attr-defined]
+    )
 
 
 def test_the_fields_both_decode_are_equal() -> None:
@@ -275,7 +276,7 @@ def test_the_grid_of_a_32_byte_header_is_the_same() -> None:
     "place",
     [(5 * 50, 3 * 50), (7 * 50 + 25, 6 * 50 + 25), (12 * 50 + 49, 8 * 50)],
 )
-def test_a_point_lands_one_row_above_where_the_library_puts_it(
+def test_a_point_lands_one_row_below_where_the_library_puts_it(
     place: tuple[int, int],
 ) -> None:
     # The library maps a point to the corner of its cell (its own row counts
