@@ -341,7 +341,22 @@ describe('map picture without container units', () => {
   });
 
   it('has a view high enough for the buttons in its corner, whatever the map', () => {
-    expect(STYLES).toContain('min-height: calc(32px + 2 * 8px);');
+    const rule = (selector: string) => {
+      const start = STYLES.indexOf(`\n${selector} {`);
+      return STYLES.slice(start, STYLES.indexOf('\n}', start));
+    };
+    expect(rule('.map-view')).toContain('min-height: calc(32px + 2 * 8px);');
+    // The layer of the buttons has the same minimum, and the box of the map.
+    expect(rule('.map-whole')).toContain('min-height: calc(32px + 2 * 8px);');
+    expect(rule('.map-whole')).toContain('pointer-events: none;');
+    expect(rule('.map-controls')).toContain('pointer-events: auto;');
+  });
+
+  it('has the layer of the buttons without a size of its own where container units are missing', () => {
+    const rules = STYLES.slice(STYLES.indexOf('@supports not (width: 1cqw)'));
+    expect(rules).toContain(
+      '.map-whole {\n    width: auto;\n    height: auto;\n    min-width: 0;\n    min-height: 0;\n  }',
+    );
   });
 });
 
@@ -469,7 +484,10 @@ describe('map picture zoom', () => {
     await load(root);
     expect(labels(root)).toEqual(['Zoom in', 'Zoom out', 'Show the whole map']);
     expect(root.querySelector('.map-view > .map-zoom > .map-clip > img.map')).not.toBeNull();
-    expect(root.querySelector('.map-view > .map-controls')).not.toBeNull();
+    // On the layer that has the box of the whole map, after the zoomed one.
+    expect(root.querySelectorAll('.map-view > .map-whole > .map-controls button')).toHaveLength(3);
+    expect(root.querySelector('.map-view > .map-zoom + .map-whole')).not.toBeNull();
+    expect(root.querySelector('.map-zoom .map-controls')).toBeNull();
     expect(transformOf(root)).toBe('');
     // A new picture in the same image keeps them, and a focus on one of them.
     control(root, 'Zoom in').focus();

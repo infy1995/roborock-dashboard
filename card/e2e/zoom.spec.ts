@@ -228,15 +228,15 @@ test('the view of the map cannot be scrolled', async ({ page }) => {
 });
 
 // A very tall map in a low window of the panel view is narrower than the three
-// buttons are side by side; they stay in the corner of the view, which is not.
+// buttons are side by side; they wrap inside the map's box, which is that narrow.
 test('all buttons stay usable on a very narrow map', { tag: '@desktop' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 520 });
   const card = await openDemo(page, { view: 'panel' });
   await loadedMap(card);
   await showPicture(card, 200, 1000);
   const frame = card.locator('.map-view');
-  // Narrow enough to matter: three buttons in a row take 112 px with their margin.
-  await expect.poll(async () => (await box(card.locator('.map-zoom'))).width).toBeLessThan(112);
+  // Narrow enough to matter: three buttons in a row take 120 px with the margin of their layer.
+  await expect.poll(async () => (await box(card.locator('.map-zoom'))).width).toBeLessThan(120);
   const view = await box(frame);
   expect(Math.abs(view.width - (await box(card.locator('.map-frame'))).width)).toBeLessThan(1);
   const map = await sides(card.locator('.map-zoom'));

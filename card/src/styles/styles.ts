@@ -351,7 +351,7 @@ dt {
   width: 100%;
   aspect-ratio: var(--map-w, 4) / var(--map-h, 3);
   max-height: var(--map-max-height, 28rem);
-  /* High enough for the buttons in its corner, also with a very low map, which
+  /* High enough for the buttons on the map, also with a very low map, which
      then lies in its middle. */
   min-height: calc(32px + 2 * 8px);
   /* A drag and a double click are for the map, not for selecting. */
@@ -420,17 +420,36 @@ dt {
   /* The ranks of its pins count only among them, under the buttons of the map. */
   isolation: isolate;
 }
-.map-controls {
+/* The layer of the buttons: the box of the whole map (the same formula as
+   .map-zoom's, the two must stay equal), at least as large as the buttons with
+   their margin, with the buttons in its lower right corner. It lies after the
+   zoomed layer and is not transformed, so the buttons do not move with a zoom.
+   It lets every click through; the buttons take their own. */
+.map-whole {
   position: absolute;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  width: min(100cqw, 100cqh * var(--map-w, 4) / var(--map-h, 3));
+  height: min(100cqh, 100cqw * var(--map-h, 3) / var(--map-w, 4));
+  min-width: calc(32px + 2 * 8px);
+  min-height: calc(32px + 2 * 8px);
+  padding: 8px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
+  pointer-events: none;
   /* Over the pins, also one with the focus. */
   z-index: 2;
-  right: 8px;
-  bottom: 8px;
+}
+.map-controls {
   display: flex;
-  /* In a view narrower than the three side by side. */
+  /* In a map narrower than the three side by side. */
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 4px;
+  max-width: 100%;
+  pointer-events: auto;
   /* Not the one of a map to drag, between the buttons. */
   cursor: default;
 }
@@ -1503,6 +1522,13 @@ dt {
     width: 100%;
     height: 0;
     padding-bottom: calc(100% * var(--map-h, 3) / var(--map-w, 4));
+  }
+  /* The layer of the buttons fills the view, which is as large as the map. */
+  .map-whole {
+    width: auto;
+    height: auto;
+    min-width: 0;
+    min-height: 0;
   }
 }
 `;

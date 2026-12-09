@@ -268,32 +268,35 @@ function Frame({
           {shown ? (
             <Loaded
               controls={
-                <div class="map-controls">
-                  <Control
-                    label={t('map.zoom_in')}
-                    off={zoom.scale === MAX_SCALE}
-                    onClick={() => set(zoomAt(current(), STEP, MIDDLE, room))}
-                  >
-                    +
-                  </Control>
-                  <Control
-                    label={t('map.zoom_out')}
-                    off={zoom.scale === 1}
-                    onClick={() => set(zoomAt(current(), 1 / STEP, MIDDLE, room))}
-                  >
-                    −
-                  </Control>
-                  <Control
-                    label={t('map.zoom_reset')}
-                    off={zoom.scale === 1}
-                    onClick={() => set(WHOLE)}
-                    button={reset}
-                    name="map-reset"
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
-                    </svg>
-                  </Control>
+                // The box of the whole map, outside the layer a zoom transforms.
+                <div class="map-whole">
+                  <div class="map-controls">
+                    <Control
+                      label={t('map.zoom_in')}
+                      off={zoom.scale === MAX_SCALE}
+                      onClick={() => set(zoomAt(current(), STEP, MIDDLE, room))}
+                    >
+                      +
+                    </Control>
+                    <Control
+                      label={t('map.zoom_out')}
+                      off={zoom.scale === 1}
+                      onClick={() => set(zoomAt(current(), 1 / STEP, MIDDLE, room))}
+                    >
+                      −
+                    </Control>
+                    <Control
+                      label={t('map.zoom_reset')}
+                      off={zoom.scale === 1}
+                      onClick={() => set(WHOLE)}
+                      button={reset}
+                      name="map-reset"
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
+                      </svg>
+                    </Control>
+                  </div>
                 </div>
               }
             >
