@@ -39,8 +39,8 @@ changes bump the minor version.
   scroll inside another part that scrolls.
 - **One look and one width.** Every part of the card stands in the same thin
   frame with a small title, in "Now", "History" and "Photos", and the header,
-  the tabs and every tab are at most 1600 px wide, in the middle of a large
-  screen.
+  the tabs and every tab are at most 1600 px wide at the browser's default
+  text size (wider with larger text), in the middle of a large screen.
 - **Battery icon.** The battery level in the header has an icon that fills with
   it, turns to the warning colour at 20% and shows a bolt while the vacuum
   charges.

@@ -9,7 +9,7 @@ import { isArea, roomName, withAreaNames } from '../../format/labels';
 import { groupSteps } from '../../format/steps';
 import { capitalize, DASH, formatArea, formatDuration } from '../../format/values';
 import { Section } from '../../ui/section';
-import { useStickToEnd } from '../../ui/stick';
+import { type StickMemory, useStickToEnd } from '../../ui/stick';
 import { Timeline } from '../../ui/timeline';
 
 /** The small steps of the current room shown without asking. */
@@ -55,12 +55,23 @@ export const stepsKey = (fixed: boolean | undefined, live: LivePayload) =>
   JSON.stringify([fixed, live.events]);
 
 /** The steps of the clean in progress; where they scroll on their own they stay at the newest. */
-export function CleanSteps({ live, t, fixed }: { live: LivePayload; t: Translate; fixed?: boolean }) {
+export function CleanSteps({
+  live,
+  t,
+  fixed,
+  atEnd,
+}: {
+  live: LivePayload;
+  t: Translate;
+  fixed?: boolean;
+  /** Shared with the columns, which scroll instead in two columns. */
+  atEnd: StickMemory;
+}) {
   const groups = useMemo(() => groupSteps(live.events), [live.events]);
   const rooms = withAreaNames(live.rooms, live.events, t);
   const column = useRef<HTMLElement>(null);
   const key = useMemo(() => stepsKey(fixed, live), [fixed, live.events]);
-  useStickToEnd(column, key);
+  useStickToEnd(column, key, true, atEnd);
   return (
     <Section class="steps" sectionRef={column} data-scroll-name={t('region.steps')}>
       {!live.supports_live ? (

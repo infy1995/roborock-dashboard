@@ -635,6 +635,67 @@ test('warnings that grow alone crowd three columns without a loop of sizes', {
   expect(await page.evaluate(() => (window as { loops?: string[] }).loops)).toEqual([]);
 });
 
+// In three columns the steps of a clean scroll, in two the columns: where the
+// user left the one counts for the other when the width changes which scrolls.
+// Each from a page of its own: the browser keeps where a box was scrolled while
+// it does not scroll, and gives it back when it scrolls again.
+for (const from of ['three', 'two'] as const) {
+test(`a change from ${from} columns keeps where the user left the steps`, {
+  tag: '@desktop',
+}, async ({ page }) => {
+  await page.setViewportSize(from === 'three' ? { width: 2400, height: 560 } : { width: 1184, height: 560 });
+  const card = await open(page, { view: 'panel' });
+  const steps = card.getByRole('region', { name: 'Steps', exact: true });
+  const columns = card.getByRole('region', { name: 'Now', exact: true });
+  /** How far the box is from its end, in px. */
+  const below = (region: Locator) =>
+    region.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop);
+  /** The user scrolls the box to its top, or to its end. */
+  const scroll = async (region: Locator, to: 'top' | 'end') => {
+    await region.evaluate((element, end) => {
+      element.scrollTop = end ? element.scrollHeight : 0;
+    }, to === 'end');
+    await drawn(page);
+  };
+  const three = async () => {
+    await page.setViewportSize({ width: 2400, height: 560 });
+    await expectThreeColumns(card);
+    await drawn(page);
+    await expect(steps).toHaveCount(1);
+    await expect(columns).toHaveCount(0);
+  };
+  const two = async () => {
+    await page.setViewportSize({ width: 1184, height: 560 });
+    // The map beside the list, whose steps come last, after the tiles.
+    await expect(async () => {
+      const [frame, last] = await Promise.all([box(map(card)), box(clean(card))]);
+      expect(await clean(card).evaluate((element) => getComputedStyle(element).order)).toBe('1');
+      expect(last.x).toBeGreaterThanOrEqual(frame.x + frame.width);
+    }).toPass({ timeout: 5000 });
+    await drawn(page);
+    await expect(columns).toHaveCount(1);
+    await expect(steps).toHaveCount(0);
+  };
+  const first = from === 'three' ? steps : columns;
+  const other = from === 'three' ? columns : steps;
+  const [here, there] = from === 'three' ? [three, two] : [two, three];
+  await here();
+  await card.getByRole('button', { name: 'Show earlier', exact: true }).click();
+  // "Show earlier" does not scroll; the user goes to the newest step, then up.
+  await scroll(first, 'end');
+  expect(await below(first)).toBeLessThan(4);
+  await scroll(first, 'top');
+  expect(await below(first)).toBeGreaterThan(100);
+  // The other box does not go to its end.
+  await there();
+  expect(await below(other)).toBeGreaterThan(100);
+  // Back at the end there, the first box follows again.
+  await scroll(other, 'end');
+  await here();
+  await expect.poll(() => below(first)).toBeLessThan(4);
+});
+}
+
 test('three columns stay while a clean has nothing for the tiles yet', { tag: '@desktop' }, async ({
   page,
 }) => {

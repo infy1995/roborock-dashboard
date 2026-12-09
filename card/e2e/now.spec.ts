@@ -88,6 +88,23 @@ test('the card follows the vacuum to the end of its clean', async ({ page }) => 
   await expect(card.getByRole('button', { name: 'Details', exact: true })).toBeVisible();
 });
 
+// The steps of the last clean are those of another record when a newer clean
+// arrives: the focus in them goes to Details, which stays.
+test('the focus in the steps of the last clean goes to Details for a newer clean', async ({ page }) => {
+  await page.clock.setFixedTime(NOON);
+  const card = await openDemo(page, { state: 'new-clean' });
+  const details = card.getByRole('button', { name: 'Details', exact: true });
+  const ended = card.locator('.last-clean > p.secondary');
+  await expect(ended).toHaveText('Today, ended at 09:00');
+  const toggle = card.locator('.last-steps button.earlier');
+  await toggle.focus();
+  await expect(toggle).toBeFocused();
+  // Not a click, which would take the focus from the card.
+  await page.getByRole('button', { name: 'Next update' }).evaluate((next: HTMLElement) => next.click());
+  await expect(ended).toHaveText('Today, ended at 10:00');
+  await expect(details).toBeFocused();
+});
+
 test('without a map the steps share the card with the tiles', async ({ page }, testInfo) => {
   const card = await openDemo(page, { state: 'no-map' });
   await expect(card.locator('.step').first()).toBeVisible();

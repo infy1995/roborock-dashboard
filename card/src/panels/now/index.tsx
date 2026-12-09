@@ -6,7 +6,7 @@ import { capitalize, DASH } from '../../format/values';
 import { MapPicture, type OverlayPlace } from '../../ui/map-picture';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { useScrollRegions } from '../../ui/region';
-import { useStickToEnd } from '../../ui/stick';
+import { type StickMemory, useStickToEnd } from '../../ui/stick';
 import { CleanHeading, CleanSteps, stepsKey } from './current-clean';
 import { LastClean } from './last-clean';
 import { Tiles, Warnings } from './tiles';
@@ -73,16 +73,19 @@ function roomForSteps(columns: HTMLElement): number {
 function NowColumns({
   cleaning,
   follow,
+  atEnd,
   name,
   children,
 }: {
   cleaning: boolean;
   follow: string;
+  /** Shared with the steps, which scroll instead in three columns. */
+  atEnd: StickMemory;
   name: string;
   children: ComponentChildren;
 }) {
   const columns = useRef<HTMLDivElement>(null);
-  useStickToEnd(columns, follow, cleaning);
+  useStickToEnd(columns, follow, cleaning, atEnd);
   useScrollRegions(columns, arrange);
   return (
     // While it cleans the columns stay as they are, also while nothing is there
@@ -110,6 +113,9 @@ export function NowPanel(props: PanelProps) {
   const logged = useRef<string | null>(null);
   // Above the switch too, so that a pin with the focus outlives its map.
   const focusedPin = useRef<FocusedPin | null>(null);
+  // Where the user left the steps, whichever box scrolled them: the width of
+  // the card decides whether the steps or the columns scroll.
+  const atEnd = useRef(true);
   // Not past the panel: it stops listening for the user going elsewhere.
   useEffect(() => () => forgetPin(focusedPin), []);
   // The map left the page as the card cannot be seen: who comes back to it
@@ -208,7 +214,7 @@ export function NowPanel(props: PanelProps) {
       {/* The same tree with and without a map, in every form and while a clean
           starts and ends, so that the map, the steps and the tiles keep their
           state; the stylesheet places it. */}
-      <NowColumns cleaning={cleaning} follow={follow} name={t('region.now')}>
+      <NowColumns cleaning={cleaning} follow={follow} atEnd={atEnd} name={t('region.now')}>
         {warnings}
         <MapPicture
           picture={data.mapPicture(live.data.map_entity)}
@@ -222,7 +228,7 @@ export function NowPanel(props: PanelProps) {
           t={t}
         />
         {cleaning ? (
-          <CleanSteps live={live.data} t={t} fixed={props.fixed} />
+          <CleanSteps live={live.data} t={t} fixed={props.fixed} atEnd={atEnd} />
         ) : (
           <div class="beside" data-scroll-name={t('now.last_clean')}>
             <LastClean {...props} />

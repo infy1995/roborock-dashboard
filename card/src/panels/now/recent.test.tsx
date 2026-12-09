@@ -203,6 +203,74 @@ describe('the last clean with its steps', () => {
   });
 });
 
+describe('the focus when another clean becomes the last one', () => {
+  const newer = { ...NEWEST, record_id: NEWEST.record_id + 86_400 };
+  const focusLines = () => lines().filter((line) => line.includes('with the focus went'));
+
+  /** The last clean with two rooms, so that its steps have "Show earlier", focused. */
+  async function focusedInSteps(nav: Partial<Nav> = {}) {
+    const second = { time: 1700090950, type: 'segment_clean_start', raw_type: 42, values: { 2: 17 } };
+    answer = ready({ ...example, events: [...example.events!, second] } as RecordPayload);
+    const { root } = await show({}, nav);
+    const toggle = button(root, 'Show earlier')!;
+    toggle.focus();
+    expect(document.activeElement).toBe(toggle);
+    await mount(element({ history: list([newer, ...five]) }, nav), root);
+    expect(toggle.isConnected).toBe(false);
+    return root;
+  }
+
+  it('goes to Details when it was in the steps that went', async () => {
+    const root = await focusedInSteps();
+    expect(document.activeElement).toBe(button(root, 'Details'));
+    expect(focusLines()).toEqual([
+      'roborock-dashboard-card: the steps of the last clean with the focus went; focus to %s Details',
+    ]);
+  });
+
+  it('goes to the last clean itself without a History tab', async () => {
+    const root = await focusedInSteps({ available: (panel) => panel !== 'history' });
+    const section = root.querySelector<HTMLElement>('section.last-clean')!;
+    expect(document.activeElement).toBe(section);
+    // Not a stop of the Tab key.
+    expect(section.tabIndex).toBe(-1);
+    expect(focusLines()).toEqual([
+      'roborock-dashboard-card: the steps of the last clean with the focus went; focus to %s the last clean',
+    ]);
+  });
+
+  it('stays where it is when it was not in the steps', async () => {
+    const { root } = await show();
+    const details = button(root, 'Details')!;
+    details.focus();
+    await mount(element({ history: list([newer, ...five]) }), root);
+    expect(document.activeElement).toBe(details);
+    // Nothing focused: the card takes no focus.
+    details.blur();
+    const newest = { ...newer, record_id: newer.record_id + 86_400 };
+    await mount(element({ history: list([newest, newer, ...five]) }), root);
+    expect(document.activeElement).toBe(document.body);
+    // Nor while the clean shown has no steps.
+    answer = { status: 'loading' };
+    await mount(element({ history: list([newest, newer, ...five]) }), root);
+    expect(root.querySelector('.last-steps')).toBeNull();
+    await mount(element({ history: list([{ ...newest, record_id: newest.record_id + 1 }, ...five]) }), root);
+    expect(document.activeElement).toBe(document.body);
+    expect(focusLines()).toEqual([]);
+  });
+
+  it('stays where the user put it when the steps go for another reason', async () => {
+    const second = { time: 1700090950, type: 'segment_clean_start', raw_type: 42, values: { 2: 17 } };
+    answer = ready({ ...example, events: [...example.events!, second] } as RecordPayload);
+    const { root } = await show();
+    button(root, 'Show earlier')!.focus();
+    // The same last clean: only the steps of another clean move the focus.
+    await mount(element({ stateText: 'Charging' }), root);
+    expect(document.activeElement).toBe(button(root, 'Show earlier'));
+    expect(root.querySelector('section.last-clean')!.hasAttribute('tabindex')).toBe(false);
+  });
+});
+
 describe('the cleans before the last one', () => {
   it('lists the three before it, newest first, each opening its details in History', async () => {
     const shuffled = [five[3], five[0], five[4], five[1], five[2]];

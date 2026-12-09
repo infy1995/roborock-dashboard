@@ -34,8 +34,8 @@ Every part of a panel stands in the same thin frame with a small title: the last
 clean, "Before that", "In total", the steps, the tiles, the days of the history
 and of the photos, and the details and timeline of a clean. The warnings have
 the same frame in your theme's warning colour. The header, the tabs and every
-panel share one width: at most 1600 px (100rem), in the middle of a wider
-screen.
+panel share one width: at most 100rem, which is 1600 px at the browser's
+default text size and grows with larger text, in the middle of a wider screen.
 
 ## Now
 
@@ -167,7 +167,7 @@ Where the map stands goes by the width of the card, not of the screen:
 | below 560 px (a phone, most columns of a dashboard) | The map, below it the steps or the last clean, then the [tiles](#tiles). |
 | 560 to 999 px | The map beside them, in two equal columns; the tiles below the steps or the last clean. |
 | 1000 to 1399 px (for example a panel view on a laptop) | A large map, with the steps or the last clean in a narrow column on its right and the tiles below them. |
-| from 1400 px (for example a panel view on a monitor) | Three columns: the tiles on the left, the map in the middle, the steps or the last clean on the right. "Now" is then at most 1600 px wide, in the middle of the card. |
+| from 1400 px (for example a panel view on a monitor) | Three columns: the tiles on the left, the map in the middle, the steps or the last clean on the right. "Now" is then at most 100rem wide (1600 px at the default text size), in the middle of the card. |
 
 The map is at most 448 px high; from 700 px inside the card it may use the
 height of the window less the room for what is above it, if that is more. So
@@ -468,7 +468,10 @@ scroll. What does not fit scrolls on its own:
 
 While the vacuum cleans, the steps stay at the newest one. Scroll up to read
 earlier steps and they stay where you left them; scroll back to the end to follow
-again. "Show earlier" does not scroll; if you have not scrolled the steps
+again. That holds also when the window gets narrower or wider and the list
+beside the map scrolls instead of the steps, or the other way round: the card
+does not move the other one to the newest step. (A box you scrolled before may
+come back where you left it then.) "Show earlier" does not scroll; if you have not scrolled the steps
 yourself, the next new step shows the end again.
 
 Each part that scrolls can be reached with the Tab key and scrolled with the

@@ -363,9 +363,11 @@ function recordPayload(scenario: Scenario, updated: boolean, id: number): Record
     throw { code: 'not_found' };
   }
   if (id === record.record_id) {
-    // The steps of the running clean, for a last clean with more than fit.
-    const steps = scenario === 'long-clean' ? events : record.events!;
-    const rooms = scenario === 'long-clean' ? { ...record.rooms, ...active.rooms } : record.rooms;
+    // The steps of the running clean, for a last clean with more than fit, and
+    // with earlier steps to show before a newer clean comes.
+    const many = scenario === 'long-clean' || scenario === 'new-clean';
+    const steps = many ? events : record.events!;
+    const rooms = many ? { ...record.rooms, ...active.rooms } : record.rooms;
     return { ...record, ...summary, rooms, events: stepsFrom(steps, summary.begin) };
   }
   return {

@@ -86,7 +86,11 @@ What the card does today, in every panel:
   and after a failed read.
 - **Failed read:** a notice in the alert role with the code. While Home
   Assistant is away it says the card asks again by itself; it does, without
-  timers. Data shown before stays.
+  timers. Data shown before stays while it is asked for again. Two failures
+  keep it: a failed request for more of it (older cleans of the history), which
+  shows the notice with it, and a failed new read of an open clean after a
+  change of the history, which only logs. Any other rejection, also of a
+  request repeated after a reconnect, shows the notice in place of the data.
 - **Missing picture:** an empty frame keeps the room of a map that comes back by
   itself; a photo that cannot be loaded says so in its frame.
 
@@ -98,10 +102,13 @@ What the card does today, in every panel:
   the order of reading; a box that scrolls on its own is a region with a name.
   The focus is shown with an outline in the primary colour, drawn inside where
   something scrolls so that it is not cut off. When content goes, the focus
-  moves to what took its place, not to the page.
+  moves to what took its place, not to the page; the steps of a last clean
+  that a newer clean replaces give it to "Details" (to the last clean itself
+  without a History tab), if they had it.
 - **Nothing jumps:** "Show earlier" opens below its button; the steps of a
   running clean stay at their end until the user scrolls away, also the list
-  beside the map in two columns; the history list keeps its place when a newer
+  beside the map in two columns, and the user's last scroll of either counts
+  when a change of width makes the other one scroll; the history list keeps its place when a newer
   clean arrives; a warning that comes or goes, a clean that starts or ends and a
   change of width remount nothing.
 

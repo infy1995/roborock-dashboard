@@ -48,6 +48,15 @@ export async function openDemo(page: Page, params: Partial<DemoParams> = {}): Pr
   return page.locator('roborock-dashboard-card');
 }
 
+/**
+ * The names of the tabs of a card opened on "Now", once its live data is there:
+ * that tells whether the Photos tab is, which a name taken before would miss.
+ */
+export async function tabNames(card: Locator): Promise<string[]> {
+  await expect(card.locator('.now-columns')).toBeVisible();
+  return card.locator('nav button').allTextContents();
+}
+
 /** Sets the width the page gives the card. */
 export async function setWidth(page: Page, px: number): Promise<void> {
   await page.locator('#stage').evaluate((stage: HTMLElement, width) => {

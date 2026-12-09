@@ -1,7 +1,7 @@
 // Every section of every tab is the card's one section: the same frame, padding
 // and title, no frame inside a frame; only the warnings have their own colour.
 // The tabs are walked by their buttons, so that one added later is checked too.
-import { expect, openDemo, test } from './card';
+import { drawn, expect, openDemo, tabNames, test } from './card';
 
 /** What each section, each title and each frame of the tab shown looks like. */
 const look = (panel: Element) => {
@@ -81,7 +81,11 @@ for (const state of ['photos', 'warnings', 'cleaning'] as const) {
   test(`every section of every tab has the shared frame: ${state}`, async ({ page }) => {
     const card = await openDemo(page, { view: 'panel', state });
     const tabs = card.locator('nav button');
-    const names = (await tabs.count()) === 0 ? [''] : await tabs.allTextContents();
+    const found = await tabNames(card);
+    if (state === 'photos') {
+      expect(found).toContain('Photos');
+    }
+    const names = found.length === 0 ? [''] : found;
     for (const name of names) {
       if (name) {
         await tabs.filter({ hasText: name }).click();
@@ -111,6 +115,8 @@ for (const [width, height] of [
     tag: '@desktop',
   }, async ({ page }) => {
     await page.setViewportSize({ width, height });
+    /** How many boxes scroll on each tab, to show that the walk saw some. */
+    const scrolling: Record<string, number> = {};
     for (const state of ['photos', 'cleaning'] as const) {
       const card = await openDemo(page, { view: 'panel', state });
       await expect(card.locator('.shell')).toHaveClass(/fixed/);
@@ -119,27 +125,46 @@ for (const [width, height] of [
         await expect(card.locator('.last-steps .step').first()).toBeVisible();
       }
       const tabs = card.locator('nav button');
-      for (const name of await tabs.allTextContents()) {
+      const names = await tabNames(card);
+      if (state === 'photos') {
+        expect(names).toContain('Photos');
+      }
+      for (const name of names) {
         await tabs.filter({ hasText: name }).click();
         await expect(card.locator('.panel section').first()).toBeVisible();
-        await page.waitForTimeout(300);
-        const found = await card.evaluate((host) => {
-          const all = [...host.shadowRoot!.querySelectorAll('*')].filter((element) => {
-            const { overflowY } = getComputedStyle(element);
-            return (
-              (overflowY === 'auto' || overflowY === 'scroll') && element.scrollHeight > element.clientHeight + 1
-            );
+        const scan = () =>
+          card.evaluate((host) => {
+            const all = [...host.shadowRoot!.querySelectorAll('*')].filter((element) => {
+              const { overflowY } = getComputedStyle(element);
+              return (
+                (overflowY === 'auto' || overflowY === 'scroll') && element.scrollHeight > element.clientHeight + 1
+              );
+            });
+            return {
+              boxes: all.map((element) => element.className),
+              unnamed: all
+                .filter((element) => element.getAttribute('role') !== 'region' || !element.getAttribute('aria-label'))
+                .map((element) => element.className),
+              nested: all.filter((element) => all.some((other) => other !== element && other.contains(element)))
+                .length,
+            };
           });
-          return {
-            unnamed: all
-              .filter((element) => element.getAttribute('role') !== 'region' || !element.getAttribute('aria-label'))
-              .map((element) => element.className),
-            nested: all.filter((element) => all.some((other) => other !== element && other.contains(element))).length,
-          };
-        });
-        expect(found, `${state} ${name}`).toEqual({ unnamed: [], nested: 0 });
+        // Once what the tab reads has come and the boxes have settled: the same
+        // in two frames in a row.
+        await expect(async () => {
+          await expect(card.locator('.panel')).not.toContainText('Loading');
+          const found = await scan();
+          await drawn(page);
+          expect(await scan(), `${state} ${name}: settled`).toEqual(found);
+          expect({ unnamed: found.unnamed, nested: found.nested }, `${state} ${name}`).toEqual({
+            unnamed: [],
+            nested: 0,
+          });
+          scrolling[`${state} ${name}`] = found.boxes.length;
+        }).toPass({ timeout: 5000 });
       }
     }
+    expect(Object.values(scrolling).some((count) => count > 0), JSON.stringify(scrolling)).toBe(true);
   });
 }
 
