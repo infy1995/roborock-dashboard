@@ -21,6 +21,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CONF_KEEP_PAST_MAPS,
     CONF_LIVE_INTERVAL,
     CONF_PHOTO_DAYS,
     CONF_RETENTION,
@@ -77,7 +78,7 @@ class DashboardConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class DashboardOptionsFlow(OptionsFlow):
-    """Retention, live refresh interval and the saving of obstacle photos."""
+    """Retention, live refresh interval, obstacle photos and past-clean maps."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -103,6 +104,10 @@ class DashboardOptionsFlow(OptionsFlow):
                     CONF_PHOTO_DAYS,
                     default=options.get(CONF_PHOTO_DAYS, DEFAULT_PHOTO_DAYS),
                 ): _number(MIN_PHOTO_DAYS, MAX_PHOTO_DAYS, "d"),
+                probatio.Required(
+                    CONF_KEEP_PAST_MAPS,
+                    default=options.get(CONF_KEEP_PAST_MAPS, True),
+                ): BooleanSelector(),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)

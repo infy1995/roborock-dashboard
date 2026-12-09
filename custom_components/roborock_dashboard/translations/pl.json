@@ -42,13 +42,15 @@
           "retention_cleans": "Liczba sprzątań do zachowania na odkurzacz",
           "live_refresh_seconds": "Interwał odświeżania na żywo",
           "save_obstacle_photos": "Zapisuj zdjęcia przeszkód",
-          "photo_retention_days": "Przechowuj zdjęcia przez"
+          "photo_retention_days": "Przechowuj zdjęcia przez",
+          "keep_past_maps": "Przechowuj mapy minionych sprzątań"
         },
         "data_description": {
           "retention_cleans": "Liczba minionych sprzątań przechowywanych w historii każdego odkurzacza. Od 10 do 1000.",
           "live_refresh_seconds": "Minimalna liczba sekund między odczytami osi czasu sprzątania na żywo, gdy odkurzacz sprząta (od 5 do 120).",
           "save_obstacle_photos": "Przechowuje na tym Home Assistancie (także w kopiach zapasowych) zdjęcia przeszkód i zwierząt robione przez odkurzacz. To zdjęcia z kamery w Twoim domu.",
-          "photo_retention_days": "Po tylu dniach zdjęcie jest usuwane (od 1 do 90)."
+          "photo_retention_days": "Po tylu dniach zdjęcie jest usuwane (od 1 do 90).",
+          "keep_past_maps": "Odczytuje i przechowuje plan pomieszczeń każdego zakończonego sprzątania, wraz z trasą i znacznikami przeszkód, na tym Home Assistancie (także w kopiach zapasowych). Wyłączone: żadna mapa nie jest odczytywana ani zapisywana. Zapisane już mapy zostają i znikają razem ze swoimi sprzątaniami."
         }
       }
     }

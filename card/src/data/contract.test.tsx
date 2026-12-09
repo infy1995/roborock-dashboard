@@ -7,6 +7,7 @@ import history from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import obstaclePhoto from '../../../tests/fixtures/websocket/obstacle_photo.json';
+import pastMaps from '../../../tests/fixtures/websocket/past_map.json';
 import photos from '../../../tests/fixtures/websocket/photos.json';
 import record from '../../../tests/fixtures/websocket/record.json';
 import { createTranslator } from '../i18n';
@@ -24,6 +25,7 @@ import {
 import type {
   HistoryPayload,
   LivePayload,
+  PastMapPayload,
   PhotosPayload,
   RecordPayload,
   RecordSummary,
@@ -58,12 +60,32 @@ describe('the payload examples', () => {
   // misses a field of types.ts or holds a value of another type. `Required`:
   // also the fields an older integration left out are in the examples.
   it('are what types.ts describes', () => {
+    // The status is a plain string in JSON: stated here, the rest is checked.
+    const kept: PastMapPayload[] = [
+      { ...record.past_map, status: 'ready' },
+      { ...pastMaps.ready, status: 'ready' },
+      { ...pastMaps.pending, status: 'pending' },
+      { ...pastMaps.unavailable, status: 'unavailable' },
+      { ...pastMaps.unavailable_saving_off, status: 'unavailable' },
+    ];
+    expect(kept.map(({ status }) => status)).toEqual(['ready', 'ready', 'pending', 'unavailable', 'unavailable']);
+    expect([record.past_map.status, pastMaps.ready.status, pastMaps.pending.status]).toEqual([
+      'ready',
+      'ready',
+      'pending',
+    ]);
+    // The pins of a past map never ask the robot for a photo, and give a link or none.
+    expect(record.past_map.obstacles.items.map((pin) => pin.id)).toEqual([null, null]);
     const live: Required<LivePayload>[] = [liveActive, liveIdle].map((payload) => ({
       ...payload,
       events: steps(payload.events),
     }));
     const list: HistoryPayload = { ...history, records: history.records.map(known) };
-    const one: Required<RecordPayload> = { ...known(record), events: steps(record.events) };
+    const one: Required<RecordPayload> = {
+      ...known(record),
+      events: steps(record.events),
+      past_map: kept[0],
+    };
     const saved: PhotosPayload = photos;
     expect([live.length, list.records.length, one.record_id, saved.photos.length]).toEqual([
       2,
@@ -109,6 +131,19 @@ describe('the requests', () => {
       requests.photo_delete,
       requests.obstacle_photo,
     ]);
+  });
+
+  it('ask for the map of a past clean as the integration expects', () => {
+    expect(requests.record_map).toEqual({
+      type: 'roborock_dashboard/record_map',
+      entity_id: requests.record.entity_id,
+      record_id: RECORD_ID,
+    });
+    expect(requests.record_map_without_fetch).toEqual({ ...requests.record_map, fetch: false });
+    // One side only until the card asks: the refusals are the integration's.
+    expect(errors.record_map).toEqual(['busy', 'not_found', 'unavailable']);
+    expect(pastMaps.busy.code).toBe('busy');
+    expect(errors.record_map).toContain(pastMaps.busy.code);
   });
 
   it('report the code of the refusal of the example', async () => {

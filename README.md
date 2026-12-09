@@ -72,7 +72,9 @@ data to nobody. Only if you turn it on, it also keeps the
 [obstacle photos](https://github.com/infy1995/roborock-dashboard/blob/main/docs/photos.md),
 camera pictures of your home, in your Home Assistant and its backups. Without
 that, a photo is asked for only when you select an obstacle on the card's map,
-shown and not saved.
+shown and not saved. Unless you turn off the option "Keep maps of past cleans",
+it also keeps the floor plan of each finished clean, with its path and obstacle
+pins, in your Home Assistant and its backups.
 
 ## Documentation
 

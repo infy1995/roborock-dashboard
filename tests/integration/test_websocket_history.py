@@ -66,6 +66,7 @@ DETAIL_KEYS = SUMMARY_KEYS | {
     "events",
     "rooms",
     "map_entity",
+    "past_map",
 }
 DOCKING = {**IDLE, "state": RoborockStateCode.emptying_the_bin}
 
@@ -1297,4 +1298,8 @@ async def test_history_and_record_fixtures_match_manager_payloads(
             "record_id": 1700090000,
         }
     )
-    assert as_json((await client.receive_json())["result"]) == as_json(record_fixture)
+    # The map of the clean is checked on its own (test_websocket_past_map.py).
+    result = (await client.receive_json())["result"]
+    assert result.pop("past_map") == {"status": "unavailable"}  # no map channel
+    assert record_fixture.pop("past_map")["status"] == "ready"
+    assert as_json(result) == as_json(record_fixture)

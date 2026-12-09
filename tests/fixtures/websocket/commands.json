@@ -29,6 +29,17 @@
       "record_id": 1700090000,
       "fetch": false
     },
+    "record_map": {
+      "type": "roborock_dashboard/record_map",
+      "entity_id": "vacuum.robot",
+      "record_id": 1700090000
+    },
+    "record_map_without_fetch": {
+      "type": "roborock_dashboard/record_map",
+      "entity_id": "vacuum.robot",
+      "record_id": 1700090000,
+      "fetch": false
+    },
     "photo_update": {
       "type": "roborock_dashboard/photo_update",
       "entity_id": "vacuum.robot",
@@ -48,6 +59,7 @@
   },
   "errors": {
     "record": ["not_found", "unavailable"],
+    "record_map": ["busy", "not_found", "unavailable"],
     "photo_update": ["not_found", "unavailable"],
     "photo_delete": ["not_found", "unavailable"],
     "obstacle_photo": ["busy", "no_photo", "not_found", "unavailable"]

@@ -40,7 +40,7 @@ from .parsing import (
     PastMapUnavailable,
     photo_uid,
 )
-from .past_map_store import PastMapStore
+from .past_map_store import PastMapStore, StoredMap
 from .photo_store import PhotoStore, vacuum_hash
 from .photos import PhotoCollector, unix_now
 from .source import (
@@ -84,6 +84,9 @@ class PhotoAnswer:
 
 # What a user who opens a past clean gets of its map.
 type PastMapStatus = Literal["ready", "pending", "unavailable", "busy"]
+
+# The one reason of an answer that the card is told: the option is off.
+REASON_SAVING_OFF = "saving off"
 
 
 @dataclass(frozen=True)
@@ -1432,6 +1435,22 @@ class VacuumManager:
                 type(err).__name__,
             )
 
+    def past_map_state(self, record_id: int) -> PastMapAnswer | StoredMap:
+        """Say where the map of a past clean stands now; nothing is asked.
+
+        The kept map, if the history still holds the record (a map is served only
+        with its record) and its file is there. Otherwise ``pending`` while the
+        integration may still fetch it, or ``unavailable`` with the reason (only
+        ``saving off`` is for the card). For a payload, which never sends a request.
+        """
+        if self.history.get(record_id) is None:
+            return PastMapAnswer("unavailable", "not in the history")
+        if (stored := self.past_maps.get(record_id)) is not None:
+            return stored
+        if (reason := self._map_unavailable(record_id)) is not None:
+            return PastMapAnswer("unavailable", reason)
+        return PastMapAnswer("pending")
+
     async def async_past_map(self, record_id: int, fetch: bool = True) -> PastMapAnswer:
         """Say where the map of a past clean stands; with ``fetch`` ask for it.
 
@@ -1500,7 +1519,7 @@ class VacuumManager:
     def _map_unavailable(self, record_id: int) -> str | None:
         """Why no map of this record will be fetched in this run, if anything."""
         if not self._maps_on():
-            return "saving off"
+            return REASON_SAVING_OFF
         if not self.source.supports_past_maps:
             return "robot or library has no past maps"
         if (why := self._maps_given_up.get(record_id)) is not None:

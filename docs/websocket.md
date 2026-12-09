@@ -7,8 +7,10 @@ Commands of the Home Assistant websocket API serve the live clean, the
 version 0.x. Like other websocket commands they need an authenticated
 connection; none needs an administrator. They only read, except
 `photo_update` and `photo_delete`, which change the photos saved in Home
-Assistant, and `obstacle_photo`, which may ask the robot for a photo and, with
-saving on, saves it. No command changes anything on the vacuum.
+Assistant, `obstacle_photo`, which may ask the robot for a photo and, with
+saving on, saves it, and `record_map`, which may ask the robot for the map of a
+past clean and, with "Keep maps of past cleans" on, keeps it. No command changes
+anything on the vacuum.
 
 | Command | What it returns |
 | --- | --- |
@@ -17,6 +19,7 @@ saving on, saves it. No command changes anything on the vacuum.
 | [`roborock_dashboard/history`](#roborock_dashboardhistory) | The finished cleans, in short. |
 | [`roborock_dashboard/subscribe_history`](#roborock_dashboardsubscribe_history) | The finished cleans, on every change. |
 | [`roborock_dashboard/record`](#roborock_dashboardrecord) | One finished clean, in full. |
+| [`roborock_dashboard/record_map`](#roborock_dashboardrecord_map) | Where the map of a finished clean stands, and the link to it. |
 | [`roborock_dashboard/photos`](#roborock_dashboardphotos) | The saved obstacle photos, once. |
 | [`roborock_dashboard/subscribe_photos`](#roborock_dashboardsubscribe_photos) | The saved obstacle photos, on every change. |
 | [`roborock_dashboard/photo_update`](#roborock_dashboardphoto_update) | Nothing; it stars or unstars a photo (adds it to favorites or removes it). |
@@ -194,7 +197,8 @@ null):
 | `timeline_status` | string | What there is of the steps of this clean, see below. |
 | `events` | list | The steps, in the order the robot sends them, each like an item of the [live payload](#live-payload); empty unless the status is `ready`. |
 | `rooms` | object | Room names of the map the clean was made on (`map_flag`), keyed by room number as a string, from the maps core holds, with the names that map has now; empty if the record names no map, the map is unknown or has no names, or they cannot be read. The names of the current map are never used instead. |
-| `map_entity` | string or null | The entity id of core's image entity of the map the clean was made on (`map_flag`), never that of the current map instead; null when it is unknown: the record names no map, core has no such map, or its image entity is not registered (a renamed map), disabled, not loaded or that of another map (see [troubleshooting](troubleshooting.md#log-messages-to-look-for)). |
+| `map_entity` | string or null | The entity id of core's image entity of the map the clean was made on (`map_flag`), never that of the current map instead; null when it is unknown: the record names no map, core has no such map, or its image entity is not registered (a renamed map), disabled, not loaded or that of another map (see [troubleshooting](troubleshooting.md#log-messages-to-look-for)). It is the fallback of a clean without a [map of its own](#the-map-of-a-past-clean). |
+| `past_map` | object | The map of this clean as the robot drew it then, see [below](#the-map-of-a-past-clean). Read from what is kept, without a request to the robot, whatever `fetch` says. |
 
 | `timeline_status` | Meaning |
 | --- | --- |
@@ -256,6 +260,78 @@ those attempts (except while the dock still works: such a record then stays
 is due and the request has run for more than 30 seconds (a live read due earlier
 waits for it), or the integration stops. A clean that starts does not abandon it.
 Requests are not queued, so ask again later.
+
+### The map of a past clean
+
+`past_map` has a `status`:
+
+| `status` | Meaning | Other fields |
+| --- | --- | --- |
+| `ready` | The map is kept. | `url`, `obstacles` |
+| `pending` | None is kept yet; the integration may still fetch it (in the background after a clean, or on [`record_map`](#roborock_dashboardrecord_map)). | none |
+| `unavailable` | None is kept and none will be fetched in this run: the robot or the library cannot read it, the robot does not list the clean, reading it was given up or the index of kept maps is unreadable, the record is not in the history, or the option is off. | `reason`, only `saving off` (the option "Keep maps of past cleans" is off); left out for every other cause |
+
+A map that is kept is shown whatever the option says, for as long as its record
+is in the history. A card that gets `pending` may ask
+[`record_map`](#roborock_dashboardrecord_map); `unavailable` is final for the
+run.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `url` | string | A signed link to the PNG picture of the map, made like those of the [photos](#roborock_dashboardphotos). The map and its link are served only to a signed-in user, and only while the history holds the record. One connection gets the same link on every read until half of its life is over, so a picture the card shows is not loaded again. The picture itself never goes over the websocket. |
+| `obstacles` | object or null | The obstacles on this map, as in the [live payload](#live-payload) (`width`, `height`, `items`), placed on the picture of `url`; null when they could not be placed (a rotated map). |
+
+An item of `obstacles` has the fields of the [live payload](#live-payload) with
+these differences: `id` is always null, since the card asks the robot for no
+photo here, and `photo_url` is a signed link to the photo this integration saved
+of that obstacle, or null when none is saved (the photo may have been deleted or
+may not have been saved). No id of the robot is in the payload. There is no floor
+field: the map is that of the clean, and `map_entity` is the fallback when there
+is no kept map.
+
+## `roborock_dashboard/record_map`
+
+```json
+{"id": 5, "type": "roborock_dashboard/record_map", "entity_id": "vacuum.my_vacuum", "record_id": 1700000000}
+```
+
+`fetch` is optional, true if left out; the card sends `"fetch": false` when it
+only reads again. The result is the [`past_map`](#the-map-of-a-past-clean) of the
+clean, so with `status` `ready`, `pending` or `unavailable`:
+
+```json
+{"status": "ready", "url": "/api/roborock_dashboard/past_map/0123456789abcdef/1700000000?authSig=example", "obstacles": null}
+```
+
+A map that is kept is answered at once. With `"fetch": false` nothing is asked
+of the robot and a map that is not kept is `pending`. Otherwise the robot is
+asked for the map of this one clean (the read-only `get_clean_record_map`, for
+the begin of the clean), the answer waits for it and the map is kept, when:
+
+- the option "Keep maps of past cleans" is on, the robot and the library can
+  read past maps, the robot lists the clean, the clean is read for good (not
+  while its record waits for a second read after the dock work) and reading its
+  map was not given up or stopped in this run;
+- no photo or past map request of any vacuum is in flight, and no live timeline
+  read, record or past timeline of this vacuum;
+- the last update of the core Roborock integration did not fail, and the
+  conditions of a [record asked on demand](#what-is-read-from-the-robot) hold
+  (a clean whose begin is not known yet, the record of the clean in progress and
+  the dock work stop it, as for a record).
+
+Requests are not queued, and a request in flight is never abandoned for this
+one, so ask again later. A request for the same clean that is already in flight
+is waited for.
+
+| Code | When |
+| --- | --- |
+| `busy` | A request is in the way, see above, or the request was abandoned. |
+| `not_found` | The history does not hold this `record_id` ("Record not found"). |
+| `unavailable` | The vacuum is not loaded or `entity_id` matches none ("Vacuum not found"). A map that will not come is not an error: it is the status `unavailable`. |
+
+The message of a `busy` error is `No map of this clean now: <reason>`, with a
+reason of the [`Past map`](troubleshooting.md#log-messages-to-look-for) log
+lines.
 
 ## `roborock_dashboard/photos`
 
@@ -395,12 +471,15 @@ log lines.
 
 | Code | When |
 | --- | --- |
-| `not_found` ("Vacuum not found") | The entity does not exist, has no device, or its device is not a vacuum this integration currently manages (for example while the integration is not loaded). `obstacle_photo` answers `unavailable` instead, and has [codes of its own](#roborock_dashboardobstacle_photo). |
+| `not_found` ("Vacuum not found") | The entity does not exist, has no device, or its device is not a vacuum this integration currently manages (for example while the integration is not loaded). `obstacle_photo` and `record_map` answer `unavailable` instead, and have codes of their own ([`obstacle_photo`](#roborock_dashboardobstacle_photo), [`record_map`](#roborock_dashboardrecord_map)). |
 | `not_found` ("Record not found") | `record` only: the id is neither stored nor in the robot's list of past cleans. |
 | `unavailable` ("Record not available now; try again later") | `record` only: the record is not stored and cannot be read now, or `fetch` is false (see above). |
 | `not_found` ("no such photo") | `photo_update` and `photo_delete` only: there is no saved photo with this `uid`. |
 | `unavailable` ("the index is unreadable" or "the index was not written") | `photo_update` and `photo_delete` only: the list of saved photos cannot be used or written. Nothing was changed. |
 | `invalid_format` | The request is malformed, for example `entity_id` is missing or not an entity id (Home Assistant's standard check), `limit` is out of range, `record_id` is not an integer, `fetch` or `starred` is not a boolean or `uid` is not 20 lowercase hexadecimal digits. |
+
+`record_map` has its own [codes](#roborock_dashboardrecord_map): it answers
+`unavailable` for a vacuum that is not loaded, like `obstacle_photo`.
 
 The [debug log](troubleshooting.md#log-messages-to-look-for) says why a record
 or its timeline was not read, and why a photo change was refused.
