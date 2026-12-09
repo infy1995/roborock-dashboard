@@ -1,7 +1,8 @@
-"""Pure parsing of clean timelines, clean records, the obstacles of the maps and
-blob responses, shaped like a future python-roborock module.
+"""Pure parsing of clean timelines, clean records, the obstacles of the maps,
+the map file and blob responses, shaped like a future python-roborock module.
 
-Must not import anything from Home Assistant.
+Must not import anything from Home Assistant. Nothing calls the map file parser
+yet.
 """
 
 from .blob import create_blob_response_decoder
@@ -15,6 +16,41 @@ from .enums import (
     CleanTimelineChangeSource,
     CleanTimelineEventType,
     CleanTimelineField,
+)
+from .map_blocks import (
+    MAX_GRID_CELLS,
+    MM_PER_CELL,
+    AutoZone,
+    BlockType,
+    CarpetFlags,
+    CarpetModeZone,
+    CellKind,
+    Furniture,
+    MapBlockError,
+    MapData,
+    MapGrid,
+    MapObstacleRecord,
+    MapPath,
+    MapPoint,
+    MapPose,
+    MapQuad,
+    MapWall,
+    MapZone,
+    PlankDirection,
+    Problem,
+    classify_cell,
+    decode_map,
+    floor_material,
+    room_of,
+    to_cells,
+)
+from .map_file import (
+    MAX_BLOCKS,
+    MAX_MAP_BYTES,
+    MapBlock,
+    MapFile,
+    MapFileParseError,
+    split_map_file,
 )
 from .models import CleanTimeline, CleanTimelineEvent, TimelinePage
 from .obstacles import (
@@ -32,7 +68,16 @@ from .obstacles import (
 from .record import CleanRecordDetail, CleanRecordParseError, parse_record_response
 
 __all__ = [
+    "MAX_BLOCKS",
+    "MAX_GRID_CELLS",
+    "MAX_MAP_BYTES",
+    "MM_PER_CELL",
     "OBSTACLE_KEYS",
+    "AutoZone",
+    "BlockType",
+    "CarpetFlags",
+    "CarpetModeZone",
+    "CellKind",
     "CleanRecordDetail",
     "CleanRecordParseError",
     "CleanTimeline",
@@ -41,13 +86,32 @@ __all__ = [
     "CleanTimelineEventType",
     "CleanTimelineField",
     "CleanTimelineParseError",
+    "Furniture",
+    "MapBlock",
+    "MapBlockError",
+    "MapData",
+    "MapFile",
+    "MapFileParseError",
+    "MapGrid",
     "MapObstacle",
+    "MapObstacleRecord",
     "MapObstacles",
+    "MapPath",
+    "MapPoint",
+    "MapPose",
+    "MapQuad",
+    "MapWall",
+    "MapZone",
     "ObstaclePhotoRef",
+    "PlankDirection",
+    "Problem",
     "SkippedObstacles",
     "TimelinePage",
+    "classify_cell",
     "create_blob_response_decoder",
+    "decode_map",
     "event_to_raw",
+    "floor_material",
     "is_rotated_map",
     "map_obstacles",
     "obstacle_photo_refs",
@@ -56,4 +120,7 @@ __all__ = [
     "parse_record_response",
     "parse_timeline_page",
     "photo_uid",
+    "room_of",
+    "split_map_file",
+    "to_cells",
 ]

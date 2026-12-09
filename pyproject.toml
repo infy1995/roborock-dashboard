@@ -77,6 +77,8 @@ modules = [
   "custom_components/roborock_dashboard/parsing/blob.py",
   "custom_components/roborock_dashboard/parsing/converter.py",
   "custom_components/roborock_dashboard/parsing/enums.py",
+  "custom_components/roborock_dashboard/parsing/map_blocks.py",
+  "custom_components/roborock_dashboard/parsing/map_file.py",
   "custom_components/roborock_dashboard/parsing/models.py",
   "custom_components/roborock_dashboard/parsing/obstacles.py",
   "custom_components/roborock_dashboard/parsing/record.py",
