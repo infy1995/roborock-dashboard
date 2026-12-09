@@ -22,6 +22,7 @@ from custom_components.roborock_dashboard.const import DOMAIN, ROBOROCK_DOMAIN
 from custom_components.roborock_dashboard.history_file import history_store_key
 from tests.entity_helpers import coordinator, entity_id, manager_of, setup_ours
 from tests.integration.test_websocket import _register_core_vacuum, _setup
+from tests.json_helpers import as_json
 from tests.live_helpers import ACTIVE, IDLE, FakeStatus, make_properties_api
 from tests.timeline_helpers import BASE, event, page
 
@@ -1196,8 +1197,7 @@ async def test_history_and_record_fixtures_match_manager_payloads(
     fixtures = Path(__file__).parents[1] / "fixtures" / "websocket"
     history_fixture = json.loads((fixtures / "history.json").read_text())
     record_fixture = json.loads((fixtures / "record.json").read_text())
-    # Flags are sent as integers; True == 1 would hide a boolean in the comparison.
-    assert type(record_fixture["complete"]) is int
+    # Compared as JSON: a flag sent as a boolean instead of 1 shows (as_json).
 
     raw_records = {
         1700090000: {
@@ -1288,7 +1288,7 @@ async def test_history_and_record_fixtures_match_manager_payloads(
     await client.send_json_auto_id(
         {"type": "roborock_dashboard/history", "entity_id": vacuum_id}
     )
-    assert (await client.receive_json())["result"] == history_fixture
+    assert as_json((await client.receive_json())["result"]) == as_json(history_fixture)
 
     await client.send_json_auto_id(
         {
@@ -1297,4 +1297,4 @@ async def test_history_and_record_fixtures_match_manager_payloads(
             "record_id": 1700090000,
         }
     )
-    assert (await client.receive_json())["result"] == record_fixture
+    assert as_json((await client.receive_json())["result"]) == as_json(record_fixture)

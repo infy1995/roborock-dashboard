@@ -111,6 +111,9 @@ A change that adds behaviour must be understandable from a debug log.
   [Coverage](CONTRIBUTING.md#coverage). A pull request does not lower the
   coverage of a module without saying why, and never adds a test only to reach
   a number, nor a `pragma: no cover` or `v8 ignore` without a written reason.
+- What the integration sends and what the card sends and expects are pinned by
+  the examples in `tests/fixtures/websocket/`, which both sides test against. A
+  change of a command, a payload or a refusal code changes them.
 - `ruff check .`, `ruff format --check .`, `mypy`,
   `python scripts/check_versions.py` and `python scripts/check_coverage.py`
   pass, and for the card `npm run verify` in `card/` (in WSL:

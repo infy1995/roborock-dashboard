@@ -27,6 +27,7 @@ from tests.entity_helpers import (
     send_manager_added,
     setup_ours,
 )
+from tests.json_helpers import as_json
 from tests.live_helpers import (
     ACTIVE,
     IDLE,
@@ -586,7 +587,7 @@ async def test_live_websocket_fixtures_match_manager_payload(
     await client.send_json_auto_id(
         {"type": "roborock_dashboard/live", "entity_id": vacuum_id}
     )
-    assert (await client.receive_json())["result"] == active_fixture
+    assert as_json((await client.receive_json())["result"]) == as_json(active_fixture)
 
     manager.live = LiveClean(
         supports_live=True,
@@ -599,4 +600,4 @@ async def test_live_websocket_fixtures_match_manager_payload(
     await client.send_json_auto_id(
         {"type": "roborock_dashboard/live", "entity_id": vacuum_id}
     )
-    assert (await client.receive_json())["result"] == idle_fixture
+    assert as_json((await client.receive_json())["result"]) == as_json(idle_fixture)

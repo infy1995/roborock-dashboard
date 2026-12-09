@@ -1,4 +1,5 @@
 import { render } from 'preact';
+import commands from '../../../tests/fixtures/websocket/commands.json';
 import historyExample from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
@@ -122,18 +123,19 @@ describe('shell', () => {
     expect(root.textContent).toContain('now false null');
   });
 
-  it('asks for 20 more cleans at a time, up to 1000', async () => {
+  it('asks for 20 more cleans at a time, up to the most the integration accepts', async () => {
     // Nothing confirms the subscriptions, which the card says as it ends them.
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
     const { root, fake } = await show(both);
-    expect(fake.latest('history').message.limit).toBe(20);
+    // The first and the largest request, as the integration's tests send them.
+    expect(fake.latest('history').message).toEqual(commands.requests.subscribe_history);
     await settle(() => button(root, 'History')!.click());
     await settle(() => button(root, 'more')!.click());
     expect(fake.latest('history').message.limit).toBe(40);
     for (let i = 0; i < 50; i += 1) {
       await settle(() => button(root, 'more')!.click());
     }
-    expect(fake.latest('history').message.limit).toBe(1000);
+    expect(fake.latest('history').message).toEqual(commands.requests.subscribe_history_most);
     debug.mockRestore();
   });
 

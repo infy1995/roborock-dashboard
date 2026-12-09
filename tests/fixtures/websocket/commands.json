@@ -1,0 +1,55 @@
+{
+  "requests": {
+    "subscribe_live": {
+      "type": "roborock_dashboard/subscribe_live",
+      "entity_id": "vacuum.robot"
+    },
+    "subscribe_history": {
+      "type": "roborock_dashboard/subscribe_history",
+      "entity_id": "vacuum.robot",
+      "limit": 20
+    },
+    "subscribe_history_most": {
+      "type": "roborock_dashboard/subscribe_history",
+      "entity_id": "vacuum.robot",
+      "limit": 1000
+    },
+    "subscribe_photos": {
+      "type": "roborock_dashboard/subscribe_photos",
+      "entity_id": "vacuum.robot"
+    },
+    "record": {
+      "type": "roborock_dashboard/record",
+      "entity_id": "vacuum.robot",
+      "record_id": 1700090000
+    },
+    "record_without_fetch": {
+      "type": "roborock_dashboard/record",
+      "entity_id": "vacuum.robot",
+      "record_id": 1700090000,
+      "fetch": false
+    },
+    "photo_update": {
+      "type": "roborock_dashboard/photo_update",
+      "entity_id": "vacuum.robot",
+      "uid": "00000000000000000001",
+      "starred": true
+    },
+    "photo_delete": {
+      "type": "roborock_dashboard/photo_delete",
+      "entity_id": "vacuum.robot",
+      "uid": "00000000000000000001"
+    },
+    "obstacle_photo": {
+      "type": "roborock_dashboard/obstacle_photo",
+      "entity_id": "vacuum.robot",
+      "uid": "00000000000000000001"
+    }
+  },
+  "errors": {
+    "record": ["not_found", "unavailable"],
+    "photo_update": ["not_found", "unavailable"],
+    "photo_delete": ["not_found", "unavailable"],
+    "obstacle_photo": ["busy", "no_photo", "not_found", "unavailable"]
+  }
+}

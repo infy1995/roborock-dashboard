@@ -20,6 +20,7 @@ from custom_components.roborock_dashboard.const import PHOTO_URL_HOURS
 from custom_components.roborock_dashboard.manager import PhotoAnswer, VacuumManager
 from custom_components.roborock_dashboard.photos import PHOTO_RUN
 from tests.entity_helpers import coordinator, manager_of, register_core_device
+from tests.json_helpers import as_json
 from tests.live_helpers import make_properties_api
 from tests.photo_helpers import (
     DUID,
@@ -129,7 +130,7 @@ async def test_the_list_is_that_of_the_card(  # noqa: PLR0913, PLR0917 - fixture
     for item, wanted in zip(result["photos"], expected["photos"], strict=True):
         item.update({key: wanted[key] for key in ("uid", "seen", "url")})
     # The fake vacuum has no photo trait, and saving is off by default.
-    assert result == expected | {"supported": False, "saving": False}
+    assert as_json(result) == as_json(expected | {"supported": False, "saving": False})
     assert "authSig" not in _ours(caplog)
     assert all(uid not in _ours(caplog) for uid in UIDS)
     other = await _ask(client, "photos", "vacuum.nothing")
