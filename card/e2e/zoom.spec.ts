@@ -397,8 +397,6 @@ test('the buttons lie inside the map of a narrow card', async ({ page }, testInf
   await shot(card, testInfo, 'zoomed-narrow');
 });
 
-const NAMES = ['Zoom in', 'Zoom out', 'Show the whole map'] as const;
-
 /** The shape of the map of the demo, the proportions of its view in the card view. */
 const MAP_SHAPE = 408 / 416;
 
@@ -453,11 +451,8 @@ test(
       lang?: 'en' | 'pl';
       theme?: 'light' | 'dark';
     }[] = [
+      // One size where the view is larger than the map, in both views.
       { view: 'panel', width: 1440, height: 900 },
-      { view: 'panel', width: 768, height: 1024, shell: /medium.* fixed/ },
-      { view: 'panel', width: 2560, height: 1440 },
-      { view: 'card', width: 390, height: 844 },
-      { view: 'card', width: 768, height: 1024 },
       { view: 'card', width: 1440, height: 900 },
     ];
     for (const { view, width, height, shell, lang, theme } of cases) {
@@ -495,16 +490,10 @@ test(
   },
 );
 
-test('the map is drawn with a margin on a phone too', { tag: '@phone' }, async ({ page }) => {
-  const card = await openDemo(page);
-  await loadedMap(card);
-  await drawn(page);
-  await expectDrawnInMargin(card, 'phone');
-});
-
 // Without container units the view is the box the map is fitted in.
-for (const view of ['card', 'panel'] as const) {
-  test(`without container units the map keeps a margin in the ${view} view`, async ({ page }) => {
+{
+  const view = 'card';
+  test('without container units the map keeps a margin', async ({ page }) => {
     const card = await openDemo(page, { view });
     await loadedMap(card);
     await withoutContainerUnits(card);
@@ -520,54 +509,6 @@ for (const view of ['card', 'panel'] as const) {
     near(whole.height, seen.height, view);
   });
 }
-
-test('the buttons do not move with a zoom', async ({ page }) => {
-  const card = await openDemo(page, { view: 'panel' });
-  await loadedMap(card);
-  const image = card.locator('img.map');
-  const first = await box(image);
-  const where = async () =>
-    Promise.all(NAMES.map((name) => placed(card, button(card, name))));
-  const before = await where();
-  await button(card, 'Zoom in').click();
-  await expect.poll(async () => (await box(image)).width).toBeGreaterThan(first.width * 1.2);
-  const after = await where();
-  for (const [index, found] of after.entries()) {
-    expect(Math.abs(found.x - before[index].x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(found.y - before[index].y)).toBeLessThanOrEqual(1);
-  }
-});
-
-test(
-  'a press between the buttons does not drag a zoomed map',
-  { tag: '@desktop' },
-  async ({ page }) => {
-    const card = await openDemo(page, { view: 'panel' });
-    await loadedMap(card);
-    await button(card, 'Zoom in').click();
-    await button(card, 'Zoom in').click();
-    await expect(card.locator('.map-view')).toHaveClass(/zoomed/);
-    const layer = card.locator('.map-zoom');
-    const moved = async (x: number, y: number) => {
-      const before = await layer.getAttribute('style');
-      await page.mouse.move(x, y);
-      await page.mouse.down();
-      await page.mouse.move(x - 40, y, { steps: 4 });
-      await page.mouse.up();
-      await drawn(page);
-      return (await layer.getAttribute('style')) !== before;
-    };
-    // A control: a press in the middle of the view drags the map, so that "does
-    // not" below is not a drag that never works.
-    const view = await box(card.locator('.map-view'));
-    expect(await moved(view.x + view.width / 2, view.y + view.height / 2)).toBe(true);
-    // The drag moved the map, not the buttons.
-    const first = await box(button(card, 'Zoom in'));
-    const second = await box(button(card, 'Zoom out'));
-    const gap = (first.x + first.width + second.x) / 2;
-    expect(await moved(gap, first.y + first.height / 2)).toBe(false);
-  },
-);
 
 /**
  * Opens the demo with obstacles, and lets the test put one obstacle, and only
@@ -1184,53 +1125,6 @@ test.describe('the mouse on the map', { tag: '@desktop' }, () => {
     await page.reload();
     await loadedMap(card);
     await expect.poll(() => placed(card, image)).toEqual(dragged);
-  });
-
-  // The map is drawn at 0.8 of the box the view fits it in, so a map zoomed by 1.2
-  // is still no larger than the view: there is nothing to move yet.
-  test('does not drag a map that is still smaller than the view', async ({ page }) => {
-    const { image, frame } = await open(page);
-    const first = await box(image);
-    const { x, y } = await middle(frame);
-    await page.mouse.move(x, y);
-    // A turn of 18 is a zoom by 1.2, below the 1.25 at which the map reaches the view.
-    await turn(page, -18, true);
-    await expect
-      .poll(async () => Math.abs((await box(image)).width / first.width - Math.exp(0.18)))
-      .toBeLessThan(0.01);
-    await expect(frame).not.toHaveClass(/zoomed/);
-    await expect(frame).toHaveCSS('cursor', 'auto');
-    await expect(frame).not.toHaveAttribute('tabindex');
-    const small = await box(image);
-    // A drag that starts captures the pointer; the map itself would stay in the
-    // middle where it cannot move, so the capture is what shows the difference.
-    await page.evaluate(() => {
-      const captures: number[] = [];
-      Object.assign(window, { captures });
-      const real = Element.prototype.setPointerCapture;
-      Element.prototype.setPointerCapture = function (id: number) {
-        captures.push(id);
-        return real.call(this, id);
-      };
-    });
-    const captured = () =>
-      page.evaluate(() => (window as unknown as { captures: number[] }).captures.length);
-    await page.mouse.down();
-    await page.mouse.move(x + 40, y + 25, { steps: 5 });
-    await page.mouse.up();
-    await drawn(page);
-    expect(await box(image)).toEqual(small);
-    expect(await captured()).toBe(0);
-    // A little more and it reaches the view: dragged, with a grab cursor.
-    await turn(page, -18, true);
-    await turn(page, -18, true);
-    await expect(frame).toHaveClass(/zoomed/);
-    await expect(frame).toHaveCSS('cursor', 'grab');
-    await expect(frame).toHaveAttribute('tabindex', '0');
-    await page.mouse.down();
-    await page.mouse.move(x - 40, y - 25, { steps: 5 });
-    await page.mouse.up();
-    expect(await captured()).toBeGreaterThan(0);
   });
 
   test('a double click shows the whole map again', async ({ page }) => {

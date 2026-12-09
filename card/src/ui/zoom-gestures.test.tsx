@@ -246,8 +246,11 @@ describe('map zoom by dragging with the mouse', () => {
     await pointer(image(root), 'pointerdown', { button: 2, buttons: 2 });
     await pointer(image(root), 'pointerdown', { pointerType: 'touch' });
     await pointer(root.querySelector('.map-controls button')!, 'pointerdown');
+    // The gap between the buttons is the group itself.
+    await pointer(root.querySelector('.map-controls')!, 'pointerdown');
     await pointer(view(root), 'pointermove', { x: 100 });
     expect(zoom()).toEqual(TWICE);
+    expect(capture).not.toHaveBeenCalled();
     memory.places.set('image.map', WHOLE);
     await pointer(image(root), 'pointerdown');
     expect(capture).not.toHaveBeenCalled();
