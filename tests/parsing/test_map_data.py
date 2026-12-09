@@ -9,8 +9,10 @@ import pytest
 from custom_components.roborock_dashboard.parsing import map_blocks, map_file
 from custom_components.roborock_dashboard.parsing.map_blocks import (
     MAX_GRID_CELLS,
+    MAX_RECORDS,
     AutoZone,
     BlockType,
+    CarpetFlags,
     CarpetModeZone,
     Furniture,
     MapBlockError,
@@ -28,8 +30,10 @@ from custom_components.roborock_dashboard.parsing.map_blocks import (
     decode_carpet_mode_zones,
     decode_furniture,
     decode_map,
+    decode_path,
     decode_path_kind,
     decode_plank_directions,
+    decode_selected_rooms,
     decode_whole_integer,
 )
 from custom_components.roborock_dashboard.parsing.map_file import (
@@ -481,3 +485,38 @@ def test_the_last_grid_decides_the_size_of_the_carpet() -> None:
     bad = decoded(first, last, block(17, bytes(6)))
     assert bad.carpet is None
     assert bad.problems == (Problem(17, "length"),)
+
+
+# The most records one block may decode into.
+
+
+def test_a_fixed_stride_block_may_hold_the_most_records_but_not_one_more() -> None:
+    assert len(decode_selected_rooms(parsed(block(11, bytes(MAX_RECORDS))))) == (
+        MAX_RECORDS
+    )
+    assert reason_of(decode_selected_rooms, block(11, bytes(MAX_RECORDS + 1))) == (
+        "records"
+    )
+
+
+def test_a_path_may_hold_the_most_points_but_not_one_more() -> None:
+    extra = le(4, 4) + le(0, 4)
+    exact = block(3, bytes(4 * MAX_RECORDS), count=0, header_extra=extra)
+    assert len(decode_path(parsed(exact)).points) == MAX_RECORDS
+    over = block(3, bytes(4 * (MAX_RECORDS + 1)), count=0, header_extra=extra)
+    assert reason_of(decode_path, over) == "records"
+
+
+def test_a_block_over_the_record_limit_stays_in_raw_with_its_reason() -> None:
+    result = decoded(block(11, bytes(MAX_RECORDS + 1)))
+    assert result.selected_rooms == ()
+    assert result.problems == (Problem(11, "records"),)
+    assert [b.type for b in result.raw] == [11]
+
+
+def test_visible_carpet_is_the_carpet_cells_that_are_not_removed() -> None:
+    assert CarpetFlags(bytes([1 + 8, 1 + 16, 1 + 8 + 16])).visible_carpet == set()
+    mixed = CarpetFlags(bytes([1, 1 + 8, 0, 8, 1 + 32, 1 + 16, 1]))
+    assert mixed.visible_carpet == {0, 4, 6}
+    assert mixed.carpet == {0, 1, 4, 5, 6}
+    assert mixed.removed == {1, 3, 5}

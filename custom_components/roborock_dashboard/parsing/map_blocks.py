@@ -4,7 +4,8 @@ Positions stay in millimetres, as the robot sends them; ``to_cells`` is the one
 conversion to grid cells. Layouts were compared with the app plugin. A block is
 decoded only once something needs it: every other block is kept as it came, in
 ``MapData.raw``, and one that does not fit its layout is kept there too, with a
-``Problem`` that names the reason and never holds any of its bytes.
+``Problem`` that names the reason (``length``, ``header``, ``size`` or
+``records``, too many of them) and never holds any of its bytes.
 """
 
 from collections.abc import Callable, Iterator
@@ -19,6 +20,8 @@ from .map_file import MapBlock, MapFile
 MM_PER_CELL = 50
 # The largest grid taken: its size comes from the robot.
 MAX_GRID_CELLS = 4_000_000
+# The most records one block may decode into.
+MAX_RECORDS = 1_000_000
 
 # The grid header ends in top, left, height and width, u32 each, and holds the
 # fixed 8 bytes before them.
@@ -283,7 +286,11 @@ class CarpetFlags:
     @property
     def visible_carpet(self) -> frozenset[int]:
         """The carpet cells to draw: a removed cell is never one."""
-        return self.carpet - self.removed
+        return frozenset(
+            index
+            for index, value in enumerate(self.flags)
+            if value & _FLAG_CARPET and not value & _FLAGS_REMOVED
+        )
 
 
 def decode_carpet_flags(payload: bytes) -> CarpetFlags:
@@ -390,6 +397,8 @@ def _each[T](
 def _record_count(block: MapBlock, stride: int) -> int:
     """Return how many ``stride`` byte records the payload holds, if it agrees."""
     count, rest = divmod(len(block.payload), stride)
+    if count > MAX_RECORDS:
+        raise MapBlockError("records")
     if rest or (block.count is not None and block.count != count):
         raise MapBlockError("length")
     return count
@@ -430,6 +439,8 @@ def decode_path(block: MapBlock) -> MapPath:
         return MapPath(size, angle, ())
     if size < _POINT_SIZE or len(block.payload) % size:
         raise MapBlockError("size")
+    if len(block.payload) // size > MAX_RECORDS:
+        raise MapBlockError("records")
     return MapPath(
         size, angle, tuple(_point(reader) for reader in _readers(block.payload, size))
     )
