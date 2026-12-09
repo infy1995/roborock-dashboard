@@ -214,8 +214,9 @@ export function ObstaclePins({
             aria-label={
               several ? t('map.obstacles', { count: group.keys.length }) : obstacleLabel(first, t)
             }
-            // Only those whose head is in what is seen of a zoomed map are in the
-            // tab order; on the whole map nothing cuts a pin off.
+            // Only those whose head is in what the view shows of a map that can
+            // move are in the tab order (`seen` says all of one that cannot, which
+            // nothing cuts off).
             tabIndex={scale > 1 && !place.seen(group.x, group.y - lift) ? -1 : 0}
             style={{
               // Fractions of the picture; the stylesheet places them in its box.

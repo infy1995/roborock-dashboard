@@ -53,9 +53,10 @@ does today.
   margin makes it less likely that they cover a corner of the map: it clears
   them where that box is about 400px high or more; on a lower map the corner
   is partly inside the buttons' band, and zooming moves a pin out.
-- Nothing can be moved while the map is not larger than the view in both
-  directions, so before then there is no drag, no grab cursor, no tab stop for
-  the arrow keys, and one finger scrolls the page.
+- Nothing can be moved while the map is larger than the view in neither
+  direction (it needs a scale above the smaller room), so before then there is
+  no drag, no grab cursor, no tab stop for the arrow keys, and one finger
+  scrolls the page.
 
 ## Look
 

@@ -14,7 +14,10 @@ export interface Size {
  * How many times as wide and as high as the whole map, `map` in any unit, a view
  * of `view` is: the whole map is `INSET` of the box that fits the view, which is
  * `1 / INSET` times as wide and high as it in the direction that fits and more in
- * the other. No room without a size of the view, where nothing is drawn.
+ * the other. `NO_ROOM` while the view has no measured size (before the first
+ * measure, or where there is no `ResizeObserver`): nothing is drawn over the map
+ * then, but the stylesheet's margin already applies, so the room is only right
+ * once measured.
  */
 export function roomOf(view: Size | null, map: Size): Point {
   if (!view) {

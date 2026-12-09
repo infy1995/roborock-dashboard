@@ -123,9 +123,11 @@ describe('zoom', () => {
     expect(transform(WHOLE)).toBeUndefined();
   });
 
-  it('can be moved only once the map is larger than the view in both axes', () => {
+  it('can be moved only once the map is larger than the view in at least one direction', () => {
     // A view of the map's shape has the room 1.25 of the margin; a view three
     // times as wide as the map has 3.75 across and 1.25 down; a high one 1.25 and 2.
+    // The smaller room counts: at 1.3 the map is larger than the view in one
+    // direction in each of these, although the other room is larger.
     const rooms = [
       { x: 1.25, y: 1.25 },
       { x: 3.75, y: 1.25 },

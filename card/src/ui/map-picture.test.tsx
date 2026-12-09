@@ -356,7 +356,7 @@ describe('map picture without container units', () => {
     expect(rule('.map-whole')).toContain(`height: ${fit('height')};`);
   });
 
-  it('has a view high enough for the buttons in its corner, whatever the map', () => {
+  it('has a view high enough for the buttons in the corner of the full box, whatever the map', () => {
     const rule = (selector: string) => {
       const start = STYLES.indexOf(`\n${selector} {`);
       return STYLES.slice(start, STYLES.indexOf('\n}', start));
@@ -433,10 +433,16 @@ describe('map picture zoom', () => {
   const AGAIN = ['roborock-dashboard-card: the map is whole again'];
   /** What was logged about the zoom. */
   let logged: unknown[][];
+  /** What was logged about the map being able to move. */
+  let moves: string[];
 
   beforeEach(() => {
     logged = [];
+    moves = [];
     vi.spyOn(console, 'debug').mockImplementation((...line: unknown[]) => {
+      if (/can (no longer )?be moved/.test(String(line[0]))) {
+        moves.push(String(line[0]));
+      }
       if (/is zoomed|whole again/.test(String(line[0]))) {
         logged.push(line);
       }
@@ -778,6 +784,41 @@ describe('map picture zoom', () => {
       await resize(100, 300);
       expect(transformOf(root)).toBe('translate(-12.5%, -50%) scale(2)');
     });
+  });
+
+  it('says when the map can be moved and when it no longer can, on change only', async () => {
+    const root = await shown();
+    // Without a measured view, a map zoomed at all can move.
+    await press(root, 'Zoom in');
+    await press(root, 'Zoom in');
+    expect(moves).toEqual(['roborock-dashboard-card: the map can be moved now']);
+    await press(root, 'Show the whole map');
+    expect(moves.at(-1)).toBe('roborock-dashboard-card: the map can no longer be moved');
+    expect(moves).toHaveLength(2);
+  });
+
+  it('says it where the view holds the map with room to spare, not at 1', async () => {
+    // A view 1.25 times the map: 1.2 times cannot move, 1.8 times can.
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    zoomMemory.places.set('image.map', { scale: 1.2, x: 0.5, y: 0.5 });
+    const root = await shown();
+    expect(moves).toEqual([]);
+    await press(root, 'Zoom in');
+    expect(moves).toEqual(['roborock-dashboard-card: the map can be moved now']);
+    await press(root, 'Zoom out');
+    expect(moves).toHaveLength(2);
+    expect(moves[1]).toContain('no longer');
   });
 
   it('says when it leaves the whole map and when it is back, not at each step', async () => {

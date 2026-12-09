@@ -886,7 +886,10 @@ Rules of the card:
   `useSize` (`card/src/ui/room.ts`) follows the size of the view with a
   `ResizeObserver`, and `roomOf` says how many times as wide or as high as the
   map it is, the margin included (so at least `1 / INSET` in both axes with a
-  size; `NO_ROOM`, 1, without an observer or a size, when nothing is drawn).
+  size; `NO_ROOM`, 1, while the view has no measured size, that is before the
+  first measure and where there is no observer: nothing is drawn over the map
+  then, but the stylesheet's margin applies all the same, so the room and the
+  CSS disagree until it is measured).
   `MAX_SCALE` is `5 / INSET` (6.25), so the largest magnification on screen is
   5 times the fit box, as before the margin. The kept zoom is a fraction of the
   smaller map: an old one looks 20% smaller, and nothing is migrated. The kept

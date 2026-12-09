@@ -187,6 +187,14 @@ function Frame({
           : 'roborock-dashboard-card: the map is zoomed',
       );
     }
+    // Logged when it flips: the view starts to be draggable, or stops.
+    if (movable(next, room) !== movable(before, room)) {
+      console.debug(
+        movable(next, room)
+          ? 'roborock-dashboard-card: the map can be moved now'
+          : 'roborock-dashboard-card: the map can no longer be moved',
+      );
+    }
     // A map with nothing to move cannot hold the focus (the view has no tab stop
     // then), so its button takes it over, if it is there: a double click can come
     // before the picture loaded. `matches` and not `activeElement`, which in a

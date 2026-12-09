@@ -198,7 +198,7 @@ middle of it, and a zoomed one spreads into the empty sides. It can be moved as
 far as its edges reach the frame, and not at all along a side on which it is
 still smaller than the frame, so a map zoomed in only a little, which does not
 reach the frame yet, cannot be moved. Once it can be moved, the Tab key reaches
-the map as well, just before its buttons, and the arrow keys move it by a tenth
+the map as well, before its pins (if it has any) and its buttons, and the arrow keys move it by a tenth
 of the frame. Zooming enlarges the picture the card already has and asks Home
 Assistant for nothing. Pins keep their size, so on the smaller whole map they lie
 closer together, and more of them join into groups until you zoom in.
