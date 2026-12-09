@@ -51,3 +51,23 @@ def map_file(
         + le(sequence, 4)
         + body
     )
+
+
+def grid_block(
+    width: int,
+    height: int,
+    cells: bytes,
+    *,
+    origin: tuple[int, int] = (0, 0),
+    header_length: int = 28,
+) -> bytes:
+    """Return a grid block (type 2) whose header is ``header_length`` bytes.
+
+    The last 16 bytes of the header are top, left, height and width; what lies
+    between the fixed 8 bytes and them is filled with distinct non-zero bytes, so
+    that reading the fields from the start of the header gives other values.
+    """
+    filler = bytes(range(0x71, 0x71 + header_length - 24))
+    top, left = origin
+    fields = le(top, 4) + le(left, 4) + le(height, 4) + le(width, 4)
+    return block(2, cells, header_extra=filler + fields)
