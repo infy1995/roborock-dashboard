@@ -1,0 +1,21 @@
+{
+  "ready": {
+    "status": "ready",
+    "url": "/api/roborock_dashboard/past_map/0123456789abcdef/1700090000?authSig=example",
+    "obstacles": null
+  },
+  "pending": {
+    "status": "pending"
+  },
+  "unavailable": {
+    "status": "unavailable"
+  },
+  "unavailable_saving_off": {
+    "status": "unavailable",
+    "reason": "saving off"
+  },
+  "busy": {
+    "code": "busy",
+    "message": "No map of this clean now: another photo or map request runs"
+  }
+}

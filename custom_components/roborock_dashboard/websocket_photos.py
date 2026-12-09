@@ -9,22 +9,20 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
-from datetime import timedelta
 from typing import Any
 
 import probatio
 from homeassistant.components import websocket_api
-from homeassistant.components.http.auth import async_sign_path
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 
-from .const import PHOTO_MAX_UNSTARRED, PHOTO_URL_HOURS
+from .const import PHOTO_MAX_UNSTARRED
+from .links import SignedLinks
 from .manager import VacuumManager
 from .options import photo_days, save_photos
 from .parsing.obstacles import obstacle_type
 from .photo_store import PhotoStore
 from .photo_view import photo_url
-from .photos import unix_now
 from .websocket import ERR_UNAVAILABLE, require_manager, subscribe_manager
 
 _LOGGER = logging.getLogger(__name__)
@@ -38,37 +36,8 @@ COMMAND_OBSTACLE_PHOTO = "roborock_dashboard/obstacle_photo"
 _UID = cv.matches_regex(r"[0-9a-f]{20}\Z")
 
 
-class _Links:
-    """The signed links of one client.
-
-    A link is kept until half of its life is over, so that a push does not make
-    the card load every picture again.
-    """
-
-    def __init__(self, hass: HomeAssistant, refresh_token_id: str | None) -> None:
-        self._hass = hass
-        self._token = refresh_token_id
-        # Path of a photo -> its signed link and when it was signed.
-        self._links: dict[str, tuple[str, float]] = {}
-
-    def url(self, vacuum: str, uid: str) -> str:
-        path = photo_url(vacuum, uid)
-        now = unix_now()
-        link = self._links.get(path)
-        if link is None or now - link[1] > PHOTO_URL_HOURS * 3600 / 2:
-            signed = async_sign_path(
-                self._hass,
-                path,
-                timedelta(hours=PHOTO_URL_HOURS),
-                # A push runs outside the connection that asked.
-                refresh_token_id=self._token,
-            )
-            link = self._links[path] = (signed, now)
-        return link[0]
-
-
 @callback
-def photos_payload(manager: VacuumManager, links: _Links) -> dict[str, Any]:
+def photos_payload(manager: VacuumManager, links: SignedLinks) -> dict[str, Any]:
     """Return the saved photos of a vacuum that have a file, newest first."""
     store = manager.photos.store
     options = manager.entry.options
@@ -88,7 +57,7 @@ def photos_payload(manager: VacuumManager, links: _Links) -> dict[str, Any]:
                 "seen": photo.seen,
                 "accuracy": photo.accuracy,
                 "starred": photo.starred,
-                "url": links.url(manager.photos.vacuum, photo.uid),
+                "url": links.url(photo_url(manager.photos.vacuum, photo.uid)),
             }
             for photo in store.photos()
             if store.path(photo.uid) is not None
@@ -111,7 +80,7 @@ async def ws_photos(
     """Send the saved photos of a vacuum once."""
     manager = require_manager(hass, connection, msg)
     if manager is not None:
-        links = _Links(hass, connection.refresh_token_id)
+        links = SignedLinks(hass, connection.refresh_token_id)
         connection.send_result(msg["id"], photos_payload(manager, links))
 
 
@@ -128,7 +97,7 @@ async def ws_subscribe_photos(
     msg: dict[str, Any],
 ) -> None:
     """Send the saved photos now and again on every change, until cancelled."""
-    links = _Links(hass, connection.refresh_token_id)
+    links = SignedLinks(hass, connection.refresh_token_id)
 
     def attach(manager: VacuumManager, push: Callable[[], None]) -> Callable[[], None]:
         remove_photos = manager.photos.store.add_listener(push)
@@ -253,8 +222,10 @@ async def ws_obstacle_photo(
             msg["id"], answer.error, f"No photo of this obstacle now: {answer.reason}"
         )
         return
-    links = _Links(hass, connection.refresh_token_id)
-    connection.send_result(msg["id"], {"url": links.url(manager.photos.vacuum, uid)})
+    links = SignedLinks(hass, connection.refresh_token_id)
+    connection.send_result(
+        msg["id"], {"url": links.url(photo_url(manager.photos.vacuum, uid))}
+    )
 
 
 @callback

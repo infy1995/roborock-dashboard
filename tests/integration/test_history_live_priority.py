@@ -59,6 +59,7 @@ class Robot:
     """A robot whose record and past timeline answers can be held back."""
 
     supports_history = True
+    supports_past_maps = False
     supports_dust_count = False
     supports_live = True
 

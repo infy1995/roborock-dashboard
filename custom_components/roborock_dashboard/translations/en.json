@@ -42,13 +42,15 @@
           "retention_cleans": "Cleans to keep per vacuum",
           "live_refresh_seconds": "Live refresh interval",
           "save_obstacle_photos": "Save obstacle photos",
-          "photo_retention_days": "Keep photos for"
+          "photo_retention_days": "Keep photos for",
+          "keep_past_maps": "Keep maps of past cleans"
         },
         "data_description": {
           "retention_cleans": "Number of past cleans kept in the clean history of each vacuum. From 10 to 1000.",
           "live_refresh_seconds": "Minimum seconds between live clean timeline reads while the vacuum cleans (5 to 120).",
           "save_obstacle_photos": "Keeps the photos your vacuum takes of obstacles and pets on this Home Assistant, also in its backups. They are camera pictures of your home.",
-          "photo_retention_days": "Days until a photo is deleted (1 to 90)."
+          "photo_retention_days": "Days until a photo is deleted (1 to 90).",
+          "keep_past_maps": "Reads and keeps the floor plan of each finished clean, with its path and obstacle pins, on this Home Assistant, also in its backups. Off: no map is read or stored. Maps already kept stay and are removed together with their cleans."
         }
       }
     }

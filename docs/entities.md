@@ -371,6 +371,33 @@ How it is stored:
   time added to its name, and starts a new one. Removing the integration does not
   delete that copy.
 
+Maps of past cleans:
+
+- With the option "Keep maps of past cleans" on (the default), the integration
+  also keeps the map of each finished clean: the floor plan as the robot drew it
+  then, with the cleaned path and the obstacle pins. It asks the robot for it
+  after the record of a clean that is new in this Home Assistant run (a clean
+  that finished while it was running, or while it was stopped, when the history
+  existed already; never the cleans the robot listed when the history was
+  first created) was read for good, as the last request of an update from the core integration (one
+  per vacuum and update, never while a clean or the dock works, and after the
+  timeline, the history and the photos). Cleans older than that are not read
+  back. Only the read-only `get_clean_record_map` is sent. A
+  client may also ask for the map of a clean it opens
+  ([`record_map`](websocket.md#roborock_dashboardrecord_map)); the card shows
+  these maps in a later release.
+- A robot that does not answer a map request gets no more of them until Home
+  Assistant restarts. A restart or a reload of the integration (any change of the options) between
+  a clean and the read of its map leaves that clean without a map until a client
+  asks for it with a `record_map` request.
+- A map is a picture of your home. The pictures are in the `roborock_dashboard`
+  folder of the Home Assistant configuration (`maps/<hash>/<id>.png`, the hash
+  made from the vacuum id), listed in `.storage/roborock_dashboard.maps.<hash>`
+  with the places of the obstacle pins, so they are in its backups. They go with
+  the record of their clean when the history drops it (at the next start or
+  reload) and when the integration is removed. Turning the option off stops the
+  reading and keeps what is kept, which is still shown.
+
 ## Robot support
 
 The live timeline needs a robot that reports the "clean timeline" feature
@@ -396,3 +423,4 @@ Dashboard). Changing an option reloads the integration.
 | Live refresh interval | 5 to 120 seconds | 15 | Minimum seconds between live clean timeline reads while the vacuum cleans. It also applies while the dock finishes; the exceptions are listed under [When the timeline is read](#when-the-timeline-is-read). |
 | Save obstacle photos | on or off | off | Keeps the photos your vacuum takes of obstacles and pets on this Home Assistant, also in its backups. They are camera pictures of your home. Only the photos of the map in use are saved, one per update from the core integration, after the timeline and the history; turning it off keeps what was saved until it expires. A photo you [select on the map](photos.md#a-photo-from-the-map) is asked for and shown also with this off, but not saved. See [Obstacle photos](photos.md). |
 | Keep photos for | 1 to 90 days | 7 | Days until a saved photo is deleted. At most 500 photos outside [favorites](photos.md#favorites-and-delete) per vacuum are kept; favorites do not expire. Removing the integration deletes all of them. |
+| Keep maps of past cleans | on or off | on | Reads and keeps the floor plan of each finished clean, with its path and obstacle pins, on this Home Assistant, also in its backups. Off: no map is read or stored; maps already kept stay and are removed together with their cleans. See [Maps of past cleans](#clean-history). |

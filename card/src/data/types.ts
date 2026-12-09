@@ -62,6 +62,28 @@ export interface MapObstacles {
   items: MapObstacle[];
 }
 
+/** One obstacle on the kept map of a past clean. It never asks the robot: `id` is null. */
+export interface PastMapObstacle extends MapObstacle {
+  /** A signed link to the saved photo of this obstacle; null when none is saved. */
+  photo_url: string | null;
+}
+
+/** The map of a past clean, as the record and `record_map` answer. */
+export type PastMapPayload =
+  | {
+      status: 'ready';
+      /** A signed link to the picture, the same on every read of one connection. */
+      url: string;
+      /** The pins on the picture; null for a map that could not be placed (rotated). */
+      obstacles: { width: number; height: number; items: PastMapObstacle[] } | null;
+    }
+  | { status: 'pending' }
+  | {
+      status: 'unavailable';
+      /** `saving off` only; any other reason is left out. */
+      reason?: string;
+    };
+
 /** One saved obstacle photo. */
 export interface Photo {
   uid: string;
@@ -152,4 +174,9 @@ export interface RecordPayload extends RecordSummary {
    * it yet: the image entity holds the current map, not that of the clean.
    */
   map_entity?: string | null;
+  /**
+   * The kept map of the clean. Missing in an older integration. The card does
+   * not show it yet.
+   */
+  past_map?: PastMapPayload;
 }

@@ -112,6 +112,11 @@ branches = 100
 modules = [
   # Serves photos without Home Assistant's auth check and answers 404 itself.
   "custom_components/roborock_dashboard/photo_view.py",
+  # The same for the kept maps of past cleans, and only for a record the history
+  # holds.
+  "custom_components/roborock_dashboard/past_map_view.py",
+  # The signed links of a connection, kept for half their life.
+  "custom_components/roborock_dashboard/links.py",
   # Signed photo links, uids never logged, and the user's changes of saved photos.
   "custom_components/roborock_dashboard/websocket_photos.py",
   # short_id: no full device id in a log line.

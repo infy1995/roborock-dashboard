@@ -13,6 +13,13 @@ changes bump the minor version.
 
 ### Added
 
+- **Maps of past cleans are kept.** The integration now reads the map of each
+  clean that finishes while it runs, as the vacuum drew it then, and keeps it
+  with its obstacle pins in Home Assistant's storage and so in its backups. The
+  card shows these maps in a later release. A new option "Keep maps of past
+  cleans" (on by default) turns it off: nothing is then read or stored, and the
+  maps already kept stay until their cleans leave the history.
+
 - **Obstacle photos.** Turn on "Save obstacle photos" in the integration's
   options and find the pictures your vacuum takes of obstacles and pets in Home
   Assistant's Media panel, named with the obstacle and, when the robot gave it,

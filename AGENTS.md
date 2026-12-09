@@ -23,10 +23,14 @@ interaction and checks.
 - The integration never changes anything on a vacuum. The only changes it makes
   are to what Home Assistant saved: obstacle photos can be added to favorites,
   removed from them and deleted, by any signed-in user, and with saving on a
-  user's tap on an obstacle of the map saves its photo.
-- The photo view keeps `requires_auth = False` and checks the signed-in flag
-  itself, answering 404, so that an old link never counts as a failed login. No
-  photo uid or link goes into a log line.
+  user's tap on an obstacle of the map saves its photo; and with the option
+  "Keep maps of past cleans" on (the default) the map of each finished clean is
+  kept.
+- The photo view and the past map view keep `requires_auth = False` and check
+  the signed-in flag themselves, answering 404, so that an old link never counts
+  as a failed login. No photo uid, record id or link goes into a log line of
+  them, and the past map view serves a map only while the history still holds
+  its record.
 - `python-roborock` is the copy core ships. Send only read-only `get_*`
   commands, among them `get_clean_record_map` with a record's start time, which
   reads the map of a past clean and changes nothing of core's own map. Any
@@ -35,10 +39,10 @@ interaction and checks.
 - No second connection and no account or credentials of our own: reads go over
   the core Roborock integration's objects.
 - No polling timers of our own: work is triggered by core's updates. A
-  user-initiated websocket request may also fetch one missing record, and its
-  missing timeline (all its pages), on demand, under the same gates as
-  background reads. Requests to a robot stay few, and a vacuum has at most one
-  in flight.
+  user-initiated websocket request may also fetch one missing record, its
+  missing timeline (all its pages) and the map of a past clean on demand, under
+  the same gates as background reads (the map: see its rules below). Requests to
+  a robot stay few, and a vacuum has at most one in flight.
 - A user's tap on an obstacle of the map may ask for that one photo, also during
   a clean and with saving off, and without the question whether the robot takes
   photos. It keeps the one-request-per-vacuum gate and the one photo request of
@@ -55,6 +59,25 @@ interaction and checks.
   Roborock app), asked at most every 10 minutes: before photos are fetched, and
   also when it alone decides the card's Photos tab (no photo saved, none to
   fetch).
+- The map of a finished clean is read with `get_clean_record_map` (the record's
+  start time; read-only) and kept as a PNG with the placement of its obstacle
+  pins (our photo uid, never the robot's), under a hash of the vacuum and with
+  no device id, in Home Assistant's storage and so in its backups. It is read
+  only with the option "Keep maps of past cleans" on (default on); off, nothing
+  is fetched or stored, in the background or on a user's open, and the maps
+  already kept stay, are served and are pruned with their records. A map that
+  its record no longer has is not served.
+- In the background the map is the last job of a core update, after live reads,
+  the history and the photos, and only when nothing else is due: for a record
+  that was news in this run, is read for good and is listed by the robot, with
+  no clean or dock work on, and one request per update. It takes the run's one
+  photo or map claim shared with the photos (`queue=False`) and never abandons
+  another request. A user's open of a record may ask for its map once, with
+  `fetch`, for a record the history holds and the robot lists; it waits for a
+  map request of the same record, is told `busy` instead of abandoning
+  anything, and with `fetch: false` asks nothing. A map request that times out
+  stops the maps of that vacuum for the run (a robot without past maps times out
+  once, not once per clean) and counts with the photo timeouts.
 - The card's own re-reads (after a history push, or a repeat of a read that the
   integration answered) send `fetch: false`; only opening a record may let the
   integration ask the robot, also when that read is repeated because the
@@ -74,8 +97,9 @@ interaction and checks.
   from Home Assistant, follows the library's naming and types, and never logs or
   echoes payloads.
 - Private attributes of `python-roborock` are touched only in `source.py`, each
-  pinned in `test_core_compat.py`; the ones there now go once the library joins
-  the frames of a large photo (its issue 991).
+  pinned in `test_core_compat.py`; the ones there now (all for the large photo)
+  go once the library joins its frames (its issue 991). The map of a past clean
+  is read through public attributes only.
 - Entities sit on the vacuum device that core registered and do not duplicate
   what core's entities already show.
 - Never raise into core: a failure in a core callback is caught and logged, and

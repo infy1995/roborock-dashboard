@@ -15,7 +15,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import storage
 
-from custom_components.roborock_dashboard import websocket_photos
+from custom_components.roborock_dashboard import links
 from custom_components.roborock_dashboard.const import PHOTO_URL_HOURS
 from custom_components.roborock_dashboard.manager import PhotoAnswer, VacuumManager
 from custom_components.roborock_dashboard.photos import PHOTO_RUN
@@ -199,7 +199,7 @@ async def test_a_link_is_signed_anew_after_half_its_life(  # noqa: PLR0913, PLR0
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     now = [1_000.0]
-    monkeypatch.setattr(websocket_photos, "unix_now", lambda: now[0])
+    monkeypatch.setattr(links, "unix_now", lambda: now[0])
     signed = []
     signers = []
 
@@ -208,7 +208,7 @@ async def test_a_link_is_signed_anew_after_half_its_life(  # noqa: PLR0913, PLR0
         signers.append(options.get("refresh_token_id"))
         return f"{path}?authSig={len(signed)}"
 
-    monkeypatch.setattr(websocket_photos, "async_sign_path", sign)
+    monkeypatch.setattr(links, "async_sign_path", sign)
     entry, entity = await _setup(
         hass, make_roborock_entry, hass_storage, [photo(UIDS[0], seen_at(1, 12, 0))]
     )
