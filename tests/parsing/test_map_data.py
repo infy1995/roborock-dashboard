@@ -35,7 +35,8 @@ from custom_components.roborock_dashboard.parsing.map_file import (
     MapBlock,
     split_map_file,
 )
-from tests.map_helpers import block, grid_block, le, map_file as build_file
+from tests.map_helpers import block, grid_block, le
+from tests.map_helpers import map_file as build_file
 
 SECRET = b"\xde\xad\xbe\xef\xca\xfe"
 
@@ -98,7 +99,9 @@ def valid_blocks() -> list[bytes]:
     ]
 
 
-QUAD_POINTS = MapQuad(tuple(MapPoint(x, y) for x, y in ((1, 2), (3, 4), (5, 6), (7, 8))))
+QUAD_POINTS = MapQuad(
+    tuple(MapPoint(x, y) for x, y in ((1, 2), (3, 4), (5, 6), (7, 8)))
+)
 
 
 def test_a_block_of_each_id_decodes_into_its_field() -> None:
@@ -150,8 +153,35 @@ def test_every_decoder_fills_a_field_of_map_data_once() -> None:
     assert set(names) <= fields
     assert len(names) == len(set(names))
     assert set(map_blocks._DECODERS) == {
-        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
-        22, 24, 25, 26, 32, 33, 36, 39,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        24,
+        25,
+        26,
+        32,
+        33,
+        36,
+        39,
     }
     assert BlockType.CARPET_FLAGS == 17
 
@@ -198,9 +228,7 @@ def test_a_repeated_id_whose_last_copy_is_bad_leaves_the_field_empty() -> None:
 def test_blocks_kept_raw_come_in_file_order() -> None:
     ids = [1024, 23, 27, 28, 29, 30, 31, 34, 41, 44, 48, 57, 37, 99, 5000, 42, 60]
     blocks = [block(i, bytes([i % 256])) for i in ids]
-    result = decoded(
-        blocks[0], block(10, u16s(1, 2, 3, 4), count=1), *blocks[1:]
-    )
+    result = decoded(blocks[0], block(10, u16s(1, 2, 3, 4), count=1), *blocks[1:])
     assert [b.type for b in result.raw] == ids
     assert result.problems == ()
     assert result.virtual_walls == (MapWall(1, 2, 3, 4),)
@@ -270,9 +298,10 @@ def test_auto_zones_are_18_bytes_each() -> None:
 def test_furniture_is_strictly_23_bytes_each() -> None:
     record = QUAD + u16s(65535) + bytes([0, 1, 2, 3, 255])
     assert len(record) == 23
-    assert decode_furniture(parsed(block(25, record * 2, count=2))) == (
-        Furniture(QUAD_POINTS, 65535, (0, 1, 2, 3, 255)),
-    ) * 2
+    assert (
+        decode_furniture(parsed(block(25, record * 2, count=2)))
+        == (Furniture(QUAD_POINTS, 65535, (0, 1, 2, 3, 255)),) * 2
+    )
     assert reason_of(decode_furniture, block(25, record[:-1], count=1)) == "length"
     assert reason_of(decode_furniture, block(25, record + b"\0", count=1)) == "length"
 
