@@ -308,8 +308,11 @@ clean, so with `status` `ready`, `pending` or `unavailable`:
 {"status": "ready", "url": "/api/roborock_dashboard/past_map/0123456789abcdef/1700000000?authSig=example", "obstacles": null}
 ```
 
-A map that is kept is answered at once. With `"fetch": false` nothing is asked
-of the robot and a map that is not kept is `pending`. Otherwise the robot is
+A map that is kept is answered at once. With `"fetch": false` nothing is sent to
+the robot and the answer is the current status of the map: the checks of what
+follows come first (option off, no past maps, maps stopped, given up: all
+`unavailable`), and `pending` is only for a map that is missing but could be
+fetched. Otherwise the robot is
 asked for the map of this one clean (the read-only `get_clean_record_map`, for
 the begin of the clean), the answer waits for it and the map is kept, when:
 

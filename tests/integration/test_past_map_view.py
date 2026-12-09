@@ -215,3 +215,28 @@ async def test_the_id_may_have_twelve_digits_and_no_more(  # noqa: PLR0913, PLR0
     assert response.status == status
     if status is HTTPStatus.NOT_FOUND:
         assert "Past map not served: bad record id" in _ours(caplog)
+
+
+async def test_map_not_served_when_the_record_leaves_during_the_read(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_client,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A new record may evict this one while the file is read."""
+    manager = await _manager(hass, make_roborock_entry)
+    real = Path.read_bytes
+
+    def evicting(path: Path) -> bytes:
+        content = real(path)
+        manager.history._cache.records.pop(RECORD, None)
+        return content
+
+    monkeypatch.setattr(Path, "read_bytes", evicting)
+    caplog.clear()
+    response = await (await hass_client()).get(past_map_url(VACUUM, RECORD))
+
+    assert response.status == HTTPStatus.NOT_FOUND
+    assert PNG not in await response.read()
+    assert "Past map not served: record gone" in _ours(caplog)

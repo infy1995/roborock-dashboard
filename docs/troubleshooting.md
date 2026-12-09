@@ -291,9 +291,13 @@ on purpose, as the folder may only be missing for a while.
 
 **A past clean has no map.** The integration keeps the map of a finished clean
 only with the [option "Keep maps of past cleans"](entities.md#options) on, and
-only for cleans that finished while it was running, a short time after the
-record was read. A restart between a clean and its map leaves that clean without
-one until it is opened. Look for the `Past map` lines above: `given up` says why
+only for cleans whose record was newly learned in this Home Assistant run (also
+one that finished while it was stopped, when the history existed already; the
+cleans listed when the history was first created never), a short time after the
+record was read. A restart or a reload of the integration (any change of the
+options) between a clean and its map leaves that clean without one until a
+[`record_map` request](websocket.md#roborock_dashboardrecord_map) asks for it;
+the card does not send it yet. Look for the `Past map` lines above: `given up` says why
 a map is not asked again, and `maps stopped for this run` means the robot did
 not answer. If the `Past map index` is unreadable, see its line.
 

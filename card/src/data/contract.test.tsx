@@ -66,7 +66,7 @@ describe('the payload examples', () => {
       { ...pastMaps.ready, status: 'ready' },
       { ...pastMaps.pending, status: 'pending' },
       { ...pastMaps.unavailable, status: 'unavailable' },
-      { ...pastMaps.unavailable_saving_off, status: 'unavailable' },
+      { ...pastMaps.unavailable_saving_off, status: 'unavailable', reason: pastMaps.unavailable_saving_off.reason },
     ];
     // What the examples say, not what was just set above.
     expect(kept.map(({ status }) => status)).toEqual(

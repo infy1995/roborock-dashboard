@@ -294,9 +294,11 @@ async def test_background_job_only_when_nothing_else_is_due_or_in_flight(
 ) -> None:
     await news(setup, N1)
     clear = await blocker(setup)
-    for _ in range(2):
-        no_map_requests(await setup.poll())
-    await clear()
+    try:
+        for _ in range(2):
+            no_map_requests(await setup.poll())
+    finally:
+        await clear()  # also when an assertion fails: it undoes a class patch
     await setup.settle()
     assert await setup.poll() == [f"map {N1}"]
     assert maps(setup).get(N1) is not None
@@ -722,12 +724,14 @@ async def test_stop_during_write_finishes_the_write(
     # No settling: the write waits for us.
     setup.clock.now += 30
     setup.core.poll(**IDLE)
-    await setup.hass.async_add_executor_job(writing.wait, ANSWER_SECONDS)
-    stopping = asyncio.ensure_future(setup.manager.async_stop())
-    await steps()
-    # The job is cancelled, but stopping waits for the write of the store.
-    assert not stopping.done()
-    proceed.set()
+    try:
+        assert await setup.hass.async_add_executor_job(writing.wait, ANSWER_SECONDS)
+        stopping = asyncio.ensure_future(setup.manager.async_stop())
+        await steps()
+        # The job is cancelled, but stopping waits for the write of the store.
+        assert not stopping.done()
+    finally:
+        proceed.set()  # never leave the writer waiting
     async with asyncio.timeout(ANSWER_SECONDS):
         await stopping
     assert maps(setup).get(N1) is not None
@@ -1091,18 +1095,23 @@ async def test_a_second_map_job_in_the_window_still_holds_the_record_back(
     assert task is not None
     assert first_gate is not None
 
+    second_started = asyncio.Event()
+
     def start_another(_: object) -> None:
         # Another client's job takes the slot between the end of the first one
         # and the moment the waiting caller runs again.
         setup.robot.gate = asyncio.Event()
         assert setup.manager._start_past_map(OLD, OLD) is not None
+        second_started.set()
 
     task.add_done_callback(start_another)
     setup.robot.ids.append(N2)
     record = asyncio.ensure_future(setup.manager.async_get_record(N2))
     await steps()
     first_gate.set()
-    await steps()
+    async with asyncio.timeout(ANSWER_SECONDS):
+        await second_started.wait()
+    await steps()  # the record caller gets its turn
     # The second map request is in flight: no record request goes out beside it.
     assert setup.manager._map_task is not None
     assert setup.robot.requests.count(f"record {N2}") == 0

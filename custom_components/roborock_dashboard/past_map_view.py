@@ -70,6 +70,9 @@ class PastMapView(HomeAssistantView):
             content = await hass.async_add_executor_job(path.read_bytes)
         except OSError as err:
             return _not_found(type(err).__name__)
+        # The read awaited: a new record may have pushed this one out meanwhile.
+        if manager.history.get(record) is None:
+            return _not_found("record gone")
         return web.Response(
             body=content,
             content_type="image/png",

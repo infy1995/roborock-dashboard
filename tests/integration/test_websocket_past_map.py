@@ -391,6 +391,11 @@ async def test_the_record_payload_of_the_fixture(
 
     assert LINK.match(past["url"])
     assert LINK.match(expected["url"])
+    # The keys are the stored ones, each its own (the example holds a placeholder
+    # for the first, which is swapped in below, after this check).
+    assert [item["key"] for item in past["obstacles"]["items"]] == [
+        pin.key for pin in stored.obstacles
+    ]
     for item, wanted in zip(
         past["obstacles"]["items"], expected["obstacles"]["items"], strict=True
     ):

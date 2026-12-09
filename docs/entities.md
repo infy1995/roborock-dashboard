@@ -376,8 +376,10 @@ Maps of past cleans:
 - With the option "Keep maps of past cleans" on (the default), the integration
   also keeps the map of each finished clean: the floor plan as the robot drew it
   then, with the cleaned path and the obstacle pins. It asks the robot for it
-  after the record of a clean that finished while Home Assistant was running was
-  read for good, as the last request of an update from the core integration (one
+  after the record of a clean that is new in this Home Assistant run (a clean
+  that finished while it was running, or while it was stopped, when the history
+  existed already; never the cleans the robot listed when the history was
+  first created) was read for good, as the last request of an update from the core integration (one
   per vacuum and update, never while a clean or the dock works, and after the
   timeline, the history and the photos). Cleans older than that are not read
   back. Only the read-only `get_clean_record_map` is sent. A
@@ -385,8 +387,9 @@ Maps of past cleans:
   ([`record_map`](websocket.md#roborock_dashboardrecord_map)); the card shows
   these maps in a later release.
 - A robot that does not answer a map request gets no more of them until Home
-  Assistant restarts. A restart between a clean and the read of its map leaves
-  that clean without a map until a client opens it.
+  Assistant restarts. A restart or a reload of the integration (any change of the options) between
+  a clean and the read of its map leaves that clean without a map until a client
+  asks for it with a `record_map` request.
 - A map is a picture of your home. The pictures are in the `roborock_dashboard`
   folder of the Home Assistant configuration (`maps/<hash>/<id>.png`, the hash
   made from the vacuum id), listed in `.storage/roborock_dashboard.maps.<hash>`

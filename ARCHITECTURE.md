@@ -445,7 +445,9 @@ no map (`PastMapUnavailable`), the library or robot has none
 them), stops the maps of that vacuum for the run (`PhotoRun.maps_stopped`: a robot
 without past maps times out once, not once per clean) and gives the record up.
 
-A user's open of a record asks `async_past_map(record_id, fetch)`, which answers
+A client's `record_map` request (the websocket command; the `record` command only
+reads `past_map_state`, and the current card sends only that) asks
+`async_past_map(record_id, fetch)`, which answers
 with a `PastMapAnswer`, whose `status` is `ready` (kept), `pending` (none kept,
 nothing asked: `fetch` was false or the integration may fetch it later),
 `unavailable` (none kept and none to come in this run) or `busy` (a request
@@ -488,8 +490,12 @@ websocket connection (kept among its subscriptions, so it goes with the
 connection), for `PHOTO_URL_HOURS` and renewed after half of that, so a push or
 a read again keeps the same address.
 
-A restart between a clean and its map job leaves that record without a map until
-a user opens it: the due ones are not persisted.
+A restart or a reload of the integration (any change of the options) between a
+clean and its map job leaves that record without a map until a client asks for
+it with an explicit [`record_map`](docs/websocket.md#roborock_dashboardrecord_map)
+request (`fetch` true): the due ones are not persisted. The `record` command only
+reads the status, so the card, which sends only that (a request for the map is
+deferred to a later change of the card), does not recover such a clean.
 
 ## History storage
 
