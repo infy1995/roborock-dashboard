@@ -13,7 +13,7 @@ a finding. Then go through
 these six checks: the kinds of problems that reviews here have passed and that
 were found later. They add to the review and do not limit what you look for.
 
-Passing tests and full coverage answer none of them. Answer each one by trying
+Passing tests and high coverage answer none of them. Answer each one by trying
 it: run or write a throwaway case, break a line, open the browser. Where you can
 only read the code, say so. A reviewer changes nothing in the branch under
 review: try things in a copy, or undo them.

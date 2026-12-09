@@ -4,6 +4,8 @@
 # The working tree is copied fresh before every run (reading it from /mnt/c is
 # several times slower) and nothing is written back. Paths in the arguments are
 # relative to the repository root. Only one run at a time: runs share the copy.
+# A run without arguments is the whole suite and also checks the coverage
+# minimums (scripts/check_coverage.py); a run of a part of it does not.
 # Set REFRESH=1 to rebuild the venv with the pinned dev dependencies from
 # requirements_test.txt, e.g. after changing the pins. The venv is recreated so
 # that packages the pins no longer name (such as an old test plugin) are gone.
@@ -22,6 +24,7 @@ mkdir -p "$BUILD"
   --exclude=node_modules --exclude=.venv --exclude=venv \
   --exclude=__pycache__ --exclude=.pytest_cache --exclude=.ruff_cache \
   --exclude=.mypy_cache --exclude=.coverage --exclude='.coverage.*' \
+  --exclude=./coverage.json \
   --exclude=htmlcov --exclude=./card/coverage --exclude=./card/dist \
   --exclude=./dev/config \
   -cf - .) | tar -xf - -C "$BUILD"
@@ -41,5 +44,11 @@ if [ ! -x "$VENV/bin/python" ] || [ "${REFRESH:-0}" = "1" ]; then
   uv venv -q --clear --python "$PYTHON_VERSION" "$VENV"
   uv pip install --python "$VENV/bin/python" -q -r requirements_test.txt
 fi
-exec "$VENV/bin/python" -m pytest -p no:cacheprovider \
-  --cov --cov-report=term-missing "$@"
+if [ "$#" -gt 0 ]; then
+  # A part of the suite: its coverage is shown, but no minimum applies.
+  exec "$VENV/bin/python" -m pytest -p no:cacheprovider \
+    --cov --cov-report=term-missing "$@"
+fi
+"$VENV/bin/python" -m pytest -p no:cacheprovider \
+  --cov --cov-report=term-missing --cov-report=json
+exec "$VENV/bin/python" scripts/check_coverage.py coverage.json

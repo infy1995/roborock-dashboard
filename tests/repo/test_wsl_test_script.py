@@ -30,6 +30,7 @@ NOT_COPIED = (
     ".ruff_cache/state",
     ".mypy_cache/state",
     ".coverage",
+    "coverage.json",
     "dev/config/home-assistant.db",
 )
 COPIED = (
@@ -119,6 +120,47 @@ def test_deleted_file_is_gone_from_the_next_copy(
 
     assert not (copy / "pkg" / "mod.py").exists()
     assert "pkg/mod.py" not in (home / "tracked").read_text().splitlines()
+
+
+def test_a_whole_run_checks_the_coverage_minimums(
+    checkout: tuple[Path, Path],
+) -> None:
+    """Without arguments: the suite with a JSON report, then the minimums."""
+    repo, home = checkout
+    python = home / ".venvs" / "roborock-dashboard" / "bin" / "python"
+    _write(
+        python,
+        '#!/usr/bin/env bash\nprintf \'%s \' "$@" >> "$HOME/calls"\n'
+        'echo >> "$HOME/calls"\ncase "$1" in -m) exit 0;; *) exit 5;; esac\n',
+    )
+    python.chmod(0o755)
+
+    result = _run(repo, home)
+
+    assert result.returncode == 5, result.stderr
+    calls = (home / "calls").read_text().splitlines()
+    assert len(calls) == 2
+    assert calls[0].split()[:2] == ["-m", "pytest"]
+    assert "--cov-report=json" in calls[0].split()
+    assert calls[1].split() == ["scripts/check_coverage.py", "coverage.json"]
+
+
+def test_a_failed_whole_run_skips_the_minimums(checkout: tuple[Path, Path]) -> None:
+    """A failing suite ends the run with its own exit code."""
+    repo, home = checkout
+    result = _run(repo, home)
+    assert result.returncode == 7
+    assert "--cov-report=json" in (home / "args").read_text().splitlines()
+
+
+@pytest.mark.parametrize("workflow", ["ci.yml", "release.yml"])
+def test_workflows_check_the_coverage_minimums(workflow: str) -> None:
+    """The tests write the JSON report that the next step checks."""
+    text = (SCRIPT.parent.parent / ".github" / "workflows" / workflow).read_text(
+        encoding="utf-8"
+    )
+    tests = text.index("--cov --cov-report=term-missing --cov-report=json")
+    assert tests < text.index("python scripts/check_coverage.py coverage.json")
 
 
 @pytest.mark.parametrize("workflow", ["ci.yml", "release.yml"])

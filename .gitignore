@@ -9,6 +9,7 @@ card/dist/
 # Python tooling
 .mypy_cache/
 .coverage
+coverage.json
 htmlcov/
 *.egg-info/
 build/
