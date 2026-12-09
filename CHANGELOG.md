@@ -61,11 +61,20 @@ changes bump the minor version.
   `roborock_dashboard/photo_delete` and `roborock_dashboard/obstacle_photo`, and
   the live payload has `has_photos_tab` and `obstacles`.
 
+### Changed
+
+- **A margin around the map.** The whole map is now drawn a little smaller, in
+  the middle of its place, with a margin, so that the buttons are less likely to
+  cover a corner of the map. Zoom works as before, up to the same size on screen.
+  A zoom your browser remembered now looks 20% smaller, as it is a share of the
+  smaller map. A map zoomed in only a little cannot be moved yet, so there one
+  finger scrolls the page.
+
 ### Fixed
 
 - **Zoom buttons on the map.** The three buttons now sit at the lower right
-  corner of the map itself, where in a wide window or a tall column they were
-  beside or below it.
+  corner of the place the map is drawn in, where in a wide window or a tall
+  column they were beside or below it.
 
 ## [0.6.0] - 2026-12-07
 

@@ -183,23 +183,33 @@ off, all but a small border, so the map is drawn as large as its room allows. A
 picture without such margins, or one that the browser does not let the card
 read, is shown whole.
 
-The three buttons in the lower right corner of the whole map, which they do not
-leave when it is zoomed, zoom in, zoom out and show the whole map again; the map
-can be enlarged up to 5 times.
+The whole map is drawn a little smaller than its place on the card holds it
+(four fifths of it), in the middle, with a margin all round. Zooming starts from
+that size, and the map can be enlarged up to about 6 times (6.25 times the map
+as drawn, which is 5 times the place it has).
+The three buttons in the lower right corner of that whole place, which they do
+not leave when the map is zoomed, zoom in, zoom out and show the whole map
+again. The margin makes it less likely that they cover a corner of the map: it
+clears them where the place is about 400 px high or more; on a lower map the
+corner of the map may still lie under them, and zooming in moves it out.
 The frame is as wide as the map's place on the card (in a
 [panel view](#panel-view) as high as its column too); the whole map lies in the
 middle of it, and a zoomed one spreads into the empty sides. It can be moved as
 far as its edges reach the frame, and not at all along a side on which it is
-still smaller than the frame. While it is zoomed, the Tab key reaches the map as
-well, just before its buttons, and the arrow keys move it by a tenth of the
-frame. Zooming enlarges the picture the card already has and asks Home
-Assistant for nothing.
+still smaller than the frame, so a map zoomed in only a little, which does not
+reach the frame yet, cannot be moved. Once it can be moved, the Tab key reaches
+the map as well, just before its buttons, and the arrow keys move it by a tenth
+of the frame. Zooming enlarges the picture the card already has and asks Home
+Assistant for nothing. Pins keep their size, so on the smaller whole map they lie
+closer together, and more of them join into groups until you zoom in.
 
 The zoom is remembered: it stays when the map is redrawn, when you look at the
 history and back and when the page is loaded again. It is kept in the browser,
 so each device has its own, and for each map apart; showing the whole map
-forgets it. A frame of another size, as after turning a phone, shows the same
-place as far as it can and keeps it. In a browser that does not let the card
+forgets it. The zoom is a share of the whole map as it is drawn now, so a zoom
+that was remembered before the margin was added looks 20% smaller. A frame of
+another size, as after turning a phone, shows the same place as far as it can
+and keeps it. In a browser that does not let the card
 store anything, it lasts only until the page is loaded again.
 
 With a mouse, hold Ctrl and turn the wheel over the frame to zoom at the pointer
@@ -212,7 +222,8 @@ sideways does not.
 
 On a touch screen, pinch the map with two fingers to zoom and move it, and drag
 a zoomed map with one finger. One finger on the whole map scrolls the page as
-usual, and a pinch on the map does not zoom the page. A double tap does nothing;
+usual, also on a map zoomed in so little that it cannot be moved yet, and a
+pinch on the map does not zoom the page. A double tap does nothing;
 to show the whole map again, pinch it back or use its button.
 
 A click or tap on an [obstacle pin](#obstacles-on-the-map) opens it. A drag or a
