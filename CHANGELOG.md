@@ -9,6 +9,8 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-09
+
 ### Added
 
 - **Obstacle photos.** Turn on "Save obstacle photos" in the integration's
@@ -54,8 +56,8 @@ changes bump the minor version.
   and nothing on the vacuum can be changed from them.
 - **More about the last clean.** Between cleans "Now" shows the steps of the
   last clean, the three cleans before it (each opens in the history) and the
-  totals of all cleans, the cleaning time in whole hours as in the Roborock app. The steps are read from the saved history, without
-  asking the robot.
+  totals of all cleans, with the cleaning time in whole hours as in the Roborock
+  app. The steps are read from the saved history, without asking the robot.
 - Websocket API: new commands `roborock_dashboard/photos`,
   `roborock_dashboard/subscribe_photos`, `roborock_dashboard/photo_update`,
   `roborock_dashboard/photo_delete` and `roborock_dashboard/obstacle_photo`, and
@@ -63,18 +65,17 @@ changes bump the minor version.
 
 ### Changed
 
-- **A margin around the map.** The whole map is now drawn a little smaller, in
-  the middle of its place, with a margin, so that the buttons are less likely to
-  cover a corner of the map. Zoom works as before, up to the same size on screen.
-  A zoom your browser remembered now looks 20% smaller, as it is a share of the
-  smaller map. A map zoomed in only a little cannot be moved yet, so there one
-  finger scrolls the page.
+- **A margin around the map.** The map is drawn a little smaller, in the middle
+  of its place, so that the zoom buttons are less likely to cover a corner of
+  it. Zoom reaches the same size on screen as before. A zoom your browser
+  remembered looks 20% smaller, as it is a share of the smaller map. A map
+  zoomed in only a little cannot be moved yet, so there one finger scrolls the
+  page.
 
 ### Fixed
 
-- **Zoom buttons on the map.** The three buttons now sit at the lower right
-  corner of the place the map is drawn in, where in a wide window or a tall
-  column they were beside or below it.
+- **Zoom buttons on the map** sit at the lower right corner of the map's place,
+  where in a wide window or a tall column they were beside or below it.
 
 ## [0.6.0] - 2026-12-07
 
