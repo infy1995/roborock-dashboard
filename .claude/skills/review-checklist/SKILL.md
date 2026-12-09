@@ -71,6 +71,11 @@ hard-code the value) and see it fail. Check also:
   read before the data arrived;
 - it passes on another machine: another time zone, a slow runner.
 
+The other way round, too: a browser spec that a unit test could pin, or one per
+width or condition where the layout does not differ, is a finding (move it to
+a unit test), not a gap to widen; do not ask for more browser specs than the
+behaviour needs a real browser for ([AGENTS.md](../../../AGENTS.md), Tests).
+
 ### 5. The extremes
 
 Try the smallest and largest size and value, and a computation while its limit

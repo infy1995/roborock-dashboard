@@ -155,6 +155,14 @@ map out of view and after a lost connection, and that the built bundle shows a
 card. The wording of the timeline steps and of their settings stays with the
 unit tests.
 
+Keep them few. A spec belongs here only when it needs a real browser: the
+geometry of the layout, which element a click or touch hits, real focus,
+scrolling, touch. A condition, a branch or a state that a unit test can pin
+stays in the unit tests, which are fast. Write one spec per behaviour, not one
+per width or per condition, and parametrise only where the layout really differs
+(the card view and the panel view, a narrow and a wide map). The rule is in
+[AGENTS.md](AGENTS.md#tests).
+
 They do not cover a real Home Assistant, the integration or a robot: all but the
 bundle test run against the demo page, and the widths are numbers measured once
 (`card/e2e/widths.ts`). Other browser engines and real phones are not covered
