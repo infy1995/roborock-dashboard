@@ -9,6 +9,74 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-09
+
+### Added
+
+- **Obstacle photos.** Turn on "Save obstacle photos" in the integration's
+  options and find the pictures your vacuum takes of obstacles and pets in Home
+  Assistant's Media panel, named with the obstacle and, when the robot gave it,
+  how sure it was. They are deleted after 7 days unless you change that.
+- **Photo gallery in the card.** A new "Photos" tab shows the saved obstacle
+  photos by day, with filters for pets, other obstacles and favorites. Open a
+  photo to see it large, add it to your favorites so that it does not expire, or
+  delete it. Everyone who can sign in to your Home Assistant can do both.
+  Removing a photo from favorites that would have expired by now deletes it; the
+  card asks first (also a day before, to allow for a clock that is behind). In
+  the Media panel, favorites have a "Favorites" folder. While no photo is saved,
+  the tab is there only if photos can come: the vacuum supports them, saving is
+  on, and they are not known to be off in the Roborock app.
+- **Obstacles on the map.** "Now" shows a pin where your vacuum saw each
+  obstacle. Select one to see what it is and its photo; with "Save obstacle
+  photos" off, the photo is shown and not saved. If you turned on the Roborock
+  integration's own obstacle drawing, you can turn it off to avoid double marks.
+- **"Now" uses a large screen.** From about 1400 px wide (a panel view on a
+  monitor) "Now" has three columns: tiles on the left, the map in the middle
+  and the clean on the right; they stay while a clean runs. There the cleans
+  before the last one and the totals stay at the bottom, and in a window high
+  enough the steps of the last clean scroll between them and its head. On a
+  laptop and a phone the tiles come below the clean, and in a panel view the
+  column beside the map scrolls as one list while the map stays; while a clean
+  runs that list ends at the newest step and follows it. Nowhere does a part
+  scroll inside another part that scrolls.
+- **One look and one width.** Every part of the card stands in the same thin
+  frame with a small title, in "Now", "History" and "Photos", and the header,
+  the tabs and every tab are at most 1600 px wide at the browser's default
+  text size (wider with larger text), in the middle of a large screen.
+- **Battery icon.** The battery level in the header has an icon that fills with
+  it, turns to the warning colour at 20% and shows a bolt while the vacuum
+  charges.
+- **Tiles with what Home Assistant knows about your vacuum and dock.** While
+  cleaning: progress, area and time of the clean. Between cleans: each part as
+  the Roborock app's maintenance screen shows it, the share of its life left,
+  the hours used and a bar, and "Replace" for one that is due. Always, while it
+  applies: the mop drying time. Warnings for the water tanks and for errors of
+  the vacuum and the dock come first, before the map. They come from the
+  entities of the Roborock integration; a value it does not have is left out,
+  and nothing on the vacuum can be changed from them.
+- **More about the last clean.** Between cleans "Now" shows the steps of the
+  last clean, the three cleans before it (each opens in the history) and the
+  totals of all cleans, with the cleaning time in whole hours as in the Roborock
+  app. The steps are read from the saved history, without asking the robot.
+- Websocket API: new commands `roborock_dashboard/photos`,
+  `roborock_dashboard/subscribe_photos`, `roborock_dashboard/photo_update`,
+  `roborock_dashboard/photo_delete` and `roborock_dashboard/obstacle_photo`, and
+  the live payload has `has_photos_tab` and `obstacles`.
+
+### Changed
+
+- **A margin around the map.** The map is drawn a little smaller, in the middle
+  of its place, so that the zoom buttons are less likely to cover a corner of
+  it. Zoom reaches the same size on screen as before. A zoom your browser
+  remembered looks 20% smaller, as it is a share of the smaller map. A map
+  zoomed in only a little cannot be moved yet, so there one finger scrolls the
+  page.
+
+### Fixed
+
+- **Zoom buttons on the map** sit at the lower right corner of the map's place,
+  where in a wide window or a tall column they were beside or below it.
+
 ## [0.6.0] - 2026-12-07
 
 ### Added

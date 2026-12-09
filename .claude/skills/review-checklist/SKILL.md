@@ -6,11 +6,14 @@ description: Use when reviewing a change, a branch or a pull request of this rep
 # Review checklist
 
 First review the change as you normally would, for correctness and the rules in
-[AGENTS.md](../../../AGENTS.md), and report whatever you find. Then go through
+[AGENTS.md](../../../AGENTS.md), and report whatever you find. A change in
+`card/` or of what the card shows is also checked against
+[FRONTEND.md](../../../FRONTEND.md), each of its numbered rules; a broken one is
+a finding. Then go through
 these six checks: the kinds of problems that reviews here have passed and that
 were found later. They add to the review and do not limit what you look for.
 
-Passing tests and full coverage answer none of them. Answer each one by trying
+Passing tests and high coverage answer none of them. Answer each one by trying
 it: run or write a throwaway case, break a line, open the browser. Where you can
 only read the code, say so. A reviewer changes nothing in the branch under
 review: try things in a copy, or undo them.
@@ -21,12 +24,20 @@ review: try things in a copy, or undo them.
 
 For every request, gesture, timer or callback the change touches, list what can
 change before it ends: the entity or map, the size of the view or window, the
-connection, a read that fails, data that empties and comes back, an unmount.
-Try each one. The result must belong to what is current, and a value stored at
-the end must be the one the user chose.
+connection, a read, write or delete that fails, data that empties and comes
+back, a stop or unmount. Try each one. The result must belong to what is
+current, and a value stored at the end must be the one the user chose.
+
+When a write or delete fails, the other steps still run, nothing is logged or
+shown as done that was not, and whoever was told the tentative state hears the
+real one.
+
+Try a second party too: another vacuum, another open card, a second caller
+joining the same request. Each gets its turn and the right answer.
 
 Found before: after a failed read, the map of another floor stayed; a drag begun
-on one map saved to the next.
+on one map saved to the next; a history that could not be deleted left the
+photos on disk; one of several vacuums could miss its turn for good.
 
 ### 2. What the user loses when the view is rebuilt
 
@@ -55,7 +66,15 @@ hard-code the value) and see it fail. Check also:
 - it counts at the boundary the behaviour crosses (`hass.callWS`, not network
   requests);
 - it reaches the limit it names, not only the middle of the range;
-- it waits for a signal, not for a fixed time.
+- it waits for a signal, not for a fixed time, and the wait has a timeout;
+- its assertions run: a loop over an empty list checks nothing, nor does a list
+  read before the data arrived;
+- it passes on another machine: another time zone, a slow runner.
+
+The other way round, too: a browser spec that a unit test could pin, or one per
+width or condition where the layout does not differ, is a finding (move it to
+a unit test), not a gap to widen; do not ask for more browser specs than the
+behaviour needs a real browser for ([AGENTS.md](../../../AGENTS.md), Tests).
 
 ### 5. The extremes
 
@@ -69,9 +88,11 @@ cut off on a wide, low map.
 ### 6. A promise nothing keeps
 
 For each new or changed sentence in `README.md`, `docs/`, `CHANGELOG.md`,
-`ARCHITECTURE.md` or a docstring, find the code that makes it true, also when
-something fails. Use the new behaviour in the card demo, and run a changed
-script with the options it accepts.
+`ARCHITECTURE.md`, `FRONTEND.md`, a docstring or a text the card shows, find the
+code that makes it true, also when something fails. A word such as "never",
+"always", "saved" or "deleted" needs its limits and exceptions. Use the new
+behaviour in the card demo, and run a changed script with the options it
+accepts.
 
 Found before: the changelog named a rule the card did not follow; the demo
 listed a clean that could not be opened.

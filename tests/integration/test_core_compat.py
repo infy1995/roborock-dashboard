@@ -3,10 +3,22 @@
 import importlib
 import inspect
 import re
+from dataclasses import fields
 
 import pytest
 from homeassistant.components.roborock import image as image_module
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from roborock.devices.rpc import v1_channel
+from roborock.devices.traits.v1 import PropertiesApi
+from roborock.devices.traits.v1.home import HomeTrait
+from roborock.devices.traits.v1.map_content import MapContent, MapContentTrait
+from roborock.devices.traits.v1.obstacle_photos import (
+    ObstaclePhotoTrait,
+    parse_photo_data,
+)
+from roborock.roborock_message import RoborockMessageProtocol
+from roborock.roborock_typing import RoborockCommand
+from vacuum_map_parser_base.map_data import MapData
 
 coordinator_module = pytest.importorskip(
     "homeassistant.components.roborock.coordinator"
@@ -43,3 +55,79 @@ def test_core_v1_coordinator_notifies_listeners_on_polls_and_pushes() -> None:
     coordinator = coordinator_module.RoborockDataUpdateCoordinator
     assert issubclass(coordinator, DataUpdateCoordinator)
     assert "async_set_updated_data" in inspect.getsource(coordinator)
+
+
+def test_library_offers_the_obstacle_photos_as_the_source_reads_them() -> None:
+    assert hasattr(PropertiesApi, "obstacle_photos")
+    for name in ("get_enabled", "rpc_channel", "blob_rpc_channel"):
+        assert hasattr(ObstaclePhotoTrait, name), f"the photo trait lost {name}"
+    assert callable(parse_photo_data)
+    assert RoborockCommand.GET_PHOTO == "get_photo"
+    assert isinstance(HomeTrait.home_map_content, property)
+    # Set per instance, not on the class.
+    data = MapData()
+    assert hasattr(data, "obstacles_with_photo")
+    assert hasattr(data, "ignored_obstacles_with_photo")
+
+
+def _sets(function: object, *attributes: str) -> None:
+    source = inspect.getsource(function)
+    for name in attributes:
+        assert re.search(rf"self\.{name}\s*=", source), f"no {name} any more"
+
+
+def test_library_builds_the_blob_channel_as_the_source_rebuilds_it() -> None:
+    # ``source.py`` swaps the decoder of the photo trait's channel for one that
+    # joins a large answer; these are the private parts it touches for that.
+    blob = v1_channel.BlobRpcChannel.__init__
+    assert list(inspect.signature(blob).parameters) == [
+        "self",
+        "rpc_channel",
+        "raw_blob_rpc_channel",
+        "security_data",
+    ]
+    _sets(blob, "_rpc_channel", "_raw_blob_rpc_channel", "_security_data")
+    rpc = v1_channel.RpcChannel.__init__
+    assert list(inspect.signature(rpc).parameters) == [
+        "self",
+        "rpc_strategies_cb",
+        "logger",
+    ]
+    _sets(rpc, "_rpc_strategies_cb", "_logger")
+    assert "decoder" in {field.name for field in fields(v1_channel.RpcStrategy)}
+    assert RoborockMessageProtocol.MAP_RESPONSE_PART == 300
+    # The trait's channel is of that kind.
+    channel = inspect.getsource(v1_channel.V1Channel.blob_rpc_channel.fget)
+    assert "BlobRpcChannel(" in channel
+
+
+def test_library_still_words_a_timeout_as_the_source_expects() -> None:
+    # The library has no exception of its own for it on this path.
+    source = inspect.getsource(v1_channel)
+    assert 'RoborockException(f"Command timed out after' in source
+
+
+def test_library_offers_the_map_trait_as_the_past_map_read_uses_it() -> None:
+    # ``record_map`` sends ``get_clean_record_map`` over the map trait's channel
+    # and parses the answer with the trait's converter, as the trait's refresh.
+    assert RoborockCommand.GET_CLEAN_RECORD_MAP == "get_clean_record_map"
+    assert "map_content" in PropertiesApi.__annotations__
+    # The library's decorator makes the class a factory, so look at an instance.
+    trait = MapContentTrait()
+    assert isinstance(type(trait).rpc_channel, property)
+    converter = trait.converter
+    assert inspect.iscoroutinefunction(converter.async_parse_map_content)
+    assert list(inspect.signature(converter.async_parse_map_content).parameters) == [
+        "response"
+    ]
+    # ``supports_past_maps`` rests on this: a trait not set up has no channel.
+    # A trait the library has built but not yet wired has no ``_rpc_channel`` at all
+    # (its constructor does not set one); an unset one is ``None``.
+    with pytest.raises(AttributeError):
+        _ = MapContentTrait().rpc_channel
+    unset = MapContentTrait()
+    unset._rpc_channel = None
+    with pytest.raises(ValueError, match="invalid state"):
+        _ = unset.rpc_channel
+    names = {field.name for field in fields(MapContent)}
+    assert {"image_content", "map_data"} <= names

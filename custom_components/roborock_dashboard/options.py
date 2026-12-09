@@ -1,4 +1,4 @@
-"""The numbers of the options flow, as the integration reads them."""
+"""The options of the options flow, as the integration reads them."""
 
 from __future__ import annotations
 
@@ -7,12 +7,17 @@ from typing import Any
 
 from .const import (
     CONF_LIVE_INTERVAL,
+    CONF_PHOTO_DAYS,
     CONF_RETENTION,
+    CONF_SAVE_PHOTOS,
     DEFAULT_LIVE_INTERVAL,
+    DEFAULT_PHOTO_DAYS,
     DEFAULT_RETENTION,
     MAX_LIVE_INTERVAL,
+    MAX_PHOTO_DAYS,
     MAX_RETENTION,
     MIN_LIVE_INTERVAL,
+    MIN_PHOTO_DAYS,
     MIN_RETENTION,
 )
 
@@ -32,6 +37,18 @@ def retention(options: Mapping[str, Any]) -> int:
     """Number of past cleans the history keeps."""
     return _int_option(
         options, CONF_RETENTION, DEFAULT_RETENTION, MIN_RETENTION, MAX_RETENTION
+    )
+
+
+def save_photos(options: Mapping[str, Any]) -> bool:
+    """Whether obstacle photos are saved; only a true option turns it on."""
+    return options.get(CONF_SAVE_PHOTOS) is True
+
+
+def photo_days(options: Mapping[str, Any]) -> int:
+    """Days until a saved obstacle photo is deleted."""
+    return _int_option(
+        options, CONF_PHOTO_DAYS, DEFAULT_PHOTO_DAYS, MIN_PHOTO_DAYS, MAX_PHOTO_DAYS
     )
 
 

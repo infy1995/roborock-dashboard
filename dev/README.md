@@ -8,6 +8,14 @@ To look at the card alone, with made-up data and no account, the
 
 Run the commands in the repository root.
 
+On Windows, WSL shuts itself down when nothing runs in it for a short while, and
+Docker stops the container with it (`docker ps -a` shows `Exited (0)`, and the
+browser says it cannot connect to Home Assistant). While you use the dev Home
+Assistant, keep WSL alive, for example with `wsl -- sleep infinity` in a
+terminal, or set `vmIdleTimeout=-1` under `[wsl2]` in `%UserProfile%\.wslconfig`.
+Adding `restart: unless-stopped` to the service in your own copy of
+`dev/compose.yaml` starts it again with Docker.
+
 1. Build the dashboard card (otherwise the integration loads, but the card is
    missing): `(cd card && npm ci && npm run build)`. In WSL,
    `bash -l scripts/wsl_card.sh` builds it outside the repository, after linting

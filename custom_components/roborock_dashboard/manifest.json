@@ -4,12 +4,19 @@
   "categories": ["appliances_cleaning.cleaning"],
   "codeowners": ["@infy1995"],
   "config_flow": true,
-  "dependencies": ["roborock", "http", "frontend", "lovelace", "websocket_api"],
+  "dependencies": [
+    "roborock",
+    "http",
+    "frontend",
+    "lovelace",
+    "media_source",
+    "websocket_api"
+  ],
   "documentation": "https://github.com/infy1995/roborock-dashboard",
   "integration_type": "service",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/infy1995/roborock-dashboard/issues",
   "loggers": ["custom_components.roborock_dashboard"],
   "single_config_entry": true,
-  "version": "0.6.0"
+  "version": "0.7.0"
 }

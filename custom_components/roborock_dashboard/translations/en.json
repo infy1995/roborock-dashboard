@@ -1,4 +1,27 @@
 {
+  "common": {
+    "obstacle_wire": "Wire",
+    "obstacle_cords": "Cords/wires",
+    "obstacle_pet_waste": "Pet waste",
+    "obstacle_shoe": "Footwear",
+    "obstacle_pedestal": "Pedestal",
+    "obstacle_power_strip": "Power strip",
+    "obstacle_scale": "Scale",
+    "obstacle_fabric": "Fabric",
+    "obstacle_dustpan": "Dustpan",
+    "obstacle_crossbar_furniture": "Easily trapped furniture",
+    "obstacle_pet": "Pet",
+    "obstacle_curled_fabric": "Fabric/paper balls",
+    "obstacle_floor_mirror": "Stand mirror",
+    "obstacle_green_plant": "Greenery",
+    "obstacle_hanger": "Hanger",
+    "obstacle_plastic_bag": "Plastic bag",
+    "obstacle_carryout_bag": "Carryout bag",
+    "obstacle_card": "Card",
+    "obstacle_obstacle": "Obstacle",
+    "obstacle_unknown": "Obstacle (code {code})",
+    "photos_starred": "Favorites"
+  },
   "config": {
     "step": {
       "user": {
@@ -17,11 +40,15 @@
         "title": "Roborock Dashboard options",
         "data": {
           "retention_cleans": "Cleans to keep per vacuum",
-          "live_refresh_seconds": "Live refresh interval"
+          "live_refresh_seconds": "Live refresh interval",
+          "save_obstacle_photos": "Save obstacle photos",
+          "photo_retention_days": "Keep photos for"
         },
         "data_description": {
           "retention_cleans": "Number of past cleans kept in the clean history of each vacuum. From 10 to 1000.",
-          "live_refresh_seconds": "Minimum seconds between live clean timeline reads while the vacuum cleans (5 to 120)."
+          "live_refresh_seconds": "Minimum seconds between live clean timeline reads while the vacuum cleans (5 to 120).",
+          "save_obstacle_photos": "Keeps the photos your vacuum takes of obstacles and pets on this Home Assistant, also in its backups. They are camera pictures of your home.",
+          "photo_retention_days": "Days until a photo is deleted (1 to 90)."
         }
       }
     }

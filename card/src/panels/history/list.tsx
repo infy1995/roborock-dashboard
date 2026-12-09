@@ -9,6 +9,7 @@ import type { Translate } from '../../i18n';
 import { focusIfLost } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { scrollRegion } from '../../ui/region';
+import { Section } from '../../ui/section';
 import { Interrupted } from './result';
 
 interface ListProps extends PanelProps {
@@ -174,8 +175,7 @@ function Cleans({
       {!complete && <Notice>{t('history.loading_older')}</Notice>}
       {complete && records.length === 0 && <Notice>{t('history.empty')}</Notice>}
       {byDay(sorted).map((day) => (
-        <div class="day" key={day.key}>
-          <h3>{dayLabel(day.records[0].begin, now, t, language)}</h3>
+        <Section class="day" key={day.key} title={dayLabel(day.records[0].begin, now, t, language)}>
           <ul>
             {day.records.map((record) => (
               <li key={record.record_id}>
@@ -189,7 +189,7 @@ function Cleans({
               </li>
             ))}
           </ul>
-        </div>
+        </Section>
       ))}
       {moreError !== undefined && <Notice alert>{t('history.more_failed')}</Notice>}
       {older && (

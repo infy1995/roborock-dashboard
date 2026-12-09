@@ -44,5 +44,76 @@ source = ["custom_components/roborock_dashboard", "scripts"]
 omit = ["scripts/make_icon.py"]
 
 [tool.coverage.report]
-fail_under = 100
+# No `fail_under`: it can only check one number that mixes lines and branches.
+# scripts/check_coverage.py checks the minimums below instead.
 show_missing = true
+
+# The coverage minimums, checked by scripts/check_coverage.py; see "Coverage" in
+# CONTRIBUTING.md for why they are what they are. They are floors: a change does
+# not lower the coverage of a module without a reason given in its pull request.
+[tool.roborock_dashboard.coverage]
+lines = 85
+branches = 80
+
+# Every file of a tier reaches its minimums on its own. Paths are relative to
+# the repository root.
+[tool.roborock_dashboard.coverage.tiers.critical]
+lines = 95
+branches = 95
+modules = [
+  # Setup, unload and the rule never to raise into core.
+  "custom_components/roborock_dashboard/__init__.py",
+  # The state of the robot: live reads, the clean activity, the request gates.
+  "custom_components/roborock_dashboard/manager.py",
+  "custom_components/roborock_dashboard/live.py",
+  "custom_components/roborock_dashboard/activity.py",
+  "custom_components/roborock_dashboard/record_retries.py",
+  # The option to save photos, which gates reading them in the background.
+  "custom_components/roborock_dashboard/options.py",
+  # The only place that talks to python-roborock.
+  "custom_components/roborock_dashboard/source.py",
+  # What comes from the robot is checked and converted here.
+  "custom_components/roborock_dashboard/parsing/__init__.py",
+  "custom_components/roborock_dashboard/parsing/blob.py",
+  "custom_components/roborock_dashboard/parsing/converter.py",
+  "custom_components/roborock_dashboard/parsing/enums.py",
+  "custom_components/roborock_dashboard/parsing/map_blocks.py",
+  "custom_components/roborock_dashboard/parsing/map_file.py",
+  "custom_components/roborock_dashboard/parsing/models.py",
+  "custom_components/roborock_dashboard/parsing/obstacles.py",
+  "custom_components/roborock_dashboard/parsing/past_map.py",
+  "custom_components/roborock_dashboard/parsing/record.py",
+  # The history, its file, and the order of its requests to the robot.
+  "custom_components/roborock_dashboard/history.py",
+  "custom_components/roborock_dashboard/history_file.py",
+  "custom_components/roborock_dashboard/history_cache.py",
+  "custom_components/roborock_dashboard/history_entry.py",
+  "custom_components/roborock_dashboard/history_jobs.py",
+  "custom_components/roborock_dashboard/history_progress.py",
+  "custom_components/roborock_dashboard/history_timelines.py",
+  # Obstacle photos, their files, and the saved ones in the media browser.
+  "custom_components/roborock_dashboard/photos.py",
+  "custom_components/roborock_dashboard/photo_store.py",
+  "custom_components/roborock_dashboard/past_map_store.py",
+  "custom_components/roborock_dashboard/media_source.py",
+  # The commands the card sends.
+  "custom_components/roborock_dashboard/websocket.py",
+  # The checks of pull requests and releases: a gap there lets a broken change
+  # through.
+  "scripts/check_changelog.py",
+  "scripts/check_coverage.py",
+  "scripts/check_e2e.py",
+  "scripts/check_versions.py",
+]
+
+[tool.roborock_dashboard.coverage.tiers.strict]
+lines = 100
+branches = 100
+modules = [
+  # Serves photos without Home Assistant's auth check and answers 404 itself.
+  "custom_components/roborock_dashboard/photo_view.py",
+  # Signed photo links, uids never logged, and the user's changes of saved photos.
+  "custom_components/roborock_dashboard/websocket_photos.py",
+  # short_id: no full device id in a log line.
+  "custom_components/roborock_dashboard/util.py",
+]

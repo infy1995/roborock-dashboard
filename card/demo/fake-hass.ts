@@ -4,15 +4,28 @@ import historyExample from '../../tests/fixtures/websocket/history.json';
 import activeExample from '../../tests/fixtures/websocket/live_active.json';
 import idleExample from '../../tests/fixtures/websocket/live_idle.json';
 import recordExample from '../../tests/fixtures/websocket/record.json';
-import { RECORD, SUBSCRIBE_HISTORY, SUBSCRIBE_LIVE } from '../src/data/client';
-import type { Hass, HassConnection } from '../src/data/hass';
+import {
+  OBSTACLE_PHOTO,
+  PHOTO_DELETE,
+  PHOTO_UPDATE,
+  RECORD,
+  SUBSCRIBE_HISTORY,
+  SUBSCRIBE_LIVE,
+  SUBSCRIBE_PHOTOS,
+} from '../src/data/client';
+import type { Hass, HassConnection, HassEntity } from '../src/data/hass';
 import type {
   HistoryPayload,
   LivePayload,
+  MapObstacle,
+  MapObstacles,
+  Photo,
+  PhotosPayload,
   RecordPayload,
   RecordSummary,
   TimelineEvent,
 } from '../src/data/types';
+import { demoPhotos, drawnPhoto, photoLink } from './photos';
 
 export const SCENARIOS = {
   cleaning: 'Cleaning',
@@ -40,8 +53,23 @@ export const SCENARIOS = {
   'late-timeline': 'Timeline that arrives late',
   'new-clean': 'Clean added to the history',
   'more-steps': 'Cleaning, with a step that arrives',
+  photos: 'Obstacle photos',
+  'photos-off': 'Photos: saving off, one left',
+  'photos-app-off': 'Photos: off in the Roborock app, one left',
+  'photos-none': 'Photos: none yet',
+  'photos-unreadable': 'Photos that cannot be read',
+  'photos-refused': 'Photos: changes not saved',
+  'photos-expired': 'Photos: links that expired',
+  'photos-broken': 'Photos: pictures that do not load',
+  'photos-unsupported': 'Photos: one left, on a vacuum that sends none',
+  obstacles: 'Obstacles on the map',
+  warnings: 'Many warnings, gone after the next update',
+  'long-clean': 'Resting, the last clean with many steps',
 };
 export type Scenario = keyof typeof SCENARIOS;
+
+/** Whether the vacuum of a scenario has photos, saved or to come. */
+const hasPhotos = (scenario: Scenario) => scenario.startsWith('photos');
 
 /** How long an answer takes, and how long a lost connection stays lost. */
 const ANSWER_MS = 150;
@@ -155,8 +183,63 @@ const blank: RecordSummary = {
   result: 'completed',
 };
 
-/** `updated`: after "Next update". */
-function livePayload(scenario: Scenario, updated: boolean): LivePayload {
+/**
+ * Obstacles on the drawn map (`MAP_SVG`), at made-up places in its picture of
+ * 520 x 480: in the rooms, three close together that one pin holds until the map
+ * is zoomed in, one at its top and one at each side. Their ids say how the photo
+ * command answers for them (`obstacleAnswer`).
+ */
+const OBSTACLE_ITEMS: MapObstacle[] = [
+  { key: 'k-pet', id: 'demo-pet', type: 'pet', code: 49, accuracy: 86, x: 154, y: 160 },
+  { key: 'k-waste', id: 'demo-waste', type: 'pet_waste', code: 1, accuracy: 72, x: 166, y: 166 },
+  { key: 'k-wire', id: null, type: 'wire', code: 0, accuracy: null, x: 354, y: 140 },
+  { key: 'k-shoe', id: 'demo-busy', type: 'shoe', code: 2, accuracy: 91, x: 144, y: 300 },
+  { key: 'k-strip', id: 'demo-gone', type: 'power_strip', code: 5, accuracy: 77, x: 314, y: 370 },
+  { key: 'k-plant', id: 'demo-none', type: 'green_plant', code: 65, accuracy: 64, x: 364, y: 50 },
+  { key: 'k-fabric', id: 'demo-fabric', type: 'fabric', code: 10, accuracy: 69, x: 452, y: 250 },
+  { key: 'k-scale', id: 'demo-scale', type: 'scale', code: 9, accuracy: null, x: 264, y: 290 },
+  { key: 'k-hanger', id: 'demo-hanger', type: 'hanger', code: 67, accuracy: 61, x: 160, y: 150 },
+  {
+    key: 'k-chair',
+    id: 'demo-chair',
+    type: 'crossbar_furniture',
+    code: 26,
+    accuracy: 58,
+    x: 60,
+    y: 400,
+  },
+].map((item) => ({ ...item, x: item.x / 520, y: item.y / 480 }));
+const OBSTACLES: MapObstacles = { width: 520, height: 480, items: OBSTACLE_ITEMS };
+/** The obstacles after a second "Next update": the wire further up, at 354, 20. */
+const MOVED: MapObstacles = {
+  ...OBSTACLES,
+  items: OBSTACLE_ITEMS.map((item) => (item.key === 'k-wire' ? { ...item, y: 20 / 480 } : item)),
+};
+
+/** The answer of the photo command for an obstacle of the demo. */
+function obstacleAnswer(uid: string): { url: string } {
+  const refusals: Record<string, string> = {
+    'demo-busy': 'busy',
+    'demo-gone': 'unavailable',
+    'demo-none': 'no_photo',
+  };
+  const item = OBSTACLE_ITEMS.find((one) => one.id === uid);
+  if (!item) {
+    throw { code: 'not_found' };
+  }
+  if (refusals[uid]) {
+    throw { code: refusals[uid] };
+  }
+  return { url: drawnPhoto(item.type, OBSTACLE_ITEMS.indexOf(item)) };
+}
+
+/** `updated`: after "Next update"; `again`: after it was pressed twice. */
+function livePayload(scenario: Scenario, updated: boolean, again = false): LivePayload {
+  if (scenario === 'obstacles') {
+    // The next update: the clean is over, the obstacles stay. The one after:
+    // the wire was seen again further up, above the others.
+    return { ...(updated ? idle : cleaning), obstacles: again ? MOVED : OBSTACLES };
+  }
   if (scenario === 'cleaning') {
     // The next update: the clean is over.
     return updated ? idle : cleaning;
@@ -187,6 +270,7 @@ function livePayload(scenario: Scenario, updated: boolean): LivePayload {
     // that a card that does is seen.
     return { ...cleaning, supports_live: false, room_id: null, begin: null };
   }
+  // The Photos tab follows the saved photos; see `createFakeHass`.
   return idle;
 }
 
@@ -279,7 +363,12 @@ function recordPayload(scenario: Scenario, updated: boolean, id: number): Record
     throw { code: 'not_found' };
   }
   if (id === record.record_id) {
-    return { ...record, ...summary, events: stepsFrom(record.events!, summary.begin) };
+    // The steps of the running clean, for a last clean with more than fit, and
+    // with earlier steps to show before a newer clean comes.
+    const many = scenario === 'long-clean' || scenario === 'new-clean';
+    const steps = many ? events : record.events!;
+    const rooms = many ? { ...record.rooms, ...active.rooms } : record.rooms;
+    return { ...record, ...summary, rooms, events: stepsFrom(steps, summary.begin) };
   }
   return {
     ...record,
@@ -316,17 +405,207 @@ const MAP_PICTURE = `data:image/svg+xml,${encodeURIComponent(MAP_SVG)}#`;
 const BROKEN_PICTURE = 'data:image/png;base64,AAAA#';
 
 const STATE_TEXTS: Record<string, Record<string, string>> = {
-  en: { cleaning: 'Cleaning', docked: 'Docked' },
-  pl: { cleaning: 'Sprzątanie', docked: 'Zadokowany' },
+  en: {
+    cleaning: 'Cleaning',
+    docked: 'Docked',
+    main_brush_jammed: 'Main brush jammed',
+    duct_blockage: 'Duct blockage',
+  },
+  pl: {
+    cleaning: 'Sprzątanie',
+    docked: 'Zadokowany',
+    main_brush_jammed: 'Zablokowana szczotka główna',
+    duct_blockage: 'Zablokowany kanał',
+  },
 };
+
+/** The devices of the vacuum and its dock, as core registers them. */
+const DEVICES: NonNullable<Hass['devices']> = {
+  demo: { identifiers: [['roborock', 'demo-robot']] },
+  'demo-dock': { identifiers: [['roborock', 'demo-robot_dock']] },
+};
+
+/**
+ * What core's entities of the vacuum and its dock say: translation key, device,
+ * unit, and the state at rest and while cleaning. One part is due, the dock's
+ * parts count uses, and the dirty water tank is full.
+ */
+const CORE_VALUES: readonly [key: string, dock: boolean, unit: string | null, rest: string, cleaning: string][] = [
+  // As core has them: durations in hours, with the fraction of an hour.
+  ['filter_time_left', false, 'h', '131.6', '131.6'],
+  ['main_brush_time_left', false, 'h', '281.4', '281.4'],
+  ['side_brush_time_left', false, 'h', '0', '0'],
+  ['sensor_time_left', false, 'h', '17.3', '17.3'],
+  ['cleaning_brush_time_left', true, 'h', '210', '210'],
+  ['strainer_time_left', true, 'h', '45', '45'],
+  ['clean_percent', false, '%', '100', '45'],
+  ['vacuum_error', false, null, 'none', 'none'],
+  ['dock_error', true, null, 'ok', 'ok'],
+  ['mop_drying_remaining_time', true, 'min', '40', '0'],
+  ['water_shortage', false, null, 'off', 'off'],
+  ['clean_box_empty', true, null, 'off', 'off'],
+  ['dirty_box_full', true, null, 'on', 'on'],
+  ['total_cleaning_count', false, null, '318', '318'],
+  ['total_cleaning_area', false, 'm²', '4512', '4512'],
+  ['total_cleaning_time', false, 'h', '152.5', '152.5'],
+];
+const coreId = (key: string) => `sensor.demo_robot_${key}`;
+const CORE_ENTITIES: Hass['entities'] = Object.fromEntries(
+  CORE_VALUES.map(([key, dock]) => [
+    coreId(key),
+    {
+      entity_id: coreId(key),
+      platform: 'roborock',
+      device_id: dock ? 'demo-dock' : 'demo',
+      translation_key: key,
+    },
+  ]),
+);
+/** Every warning there is: each water warning and an error of the vacuum and the dock. */
+const ALL_WARNINGS: Record<string, string> = {
+  vacuum_error: 'main_brush_jammed',
+  dock_error: 'duct_blockage',
+  water_shortage: 'on',
+  clean_box_empty: 'on',
+  dirty_box_full: 'on',
+};
+/** No warning, the mop not drying and no progress: nothing for a tile while cleaning. */
+const NO_TILES: Record<string, string> = {
+  dirty_box_full: 'off',
+  mop_drying_remaining_time: '0',
+  clean_percent: 'unavailable',
+};
+/** No warning at all. */
+const NO_WARNINGS: Record<string, string> = {
+  vacuum_error: 'none',
+  dock_error: 'ok',
+  water_shortage: 'off',
+  clean_box_empty: 'off',
+  dirty_box_full: 'off',
+};
+
+function coreStates(cleaning: boolean, scenario: Scenario, updated: boolean): Hass['states'] {
+  // Many warnings, gone after the next update; a robot that reports little has
+  // nothing for the tiles while it cleans.
+  const changed =
+    scenario === 'warnings' ? (updated ? NO_WARNINGS : ALL_WARNINGS) : scenario === 'sparse' ? NO_TILES : {};
+  return Object.fromEntries(
+    CORE_VALUES.map(([key, , unit, rest, during]) => [
+      coreId(key),
+      {
+        entity_id: coreId(key),
+        state: changed[key] ?? (cleaning ? during : rest),
+        attributes: unit === null ? {} : { unit_of_measurement: unit },
+      },
+    ]),
+  );
+}
+
+/** The part of `Intl.DurationFormat` (newer than the library of TypeScript) used here. */
+type DurationFormat = new (
+  language: string,
+  options: { style: 'narrow'; hoursDisplay?: 'always' },
+) => { format(duration: { hours?: number; minutes?: number }): string };
+
+/**
+ * As Home Assistant words a duration in hours: in whole hours and minutes, short
+ * ("288h 22m", "288 h i 22 min"), and "0 h" for none.
+ */
+function formatHours(hours: number, language: string): string {
+  const minutes = Math.round(hours * 60);
+  const Format = (Intl as unknown as { DurationFormat: DurationFormat }).DurationFormat;
+  if (minutes === 0) {
+    return new Format(language, { style: 'narrow', hoursDisplay: 'always' }).format({ hours: 0 });
+  }
+  return new Format(language, { style: 'narrow' }).format({
+    hours: Math.floor(minutes / 60),
+    minutes: minutes % 60,
+  });
+}
+
+/** As Home Assistant words a state: a number in the language, with its unit. */
+function formatState(entity: HassEntity, language: string): string {
+  const unit = entity.attributes.unit_of_measurement;
+  if (unit !== undefined && entity.state.trim() !== '' && !Number.isNaN(Number(entity.state))) {
+    // The sensors of core in hours are durations.
+    if (unit === 'h') {
+      return formatHours(Number(entity.state), language);
+    }
+    const number = new Intl.NumberFormat(language).format(Number(entity.state));
+    return `${number} ${unit}`;
+  }
+  return STATE_TEXTS[language]?.[entity.state] ?? entity.state;
+}
 
 export function createFakeHass(scenario: Scenario, report: (text: string) => void) {
   let lost = false;
   let returns = 0;
   let updated = false;
+  /** How often "Next update" was pressed. */
+  let updates = 0;
   let refusedOlder = false;
+  /** The saved photos, which the card can star and delete. */
+  let photos: Photo[] = ['photos', 'photos-refused', 'photos-expired', 'photos-broken'].includes(
+    scenario,
+  )
+    ? demoPhotos(Math.round(now / 1000))
+    : ['photos-unsupported', 'photos-off', 'photos-app-off'].includes(scenario)
+      ? demoPhotos(Math.round(now / 1000)).slice(0, 1)
+      : [];
+  /** Photo subscriptions so far: each one signs its links anew. */
+  let photoRounds = 0;
   /** The subscriptions that were confirmed, to be told of an update. */
   const subscribed = new Set<() => void>();
+  /** Those of the photos and of the live data, to be told of a star or a delete. */
+  const photoSubscribed = new Set<() => void>();
+
+  const supported = scenario !== 'photos-unsupported';
+  const saving = scenario !== 'photos-off';
+  const captureOff = scenario === 'photos-app-off';
+  const readable = scenario !== 'photos-unreadable';
+  /** As the integration has it: saved photos, or photos that can come. */
+  const photosTab = () =>
+    hasPhotos(scenario) &&
+    (photos.length > 0 || (supported && (!readable || (saving && !captureOff))));
+
+  /** The list as one subscription sees it. */
+  function photosPayload(round: number): PhotosPayload {
+    return {
+      supported,
+      saving,
+      capture_off: captureOff,
+      readable,
+      keep_days: 7,
+      max_unstarred: 500,
+      // The links of the first list have expired in one scenario, and never load
+      // in another: three pictures fail.
+      photos: photos.map((photo, index) => ({
+        ...photo,
+        url:
+          ((scenario === 'photos-expired' && round === 1) || scenario === 'photos-broken') &&
+          index < 3
+            ? `${BROKEN_PICTURE}${photo.uid}-${round}`
+            : photoLink(photo, round),
+      })),
+    };
+  }
+
+  /** Stars or deletes a photo, tells the subscriptions first, as Home Assistant does. */
+  function changePhoto(type: string, uid: string, starred: boolean): null {
+    if (scenario === 'photos-refused') {
+      throw { code: 'unavailable' };
+    }
+    if (!photos.some((photo) => photo.uid === uid)) {
+      throw { code: 'not_found' };
+    }
+    photos =
+      type === PHOTO_DELETE
+        ? photos.filter((photo) => photo.uid !== uid)
+        : photos.map((photo) => (photo.uid === uid ? { ...photo, starred } : photo));
+    photoSubscribed.forEach((push) => push());
+    report(`answered ${type}`);
+    return null;
+  }
   const listeners = { ready: new Set<() => void>(), disconnected: new Set<() => void>() };
 
   /** Whether the integration is there: in one scenario only after "Next update". */
@@ -394,22 +673,34 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     },
     subscribeMessage<T>(callback: (message: T) => void, message: object) {
       const { type, limit = 50 } = message as { type: string; limit?: number };
+      const round = type === SUBSCRIBE_PHOTOS ? ++photoRounds : 0;
       const push = () => {
-        const live = livePayload(scenario, updated);
+        const live = livePayload(scenario, updated, updates > 1);
         const payload =
           type === SUBSCRIBE_LIVE
             ? // The battery drops with each return, to show that the card asked again.
-              { ...live, battery: live.battery === null ? null : live.battery - returns }
-            : historyPayload(scenario, limit, updated);
+              {
+                ...live,
+                battery: live.battery === null ? null : live.battery - returns,
+                has_photos_tab: photosTab(),
+              }
+            : type === SUBSCRIBE_PHOTOS
+              ? photosPayload(round)
+              : historyPayload(scenario, limit, updated);
         callback(payload as T);
       };
       return answer(type, limit, () => {
         // Home Assistant confirms the subscription before the first message.
         setTimeout(push);
         subscribed.add(push);
+        // The live data tells whether the Photos tab is there.
+        if (type === SUBSCRIBE_PHOTOS || type === SUBSCRIBE_LIVE) {
+          photoSubscribed.add(push);
+        }
         report(`answered ${type}`);
         return () => {
           subscribed.delete(push);
+          photoSubscribed.delete(push);
           return Promise.resolve();
         };
       });
@@ -423,6 +714,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     const broken = scenario === 'broken-map' && !updated;
     return {
       states: {
+        ...coreStates(state === 'cleaning', scenario, updated),
         [VACUUM]: { entity_id: VACUUM, state, attributes: { friendly_name: 'Demo robot' } },
         [OTHER]: { entity_id: OTHER, state, attributes: { friendly_name: 'Other vacuum' } },
         ...(scenario !== 'no-map' && {
@@ -440,13 +732,28 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       entities: {
         [VACUUM]: { entity_id: VACUUM, platform: 'roborock', device_id: 'demo' },
         [OTHER]: { entity_id: OTHER, platform: 'other', device_id: 'other' },
+        ...CORE_ENTITIES,
       },
+      devices: DEVICES,
       config: { components: loaded() ? ['roborock_dashboard'] : [] },
       language,
-      formatEntityState: (entity) => STATE_TEXTS[language]?.[entity.state] ?? entity.state,
+      formatEntityState: (entity) => formatState(entity, language),
       callWS<T>(message: object) {
-        const { type, record_id } = message as { type: string; record_id: number };
+        const { type, record_id, uid, starred } = message as {
+          type: string;
+          record_id: number;
+          uid: string;
+          starred: boolean;
+        };
         return answer(type, 0, () => {
+          if (type === PHOTO_UPDATE || type === PHOTO_DELETE) {
+            return changePhoto(type, uid, starred) as T;
+          }
+          if (type === OBSTACLE_PHOTO) {
+            const answered = obstacleAnswer(uid) as T;
+            report(`answered ${type}`);
+            return answered;
+          }
           if (type !== RECORD) {
             throw { code: 'unknown_command' };
           }
@@ -488,6 +795,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
    */
   function next(): void {
     updated = true;
+    updates += 1;
     subscribed.forEach((push) => push());
   }
 

@@ -3,6 +3,7 @@ import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
 import record from '../../../../tests/fixtures/websocket/record.json';
 import { PANELS, type DashboardData, type Nav } from '../../card/panels';
 import { Shell } from '../../card/shell';
+import { PhotoChanges } from '../../data/photo-changes';
 import type {
   HistoryPayload,
   RecordPayload,
@@ -16,6 +17,7 @@ import {
   fakeConnection,
   fakeHass,
   mount,
+  noFacts,
   settle,
   stubWidth,
   texts,
@@ -55,10 +57,16 @@ function element(
         loadMore: () => {},
         retryMore: () => {},
         useRecord: () => ready(full),
+        usePhotos: () => ({ status: 'loading' }),
+        starPhoto: () => Promise.resolve(null),
+        deletePhoto: () => Promise.resolve(null),
+        obstaclePhoto: () => Promise.resolve({ code: 'not_found' }),
         mapPicture: () => null,
         failedPictures: new Set(),
         mapShape: {},
         mapZoom: { places: new Map() },
+        photoChanges: new PhotoChanges(),
+        facts: noFacts(),
         ...data,
       }}
       nav={{ panel: 'history', recordId: null, available: () => true, open: () => {}, ...nav }}
@@ -383,7 +391,7 @@ describe('history details: timeline', () => {
     const { root } = await show(detail(), opened);
     expect(texts(root, 'h3')).toEqual(['Timeline']);
     const parts = [...root.querySelector('.clean')!.children];
-    expect(parts.map((part) => part.className)).toEqual(['clean-facts', 'past-steps']);
+    expect(parts.map((part) => part.className)).toEqual(['section clean-facts', 'section past-steps']);
     expect(parts[0].lastElementChild).toBe(root.querySelector('dl'));
     expect(labels(root)).toEqual(['Start: Kitchen', 'Unknown step (99)']);
     expect(said(root)).toEqual([]);
@@ -1107,8 +1115,8 @@ describe('history in a fixed card', () => {
       'en',
       [
         ['history', 'List of cleans', '0'],
-        ['clean-facts', 'Clean', '0'],
-        ['past-steps', 'Timeline', '0'],
+        ['section clean-facts', 'Clean', '0'],
+        ['section past-steps', 'Timeline', '0'],
       ],
     ],
     [
@@ -1116,8 +1124,8 @@ describe('history in a fixed card', () => {
       'pl',
       [
         ['history', 'Lista sprzątań', '0'],
-        ['clean-facts', 'Sprzątanie', '0'],
-        ['past-steps', 'Przebieg', '0'],
+        ['section clean-facts', 'Sprzątanie', '0'],
+        ['section past-steps', 'Przebieg', '0'],
       ],
     ],
     // The facts and the timeline scroll together there.

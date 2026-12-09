@@ -1,6 +1,7 @@
 // The arithmetic of a zoomed map. Everything is in fractions of the shown area of
 // the picture (the map), so that it holds at any size of the map. The whole map
-// lies in the middle of the view, which may be wider or higher than the map.
+// lies in the middle of the view, which is wider or higher than the map, by a
+// margin at least.
 
 /** A point, or a movement, in fractions. */
 export interface Point {
@@ -16,17 +17,35 @@ export interface Zoom {
 }
 
 export const WHOLE: Zoom = { scale: 1, x: 0.5, y: 0.5 };
-export const MAX_SCALE = 5;
+/**
+ * How large the whole map is drawn, as a part of the box its view fits it in: it
+ * lies in the middle of that box, with a margin of a tenth of it on every side.
+ * Here and not in `room.ts`, which imports this file.
+ */
+export const INSET = 0.8;
+/** 5 times the box the view fits the map in, which is what the zoom always reached. */
+export const MAX_SCALE = 5 / INSET;
 /** What one press of a button zooms by. */
 export const STEP = 1.5;
 /**
  * How many times as wide and as high as the whole map the view is, which shows
- * it in its middle; one of them is 1. This: a view with the shape of the map.
+ * it in its middle: a view that is the map and no more. The default of the
+ * functions below, and what `roomOf` says before the view was measured; a
+ * measured view has at least `1 / INSET` of room in both directions.
  */
 export const NO_ROOM: Point = { x: 1, y: 1 };
 
 /** What is left of a scale at a limit after steps there and back. */
 const NEARLY = 1e-9;
+
+/**
+ * Whether a zoom has anything to move: the map is larger than the view in at
+ * least one direction, which needs a scale above the smaller room. Between 1 and
+ * that room the map is whole in the middle of the view, only larger.
+ */
+export function movable({ scale }: Zoom, room: Point): boolean {
+  return scale > Math.min(room.x, room.y) + NEARLY;
+}
 
 /**
  * The scale within its limits, and what is seen within the map: in `room`, the

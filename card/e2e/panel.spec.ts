@@ -59,7 +59,7 @@ async function expectStill(page: Page, card: Locator) {
 
 /**
  * The view of the map fills its column, in the window, and the whole map lies in
- * its middle, as large as one side of the column allows.
+ * its middle, at 0.8 of what one side of the column allows.
  */
 async function expectMapInside(page: Page, card: Locator) {
   const view = (await card.locator('.map-view').boundingBox())!;
@@ -73,8 +73,12 @@ async function expectMapInside(page: Page, card: Locator) {
   expect(Math.abs(view.width - frame.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(view.height - frame.height)).toBeLessThanOrEqual(1);
   expect(Math.abs(map.width / map.height - 408 / 416)).toBeLessThan(0.01);
-  const room = Math.min(view.width - map.width, view.height - map.height);
-  expect(Math.abs(room)).toBeLessThanOrEqual(1);
+  // The map is drawn at 0.8 of the largest box with its shape that the view holds
+  // (the number is written out here), a margin of a tenth of that box all round
+  // on the side that fits.
+  const fit = Math.min(view.width, (view.height * 408) / 416);
+  expect(Math.abs(map.width - 0.8 * fit)).toBeLessThanOrEqual(1);
+  expect(Math.abs(map.height - (0.8 * fit * 416) / 408)).toBeLessThanOrEqual(1);
   expect(Math.abs(map.x + map.width / 2 - (view.x + view.width / 2))).toBeLessThanOrEqual(1);
   expect(Math.abs(map.y + map.height / 2 - (view.y + view.height / 2))).toBeLessThanOrEqual(1);
 }
@@ -101,7 +105,7 @@ for (const screen of [
     test('between cleans', async ({ page }) => {
       const card = await openPanel(page, { state: 'idle' });
       await loadedMap(card);
-      await expect(card.locator('.beside section')).toBeVisible();
+      await expect(card.locator('.beside .last-clean')).toBeVisible();
       await expectStill(page, card);
       await expectMapInside(page, card);
     });
@@ -175,13 +179,18 @@ test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
     await expect(timeline).toHaveCSS('outline-style', 'solid');
   });
 
-  test('without a map the steps fill the card and scroll', async ({ page }) => {
+  test('without a map the steps share the card with the tiles and scroll', async ({ page }) => {
     const card = await openPanel(page, { state: 'no-map' });
     await card.locator('button.earlier').click();
     await expectStill(page, card);
     const steps = card.locator('.steps');
     expect(await overflows(steps)).toBe(true);
-    expect((await steps.boundingBox())!.width).toBe(1440 - 32);
+    // Each half of the card, the tiles left of the steps, as from 1400 px.
+    const half = (1440 - 32 - 16) / 2;
+    expect((await steps.boundingBox())!.width).toBe(half);
+    const tiles = (await card.locator('.tiles').boundingBox())!;
+    expect(tiles.width).toBe(half);
+    expect(tiles.x + half + 16).toBe((await steps.boundingBox())!.x);
     await wheel(page, steps, 10000);
     await expect(card.locator('.step').last()).toBeInViewport({ ratio: 1 });
   });
@@ -202,11 +211,17 @@ test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
   test('"Show earlier" does not jump', async ({ page }) => {
     const card = await openPanel(page);
     await loadedMap(card);
+    const steps = card.locator('.steps');
+    // Where a click would bring it: the steps start at their newest one.
+    await card.locator('button.earlier').scrollIntoViewIfNeeded();
+    const before = [await scrolled(steps), (await card.locator('button.earlier').boundingBox())!.y];
     await card.locator('button.earlier').click();
     await expect(card.locator('button.earlier')).toHaveText('Hide earlier');
-    const steps = card.locator('.steps');
     expect(await overflows(steps)).toBe(true);
-    expect(await scrolled(steps)).toBe(0);
+    // The earlier steps open below the button, which stays where it was.
+    expect([await scrolled(steps), (await card.locator('button.earlier').boundingBox())!.y]).toEqual(
+      before,
+    );
     await expect(card.locator('button.earlier')).toBeInViewport({ ratio: 1 });
   });
 });
@@ -247,6 +262,50 @@ test.describe('the steps of a running clean in the panel view', { tag: '@desktop
     await page.getByRole('button', { name: 'Next update' }).click();
     await expect(card.locator('.step')).toHaveCount(count + 1);
     expect(await scrolled(steps)).toBe(before);
+  });
+});
+
+test.describe('the list beside the map of two columns while a clean runs', { tag: '@desktop' }, () => {
+  test.use({ viewport: { width: 900, height: 700 } });
+
+  async function openList(page: Page) {
+    const card = await openPanel(page, { state: 'more-steps' });
+    await loadedMap(card);
+    await expect(card.locator('.shell')).toHaveClass('shell medium fixed');
+    await card.locator('button.earlier').click();
+    const list = card.getByRole('region', { name: 'Now', exact: true });
+    expect(await overflows(list)).toBe(true);
+    // The tiles above the steps, which end the list, under the warnings.
+    await list.evaluate((element) => element.scrollTo(0, 0));
+    const order = await card.locator('.now-columns > :is(.now-warnings, .tiles, .steps)').evaluateAll((found) =>
+      found
+        .map((element) => [element.className.split(' ').at(-1), element.getBoundingClientRect().top] as const)
+        .sort((a, b) => a[1] - b[1])
+        .map(([name]) => name),
+    );
+    expect(order.join(' ')).toBe('now-warnings tiles steps');
+    await wheel(page, list, 10000);
+    await expect.poll(() => fromEnd(list)).toBeLessThan(1);
+    return { card, list, count: await card.locator('.step').count() };
+  }
+
+  test('follows the newest step', async ({ page }) => {
+    const { card, list, count } = await openList(page);
+    await page.getByRole('button', { name: 'Next update' }).click();
+    await expect(card.locator('.step')).toHaveCount(count + 1);
+    await expect(card.locator('.step').last()).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => fromEnd(list)).toBeLessThan(4);
+    // The warnings stay in view at the top of the list.
+    await expect(card.locator('.now-warnings')).toBeInViewport({ ratio: 1 });
+  });
+
+  test('stays where the user is after a scroll up', async ({ page }) => {
+    const { card, list, count } = await openList(page);
+    await wheel(page, list, -100);
+    const before = await scrolled(list);
+    await page.getByRole('button', { name: 'Next update' }).click();
+    await expect(card.locator('.step')).toHaveCount(count + 1);
+    expect(await scrolled(list)).toBe(before);
   });
 });
 

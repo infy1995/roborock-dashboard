@@ -1,4 +1,5 @@
 {
+  "has_photos_tab": false,
   "supports_live": true,
   "active": true,
   "state": "cleaning",
@@ -12,6 +13,30 @@
     "17": "Living room"
   },
   "map_entity": "image.saros_10r_downstairs",
+  "obstacles": {
+    "width": 1024,
+    "height": 768,
+    "items": [
+      {
+        "key": "9d0711e8e5a4925d9968",
+        "id": "9d0711e8e5a4925d9968",
+        "type": "pet",
+        "code": 49,
+        "accuracy": 86,
+        "x": 0.25,
+        "y": 0.78
+      },
+      {
+        "key": "c26dd84c4b81e950",
+        "id": null,
+        "type": "wire",
+        "code": 0,
+        "accuracy": null,
+        "x": 0.6125,
+        "y": 0.4
+      }
+    ]
+  },
   "events": [
     {
       "time": 1700000000,

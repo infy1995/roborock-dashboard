@@ -2,15 +2,15 @@
 // click) and by touch (a pinch, and one finger on a zoomed map).
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { panBy, pinch, same, WHOLE, zoomAt, type Point, type Zoom } from './zoom';
+import { movable, panBy, pinch, same, WHOLE, zoomAt, type Point, type Zoom } from './zoom';
 
 /** The most of a turn of the wheel that counts at once, in pixels. */
 const MOST = 25;
 /** The pixels a wheel that counts in lines or pages means by one of them. */
 const LINE = 16;
 /**
- * The scale below which a touch leaves the map whole: it looks whole, but would
- * keep one finger from scrolling the page.
+ * The scale below which a pinch that ends leaves the map whole: a pinch back
+ * means the whole map, and a scale that is not exactly 1 would be stored.
  */
 const NEARLY_WHOLE = 1.05;
 /** How far a press may stray, in pixels, and still be a click. */
@@ -74,8 +74,11 @@ export function useZoomGestures(
     if (!element) {
       return;
     }
-    /** The pointer that drags the map, and where it was last. */
-    let drag: { pointer: number; x: number; y: number } | null = null;
+    /**
+     * The pointer that drags the map, and where it was last. One that was pressed
+     * on a marker drags only once it strayed, so that a click opens the marker.
+     */
+    let drag: { pointer: number; x: number; y: number; held: boolean } | null = null;
     /** The fingers that zoom or move the map, as they were last. */
     let held: Fingers | null = null;
     /** Whether the last press was of a finger, whose double tap is not a double click. */
@@ -83,6 +86,8 @@ export function useZoomGestures(
     /** Where the last press began, and whether it strayed from there. */
     let start = { x: 0, y: 0 };
     let strayed = false;
+    /** One finger pressed on a marker of a zoomed map, which moves it only once it strayed. */
+    let onMarker = false;
     /** Whether a drag or a pinch moved the map and that is not stored yet. */
     let unstored = false;
     /** Moves the map while a drag or a pinch goes on. */
@@ -122,6 +127,9 @@ export function useZoomGestures(
     const hasImage = () => element.querySelector('img') !== null;
     const onButtons = (target: EventTarget | null) =>
       (target as Element).closest('.map-controls') !== null;
+    /** A marker on the map: a press on it may still drag the map, as on the map. */
+    const onPin = (target: EventTarget | null) => (target as Element).closest('.map-pin') !== null;
+    const away = (x: number, y: number) => Math.hypot(x - start.x, y - start.y) > STILL;
     /** The fingers that started on the map, at most the two that count. */
     const onMap = (touches: TouchList) =>
       Array.from(touches)
@@ -158,12 +166,17 @@ export function useZoomGestures(
       if (event.button !== 0 || tapped || onButtons(event.target)) {
         return;
       }
-      if (!hasImage() || latest.current.current().scale === 1) {
+      // Nothing to drag while the map is no larger than the view.
+      if (!hasImage() || !movable(latest.current.current(), latest.current.room)) {
         return;
       }
-      drag = { pointer: event.pointerId, x: event.clientX, y: event.clientY };
-      // Its moves and its release are then heard outside the map too.
-      element.setPointerCapture(event.pointerId);
+      const held = !onPin(event.target);
+      drag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, held };
+      // Its moves and its release are then heard outside the map too. Not yet on
+      // a marker: the click would go to the map.
+      if (held) {
+        element.setPointerCapture(event.pointerId);
+      }
     };
     const onMove = (event: PointerEvent) => {
       if (event.pointerId !== drag?.pointer) {
@@ -173,13 +186,20 @@ export function useZoomGestures(
         endDrag();
         return;
       }
-      strayed ||= Math.hypot(event.clientX - start.x, event.clientY - start.y) > STILL;
+      strayed ||= away(event.clientX, event.clientY);
+      if (!drag.held) {
+        if (!strayed) {
+          return;
+        }
+        drag.held = true;
+        element.setPointerCapture(event.pointerId);
+      }
       const map = area();
       const by = {
         x: (event.clientX - drag.x) / map.width,
         y: (event.clientY - drag.y) / map.height,
       };
-      drag = { pointer: drag.pointer, x: event.clientX, y: event.clientY };
+      drag = { pointer: drag.pointer, x: event.clientX, y: event.clientY, held: true };
       move(panBy(latest.current.current(), by, latest.current.room));
     };
     const onEnd = (event: PointerEvent) => {
@@ -188,7 +208,7 @@ export function useZoomGestures(
       }
     };
     const onDoubleClick = (event: MouseEvent) => {
-      if (!hasImage() || tapped || onButtons(event.target)) {
+      if (!hasImage() || tapped || onButtons(event.target) || onPin(event.target)) {
         return;
       }
       // The browser counts a drag that follows a click as a double click too.
@@ -226,6 +246,7 @@ export function useZoomGestures(
       if (event.type === 'touchstart') {
         // A pen is a pointer and a touch at once, and must move the map once.
         endDrag();
+        onMarker = false;
       } else if (!held) {
         return;
       }
@@ -233,9 +254,10 @@ export function useZoomGestures(
       if (onButtons(event.target)) {
         return;
       }
-      const { current } = latest.current;
+      const { current, room } = latest.current;
       const fingers = onMap(event.touches);
-      const wanted = fingers.length === 2 || (fingers.length === 1 && current().scale > 1);
+      // One finger moves a map that can move, else it scrolls the page.
+      const wanted = fingers.length === 2 || (fingers.length === 1 && movable(current(), room));
       if (!hasImage() || !wanted) {
         letGo();
         return;
@@ -247,10 +269,25 @@ export function useZoomGestures(
         letGo();
         return;
       }
+      const now = measure(fingers);
+      // One finger on a marker: kept from the page only once it strays, so that
+      // a tap opens the marker; the map does not scroll the page meanwhile.
+      if (fingers.length === 1 && event.type === 'touchstart' && onPin(event.target)) {
+        onMarker = true;
+        start = { x: now.x, y: now.y };
+        held = now;
+        return;
+      }
+      // Only a move of that finger can follow: another finger starts anew.
+      if (onMarker) {
+        if (!away(now.x, now.y)) {
+          return;
+        }
+        onMarker = false;
+      }
       // Not for the page, and not for a swipe to another view above the card.
       event.preventDefault();
       event.stopPropagation();
-      const now = measure(fingers);
       // A new finger, or others than before, only start from where they are,
       // without a jump.
       if (event.type === 'touchmove' && held?.ids === now.ids) {

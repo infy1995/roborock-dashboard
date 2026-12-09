@@ -3,7 +3,7 @@ import { act } from 'preact/test-utils';
 import { createTranslator } from '../i18n';
 import { mount } from '../testing/fake-hass';
 import { MapPicture, type Picture, type ShapeMemory } from './map-picture';
-import { WHOLE, type Zoom } from './zoom';
+import { MAX_SCALE, WHOLE, type Zoom } from './zoom';
 import type { ZoomMemory } from './zoom-store';
 
 const t = createTranslator('en');
@@ -246,8 +246,11 @@ describe('map zoom by dragging with the mouse', () => {
     await pointer(image(root), 'pointerdown', { button: 2, buttons: 2 });
     await pointer(image(root), 'pointerdown', { pointerType: 'touch' });
     await pointer(root.querySelector('.map-controls button')!, 'pointerdown');
+    // The gap between the buttons is the group itself.
+    await pointer(root.querySelector('.map-controls')!, 'pointerdown');
     await pointer(view(root), 'pointermove', { x: 100 });
     expect(zoom()).toEqual(TWICE);
+    expect(capture).not.toHaveBeenCalled();
     memory.places.set('image.map', WHOLE);
     await pointer(image(root), 'pointerdown');
     expect(capture).not.toHaveBeenCalled();
@@ -372,7 +375,7 @@ describe('map zoom by touch', () => {
   });
 
   it('moves the map with fingers that move apart at the largest zoom, by their movement only', async () => {
-    const root = await shown({ at: { scale: 5, x: 0.5, y: 0.5 } });
+    const root = await shown({ at: { scale: MAX_SCALE, x: 0.5, y: 0.5 } });
     await touch(image(root), 'touchstart', [
       [1, 50, 50],
       [2, 150, 50],
@@ -381,9 +384,9 @@ describe('map zoom by touch', () => {
       [1, 20, 50],
       [2, 220, 50],
     ]);
-    // The point between them moved by 20 px, a tenth of the map: a fiftieth at 5 times.
-    expect(zoom().scale).toBe(5);
-    expect(zoom().x).toBeCloseTo(0.48);
+    // The point between them moved by 20 px, a tenth of the map: a sixty-fourth at 6.25 times.
+    expect(zoom().scale).toBe(MAX_SCALE);
+    expect(zoom().x).toBeCloseTo(0.484);
     expect(zoom().y).toBe(0.5);
   });
 
@@ -777,7 +780,7 @@ describe('map zoom gestures and what is stored', () => {
     ],
     ['a double click on it', WHOLE, (root) => doubleClick(image(root))],
     ['a two-finger tap on it', WHOLE, twoFingerTap],
-    ['"Zoom in" at the most', { scale: 5, x: 0.5, y: 0.5 }, (root) => press(root, 'Zoom in')],
+    ['"Zoom in" at the most', { scale: MAX_SCALE, x: 0.5, y: 0.5 }, (root) => press(root, 'Zoom in')],
     ['an arrow key at the edge', { scale: 2, x: 0.25, y: 0.5 }, (root) => key(root, 'ArrowLeft')],
   ])('leaves what another card stored alone with %s', async (_, at, change) => {
     const root = await shown({ at });
@@ -798,7 +801,7 @@ describe('map zoom gestures and what is stored', () => {
     ['a finger that rests', { scale: 2, x: 0.41, y: 0.5 }, [[1, 40, 50]], [[1, 40, 50]]],
     [
       'fingers that spread at the most, around a point that stays',
-      { scale: 5, x: 0.57, y: 0.5 },
+      { scale: MAX_SCALE, x: 0.57, y: 0.5 },
       [
         [1, 30, 50],
         [2, 50, 50],
@@ -989,7 +992,8 @@ describe('map zoom gestures and what is stored', () => {
 });
 
 describe('map zoom gestures in a view with room to spare', () => {
-  // A square map in a view of 300 x 100: the map is the 100 x 100 in its middle.
+  // A square map in a view of 300 x 100: the map, drawn at 0.8 of the 100 x 100 the
+  // view fits it in, is 80 x 80 in its middle (from 110, 10).
   beforeEach(() => {
     starts.clear();
     shape = { current: { width: 100, height: 100, box: { x: 0, y: 0, width: 100, height: 100 } } };
@@ -1013,8 +1017,60 @@ describe('map zoom gestures in a view with room to spare', () => {
 
   /** The point of the map at `x`, `y` of the view, in fractions of the map. */
   const under = (x: number, y: number) => ({
-    x: zoom().x + ((x - 100) / 100 - 0.5) / zoom().scale,
-    y: zoom().y + (y / 100 - 0.5) / zoom().scale,
+    x: zoom().x + ((x - 110) / 80 - 0.5) / zoom().scale,
+    y: zoom().y + ((y - 10) / 80 - 0.5) / zoom().scale,
+  });
+
+  // The view holds the map at 0.8, so the room is 3.75 across and 1.25 down: the
+  // map is no larger than the view in height until its scale passes 1.25, and
+  // nothing can move before that, although the scale is above 1.
+  describe('while the map is still smaller than the view', () => {
+    const SMALL: Zoom = { scale: 1.2, x: 0.5, y: 0.5 };
+    const LARGER: Zoom = { scale: 1.3, x: 0.5, y: 0.5 };
+
+    it('is not zoomed, has no tab stop and starts no drag', async () => {
+      const root = await shown({ at: SMALL });
+      expect(view(root).classList.contains('zoomed')).toBe(false);
+      expect(view(root).hasAttribute('tabindex')).toBe(false);
+      await pointer(image(root), 'pointerdown', { x: 150, y: 50 });
+      await pointer(view(root), 'pointermove', { x: 100, y: 50 });
+      expect(capture).not.toHaveBeenCalled();
+      expect(zoom()).toEqual(SMALL);
+    });
+
+    it('is zoomed and can be dragged once it is larger than the view', async () => {
+      const root = await shown({ at: LARGER });
+      expect(view(root).classList.contains('zoomed')).toBe(true);
+      expect(view(root).getAttribute('tabindex')).toBe('0');
+      await pointer(image(root), 'pointerdown', { x: 150, y: 50 });
+      expect(capture).toHaveBeenCalled();
+    });
+
+    it('leaves one finger to the page, and takes it once the map can move', async () => {
+      const root = await shown({ at: SMALL });
+      const start = await touch(image(root), 'touchstart', [[1, 150, 50]]);
+      const move = await touch(image(root), 'touchmove', [[1, 150, 10]]);
+      await touch(image(root), 'touchend', [[1, 150, 10]]);
+      expect(start.defaultPrevented).toBe(false);
+      expect(move.defaultPrevented).toBe(false);
+      expect(zoom()).toEqual(SMALL);
+      memory.places.set('image.map', LARGER);
+      await act(() => {});
+      const taken = await touch(image(root), 'touchstart', [[2, 150, 50]]);
+      await touch(image(root), 'touchend', [[2, 150, 50]]);
+      expect(taken.defaultPrevented).toBe(true);
+    });
+
+    it('hands the focus to the button when a zoom leaves nothing to move', async () => {
+      const root = await shown({ at: { scale: 1.5, x: 0.5, y: 0.5 } });
+      view(root).focus();
+      expect(view(root).matches(':focus')).toBe(true);
+      // To 1.17: not whole, but the view has nothing to move any more.
+      await wheel(image(root), { ctrlKey: true, deltaY: 25 });
+      expect(zoom().scale).toBeCloseTo(1.5 * Math.exp(-0.25));
+      expect(view(root).hasAttribute('tabindex')).toBe(false);
+      expect(document.activeElement).toBe(root.querySelector('button.map-reset'));
+    });
   });
 
   it('zooms around the pointer, in fractions of the map', async () => {
@@ -1031,20 +1087,20 @@ describe('map zoom gestures in a view with room to spare', () => {
     const taken = await wheel(view(root), { ctrlKey: true, deltaY: -100, clientX: 10, clientY: 0 });
     expect(taken).toBe(true);
     expect(zoom().scale).toBeCloseTo(Math.exp(0.25));
-    // Narrower than the view: in its middle. Higher: the top stays at the top.
+    // Narrower than the view: in its middle. Just higher: it reaches its top edge.
     expect(zoom().x).toBe(0.5);
-    expect(zoom().y).toBeCloseTo(0.5 / Math.exp(0.25));
+    expect(zoom().y).toBeCloseTo(1.25 / (2 * Math.exp(0.25)));
   });
 
   it('drags the map by as much as the pointer, until its edge meets that of the view', async () => {
     const root = await shown({ at: { scale: 4, x: 0.5, y: 0.5 } });
     await pointer(image(root), 'pointerdown', { x: 150, y: 50 });
-    // A tenth of the map, which is a fortieth of it at 4 times.
+    // An eighth of the map (10 px of 80), which is a thirty-second of it at 4 times.
     await pointer(view(root), 'pointermove', { x: 160, y: 50 });
-    expect(zoom().x).toBeCloseTo(0.475);
+    expect(zoom().x).toBeCloseTo(0.46875);
     // Far to the right: the left edge of the map at that of the view.
     await pointer(view(root), 'pointermove', { x: 900, y: 50 });
-    expect(zoom()).toEqual({ scale: 4, x: 0.375, y: 0.5 });
+    expect(zoom()).toEqual({ scale: 4, x: 0.46875, y: 0.5 });
   });
 
   it('keeps a place the view cannot show after a drag that moves nothing', async () => {
@@ -1071,10 +1127,10 @@ describe('map zoom gestures in a view with room to spare', () => {
         disconnect() {}
       },
     );
-    const root = await shown({ at: { scale: 4, x: 0.4, y: 0.5 } });
+    const root = await shown({ at: { scale: 4, x: 0.5, y: 0.5 } });
     await pointer(image(root), 'pointerdown', { x: 150, y: 50 });
     await pointer(view(root), 'pointermove', { x: 140, y: 50 });
-    const moved = { scale: 4, x: 0.425, y: 0.5 };
+    const moved = { scale: 4, x: 0.53125, y: 0.5 };
     expect(zoom().x).toBeCloseTo(moved.x);
     // Five times as wide as the map: at 4 times it is narrower, so in the middle.
     vi.mocked(Element.prototype.getBoundingClientRect).mockReturnValue(
@@ -1106,5 +1162,95 @@ describe('map zoom gestures in a view with room to spare', () => {
     expect(zoom().scale).toBeCloseTo(5);
     expect(under(50, 50).x).toBeCloseTo(before.x);
     expect(zoom().y).toBe(0.5);
+  });
+});
+
+describe('map zoom and a marker on the map', () => {
+  beforeEach(() => starts.clear());
+
+  /** The card with a marker over its loaded picture, zoomed as given. */
+  async function withMarker(at?: Zoom) {
+    if (at) {
+      memory.places.set('image.map', at);
+    }
+    const root = await mount(
+      <MapPicture
+        picture={{ url: '/a?_=1', name: 'Downstairs' }}
+        failed={failed}
+        shape={shape}
+        entity="image.map"
+        zoom={memory}
+        fixed={false}
+        overlay={() => <button type="button" class="map-pin" />}
+        t={t}
+      />,
+    );
+    const img = image(root);
+    Object.defineProperty(img, 'naturalWidth', { value: 400, configurable: true });
+    Object.defineProperty(img, 'naturalHeight', { value: 200, configurable: true });
+    await fire(img, new Event('load'));
+    return { root, pin: root.querySelector<HTMLElement>('.map-pin')! };
+  }
+
+  it('lets a mouse click a marker, and drags the map only once the press strays', async () => {
+    const { root, pin } = await withMarker(TWICE);
+    await pointer(pin, 'pointerdown', { x: 10, y: 10, pointerId: 3 });
+    // Taken now, the click would go to the map.
+    expect(capture).not.toHaveBeenCalled();
+    await pointer(pin, 'pointermove', { x: 13, y: 12, pointerId: 3 });
+    expect(capture).not.toHaveBeenCalled();
+    expect(zoom()).toEqual(TWICE);
+    await pointer(pin, 'pointermove', { x: 60, y: 10, pointerId: 3 });
+    expect(capture.mock.calls).toEqual([[3]]);
+    expect(capture.mock.contexts).toEqual([view(root)]);
+    // From where it was pressed.
+    expect(zoom()).toEqual({ scale: 2, x: 0.375, y: 0.5 });
+    await pointer(view(root), 'pointermove', { x: 110, y: 10, pointerId: 3 });
+    expect(zoom()).toEqual({ scale: 2, x: 0.25, y: 0.5 });
+  });
+
+  it('does not show the whole map for a double click on a marker', async () => {
+    const { pin } = await withMarker(TWICE);
+    await doubleClick(pin);
+    expect(zoom()).toEqual(TWICE);
+  });
+
+  it('leaves a tap on a marker to the marker, and moves the map once the finger strays', async () => {
+    const { root, pin } = await withMarker(TWICE);
+    const press = await touch(pin, 'touchstart', [[1, 10, 10]]);
+    expect(press.defaultPrevented).toBe(false);
+    const still = await touch(pin, 'touchmove', [[1, 12, 13]]);
+    expect(still.defaultPrevented).toBe(false);
+    expect(zoom()).toEqual(TWICE);
+    const away = await touch(pin, 'touchmove', [[1, 60, 10]]);
+    expect(away.defaultPrevented).toBe(true);
+    expect(zoom()).toEqual({ scale: 2, x: 0.375, y: 0.5 });
+    await touch(view(root), 'touchmove', [[1, 110, 10]]);
+    expect(zoom()).toEqual({ scale: 2, x: 0.25, y: 0.5 });
+    await touch(pin, 'touchend', [[1, 110, 10]]);
+    // The next touch on the map moves it at once.
+    const next = await touch(image(root), 'touchstart', [[2, 10, 10]]);
+    expect(next.defaultPrevented).toBe(true);
+  });
+
+  it('zooms by a pinch that starts on a marker', async () => {
+    const { pin } = await withMarker(TWICE);
+    await touch(pin, 'touchstart', [[1, 50, 50]]);
+    const second = await touch(pin, 'touchstart', [[2, 150, 50]], { rest: [[1, 50, 50]] });
+    expect(second.defaultPrevented).toBe(true);
+    await touch(pin, 'touchmove', [
+      [1, 0, 50],
+      [2, 200, 50],
+    ]);
+    expect(zoom().scale).toBe(4);
+  });
+
+  it('leaves one finger on a marker of the whole map to the page', async () => {
+    const { pin } = await withMarker();
+    const press = await touch(pin, 'touchstart', [[1, 10, 10]]);
+    expect(press.defaultPrevented).toBe(false);
+    const move = await touch(pin, 'touchmove', [[1, 60, 10]]);
+    expect(move.defaultPrevented).toBe(false);
+    expect(zoom()).toEqual(WHOLE);
   });
 });

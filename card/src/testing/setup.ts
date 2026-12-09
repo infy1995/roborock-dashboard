@@ -4,5 +4,32 @@
 HTMLCanvasElement.prototype.getContext = (() =>
   null) as typeof HTMLCanvasElement.prototype.getContext;
 
+// jsdom has no modal dialog: a minimal one, as browsers have it, only where it
+// lacks one. `showModal` opens it as modal and focuses its `autofocus` element;
+// `close` closes an open one and tells so as a task later; `:modal` matches a
+// dialog opened so.
+if (!('showModal' in HTMLDialogElement.prototype)) {
+  const modal = new WeakSet<Element>();
+  Object.assign(HTMLDialogElement.prototype, {
+    showModal(this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+      modal.add(this);
+      this.querySelector<HTMLElement>('[autofocus]')!.focus();
+    },
+    close(this: HTMLDialogElement) {
+      if (!this.open) {
+        return;
+      }
+      this.removeAttribute('open');
+      modal.delete(this);
+      setTimeout(() => this.dispatchEvent(new Event('close')));
+    },
+  });
+  const matches = Element.prototype.matches;
+  Element.prototype.matches = function (this: Element, selectors: string) {
+    return selectors === ':modal' ? modal.has(this) : matches.call(this, selectors);
+  } as typeof matches;
+}
+
 // The card stores the zoom of the map, which must not reach the next test.
 beforeEach(() => localStorage.clear());

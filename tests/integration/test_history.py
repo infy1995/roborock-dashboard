@@ -11,8 +11,10 @@ from typing import Any
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_HOMEASSISTANT_FINAL_WRITE
+from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util.file import WriteError
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from roborock import RoborockStateCode
 
@@ -20,7 +22,7 @@ from custom_components.roborock_dashboard import history as history_module
 from custom_components.roborock_dashboard import history_file as history_file_module
 from custom_components.roborock_dashboard import manager as manager_module
 from custom_components.roborock_dashboard import record_retries as record_retries_module
-from custom_components.roborock_dashboard.const import DOMAIN
+from custom_components.roborock_dashboard.const import DOMAIN, MAX_RETENTION
 from custom_components.roborock_dashboard.history import CleanHistory
 from custom_components.roborock_dashboard.history_entry import HistoryEntry
 from custom_components.roborock_dashboard.history_file import history_store_key
@@ -640,7 +642,8 @@ async def test_unusable_entries_are_dropped_and_the_rest_is_kept(
                 {"id": BASE + 1},
                 {"id": BASE + 2, "record": {"begin": 0}},
             ],
-            "known": [BASE, BASE + 1, BASE + 2, "junk", [1], None],
+            # JSON's true and false are not the ids 1 and 0.
+            "known": [BASE, BASE + 1, BASE + 2, "junk", [1], None, True, False],
         },
     }
     source = FakeRecords(*ids(3, first=0))
@@ -651,6 +654,21 @@ async def test_unusable_entries_are_dropped_and_the_rest_is_kept(
     await drain(history)
     assert calls == [([BASE + 2], True), ([BASE + 1], True)]
     await history.async_stop()
+    assert hass_storage[KEY]["data"]["known"] == [BASE + 2, BASE + 1, BASE]
+
+
+async def test_the_known_ids_written_are_the_newest_that_fit(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """A store that knows more ids than kept writes back only the newest."""
+    known = list(range(BASE, BASE + MAX_RETENTION + 5))
+    data = {"records": [], "known": known}
+    hass_storage[KEY] = {"key": KEY, "version": 1, "minor_version": 1, "data": data}
+    history = await load(hass, FakeRecords(BASE + MAX_RETENTION + 4))
+    await history.async_fetch_next()
+    await history.async_stop()
+    written = hass_storage[KEY]["data"]["known"]
+    assert written == sorted(known, reverse=True)[:MAX_RETENTION]
 
 
 async def test_changes_are_saved_with_a_delay(
@@ -743,6 +761,91 @@ async def test_stop_waits_for_a_delayed_write_in_progress(
     await drain(history)
     assert calls == []
     await history.async_stop()
+
+
+async def _no_write(store: Any, *args: Any) -> None:
+    raise WriteError("read-only file system")
+
+
+async def test_a_write_that_failed_is_not_reported_as_written(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """``Store.async_save`` only logs a failed write: the file is read back."""
+    history = await load(hass, FakeRecords(BASE))
+    await history.async_fetch_next()
+    with monkeypatch.context() as patched:
+        patched.setattr(history_file_module.Store, "_async_write_data", _no_write)
+        await history.async_stop()
+    assert KEY not in hass_storage
+    assert not ours(caplog, "stopped (changes written)")
+    assert ours(caplog, "stopped (changes not written: the write failed)")
+
+    # The changes stayed pending: the next stop writes them.
+    await history.async_stop()
+    assert stored_ids(hass_storage) == [BASE]
+    assert ours(caplog, "stopped (changes written)")
+
+
+async def test_a_read_back_that_fails_is_logged_by_its_type_only(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    history = await load(hass, FakeRecords(BASE))
+    await history.async_fetch_next()
+
+    async def unreadable(store: Any) -> None:
+        raise OSError("SECRET-TOKEN-1f9d")
+
+    monkeypatch.setattr(history_file_module.Store, "async_load", unreadable)
+    await history.async_stop()
+    assert ours(caplog, "stopped (changes not written: OSError)")
+    assert "SECRET-TOKEN-1f9d" not in caplog.text
+
+
+async def test_while_stopping_the_write_is_left_to_the_final_write(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The store holds the data and writes it at the end: no read-back."""
+    history = await load(hass, FakeRecords(BASE))
+    await history.async_fetch_next()
+    hass.set_state(CoreState.stopping)
+    await history.async_stop()
+    assert KEY not in hass_storage
+    assert ours(caplog, "stopped (changes left to Home Assistant's final write)")
+
+    hass.set_state(CoreState.final_write)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_FINAL_WRITE)
+    await hass.async_block_till_done()
+    assert stored_ids(hass_storage) == [BASE]
+
+
+async def test_a_write_that_fails_as_home_assistant_stops_is_not_left_to_it(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The store has given up the data by then: the final write has none."""
+    history = await load(hass, FakeRecords(BASE))
+    await history.async_fetch_next()
+
+    async def stops_then_fails(store: Any, *args: Any) -> None:
+        hass.set_state(CoreState.stopping)
+        raise WriteError("read-only file system")
+
+    monkeypatch.setattr(
+        history_file_module.Store, "_async_write_data", stops_then_fails
+    )
+    await history.async_stop()
+    assert ours(caplog, "stopped (changes not written: the write failed)")
+    assert not ours(caplog, "final write")
 
 
 async def test_stop_writes_nothing_when_nothing_changed(

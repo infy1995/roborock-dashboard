@@ -1,6 +1,9 @@
 import { render } from 'preact';
+import commands from '../../../tests/fixtures/websocket/commands.json';
+import historyExample from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
+import type { Hass } from '../data/hass';
 import { createTranslator } from '../i18n';
 import {
   button,
@@ -13,7 +16,7 @@ import {
   texts,
   VACUUM,
 } from '../testing/fake-hass';
-import { PANELS, type PanelDef, type PanelProps } from './panels';
+import { PANELS, type DashboardData, type PanelDef, type PanelProps } from './panels';
 import { MapPicture } from '../ui/map-picture';
 import { newCardMemory, Shell } from './shell';
 import { STYLES } from '../styles/styles';
@@ -48,10 +51,11 @@ const both: PanelDef[] = [
   { id: 'history', titleKey: 'panel.history', component: History },
 ];
 
-async function show(panels: readonly PanelDef[]) {
+async function show(panels: readonly PanelDef[], more: Partial<Hass> = {}) {
   const fake = fakeConnection();
   const calls: object[] = [];
   const hass = fakeHass({
+    ...more,
     connection: fake.connection,
     callWS: <T,>(message: object) => {
       calls.push(message);
@@ -72,8 +76,16 @@ async function show(panels: readonly PanelDef[]) {
 }
 
 describe('shell', () => {
-  it('has the Now and History panels', () => {
-    expect(PANELS.map((p) => p.id)).toEqual(['now', 'history']);
+  // The card says that the fake registry gives the vacuum no device.
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('has the Now, History and Photos panels', () => {
+    expect(PANELS.map((p) => p.id)).toEqual(['now', 'history', 'photos']);
   });
 
   it('shows a tab per panel and switches between them', async () => {
@@ -111,18 +123,19 @@ describe('shell', () => {
     expect(root.textContent).toContain('now false null');
   });
 
-  it('asks for 20 more cleans at a time, up to 1000', async () => {
+  it('asks for 20 more cleans at a time, up to the most the integration accepts', async () => {
     // Nothing confirms the subscriptions, which the card says as it ends them.
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
     const { root, fake } = await show(both);
-    expect(fake.latest('history').message.limit).toBe(20);
+    // The first and the largest request, as the integration's tests send them.
+    expect(fake.latest('history').message).toEqual(commands.requests.subscribe_history);
     await settle(() => button(root, 'History')!.click());
     await settle(() => button(root, 'more')!.click());
     expect(fake.latest('history').message.limit).toBe(40);
     for (let i = 0; i < 50; i += 1) {
       await settle(() => button(root, 'more')!.click());
     }
-    expect(fake.latest('history').message.limit).toBe(1000);
+    expect(fake.latest('history').message).toEqual(commands.requests.subscribe_history_most);
     debug.mockRestore();
   });
 
@@ -132,8 +145,371 @@ describe('shell', () => {
     expect(root.querySelector('.battery')).toBeNull();
     await settle(() => fake.latest('live').send({ battery: 82 }));
     expect(root.querySelector('.battery')?.textContent).toBe('Battery 82%');
+    // The icon beside it is decoration, filled to the level.
+    expect(root.querySelector('.battery svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(root.querySelector('.battery .battery-level')).not.toBeNull();
+    expect(root.querySelector('.battery .battery-bolt')).toBeNull();
     await settle(() => fake.latest('live').send({ battery: null }));
     expect(root.querySelector('.battery')?.textContent).toBe('Battery –');
+    expect(root.querySelector('.battery .battery-level')).toBeNull();
+  });
+
+  it('has a bolt in the battery while core says it charges', async () => {
+    const id = 'binary_sensor.robot_charging';
+    const plain = fakeHass();
+    const { root, fake } = await show(both, {
+      entities: {
+        [VACUUM]: { entity_id: VACUUM, platform: 'roborock', device_id: 'robot' },
+        [id]: { entity_id: id, platform: 'roborock', device_id: 'robot' },
+      },
+      states: {
+        ...plain.states,
+        [id]: { entity_id: id, state: 'on', attributes: { device_class: 'battery_charging' } },
+      },
+    });
+    await settle(() => fake.latest('live').send({ battery: 82 }));
+    expect(root.querySelector('.battery .battery-bolt')).not.toBeNull();
+  });
+});
+
+describe('shell and the last clean on Now', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('reads the last clean without letting the robot be asked, also again after a push', async () => {
+    const { root, fake, calls } = await show(PANELS);
+    await settle(() => fake.latest('live').send(liveIdle));
+    const records = [
+      { ...historyExample.records[0], record_id: 7 },
+      { ...historyExample.records[1], record_id: 6 },
+    ];
+    await settle(() => fake.latest('history').send({ records, total: 2, complete: true }));
+    expect(root.textContent).toContain('Last clean');
+    const read = { type: 'roborock_dashboard/record', entity_id: VACUUM, record_id: 7, fetch: false };
+    expect(calls).toEqual([read]);
+    // A new push that lists it, as after its timeline arrived.
+    await settle(() =>
+      fake.latest('history').send({ records: [...records], total: 2, complete: true }),
+    );
+    expect(calls).toEqual([read, read]);
+  });
+});
+
+describe('shell and the photos', () => {
+  const UID = '00000000000000000001';
+
+  // The card says when it ends a subscription that nothing confirmed.
+  let debug: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const subscribed = (fake: ReturnType<typeof fakeConnection>) =>
+    fake.subscriptions.filter((s) => s.message.type === 'roborock_dashboard/subscribe_photos');
+
+  const live = (fake: ReturnType<typeof fakeConnection>, has_photos_tab?: boolean) =>
+    settle(() => fake.latest('live').send({ ...liveIdle, has_photos_tab }));
+
+  it('has the Photos tab only while the live data says so', async () => {
+    const { root, fake } = await show(PANELS);
+    const tabs = () => texts(root, 'nav button');
+    expect(tabs()).toEqual(['Now', 'History']);
+    await live(fake, false);
+    expect(tabs()).toEqual(['Now', 'History']);
+    // An older integration does not send it.
+    await live(fake);
+    expect(tabs()).toEqual(['Now', 'History']);
+    await live(fake, true);
+    expect(tabs()).toEqual(['Now', 'History', 'Photos']);
+    await live(fake, false);
+    expect(tabs()).toEqual(['Now', 'History']);
+  });
+
+  it('never takes the open panel away', async () => {
+    const { root, fake } = await show(PANELS);
+    await live(fake, true);
+    await settle(() => button(root, 'Photos')!.click());
+    await live(fake, false);
+    expect(texts(root, 'nav button')).toEqual(['Now', 'History', 'Photos']);
+    expect(root.querySelector('[aria-current="page"]')?.textContent).toBe('Photos');
+    expect(subscribed(fake)).toHaveLength(1);
+    await settle(() => button(root, 'Now')!.click());
+    expect(texts(root, 'nav button')).toEqual(['Now', 'History']);
+  });
+
+  it('logs whether the Photos tab is there, once for each change', async () => {
+    const said = () =>
+      (debug.mock.calls as unknown[][])
+        .filter(([text]) => text === 'roborock-dashboard-card: the %s tab is %s')
+        .map(([, id, state]) => `${id} ${state}`);
+    const { root, fake } = await show(PANELS);
+    // Nothing is known before the live data.
+    expect(said()).toEqual([]);
+    await live(fake, false);
+    await live(fake, false);
+    expect(said()).toEqual(['photos hidden']);
+    await live(fake, true);
+    await live(fake, true);
+    expect(said()).toEqual(['photos hidden', 'photos shown']);
+    // The open tab stays, so it is hidden only once it is left.
+    await settle(() => button(root, 'Photos')!.click());
+    await live(fake, false);
+    expect(said()).toHaveLength(2);
+    await settle(() => button(root, 'Now')!.click());
+    expect(said()).toEqual(['photos hidden', 'photos shown', 'photos hidden']);
+  });
+
+  it('logs the Photos tab hidden when the live data fails', async () => {
+    const said = () =>
+      (debug.mock.calls as unknown[][])
+        .filter(([text]) => text === 'roborock-dashboard-card: the %s tab is %s')
+        .map(([, id, state]) => `${id} ${state}`);
+    const { root, fake } = await show(PANELS);
+    await live(fake, true);
+    expect(said()).toEqual(['photos shown']);
+    // The connection returns and the live data is refused.
+    await settle(fake.reconnect);
+    await settle(() => fake.latest('live').reject({ code: 'unavailable' }));
+    expect(texts(root, 'nav button')).toEqual(['Now', 'History']);
+    expect(said()).toEqual(['photos shown', 'photos hidden']);
+  });
+
+  it('does not open a panel whose tab is not shown', async () => {
+    const { root } = await show([
+      {
+        id: 'now',
+        titleKey: 'panel.now',
+        component: ({ nav }) => (
+          <button onClick={() => nav.open('photos')}>
+            open {String(nav.available('photos'))}
+          </button>
+        ),
+      },
+      { id: 'photos', titleKey: 'panel.photos', component: () => null, shown: () => false },
+    ]);
+    await settle(() => button(root, 'open false')!.click());
+    expect(button(root, 'open false')).toBeDefined();
+    expect(texts(root, 'nav button')).toEqual(['Now']);
+  });
+
+  it('subscribes to the photos only while their tab is open, and again after ready', async () => {
+    const { root, fake } = await show(PANELS);
+    await live(fake, true);
+    expect(subscribed(fake)).toHaveLength(0);
+    await settle(() => button(root, 'Photos')!.click());
+    expect(subscribed(fake).map((s) => s.message)).toStrictEqual([
+      { type: 'roborock_dashboard/subscribe_photos', entity_id: VACUUM },
+    ]);
+    await settle(() => subscribed(fake)[0].accept());
+    await settle(fake.reconnect);
+    expect(subscribed(fake)).toHaveLength(2);
+    await settle(() => subscribed(fake)[1].accept());
+    await settle(() => button(root, 'Now')!.click());
+    expect(subscribed(fake)[1].unsubscribe).toHaveBeenCalledTimes(1);
+    await settle(fake.reconnect);
+    expect(subscribed(fake)).toHaveLength(2);
+    await settle(() => button(root, 'Photos')!.click());
+    expect(subscribed(fake)).toHaveLength(3);
+  });
+
+  /** A card whose only panel hands out what the panels get. */
+  async function data(answer: () => Promise<unknown>) {
+    let held: DashboardData;
+    const calls: object[] = [];
+    const hass = fakeHass({
+      callWS: <T,>(message: object) => {
+        calls.push(message);
+        return answer() as Promise<T>;
+      },
+    });
+    await mount(
+      <Shell
+        hass={hass}
+        entityId={VACUUM}
+        name="Robot"
+        stateText="Cleaning"
+        panels={[
+          {
+            id: 'now',
+            titleKey: 'panel.now',
+            component: (props) => {
+              held = props.data;
+              return null;
+            },
+          },
+        ]}
+        t={createTranslator('en')}
+      />,
+    );
+    return { data: held!, calls };
+  }
+
+  it('stars and deletes a photo', async () => {
+    const card = await data(() => Promise.resolve(null));
+    expect(await card.data.starPhoto(UID, true)).toBeNull();
+    expect(await card.data.starPhoto(UID, false)).toBeNull();
+    expect(await card.data.deletePhoto(UID)).toBeNull();
+    const update = { type: 'roborock_dashboard/photo_update', entity_id: VACUUM, uid: UID };
+    expect(card.calls).toStrictEqual([
+      { ...update, starred: true },
+      { ...update, starred: false },
+      { type: 'roborock_dashboard/photo_delete', entity_id: VACUUM, uid: UID },
+    ]);
+  });
+
+  it('tells the panel whether the card is previewed', async () => {
+    const seen: (boolean | undefined)[] = [];
+    const panels = [
+      {
+        id: 'now' as const,
+        titleKey: 'panel.now' as const,
+        component: (props: { preview?: boolean }) => {
+          seen.push(props.preview);
+          return null;
+        },
+      },
+    ];
+    const shell = (preview?: boolean) => (
+      <Shell
+        hass={fakeHass()}
+        entityId={VACUUM}
+        name="Robot"
+        stateText="Cleaning"
+        panels={panels}
+        t={createTranslator('en')}
+        preview={preview}
+      />
+    );
+    const root = await mount(shell());
+    await mount(shell(true), root);
+    expect(seen.at(0)).toBe(false);
+    expect(seen.at(-1)).toBe(true);
+  });
+
+  it('asks for the photo of an obstacle on the map, and gives its link', async () => {
+    const card = await data(() => Promise.resolve({ url: '/photo?authSig=a', extra: 1 }));
+    expect(await card.data.obstaclePhoto(UID)).toStrictEqual({ url: '/photo?authSig=a' });
+    expect(card.calls).toStrictEqual([
+      { type: 'roborock_dashboard/obstacle_photo', entity_id: VACUUM, uid: UID },
+    ]);
+  });
+
+  it('gives and logs the code of a refused obstacle photo, without the photo', async () => {
+    const card = await data(() => Promise.reject({ code: 'busy', message: UID }));
+    expect(await card.data.obstaclePhoto(UID)).toStrictEqual({ code: 'busy' });
+    expect(debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: %s failed: %s',
+      'roborock_dashboard/obstacle_photo',
+      'busy',
+    );
+    expect(JSON.stringify(debug.mock.calls)).not.toContain(UID);
+  });
+
+  it('returns and logs the code of a refused change, without the photo', async () => {
+    const card = await data(() => Promise.reject({ code: 'unavailable', message: UID }));
+    expect(await card.data.starPhoto(UID, true)).toBe('unavailable');
+    expect(await card.data.deletePhoto(UID)).toBe('unavailable');
+    const refused = (command: string) => [
+      'roborock-dashboard-card: %s failed: %s',
+      command,
+      'unavailable',
+    ];
+    expect(debug.mock.calls).toEqual(
+      expect.arrayContaining([
+        refused('roborock_dashboard/photo_update'),
+        refused('roborock_dashboard/photo_delete'),
+      ]),
+    );
+    expect(JSON.stringify(debug.mock.calls)).not.toContain(UID);
+  });
+
+  it('gives the panels what core knows about the vacuum, anew with each hass', async () => {
+    const seen: DashboardData['facts'][] = [];
+    const hass = (progress: string) =>
+      fakeHass({
+        entities: {
+          [VACUUM]: { entity_id: VACUUM, platform: 'roborock', device_id: 'robot' },
+          'sensor.progress': {
+            entity_id: 'sensor.progress',
+            platform: 'roborock',
+            device_id: 'robot',
+            translation_key: 'clean_percent',
+          },
+        },
+        states: {
+          'sensor.progress': { entity_id: 'sensor.progress', state: progress, attributes: {} },
+        },
+      });
+    const card = (progress: string, root?: HTMLElement) =>
+      mount(
+        <Shell
+          hass={hass(progress)}
+          entityId={VACUUM}
+          name="Robot"
+          stateText="Cleaning"
+          panels={[
+            {
+              id: 'now',
+              titleKey: 'panel.now',
+              component: ({ data }) => {
+                seen.push(data.facts);
+                return null;
+              },
+            },
+          ]}
+          t={createTranslator('en')}
+        />,
+        root,
+      );
+    const root = await card('45');
+    expect(seen.at(-1)!.progress).toBe('45');
+    await card('46', root);
+    expect(seen.at(-1)!.progress).toBe('46');
+  });
+
+  it('keeps the photo changes of each vacuum apart, for as long as the card lives', async () => {
+    const memory = newCardMemory();
+    const seen: DashboardData['photoChanges'][] = [];
+    const card = (entityId: string, root?: HTMLElement) =>
+      mount(
+        <Shell
+          hass={fakeHass()}
+          entityId={entityId}
+          name="Robot"
+          stateText="Cleaning"
+          memory={memory}
+          panels={[
+            {
+              id: 'now',
+              titleKey: 'panel.now',
+              component: ({ data }) => {
+                seen.push(data.photoChanges);
+                return null;
+              },
+            },
+          ]}
+          t={createTranslator('en')}
+        />,
+        root,
+      );
+    const root = await card(VACUUM);
+    const first = seen.at(-1)!;
+    await card('vacuum.other', root);
+    const other = seen.at(-1)!;
+    expect(other).not.toBe(first);
+    // The same vacuum again, also in a new shell: its changes are those it had.
+    await card(VACUUM, root);
+    expect(seen.at(-1)).toBe(first);
+    render(null, root);
+    await card('vacuum.other');
+    expect(seen.at(-1)).toBe(other);
   });
 });
 

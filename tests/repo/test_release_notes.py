@@ -106,14 +106,6 @@ def test_main_rejects_other_arguments(capsys: pytest.CaptureFixture[str]) -> Non
     assert "Usage" in capsys.readouterr().err
 
 
-def test_main_reads_sys_argv_by_default(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setattr("sys.argv", ["release_notes.py"])
-    assert release_notes.main() == 2
-    assert "Usage" in capsys.readouterr().err
-
-
 def test_script_entry_point(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

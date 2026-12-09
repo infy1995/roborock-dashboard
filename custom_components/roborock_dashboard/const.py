@@ -36,6 +36,42 @@ HISTORY_YIELD_SECONDS = 30
 # Entry data: the keys of the stored histories, to delete them on removal.
 CONF_HISTORY_KEYS = "history_keys"
 
+# Version of the photo indexes. As above: another version is left untouched.
+PHOTO_STORAGE_VERSION = 1
+# Unstarred photos kept per vacuum, and ids of deleted ones remembered, so that
+# a photo that is still on the map is not saved again.
+PHOTO_MAX_UNSTARRED = 500
+PHOTO_MAX_GONE = 2000
+# How long the signed link of a saved photo, given to the card, works.
+PHOTO_URL_HOURS = 24
+# Entry data: the vacuum hashes with saved photos, to expire and delete them.
+CONF_PHOTO_KEYS = "photo_keys"
+CONF_SAVE_PHOTOS = "save_obstacle_photos"
+CONF_PHOTO_DAYS = "photo_retention_days"
+DEFAULT_PHOTO_DAYS = 7
+MIN_PHOTO_DAYS = 1
+MAX_PHOTO_DAYS = 90
+# A photo that failed this many times is not asked again in the Home Assistant
+# run. One whose request timed out counts as that many at once.
+PHOTO_MAX_ATTEMPTS = 3
+# The answer whether the robot takes photos is asked again after this long.
+PHOTO_CAPTURE_CHECK_SECONDS = 600
+# Photo requests that timed out with no picture arriving between them (saved or
+# not): then none is
+# sent for the rest of the run. Three timeouts in a row on an account's cloud
+# session, core's requests counted too, make the library restart it (at most once
+# in 30 minutes): photo requests alone never reach three, but they can add to
+# core's.
+PHOTO_MAX_TIMEOUTS = 2
+# Only one photo job runs at a time, for all vacuums. Of those refused for that,
+# the one that has waited longest goes first; one not refused again within this
+# long waits no more.
+PHOTO_TURN_SECONDS = 120
+# A picture asked by a tap on the map that is not saved is held in memory only,
+# this long and at most this many per vacuum.
+PHOTO_HELD_SECONDS = 60
+PHOTO_HELD_MAX = 4
+
 CARD_URL = f"/{DOMAIN}/roborock-dashboard-card.js"
 
 # Core Roborock announces each coordinator it adds on this signal, formatted
@@ -45,3 +81,8 @@ SIGNAL_COORDINATOR_ADDED = "roborock_coordinator_added_{}"
 # Dispatched by the setup once a manager exists for a vacuum, formatted with
 # our config entry id; the entity platforms add the entities for it.
 SIGNAL_MANAGER_ADDED = f"{DOMAIN}_manager_added_{{}}"
+
+# Version of the past map indexes. As above: another version is left untouched.
+PAST_MAP_STORAGE_VERSION = 1
+# The largest picture of a past clean's map that is kept; a larger one is refused.
+PAST_MAP_MAX_BYTES = 2 * 1024 * 1024

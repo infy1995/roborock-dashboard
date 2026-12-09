@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, HISTORY_SAVE_DELAY, MAX_RETENTION, STORAGE_VERSION
@@ -95,10 +95,14 @@ class HistoryFile:
     ) -> None:
         """``contents`` returns the history as it is when it is written."""
         self.duid = duid
+        self._hass = hass
         self._contents = contents
         self._store = history_store(hass, history_store_key(duid))
         # Set when the store could not be read: its file is then left alone.
         self._read_only = False
+        # Whether the last load took over everything the store held: false for a
+        # store that cannot be read, content replaced or entries dropped.
+        self._readable = True
         # Whether anything was handed to the store since the last write of our
         # own (`async_flush`), which has to repeat it.
         self._unflushed = False
@@ -107,6 +111,16 @@ class HistoryFile:
     def key(self) -> str:
         return self._store.key
 
+    @property
+    def readable(self) -> bool:
+        """Whether the load took over all the store held.
+
+        A store that is missing, or that Home Assistant moved aside, reads as
+        empty and is still readable: a caller that deletes by the records
+        (their maps) must also treat a history without records as doubtful.
+        """
+        return self._readable
+
     async def async_load(self) -> StoredHistory | None:
         """Read the stored history; ``None`` if there is none to take over.
 
@@ -114,10 +128,12 @@ class HistoryFile:
         that cannot be read at all (a read error, another version) keeps its
         file: nothing is saved from then on.
         """
+        self._readable = True
         try:
             data = await self._store.async_load()
         except Exception as err:
             self._read_only = True
+            self._readable = False
             _LOGGER.debug(
                 "History of %s unreadable (%s); the file is kept and nothing is "
                 "saved in this run",
@@ -130,6 +146,7 @@ class HistoryFile:
         try:
             return self._parse(data)
         except Exception as err:
+            self._readable = False
             _LOGGER.debug(
                 "History of %s unreadable (%s); starting empty",
                 short_id(self.duid),
@@ -145,13 +162,34 @@ class HistoryFile:
         self._store.async_delay_save(self._data, HISTORY_SAVE_DELAY)
 
     async def async_flush(self) -> str:
-        """Write now whatever was saved in this run; return what happened."""
+        """Write now whatever was saved in this run; return what happened.
+
+        For use once nothing calls ``save`` any more (the history is stopped): a
+        delayed save queued in between would answer the read-back below.
+        ``Store.async_save`` only logs a failed write, so the file is read back.
+        The outcome is "changes written", "changes not written: <why>" (they
+        stay pending for the next flush), "changes left to Home Assistant's final
+        write" (while it stops the store writes later, so there is nothing to
+        read back), "nothing to write" or "the stored file is kept".
+        """
         if self._read_only:
             return "the stored file is kept"
         if not self._unflushed:
             return "nothing to write"
-        # Replaces a pending delayed save and waits for one being written.
-        await self._store.async_save(self._data())
+        data = self._data()
+        # Read before the write: the store decides when it is called whether to
+        # defer it, and a state that changed meanwhile must not hide a failure.
+        stopping = self._hass.state is CoreState.stopping
+        try:
+            # Replaces a pending delayed save and waits for one being written.
+            await self._store.async_save(data)
+            if stopping:
+                return "changes left to Home Assistant's final write"
+            written = await self._store.async_load() == data
+        except Exception as err:
+            return f"changes not written: {type(err).__name__}"
+        if not written:
+            return "changes not written: the write failed"
         self._unflushed = False
         return "changes written"
 
@@ -183,6 +221,7 @@ class HistoryFile:
             else:
                 timelines[record_id] = events
         if dropped:
+            self._readable = False
             _LOGGER.debug(
                 "History of %s: %d unusable entries dropped",
                 short_id(self.duid),

@@ -1,4 +1,4 @@
-"""Keep AGENTS.md, CLAUDE.md and ARCHITECTURE.md in step with the repository."""
+"""Keep the agent, architecture and card documents in step with the repository."""
 
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ def test_contributing_links_the_agent_rules_and_the_architecture() -> None:
 
 
 def test_relative_links_of_the_project_files_exist() -> None:
-    for name in ("AGENTS.md", "ARCHITECTURE.md", "CONTRIBUTING.md"):
+    for name in ("AGENTS.md", "ARCHITECTURE.md", "CONTRIBUTING.md", "FRONTEND.md"):
         source = ROOT / name
         for link in LINK.findall(_read(name)):
             if "://" in link:

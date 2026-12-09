@@ -1,6 +1,94 @@
 // A box that scrolls on its own: the keyboard reaches it and it has a name.
+import type { RefObject } from 'preact';
+import { useLayoutEffect } from 'preact/hooks';
 
 /** The attributes of such a box; none while the page scrolls instead. */
 export function scrollRegion(scrolls: boolean | undefined, name: string) {
   return scrolls ? ({ tabIndex: 0, role: 'region', 'aria-label': name } as const) : {};
+}
+
+/** Where a box may scroll, its name as a region; the stylesheet decides whether it does. */
+export const SCROLL_NAME = 'data-scroll-name';
+
+/**
+ * Makes the boxes with a `data-scroll-name` in `ref` (and `ref` itself) regions
+ * the keyboard reaches exactly while the stylesheet lets them scroll, and plain
+ * boxes otherwise: which box scrolls depends on the width, the height of the
+ * window and what is shown, which only the stylesheet knows. Read again after
+ * every render, in the frame after the box or one right in it changed its
+ * size, and when boxes are added or taken away inside.
+ */
+export function useScrollRegions(
+  ref: RefObject<HTMLElement | null>,
+  /** Sets what the stylesheet needs to know first, from the sizes of the boxes. */
+  arrange: (root: HTMLElement) => void = () => {},
+): void {
+  const mark = (element: HTMLElement) => {
+    arrange(element);
+    markScrolling(element);
+  };
+  useLayoutEffect(() => {
+    if (ref.current) {
+      mark(ref.current);
+    }
+  });
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    // The box and the boxes right in it, such as warnings whose text grows as a
+    // font loads or the text is zoomed. Read in the next frame: what `arrange`
+    // sets changes the sizes of those boxes, which the browser would otherwise
+    // have to report again in the same frame (a loop of sizes it reports as an
+    // error).
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      if (!frame) {
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          mark(element);
+        });
+      }
+    });
+    const watch = () => {
+      for (const box of [element, ...element.children]) {
+        observer.observe(box);
+      }
+    };
+    watch();
+    // A part that renders by itself, such as steps that open, adds or takes away
+    // boxes without a render of the whole.
+    const added = new MutationObserver(() => {
+      watch();
+      mark(element);
+    });
+    added.observe(element, { childList: true, subtree: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      added.disconnect();
+    };
+  }, []);
+}
+
+/** Sets or takes away the attributes of a region on each box that may scroll. */
+export function markScrolling(root: HTMLElement): void {
+  const boxes = [root, ...root.querySelectorAll<HTMLElement>(`[${SCROLL_NAME}]`)];
+  for (const box of boxes) {
+    const name = box.getAttribute(SCROLL_NAME);
+    if (name === null) {
+      continue;
+    }
+    const { overflowY } = getComputedStyle(box);
+    if (overflowY === 'auto' || overflowY === 'scroll') {
+      box.setAttribute('tabindex', '0');
+      box.setAttribute('role', 'region');
+      box.setAttribute('aria-label', name);
+    } else {
+      box.removeAttribute('tabindex');
+      box.removeAttribute('role');
+      box.removeAttribute('aria-label');
+    }
+  }
 }

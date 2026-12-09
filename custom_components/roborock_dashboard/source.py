@@ -1,19 +1,40 @@
 """Seam between the integration and where clean data comes from."""
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import fields, replace
 from typing import Any, Protocol
+
+from roborock.data.v1.v1_code_mappings import RoborockDockTypeCode
+from roborock.devices.rpc.v1_channel import BlobRpcChannel, RpcChannel, RpcStrategy
+from roborock.devices.traits.v1.obstacle_photos import parse_photo_data
+from roborock.exceptions import RoborockException
+from roborock.protocols.v1_protocol import BlobResponse
+from roborock.roborock_message import RoborockMessage
+from roborock.roborock_typing import RoborockCommand
 
 from .parsing import (
     CleanRecordDetail,
     CleanTimeline,
     CleanTimelineEvent,
     CleanTimelineParseError,
+    MapObstacles,
+    ObstaclePhotoRef,
+    PastMap,
+    PastMapUnavailable,
+    create_blob_response_decoder,
+    is_rotated_map,
+    map_obstacles,
+    obstacle_photo_refs,
     parse_record_response,
     parse_timeline_page,
+    past_map_from_content,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
+LARGE_PHOTO_TYPE = 0  # The app's large view; the library only asks for the small one.
 LIVE_COMMAND = "get_rt_clean_detail"
 MAX_PAGES = 20
 NO_MAP = 63  # The map flag of "no map".
@@ -29,6 +50,26 @@ class LiveTimelineUnsupported(Exception):
     """The robot cannot report a live clean timeline."""
 
 
+class MapRotated(Exception):
+    """The current map is rotated, so its obstacles cannot be placed on it."""
+
+
+class PastMapsUnsupported(Exception):
+    """The map of a past clean cannot be asked, with this library or robot."""
+
+
+class PhotosUnsupported(Exception):
+    """Photos of obstacles cannot be asked, of this robot or with this library."""
+
+
+class RobotTimeout(Exception):
+    """A request to the robot was not answered in time."""
+
+
+class PhotoTimeout(RobotTimeout):
+    """A request about the obstacle photos was not answered in time."""
+
+
 class TimelineIncomplete(Exception):
     """The timeline of a past clean could not be read to its end.
 
@@ -37,10 +78,7 @@ class TimelineIncomplete(Exception):
 
 
 class CleanDataSource(Protocol):
-    """Where clean data comes from (raw commands now, a library later).
-
-    Later stages add ``record_map(record_id)``.
-    """
+    """Where clean data comes from (raw commands now, a library later)."""
 
     @property
     def supports_dust_count(self) -> bool:
@@ -60,8 +98,32 @@ class CleanDataSource(Protocol):
         """Whether the live timeline of a running clean can be read."""
         ...
 
+    @property
+    def supports_photos(self) -> bool:
+        """Whether the photos of obstacles can be read."""
+        ...
+
+    @property
+    def supports_past_maps(self) -> bool:
+        """Whether the map of a past clean can be read (the map channel is set up)."""
+        ...
+
     async def live_timeline(self, current: CleanTimeline | None) -> CleanTimeline:
         """Return the live timeline updated from ``current`` (incremental)."""
+        ...
+
+    async def record_map(self, begin: int) -> PastMap:
+        """Fetch the map of one past clean, its picture and obstacles.
+
+        One read-only request, ``get_clean_record_map`` with the record's own
+        ``begin`` as ``start_time``, over the map channel; core's own map is not
+        changed. Without ``supports_past_maps`` it raises ``PastMapsUnsupported``
+        and sends nothing. ``PastMapUnavailable`` is raised for an answer that
+        is not bytes or has no picture (``empty``) and for one that cannot be
+        read as a map (``unparseable``). ``RobotTimeout`` is raised if the
+        request is not answered in time; other errors of the request pass
+        through. The obstacles are ``None`` for a rotated map.
+        """
         ...
 
     def record_ids(self) -> list[int]:
@@ -130,6 +192,97 @@ class CleanDataSource(Protocol):
         be read.
         """
         ...
+
+    def obstacle_photos(self) -> list[ObstaclePhotoRef]:
+        """Return the obstacles with a photo on the current map, as known.
+
+        Sends nothing. Empty without a current map or its data. Raises if they
+        cannot be read.
+        """
+        ...
+
+    def map_obstacles(self) -> MapObstacles | None:
+        """Return the obstacles of the current map, placed on its picture.
+
+        Sends nothing. ``None`` without a current map or a picture of it. Raises
+        ``MapRotated`` for a rotated one, and if they cannot be read.
+        """
+        ...
+
+    async def photo(self, photo_id: str) -> bytes:
+        """Fetch the large image of one obstacle photo.
+
+        It takes two requests, one after the other: a key (``get_random_pkey``),
+        then the photo (``get_photo``), which goes over the cloud only. Without
+        ``supports_photos``, or when the library's photo channel is not the one
+        known here, it raises ``PhotosUnsupported`` and sends nothing.
+        ``PhotoTimeout`` is raised if a request is not answered in time,
+        ``ValueError`` for an answer that is not bytes; other errors of the
+        requests pass through.
+        """
+        ...
+
+    async def photos_enabled(self) -> bool:
+        """Ask whether taking obstacle photos is switched on in the app.
+
+        One request. Errors as ``photo``.
+        """
+        ...
+
+
+@contextmanager
+def _timeouts_told_apart(
+    error: type[RobotTimeout] = PhotoTimeout, what: str = "photo"
+) -> Iterator[None]:
+    """Raise ``error`` for the library's error of an unanswered request."""
+    try:
+        yield
+    except RoborockException as err:
+        # The library has no exception of its own for it, only these words.
+        if "timed out" not in str(err):
+            raise
+        raise error(f"a {what} request timed out") from err
+
+
+def _decoder() -> Any:
+    """A joining decoder for one request, which logs why it refuses an answer."""
+    # Any: the strategy's type does not name BlobResponse; the library passes it
+    # all the same.
+    join = create_blob_response_decoder()
+
+    def decode(message: RoborockMessage) -> BlobResponse | None:
+        try:
+            return join(message)
+        except RoborockException as err:
+            # The library logs only the type. The decoder's messages are its own
+            # and hold nothing of the payload.
+            _LOGGER.debug("Obstacle photo answer refused: %s", err)
+            raise
+
+    return decode
+
+
+def _joining_channel(trait: Any) -> BlobRpcChannel:
+    """The trait's blob channel with our decoder, which joins a large answer."""
+    try:
+        blob = trait.rpc_channel  # ValueError when the trait is not set up
+        raw = blob._raw_blob_rpc_channel
+        if not (
+            isinstance(blob, BlobRpcChannel)
+            and isinstance(raw, RpcChannel)
+            and "decoder" in {field.name for field in fields(RpcStrategy)}
+        ):
+            raise TypeError("another kind of channel")
+        strategies = raw._rpc_strategies_cb
+        # Asked here only to look at them: it sends nothing.
+        if not all(isinstance(s, RpcStrategy) for s in strategies()):
+            raise TypeError("another kind of strategy")
+        joined = RpcChannel(
+            lambda: [replace(s, decoder=_decoder()) for s in strategies()], raw._logger
+        )
+        return BlobRpcChannel(blob._rpc_channel, joined, blob._security_data)
+    except (AttributeError, TypeError, ValueError) as err:
+        raise PhotosUnsupported("the library has another photo channel") from err
 
 
 def _named_rooms(rooms: Any) -> dict[int, str]:
@@ -299,3 +452,95 @@ class RawCommandSource:
         name = getattr(info, "name", None)
         # Core: ``map_name or f"Map {map_flag}"``.
         return name if isinstance(name, str) and name else f"Map {map_flag}"
+
+    @property
+    def supports_photos(self) -> bool:
+        return getattr(self._api, "obstacle_photos", None) is not None
+
+    @property
+    def supports_past_maps(self) -> bool:
+        try:
+            return self._api.map_content.rpc_channel is not None
+        except (AttributeError, ValueError):
+            # No map trait, or one that is not set up (the library's ValueError).
+            return False
+
+    async def record_map(self, begin: int) -> PastMap:
+        if not self.supports_past_maps:
+            _LOGGER.debug("Past map not asked: no map channel")
+            raise PastMapsUnsupported("no map channel")
+        trait = self._api.map_content
+        with _timeouts_told_apart(RobotTimeout, "map"):
+            raw = await trait.rpc_channel.send_command(
+                RoborockCommand.GET_CLEAN_RECORD_MAP, params={"start_time": begin}
+            )
+        if not isinstance(raw, bytes) or not raw:
+            _LOGGER.debug("Past map answer is %s, not a map", type(raw).__name__)
+            raise PastMapUnavailable("empty")
+        try:
+            # As core's trait parses its own map; this changes nothing of core's.
+            content = await trait.converter.async_parse_map_content(raw)
+        except (TypeError, ValueError, RoborockException) as err:
+            # Only the type: the message may hold what the robot sent.
+            _LOGGER.debug("Past map answer unreadable: %s", type(err).__name__)
+            raise PastMapUnavailable("unparseable") from err
+        return past_map_from_content(content, other_dock=self._has_other_dock())
+
+    def obstacle_photos(self) -> list[ObstaclePhotoRef]:
+        """Return the photos of the current map core holds; sends nothing.
+
+        Core also keeps the maps of other floors, from earlier runs too: their
+        photos wait until that floor is the current one.
+        """
+        content = self._current_map_content()
+        # The map flag does not matter to the parser.
+        return [] if content is None else obstacle_photo_refs({0: content})
+
+    def map_obstacles(self) -> MapObstacles | None:
+        """Return the obstacles of the current map core holds; sends nothing."""
+        content = self._current_map_content()
+        if content is None:
+            return None
+        if is_rotated_map(content):
+            raise MapRotated("the current map is rotated")
+        return map_obstacles(content, other_dock=self._has_other_dock())
+
+    def _has_other_dock(self) -> bool:
+        """Whether core reports a dock that is more than the plain charging one."""
+        dock = getattr(getattr(self._api, "status", None), "dock_type", None)
+        return dock not in (
+            None,
+            RoborockDockTypeCode.o0_dock,
+            RoborockDockTypeCode.unknown,
+        )
+
+    def _current_map_content(self) -> Any:
+        """The library's ``MapContent`` of the current map, if core holds it."""
+        flag = self.current_map_flag()
+        if flag is None:
+            return None
+        home = getattr(self._api, "home", None)
+        contents = getattr(home, "home_map_content", None)
+        return contents.get(flag) if contents else None
+
+    def _photo_trait(self) -> Any:
+        if not self.supports_photos:
+            raise PhotosUnsupported("robot has no obstacle photos")
+        return self._api.obstacle_photos
+
+    async def photo(self, photo_id: str) -> bytes:
+        channel = _joining_channel(self._photo_trait())
+        with _timeouts_told_apart():
+            response = await channel.send_command(
+                RoborockCommand.GET_PHOTO,
+                params={"img_id": photo_id, "type": LARGE_PHOTO_TYPE},
+            )
+        if not isinstance(response, bytes):
+            raise ValueError(f"get_photo answered with {type(response).__name__}")
+        return parse_photo_data(response)
+
+    async def photos_enabled(self) -> bool:
+        trait = self._photo_trait()
+        with _timeouts_told_apart():
+            enabled: bool = await trait.get_enabled()
+        return enabled

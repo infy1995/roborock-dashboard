@@ -47,12 +47,14 @@ function Card({
   memory,
   held,
   panel,
+  preview,
 }: {
   hass: Hass;
   config: CardConfig;
   memory: CardMemory;
   held: boolean;
   panel: boolean;
+  preview: boolean;
 }) {
   const t = createTranslator(hass.language);
   const { entity } = config;
@@ -77,6 +79,7 @@ function Card({
             memory={memory}
             held={held}
             panel={panel}
+            preview={preview}
           />
         )}
       </ha-card>
@@ -173,6 +176,7 @@ export class RoborockDashboardCard extends HTMLElement {
           memory={this.memory}
           held={this._hass === this.outdated}
           panel={this._layout === 'panel' && !this._preview}
+          preview={!!this._preview}
         />,
         this.root,
       );

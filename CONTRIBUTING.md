@@ -2,7 +2,8 @@
 
 The project rules, for people and coding agents, are in
 [AGENTS.md](AGENTS.md); the modules, the data flow and the history storage are
-described in [ARCHITECTURE.md](ARCHITECTURE.md).
+described in [ARCHITECTURE.md](ARCHITECTURE.md), and how the card looks and
+behaves in [FRONTEND.md](FRONTEND.md).
 
 ## Branches
 
@@ -36,7 +37,8 @@ Python tests (Python 3.14.2 or newer 3.14):
 python -m venv .venv
 . .venv/bin/activate
 pip install -r requirements_test.txt   # or: uv pip install -r requirements_test.txt
-pytest --cov
+pytest --cov --cov-report=term-missing --cov-report=json
+python scripts/check_coverage.py   # the minimums, see Coverage below
 ```
 
 Dashboard card (Node LTS):
@@ -55,7 +57,9 @@ outside the repository; set `REFRESH=1` to rebuild it from the pins, and
 `~/.cache/wsl-builds/roborock-dashboard-py` and runs pytest there, because
 reading the checkout from `/mnt/c` is several times slower. Pass paths relative
 to the repository root, run one at a time, and expect reports such as
-`.coverage` in the copy, not in the checkout.
+`.coverage` and `coverage.json` in the copy, not in the checkout. A run without
+arguments also checks the coverage minimums; a run of some tests only shows
+their coverage.
 
 `python-roborock` is pinned to the version required by the Home Assistant
 release that the test plugin pins, because the integration runs on core's copy
@@ -71,7 +75,7 @@ Assistant version, so bump both together. It replaces
 Assistant 2026.11 or newer. Do not install both, as their fixtures overlap.
 
 The card bundle is not committed; run `npm run verify` in `card/` (or
-`scripts/wsl_card.sh`) to lint, test (100% coverage) and build it before
+`scripts/wsl_card.sh`) to lint, test (with the coverage minimums) and build it before
 copying the integration into Home Assistant. Without it the integration still
 loads, but the dashboard card is missing.
 
@@ -154,6 +158,14 @@ map out of view and after a lost connection, and that the built bundle shows a
 card. The wording of the timeline steps and of their settings stays with the
 unit tests.
 
+Keep them few. A spec belongs here only when it needs a real browser: the
+geometry of the layout, which element a click or touch hits, real focus,
+scrolling, touch. A condition, a branch or a state that a unit test can pin
+stays in the unit tests, which are fast. Write one spec per behaviour, not one
+per width or per condition, and parametrise only where the layout really differs
+(the card view and the panel view, a narrow and a wide map). The rule is in
+[AGENTS.md](AGENTS.md#tests).
+
 They do not cover a real Home Assistant, the integration or a robot: all but the
 bundle test run against the demo page, and the widths are numbers measured once
 (`card/e2e/widths.ts`). Other browser engines and real phones are not covered
@@ -188,6 +200,94 @@ nothing in `card/e2e/`. Add or update a spec; only when there is nothing to see,
 add the `no-e2e` label instead (adding or removing it runs the check again). Pull
 requests of `dependabot[bot]` pass. The check takes its script from the base
 branch, so a change to `scripts/check_e2e.py` takes effect after it is merged.
+
+## Coverage
+
+Coverage shows what no test runs; it does not show that a test would notice a
+mistake. The project used to require 100% of every line and branch. That made
+every small helper need a test of its own, and some tests were written only to
+run a line. They pinned how the code was written rather than what it does, and
+they kept the number high without catching more bugs. So coverage now has
+minimums, and the effort goes where a bug would hurt.
+
+| | Lines | Branches | Where it is set |
+| --- | --- | --- | --- |
+| Python, all measured code | 85% | 80% | `[tool.roborock_dashboard.coverage]` in `pyproject.toml` |
+| Python, each critical module | 95% | 95% | `tiers.critical` there |
+| Python, each strict module | 100% | 100% | `tiers.strict` there |
+| Card, all of `card/src` | 85% (statements 85%, functions 80%) | 80% | `coverage.thresholds` in `card/vite.config.ts` |
+| Card, each critical file | 95% (statements and functions too) | 95% | the globs there, with `perFile` |
+
+The Python and card numbers are measured apart, and lines apart from branches:
+coverage.py's own `fail_under` mixes the two, so `scripts/check_coverage.py`
+checks them from the JSON report instead. It also fails when a listed module is
+missing from the report, so a renamed file cannot drop out of its tier. The card
+has no such guard: Vitest checks nothing for a pattern of
+`card/vite.config.ts` that matches no file, so a renamed critical file of the
+card needs its pattern changed with it.
+
+The critical modules are those where a bug costs most or shows least:
+
+- Python, strict: `photo_view.py` (serves photos without Home Assistant's auth
+  check), `websocket_photos.py` (signed links, the user's changes of saved
+  photos) and `util.py` (`short_id`, which keeps device ids out of logs).
+- Python, critical: setup and unload (`__init__.py`), the state of the robot
+  and the request gates (`manager.py`, `live.py`, `activity.py`,
+  `record_retries.py`, `options.py`), the one door to `python-roborock`
+  (`source.py`), the parsers of what the robot sends (`parsing/`), the history
+  and its file (`history*.py`), the photos and their files (`photos.py`,
+  `photo_store.py`, `media_source.py`), the websocket commands
+  (`websocket.py`), and the scripts that gate pull requests and releases
+  (`scripts/check_*.py`).
+- Card: the websocket client and the hooks that hold the card's state
+  (`src/data/`), what turns payloads into text (`src/format/`), the card's
+  configuration (`src/card/config.ts`), asking for an obstacle's photo
+  (`src/ui/obstacles.tsx`), starring and deleting photos
+  (`src/panels/photos/`), and zoom and pan of the map (`src/ui/zoom*.ts`).
+
+The rest (entities, the config flow, the release helpers, layout and
+presentation of the card) only has the overall minimums. With today's suites
+every module is still at or near 100%: the minimums are floors, not targets.
+Do not delete a test that guards behaviour to get closer to them.
+
+A valuable test:
+
+- states what the user, Home Assistant or the robot sees, not how the code gets
+  there: a payload, an answer, a log line, a file on disk, a request to the
+  robot, an element on the page;
+- tries the edges: a value missing or `null`, a wrong type, an empty list, the
+  largest allowed value and one beyond it, a timeout, a refused request, a
+  cancelled task, a write that fails, a restart in between, two changes at once;
+- fails when the behaviour breaks. Before trusting a new test, break the line it
+  guards and watch it fail;
+- reaches into private attributes only where nothing observable says the same,
+  and then says why.
+
+A test is not worth keeping when another test with the same setup asserts the
+same thing, when it only checks that code runs or that a fixture exists, or when
+it copies a table of the source back (a type checker, or the import itself,
+already fails). Remove such a test only with that reason in the pull request.
+
+Leaving code uncovered, or excluding it with `pragma: no cover` or
+`v8 ignore`, needs a written reason next to it, such as a branch only another
+platform takes or a guard that cannot be reached through the public interface.
+"It is hard to test" is not one for a critical module.
+
+To see the reports:
+
+```bash
+# Python: in WSL from a copy (also checks the minimums), or in a venv
+wsl -- bash -l scripts/wsl_test.sh
+pytest --cov --cov-report=term-missing --cov-report=json && python scripts/check_coverage.py
+pytest --cov --cov-report=html          # htmlcov/index.html, line by line
+# Card: the text report, and the minimums of vite.config.ts
+cd card && npm test
+npx vitest run --coverage --coverage.reporter=html   # card/coverage/index.html
+```
+
+Mutation testing (changing a condition on purpose and seeing whether a test
+fails) is a way to check that the critical modules are well tested rather than
+only run; it has no required score. It is not part of CI.
 
 ## Rules
 
@@ -293,8 +393,8 @@ A push to `main` that changes `version` in `manifest.json` starts
 `.github/workflows/release.yml`. A read-only job compares the version before and
 after the push (`scripts/version_changed.py`); when it is unchanged, or release
 `vX.Y.Z` already exists, the workflow ends without publishing. Otherwise the
-same job checks that the versions match, runs ruff and the Python tests (100%
-coverage), builds the card bundle, zips the contents of the integration folder
+same job checks that the versions match, runs ruff and the Python tests (with
+the coverage minimums), builds the card bundle, zips the contents of the integration folder
 as `roborock_dashboard.zip` and extracts the changelog section as notes. A
 red build ships nothing. A second job, the only one with write access, then
 creates the GitHub release `vX.Y.Z` (and the tag, on the merge commit) with the

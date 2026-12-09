@@ -14,6 +14,7 @@ from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.roborock_dashboard import card
+from custom_components.roborock_dashboard.const import DOMAIN
 
 
 @pytest.fixture(autouse=True)
@@ -33,6 +34,22 @@ def mock_dependencies(hass: HomeAssistant) -> None:
     ``http`` is not mocked: ``real_http`` below sets up the real component.
     """
     hass.config.components.update(DEPENDENCIES)
+
+
+@pytest.fixture(autouse=True)
+async def unload_ours_first(hass: HomeAssistant):
+    """Unload our loaded entries before the ``hass`` fixture unloads the rest.
+
+    That fixture unloads all loaded entries at once. Core's unload reloads ours,
+    and the reload's setup waits for the photo loads in ``SETUP_IN_PROGRESS``, a
+    state in which the fixture's own unload of our entry is refused. Unloaded
+    first, ours ignores core's unload.
+    """
+    yield
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.state is ConfigEntryState.LOADED:
+            await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
 
 
 @pytest.fixture

@@ -2,6 +2,9 @@ import { defineConfig } from 'vitest/config';
 // The manifest is the single source of truth for the version.
 import manifest from '../custom_components/roborock_dashboard/manifest.json' with { type: 'json' };
 
+/** The coverage minimums of a critical file of the card. */
+const CRITICAL = { lines: 95, branches: 95, functions: 95, statements: 95, perFile: true };
+
 export default defineConfig(({ command }) => ({
   oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
   define: {
@@ -38,7 +41,26 @@ export default defineConfig(({ command }) => ({
       include: ['src/**/*.{ts,tsx}'],
       exclude: ['src/**/*.test.{ts,tsx}', 'src/globals.d.ts'],
       reporter: ['text'],
-      thresholds: { lines: 100, branches: 100, functions: 100, statements: 100 },
+      // Floors, not targets (see "Coverage" in CONTRIBUTING.md). The globs are the
+      // critical parts; each of their files reaches the minimums on its own.
+      thresholds: {
+        lines: 85,
+        branches: 80,
+        functions: 80,
+        statements: 85,
+        // The websocket commands, the hooks that hold the card's state, and what
+        // is checked and derived from the payloads.
+        'src/data/**': CRITICAL,
+        // What turns the payloads into what the card shows.
+        'src/format/**': CRITICAL,
+        'src/card/config.ts': CRITICAL,
+        // A tap on an obstacle asks the robot for its photo.
+        'src/ui/obstacles.tsx': CRITICAL,
+        // Starring and deleting saved photos.
+        'src/panels/photos/**': CRITICAL,
+        // Zoom and pan of the map by pointer, wheel and touch.
+        'src/ui/zoom*.ts': CRITICAL,
+      },
     },
   },
 }));

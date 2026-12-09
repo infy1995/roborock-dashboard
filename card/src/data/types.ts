@@ -26,6 +26,71 @@ export interface LivePayload {
    * Missing in an older integration, which counts as null.
    */
   map_entity?: string | null;
+  /**
+   * Whether there are saved photos, or there can be: the vacuum supports them,
+   * saving is on and the Roborock app does not have them off. Missing in an
+   * older integration, which counts as false.
+   */
+  has_photos_tab?: boolean;
+  /**
+   * The obstacles of the current map, placed on its picture; null when there are
+   * none to show. Missing in an older integration.
+   */
+  obstacles?: MapObstacles | null;
+}
+
+/** One obstacle on the picture of the current map. */
+export interface MapObstacle {
+  /** Stays the same for this obstacle while it is on the map. */
+  key: string;
+  /** What asks for its photo (`uid` of `obstacle_photo`); null without a photo. */
+  id: string | null;
+  /** An obstacle name, as of a photo. */
+  type: string;
+  code: number | null;
+  /** How sure the robot was, in percent. */
+  accuracy: number | null;
+  /** Where it is, in fractions of the width and the height of the picture. */
+  x: number;
+  y: number;
+}
+
+export interface MapObstacles {
+  /** The size of the picture, in pixels, the positions were computed for. */
+  width: number;
+  height: number;
+  items: MapObstacle[];
+}
+
+/** One saved obstacle photo. */
+export interface Photo {
+  uid: string;
+  /** An obstacle name; `obstacle` without a code, `unknown` for a code not listed. */
+  type: string;
+  code: number | null;
+  /** When it was first saved, in seconds. */
+  seen: number;
+  /** How sure the robot was, in percent. */
+  accuracy: number | null;
+  starred: boolean;
+  /** A signed link to the picture, which stops working after a while. */
+  url: string;
+}
+
+export interface PhotosPayload {
+  supported: boolean;
+  /** Whether the option to save photos is on. */
+  saving: boolean;
+  /** Whether the robot said that obstacle photos are off in the Roborock app. */
+  capture_off: boolean;
+  /** False if what is saved cannot be read; `photos` is then empty. */
+  readable: boolean;
+  /** Unstarred photos older than this many days are deleted. */
+  keep_days: number;
+  /** The most unstarred photos kept; the oldest go first. */
+  max_unstarred: number;
+  /** Newest first. */
+  photos: Photo[];
 }
 
 export interface RecordSummary {

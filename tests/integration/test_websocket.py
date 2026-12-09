@@ -15,6 +15,8 @@ from custom_components.roborock_dashboard.parsing import (
     CleanTimelineEvent,
     CleanTimelineEventType,
     CleanTimelineField,
+    MapObstacle,
+    MapObstacles,
 )
 from custom_components.roborock_dashboard.websocket import live_payload
 from tests.entity_helpers import (
@@ -25,6 +27,7 @@ from tests.entity_helpers import (
     send_manager_added,
     setup_ours,
 )
+from tests.json_helpers import as_json
 from tests.live_helpers import (
     ACTIVE,
     IDLE,
@@ -34,9 +37,11 @@ from tests.live_helpers import (
     room_event,
     timeline_event,
 )
+from tests.photo_helpers import UIDS
 from tests.timeline_helpers import BASE
 
 KEYS = {
+    "has_photos_tab",
     "supports_live",
     "active",
     "state",
@@ -47,6 +52,7 @@ KEYS = {
     "room_id",
     "rooms",
     "map_entity",
+    "obstacles",
     "events",
 }
 
@@ -223,7 +229,7 @@ async def test_payload_is_json_serializable_and_has_no_raw_dicts() -> None:
         duration_s=60,
         room_id=16,
     )
-    payload = live_payload(live)
+    payload = live_payload(live, photos_tab=False)
     assert json.loads(json.dumps(payload)) == payload
     for event in payload["events"]:
         assert set(event) == {"time", "type", "raw_type", "values"}
@@ -236,7 +242,8 @@ async def test_payload_is_json_serializable_and_has_no_raw_dicts() -> None:
 
 
 async def test_payload_of_an_empty_clean() -> None:
-    assert live_payload(LiveClean()) == {
+    assert live_payload(LiveClean(), photos_tab=False) == {
+        "has_photos_tab": False,
         "supports_live": False,
         "active": False,
         "state": None,
@@ -247,8 +254,60 @@ async def test_payload_of_an_empty_clean() -> None:
         "room_id": None,
         "rooms": {},
         "map_entity": None,
+        "obstacles": None,
         "events": [],
     }
+
+
+async def test_payload_of_the_obstacles() -> None:
+    live = LiveClean(
+        obstacles=MapObstacles(
+            320,
+            200,
+            (
+                MapObstacle("FAKEPHOTO-0", UIDS[0], UIDS[0], 49, 86, 0.25, 0.78),
+                MapObstacle(None, None, "0123456789abcdef", None, None, 0.5, 0.5),
+                MapObstacle(None, None, "fedcba9876543210", 999, None, 0.0, 1.0),
+            ),
+        )
+    )
+
+    payload = live_payload(live, photos_tab=False)
+
+    assert payload["obstacles"] == {
+        "width": 320,
+        "height": 200,
+        "items": [
+            {
+                "key": UIDS[0],
+                "id": UIDS[0],
+                "type": "pet",
+                "code": 49,
+                "accuracy": 86,
+                "x": 0.25,
+                "y": 0.78,
+            },
+            {
+                "key": "0123456789abcdef",
+                "id": None,
+                "type": "obstacle",
+                "code": None,
+                "accuracy": None,
+                "x": 0.5,
+                "y": 0.5,
+            },
+            {
+                "key": "fedcba9876543210",
+                "id": None,
+                "type": "unknown",
+                "code": 999,
+                "accuracy": None,
+                "x": 0.0,
+                "y": 1.0,
+            },
+        ],
+    }
+    assert "FAKEPHOTO" not in json.dumps(payload)
 
 
 async def test_payload_has_no_duid(
@@ -287,7 +346,7 @@ async def test_subscribe_sends_initial_and_updates(
     manager._notify(tuple(manager.live.timeline.events))
     update = await client.receive_json()
     assert update["id"] == first["id"]
-    assert update["event"] == live_payload(manager.live)
+    assert update["event"] == live_payload(manager.live, photos_tab=False)
     assert len(update["event"]["events"]) == 2
 
 
@@ -426,7 +485,7 @@ async def test_subscription_survives_a_manager_reload(
     # The new manager's current payload arrives at once.
     pushed = await client.receive_json()
     assert pushed["id"] == msg_id
-    assert pushed["event"] == live_payload(new.live)
+    assert pushed["event"] == live_payload(new.live, photos_tab=False)
 
     new.live.battery = 11
     new._notify(())
@@ -500,6 +559,14 @@ async def test_live_websocket_fixtures_match_manager_payload(
     manager.live.rooms = {16: "Kitchen", 17: "Living room"}
     manager.live.map_entity = "image.saros_10r_downstairs"
     manager.live.room_id = 16
+    manager.live.obstacles = MapObstacles(
+        1024,
+        768,
+        (
+            MapObstacle("FAKEPHOTO-0", UIDS[0], UIDS[0], 49, 86, 0.25, 0.78),
+            MapObstacle(None, None, "c26dd84c4b81e950", 0, None, 0.6125, 0.4),
+        ),
+    )
     manager.live.timeline = CleanTimeline(
         1700000000,
         [
@@ -520,7 +587,7 @@ async def test_live_websocket_fixtures_match_manager_payload(
     await client.send_json_auto_id(
         {"type": "roborock_dashboard/live", "entity_id": vacuum_id}
     )
-    assert (await client.receive_json())["result"] == active_fixture
+    assert as_json((await client.receive_json())["result"]) == as_json(active_fixture)
 
     manager.live = LiveClean(
         supports_live=True,
@@ -533,4 +600,4 @@ async def test_live_websocket_fixtures_match_manager_payload(
     await client.send_json_auto_id(
         {"type": "roborock_dashboard/live", "entity_id": vacuum_id}
     )
-    assert (await client.receive_json())["result"] == idle_fixture
+    assert as_json((await client.receive_json())["result"]) == as_json(idle_fixture)

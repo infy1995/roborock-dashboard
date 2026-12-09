@@ -1,8 +1,12 @@
 # Dashboard card
 
 The card shows one vacuum: its name and battery level, a "Now" panel with the
-current clean or the last one, and a "History" panel with the past cleans. It
-only shows; it controls nothing.
+current clean or the last one, a "History" panel with the past cleans and, for a
+vacuum with obstacle photos, a "Photos" panel with the saved ones. It controls
+nothing on the vacuum. The only things it changes are the saved photos in your
+Home Assistant: you can [add them to favorites and delete them](#photos), and
+with saving on, a photo you open [on the map](#obstacles-on-the-map) is saved,
+except [one deleted before or one that cannot be written](photos.md#a-photo-from-the-map).
 
 ## Adding it
 
@@ -19,10 +23,35 @@ entity: vacuum.my_vacuum
 `entity` is the only setting. A card added with an earlier version has none and
 asks you to choose a vacuum.
 
+## Look
+
+The header names the vacuum and its battery level, with an icon that fills with
+it. At 20% and below the icon takes your theme's warning colour, and it shows a
+bolt while the core Roborock integration's "Charging" sensor says the vacuum
+charges. Without a level it shows "–" and an empty icon.
+
+Every part of a panel stands in the same thin frame with a small title: the last
+clean, "Before that", "In total", the steps, the tiles, the days of the history
+and of the photos, and the details and timeline of a clean. The warnings have
+the same frame in your theme's warning colour. The header, the tabs and every
+panel share one width: at most 100rem, which is 1600 px at the browser's
+default text size and grows with larger text, in the middle of a wider screen.
+
 ## Now
 
 The "Now" panel is open at first. It shows the current clean while the vacuum
 cleans, and otherwise the last one.
+
+### Warnings
+
+Warnings come first, before the map: under the headline in a narrow card, at
+the top of the column of the clean when the map stands beside it, and at the top
+of the tiles' column in [three columns](#tiles). They are: not enough clean
+water, the clean water tank empty, the dirty water tank full, an error of the
+vacuum and an error of the dock. When the dock's error says the same as a tank
+warning, it is shown once. Without a warning nothing takes their place, and a
+warning that comes or goes changes nothing else: the map keeps its zoom and the
+steps stay open.
 
 ### While the vacuum cleans
 
@@ -79,8 +108,49 @@ line, and says that it reports no steps (see
 The headline is the state of the vacuum, followed by the [map](#map) and the
 last clean in the [clean history](entities.md#clean-history): the area including
 repeated passes, the duration, the day and the time it ended. "Details" opens
-that clean in the history. While the history is still empty the card says so, or
-that older cleans are being loaded.
+that clean in the history. Below them are its steps as the history has them:
+its last room with the newest small steps, and "Show earlier" for the rest. They
+are read from what the integration stored, without asking the robot, so they are
+missing while the timeline of the clean has not been read yet or cannot be read,
+and for a robot without timelines of past cleans. While the history is still
+empty the card says so, or that older cleans are being loaded.
+
+Under the last clean, "Before that" lists the three cleans before it, with their
+day, start time, area and duration; select one to open it in the history. With
+no History tab they are not buttons. "In total" shows the number of cleans, the
+area and the time that the core Roborock integration counts over the life of
+the vacuum, each only if Home Assistant has it. The time is in whole hours, as
+in the Roborock app, from one hour on; below that, and in a unit the card does
+not know, it is worded as Home Assistant words it.
+
+### Tiles
+
+Next to the map, "Now" shows small tiles with what the core Roborock
+integration's own entities tell about the vacuum and its dock. They change
+nothing on the vacuum; there are no buttons in them.
+
+| Tile | While the vacuum cleans | Between cleans |
+| --- | --- | --- |
+| This clean | Progress, area and duration of the clean | – |
+| Dock | Time left of drying the mop, while it dries | The same |
+| Parts | – | Time left of each part |
+
+- **Parts** read as in the maintenance screen of the Roborock app. The filter,
+  the main brush, the side brush and the sensors show the share of their life
+  left on the right (150, 300, 200 and 30 hours; rounded up, as the app does),
+  below it the whole hours used, for example "used 18 h", and a thin bar of what
+  is left. The dock's brush and strainer count uses instead of hours: their
+  share left and the bar. A part past its life reads "Replace", with an empty
+  bar. A time in a unit the card does not know is shown as Home Assistant words
+  it, without a share.
+- A value that Home Assistant does not have (no such entity on your vacuum, or
+  one that is disabled, unavailable or unknown) is left out, and so is a tile
+  with nothing in it. The heading and the battery are not repeated in the
+  tiles; "This clean" shows the area and time of the summary line again, beside
+  how far the clean is.
+
+The values come from the entities of the core Roborock integration on the
+vacuum's device and on its dock device; nothing is asked of the robot for them.
 
 ### Map
 
@@ -94,15 +164,18 @@ Where the map stands goes by the width of the card, not of the screen:
 
 | Width inside the card | Layout |
 | --- | --- |
-| below 560 px (a phone, most columns of a dashboard) | The map above the steps or the last clean. |
-| 560 to 999 px | The map beside them, in two equal columns. |
-| from 1000 px (for example a panel view on a monitor) | A large map, with the steps or the last clean in a narrow column on its right. |
+| below 560 px (a phone, most columns of a dashboard) | The map, below it the steps or the last clean, then the [tiles](#tiles). |
+| 560 to 999 px | The map beside them, in two equal columns; the tiles below the steps or the last clean. |
+| 1000 to 1399 px (for example a panel view on a laptop) | A large map, with the steps or the last clean in a narrow column on its right and the tiles below them. |
+| from 1400 px (for example a panel view on a monitor) | Three columns: the tiles on the left, the map in the middle, the steps or the last clean on the right. "Now" is then at most 100rem wide (1600 px at the default text size), in the middle of the card. |
 
 The map is at most 448 px high; from 700 px inside the card it may use the
 height of the window less the room for what is above it, if that is more. So
 that a scrollbar cannot make the card jump to and fro, it returns to a narrower
-layout only 24 px below the width at which it took the wider one. Without a map
-the steps or the last clean take the whole width. In a
+layout only 24 px below the width at which it took the wider one; the three
+columns from 1400 px have no such margin. Without a map the steps or the last
+clean and the tiles share the width, the tiles on the left from 1400 px, and
+either one alone takes all of it. In a
 [panel view](#panel-view) the map is as large as its column holds instead.
 
 If the picture has empty, transparent margins around the map, the card cuts them
@@ -110,22 +183,33 @@ off, all but a small border, so the map is drawn as large as its room allows. A
 picture without such margins, or one that the browser does not let the card
 read, is shown whole.
 
-The three buttons in the lower right corner of the frame around the map zoom in,
-zoom out and show the whole map again; the map can be enlarged up to 5 times.
+The whole map is drawn a little smaller than its place on the card holds it
+(four fifths of it), in the middle, with a margin all round. Zooming starts from
+that size, and the map can be enlarged up to about 6 times (6.25 times the map
+as drawn, which is 5 times the place it has).
+The three buttons in the lower right corner of that whole place, which they do
+not leave when the map is zoomed, zoom in, zoom out and show the whole map
+again. The margin makes it less likely that they cover a corner of the map: it
+clears them where the place is about 400 px high or more; on a lower map the
+corner of the map may still lie under them, and zooming in moves it out.
 The frame is as wide as the map's place on the card (in a
 [panel view](#panel-view) as high as its column too); the whole map lies in the
 middle of it, and a zoomed one spreads into the empty sides. It can be moved as
 far as its edges reach the frame, and not at all along a side on which it is
-still smaller than the frame. While it is zoomed, the Tab key reaches the map as
-well, just before its buttons, and the arrow keys move it by a tenth of the
-frame. Zooming enlarges the picture the card already has and asks Home
-Assistant for nothing.
+still smaller than the frame, so a map zoomed in only a little, which does not
+reach the frame yet, cannot be moved. Once it can be moved, the Tab key reaches
+the map as well, before its pins (if it has any) and its buttons, and the arrow keys move it by a tenth
+of the frame. Zooming enlarges the picture the card already has and asks Home
+Assistant for nothing. Pins keep their size, so on the smaller whole map they lie
+closer together, and more of them join into groups until you zoom in.
 
 The zoom is remembered: it stays when the map is redrawn, when you look at the
 history and back and when the page is loaded again. It is kept in the browser,
 so each device has its own, and for each map apart; showing the whole map
-forgets it. A frame of another size, as after turning a phone, shows the same
-place as far as it can and keeps it. In a browser that does not let the card
+forgets it. The zoom is a share of the whole map as it is drawn now, so a zoom
+that was remembered before the margin was added looks 20% smaller. A frame of
+another size, as after turning a phone, shows the same place as far as it can
+and keeps it. In a browser that does not let the card
 store anything, it lasts only until the page is loaded again.
 
 With a mouse, hold Ctrl and turn the wheel over the frame to zoom at the pointer
@@ -138,8 +222,13 @@ sideways does not.
 
 On a touch screen, pinch the map with two fingers to zoom and move it, and drag
 a zoomed map with one finger. One finger on the whole map scrolls the page as
-usual, and a pinch on the map does not zoom the page. A double tap does nothing;
+usual, also on a map zoomed in so little that it cannot be moved yet, and a
+pinch on the map does not zoom the page. A double tap does nothing;
 to show the whole map again, pinch it back or use its button.
+
+A click or tap on an [obstacle pin](#obstacles-on-the-map) opens it. A drag or a
+pinch that starts on a pin moves the map as anywhere else and opens nothing, and
+a double click on a pin does not show the whole map.
 
 The card asks for the picture only while it can be seen: the card is on the
 page, in view, in a tab that is shown and on a panel that is open, and Home
@@ -154,6 +243,44 @@ only. A map that cannot be loaded is left out.
 There is no map when the vacuum has no map yet, or when core's image entity of
 the map is disabled or not available (enable it under Settings > Devices &
 services > Roborock; see [Troubleshooting](troubleshooting.md)).
+
+### Obstacles on the map
+
+The map shows a pin where the robot saw each obstacle, its tip on the spot,
+while the vacuum cleans and between cleans. A pin has the colour and symbol of
+its kind, for example orange with a paw for a pet, brown for pet waste and blue
+for a wire; a red warning sign is an obstacle without a more precise kind. Pins
+are larger on a larger map and keep their size when you zoom.
+
+Pins that would cover each other become one pin with their count (more than 99
+reads "99+"). Zooming in separates those that can be separated.
+
+Select a pin to see the obstacle: its name, how sure the robot was, if it said
+so, and its photo. On a phone (a window up to 600 px wide or up to 500 px high)
+the view fills the screen and "Back" closes it; on a larger screen it is a popup,
+closed with its button, the Escape key or a click beside it. For a pin of
+several obstacles, "Previous" and "Next" step through them. The view stays open
+when a clean starts or ends, and closes when its obstacle leaves the map.
+
+A photo that is [saved](photos.md) shows at once. Otherwise the integration asks
+the robot for that one photo, which can take a while ("Loading…"); with saving
+off it is [shown and not saved](photos.md#a-photo-from-the-map). Instead of the
+photo the view may say:
+
+| Text | Meaning |
+| --- | --- |
+| No photo | The obstacle has no photo, the robot gave none, or it is no longer on its map. |
+| The vacuum is busy, try again | Another request to a vacuum is in the way. Select the pin again a little later. |
+| The photo is not available now | It cannot be asked for or loaded right now, for example because the robot is offline. |
+
+The robot has photos only of its newest clean. There is no pin close to the
+dock, and none for an obstacle you ignored in the Roborock app. A vacuum with no
+pins at all may have no obstacles on its map (see
+[Troubleshooting](troubleshooting.md#common-checks)).
+
+The core Roborock integration can draw obstacles into the map picture itself
+("Obstacles" and "Obstacles with photo" in its options, off by default). If you
+turned them on and they double the pins, turn them off there.
 
 ## History
 
@@ -243,6 +370,83 @@ stored yet that is what usually happens, as soon as the clean is stored. The car
 does not ask again on its own for a timeline that did not come: open the clean
 again later.
 
+## Photos
+
+The saved [obstacle photos](photos.md) of the vacuum.
+
+The card has this tab while photos of the vacuum are saved, also after saving
+or the photos in the Roborock app were switched off. Without saved photos it has
+the tab only if more can come: the vacuum supports obstacle photos, "Save
+obstacle photos" is on in the [options](entities.md#options), and obstacle
+photos are not known to be off in the Roborock app. With saving on, the
+integration asks the robot about that setting with the updates of the core
+Roborock integration, at most every 10 minutes; until the robot has answered,
+the tab is there. A vacuum that supports obstacle photos also keeps the tab
+while the saved photos cannot be read, so that the tab can say so. The tab
+follows these as they change. It appears once
+the card has the data of the vacuum, and is left out if that data cannot be
+loaded. A tab you have open is not taken away: after the last photo goes, it
+says why no more come (see below), and it is gone once you choose another.
+
+The photos are grouped by the day they were saved, the newest first. Each shows
+the name of the obstacle and the time, and a star if it is a favorite; screen
+readers also hear how sure the robot was, and "favorite". The buttons above
+choose which ones you see:
+
+| Filter | Shows |
+| --- | --- |
+| All | Every saved photo. |
+| Pets | The photos of pets. |
+| Obstacles | All the others. |
+| Favorites | The favorites. |
+
+Select a photo to see it large, with its name, day, time and, if the robot gave
+one, the accuracy. It takes the place of the list, and "Back" returns to where
+you were.
+
+- "Add to favorites" keeps a photo from expiring; "Remove from favorites" lets it
+  expire again. If a photo would be
+  [deleted outside favorites](photos.md#favorites-and-delete), the card asks
+  "Outside favorites, this photo will be deleted. Remove it from favorites?"
+  first.
+- "Delete" asks "Delete this photo?" and then removes it for good.
+- While a change of a photo is being saved, these buttons wait for it, also
+  when you go back, open another tab, and open the photo again, so a double
+  click does not undo it.
+- If you go back while the change is being saved and the photo then leaves the
+  list (deleted, or out of Favorites), the focus moves to the photo next to it;
+  the page is not scrolled.
+
+Any user who can sign in to your Home Assistant can add photos to favorites,
+remove them and delete them. Other open cards show the change too, and an opened
+photo that is deleted elsewhere or expires closes.
+
+If a change cannot be saved, the card says so with a code:
+
+- With the photo: "The change could not be saved". It goes when you make
+  another change of the photo or leave it.
+- Over the list, when the answer comes after you left the photo, also on another
+  tab: one notice for each such photo, which names it while it is listed, as in
+  "The change to the photo "Pet, 11:00" could not be saved". These go when you
+  open a photo or choose a filter.
+
+The links of the pictures stop working after a day and when Home Assistant
+restarts. When a picture does not load, the card asks for new links by itself,
+and its frame stays empty meanwhile. If the new link does not load either, the
+frame says "The picture could not be loaded", and screen readers hear "picture
+not loaded" with its tile.
+
+Instead of photos the panel may say the first of these that applies:
+
+| Text | Meaning |
+| --- | --- |
+| No photos are saved. This vacuum does not send obstacle photos. | The vacuum supports no obstacle photos, or the installed Roborock library cannot ask for them, and none of it is saved any more, whether the last one was deleted or expired. Seen only while the tab stays open. |
+| Saving is off. Turn on "Save obstacle photos" in the options of the Roborock Dashboard integration. | No photo is saved and the [option](entities.md#options) is off. Seen only while the tab stays open. |
+| No photos are saved. Obstacle photos are off in the Roborock app. | No photo is saved and the robot's last answer was that it takes no photos of obstacles, a setting of the Roborock app. Seen only while the tab stays open. |
+| No photos yet. They appear after a clean in which the vacuum saw an obstacle. | Everything is on and nothing is saved so far (see [what is saved](photos.md#what-is-saved-and-when)). |
+| The photos cannot be read. See the log of Home Assistant. | The list of saved photos cannot be used (see [Troubleshooting](troubleshooting.md#common-checks)). |
+| No photos in this filter. | There are photos, but none that the chosen filter shows. |
+
 ## Panel view
 
 In a [panel view](https://www.home-assistant.io/dashboards/panel/) the card is
@@ -250,15 +454,37 @@ the whole page. From 700 px inside the card, in a window at least 500 px high,
 it fills the window below the header of Home Assistant and the page does not
 scroll. What does not fit scrolls on its own:
 
-- "Now": the steps, or the last clean. The frame of the map fills its column,
-  and the whole map in it is as large as the column holds and stays wholly on
-  the screen.
+- "Now", below 1400 px: the column beside the map scrolls as one list, with the
+  warnings first, which stay at its top. Between cleans the last clean comes
+  next, then the tiles. While the vacuum cleans the tiles come first and the
+  steps last, so that the list ends at the newest step and follows it like the
+  steps of three columns. "Show earlier" makes the list longer. The map stays
+  where it is: its frame fills its column, and the whole map in it is as large
+  as the column holds and stays wholly on the screen.
+- "Now", from 1400 px: the tiles and the clean each scroll in their column, the
+  warnings above the tiles stay in view. Between cleans "Before that" and "In
+  total" stay at the bottom of the column. Where the column has room for at
+  least 10rem of steps, a last clean with steps takes the height of its column:
+  its steps scroll between its head and "Before that", which stays where it is
+  also when you open the earlier steps. Otherwise the whole column scrolls.
+- "Now" without a map: the warnings above, then the clean and the tiles, each
+  scrolling in its column.
+- "Now" with many warnings in a low window: where what is below the warnings
+  would have less than 10rem, all of "Now" scrolls as one, the warnings with
+  it, so that nothing scrolls inside something else that scrolls. Where the
+  warnings stay at the top of the list beside the map, what you reach with the
+  Tab key comes into view below them.
 - "History": the list of cleans and, from 1000 px, the details and the timeline
   apart; below that the details and the timeline of a clean together.
+- "Photos": the photos, below the tabs, which stay.
 
 While the vacuum cleans, the steps stay at the newest one. Scroll up to read
 earlier steps and they stay where you left them; scroll back to the end to follow
-again. "Show earlier" does not scroll; if you have not scrolled the steps
+again. That holds also when the window gets narrower or wider and the list
+beside the map scrolls instead of the steps, or the other way round: that one
+then starts at its top, and a new step does not move it. A list that scrolls
+already stays where you put it when its size changes. A new clean starts at
+its newest step. "Show earlier" does not scroll; if you have not scrolled the steps
 yourself, the next new step shows the end again.
 
 Each part that scrolls can be reached with the Tab key and scrolled with the
@@ -271,7 +497,8 @@ narrower card and in a lower window.
 
 - The card is in Polish if Home Assistant is, otherwise in English. The state of
   the vacuum is worded as Home Assistant words it.
-- Colours and fonts come from your theme.
+- Colours, fonts and the roundness of the frames come from your theme, in light
+  and dark.
 - Room names of the current clean come from the current map of the vacuum, those
   of a past clean from the map it was made on, with the names that map has now. A
   room without a name there is shown by its number ("Room 16").
@@ -320,7 +547,6 @@ Settings > Dashboards > Resources.
 
 Features arrive in later versions. Planned, not available yet:
 
-- obstacles and clicks on the map;
 - statistics and consumables with the reset buttons of the core integration;
 - later, controls (cleaning modes, dock and other settings), each as its own
   reviewed step.

@@ -6,7 +6,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .activity import read_attr
-from .parsing import CleanTimeline, CleanTimelineEvent, CleanTimelineEventType
+from .parsing import (
+    CleanTimeline,
+    CleanTimelineEvent,
+    CleanTimelineEventType,
+    MapObstacles,
+)
 
 
 @dataclass
@@ -25,6 +30,8 @@ class LiveClean:
     rooms: dict[int, str] = field(default_factory=dict)
     # The entity id of core's image entity of the current map, if known.
     map_entity: str | None = None
+    # The obstacles on that map, if they can be placed on its picture.
+    obstacles: MapObstacles | None = None
 
 
 def status_fields(status: Any, active: bool, unconfirmed: bool) -> dict[str, Any]:

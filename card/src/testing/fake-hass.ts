@@ -2,6 +2,7 @@
 import { render, type ComponentChild } from 'preact';
 import { act } from 'preact/test-utils';
 import { vi } from 'vitest';
+import type { VacuumFacts } from '../data/facts';
 import type { Hass, HassConnection } from '../data/hass';
 
 export interface FakeSubscription {
@@ -49,7 +50,7 @@ export function fakeConnection() {
     },
   };
   /** The newest subscription of a command. */
-  const latest = (command: 'live' | 'history'): FakeSubscription => {
+  const latest = (command: 'live' | 'history' | 'photos'): FakeSubscription => {
     const type = `roborock_dashboard/subscribe_${command}`;
     return subscriptions.filter((s) => s.message.type === type).at(-1)!;
   };
@@ -87,12 +88,25 @@ export function fakeHass(overrides: Partial<Hass> = {}): Hass {
       },
     },
     entities: { [VACUUM]: { entity_id: VACUUM, platform: 'roborock' } },
+    devices: {},
     config: { components: ['roborock_dashboard'] },
     language: 'en',
     formatEntityState: ({ state }) => state.charAt(0).toUpperCase() + state.slice(1),
     callWS: vi.fn() as Hass['callWS'],
     connection: fakeConnection().connection,
     ...overrides,
+  };
+}
+
+/** Of a vacuum core tells nothing about. */
+export function noFacts(): VacuumFacts {
+  return {
+    progress: null,
+    charging: null,
+    drying: null,
+    warnings: [],
+    parts: [],
+    totals: { count: null, area: null, time: null, hours: null },
   };
 }
 

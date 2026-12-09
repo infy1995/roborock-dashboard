@@ -16,9 +16,9 @@ This is an early version. For every vacuum:
 - **Live timeline events** sensor: diagnostic count of the steps.
 
 Also included is a dashboard card that shows the current clean with its steps,
-or the last clean while the vacuum does not clean, and the history of past
-cleans with the details and, if the robot reports them, the steps of each. More
-features arrive in later versions.
+or the last clean while the vacuum does not clean, the history of past cleans
+with the details and, if the robot reports them, the steps of each, and the saved
+obstacle photos. More features arrive in later versions.
 
 ## Requirements
 
@@ -68,7 +68,11 @@ The integration reads the data the core Roborock integration holds for your
 vacuums and asks the robot for its live clean timeline and its records of past
 cleans over core's connection. It keeps those records in your Home Assistant,
 stores no tokens or credentials, contacts no service of its own and passes your
-data to nobody.
+data to nobody. Only if you turn it on, it also keeps the
+[obstacle photos](https://github.com/infy1995/roborock-dashboard/blob/main/docs/photos.md),
+camera pictures of your home, in your Home Assistant and its backups. Without
+that, a photo is asked for only when you select an obstacle on the card's map,
+shown and not saved.
 
 ## Documentation
 
@@ -80,10 +84,13 @@ data to nobody.
   examples for finished cleans and the clean timeline.
 - [Dashboard card](https://github.com/infy1995/roborock-dashboard/blob/main/docs/card.md):
   what it shows today and what is planned.
+- [Obstacle photos](https://github.com/infy1995/roborock-dashboard/blob/main/docs/photos.md):
+  keeping the photos the vacuum takes and seeing them in the card and the Media
+  panel.
 - [Troubleshooting](https://github.com/infy1995/roborock-dashboard/blob/main/docs/troubleshooting.md):
   debug logging, log messages and common checks.
 - [Websocket API](https://github.com/infy1995/roborock-dashboard/blob/main/docs/websocket.md):
-  the live clean and clean history commands for the card.
+  the live clean, clean history and photo commands for the card.
 
 ## Support
 

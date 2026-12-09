@@ -19,7 +19,8 @@ from .history import CleanHistory
 from .history_entry import HistoryEntry
 from .live import LiveClean
 from .manager import RecordNotListed, VacuumManager, async_get_managers
-from .parsing import CleanTimelineEvent
+from .options import save_photos
+from .parsing import CleanTimelineEvent, MapObstacles, obstacle_type
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -121,9 +122,54 @@ def record_payload(entry: HistoryEntry, dust_count_supported: bool) -> dict[str,
     )
 
 
-def live_payload(live: LiveClean) -> dict[str, Any]:
-    """Return the live clean as plain JSON: no device ids, no raw device dicts."""
+def has_photos_tab(manager: VacuumManager) -> bool:
+    """Whether the card has obstacle photos to show, or may get some.
+
+    Saved photos always count. Without them, photos may come only from a vacuum
+    that supports them, with the option to save them on, and not switched off
+    in the Roborock app as far as the last answer of the robot tells. A vacuum
+    that supports them keeps the tab while the saved photos cannot be read, so
+    that the card can say so.
+    """
+    photos = manager.photos
+    if photos.has_saved():
+        return True
+    if not photos.supported:
+        return False
+    return not photos.store.readable or (
+        save_photos(manager.entry.options) and not photos.capture_off
+    )
+
+
+def obstacles_payload(found: MapObstacles | None) -> dict[str, Any] | None:
+    """Return the obstacles of the map as plain JSON, without the robot's ids."""
+    if found is None:
+        return None
     return {
+        "width": found.width,
+        "height": found.height,
+        "items": [
+            {
+                "key": item.key,
+                "id": item.uid,
+                "type": obstacle_type(item.code),
+                "code": item.code,
+                "accuracy": item.accuracy,
+                "x": item.x,
+                "y": item.y,
+            }
+            for item in found.obstacles
+        ],
+    }
+
+
+def live_payload(live: LiveClean, photos_tab: bool) -> dict[str, Any]:
+    """Return the live clean as plain JSON: no device ids, no raw device dicts.
+
+    ``photos_tab`` is ``has_photos_tab`` of the vacuum.
+    """
+    return {
+        "has_photos_tab": photos_tab,
         "supports_live": live.supports_live,
         "active": live.active,
         "state": live.state,
@@ -134,6 +180,7 @@ def live_payload(live: LiveClean) -> dict[str, Any]:
         "room_id": live.room_id,
         "rooms": rooms_payload(live.rooms),
         "map_entity": live.map_entity,
+        "obstacles": obstacles_payload(live.obstacles),
         "events": events_payload(live.timeline.events),
     }
 
@@ -159,17 +206,17 @@ def _find_manager(hass: HomeAssistant, entity_id: str) -> VacuumManager | None:
     return next((m for m in async_get_managers(hass) if m.duid in duids), None)
 
 
-def _require_manager(
+def require_manager(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
+    code: str = websocket_api.ERR_NOT_FOUND,
 ) -> VacuumManager | None:
+    """Return the manager of the message's entity, else answer with ``code``."""
     manager = _find_manager(hass, msg["entity_id"])
     if manager is None:
         _LOGGER.debug("No vacuum found for %s", msg["entity_id"])
-        connection.send_error(
-            msg["id"], websocket_api.ERR_NOT_FOUND, "Vacuum not found"
-        )
+        connection.send_error(msg["id"], code, "Vacuum not found")
     return manager
 
 
@@ -186,13 +233,15 @@ async def ws_live(
     msg: dict[str, Any],
 ) -> None:
     """Send the live clean of a vacuum once."""
-    manager = _require_manager(hass, connection, msg)
+    manager = require_manager(hass, connection, msg)
     if manager is not None:
-        connection.send_result(msg["id"], live_payload(manager.live))
+        connection.send_result(
+            msg["id"], live_payload(manager.live, has_photos_tab(manager))
+        )
 
 
 @callback
-def _subscribe_manager(
+def subscribe_manager(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
@@ -200,7 +249,7 @@ def _subscribe_manager(
     payload: Callable[[VacuumManager], dict[str, Any]],
 ) -> None:
     """Subscribe a websocket client to a manager and follow it across reloads."""
-    manager = _require_manager(hass, connection, msg)
+    manager = require_manager(hass, connection, msg)
     if manager is None:
         return
     msg_id = msg["id"]
@@ -254,12 +303,28 @@ async def ws_subscribe_live(
     msg: dict[str, Any],
 ) -> None:
     """Send the live clean now and again on every update, until cancelled."""
-    _subscribe_manager(
+
+    def attach(manager: VacuumManager, push: Callable[[], None]) -> Callable[[], None]:
+        remove_live = manager.add_live_listener(lambda _live, _events: push())
+        # For ``has_photos_tab``, which changes with the first and the last photo
+        # and with the robot's answer whether it takes photos. The option
+        # reloads the entry, which pushes anew.
+        remove_photos = manager.photos.store.add_listener(push)
+        remove_capture = manager.photos.add_listener(push)
+
+        def remove() -> None:
+            remove_live()
+            remove_photos()
+            remove_capture()
+
+        return remove
+
+    subscribe_manager(
         hass,
         connection,
         msg,
-        lambda manager, push: manager.add_live_listener(lambda _live, _events: push()),
-        lambda manager: live_payload(manager.live),
+        attach,
+        lambda manager: live_payload(manager.live, has_photos_tab(manager)),
     )
 
 
@@ -280,7 +345,7 @@ async def ws_subscribe_history(
 ) -> None:
     """Send the cached cleans now and again on every change, until cancelled."""
     limit = msg["limit"]
-    _subscribe_manager(
+    subscribe_manager(
         hass,
         connection,
         msg,
@@ -305,7 +370,7 @@ async def ws_history(
     msg: dict[str, Any],
 ) -> None:
     """Send the cached cleans of a vacuum; no request goes to the robot."""
-    manager = _require_manager(hass, connection, msg)
+    manager = require_manager(hass, connection, msg)
     if manager is not None:
         connection.send_result(
             msg["id"], history_payload(manager.history, msg["limit"])
@@ -331,7 +396,7 @@ async def ws_record(
     Unless ``fetch`` is false, what the history lacks of it is read from the robot
     first, where that is possible now.
     """
-    manager = _require_manager(hass, connection, msg)
+    manager = require_manager(hass, connection, msg)
     if manager is None:
         return
     record_id = msg["record_id"]

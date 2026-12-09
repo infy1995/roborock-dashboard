@@ -1,23 +1,37 @@
 # Project rules
 
 Rules for everyone who changes or reviews this repository, people and coding
-agents alike. Read this file and [ARCHITECTURE.md](ARCHITECTURE.md) first.
+agents alike. Read this file and [ARCHITECTURE.md](ARCHITECTURE.md) first, and
+for the card [FRONTEND.md](FRONTEND.md).
 Commands for development, changelog entries and releases are in
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Keep these files up to date
 
-`AGENTS.md` and `ARCHITECTURE.md` are living files. A pull request that adds,
-removes or repurposes a module, changes the data flow or changes a rule updates
-them in the same pull request, and the reviewer checks it. A new lasting rule
-goes into this file.
+`AGENTS.md`, `ARCHITECTURE.md` and `FRONTEND.md` are living files. A pull
+request that adds, removes or repurposes a module, changes the data flow or
+changes a rule updates them in the same pull request, and the reviewer checks
+it. A new lasting rule goes into this file, and a new lasting rule of the card
+into `FRONTEND.md`.
+
+A change in `card/` or of what the card shows reads
+[FRONTEND.md](FRONTEND.md) first and keeps it: its layout, look, content, states,
+interaction and checks.
 
 ## Scope and safety
 
-- The integration only reads. It never changes anything on a vacuum.
+- The integration never changes anything on a vacuum. The only changes it makes
+  are to what Home Assistant saved: obstacle photos can be added to favorites,
+  removed from them and deleted, by any signed-in user, and with saving on a
+  user's tap on an obstacle of the map saves its photo.
+- The photo view keeps `requires_auth = False` and checks the signed-in flag
+  itself, answering 404, so that an old link never counts as a failed login. No
+  photo uid or link goes into a log line.
 - `python-roborock` is the copy core ships. Send only read-only `get_*`
-  commands. Any future command that writes needs an explicit allowlist and
-  confirmation design, agreed before it is implemented.
+  commands, among them `get_clean_record_map` with a record's start time, which
+  reads the map of a past clean and changes nothing of core's own map. Any
+  future command that writes needs an explicit allowlist and confirmation
+  design, agreed before it is implemented.
 - No second connection and no account or credentials of our own: reads go over
   the core Roborock integration's objects.
 - No polling timers of our own: work is triggered by core's updates. A
@@ -25,12 +39,27 @@ goes into this file.
   missing timeline (all its pages), on demand, under the same gates as
   background reads. Requests to a robot stay few, and a vacuum has at most one
   in flight.
+- A user's tap on an obstacle of the map may ask for that one photo, also during
+  a clean and with saving off, and without the question whether the robot takes
+  photos. It keeps the one-request-per-vacuum gate and the one photo request of
+  all vacuums, is not queued, and may abandon a background history request, never
+  a live read or a record on demand. A picture that is not saved is held in
+  memory only, for a short time, never written to disk or a store, and served by
+  the photo view over a signed link; picture bytes never go over the websocket.
 - While a clean runs the history may read older, finished cleans; the clean in
   progress is read only after it ended.
+- On its own (without a tap), the integration may read obstacle photos while a
+  clean runs, one at a time, only after live reads and the history, and only with
+  the option to save them on. The same
+  holds for the question whether the robot takes photos (a setting of the
+  Roborock app), asked at most every 10 minutes: before photos are fetched, and
+  also when it alone decides the card's Photos tab (no photo saved, none to
+  fetch).
 - The card's own re-reads (after a history push, or a repeat of a read that the
   integration answered) send `fetch: false`; only opening a record may let the
   integration ask the robot, also when that read is repeated because the
-  integration never answered it.
+  integration never answered it. The card asks for the photo of an obstacle only
+  when the user selects or steps to it, once.
 - Do not put device ids into anything persisted (store keys and contents, entry
   data); use a hash. The one existing exception is the entity `unique_id`, which
   contains the full device id (`duid`) and must not be changed.
@@ -44,6 +73,9 @@ goes into this file.
 - `parsing/` is shaped like a module of `python-roborock`: it imports nothing
   from Home Assistant, follows the library's naming and types, and never logs or
   echoes payloads.
+- Private attributes of `python-roborock` are touched only in `source.py`, each
+  pinned in `test_core_compat.py`; the ones there now go once the library joins
+  the frames of a large photo (its issue 991).
 - Entities sit on the vacuum device that core registered and do not duplicate
   what core's entities already show.
 - Never raise into core: a failure in a core callback is caught and logged, and
@@ -73,11 +105,22 @@ A change that adds behaviour must be understandable from a debug log.
 
 - Tests, linters and builds run on Linux; on Windows use WSL. Either run
   `scripts/wsl_test.sh` through `wsl -- bash -l`, or install
-  `requirements_test.txt` and run `pytest --cov`.
-- Coverage stays at 100%, line and branch, for Python and for the card.
-- `ruff check .`, `ruff format --check .`, `mypy` and
-  `python scripts/check_versions.py` pass, and for the card `npm run verify` in
-  `card/` (in WSL: `scripts/wsl_card.sh`). CI runs all of them;
+  `requirements_test.txt`, run `pytest --cov --cov-report=json` and then
+  `python scripts/check_coverage.py`.
+- Coverage has minimums, not a target: Python 85% of lines and 80% of
+  branches, the card 85% of lines and 80% of branches, each measured on its own;
+  the critical modules have more, file by file (95% or 100%). The numbers and
+  the list are in `pyproject.toml` and `card/vite.config.ts`, the reasons in
+  [Coverage](CONTRIBUTING.md#coverage). A pull request does not lower the
+  coverage of a module without saying why, and never adds a test only to reach
+  a number, nor a `pragma: no cover` or `v8 ignore` without a written reason.
+- What the integration sends and what the card sends and expects are pinned by
+  the examples in `tests/fixtures/websocket/`, which both sides test against. A
+  change of a command, a payload or a refusal code changes them.
+- `ruff check .`, `ruff format --check .`, `mypy`,
+  `python scripts/check_versions.py` and `python scripts/check_coverage.py`
+  pass, and for the card `npm run verify` in `card/` (in WSL:
+  `scripts/wsl_card.sh`). CI runs all of them;
   `scripts/wsl_test.sh` runs only the Python tests, from a copy of the working
   tree outside the repository. The pre-commit hooks (in WSL:
   `scripts/wsl_precommit.sh`) run the Python checks; they are optional.
@@ -87,8 +130,18 @@ A change that adds behaviour must be understandable from a debug log.
   what the card shows or does adds or updates a spec in `card/e2e/` (the
   `no-e2e` label only when there is nothing to see). Behaviour that needs a real
   browser (layout, scrolling, focus) gets a spec there.
+- Browser tests are few and slow: a spec is only for what needs a real browser
+  (the geometry of the layout, which element a click or touch hits, real focus,
+  scrolling, touch). Each condition, branch and state that a unit test can pin
+  stays in the unit tests, which are fast. One spec per behaviour, not one per
+  width or per condition; it is parametrised only where the layout really differs
+  (card view and panel view, a narrow and a wide map). Neither a builder nor a
+  reviewer adds a spec for a case a unit test already covers.
 - A new browser test is shown to fail with the behaviour broken before it is
   trusted.
+- `scripts/wsl_test.sh` and `scripts/wsl_card.sh` each build in one folder
+  shared by all checkouts and worktrees: never run two of the same at once.
+  After a change of the pins run `wsl_test.sh` with `REFRESH=1`.
 - The built card bundle is never committed; CI and the release workflow build it.
 - Fixtures hold no real data; see
   [tests/fixtures/README.md](tests/fixtures/README.md).
@@ -98,6 +151,8 @@ A change that adds behaviour must be understandable from a debug log.
 
 - Work happens on `develop`: branches start from it and pull requests, also
   Dependabot's, target it.
+- A new clone or worktree may start on `main`, the default branch: before new
+  work check its base and start from `origin/develop`.
 - `main` holds only releases and stays the default branch. A release is the only
   way into `main`: nothing is committed to it directly or merged into it from
   another branch than `develop`, and it is not merged back.
@@ -139,8 +194,9 @@ Besides correctness, a review checks that the pull request keeps the rules
 above, in particular: tests and coverage, a spec in `card/e2e/` for a change of
 what the card shows or does (otherwise the `no-e2e` label), debug logging, a
 changelog entry where users need one (otherwise the `no-changelog` label and no
-entry), documentation, and up-to-date `AGENTS.md` and `ARCHITECTURE.md`. A
-missing one is an important finding.
+entry), documentation, and up-to-date `AGENTS.md`, `ARCHITECTURE.md` and
+`FRONTEND.md`. A change of what the card shows is checked against
+[FRONTEND.md](FRONTEND.md). A missing one is an important finding.
 
 Every reviewer, person or agent, reads
 the review checklist in `.claude/skills/review-checklist/SKILL.md` before
