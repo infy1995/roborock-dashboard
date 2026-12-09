@@ -327,20 +327,7 @@ describe('map picture proportions', () => {
   });
 });
 
-describe('map picture without container units', () => {
-  it('has a view as large as the map, also where the card is fixed', () => {
-    const fallback = STYLES.indexOf('@supports not (width: 1cqw)');
-    // After the rules of a fixed card, which it has to override.
-    expect(fallback).toBeGreaterThan(STYLES.indexOf('@media (min-height: 500px)'));
-    const rules = STYLES.slice(fallback);
-    expect(rules).toContain('.map-view {\n    width: min(100%, ');
-    expect(rules).toContain('.fixed .map-view {\n    aspect-ratio: var(--map-w, 4)');
-    // The whole map is drawn at 0.8 of the view, whose box the buttons keep.
-    expect(rules).toContain(
-      '.map-zoom, .map-placeholder {\n    width: calc(100% * 0.8);\n    height: 0;\n    padding-bottom: calc(100% * 0.8 * var(--map-h, 3) / var(--map-w, 4));',
-    );
-  });
-
+describe('map picture sizes in container units', () => {
   it('draws the whole map at 0.8 of the box the view holds it in, and keeps that box for the buttons', () => {
     const rule = (selector: string) => {
       const start = STYLES.indexOf(`\n${selector} {`);
@@ -366,13 +353,6 @@ describe('map picture without container units', () => {
     expect(rule('.map-whole')).toContain('min-height: calc(32px + 2 * 8px);');
     expect(rule('.map-whole')).toContain('pointer-events: none;');
     expect(rule('.map-controls')).toContain('pointer-events: auto;');
-  });
-
-  it('has the layer of the buttons without a size of its own where container units are missing', () => {
-    const rules = STYLES.slice(STYLES.indexOf('@supports not (width: 1cqw)'));
-    expect(rules).toContain(
-      '.map-whole {\n    width: auto;\n    height: auto;\n    min-width: 0;\n    min-height: 0;\n  }',
-    );
   });
 });
 

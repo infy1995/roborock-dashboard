@@ -927,6 +927,12 @@ Rules of the card:
   is read once for each map, and where it fails the zoom stays in memory.
 - The card's tests build on the payload examples in `tests/fixtures/websocket/`,
   which the integration's tests compare with what it sends.
+  `tests/fixtures/websocket/commands.json` holds the requests the card sends and
+  the refusal codes the card handles: `card/src/data/contract.test.tsx` (and, for
+  the longest history, `card/src/card/shell.test.tsx`) checks that the card
+  sends exactly those requests and that the payload examples fit
+  `card/src/data/types.ts`, and `tests/integration/test_websocket_contract.py`
+  sends them through Home Assistant's websocket.
 - A value the robot did not report shows as a dash, never as 0, and an unknown
   type or code never breaks the card. The summary of the current clean leaves
   out area and duration while it has neither, as at the start of a clean.
@@ -960,6 +966,7 @@ type-checks and lints them.
 | `scripts/check_versions.py` | Checks that manifest, changelog and tag agree. |
 | `scripts/check_changelog.py` | The pull request check for a changelog entry. |
 | `scripts/check_e2e.py` | The pull request check that a change of the card updates its browser tests. |
+| `scripts/check_coverage.py` | Checks the Python coverage report against the minimums of `pyproject.toml`, lines and branches apart. |
 | `scripts/version_changed.py` | Tells the release workflow whether the version was bumped. |
 | `scripts/changelog_section.py` | Extracts the changelog section of a release. |
 | `scripts/release_notes.py` | Composes the release body. |
@@ -974,6 +981,8 @@ the tests of the parsers in `tests/parsing/` need no instance.
 the integration relies on. `tests/repo/` guards the scripts, workflows,
 documentation, fixtures and the old project name. Shared fixtures, helpers and
 data stay directly in `tests/`. `tests/fixtures/websocket/` holds example
-payloads of the websocket commands, compared with what the integration sends and
-copied for the card by `scripts/card_common.sh`. A development Home Assistant is described in
+payloads of the websocket commands, compared as JSON with what the integration
+sends (`tests/json_helpers.py`), and the requests of the card
+(`tests/fixtures/websocket/commands.json`); `scripts/card_common.sh` copies them
+for the card. A development Home Assistant is described in
 [dev/README.md](dev/README.md).

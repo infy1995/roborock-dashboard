@@ -182,6 +182,31 @@ async def test_adding_a_known_photo_changes_nothing(
     assert _files(tmp_path) == {f"{UID}.jpg": JPEG}
 
 
+async def test_changes_at_the_same_time_are_all_written(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    """Adds, a star and a delete at once: one after the other, none lost."""
+    store = await _loaded(hass)
+    await store.async_add(UID_3, 49, JPEG, NOW)
+
+    results = await asyncio.gather(
+        store.async_add(UID, 49, JPEG, NOW),
+        store.async_add(UID_2, None, PNG, NOW + 5),
+        store.async_add(UID, 49, JPEG, NOW),
+        store.async_set_starred(UID, True),
+        store.async_delete(UID_3),
+    )
+
+    assert results == [True, True, False, True, True]
+    await store.async_flush()
+    again = await _loaded(hass)
+    assert again.photos() == [
+        SavedPhoto(UID_2, None, NOW + 5, "png", False),
+        SavedPhoto(UID, 49, NOW, "jpg", True),
+    ]
+    assert _files(tmp_path) == {f"{UID}.jpg": JPEG, f"{UID_2}.png": PNG}
+
+
 async def test_only_a_photo_uid_is_added(hass: HomeAssistant, tmp_path: Path) -> None:
     """Anything else would leave the folder, or make the index unreadable."""
     store = await _loaded(hass)

@@ -20,7 +20,7 @@ from custom_components.roborock_dashboard import history as history_module
 from custom_components.roborock_dashboard import history_file as history_file_module
 from custom_components.roborock_dashboard import manager as manager_module
 from custom_components.roborock_dashboard import record_retries as record_retries_module
-from custom_components.roborock_dashboard.const import DOMAIN
+from custom_components.roborock_dashboard.const import DOMAIN, MAX_RETENTION
 from custom_components.roborock_dashboard.history import CleanHistory
 from custom_components.roborock_dashboard.history_entry import HistoryEntry
 from custom_components.roborock_dashboard.history_file import history_store_key
@@ -640,7 +640,8 @@ async def test_unusable_entries_are_dropped_and_the_rest_is_kept(
                 {"id": BASE + 1},
                 {"id": BASE + 2, "record": {"begin": 0}},
             ],
-            "known": [BASE, BASE + 1, BASE + 2, "junk", [1], None],
+            # JSON's true and false are not the ids 1 and 0.
+            "known": [BASE, BASE + 1, BASE + 2, "junk", [1], None, True, False],
         },
     }
     source = FakeRecords(*ids(3, first=0))
@@ -651,6 +652,21 @@ async def test_unusable_entries_are_dropped_and_the_rest_is_kept(
     await drain(history)
     assert calls == [([BASE + 2], True), ([BASE + 1], True)]
     await history.async_stop()
+    assert hass_storage[KEY]["data"]["known"] == [BASE + 2, BASE + 1, BASE]
+
+
+async def test_the_known_ids_written_are_the_newest_that_fit(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """A store that knows more ids than kept writes back only the newest."""
+    known = list(range(BASE, BASE + MAX_RETENTION + 5))
+    data = {"records": [], "known": known}
+    hass_storage[KEY] = {"key": KEY, "version": 1, "minor_version": 1, "data": data}
+    history = await load(hass, FakeRecords(BASE + MAX_RETENTION + 4))
+    await history.async_fetch_next()
+    await history.async_stop()
+    written = hass_storage[KEY]["data"]["known"]
+    assert written == sorted(known, reverse=True)[:MAX_RETENTION]
 
 
 async def test_changes_are_saved_with_a_delay(

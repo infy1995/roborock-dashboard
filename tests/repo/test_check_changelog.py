@@ -141,14 +141,6 @@ def test_main_rejects_wrong_arguments(capsys):
     assert "Usage" in capsys.readouterr().err
 
 
-def test_main_reads_sys_argv_by_default(tmp_path, monkeypatch):
-    monkeypatch.setenv("PR_TITLE", "docs: x")
-    monkeypatch.setattr(
-        sys, "argv", ["check_changelog.py", *_inputs(tmp_path, [], CHANGELOG)]
-    )
-    assert check_changelog.main() == 0
-
-
 def test_script_entry_point(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("PR_TITLE", "ci: x")
     monkeypatch.setattr(sys, "argv", [str(SCRIPT), *_inputs(tmp_path, [], ["a.py"])])

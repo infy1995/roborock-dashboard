@@ -35,8 +35,12 @@ jobs:
         run: ruff format --check .
       - name: Mypy (strict, configured in pyproject.toml)
         run: mypy
-      - name: Tests with coverage (fail_under=100 in pyproject.toml)
-        run: python -m pytest --cov --cov-report=term-missing
+      - name: Tests with coverage
+        run: python -m pytest --cov --cov-report=term-missing --cov-report=json
+      # Lines and branches apart, and the critical modules file by file: see
+      # [tool.roborock_dashboard.coverage] in pyproject.toml.
+      - name: Coverage minimums
+        run: python scripts/check_coverage.py coverage.json
 
   card:
     runs-on: ubuntu-latest

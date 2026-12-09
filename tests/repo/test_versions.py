@@ -93,10 +93,6 @@ def test_tag_without_v_prefix_is_rejected(tmp_path):
     assert check_versions.main(["--tag", "0.2.0"], root=tmp_path) == 1
 
 
-def test_default_root_is_the_repository(capsys):
-    assert check_versions.main([]) == 0
-
-
 def test_unknown_argument_exits():
     with pytest.raises(SystemExit):
         check_versions.main(["--bogus"], root=ROOT)

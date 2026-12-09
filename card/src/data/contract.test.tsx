@@ -1,0 +1,130 @@
+// The contract with the integration, from the card's side. The integration's
+// tests check the same files from the other side (tests/fixtures/websocket/):
+// it accepts each request of commands.json, answers with exactly the payload
+// examples, and refuses with the codes listed there.
+import commands from '../../../tests/fixtures/websocket/commands.json';
+import history from '../../../tests/fixtures/websocket/history.json';
+import liveActive from '../../../tests/fixtures/websocket/live_active.json';
+import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
+import obstaclePhoto from '../../../tests/fixtures/websocket/obstacle_photo.json';
+import photos from '../../../tests/fixtures/websocket/photos.json';
+import record from '../../../tests/fixtures/websocket/record.json';
+import { createTranslator } from '../i18n';
+import { fakeConnection, fakeHass, mount, VACUUM } from '../testing/fake-hass';
+import { ErrorNotice } from '../ui/notice';
+import {
+  deletePhoto,
+  requestObstaclePhoto,
+  requestRecord,
+  subscribeHistory,
+  subscribeLive,
+  subscribePhotos,
+  updatePhoto,
+} from './client';
+import type {
+  HistoryPayload,
+  LivePayload,
+  PhotosPayload,
+  RecordPayload,
+  RecordSummary,
+  TimelineEvent,
+} from './types';
+
+const { requests, errors } = commands;
+const UID = requests.photo_update.uid;
+const RECORD_ID = requests.record.record_id;
+
+/** A record's `result`, which JSON types as any string, checked to be one the card knows. */
+function known<T extends { result: string }>(summary: T): T & Pick<RecordSummary, 'result'> {
+  expect(['completed', 'interrupted']).toContain(summary.result);
+  return summary as T & Pick<RecordSummary, 'result'>;
+}
+
+/**
+ * Steps with their values checked to be numbers. JSON types the values of a
+ * list of steps as possibly undefined, as not every step has every field.
+ */
+function steps(
+  events: { time: number; type: string; raw_type: number; values: Record<string, number | undefined> }[],
+): TimelineEvent[] {
+  for (const { values } of events) {
+    expect(Object.values(values).every((value) => typeof value === 'number')).toBe(true);
+  }
+  return events as TimelineEvent[];
+}
+
+describe('the payload examples', () => {
+  // Assigned without a cast, so that `npm run typecheck` fails when an example
+  // misses a field of types.ts or holds a value of another type. `Required`:
+  // also the fields an older integration left out are in the examples.
+  it('are what types.ts describes', () => {
+    const live: Required<LivePayload>[] = [liveActive, liveIdle].map((payload) => ({
+      ...payload,
+      events: steps(payload.events),
+    }));
+    const list: HistoryPayload = { ...history, records: history.records.map(known) };
+    const one: Required<RecordPayload> = { ...known(record), events: steps(record.events) };
+    const saved: PhotosPayload = photos;
+    expect([live.length, list.records.length, one.record_id, saved.photos.length]).toEqual([
+      2,
+      history.records.length,
+      record.record_id,
+      photos.photos.length,
+    ]);
+  });
+});
+
+describe('the requests', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('subscribe as the integration expects', () => {
+    const fake = fakeConnection();
+    const handlers = { data: vi.fn(), error: vi.fn() };
+    subscribeLive(fake.connection, VACUUM, handlers);
+    subscribeHistory(fake.connection, VACUUM, requests.subscribe_history.limit, handlers);
+    subscribePhotos(fake.connection, VACUUM, handlers);
+    expect(fake.subscriptions.map((subscription) => subscription.message)).toEqual([
+      requests.subscribe_live,
+      requests.subscribe_history,
+      requests.subscribe_photos,
+    ]);
+  });
+
+  it('ask for a record, change photos and ask for an obstacle photo as the integration expects', async () => {
+    const callWS = vi.fn<(message: object) => Promise<unknown>>(() =>
+      Promise.resolve(obstaclePhoto.result),
+    );
+    const hass = fakeHass({ callWS: callWS as never });
+    const handlers = { data: vi.fn(), error: vi.fn() };
+    requestRecord(hass, VACUUM, RECORD_ID, handlers);
+    requestRecord(hass, VACUUM, RECORD_ID, handlers, false);
+    await updatePhoto(hass, VACUUM, UID, true);
+    await deletePhoto(hass, VACUUM, UID);
+    // The answer of the example is the link the card shows.
+    expect(await requestObstaclePhoto(hass, VACUUM, UID)).toEqual(obstaclePhoto.result);
+    expect(callWS.mock.calls.map(([message]) => message)).toEqual([
+      requests.record,
+      requests.record_without_fetch,
+      requests.photo_update,
+      requests.photo_delete,
+      requests.obstacle_photo,
+    ]);
+  });
+
+  it('report the code of the refusal of the example', async () => {
+    const hass = fakeHass({ callWS: (() => Promise.reject(obstaclePhoto.error)) as never });
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    expect(await requestObstaclePhoto(hass, VACUUM, UID)).toEqual({ code: obstaclePhoto.error.code });
+  });
+});
+
+describe('the refusals', () => {
+  afterEach(() => document.body.replaceChildren());
+
+  it.each(errors.record)('of a record with %s have a message of their own', async (code) => {
+    const t = createTranslator('en');
+    const root = await mount(<ErrorNotice code={code} record t={t} />);
+    expect(root.textContent).not.toBe(t('notice.failed', { code }));
+    expect(root.textContent).not.toContain(code);
+  });
+});

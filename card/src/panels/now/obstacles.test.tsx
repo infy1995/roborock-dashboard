@@ -1,3 +1,4 @@
+import commands from '../../../../tests/fixtures/websocket/commands.json';
 import liveActive from '../../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
 import { render } from 'preact';
@@ -666,21 +667,30 @@ describe('obstacle view', () => {
     expect(photo).not.toHaveBeenCalled();
   });
 
-  it.each([
+  const refusals: [string, string][] = [
     ['busy', 'The vacuum is busy, try again'],
     ['no_photo', 'No photo'],
     ['not_found', 'No photo'],
     ['unavailable', 'The photo is not available now'],
-    ['unknown_error', 'The photo is not available now'],
-  ])('tells what a refusal with %s means, and does not ask again', async (code, text) => {
-    const { root, update } = await shown();
-    await tap(pin(root, 'Pet, accuracy 86%'));
-    await asked[0].answer({ code });
-    expect(message(root)).toBe(text);
-    expect(root.querySelector('.obstacle-message')!.getAttribute('role')).toBe('status');
-    await update(ready({ ...active, battery: 10 }));
-    expect(photo).toHaveBeenCalledTimes(1);
+  ];
+
+  it('knows every code the integration refuses a photo with', () => {
+    // A new code needs a decision of what it means to the user.
+    expect(refusals.map(([code]) => code).sort()).toEqual([...commands.errors.obstacle_photo].sort());
   });
+
+  it.each([...refusals, ['unknown_error', 'The photo is not available now']])(
+    'tells what a refusal with %s means, and does not ask again',
+    async (code, text) => {
+      const { root, update } = await shown();
+      await tap(pin(root, 'Pet, accuracy 86%'));
+      await asked[0].answer({ code });
+      expect(message(root)).toBe(text);
+      expect(root.querySelector('.obstacle-message')!.getAttribute('role')).toBe('status');
+      await update(ready({ ...active, battery: 10 }));
+      expect(photo).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('says a picture that does not load is not available, and asks nothing', async () => {
     const { root } = await shown();

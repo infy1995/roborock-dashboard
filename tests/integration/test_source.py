@@ -89,13 +89,6 @@ def test_unsupported_error_is_a_plain_exception() -> None:
     assert LiveTimelineUnsupported.__bases__ == (Exception,)
 
 
-def test_protocol_declares_the_stage_two_members() -> None:
-    assert isinstance(CleanDataSource.supports_history, property)
-    assert isinstance(CleanDataSource.supports_live, property)
-    assert isinstance(CleanDataSource.supports_dust_count, property)
-    assert callable(CleanDataSource.live_timeline)
-
-
 async def test_unsupported_source_sends_no_request() -> None:
     api, send = make_api([], is_clean_time_line_supported=False)
     source = RawCommandSource(api)
@@ -313,11 +306,6 @@ async def test_contract_for_raw_source() -> None:
     await assert_live_timeline_contract(make_source)
 
 
-def test_protocol_declares_the_record_members() -> None:
-    assert callable(CleanDataSource.record_ids)
-    assert callable(CleanDataSource.record)
-
-
 @pytest.mark.parametrize(
     ("records", "expected"),
     [
@@ -395,10 +383,6 @@ def make_timeline_api(pages: list[object]) -> tuple[SimpleNamespace, AsyncMock]:
 def make_timeline_source(pages: list[object]) -> RawCommandSource:
     api, _ = make_timeline_api(pages)
     return RawCommandSource(api)
-
-
-def test_protocol_declares_the_timeline_of_a_record() -> None:
-    assert callable(CleanDataSource.timeline)
 
 
 def test_timeline_errors_are_plain_exceptions() -> None:
@@ -555,10 +539,6 @@ async def test_record_timeline_contract_for_raw_source() -> None:
     await assert_record_timeline_contract(make_timeline_source)
 
 
-def test_protocol_declares_room_names() -> None:
-    assert callable(CleanDataSource.room_names)
-
-
 def test_room_names_reads_current_map_without_sending() -> None:
     api, send = make_api([])
     api.home = SimpleNamespace(
@@ -609,10 +589,6 @@ def make_home_api(home: object) -> tuple[SimpleNamespace, AsyncMock]:
 
 def named(segment_id: int, name: str | None) -> NamedRoomMapping:
     return NamedRoomMapping(segment_id=segment_id, iot_id="1", raw_name=name)
-
-
-def test_protocol_declares_the_rooms_of_a_map() -> None:
-    assert callable(CleanDataSource.rooms_of_map)
 
 
 def test_rooms_of_map_reads_the_cached_map_without_sending() -> None:

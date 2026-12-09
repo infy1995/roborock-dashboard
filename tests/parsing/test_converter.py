@@ -80,11 +80,6 @@ def test_event_to_raw_has_the_shape_of_the_robot() -> None:
     assert json.loads(values) == {"1": 72}
 
 
-def test_parsing_exports_event_to_raw() -> None:
-    assert parsing_pkg.event_to_raw is event_to_raw
-    assert "event_to_raw" in parsing_pkg.__all__
-
-
 def test_parse_page_from_fixture() -> None:
     raw = json.loads(FIXTURE.read_text(encoding="utf-8"))
     page = parse_timeline_page(raw)

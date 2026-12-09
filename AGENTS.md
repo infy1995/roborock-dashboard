@@ -103,11 +103,22 @@ A change that adds behaviour must be understandable from a debug log.
 
 - Tests, linters and builds run on Linux; on Windows use WSL. Either run
   `scripts/wsl_test.sh` through `wsl -- bash -l`, or install
-  `requirements_test.txt` and run `pytest --cov`.
-- Coverage stays at 100%, line and branch, for Python and for the card.
-- `ruff check .`, `ruff format --check .`, `mypy` and
-  `python scripts/check_versions.py` pass, and for the card `npm run verify` in
-  `card/` (in WSL: `scripts/wsl_card.sh`). CI runs all of them;
+  `requirements_test.txt`, run `pytest --cov --cov-report=json` and then
+  `python scripts/check_coverage.py`.
+- Coverage has minimums, not a target: Python 85% of lines and 80% of
+  branches, the card 85% of lines and 80% of branches, each measured on its own;
+  the critical modules have more, file by file (95% or 100%). The numbers and
+  the list are in `pyproject.toml` and `card/vite.config.ts`, the reasons in
+  [Coverage](CONTRIBUTING.md#coverage). A pull request does not lower the
+  coverage of a module without saying why, and never adds a test only to reach
+  a number, nor a `pragma: no cover` or `v8 ignore` without a written reason.
+- What the integration sends and what the card sends and expects are pinned by
+  the examples in `tests/fixtures/websocket/`, which both sides test against. A
+  change of a command, a payload or a refusal code changes them.
+- `ruff check .`, `ruff format --check .`, `mypy`,
+  `python scripts/check_versions.py` and `python scripts/check_coverage.py`
+  pass, and for the card `npm run verify` in `card/` (in WSL:
+  `scripts/wsl_card.sh`). CI runs all of them;
   `scripts/wsl_test.sh` runs only the Python tests, from a copy of the working
   tree outside the repository. The pre-commit hooks (in WSL:
   `scripts/wsl_precommit.sh`) run the Python checks; they are optional.

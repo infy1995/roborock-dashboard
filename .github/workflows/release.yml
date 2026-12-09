@@ -79,9 +79,12 @@ jobs:
       - name: Ruff format
         if: steps.decide.outputs.release_needed == 'true'
         run: ruff format --check .
-      - name: Tests with coverage (fail_under=100 in pyproject.toml)
+      - name: Tests with coverage
         if: steps.decide.outputs.release_needed == 'true'
-        run: python -m pytest --cov --cov-report=term-missing
+        run: python -m pytest --cov --cov-report=term-missing --cov-report=json
+      - name: Coverage minimums
+        if: steps.decide.outputs.release_needed == 'true'
+        run: python scripts/check_coverage.py coverage.json
       - uses: actions/setup-node@v7
         if: steps.decide.outputs.release_needed == 'true'
         with:

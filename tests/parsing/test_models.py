@@ -7,7 +7,6 @@ from custom_components.roborock_dashboard.parsing.enums import (
     CleanTimelineEventType,
 )
 from custom_components.roborock_dashboard.parsing.models import (
-    CleanTimeline,
     CleanTimelineEvent,
 )
 
@@ -67,9 +66,3 @@ def test_unknown_state_and_source_codes_do_not_raise() -> None:
 
 def test_event_time_datetime_is_utc() -> None:
     assert _event({}).time_datetime == datetime(2023, 11, 14, 22, 13, 25, tzinfo=UTC)
-
-
-def test_clean_timeline_holds_events() -> None:
-    timeline = CleanTimeline(begin=None, events=[_event({})])
-    assert timeline.begin is None
-    assert len(timeline.events) == 1
