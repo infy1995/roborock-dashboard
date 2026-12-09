@@ -384,8 +384,9 @@ Maps of past cleans:
   timeline, the history and the photos). Cleans older than that are not read
   back. Only the read-only `get_clean_record_map` is sent. A
   client may also ask for the map of a clean it opens
-  ([`record_map`](websocket.md#roborock_dashboardrecord_map)); the card shows
-  these maps in a later release.
+  ([`record_map`](websocket.md#roborock_dashboardrecord_map)); the card does so
+  once for a clean you select in History that has no map yet, and shows
+  [the map of the clean](card.md#map-of-the-clean) above its details.
 - A robot that does not answer a map request gets no more of them until Home
   Assistant restarts. A restart or a reload of the integration (any change of the options) between
   a clean and the read of its map leaves that clean without a map until a client

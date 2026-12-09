@@ -11,7 +11,7 @@ test('history shows 20 cleans, then all of them', async ({ page }) => {
   await expect(card.getByRole('button', { name: 'Show older', exact: true })).toHaveCount(0);
 });
 
-test('a clean opens without a map and gives the focus back', async ({ page }) => {
+test('a clean opens with the map of that clean and gives the focus back', async ({ page }) => {
   const card = await openDemo(page);
   await setNarrow(page, card);
   await card.getByRole('button', { name: 'History', exact: true }).click();
@@ -21,7 +21,7 @@ test('a clean opens without a map and gives the focus back', async ({ page }) =>
   await row.click();
   await expect(card.getByRole('button', { name: 'Back', exact: true })).toBeFocused();
   await expect(card.locator('dt', { hasText: 'Duration' })).toBeVisible();
-  await expect(card.locator('.map-frame')).toHaveCount(0);
+  await expect(card.locator('.past-map .map-frame')).toHaveCount(1);
   await card.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(card.locator(`.record[data-record="${id}"]`)).toBeFocused();
 });

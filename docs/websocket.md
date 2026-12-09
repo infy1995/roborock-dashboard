@@ -300,8 +300,9 @@ is no kept map.
 {"id": 5, "type": "roborock_dashboard/record_map", "entity_id": "vacuum.my_vacuum", "record_id": 1700000000}
 ```
 
-`fetch` is optional, true if left out; the card sends `"fetch": false` when it
-only reads again. The result is the [`past_map`](#the-map-of-a-past-clean) of the
+`fetch` is optional, true if left out; the card sends the command only for a clean
+the user opened, once, and leaves it out (a record it reads again is read with
+`record`, which asks nothing). The result is the [`past_map`](#the-map-of-a-past-clean) of the
 clean, so with `status` `ready`, `pending` or `unavailable`:
 
 ```json

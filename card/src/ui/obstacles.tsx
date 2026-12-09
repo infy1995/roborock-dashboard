@@ -1,9 +1,9 @@
-// The obstacles of the current map on "Now": a pin where the robot saw each, and
-// a view of one with its photo, which a tap on its pin opens.
+// The obstacles of a map, on "Now" and in "History": a pin where the robot saw each,
+// and a view of one with its photo, which a tap on its pin opens.
 import type { RefObject } from 'preact';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { DashboardData } from '../card/panels';
-import type { MapObstacle, MapObstacles } from '../data/types';
+import type { MapObstacle, MapObstacles, PastMapObstacle } from '../data/types';
 import { obstacleName } from '../format/labels';
 import type { Translate } from '../i18n';
 import type { OverlayPlace } from './map-picture';
@@ -441,9 +441,23 @@ export function ObstacleView({
     showing: 0,
     state: 'loading',
   });
+  // The saved photo of an obstacle of a kept map, a link or none; undefined for the
+  // obstacles of the current map, which ask the robot.
+  const saved =
+    obstacle && 'photo_url' in obstacle ? (obstacle as PastMapObstacle).photo_url : undefined;
   const id = obstacle?.id ?? null;
   useEffect(() => {
     if (!wanted) {
+      return undefined;
+    }
+    if (saved !== undefined) {
+      // An obstacle of a kept map never asks the robot, whatever its id: its saved photo
+      // is shown from the first draw on, or it has none.
+      console.debug(
+        saved === null
+          ? 'roborock-dashboard-card: obstacle photo: none saved, nothing is asked'
+          : 'roborock-dashboard-card: obstacle photo: the saved one',
+      );
       return undefined;
     }
     if (id === null) {
@@ -473,9 +487,17 @@ export function ObstacleView({
       current = false;
     };
   }, [showing, wanted]);
-  // Without an id there is nothing to ask, from the first draw on.
+  // Without an id there is nothing to ask, from the first draw on, and a saved
+  // photo is shown from it.
   const state: PhotoState =
-    answer.showing === showing ? answer.state : id === null ? 'no_photo' : 'loading';
+    answer.showing === showing
+      ? answer.state
+      : typeof saved === 'string'
+        ? 'shown'
+        : saved === null || id === null
+          ? 'no_photo'
+          : 'loading';
+  const url = answer.showing === showing && answer.url !== undefined ? answer.url : saved ?? undefined;
 
   const name = obstacle ? obstacleName(obstacle, t) : '';
   const close = () => dialog.current!.close();
@@ -545,7 +567,7 @@ export function ObstacleView({
               {state === 'shown' ? (
                 <img
                   key={showing}
-                  src={answer.url}
+                  src={url}
                   alt={name}
                   onError={() => {
                     // Not the link: it is signed.

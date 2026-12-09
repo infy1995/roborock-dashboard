@@ -131,12 +131,13 @@ for (const screen of [
   });
 }
 
-// Low enough that the facts of a clean do not fit either.
+// Low enough that the facts of a clean do not fit either. The cleans here have no
+// map ('no-map'): under a map the whole clean scrolls as one (history-map.spec.ts).
 test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
   test.use({ viewport: { width: 1440, height: 540 } });
 
   test('list, facts and timeline each scroll alone', async ({ page }) => {
-    const card = await openPanel(page);
+    const card = await openPanel(page, { state: 'no-map' });
     await tab(card, 'History').click();
     await card.locator('.record').nth(LONG).click();
     await expect.poll(() => card.locator('.past-steps .step').count()).toBeGreaterThan(5);
@@ -159,7 +160,7 @@ test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
   });
 
   test('the regions are named and scroll with the keyboard', async ({ page }) => {
-    const card = await openPanel(page);
+    const card = await openPanel(page, { state: 'no-map' });
     await tab(card, 'History').click();
     await card.locator('.record').nth(LONG).click();
     await expect.poll(() => card.locator('.past-steps .step').count()).toBeGreaterThan(5);

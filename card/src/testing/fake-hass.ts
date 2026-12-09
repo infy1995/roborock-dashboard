@@ -161,3 +161,28 @@ export function texts(root: ParentNode, selector: string): string[] {
 export function button(root: ParentNode, text: string): HTMLButtonElement | undefined {
   return [...root.querySelectorAll('button')].find((node) => node.textContent === text);
 }
+
+/** One command sent with `callWS`, which the test answers when it likes. */
+export interface PendingCall {
+  message: Record<string, unknown>;
+  resolve(data: unknown): void;
+  reject(error: unknown): void;
+}
+
+/**
+ * A `callWS` that answers nothing by itself: each command waits in `calls` for
+ * the test to resolve or reject it, so that an answer to `record_map` (or any
+ * other command) comes when the test says.
+ */
+export function pendingWS() {
+  const calls: PendingCall[] = [];
+  const callWS = <T,>(message: object) =>
+    new Promise<T>((resolve, reject) => {
+      calls.push({
+        message: message as Record<string, unknown>,
+        resolve: (data) => resolve(data as T),
+        reject,
+      });
+    });
+  return { calls, callWS: callWS as Hass['callWS'] };
+}
