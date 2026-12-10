@@ -97,6 +97,15 @@
       "demo": [{ "state": "long-clean", "view": "card" }]
     },
     {
+      "file": "now-cleaning-rooms-wide.html",
+      "title": "Now, cleaning, the rooms of the clean",
+      "width": 1440,
+      "height": 900,
+      "stage": "later",
+      "later": "The rooms of a running room clean in colour and the other rooms dimmed on the map; read-only, only while a room clean runs.",
+      "demo": null
+    },
+    {
       "file": "now-docked-zones-wide.html",
       "title": "Now docked, zones",
       "width": 1440,

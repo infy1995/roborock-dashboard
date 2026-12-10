@@ -51,6 +51,13 @@ the card does not have them yet, so a comparison skips them:
 
 - the controls section (Clean, Whole home, Rooms, Zones, the settings, To the
   dock): `now-docked-wide`, `now-docked-medium`, `now-docked-zones-wide`;
+- the rooms of a running room clean on the map (`now-cleaning-rooms-wide`): the
+  clean's rooms in full colour and the other rooms dimmed as on the zones
+  boards and the room cleaned now ringed in the primary colour (the robot's
+  position on the map, which may lag a map refresh and can be wrong in a
+  hallway), read-only (no order numbers, no tap), only while a room clean runs,
+  also one started in the Roborock app; nothing dims for a whole-home, zone or
+  spot clean;
 - the room choice on the map: `now-docked-wide`, `now-docked-medium`,
   `now-docked-phone`;
 - the zones on the map with Add zone: `now-docked-zones-wide`,
@@ -98,6 +105,7 @@ guard.
 | [now-docked-phone](now-docked-phone.html) | Now docked, phone | 390 wide | `long-clean`, card | redesign |
 | [now-docked-zones-wide](now-docked-zones-wide.html) | Now docked, zones | 1440×900 | `long-clean`, panel | redesign |
 | [now-docked-zones-phone](now-docked-zones-phone.html) | Now docked, zones, phone | 390 wide | `long-clean`, card | redesign |
+| [now-cleaning-rooms-wide](now-cleaning-rooms-wide.html) | Now, cleaning, the rooms of the clean | 1440×900 | none | later |
 | [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 390×844 | none | later |
 | [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | redesign |
 | [history-medium](history-medium.html) | History, medium layout | 900×1000 | `past-map`, panel, History tab | redesign |
