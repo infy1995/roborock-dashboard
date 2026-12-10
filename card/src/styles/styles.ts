@@ -1636,8 +1636,14 @@ dt {
     width: min(100%, calc(var(--map-max-height, 28rem) * var(--map-w, 4) / var(--map-h, 3)));
     margin: 0 auto;
   }
+  /* In a fixed view the frame is as high as its zone: the view takes that height
+     and its width follows from its proportions, so that the map stays inside the
+     frame (the width of the rule above only caps it). */
   .fixed .map-view {
     aspect-ratio: var(--map-w, 4) / var(--map-h, 3);
+    width: auto;
+    max-width: min(100%, calc(var(--map-max-height, 28rem) * var(--map-w, 4) / var(--map-h, 3)));
+    height: 100%;
   }
   .map-zoom, .map-placeholder {
     width: calc(100% * ${INSET});

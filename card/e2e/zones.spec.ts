@@ -152,6 +152,19 @@ test.describe('the zones stand as the boards draw them', { tag: '@desktop' }, ()
     });
   }
 
+  // The map of a past clean is as high as its frame allows, not as its width.
+  test('History, a panel of 900 x 700 without container units: the map stays inside its frame', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 700 });
+    const card = await openDemo(page, { view: 'panel', state: 'past-map' });
+    await card.getByRole('button', { name: 'History', exact: true }).click();
+    await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', 800);
+    await withoutContainerUnits(card);
+    const frame = await box(card.locator('.past-map > .map-frame'));
+    const map = await box(card.locator('.past-map .map-zoom'));
+    expect(map.y + map.height).toBeLessThanOrEqual(frame.y + frame.height + 1);
+    expect(await pageScrolls(page)).toBe(false);
+  });
+
   test('a card 1200 px wide in a 900 px window: the side column, the page scrolls', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const card = await openDemo(page);
