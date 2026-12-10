@@ -6,9 +6,9 @@ describe('focusIfLost', () => {
   it('focuses the target only when nothing on the page has the focus', () => {
     document.body.innerHTML = '<button id="a"></button><button id="b"></button>';
     const [a, b] = [...document.querySelectorAll('button')];
-    focusIfLost(a);
+    expect(focusIfLost(a)).toBe(true);
     expect(document.activeElement).toBe(a);
-    focusIfLost(b);
+    expect(focusIfLost(b)).toBe(false);
     expect(document.activeElement).toBe(a);
   });
 });

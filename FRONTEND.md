@@ -55,7 +55,10 @@ does today.
   for example a window 700px high), it scrolls as a whole, its block with it, as the region "Details of the clean" (not "Details", the name of the button), and the panel itself does not scroll.
   Where the warnings leave Lista less than 10rem below them (`crowded`), Lista
   scrolls as one, the warnings with them. A running clean's timeline follows its
-  newest step; its title and note stay in view above the steps. A box of the zones that scrolls fades out at its bottom edge (24px, to what lies behind it, in a light and a dark theme; a mask, so it takes no click and adds no scrolling box) while more lies below it, and not at its end or where all fits (`data-more` of `ui/region.ts`).
+  newest step; its title and note stay in view above the steps. A cramped
+  Szczegoly of three columns follows the end of the steps, and "Before that" below
+  them is there to scroll to. A timeline without steps yet shows its notice, which
+  is no list that scrolls and needs no floor. A box of the zones that scrolls fades out at its bottom edge (24px, to what lies behind it, in a light and a dark theme; a mask, so it takes no click and adds no scrolling box) while more lies below it, and not at its end or where all fits (`data-more` of `ui/region.ts`).
   "History": the list,
   and the facts with the timeline of a clean, as columns. When the clean shows a
   map, the map comes first, above the facts and the timeline, across both of their
@@ -255,7 +258,7 @@ What the card does today, in every panel:
   box that scrolls now, not to the page; the steps of a last clean that a newer
   clean replaces give it to
   "Details" (to the headline of the last clean without a History tab), if they
-  had it.
+  had it, and so does "Show earlier" that a wider card takes away.
 - **Nothing jumps:** "Show earlier" opens below its button; the steps of a
   running clean stay at their end until the user scrolls away, also the timeline
   beside the map in two columns; the user's last scroll of either counts when
@@ -268,7 +271,9 @@ What the card does today, in every panel:
   place at a time (under the timeline in three columns, otherwise in Lista,
   above the parts while a clean runs and below them when docked); when it
   moves, a focus that was in it goes with it, to the same clean if it is listed
-  there, else to the section.
+  there, else to the section; a focus on a clean that leaves it, as it became the
+  last clean, goes to the section, or to the Details of that clean where the
+  section went too.
 
 ## Checking
 

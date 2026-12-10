@@ -176,7 +176,7 @@ function NowZones(
   const earlier = earlierOf(props, cleaning ? live.begin : undefined);
   const place: Place = props.full && props.form === 'wide' ? 'szczegoly' : cleaning ? 'a' : 'b';
   const earlierRef = useRef<HTMLElement>(null);
-  useEarlierFocus(earlierRef, place);
+  useEarlierFocus(earlierRef, place, szczegoly);
   const before = (where: Place) =>
     earlier.length > 0 && place === where ? (
       <PreviousCleans
@@ -267,38 +267,62 @@ function NowZones(
 }
 
 /**
- * "Before that" moves between its places when the form crosses three columns or
- * a clean starts or ends, and so is drawn anew. The focus in it follows it: to
- * the same clean where it is still listed, else to the section itself. Read
- * while the old one is still on the page.
+ * Keeps the focus that was in "Before that" when it loses it. "Before that"
+ * moves between its places when the form crosses three columns or a clean
+ * starts or ends, and so is drawn anew; and a clean of it that became the last
+ * clean (a clean ended before the history had it) leaves it, with "Before that"
+ * itself where it was the only one. The focus goes to the same clean where it
+ * is still listed, else to the section itself, else to the Details of that
+ * clean as the last clean. Read while the old one
+ * is still on the page, at every render.
  */
-function useEarlierFocus(ref: { current: HTMLElement | null }, place: Place) {
+function useEarlierFocus(ref: { current: HTMLElement | null }, place: Place, szczegoly: { current: HTMLElement | null }) {
   const last = useRef(place);
+  const moved = last.current !== place;
+  last.current = place;
   // The record of the row that had the focus, or null for the section itself.
-  const pending = useRef<{ record: string | null } | null>(null);
-  if (last.current !== place) {
-    last.current = place;
-    const section = ref.current;
-    if (section && holdsFocus(section)) {
-      const active = (section.getRootNode() as Document | ShadowRoot).activeElement;
-      pending.current = { record: active?.closest('[data-record]')?.getAttribute('data-record') ?? null };
-    }
+  let wanted: { record: string | null; moved: boolean } | null = null;
+  const old = ref.current;
+  if (old && holdsFocus(old)) {
+    const active = (old.getRootNode() as Document | ShadowRoot).activeElement;
+    wanted = { record: active?.closest('[data-record]')?.getAttribute('data-record') ?? null, moved };
   }
+  const pending = useRef(wanted);
+  pending.current = wanted;
   useLayoutEffect(() => {
-    const wanted = pending.current;
+    const was = pending.current;
     pending.current = null;
-    const section = ref.current;
-    if (!wanted || !section) {
+    if (!was) {
       return;
     }
-    const row =
-      wanted.record === null
-        ? null
-        : section.querySelector<HTMLElement>(`[data-record="${CSS.escape(wanted.record)}"]`);
-    focusIfLost(row ?? section);
-    console.debug(
-      'roborock-dashboard-card: Earlier moved with the focus; focus to %s',
-      row ? 'the same clean' : 'Before that',
-    );
-  }, [place]);
+    const section = ref.current;
+    const found = earlierTarget(section, szczegoly.current, was.record);
+    if (found && focusIfLost(found[0])) {
+      console.debug(
+        was.moved && section
+          ? 'roborock-dashboard-card: Earlier moved with the focus; focus to %s'
+          : 'roborock-dashboard-card: a clean of Before that with the focus went; focus to %s',
+        found[1],
+      );
+    }
+  });
+}
+
+/** Where the focus of "Before that" goes (see `useEarlierFocus`), with its name for the log. */
+function earlierTarget(
+  section: HTMLElement | null,
+  szczegoly: HTMLElement | null,
+  record: string | null,
+): [HTMLElement, string] | null {
+  const key = record === null ? null : `[data-record="${CSS.escape(record)}"]`;
+  const row = key === null ? null : section?.querySelector<HTMLElement>(key);
+  if (row) {
+    return [row, 'the same clean'];
+  }
+  if (section) {
+    return [section, 'Before that'];
+  }
+  // A row has the focus only where it opens History, as do the Details of the last clean.
+  const details = key === null ? null : szczegoly?.querySelector<HTMLElement>(`.last-clean${key} .section-action`);
+  return details ? [details, 'Details'] : null;
 }

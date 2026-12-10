@@ -54,13 +54,15 @@ function LastCleanSection({ last, data, nav, t, language, form }: PanelProps & {
   const details = useRef<HTMLButtonElement>(null);
   const headline = useRef<HTMLParagraphElement>(null);
   const linked = nav.available('history');
-  // The steps of another clean replace those shown: if they had the focus, it
+  // The steps of another clean replace those shown, and a wider card unfolds
+  // them, which takes away "Show earlier": if they had the focus and lose it, it
   // goes to what stays, as the user did not take it elsewhere. Read while they
   // are still on the page.
-  const shown = useRef(last.record_id);
+  const fold = form === 'narrow' || form === 'split';
+  const shown = useRef(`${last.record_id} ${fold}`);
   const refocus = useRef(false);
-  if (shown.current !== last.record_id) {
-    shown.current = last.record_id;
+  if (shown.current !== `${last.record_id} ${fold}`) {
+    shown.current = `${last.record_id} ${fold}`;
     refocus.current = holdsFocus(section.current!.querySelector('.last-steps'));
   }
   useLayoutEffect(() => {
@@ -69,12 +71,14 @@ function LastCleanSection({ last, data, nav, t, language, form }: PanelProps & {
     }
     refocus.current = false;
     const target = details.current ?? headline.current!;
-    focusIfLost(target);
-    console.debug(
-      'roborock-dashboard-card: the steps of the last clean with the focus went; focus to %s',
-      target === details.current ? 'Details' : 'the last clean',
-    );
-  }, [last.record_id]);
+    // Unfolded, the steps keep a focus that was not on "Show earlier".
+    if (focusIfLost(target)) {
+      console.debug(
+        'roborock-dashboard-card: the steps of the last clean with the focus went; focus to %s',
+        target === details.current ? 'Details' : 'the last clean',
+      );
+    }
+  }, [last.record_id, fold]);
   const result = last.result === 'completed' ? 'completed' : 'interrupted';
   return (
     <Section
@@ -82,6 +86,8 @@ function LastCleanSection({ last, data, nav, t, language, form }: PanelProps & {
       icon="finish"
       title={t('now.last_clean')}
       sectionRef={section}
+      // Where a clean of "Before that" that became the last one sends its focus (panels/now).
+      data-record={last.record_id}
       action={
         linked
           ? { label: t('now.details'), onClick: () => nav.open('history', last.record_id), ref: details }

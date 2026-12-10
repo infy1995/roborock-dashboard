@@ -884,7 +884,7 @@ already is never moved by a change of its size. The memory outlives the zones,
 which go while the live data loads or fails, so `forClean` starts it at the end
 for a clean with another `begin`; the clean that ends is forgotten, one that
 starts is kept. "Before that" is rendered in one place at a time, keyed by it;
-a focus in it goes with it (`useEarlierFocus`, logged as `Earlier moved`).
+a focus in it goes with it (`useEarlierFocus`, logged as `Earlier moved`), and a focus on a clean that leaves it, as it became the last clean, goes to "Before that" itself or, where that went too, to the Details of that clean, found by the `data-record` of the last clean. In three columns a cramped Szczegoly follows the end of the steps, not its own: "Before that" below them stays where the user scrolls to it (the `block` of `useStickToEnd`). A timeline without steps (its notice) is no list (`.steps-empty`, no name): it does not scroll and needs no floor.
 "Photos" scrolls in its own box below the tabs (the region
 "Photos").
 

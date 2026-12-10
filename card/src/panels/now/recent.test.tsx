@@ -315,6 +315,24 @@ describe('the focus when another clean becomes the last one', () => {
     expect(focusLines()).toEqual([]);
   });
 
+  it('goes to Details when a wider card unfolds the steps and takes away the toggle it was on', async () => {
+    const second = { time: 1700090950, type: 'segment_clean_start', raw_type: 42, values: { 2: 17 } };
+    answer = ready({ ...example, events: [...example.events!, second] } as RecordPayload);
+    const { root } = await show();
+    const toggle = button(root, 'Show earlier')!;
+    toggle.focus();
+    await mount(element({}, {}, 'en', vi.fn(), 'medium'), root);
+    expect(toggle.isConnected).toBe(false);
+    expect(document.activeElement).toBe(button(root, 'Details'));
+    expect(focusLines()).toEqual([
+      'roborock-dashboard-card: the steps of the last clean with the focus went; focus to %s Details',
+    ]);
+    // Narrower again, a focus elsewhere stays there.
+    await mount(element({}, {}, 'en', vi.fn(), 'narrow'), root);
+    expect(document.activeElement).toBe(button(root, 'Details'));
+    expect(focusLines()).toHaveLength(1);
+  });
+
   it('stays where the user put it when the steps go for another reason', async () => {
     const second = { time: 1700090950, type: 'segment_clean_start', raw_type: 42, values: { 2: 17 } };
     answer = ready({ ...example, events: [...example.events!, second] } as RecordPayload);

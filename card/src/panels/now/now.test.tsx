@@ -354,6 +354,47 @@ describe('the zones of Now', () => {
     expect(moved()).toHaveLength(3);
   });
 
+  it('the focus on a clean of Earlier that became the last clean goes to Earlier, or to its Details where Earlier went', async () => {
+    const went = () => lines().filter((line) => line.includes('Before that with the focus went'));
+    const full = { form: 'wide', full: true } as const;
+    const row = (root: ParentNode, id: number) =>
+      root.querySelector<HTMLElement>(`.previous-cleans [data-record="${id}"]`);
+    // A clean ends before the history has it: the newest of "Before that" is the
+    // last clean, and "Before that" stays in its place with the others.
+    let root = await mount(element({}, {}, 'en', full));
+    row(root, records[0].record_id)!.focus();
+    await mount(element({ live: ready(idle) }, {}, 'en', full), root);
+    expect(row(root, records[0].record_id)).toBeNull();
+    expect(document.activeElement).toBe(root.querySelector('.previous-cleans'));
+    // A row that stays keeps it.
+    row(root, records[2].record_id)!.focus();
+    await mount(element({ live: ready(idle), history: list(records.slice(1)) }, {}, 'en', full), root);
+    expect(document.activeElement).toBe(row(root, records[2].record_id));
+    expect(went()).toEqual(['roborock-dashboard-card: a clean of Before that with the focus went; focus to %s Before that']);
+    // It was the only one: "Before that" goes, and the focus to the Details of that clean.
+    for (const layout of [full, { form: 'medium' } as const]) {
+      document.body.replaceChildren();
+      root = await mount(element({ history: list(records.slice(0, 1)) }, {}, 'en', layout));
+      row(root, records[0].record_id)!.focus();
+      await mount(element({ live: ready(idle), history: list(records.slice(0, 1)) }, {}, 'en', layout), root);
+      expect(root.querySelector('.previous-cleans')).toBeNull();
+      expect(document.activeElement).toBe(button(root, 'Details'));
+    }
+    expect(went().slice(1)).toEqual([
+      'roborock-dashboard-card: a clean of Before that with the focus went; focus to %s Details',
+      'roborock-dashboard-card: a clean of Before that with the focus went; focus to %s Details',
+    ]);
+    // A clean that is not the last one either, and "Before that" itself, leave nothing to go to.
+    for (const focused of ['row', 'section'] as const) {
+      document.body.replaceChildren();
+      root = await mount(element({ history: list(records.slice(0, 1)) }, {}, 'en', full));
+      (focused === 'row' ? row(root, records[0].record_id)! : root.querySelector<HTMLElement>('.previous-cleans')!).focus();
+      await mount(element({ history: list([]) }, {}, 'en', full), root);
+      expect(document.activeElement).toBe(document.body);
+    }
+    expect(went()).toHaveLength(3);
+  });
+
   it('keeps the warnings first and the rest when they come and go', async () => {
     for (const live of [idle, active]) {
       const quiet = { ...FULL_FACTS, warnings: [] };
