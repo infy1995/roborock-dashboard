@@ -25,9 +25,8 @@ raw primary does not. Secondary text (the battery, the tabs that are not open)
 comes from the theme: the boards draw `#a8a8a8`, which is illustrative, and
 Home Assistant's dark theme has `#9b9b9b`.
 
-The map of "Now" is drawn straight on the card, with no panel of its own behind
-it (the boards of "Now" had a dark one; the History boards, which come with
-their own stage, still do). A box of the zones that scrolls fades out over its
+The map, in "Now" and in "History", is drawn straight on the card, with no
+panel of its own behind it and no frame radius; its zoom pill sits inside it. A box of the zones that scrolls fades out over its
 last 24 px, to what lies behind it, while more lies below it; a board draws
 that (a mask on the scrolling region) exactly where its own region holds more
 than it shows, as it stands: the list of `now-cleaning-medium`,
@@ -35,13 +34,36 @@ than it shows, as it stands: the list of `now-cleaning-medium`,
 `now-docked-medium` and `now-docked-cramped-medium`, the timeline of
 `now-cleaning-medium`, the last clean of `now-docked-wide`,
 `now-docked-zones-wide` and `now-docked-medium`, and Szczegoly of
-`now-docked-cramped-medium`. Where all fits (the timeline of
-`now-cleaning-wide`, `now-cleaning-rooms-wide` and `now-no-map-medium`) the
-region is drawn without it.
+`now-docked-cramped-medium`. In History the same: the list ("List of cleans")
+of `history-wide`, `history-wide-cramped`, `history-wide-no-map`,
+`history-wide-no-timeline` and `history-medium`; the clean ("Clean") of
+`history-medium` (the heading, the facts and the timeline scroll as a whole,
+under a map that does not scroll) and of `history-wide-cramped` (the third
+column). Where all fits (the timeline of `now-cleaning-wide`,
+`now-cleaning-rooms-wide`, `now-no-map-medium`, and of `history-wide` and
+`history-wide-no-map`, whose steps fit their region) the region is drawn without
+it. In the three columns of History only the steps of the timeline scroll, its
+title staying in place.
+
+The days of the History list are group labels, not headings: a quiet 12 px label
+per day above its rows, with a divider above every day but the first. The list
+is grouped per day and each group is named by its label (a group with
+`aria-labelledby`), so that a screen reader announces the day when it enters its
+rows; there is no heading per day. A clean's result is its icon and its word,
+as on Now's last clean, not a pill; the chevrons of a row on a phone are in the
+secondary colour; the back link of an opened clean reads "‹ History".
 
 The design (the spec of a change) wins over a board. A board that the built card
 deliberately leaves is changed in the same pull request
-([FRONTEND.md](../../../FRONTEND.md), rule 10).
+([FRONTEND.md](../../../FRONTEND.md), rule 10). The one exception is History's
+three columns, where the board wins over the spec's zone table (owner,
+2026-12-10): the spec puts all of the clean in the third column, which at
+1440×900 would always scroll, while `history-wide` puts the map, the heading and
+the facts in the middle column and the timeline alone in the third. Where a
+lower window leaves the middle column less than a map of 16 rem with them,
+the heading and the facts move into the third column above the timeline, which
+then scrolls as a whole (`history-wide-cramped`); the spec's table follows the
+board.
 
 ## Status
 
@@ -124,6 +146,9 @@ guard.
 | [now-cleaning-rooms-wide](now-cleaning-rooms-wide.html) | Now, cleaning, the rooms of the clean | 1440×900 | none | later |
 | [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 390×844 | none | later |
 | [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | redesign |
+| [history-wide-cramped](history-wide-cramped.html) | History, three columns in a low window | 1440×644 | `past-map`, panel, History tab (a window 700 px high) | redesign |
+| [history-wide-no-map](history-wide-no-map.html) | History, a clean without a map | 1440×900 | `no-map`, panel, History tab | redesign |
+| [history-wide-no-timeline](history-wide-no-timeline.html) | History, a robot without past timelines | 1440×900 | `past-map`, panel, History tab: the sixth row opened, a clean whose timeline the robot does not support | redesign |
 | [history-medium](history-medium.html) | History, medium layout | 900×1000 | `past-map`, panel, History tab | redesign |
 | [history-phone](history-phone.html) | History on a phone | 860 wide (two screens of 390) | `past-map`, card, History tab: the list, then the fourth row opened | redesign |
 | [photos-wide](photos-wide.html) | Photos, grid | 1440×900 | `photos`, panel, Photos tab | redesign |
