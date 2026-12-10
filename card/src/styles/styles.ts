@@ -1564,9 +1564,11 @@ dt {
   /* The block of Szczegoly that scrolls on its own (the timeline, the last
      clean) takes the room "Before that" leaves under it; its steps keep 10rem,
      which panels/now measures with its head (\`--details-floor\`), so that on the
-     medium zones the map gives way to it first. */
+     medium zones the map gives way to it first. The map keeps 16rem, less
+     (\`--map-floor\`, from panels/now) where a large text in a low window would
+     leave Szczegoly less than 10rem: then the map gives way, down to its 55%. */
   .shell.fixed.medium .zones, .shell.fixed.wide:not(.full) .zones {
-    grid-template-rows: minmax(16rem, 55fr) minmax(var(--details-floor, 0px), 45fr);
+    grid-template-rows: minmax(var(--map-floor, 16rem), 55fr) minmax(var(--details-floor, 0px), 45fr);
   }
   .shell.fixed .zone-szczegoly.inner:not(.cramped) > :is(.steps, .last-clean) {
     flex: 1 1 0;

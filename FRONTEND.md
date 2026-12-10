@@ -51,7 +51,9 @@ does today.
   "Timeline", or the last clean's steps), below the block's head, which stays in
   place (the title and note, the last clean's headline), above "Before that". In the side column the map gives way
   to Szczegoly last, down to 16rem for the map and 10rem of steps below the head
-  of the block (`--details-floor`). Where Szczegoly cannot keep that (`cramped`,
+  of the block (`--details-floor`); where 16rem would leave Szczegoly less than
+  10rem in all (a large text in a low window), the map gives way first, down to
+  55% of the column (`--map-floor`), so that both rows stay usable. Where Szczegoly cannot keep that (`cramped`,
   for example a window 700px high), it scrolls as a whole, its block with it, as the region "Details of the clean" (not "Details", the name of the button), and the panel itself does not scroll.
   Where the warnings leave Lista less than 10rem below them (`crowded`), Lista
   scrolls as one, the warnings with them. A running clean's timeline follows its

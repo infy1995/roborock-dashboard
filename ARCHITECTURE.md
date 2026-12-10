@@ -865,8 +865,10 @@ the side column the map gives way to that list last, down to 16rem and its
 10rem; where Szczegoly cannot keep them it is `cramped`, scrolls as a whole and
 the list does not. The warnings never scroll on their own: they take what they
 need, and what scrolls below them keeps 10rem; where that does not fit
-(`crowded`) Lista scrolls as one, the warnings with it. What the stylesheet
-cannot know (`crowded`, `cramped`, `--details-floor`, `--warnings-room`)
+(`crowded`) Lista scrolls as one, the warnings with it. Where 16rem would leave Szczegoly less than 10rem in all (a large text in a
+low window), the map gives way, down to 55% of the room (`--map-floor`,
+`mapFloor`). What the stylesheet
+cannot know (`crowded`, `cramped`, `--details-floor`, `--map-floor`, `--warnings-room`)
 `arrange` of `card/src/panels/now/index.tsx` measures in the same pass as the
 regions, also when the warnings or other parts change their size alone, in a
 fixed view only; the head of the block counts in the floor. What it measures

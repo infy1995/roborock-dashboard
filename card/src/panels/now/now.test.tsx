@@ -768,6 +768,39 @@ describe('what the zones tell the stylesheet', () => {
     }
   });
 
+  it.each([
+    // 16rem and 10rem below it fit: the map keeps its floor (no property).
+    [532, '', ''],
+    [600, '20px', ''],
+    // Lower than the zones of a fixed view get with an ordinary text: 420 - 16 - 10rem.
+    [420, '', '244px'],
+    // 40px: 16rem alone is more than the zones. The map gives way to 10rem of
+    // details, down to 55% of the room: of 428 px, 235.
+    [444, '40px', '235px'],
+    // 28px: 16rem is 448; 900 - 16 - 280 = 604 leaves it; 700 - 16 - 280 = 404, more than 55%.
+    [900, '28px', ''],
+    [700, '28px', '404px'],
+  ])('on the medium zones of %spx with a root font of %s the floor of the map is %s', (zones, size, floor) => {
+    font(size);
+    const element = build({ zones });
+    arrange(element);
+    expect(element.style.getPropertyValue('--map-floor')).toBe(floor);
+    // Szczegoly is cramped when its block does not get its floor below that map.
+    const map = floor ? Number.parseFloat(floor) : 16 * (Number.parseFloat(size) || 16);
+    const least = 84 + 10 * (Number.parseFloat(size) || 16) + 16;
+    expect(szczegoly(element).classList.contains('cramped')).toBe(zones < map + 16 + least);
+  });
+
+  it('keeps the floor of the map in three columns, without a map and where the page scrolls', () => {
+    font('40px');
+    for (const options of [{ full: true }, { noMap: true }, { fixed: false }]) {
+      const element = build({ zones: 444, ...options });
+      element.style.setProperty('--map-floor', '1px');
+      arrange(element);
+      expect(element.style.getPropertyValue('--map-floor')).toBe('');
+    }
+  });
+
   it('un-cramps when the window grows', () => {
     const zones = build({ zones: 500 });
     arrange(zones);

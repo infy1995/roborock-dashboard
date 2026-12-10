@@ -33,8 +33,10 @@ const px = (value: string) => Number.parseFloat(value) || 0;
  *   what the keyboard reaches in it gets as its `scroll-margin-top`, so that it
  *   is not hidden under them; and `crowded` where the warnings leave it less than
  *   its floor: then they scroll with it;
+ * - on `.zones` of the medium zones, `--map-floor` where the map gives way below
+ *   16rem so that Szczegoly keeps a usable height (`mapFloor`);
  * - on Szczegoly, `cramped` where its block (the timeline or the last clean) does
- *   not get the floor of its steps: on the medium zones below a map of 16rem (or the line "No map"), in
+ *   not get the floor of its steps: on the medium zones below the map's floor (or the line "No map"), in
  *   three columns above "Before that". Then the zone scrolls as a whole and the
  *   block does not; otherwise `.zones` gets the least height of that block as
  *   `--details-floor`, so that the map gives way to it first.
@@ -57,17 +59,25 @@ export function arrange(zones: HTMLElement): void {
     lista?.style.removeProperty('--warnings-room');
   }
   const least = fixed && szczegoly ? blockFloor(szczegoly, floor) : null;
+  const full = zones.closest('.full') !== null;
+  const none = zones.querySelector<HTMLElement>(':scope > .zone-scena > .no-map');
+  const gap = px(getComputedStyle(zones).rowGap);
+  // On the medium zones the map stands above Szczegoly: 16rem, or less where
+  // that would leave Szczegoly too little (see `mapFloor`); or the line "No map".
+  const map = fixed && !full && !none ? mapFloor(zones.clientHeight, gap, floor / FLOOR) : null;
+  if (map !== null && map < MAP_FLOOR * (floor / FLOOR)) {
+    zones.style.setProperty('--map-floor', `${map}px`);
+  } else {
+    zones.style.removeProperty('--map-floor');
+  }
   let cramped = false;
   if (least !== null && szczegoly) {
-    if (zones.closest('.full')) {
+    if (full) {
       const before = szczegoly.querySelector<HTMLElement>(':scope > .previous-cleans');
       const below = before ? before.offsetHeight + px(getComputedStyle(szczegoly).rowGap) : 0;
       cramped = zones.clientHeight < least + below;
     } else {
-      // Above it the map of 16rem, or the line that says there is none.
-      const none = zones.querySelector<HTMLElement>(':scope > .zone-scena > .no-map');
-      const map = none ? none.offsetHeight : MAP_FLOOR * px(getComputedStyle(document.documentElement).fontSize);
-      cramped = zones.clientHeight < map + px(getComputedStyle(zones).rowGap) + least;
+      cramped = zones.clientHeight < (none ? none.offsetHeight : map!) + gap + least;
     }
   }
   szczegoly?.classList.toggle('cramped', cramped);
@@ -76,6 +86,18 @@ export function arrange(zones: HTMLElement): void {
   } else {
     zones.style.removeProperty('--details-floor');
   }
+}
+
+/**
+ * The least height of the map on the medium zones, in whole px, from the height
+ * of the zones, the gap between the map and Szczegoly and the root font: 16rem,
+ * unless that leaves Szczegoly less than 10rem (a large text in a low window,
+ * where 16rem alone may be more than the zones). Then the map gives way, down to
+ * 55% of the room, its share: Szczegoly always keeps a usable height.
+ */
+export function mapFloor(zones: number, gap: number, rem: number): number {
+  const room = zones - gap;
+  return Math.floor(Math.min(MAP_FLOOR * rem, Math.max(0.55 * room, room - FLOOR * rem)));
 }
 
 /**
