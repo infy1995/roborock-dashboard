@@ -21,11 +21,18 @@ does today.
    others.
 
 - Columns follow the width of the card (the forms `narrow`, `split`, `medium`,
-  `wide`) and, for three columns of "Now", its width again (`full`: from
-  1300px of content, in the wide form). The stylesheet places one tree
-  (rule 8), so nothing loses its state when the width changes.
-- "Now" stands on three zones (`PanelLayout` of `card/src/ui/panel-layout.tsx`),
-  which History and Photos take over one by one. Lista holds what is to be read
+  `wide`) and, for three columns, its width again (`full`: from 1300px of
+  content, in the wide form; History's own 1000px columns are gone). The
+  stylesheet places one tree (rule 8), so nothing loses its state when the
+  width changes.
+- "Now" and History stand on three zones (`PanelLayout` of
+  `card/src/ui/panel-layout.tsx`), which Photos takes over next. In History
+  Lista holds the list of cleans (on a phone, with a clean open, the way back
+  instead), Scena the map of the shown clean, or a line at its top (no map, or
+  the notice of a record that loads or failed), and Szczegoly its facts and its
+  timeline; while no clean is shown and none is listed (the history loads,
+  failed or is empty), the notice of the list stands alone across the panel,
+  without zones, and a clean opened meanwhile keeps its zones. In "Now" Lista holds what is to be read
   (the warnings first, then "This clean" or the Dock, the parts, the totals and
   "Before that" below the three columns); Scena the map, or
   the line "No map" where there is none; Szczegoly the timeline of the running
@@ -61,15 +68,18 @@ does today.
   Szczegoly of three columns follows the end of the steps, and "Before that" below
   them is there to scroll to. A timeline without steps yet shows its notice, which
   is no list that scrolls and needs no floor. A box of the zones that scrolls fades out at its bottom edge (24px, to what lies behind it, in a light and a dark theme; a mask, so it takes no click and adds no scrolling box) while more lies below it, and not at its end or where all fits (`data-more` of `ui/region.ts`).
-  "History": the list,
-  and the facts with the timeline of a clean, as columns. When the clean shows a
-  map, the map comes first, above the facts and the timeline, across both of their
-  columns in a wide card, and the whole clean scrolls as one box under it (the
-  region "Clean"; the facts and the timeline then have no scrollbar of their own):
-  the map starts at the top, in view, and scrolls away with the clean (it is not
-  pinned as the map of "Now" is); the wheel over it scrolls the clean, in a
-  panel view too, where only Ctrl with the wheel zooms it. The map is as high as
-  a map may be but at most half the window. "Photos": the photos,
+  "History": Lista, the list of cleans (the region "List of cleans"), which
+  scrolls on its own beside the clean also in a card, at most as high as the
+  window less 14rem (at least 28rem, never more than the window), the page
+  scrolling around it, and grows by 20 with every "Show older"; Scena never,
+  the map fills it and stays in view, and the wheel over it zooms, as on "Now";
+  Szczegoly, the facts and the timeline of the clean, scrolls as a whole (the
+  region "Clean"; nothing inside it scrolls on its own). In the side column the
+  map takes about 55% of the right column, at least 16rem, and gives way as
+  "Now"'s does (`fitMap`); without a map frame its line stands at the top of
+  Scena and Szczegoly takes the rest. In a card that is not fixed the page
+  scrolls the clean and the wheel over the map scrolls the page (Ctrl zooms);
+  on a phone the map is at most half the window high. "Photos": the photos,
   below the tabs.
 - The whole map is drawn at 0.8 of the size its view fits it in, in the middle,
   with a margin (a tenth of that box) on every side; zooming in goes on from
@@ -228,7 +238,7 @@ What the card does today, in every panel:
     says the card asks again by itself; it does, without timers.
 - **Missing picture:** an empty frame keeps the room of a map that comes back by
   itself; a photo that cannot be loaded says so in its frame.
-- **The map of a past clean (History):** above the facts, the map as it was
+- **The map of a past clean (History):** in Scena, the map as it was
   kept, with the pins of the obstacles the robot saw. Its zoom is kept in memory
   only, apart from the zoom of "Now", for as long as the page is open: a clean
   opened again in the same session returns as it was zoomed, and a reload
@@ -244,11 +254,9 @@ What the card does today, in every panel:
   clean is kept." The card asks for the map only once for each clean it is
   opened, never for the newest clean it shows by itself and never after a push of
   the history. A pin in History asks the robot for nothing: it opens the photo
-  the integration saved for it, or says "No photo". In a wide panel view the
-  clean is the one scrolling box only while a map frame is in the page; where a
-  loading map ends as a line only, the facts and the timeline scroll on their own
-  again, a switch accepted as rare (what is shown stays, but a scroll position or a
-  focus on the box may be lost).
+  the integration saved for it, or says "No photo". While the record itself
+  loads or failed, its notice stands at the top of Scena, as the line without a
+  map does, and Szczegoly is empty; the zones stay when the record comes.
 
 ## Interaction
 
@@ -256,8 +264,10 @@ What the card does today, in every panel:
   filters (32px high) and the zoom buttons and pins of the map (at least 32px).
 - **Keyboard and focus:** everything that can be used is reached with Tab, in
   the order of reading; a box that scrolls on its own is a region with a name.
-  In "Now" Tab follows the zones in reading order, Lista, Scena, Szczegoly, each
-  block in the order it has in its zone. On a phone, where the blocks are
+  In "Now" and History Tab follows the zones in reading order, Lista, Scena,
+  Szczegoly, each block in the order it has in its zone; in History the list
+  (or, on a phone with a clean open, the way back, first), the map's pins and
+  buttons, then the clean. On a phone, where the blocks are
   reordered by CSS `order` (the order of the boards), Tab can differ from the
   order on the screen; it is the order of the zones, not of the screen (the
   owner's decision: the markup is the one tree of rule 8). The focus is shown with an outline
@@ -277,7 +287,11 @@ What the card does today, in every panel:
   from the end; a box that scrolls already is never moved by a change of its
   size then; a new clean starts at its newest step; the history list keeps its
   place when a newer clean arrives; a warning that comes or goes, a clean that
-  starts or ends and a change of width remount nothing. "Before that" is in one
+  starts or ends and a change of width remount nothing. The exceptions in
+  History: on a phone the list is not there while a clean is open; Scena and
+  Szczegoly are drawn anew when another clean is shown (never when its record
+  goes from loading to ready); and the zones go while no clean is shown and none
+  is listed, when the list shows only its notice anyway. "Before that" is in one
   place at a time (under the timeline in three columns, otherwise in Lista,
   above the parts while a clean runs and below them when docked); when it
   moves, a focus that was in it goes with it, to the same clean if it is listed
@@ -315,7 +329,8 @@ What the card does today, in every panel:
   scrolls, Polish labels in the narrowest zone), `card/e2e/now-layout.spec.ts`
   and `card/e2e/panel.spec.ts`
   (rules 2, 7 and 8), and `card/e2e/history-map.spec.ts` (rule 2 for the map of
-  a past clean: in view, one scrolling box, the wheel scrolls and Ctrl zooms, a
+  a past clean: in a fixed view it fills Scena and stays in view while the clean
+  scrolls, the wheel zooms; in a narrow card the page scrolls and Ctrl zooms; a
   tap hits a pin). The width and look specs walk the tabs by their buttons,
   so a new panel is checked by them without editing them.
 - `scripts/wsl_mockup_guard.sh` (rule 10) puts each board beside the demo; it

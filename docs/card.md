@@ -323,19 +323,20 @@ and offers "Try again". How many cleans are kept is set in the
 ### Beside each other
 
 From 700 px inside the card, as in a panel view, the list and one clean stand
-side by side:
+side by side, on the same [three zones](#where-things-stand) as "Now":
 
 | Width inside the card | Layout |
 | --- | --- |
-| below 700 px | The list, or the clean you selected, with "Back" to the list. |
-| 700 to 999 px | The list in a column on the left, the clean beside it with its [timeline](#timeline) below the details. |
-| from 1000 px | Three columns: the list, then the details and the timeline in equal halves of the rest. |
+| below 700 px | The list, or the clean you selected with "Back" to the list above its map, its details and its [timeline](#timeline). |
+| 700 to 1299 px | The list in a column on the left; on the right the [map of the clean](#map-of-the-clean), with the details and the timeline under it. |
+| from 1300 px | Three columns: the list, the map of the clean, and its details with the timeline. |
 
-As with the [map](#map), the card returns to one column only 24 px below that
-width. The list scrolls by itself, at most as high as the [map](#map) may be and
-never higher than the window, and stays where you scrolled it when a new clean
-arrives; when you open the history again, it shows the row of the clean you
-opened.
+As with the [map](#map), the card returns to fewer columns only 24 px below
+those widths. The list scrolls by itself, also in a card, at most as high as
+the window less 14 rem (at least 28 rem, never higher than the window), and stays
+where you scrolled it when a new clean arrives; when you open the history again,
+it shows the row of the clean you opened. In a [panel view](#panel-view) the map
+stays in view while the details scroll.
 
 Until you select a clean, the newest one is shown, and its row is marked. A clean
 that arrives later does not take its place while the list holds the shown one. The
@@ -343,8 +344,8 @@ card reads this clean from the history only and never makes the integration ask
 the robot for it: if its timeline has not been read yet, select its row to ask
 for it, which may show "Loading…" while the integration asks the robot. When the
 card is narrowed to one column, that clean is closed again, while a clean you selected
-stays open. While the history is loading, empty or cannot be loaded, there are no
-columns.
+stays open. While the history is loading, empty or cannot be loaded, its notice
+stands alone across the card; a clean you opened meanwhile stays beside it.
 
 ### Details of a clean
 
@@ -367,7 +368,7 @@ values. A clean that cannot be read right now says so; open it again later.
 
 ### Map of the clean
 
-Above the details the clean shows its map: the floor plan as the robot drew it
+Beside or above the details the clean shows its map: the floor plan as the robot drew it
 then, with the path it cleaned, from the picture the integration
 [kept](entities.md#clean-history) when the clean finished, and a pin where the
 robot saw each obstacle. Zoom it as the [map](#map) of "Now" (buttons, Ctrl and
@@ -375,11 +376,10 @@ the wheel, a pinch, a double click). Its zoom is remembered only while the page
 stays open (a clean you open again shows it as you left it) and is lost when the
 page is loaded again; a clean you open for the first time starts with its whole
 map. Today's map of the floor, where it is shown instead, is the map of "Now" and
-keeps its remembered zoom as there. The wheel
-alone scrolls the clean, also in a [panel view](#panel-view), where the map is
-not a column of its own. In a wide card the map spans the width of the details
-and the timeline, which scroll together under it. It is at most as high as a map
-may be and never more than half the window.
+keeps its remembered zoom as there. In a [panel view](#panel-view) the map
+fills its place and stays in view while the details scroll, and the wheel alone
+zooms it, as on "Now"; elsewhere the wheel scrolls the page and Ctrl with the
+wheel zooms. On a phone it is at most half the window high.
 
 A pin opens the obstacle as on "Now", with the photo saved for it if the
 integration saved one ([photos](photos.md)), otherwise "No photo". The card never
@@ -529,11 +529,12 @@ scroll. What does not fit scrolls on its own:
   it, so that nothing scrolls inside something else that scrolls.
 - "Now" without a map: the line "No map" stands where the map was, and the
   timeline or the last clean takes the rest of that column.
-- "History": the list of cleans and, from 1000 px, the details and the timeline
-  apart; below that the details and the timeline of a clean together. Under the
-  [map of a clean](#map-of-the-clean) the whole clean scrolls as one, the map
-  staying at the top: the wheel over the map scrolls it, and Ctrl with the wheel
-  zooms.
+- "History": the list of cleans scrolls on its own; the
+  [map of a clean](#map-of-the-clean) stays where it is and fills its place, and
+  the wheel over it zooms; the details and the timeline of the clean scroll
+  together, beside the map from 1300 px and under it below that, where the map
+  keeps at least 16 rem as on "Now". Without a map its line stands at the top and
+  the details take the rest of that column.
 - "Photos": the photos, below the tabs, which stay.
 
 A window lower than 650 px, for example a 1920×1080 screen at 150% display
