@@ -1,6 +1,6 @@
 import live from '../../../tests/fixtures/websocket/live_active.json';
 import type { LivePayload, TimelineEvent } from '../data/types';
-import { groupSteps, isWarning } from './steps';
+import { groupSteps, isWarning, stepIcon } from './steps';
 
 let clock = 0;
 
@@ -291,5 +291,23 @@ describe('isWarning', () => {
     expect(isWarning(event('mop_wash_end'))).toBe(false);
     expect(isWarning(event('mop_wash_start', { '531': 10 }))).toBe(false);
     expect(isWarning(event('unknown'))).toBe(false);
+  });
+});
+
+describe('stepIcon', () => {
+  it('names the icon of a step by its kind', () => {
+    expect(stepIcon(event('segment_clean_start', { '2': 16 }))).toBe('start');
+    expect(stepIcon(event('task_end'))).toBe('finish');
+    expect(stepIcon(event('mop_wash_start'))).toBe('mopWash');
+    expect(stepIcon(event('dust_collection_start'))).toBe('dustEmpty');
+    expect(stepIcon(event('mop_attach', { '7': 1 }))).toBe('timeline');
+    expect(stepIcon(event('clean_start', { '252': 1 }))).toBe('timeline');
+  });
+
+  it('gives a problem the warning icon, whatever its type', () => {
+    expect(stepIcon(event('error', { '311': 38 }))).toBe('warning');
+    expect(stepIcon(event('segment_skipped', { '2': 17 }))).toBe('warning');
+    expect(stepIcon(event('mop_wash_end', { '531': 3 }))).toBe('warning');
+    expect(stepIcon(event('mop_wash_end', { '531': 0 }))).toBe('timeline');
   });
 });

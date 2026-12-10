@@ -3,7 +3,8 @@ import { mapPicture } from '../data/hass';
 import { createTranslator } from '../i18n';
 import { STYLES } from '../styles/styles';
 import { fakeHass, mount } from '../testing/fake-hass';
-import { MapPicture, type OverlayPlace, type ShapeMemory } from './map-picture';
+import { ICONS } from './icons';
+import { MapPicture,type OverlayPlace, type ShapeMemory } from './map-picture';
 import type { ZoomMemory } from './zoom-store';
 
 const t = createTranslator('en');
@@ -495,6 +496,16 @@ describe('map picture zoom', () => {
     control(root, 'Zoom in').focus();
     await mount(element('/a?_=2'), root);
     expect(document.activeElement).toBe(control(root, 'Zoom in'));
+  });
+
+  it('draws its buttons with the icons of zooming in, out and to fit', async () => {
+    const root = await shown();
+    const drawn = (name: string) =>
+      control(root, name).querySelector('svg.icon path')?.getAttribute('d');
+    expect(drawn('Zoom in')).toBe(ICONS.zoomIn);
+    expect(drawn('Zoom out')).toBe(ICONS.zoomOut);
+    expect(drawn('Show the whole map')).toBe(ICONS.zoomFit);
+    expect(control(root, 'Zoom in').querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('has no buttons on a placeholder, nor before the picture that comes back loaded', async () => {

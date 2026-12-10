@@ -3,6 +3,7 @@
 import type { ComponentChildren, RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Translate } from '../i18n';
+import { Icon } from './icon';
 import { mapShape, type MapShape, type Whole } from './map-shape';
 import { roomOf, useSize, type Size } from './room';
 import { useVisible } from './visible';
@@ -298,14 +299,14 @@ function Frame({
                       off={zoom.scale === MAX_SCALE}
                       onClick={() => set(zoomAt(current(), STEP, MIDDLE, room))}
                     >
-                      +
+                      <Icon name="zoomIn" size={20} />
                     </Control>
                     <Control
                       label={t('map.zoom_out')}
                       off={zoom.scale === 1}
                       onClick={() => set(zoomAt(current(), 1 / STEP, MIDDLE, room))}
                     >
-                      −
+                      <Icon name="zoomOut" size={20} />
                     </Control>
                     <Control
                       label={t('map.zoom_reset')}
@@ -314,9 +315,7 @@ function Frame({
                       button={reset}
                       name="map-reset"
                     >
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
-                      </svg>
+                      <Icon name="zoomFit" size={20} />
                     </Control>
                   </div>
                 </div>

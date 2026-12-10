@@ -1,7 +1,7 @@
 // What the card shows of the vacuum now: a clean in progress and what follows
 // it, the map, and what it says when there is nothing to show.
 import type { Locator } from '@playwright/test';
-import { expect, loadedMap, openDemo, shot, test } from './card';
+import { expect, expectWarmColour, loadedMap, openDemo, shot, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the times.
 const NOON = new Date('2026-06-15T12:00:00Z');
@@ -33,10 +33,12 @@ test('a clean in progress names the robot, the room and its numbers', async ({ p
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await toggle.click();
   await expect(card.locator('button.earlier')).toHaveAttribute('aria-expanded', 'true');
-  // A problem is marked; a room the map has no name for goes by its number.
+  // A problem is marked by its colour and the icon of its node, not underlined;
+  // a room the map has no name for goes by its number.
   const skipped = card.getByText('Room skipped: Room 18');
-  await expect(skipped).toHaveCSS('text-decoration-line', 'underline');
-  await expect(skipped).toHaveCSS('text-decoration-color', 'rgb(255, 166, 0)');
+  await expect(skipped).toHaveCSS('text-decoration-line', 'none');
+  await expectWarmColour(skipped);
+  await expect(card.locator('.step.warning .node.warning svg.icon').first()).toBeVisible();
 });
 
 test('the toggle of the earlier steps keeps the focus', async ({ page }) => {

@@ -107,6 +107,116 @@ for (const state of ['photos', 'warnings', 'cleaning'] as const) {
   });
 }
 
+/**
+ * What of sections, timeline nodes and tiles is too faint: text under 4.5:1 and
+ * icons under 3:1 (WCAG) against what lies behind them, in the colours the
+ * browser computed (the tint of a node over the section's background included).
+ */
+const faint = (panel: Element) => {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const context = canvas.getContext('2d', { willReadFrequently: true })!;
+  type Rgba = [number, number, number, number];
+  const parse = (css: string): Rgba => {
+    context.clearRect(0, 0, 1, 1);
+    context.fillStyle = '#000';
+    context.fillStyle = css;
+    context.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
+  };
+  const over = (top: Rgba, below: Rgba): Rgba => {
+    const a = top[3] + below[3] * (1 - top[3]);
+    const mix = (i: number) => (top[i] * top[3] + below[i] * below[3] * (1 - top[3])) / (a || 1);
+    return [mix(0), mix(1), mix(2), a];
+  };
+  const behind = (element: Element): Rgba => {
+    let result: Rgba = [0, 0, 0, 0];
+    let node: Element | null = element;
+    while (node && result[3] < 1) {
+      result = over(result, parse(getComputedStyle(node).backgroundColor));
+      node = node.parentElement ?? (node.getRootNode() as ShadowRoot).host ?? null;
+    }
+    return result[3] < 1 ? over(result, [255, 255, 255, 1]) : result;
+  };
+  const luminance = ([r, g, b]: Rgba) => {
+    const [x, y, z] = [r, g, b].map((value) => {
+      const part = value / 255;
+      return part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * x + 0.7152 * y + 0.0722 * z;
+  };
+  const ratio = (one: Rgba, two: Rgba) => {
+    const [high, low] = [luminance(one), luminance(two)].sort((a, b) => b - a);
+    return (high + 0.05) / (low + 0.05);
+  };
+  const shown = (element: Element) => element.getClientRects().length > 0;
+  const found: string[] = [];
+  const check = (element: Element, least: number) => {
+    const back = behind(element);
+    const front = over(parse(getComputedStyle(element).color), back);
+    const seen = ratio(front, back);
+    if (seen < least) {
+      const own = (node: Element) => `${node.tagName.toLowerCase()}.${[...node.classList].join('.')}`;
+      const name = `${element.parentElement ? own(element.parentElement) + ' > ' : ''}${own(element)}`;
+      found.push(`${name} ${seen.toFixed(2)} < ${least}: ${getComputedStyle(element).color} on ${back.map(Math.round)}`);
+    }
+  };
+  const inside = '.section, .stat';
+  for (const element of panel.querySelectorAll(
+    '.section-title, .step-label, .step-detail, .step time, .stat-label, .stat-value, .part-left',
+  )) {
+    if (shown(element) && element.closest(inside)) {
+      check(element, 4.5);
+    }
+  }
+  // Icons beside a button's text, or a button of its own, are not those of a
+  // section's title, a node or a tile.
+  for (const element of panel.querySelectorAll('svg.icon')) {
+    if (shown(element) && element.closest(inside) && !element.closest('button')) {
+      check(element, 3);
+    }
+  }
+  return found;
+};
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`sections, nodes and tiles meet 4.5:1 for text and 3:1 for icons in ${theme}`, async ({
+    page,
+  }) => {
+    /**
+     * What the walk saw of the parts that matter, so that it cannot pass on
+     * nothing. Tiles (`.stat`) are checked too, but no tab shows one yet.
+     */
+    const seen = { nodes: 0, warnings: 0 };
+    for (const state of ['photos', 'warnings', 'cleaning'] as const) {
+      const card = await openDemo(page, { view: 'panel', state, theme });
+      const tabs = card.locator('nav button');
+      for (const name of await tabNames(card)) {
+        await tabs.filter({ hasText: name }).click();
+        const panel = card.locator('.panel');
+        await expect(panel.locator('section').first()).toBeVisible();
+        await expect(panel).not.toContainText('Loading');
+        // The problems of the demo are among the earlier steps.
+        const earlier = panel.locator('button.earlier[aria-expanded="false"]');
+        if ((await earlier.count()) > 0) {
+          await earlier.first().click();
+        }
+        expect(await panel.evaluate(faint), `${state} ${name}`).toEqual([]);
+        seen.nodes += await panel.locator('.step .node').count();
+        const warnings = panel.locator('.step.warning');
+        seen.warnings += await warnings.count();
+        // A problem is told by its colour and icon, with no underline.
+        for (const label of await warnings.locator('.step-label').all()) {
+          expect(await label.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe('none');
+        }
+      }
+    }
+    expect(seen.nodes, 'timeline nodes seen').toBeGreaterThan(0);
+    expect(seen.warnings, 'warning steps seen').toBeGreaterThan(0);
+  });
+}
+
 for (const [width, height] of [
   [2400, 1250],
   [900, 700],

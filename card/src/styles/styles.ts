@@ -168,7 +168,8 @@ nav button[aria-current] {
   min-width: 0;
 }
 .section-warning .section-head > .icon {
-  color: var(--warning-color);
+  /* The warning colour is faint on a light card: a darker mix of it. */
+  color: color-mix(in srgb, var(--warning-color) 55%, var(--primary-text-color));
 }
 .section-action {
   min-height: 40px;
@@ -230,8 +231,8 @@ ol, ul {
 }
 .step {
   display: grid;
-  grid-template-columns: 3em 12px minmax(0, 1fr);
-  column-gap: 8px;
+  grid-template-columns: 3em 28px minmax(0, 1fr);
+  column-gap: 10px;
 }
 .step time {
   padding-top: 8px;
@@ -258,17 +259,22 @@ ol, ul {
   color: var(--secondary-text-color);
   font-size: 13px;
 }
-/* The line through the markers, from the first one to the last. */
+/* The column of the nodes, with the line through them from the first one to the
+   last: 2px, behind the nodes, which are opaque. */
 .marker {
   position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
 }
 .marker::before {
   content: '';
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 50%;
-  border-left: 1px solid var(--divider-color);
+  left: calc(50% - 1px);
+  width: 2px;
+  background: var(--divider-color);
 }
 .timeline > li:first-child > .step:first-child .marker::before,
 .timeline > li:first-child > ol:first-child > li:first-child .marker::before {
@@ -278,48 +284,49 @@ ol, ul {
 .timeline > li:last-child > ol:last-child > li:last-child .marker::before {
   bottom: calc(100% - 18px);
 }
-.marker::after {
-  content: '';
-  position: absolute;
-  top: 18px;
-  left: 50%;
+/* A round node with the icon of the step, tinted by its kind: a room start in the
+   primary colour, a problem in the warning colour, a finish in the colour of
+   completed, the others quiet. The tint is mixed over the section, so that it is
+   opaque and hides the line. The icon is a darker mix of the colour, so that it
+   reads in the light theme too. */
+.node {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
   box-sizing: border-box;
-  width: 7px;
-  height: 7px;
-  border: 1px solid var(--secondary-text-color);
+  width: 28px;
+  height: 28px;
+  margin-top: 4px;
   border-radius: 50%;
-  background: var(--card-background-color);
-  transform: translate(-50%, -50%);
+  background: color-mix(in srgb, var(--tone) 18%, var(--card-background-color));
+  color: color-mix(in srgb, var(--tone) 55%, var(--primary-text-color));
 }
-.big .marker::after {
-  width: 10px;
-  height: 10px;
-  background: var(--secondary-text-color);
+.node.start {
+  --tone: var(--primary-color);
 }
-/* A problem: a diamond in the warning colour; the text says what it is. */
-.warning .marker::after {
-  width: 9px;
-  height: 9px;
-  border: 0;
-  border-radius: 0;
-  background: var(--warning-color);
-  transform: translate(-50%, -50%) rotate(45deg);
+.node.finish {
+  --tone: var(--success-color, #43a047);
 }
+.node.warning {
+  --tone: var(--warning-color);
+}
+.node.other {
+  background: var(--secondary-background-color);
+  color: var(--secondary-text-color);
+}
+/* A problem is told by the colour of its node and label and its icon; the label
+   is not underlined. */
 .warning .step-label {
-  text-decoration: underline 2px var(--warning-color);
-  text-underline-offset: 4px;
+  color: color-mix(in srgb, var(--warning-color) 55%, var(--primary-text-color));
 }
 /* The room being cleaned, the one thing that stands out. */
 .current .step-label {
-  color: var(--primary-color);
+  color: color-mix(in srgb, var(--primary-color) 60%, var(--primary-text-color));
   font-weight: 700;
 }
-.current .marker::after {
-  width: 12px;
-  height: 12px;
-  border: 0;
-  background: var(--primary-color);
-  box-shadow: 0 0 0 3px var(--card-background-color), 0 0 0 4px var(--primary-color);
+.current .node {
+  box-shadow: 0 0 0 2px var(--card-background-color), 0 0 0 4px var(--primary-color);
 }
 /* The history: days as headings, a clean per row. */
 .day li + li {
@@ -344,7 +351,7 @@ ol, ul {
   color: var(--success-color, #43a047);
 }
 .record-state.interrupted {
-  color: var(--warning-color);
+  color: color-mix(in srgb, var(--warning-color) 55%, var(--primary-text-color));
 }
 /* Beside the last clean the time comes with its day, in a track as wide for every
    row so that the areas line up; the board's 92px, wrapping where a long day
@@ -372,7 +379,7 @@ ol, ul {
   color: var(--success-color, #43a047);
 }
 .result-mark.interrupted > .icon {
-  color: var(--warning-color);
+  color: color-mix(in srgb, var(--warning-color) 55%, var(--primary-text-color));
 }
 .history > .notice:first-child:not(:last-child) {
   margin-bottom: 12px;
@@ -539,8 +546,6 @@ dt {
   border-radius: 8px;
   background: var(--card-background-color);
   color: var(--primary-text-color);
-  font-size: 22px;
-  line-height: 1;
 }
 .map-controls button[aria-disabled] {
   color: var(--disabled-text-color, var(--secondary-text-color));
@@ -548,11 +553,8 @@ dt {
   cursor: default;
 }
 .map-controls svg {
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
+  width: 20px;
+  height: 20px;
 }
 /* An obstacle on the map (ui/obstacles.tsx): a teardrop whose tip is
    where it lies. It is --pin wide, a twentieth of the shown map from 32 to 56 px,
@@ -982,7 +984,7 @@ dt {
 }
 /* A part that is due: its icon and the word in the warning colour. */
 .part.due > .icon {
-  color: var(--warning-color);
+  color: color-mix(in srgb, var(--warning-color) 55%, var(--primary-text-color));
 }
 /* The name with the hours used of its life below, small and quiet; the share
    left at the right whatever the name does. */
@@ -1002,7 +1004,7 @@ dt {
   font-variant-numeric: tabular-nums;
 }
 .part-left.replace {
-  color: var(--warning-color);
+  color: color-mix(in srgb, var(--warning-color) 55%, var(--primary-text-color));
   font-weight: 500;
 }
 .part-bar {

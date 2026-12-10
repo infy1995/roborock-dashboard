@@ -4,6 +4,7 @@
 // docs/entities.md; a field of event type n has a number starting with n.
 import type { TimelineEvent } from '../data/types';
 import { hasMessage } from '../i18n';
+import type { IconName } from '../ui/icons';
 import { settingsStep } from './settings';
 
 export interface StepGroup {
@@ -57,6 +58,25 @@ export function isWarning(event: TimelineEvent): boolean {
     state === 'error' ||
     state === 'low_battery'
   );
+}
+
+/** The icon of a step, by its kind: a problem outweighs the type of the step. */
+export function stepIcon(event: TimelineEvent): IconName {
+  if (isWarning(event)) {
+    return 'warning';
+  }
+  switch (event.type) {
+    case 'segment_clean_start':
+      return 'start';
+    case 'task_end':
+      return 'finish';
+    case 'mop_wash_start':
+      return 'mopWash';
+    case 'dust_collection_start':
+      return 'dustEmpty';
+    default:
+      return 'timeline';
+  }
 }
 
 function isBig({ type, values }: TimelineEvent): boolean {

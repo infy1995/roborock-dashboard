@@ -4,8 +4,10 @@ import { useState } from 'preact/hooks';
 import type { TimelineEvent } from '../data/types';
 import { formatTime } from '../format/dates';
 import { eventLabel, roomName, stepDetail } from '../format/labels';
-import { isWarning, type StepGroup } from '../format/steps';
+import { isWarning, stepIcon, type StepGroup } from '../format/steps';
 import type { Translate } from '../i18n';
+import { Icon } from './icon';
+import type { IconName } from './icons';
 
 interface TimelineProps {
   /** Oldest first, as `groupSteps` returns them. */
@@ -19,6 +21,18 @@ interface TimelineProps {
    * list shows all of them and folds them again.
    */
   recent?: number;
+}
+
+/** How a node is tinted: a room start, a finish and a problem have a colour each. */
+function nodeKind(icon: IconName): 'start' | 'finish' | 'warning' | 'other' {
+  switch (icon) {
+    case 'start':
+    case 'finish':
+    case 'warning':
+      return icon;
+    default:
+      return 'other';
+  }
 }
 
 function Step({
@@ -35,11 +49,16 @@ function Step({
   t: Translate;
 }) {
   const detail = stepDetail(event, t);
+  const icon = stepIcon(event);
   const classes = ['step', kind, isWarning(event) && 'warning', current && 'current'];
   return (
     <div class={classes.filter(Boolean).join(' ')} aria-current={current ? 'step' : undefined}>
       <time dateTime={new Date(event.time * 1000).toISOString()}>{formatTime(event.time)}</time>
-      <span class="marker" aria-hidden="true" />
+      <span class="marker" aria-hidden="true">
+        <span class={`node ${nodeKind(icon)}`}>
+          <Icon name={icon} size={16} />
+        </span>
+      </span>
       <span class="text">
         <span class="step-label">
           {current

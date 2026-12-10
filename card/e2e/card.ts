@@ -57,6 +57,19 @@ export async function tabNames(card: Locator): Promise<string[]> {
   return card.locator('nav button').allTextContents();
 }
 
+/**
+ * Says that the text colour of an element is the warning colour as the card
+ * uses it for text and icons: a darker mix of it with the text colour, so that
+ * it is read on a light card too, still orange (red above green above blue).
+ */
+export async function expectWarmColour(element: Locator): Promise<void> {
+  const channels = await element.evaluate((node) =>
+    (getComputedStyle(node).color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number),
+  );
+  const [red, green, blue] = channels;
+  expect(red > green && green > blue, `a warm colour: ${channels.join(' ')}`).toBe(true);
+}
+
 /** Sets the width the page gives the card. */
 export async function setWidth(page: Page, px: number): Promise<void> {
   await page.locator('#stage').evaluate((stage: HTMLElement, width) => {
