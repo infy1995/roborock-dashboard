@@ -2,7 +2,7 @@ import type { Part } from '../data/facts';
 import type { RecordSummary } from '../data/types';
 import { createTranslator } from '../i18n';
 import { mount } from '../testing/fake-hass';
-import { Chip, FactList, PartRow, RecordRow, Stat, StatGrid } from './blocks';
+import { Chip, CleanHeadline, FactList, PartRow, RecordRow, ResultMark, Stat, StatGrid } from './blocks';
 import { ICONS } from './icons';
 import { Section } from './section';
 
@@ -202,6 +202,49 @@ describe('RecordRow', () => {
     expect(plain.className).toBe('record previous-clean');
     expect((plain as HTMLElement).dataset.record).toBe('7');
     expect(plain.hasAttribute('aria-label')).toBe(false);
+  });
+});
+
+describe('how a clean ended', () => {
+  it('ResultMark is an icon in the colour of the result and its word, read once', async () => {
+    const root = await mount(
+      <>
+        <ResultMark result="completed" t={t} />
+        <ResultMark result="interrupted" t={pl} />
+      </>,
+    );
+    const [done, stopped] = root.querySelectorAll('.result-mark');
+    expect(done.className).toBe('result-mark completed');
+    expect(done.textContent).toBe('Completed');
+    expect(path(done)).toBe(ICONS.completed);
+    expect(done.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
+    expect(stopped.className).toBe('result-mark interrupted');
+    expect(stopped.textContent).toBe('Przerwane');
+    expect(path(stopped)).toBe(ICONS.warning);
+  });
+
+  it('CleanHeadline holds the headline it is given, then the result', async () => {
+    const ref = { current: null as HTMLDivElement | null };
+    const root = await mount(
+      <CleanHeadline class="last-clean-headline" result="completed" t={t} headRef={ref} tabIndex={-1}>
+        <span class="headline">Today, 08:45</span>
+      </CleanHeadline>,
+    );
+    const head = root.querySelector('.clean-headline')!;
+    expect(head.className).toBe('clean-headline last-clean-headline');
+    expect(ref.current).toBe(head);
+    expect(head.getAttribute('tabindex')).toBe('-1');
+    expect([...head.children].map((part) => part.className)).toEqual([
+      'headline',
+      'result-mark completed',
+    ]);
+    const plain = await mount(
+      <CleanHeadline result="interrupted" t={t}>
+        <h2>–</h2>
+      </CleanHeadline>,
+    );
+    expect(plain.querySelector('.clean-headline')!.className).toBe('clean-headline');
+    expect(plain.querySelector('.clean-headline')!.hasAttribute('tabindex')).toBe(false);
   });
 });
 

@@ -6,9 +6,8 @@ import type { Translate } from '../../i18n';
 import { formatTime } from '../../format/dates';
 import { withAreaNames } from '../../format/labels';
 import { groupSteps } from '../../format/steps';
-import { Section } from '../../ui/section';
 import { type StickMemory, useStickToEnd } from '../../ui/stick';
-import { Timeline } from '../../ui/timeline';
+import { StepsSection, Timeline } from '../../ui/timeline';
 
 /**
  * What changes the steps of the clean: every message of the integration brings
@@ -37,28 +36,23 @@ export function CleanSteps({
   useStickToEnd(listRef, key, true, atEnd);
   const listed = live.supports_live && groups.length > 0;
   return (
-    <Section
+    // Its title and note stay in place; only the list scrolls, a region of its
+    // own. A notice instead of steps is no list: it needs no floor and does not
+    // scroll. One box for both, which the steps follow.
+    <StepsSection
       class="steps part-steps"
-      icon="timeline"
-      title={t('details.timeline')}
       note={live.begin === null ? undefined : t('now.timeline_note', { time: formatTime(live.begin) })}
+      listed={listed}
+      listRef={listRef}
+      t={t}
     >
-      {/* Its title and note stay in place; only the list scrolls, a region of its own.
-          A notice instead of steps is no list: it needs no floor and does not
-          scroll. One box for both, which the steps follow. */}
-      <div
-        class={listed ? 'steps-list' : 'steps-empty'}
-        ref={listRef}
-        data-scroll-name={listed ? t('details.timeline') : undefined}
-      >
-        {!live.supports_live ? (
-          <p class="secondary">{t('now.no_live_timeline')}</p>
-        ) : groups.length === 0 ? (
-          <p class="secondary">{t('now.no_steps')}</p>
-        ) : (
-          <Timeline groups={groups} rooms={rooms} t={t} currentRoom={live.room_id} />
-        )}
-      </div>
-    </Section>
+      {!live.supports_live ? (
+        <p class="secondary">{t('now.no_live_timeline')}</p>
+      ) : groups.length === 0 ? (
+        <p class="secondary">{t('now.no_steps')}</p>
+      ) : (
+        <Timeline groups={groups} rooms={rooms} t={t} currentRoom={live.room_id} />
+      )}
+    </StepsSection>
   );
 }

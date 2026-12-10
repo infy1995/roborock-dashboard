@@ -500,15 +500,26 @@ ol, ul {
 .record-line {
   display: block;
 }
-/* The result of a clean beside its facts: its icon and the word. */
+/* How a clean ended (ui/blocks.tsx ResultMark): its icon, in the colour of what
+   it means, and its word, 13px, beside the headline of the clean
+   (CleanHeadline), which wraps it under itself where the line is too narrow. */
+.clean-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--primary-text-color);
+}
 .result-mark {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   color: var(--primary-text-color);
   font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
 }
-.result-mark > .icon {
+.result-mark.completed > .icon {
   color: var(--rr-success-ink);
 }
 .result-mark.interrupted > .icon {
@@ -1399,31 +1410,12 @@ dt {
 }
 /* The last clean: a 16px headline with how it ended, its icon and word. */
 .last-clean-headline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  color: var(--primary-text-color);
   font-size: 16px;
   font-weight: 500;
   line-height: 22px;
 }
 .last-clean-headline:focus:not(:focus-visible) {
   outline: none;
-}
-.last-result {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 18px;
-}
-.last-result.completed > .icon {
-  color: var(--rr-success-ink);
-}
-.last-result.interrupted > .icon {
-  color: var(--rr-warning-ink);
 }
 .last-steps {
   margin-top: 12px;

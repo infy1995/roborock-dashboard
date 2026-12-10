@@ -182,7 +182,7 @@ describe('the last clean with its steps', () => {
 
   it('the last clean has a Completed or Interrupted chip', async () => {
     const { root } = await show();
-    const result = () => root.querySelector('.last-result')!;
+    const result = () => root.querySelector('.result-mark')!;
     expect(result().textContent).toBe('Completed');
     expect(result().classList.contains('completed')).toBe(true);
     await mount(element({ history: list([{ ...NEWEST, result: 'interrupted' }]) }), root);

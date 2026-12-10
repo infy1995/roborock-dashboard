@@ -421,7 +421,7 @@ describe('history details: timeline', () => {
     ({ time: full.events![0].time + after, type, raw_type: 0, values }) as TimelineEvent;
   const labels = (root: ParentNode) => texts(root, '.step-label');
   /** What the section says in place of steps, if anything. */
-  const said = (root: ParentNode) => texts(root, '.past-steps > p');
+  const said = (root: ParentNode) => texts(root, '.past-steps .steps-empty > p');
 
   it('shows the steps of a read timeline below the facts, under a heading', async () => {
     const { root } = await show(detail(), opened);
@@ -1325,8 +1325,10 @@ describe('history in a fixed card', () => {
     const data = mapped ? {} : { usePastMap: () => ({ kind: 'fallback' as const, reason: 'missing' as const }) };
     const root = await mount(element(data, {}, language, form, true));
     expect(regions(root)).toEqual(expected);
-    // Nothing inside them is a region of its own.
-    expect(root.querySelectorAll('[data-scroll-name]')).toHaveLength(2);
+    // Nothing inside them is a region of its own: the steps have a name for
+    // where they scroll, but do not here.
+    expect(root.querySelectorAll('[data-scroll-name]')).toHaveLength(3);
+    expect(root.querySelector('.steps-list')!.hasAttribute('role')).toBe(false);
   });
 
   it('names no zone that does not scroll', async () => {

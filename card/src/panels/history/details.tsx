@@ -6,18 +6,17 @@ import { useMemo, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import { AWAY } from '../../data/client';
 import type { RecordPayload } from '../../data/types';
-import { dayLabel, formatTime } from '../../format/dates';
+import { dayAndTime, formatTime } from '../../format/dates';
 import { formatError, typeName, withAreaNames } from '../../format/labels';
 import { groupSteps } from '../../format/steps';
 import { DASH, formatArea, formatDuration } from '../../format/values';
 import type { MessageKey, Translate } from '../../i18n';
-import { FactList } from '../../ui/blocks';
+import { FactList, ResultMark } from '../../ui/blocks';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { Zone, type ZoneScroll } from '../../ui/panel-layout';
 import { Section } from '../../ui/section';
-import { Timeline } from '../../ui/timeline';
+import { StepsSection, Timeline } from '../../ui/timeline';
 import { PastMap } from './past-map';
-import { Result } from './result';
 
 interface DetailsProps extends PanelProps {
   recordId: number;
@@ -105,16 +104,9 @@ function Clean({
   return (
     <>
       <Section class="clean-facts">
-        <h2>
-          {record.begin === null
-            ? DASH
-            : t('details.headline', {
-                day: dayLabel(record.begin, new Date(), t, language),
-                time: formatTime(record.begin),
-              })}
-        </h2>
+        <h2>{record.begin === null ? DASH : dayAndTime(record.begin, new Date(), t, language)}</h2>
         <p class="result secondary">
-          <Result result={record.result} t={t} />
+          <ResultMark result={record.result} t={t} />
         </p>
         <FactList rows={facts.map(([label, value]) => [t(label), value])} />
       </Section>
@@ -141,13 +133,15 @@ function PastSteps({ record, t }: { record: RecordPayload; t: Translate }) {
   if (message === undefined) {
     return null;
   }
+  // A past clean starts at its first step: its steps do not grow.
+  const listed = status === 'ready' && groups.length > 0;
   return (
-    <Section class="past-steps" icon="timeline" title={t('details.timeline')}>
-      {status === 'ready' && groups.length > 0 ? (
+    <StepsSection class="past-steps" listed={listed} t={t}>
+      {listed ? (
         <Timeline groups={groups} rooms={withAreaNames(record.rooms ?? {}, events!, t)} t={t} />
       ) : (
         <p class="secondary">{t(message)}</p>
       )}
-    </Section>
+    </StepsSection>
   );
 }

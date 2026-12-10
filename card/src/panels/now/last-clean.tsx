@@ -6,8 +6,8 @@ import type { RecordSummary } from '../../data/types';
 import { dayLabel, formatTime } from '../../format/dates';
 import { formatArea, formatDuration } from '../../format/values';
 import type { Translate } from '../../i18n';
+import { CleanHeadline } from '../../ui/blocks';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
-import { Icon } from '../../ui/icon';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { Section } from '../../ui/section';
 import { LastSteps, newestFirst } from './recent';
@@ -52,7 +52,7 @@ export function lastHeadline(last: RecordSummary, t: Translate, language: string
 function LastCleanSection({ last, data, nav, t, language, form }: PanelProps & { last: RecordSummary }) {
   const section = useRef<HTMLElement>(null);
   const details = useRef<HTMLButtonElement>(null);
-  const headline = useRef<HTMLParagraphElement>(null);
+  const headline = useRef<HTMLDivElement>(null);
   const linked = nav.available('history');
   // The steps of another clean replace those shown, and a wider card unfolds
   // them, which takes away "Show earlier": if they had the focus and lose it, it
@@ -96,13 +96,15 @@ function LastCleanSection({ last, data, nav, t, language, form }: PanelProps & {
     >
       {/* Without Details the focus may come to the headline, not by Tab: the
           steps' own tab stop is the one of a region that scrolls. */}
-      <p class="last-clean-headline" ref={headline} tabIndex={linked ? undefined : -1}>
+      <CleanHeadline
+        class="last-clean-headline"
+        result={result}
+        t={t}
+        headRef={headline}
+        tabIndex={linked ? undefined : -1}
+      >
         <span class="headline">{lastHeadline(last, t, language)}</span>
-        <span class={`last-result ${result}`}>
-          <Icon name={result === 'completed' ? 'completed' : 'warning'} />
-          {t(`clean.${result}`)}
-        </span>
-      </p>
+      </CleanHeadline>
       {/* Keyed: another last clean is another record to read. */}
       <LastSteps
         key={last.record_id}
