@@ -10,10 +10,14 @@ function moreBelow(box: HTMLElement): boolean {
   return box.scrollTop + box.clientHeight < box.scrollHeight - 1;
 }
 
-/** Whether the stylesheet lets the box scroll on its own (not whether it has more than it shows). */
+/**
+ * Whether the stylesheet lets the box scroll on its own (not whether it has
+ * more than it shows). A wrapper with `display: contents` has no box to scroll,
+ * whatever its overflow says (History's Details in three columns).
+ */
 export function scrollsOnItsOwn(box: Element): boolean {
-  const { overflowY } = getComputedStyle(box);
-  return overflowY === 'auto' || overflowY === 'scroll';
+  const { overflowY, display } = getComputedStyle(box);
+  return display !== 'contents' && (overflowY === 'auto' || overflowY === 'scroll');
 }
 
 /** Where a box may scroll, its name as a region; the stylesheet decides whether it does. */

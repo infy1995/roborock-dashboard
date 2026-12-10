@@ -188,6 +188,21 @@ describe('RecordRow', () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
+  it('has a chevron after its result where asked, which is only decoration', async () => {
+    const root = await row({ onOpen: () => {}, chevron: true });
+    const chevron = root.querySelector('.record-chevron')!;
+    expect(chevron.previousElementSibling!.className).toBe('record-state completed');
+    expect(chevron.parentElement!.lastElementChild).toBe(chevron);
+    expect(chevron.getAttribute('aria-hidden')).toBe('true');
+    expect(path(chevron.parentElement!.querySelector('.record-chevron')!)).toBe(ICONS.next);
+    // The label is the same with or without it.
+    expect(root.querySelector('button')!.getAttribute('aria-label')).toBe(
+      '10:00, 11 m² in 11 min, Routine, Completed',
+    );
+    const without = await row({ onOpen: () => {} });
+    expect(without.querySelector('.record-chevron')).toBeNull();
+  });
+
   it('is not the current one without saying so', async () => {
     const root = await row({ onOpen: () => {}, record: { ...record, begin: null } });
     expect(root.querySelector('button')!.hasAttribute('aria-current')).toBe(false);

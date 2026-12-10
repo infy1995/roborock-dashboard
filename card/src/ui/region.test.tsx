@@ -37,6 +37,12 @@ describe('scrollsOnItsOwn', () => {
     box.style.overflowY = overflowY;
     expect(scrollsOnItsOwn(box)).toBe(scrolls);
   });
+
+  it('a box with display: contents does not, whatever its overflow: it has no box', () => {
+    const box = document.body.appendChild(document.createElement('div'));
+    box.setAttribute('style', 'display: contents; overflow-y: auto');
+    expect(scrollsOnItsOwn(box)).toBe(false);
+  });
 });
 
 describe('the boxes that may scroll', () => {
@@ -78,6 +84,32 @@ describe('the boxes that may scroll', () => {
     steps.style.overflowY = 'auto';
     zone.style.overflowY = 'visible';
     markScrolling(root);
+    expect(document.activeElement).toBe(steps);
+  });
+
+  it('a box with display: contents is no region', () => {
+    const root = document.body.appendChild(document.createElement('div'));
+    root.innerHTML = '<div data-scroll-name="Clean" style="display: contents; overflow-y: auto"></div>';
+    markScrolling(root);
+    expect(attributes(root.firstElementChild!)).toEqual([null, null, null]);
+  });
+
+  it('a region that becomes display: contents loses role, tabindex and aria-label, and its focus goes to the region inside it', () => {
+    // History's Details in three columns: cramped it scrolls as a whole; when
+    // the window grows it has no box, and only the steps in it scroll.
+    const root = document.body.appendChild(document.createElement('div'));
+    root.innerHTML =
+      '<div data-scroll-name="Clean" style="overflow-y: auto"><div data-scroll-name="Timeline"></div></div>';
+    const zone = root.firstElementChild as HTMLElement;
+    const steps = zone.firstElementChild as HTMLElement;
+    markScrolling(root);
+    expect(attributes(zone)).toEqual(['0', 'region', 'Clean']);
+    zone.focus();
+    zone.setAttribute('style', 'display: contents; overflow-y: auto');
+    steps.style.overflowY = 'auto';
+    markScrolling(root);
+    expect(attributes(zone)).toEqual([null, null, null]);
+    expect(attributes(steps)).toEqual(['0', 'region', 'Timeline']);
     expect(document.activeElement).toBe(steps);
   });
 

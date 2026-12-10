@@ -184,6 +184,7 @@ export function RecordRow({
   onOpen,
   t,
   class: extra,
+  chevron = false,
 }: {
   record: RecordSummary;
   /** When it began: the time, with its day where the list does not give one. */
@@ -198,6 +199,11 @@ export function RecordRow({
   t: Translate;
   /** What the row is, for the stylesheet. */
   class?: string;
+  /**
+   * A chevron after the result, that the row opens a page of its own: the list
+   * of History, which shows it only where the clean replaces the list (a phone).
+   */
+  chevron?: boolean;
 }) {
   const result = t(`clean.${state}`);
   const classes = ['record', extra].filter(Boolean).join(' ');
@@ -211,6 +217,11 @@ export function RecordRow({
       <span class={`record-state ${state}`}>
         <Icon name={state === 'completed' ? 'completed' : 'warning'} label={result} />
       </span>
+      {chevron && (
+        <span class="record-chevron" aria-hidden="true">
+          <Icon name="next" size={20} />
+        </span>
+      )}
     </>
   );
   return onOpen === undefined ? (
