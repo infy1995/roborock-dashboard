@@ -139,7 +139,7 @@ for (const size of [
       expect(lineZone.height).toBeLessThan(80);
     } else {
       const head = (await none.locator('.zone-details > .clean-head').boundingBox())!;
-      expect(head.y - (lineZone.y + lineZone.height)).toBeCloseTo(12, 0);
+      expect(head.y - (line.y + line.height)).toBeCloseTo(12, 0);
       const facts = none.locator('.zone-details > .clean-facts');
       const filled = await facts.evaluate(
         (section) =>
