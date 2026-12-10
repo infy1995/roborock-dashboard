@@ -71,16 +71,33 @@ does today.
    shared section component: its frame, spacing and title. No own frames, no
    divider lines as section borders, no own title styles, no frame inside a
    frame. The warnings are the one variant, in the warning colour. Lists inside
-   a section may have thin lines between their rows. Not sections: the header
-   and the tabs, the heading and summary of a panel, the map, the photo viewer
-   and the obstacle dialog.
+   a section may have thin lines between their rows. The one exception to "no
+   frame inside a frame": a tile (`StatGrid`) in a section is a tinted area
+   without a border, radius 8px. Not sections: the header and the tabs, the
+   heading and summary of a panel, the map, the photo viewer and the obstacle
+   dialog.
 4. **Theme.** Colours come from theme variables; the colours of marks on the
    map are the exception. The type takes the theme's family in fixed sizes. The
-   radius is the theme's card radius, at most 8px; in a panel view, which makes
-   its card square, the radius the theme keeps aside. Light and dark both work.
+   radius is the theme's card radius, at most 12px; in a panel view, which makes
+   its card square, the radius the theme keeps aside. Light and dark both work,
+   with text at 4.5:1 and icons and nodes at 3:1 against their background (the
+   look spec measures it). The colours of a meaning as text or icon are the inks
+   defined once on the host (`--rr-warning-ink`, `--rr-primary-ink`,
+   `--rr-success-ink`): in a light theme the theme's colour mixed with the text
+   colour, because the plain warning orange is only 2:1 on white; in a dark theme
+   (`hass.themes.darkMode`) the theme's own colour, as on the boards (the owner's
+   decision: darkened in light only). Decoration, such as a frame, a bar or the
+   battery at 20% and below, may keep the raw colour.
 5. **Rows.** In rows of a list the label is on the left and the value on the
    right, in the same place in every row; values are short enough that they
    never push labels around.
+11. **One icon per meaning.** An icon is one of `ui/icons.ts`, drawn with `Icon`;
+   each meaning has one icon wherever it appears, and no icon serves two
+   meanings. The glyphs of `ui/kinds.ts` (obstacle kinds and their fallback) are
+   not reused for another meaning. How a clean ended is an icon (a check in a
+   circle, or a warning triangle), never a dot or a text tick. A tab has its icon
+   before its label; the icon is decoration and the label names the tab. The
+   battery keeps its drawn icon, which fills to the level.
 
 ## Content
 

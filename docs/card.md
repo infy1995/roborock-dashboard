@@ -28,9 +28,11 @@ asks you to choose a vacuum.
 The header names the vacuum and its battery level, with an icon that fills with
 it. At 20% and below the icon takes your theme's warning colour, and it shows a
 bolt while the core Roborock integration's "Charging" sensor says the vacuum
-charges. Without a level it shows "–" and an empty icon.
+charges. Without a level it shows "–" and an empty icon. Each tab has an icon
+before its name.
 
-Every part of a panel stands in the same thin frame with a small title: the last
+Every part of a panel stands in the same thin frame, with corners as round as
+your theme's cards up to 12 px, and a small title: the last
 clean, "Before that", "In total", the steps, the tiles, the days of the history
 and of the photos, and the details and timeline of a clean. The warnings have
 the same frame in your theme's warning colour. The header, the tabs and every
