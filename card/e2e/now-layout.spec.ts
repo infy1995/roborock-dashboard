@@ -67,10 +67,10 @@ test('a cramped Szczegoly scrolls as a whole', { tag: '@desktop' }, async ({ pag
   await expect(zone).toHaveClass(/ cramped/);
   // The zone is the one named region there; the last clean does not scroll in it.
   await expect(zone).toHaveAttribute('role', 'region');
-  await expect(zone).toHaveAttribute('aria-label', 'Details');
+  await expect(zone).toHaveAttribute('aria-label', 'Details of the clean');
   await expect(card.locator('.last-clean')).not.toHaveAttribute('role');
   const { names, unnamed, nested } = await scrolling(card);
-  expect(names).toEqual(expect.arrayContaining(['Details']));
+  expect(names).toEqual(expect.arrayContaining(['Details of the clean']));
   expect(names).not.toContain('Last clean');
   expect([unnamed, nested]).toEqual([0, 0]);
   // The map keeps its 16rem; the whole of the last clean is in reach.
@@ -153,7 +153,7 @@ test('a change of width keeps where the user left the steps', { tag: '@desktop' 
   await page.setViewportSize({ width: 1440, height: 670 });
   const card = await open(page, { view: 'panel', state: 'more-steps' });
   const steps = card.getByRole('region', { name: 'Timeline', exact: true });
-  const details = card.getByRole('region', { name: 'Details', exact: true });
+  const details = card.getByRole('region', { name: 'Details of the clean', exact: true });
   /** How far the box is from its end, in px. */
   const below = (region: Locator) =>
     region.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop);

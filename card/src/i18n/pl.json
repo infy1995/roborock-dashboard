@@ -92,7 +92,7 @@
   "now.last_clean_headline": "{day} {time}, {area} w {duration}",
   "now.last_clean_when": "{day} {time}",
   "now.no_map": "Brak mapy",
-  "region.details": "Szczegóły",
+  "region.details": "Szczegóły sprzątania",
   "totals.count": "Sprzątania",
   "totals.area": "Powierzchnia",
   "totals.time": "Czas",

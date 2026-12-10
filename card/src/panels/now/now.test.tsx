@@ -300,7 +300,7 @@ describe('the zones of Now', () => {
     ]);
     // Lista and Szczegoly are named for when they scroll; Szczegoly leaves it to its block.
     expect(root.querySelector('.zone-lista')!.getAttribute('data-scroll-name')).toBe('Now');
-    expect(root.querySelector('.zone-szczegoly')!.getAttribute('data-scroll-name')).toBe('Details');
+    expect(root.querySelector('.zone-szczegoly')!.getAttribute('data-scroll-name')).toBe('Details of the clean');
     expect(root.querySelector('.zone-szczegoly')!.classList.contains('inner')).toBe(true);
     expect(root.querySelector('.zone-scena')!.hasAttribute('data-scroll-name')).toBe(false);
   });
@@ -504,8 +504,8 @@ describe('now panel in a fixed card', () => {
     ['.zone-lista', idle, 'pl', 'Teraz'],
     ['.steps-list', active, 'en', 'Timeline'],
     ['.steps-list', active, 'pl', 'Przebieg'],
-    ['.zone-szczegoly', active, 'en', 'Details'],
-    ['.zone-szczegoly', idle, 'pl', 'Szczegóły'],
+    ['.zone-szczegoly', active, 'en', 'Details of the clean'],
+    ['.zone-szczegoly', idle, 'pl', 'Szczegóły sprzątania'],
   ])('names %s as a region only while the stylesheet lets it scroll (case %#)', async (selector, live, language, name) => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(records[0].end!));
