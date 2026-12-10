@@ -1,0 +1,161 @@
+// The small blocks that sections hold: number tiles, rows of a label and a value,
+// the parts and the cleans of a list. Each is the same wherever it is used, so
+// that "Now" and "History" look alike. Nothing here changes anything on the vacuum.
+import type { ComponentChildren } from 'preact';
+import type { Part, PartKey } from '../data/facts';
+import type { RecordSummary } from '../data/types';
+import { formatPercent, formatWhole } from '../format/values';
+import type { MessageKey, Translate } from '../i18n';
+import { Icon } from './icon';
+import type { IconName } from './icons';
+
+/** One number with its label and icon: a tinted tile of a `StatGrid`. */
+export function Stat({ icon, label, value }: { icon: IconName; label: string; value: string }) {
+  return (
+    <div class="stat">
+      <Icon name={icon} size={20} />
+      <div>
+        <div class="stat-label">{label}</div>
+        <b class="stat-value">{value}</b>
+      </div>
+    </div>
+  );
+}
+
+/** The tiles side by side, wrapping where one would be narrower than 120px. */
+export function StatGrid({ children }: { children: ComponentChildren }) {
+  return <div class="stat-grid">{children}</div>;
+}
+
+/**
+ * Rows of a label and a value. A row without a value (`null`) is left out; a
+ * value that is not reported but should show is a dash string, not `null`.
+ */
+export function FactList({ rows }: { rows: [label: string, value: string | null][] }) {
+  return (
+    <dl class="facts">
+      {rows
+        .filter(([, value]) => value !== null)
+        .map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+    </dl>
+  );
+}
+
+const PART_NAMES: Record<PartKey, MessageKey> = {
+  filter: 'part.filter',
+  main_brush: 'part.main_brush',
+  side_brush: 'part.side_brush',
+  sensor: 'part.sensor',
+  dock_brush: 'part.dock_brush',
+  strainer: 'part.strainer',
+};
+
+const PART_ICONS: Record<PartKey, IconName> = {
+  filter: 'filter',
+  main_brush: 'mainBrush',
+  side_brush: 'sideBrush',
+  sensor: 'sensor',
+  dock_brush: 'dockBrush',
+  strainer: 'strainer',
+};
+
+/**
+ * A part as the maintenance screen of the Roborock app shows it: its icon, its
+ * name with the hours used of its life below, the share left (or that it is due)
+ * on the right, then the bar. In a unit that is not one of a time, Home
+ * Assistant's words of the time left instead.
+ */
+export function PartRow({ part, t, language }: { part: Part; t: Translate; language: string }) {
+  const left = part.overdue ? t('part.replace') : part.percent === null ? null : formatPercent(part.percent);
+  const detail =
+    part.used !== null
+      ? t('part.used_of', {
+          used: formatWhole(part.used, language),
+          life: formatWhole(part.life, language),
+        })
+      : part.text !== null
+        ? t('tiles.left', { value: part.text })
+        : null;
+  return (
+    <li class={part.overdue ? 'part due' : 'part'}>
+      <Icon name={PART_ICONS[part.key]} size={20} />
+      <span class="part-text">
+        <span class="part-name">{t(PART_NAMES[part.key])}</span>
+        {detail !== null && <span class="part-used">{detail}</span>}
+      </span>
+      {left !== null && <span class={part.overdue ? 'part-left replace' : 'part-left'}>{left}</span>}
+      {part.left !== null && (
+        <span class="part-bar" aria-hidden="true" style={{ '--left': String(part.left) }} />
+      )}
+    </li>
+  );
+}
+
+/**
+ * A clean of a list: when it began, how much it did and how it started, and how
+ * it ended as a labelled icon. With `onOpen` it is a button; without, a plain
+ * row. It keeps `data-record`, `aria-current` and the full label, on which the
+ * focus that returns to it and the list that keeps its place depend.
+ */
+export function RecordRow({
+  record,
+  when,
+  title,
+  source,
+  state,
+  current = false,
+  onOpen,
+  t,
+  class: extra,
+}: {
+  record: RecordSummary;
+  /** When it began: the time, with its day where the list does not give one. */
+  when: string;
+  /** What it did: the area in the time. */
+  title: string;
+  /** How it started. */
+  source: string;
+  state: 'completed' | 'interrupted';
+  current?: boolean;
+  onOpen?: () => void;
+  t: Translate;
+  /** What the row is, for the stylesheet. */
+  class?: string;
+}) {
+  const result = t(`clean.${state}`);
+  const classes = ['record', extra].filter(Boolean).join(' ');
+  const content = (
+    <>
+      <time dateTime={record.begin ?? undefined}>{when}</time>
+      <span class="record-text">
+        <span class="record-line">{title}</span>
+        <span class="record-line secondary">{source}</span>
+      </span>
+      <span class={`record-state ${state}`}>
+        <Icon name={state === 'completed' ? 'completed' : 'warning'} label={result} />
+      </span>
+    </>
+  );
+  return onOpen === undefined ? (
+    <div class={classes} data-record={record.record_id}>
+      {content}
+    </div>
+  ) : (
+    <button
+      type="button"
+      class={classes}
+      data-record={record.record_id}
+      aria-current={current ? 'true' : undefined}
+      // The icon says the result too; the label names it with the rest.
+      aria-label={t('history.row', { time: when, clean: title, start: source, result })}
+      onClick={onOpen}
+    >
+      {content}
+    </button>
+  );
+}

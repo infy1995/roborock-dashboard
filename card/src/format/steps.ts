@@ -3,7 +3,9 @@
 // app, and add the problems it leaves out. Field numbers are those of
 // docs/entities.md; a field of event type n has a number starting with n.
 import type { TimelineEvent } from '../data/types';
+import errorCodes from './error_codes.json';
 import { hasMessage } from '../i18n';
+import type { IconName } from '../ui/icons';
 import { settingsStep } from './settings';
 
 export interface StepGroup {
@@ -47,6 +49,15 @@ export function stateStep({ type, values }: TimelineEvent): StateStep | null {
   }
 }
 
+/** Low battery, whether the robot reports it as an error or as a state change. */
+export function isLowBattery(event: TimelineEvent): boolean {
+  const codes: Record<string, string> = errorCodes;
+  return (
+    stateStep(event) === 'low_battery' ||
+    (event.type === 'error' && codes[String(event.values['311'])] === 'low_battery')
+  );
+}
+
 /** A step that reports a problem. */
 export function isWarning(event: TimelineEvent): boolean {
   const state = stateStep(event);
@@ -57,6 +68,30 @@ export function isWarning(event: TimelineEvent): boolean {
     state === 'error' ||
     state === 'low_battery'
   );
+}
+
+/** The icon of a step, by its kind: a problem outweighs the type of the step. */
+export function stepIcon(event: TimelineEvent): IconName {
+  if (isLowBattery(event)) {
+    // A specific case of a warning: the battery, in the warning tint (rule 11).
+    return 'lowBattery';
+  }
+  if (isWarning(event)) {
+    return 'warning';
+  }
+  switch (event.type) {
+    case 'clean_start':
+    case 'segment_clean_start':
+      return 'start';
+    case 'task_end':
+      return 'finish';
+    case 'mop_wash_start':
+      return 'mopWash';
+    case 'dust_collection_start':
+      return 'dustEmpty';
+    default:
+      return 'step';
+  }
 }
 
 function isBig({ type, values }: TimelineEvent): boolean {

@@ -1,7 +1,7 @@
 // The history and one clean of it, in every state a person can see them, in a
 // narrow card; history-wide.spec.ts has the columns.
 import type { Locator, Page } from '@playwright/test';
-import { expect, openDemo, setNarrow, shot, test } from './card';
+import { expect, expectWarningInk, openDemo, setNarrow, shot, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the days.
 const NOON = new Date('2026-06-15T12:00:00Z');
@@ -50,7 +50,7 @@ test('the history lists the cleans under their days', async ({ page }) => {
     '25 m² in 15 min',
     'Button on the robot',
   ]);
-  await expect(completed.locator('.interrupted')).toHaveCount(0);
+  await expect(completed.locator('.record-state svg')).toHaveAttribute('aria-label', 'Completed');
   await expect(completed).toHaveAccessibleName(
     '08:45, 25 m² in 15 min, Button on the robot, Completed',
   );
@@ -64,14 +64,11 @@ test('the history lists the cleans under their days', async ({ page }) => {
 test('an interrupted clean is marked in the list', async ({ page }) => {
   const card = await openHistory(page);
   const row = card.locator('.record').nth(ROW.interrupted);
-  await expect(row.locator('.interrupted')).toHaveText('Interrupted');
-  await expect(row.locator('.interrupted')).toBeVisible();
-  // The diamond of a problem, in the warning colour.
-  expect(
-    await row
-      .locator('.interrupted')
-      .evaluate((mark) => getComputedStyle(mark, '::before').backgroundColor),
-  ).toBe('rgb(255, 166, 0)');
+  // An icon with the name of the result, in the warning colour.
+  const mark = row.locator('.record-state.interrupted');
+  await expect(mark.locator('svg')).toHaveAttribute('aria-label', 'Interrupted');
+  await expect(mark).toBeVisible();
+  await expectWarningInk(mark);
   await expect(row).toHaveAccessibleName('09:45, 10 m² in 7 min, Unknown, Interrupted');
 });
 
@@ -325,7 +322,7 @@ test('the history and a clean in Polish and the dark theme', async ({ page }, te
   await expect(card.locator('.day h3').nth(2)).toHaveText('Sobota, 13 czerwca');
   const row = card.locator('.record').first();
   await expect(row.locator('.record-line')).toHaveText(['25 m² w 15 min', 'Przycisk na robocie']);
-  await expect(card.locator('.record .interrupted').first()).toHaveText('Przerwane');
+  await expect(card.locator('.record-state.interrupted svg').first()).toHaveAttribute('aria-label', 'Przerwane');
   await expect(card.getByRole('button', { name: 'Pokaż starsze', exact: true })).toBeVisible();
   await expect(card.locator('.day h3').first()).toHaveCSS('color', secondary);
   await expect(row).toHaveCSS('color', primary);

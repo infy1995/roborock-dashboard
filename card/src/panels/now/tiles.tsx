@@ -3,21 +3,13 @@
 // does not give is left out, and so is a tile with nothing in it. Nothing here
 // changes anything on the vacuum.
 import { useEffect } from 'preact/hooks';
-import type { Part, PartKey, VacuumFacts, Warning } from '../../data/facts';
+import type { VacuumFacts, Warning } from '../../data/facts';
 import type { LivePayload } from '../../data/types';
-import { formatArea, formatDuration, formatPercent, formatWhole } from '../../format/values';
+import { formatArea, formatDuration } from '../../format/values';
 import type { MessageKey, Translate } from '../../i18n';
+import { FactList, PartRow } from '../../ui/blocks';
 import { Section } from '../../ui/section';
 import { sayOnChange } from './said';
-
-const PART_NAMES: Record<PartKey, MessageKey> = {
-  filter: 'part.filter',
-  main_brush: 'part.main_brush',
-  side_brush: 'part.side_brush',
-  sensor: 'part.sensor',
-  dock_brush: 'part.dock_brush',
-  strainer: 'part.strainer',
-};
 
 interface TilesProps {
   facts: VacuumFacts;
@@ -30,50 +22,13 @@ interface TilesProps {
 
 /** Rows of a label and a value; those without a value are left out. */
 function Rows({ rows, t }: { rows: [MessageKey, string | null][]; t: Translate }) {
-  return (
-    <dl>
-      {rows
-        .filter(([, value]) => value !== null)
-        .map(([label, value]) => (
-          <div key={label}>
-            <dt>{t(label)}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-    </dl>
-  );
+  return <FactList rows={rows.map(([label, value]) => [t(label), value])} />;
 }
 
 function warningText(warning: Warning, t: Translate): string {
   return 'key' in warning
     ? t(`warning.${warning.key}`)
     : t(`warning.${warning.error}_error`, { error: warning.text });
-}
-
-/**
- * A part as the maintenance screen of the Roborock app shows it: its name and
- * the share left (or that it is due) on one line, the hours used below it, small,
- * then the bar. In a unit that is not one of a time, Home Assistant's words of
- * the time left instead.
- */
-function PartRow({ part, t, language }: { part: Part; t: Translate; language: string }) {
-  const left = part.overdue ? t('part.replace') : part.percent === null ? null : formatPercent(part.percent);
-  const detail =
-    part.used !== null
-      ? t('part.used', { hours: formatWhole(part.used, language) })
-      : part.text !== null
-        ? t('tiles.left', { value: part.text })
-        : null;
-  return (
-    <li class="part">
-      <span class="part-name">{t(PART_NAMES[part.key])}</span>
-      {left !== null && <span class={part.overdue ? 'part-left replace' : 'part-left'}>{left}</span>}
-      {detail !== null && <span class="part-used">{detail}</span>}
-      {part.left !== null && (
-        <span class="part-bar" aria-hidden="true" style={{ '--left': String(part.left) }} />
-      )}
-    </li>
-  );
 }
 
 export function Tiles({ facts, live, t, language, memory }: TilesProps) {
@@ -106,17 +61,17 @@ export function Tiles({ facts, live, t, language, memory }: TilesProps) {
   return (
     <div class="tiles" data-scroll-name={t('region.tiles')}>
       {shown.includes('clean') && (
-        <Section class="tile progress" title={t('tiles.clean')}>
+        <Section class="tile progress" icon="currentClean" title={t('tiles.clean')}>
           <Rows rows={clean} t={t} />
         </Section>
       )}
       {facts.drying !== null && (
-        <Section class="tile station" title={t('tiles.station')}>
+        <Section class="tile station" icon="station" title={t('tiles.station')}>
           <Rows rows={[['tiles.drying', t('tiles.left', { value: facts.drying })]]} t={t} />
         </Section>
       )}
       {parts.length > 0 && (
-        <Section class="tile parts" title={t('tiles.parts')}>
+        <Section class="tile parts" icon="parts" title={t('tiles.parts')}>
           <ul>
             {parts.map((part) => (
               <PartRow key={part.key} part={part} t={t} language={language} />
@@ -153,7 +108,7 @@ export function Warnings({
     return null;
   }
   return (
-    <Section class="now-warnings" warning title={t('tiles.warnings')}>
+    <Section class="now-warnings" warning icon="warning" title={t('tiles.warnings')}>
       <ul>
         {warnings.map((warning) => {
           const text = warningText(warning, t);

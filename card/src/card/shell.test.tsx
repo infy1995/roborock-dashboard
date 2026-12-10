@@ -48,8 +48,8 @@ function Now({ nav }: PanelProps) {
 }
 
 const both: PanelDef[] = [
-  { id: 'now', titleKey: 'panel.now', component: Now },
-  { id: 'history', titleKey: 'panel.history', component: History },
+  { id: 'now', titleKey: 'panel.now', icon: 'now', component: Now },
+  { id: 'history', titleKey: 'panel.history', icon: 'history', component: History },
 ];
 
 async function show(panels: readonly PanelDef[], more: Partial<Hass> = {}) {
@@ -87,6 +87,19 @@ describe('shell', () => {
 
   it('has the Now, History and Photos panels', () => {
     expect(PANELS.map((p) => p.id)).toEqual(['now', 'history', 'photos']);
+  });
+
+  it('every tab has its icon before its label', async () => {
+    const { root } = await show(both);
+    const tabs = [...root.querySelectorAll('nav button')];
+    expect(tabs).toHaveLength(2);
+    for (const tab of tabs) {
+      // The icon is decoration: the label beside it names the tab.
+      const first = tab.firstElementChild!;
+      expect(first.matches('svg.icon[aria-hidden="true"]')).toBe(true);
+      expect(tab.querySelector('.tab-label')?.textContent).toBe(tab.textContent);
+    }
+    expect(PANELS.map((p) => p.icon)).toEqual(['now', 'history', 'photos']);
   });
 
   it('shows a tab per panel and switches between them', async () => {
@@ -287,13 +300,14 @@ describe('shell and the photos', () => {
       {
         id: 'now',
         titleKey: 'panel.now',
+        icon: 'now',
         component: ({ nav }) => (
           <button onClick={() => nav.open('photos')}>
             open {String(nav.available('photos'))}
           </button>
         ),
       },
-      { id: 'photos', titleKey: 'panel.photos', component: () => null, shown: () => false },
+      { id: 'photos', titleKey: 'panel.photos', icon: 'photos', component: () => null, shown: () => false },
     ]);
     await settle(() => button(root, 'open false')!.click());
     expect(button(root, 'open false')).toBeDefined();
@@ -340,6 +354,7 @@ describe('shell and the photos', () => {
           {
             id: 'now',
             titleKey: 'panel.now',
+            icon: 'now',
             component: (props) => {
               held = props.data;
               return null;
@@ -371,6 +386,7 @@ describe('shell and the photos', () => {
       {
         id: 'now' as const,
         titleKey: 'panel.now' as const,
+        icon: 'now' as const,
         component: (props: { preview?: boolean }) => {
           seen.push(props.preview);
           return null;
@@ -459,6 +475,7 @@ describe('shell and the photos', () => {
             {
               id: 'now',
               titleKey: 'panel.now',
+              icon: 'now',
               component: ({ data }) => {
                 seen.push(data.facts);
                 return null;
@@ -490,6 +507,7 @@ describe('shell and the photos', () => {
             {
               id: 'now',
               titleKey: 'panel.now',
+              icon: 'now',
               component: ({ data }) => {
                 seen.push(data.photoChanges);
                 return null;
@@ -524,7 +542,7 @@ describe('shell and the form', () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
     const width = stubWidth(600);
     const { root } = await show([
-      { id: 'now', titleKey: 'panel.now', component: ({ form }) => <p>form {form}</p> },
+      { id: 'now', titleKey: 'panel.now', icon: 'now', component: ({ form }) => <p>form {form}</p> },
     ]);
     const shell = root.querySelector('.shell')!;
     expect(root.children).toHaveLength(1);
@@ -573,6 +591,7 @@ describe('shell and the map', () => {
     {
       id: 'now',
       titleKey: 'panel.now',
+      icon: 'now',
       component: ({ data, t }) => (
         <MapPicture picture={data.mapPicture('image.now')} failed={data.failedPictures} shape={data.mapShape} t={t} entity="image.map" zoom={data.mapZoom} fixed={false} />
       ),
@@ -580,6 +599,7 @@ describe('shell and the map', () => {
     {
       id: 'history',
       titleKey: 'panel.history',
+      icon: 'history',
       component: ({ data, t }) => (
         <MapPicture picture={data.mapPicture('image.history')} failed={data.failedPictures} shape={data.mapShape} t={t} entity="image.map" zoom={data.mapZoom} fixed={false} />
       ),
@@ -676,6 +696,7 @@ describe('shell and the map', () => {
           {
             id: 'now',
             titleKey: 'panel.now',
+            icon: 'now',
             component: ({ data, t }) => (
               <MapPicture
                 picture={data.mapPicture(null)}
@@ -825,7 +846,7 @@ describe('shell in the panel view', () => {
     (debug.mock.calls as unknown[][]).filter((call) => [FIXED[0], SCROLLS[0]].includes(call[0] as string));
 
   const probe: PanelDef[] = [
-    { id: 'now', titleKey: 'panel.now', component: ({ fixed }) => <p>fixed {String(fixed)}</p> },
+    { id: 'now', titleKey: 'panel.now', icon: 'now', component: ({ fixed }) => <p>fixed {String(fixed)}</p> },
   ];
 
   const shell = (panel: boolean) => (
@@ -938,6 +959,7 @@ describe('shell and the map of a past clean', () => {
           {
             id: 'now',
             titleKey: 'panel.now',
+            icon: 'now',
             component: ({ data }) => {
               memories.push(data);
               const view = data.usePastMap(7, past, ask);

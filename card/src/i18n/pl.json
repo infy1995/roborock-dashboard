@@ -93,6 +93,7 @@
   "now.details": "Szczegóły",
   "now.previous_cleans": "Wcześniej",
   "now.totals": "Łącznie",
+  "now.all_cleans": "Historia: wszystkie sprzątania",
   "totals.count": "Sprzątania",
   "totals.area": "Powierzchnia",
   "totals.time": "Czas",
@@ -437,6 +438,6 @@
   "part.sensor": "Czujniki",
   "part.dock_brush": "Szczotka stacji",
   "part.strainer": "Sitko stacji",
-  "part.used": "zużycie {hours} h",
+  "part.used_of": "zużycie {used} h z {life} h",
   "part.replace": "Do wymiany"
 }

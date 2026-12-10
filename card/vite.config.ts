@@ -64,6 +64,10 @@ export default defineConfig(({ command }) => ({
         'src/panels/photos/**': CRITICAL,
         // Zoom and pan of the map by pointer, wheel and touch.
         'src/ui/zoom*.ts': CRITICAL,
+        // One glyph for each meaning, none of them an obstacle's.
+        'src/ui/icons.ts': CRITICAL,
+        // The blocks of sections, tiles, parts and cleans, shared by Now and History.
+        'src/ui/blocks.tsx': CRITICAL,
       },
     },
   },

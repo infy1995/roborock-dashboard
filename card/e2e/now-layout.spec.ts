@@ -6,6 +6,7 @@ import type { Locator, Page } from '@playwright/test';
 import {
   drawn,
   expect,
+  expectWarningInk,
   loadedMap,
   openDemo,
   setWidth,
@@ -744,22 +745,70 @@ test('three columns stay while a clean has nothing for the tiles yet', { tag: '@
   expect(beside.width).toBe(SIDE);
 });
 
-test('the cleans before the last one keep area and time on the right of a long day', async ({
+/** The day and time of each row on one line, which its cell holds without spilling. */
+async function expectOneLine(rows: Locator) {
+  const fits = await rows.evaluateAll((found) =>
+    found.map((row) => {
+      const time = row.querySelector('time')!;
+      const text = row.querySelector('.record-text')!.getBoundingClientRect();
+      const box = time.getBoundingClientRect();
+      return [
+        box.height < 2 * parseFloat(getComputedStyle(time).lineHeight),
+        time.scrollWidth <= time.clientWidth,
+        box.right <= text.left + 1,
+        // What failed, in the message.
+        `${time.textContent}: ${box.height}px high, ${time.scrollWidth} of ${time.clientWidth}px`,
+      ];
+    }),
+  );
+  expect(
+    fits.map((f) => f.slice(0, 3)),
+    fits.map((f) => f[3]).join('; '),
+  ).toEqual(fits.map(() => [true, true, true]));
+}
+
+test('the cleans before the last one keep the result icon on the right of a long day', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 700 });
+  // A week of days, so that every weekday is a day of one of the rows, the widest
+  // ones (Polish Sunday, English Wednesday) included.
+  const seen: Record<string, string[]> = { pl: [], en: [] };
+  for (const lang of ['pl', 'en'] as const) {
+    for (let day = 15; day <= 21; day++) {
+      await page.clock.setFixedTime(new Date(`2026-06-${day}T12:00:00Z`));
+      const card = await openDemo(page, { state: 'idle', lang });
+      await loadedMap(card);
+      const rows = card.locator('.previous-clean');
+      await expect(rows).toHaveCount(3);
+      seen[lang].push(...(await rows.locator('time').allTextContents()));
+      await expectOneLine(rows);
+    }
+  }
+  expect(seen.pl.some((text) => text.startsWith('nd '))).toBe(true);
+  expect(seen.en.some((text) => text.startsWith('Wed '))).toBe(true);
   const card = await open(page, { state: 'idle', lang: 'pl' });
   const rows = card.locator('.previous-clean');
   await expect(rows).toHaveCount(3);
+  await expectOneLine(rows);
   const place = await rows.evaluateAll((found) =>
     found.map((row) => {
-      const when = row.querySelector('.previous-when')!.getBoundingClientRect();
-      const what = row.querySelector('.secondary')!.getBoundingClientRect();
-      return [Math.round(what.right - row.getBoundingClientRect().right), what.left > when.left, Math.abs(what.top - when.top) < 6];
+      const when = row.querySelector('time')!.getBoundingClientRect();
+      const what = row.querySelector('.record-text')!.getBoundingClientRect();
+      const state = row.querySelector('.record-state')!.getBoundingClientRect();
+      const time = row.querySelector('time')!;
+      return [
+        Math.round(state.right - row.getBoundingClientRect().right),
+        what.left >= when.right - 1,
+        state.left >= what.right - 1,
+        // The day and time on one line that fits its cell.
+        when.height < 2 * parseFloat(getComputedStyle(time).lineHeight),
+        time.scrollWidth <= time.clientWidth,
+      ];
     }),
   );
-  // Right, beside the day and time, on its first line, whatever wraps.
-  expect(place).toEqual(place.map(() => [0, true, true]));
+  // The icon at the right edge, after the day and time and the text, the time on one line.
+  expect(place).toEqual(place.map(() => [0, true, true, true, true]));
 });
 
 test('the tiles say what is due and what to look at', async ({ page }) => {
@@ -775,21 +824,21 @@ test('the tiles say what is due and what to look at', async ({ page }) => {
   ]);
   // As the Roborock app: the share left and the hours used.
   await expect(parts.locator('.part-left')).toHaveText(['88%', '94%', 'Replace', '58%', '70%', '31%']);
-  await expect(parts.locator('.part-used')).toHaveText(['used 18 h', 'used 19 h', 'used 200 h', 'used 13 h']);
-  // The share on the first line of each row, level with the name, all at the same right edge.
+  await expect(parts.locator('.part-used')).toHaveText(['used 18 h of 150 h', 'used 19 h of 300 h', 'used 200 h of 200 h', 'used 13 h of 30 h']);
+  // The share level with the middle of the name and the hours, all at the same right edge.
   await expect(async () => {
     const level = await parts.evaluateAll((rows) =>
       rows.map((row) => {
-        const name = row.querySelector('.part-name')!.getBoundingClientRect();
+        const text = row.querySelector('.part-text')!.getBoundingClientRect();
         const left = row.querySelector('.part-left')!.getBoundingClientRect();
-        return [Math.round(left.top - name.top), Math.round(left.right)];
+        return [Math.round(left.top + left.height / 2 - (text.top + text.height / 2)), Math.round(left.right)];
       }),
     );
-    expect(level.map(([top]) => top)).toEqual(level.map(() => 0));
+    expect(level.every(([middle]) => Math.abs(middle) <= 1)).toBe(true);
     expect(new Set(level.map(([, right]) => right)).size).toBe(1);
   }).toPass({ timeout: 5000 });
-  // "Replace" in the error colour, its bar empty; the others filled by what is left.
-  await expect(parts.locator('.replace')).toHaveCSS('color', 'rgb(219, 68, 55)');
+  // "Replace" in the warning colour, its bar empty; the others filled by what is left.
+  await expectWarningInk(parts.locator('.replace'));
   await expect(parts.nth(2).locator('.part-bar')).toHaveAttribute('style', /--left: ?0;?$/);
   await expect(parts.nth(4).locator('.part-bar')).toHaveAttribute('style', /--left: ?0\.7;?$/);
   // A warning has the frame and the mark of a warning.
@@ -807,7 +856,7 @@ test('while cleaning the tiles show how far the clean is, then the parts after i
   await expect(tiles(card).locator('h3')).toHaveText(['This clean']);
   await expect(tiles(card).locator('.progress dd')).toHaveText(['45 %', '14 m²', '18 min']);
   // The title above its rows, also in a wide card, whose clean in History is a grid.
-  const title = await box(tiles(card).locator('.progress h3'));
+  const title = await box(tiles(card).locator('.progress .section-head'));
   const rows = await box(tiles(card).locator('.progress dl'));
   expect(rows.y).toBeGreaterThanOrEqual(title.y + title.height);
   expect(rows.x).toBe(title.x);

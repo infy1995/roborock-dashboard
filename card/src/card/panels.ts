@@ -17,6 +17,7 @@ import { NowPanel } from '../panels/now';
 import { PhotosPanel } from '../panels/photos';
 import type { Form } from '../ui/form';
 import type { Picture, ShapeMemory } from '../ui/map-picture';
+import type { IconName } from '../ui/icons';
 import type { ZoomMemory } from '../ui/zoom-store';
 
 export type PanelId = 'now' | 'history' | 'photos';
@@ -109,6 +110,8 @@ export interface PanelProps {
 export interface PanelDef {
   id: PanelId;
   titleKey: MessageKey;
+  /** The icon before the label of its tab. */
+  icon: IconName;
   component: FunctionComponent<PanelProps>;
   /**
    * Whether the card has a tab for it now; always, if left out. The open panel
@@ -118,11 +121,12 @@ export interface PanelDef {
 }
 
 export const PANELS: readonly PanelDef[] = [
-  { id: 'now', titleKey: 'panel.now', component: NowPanel },
-  { id: 'history', titleKey: 'panel.history', component: HistoryPanel },
+  { id: 'now', titleKey: 'panel.now', icon: 'now', component: NowPanel },
+  { id: 'history', titleKey: 'panel.history', icon: 'history', component: HistoryPanel },
   {
     id: 'photos',
     titleKey: 'panel.photos',
+    icon: 'photos',
     component: PhotosPanel,
     shown: ({ live }) => live.status === 'ready' && live.data.has_photos_tab === true,
   },

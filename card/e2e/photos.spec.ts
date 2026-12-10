@@ -345,7 +345,9 @@ test('the photos in Polish and the dark theme', async ({ page }, testInfo) => {
   const card = await openPhotos(page, { lang: 'pl', theme: 'dark' });
   await expect(card.locator('.photo-day h3').nth(0)).toHaveText('Dzisiaj');
   await expect(tiles(card).nth(0)).toHaveAccessibleName('Zwierzę, 62%, 11:00');
-  await expect(filter(card, 'Wszystkie')).toHaveCSS('color', 'rgb(255, 255, 255)');
+  // The pressed one: the text colour on a tint, with the theme's blue as its border.
+  await expect(filter(card, 'Wszystkie')).toHaveCSS('border-top-color', 'rgb(0, 154, 199)');
+  await expect(filter(card, 'Wszystkie')).toHaveCSS('color', 'rgb(225, 225, 225)');
   await expect(filter(card, 'Zwierzęta')).toHaveCSS('color', 'rgb(225, 225, 225)');
   await expect.poll(() => loaded(tiles(card).nth(0).locator('img'))).toBe(true);
   await shot(card, testInfo, 'photos-pl-dark');

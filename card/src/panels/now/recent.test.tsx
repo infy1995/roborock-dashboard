@@ -6,7 +6,8 @@ import type { VacuumFacts } from '../../data/facts';
 import type { Loadable } from '../../data/hooks';
 import { PhotoChanges } from '../../data/photo-changes';
 import type { HistoryPayload, LivePayload, RecordPayload, RecordSummary } from '../../data/types';
-import { dayLabel, formatTime } from '../../format/dates';
+import { formatTime, shortDayLabel } from '../../format/dates';
+import { typeName } from '../../format/labels';
 import { createTranslator } from '../../i18n';
 import { button, mount, noFacts, settle, texts } from '../../testing/fake-hass';
 import { NowPanel } from '.';
@@ -117,7 +118,7 @@ describe('the last clean with its steps', () => {
     const { root } = await show();
     expect(texts(root, '.last-clean p')).toEqual(['25 m² in 15 min', `Today, ended at ${formatTime(NEWEST.end)}`]);
     expect(root.querySelector('.last-steps')).toBeNull();
-    expect(root.querySelector('[role]')).toBeNull();
+    expect(root.querySelector('[role]:not(svg)')).toBeNull();
     expect(stepsLines()).toEqual([]);
   });
 
@@ -281,15 +282,32 @@ describe('the cleans before the last one', () => {
     const { root, open } = await show({ history: list(shuffled) });
     const section = root.querySelector('.previous-cleans')!;
     expect(section.querySelector('h3')?.textContent).toBe('Before that');
-    const rows = [...section.querySelectorAll('button')];
-    expect(rows.map((row) => [...row.children].map((part) => part.textContent))).toEqual(
+    const rows = [...section.querySelectorAll<HTMLButtonElement>('button.record')];
+    expect(
+      rows.map((row) => [...row.querySelectorAll('time, .record-line')].map((part) => part.textContent)),
+    ).toEqual(
       [1, 2, 3].map((days) => [
-        `${dayLabel(five[days].begin, new Date(), t, 'en')}, ${formatTime(five[days].begin)}`,
+        `${shortDayLabel(five[days].begin, new Date(), t, 'en')}, ${formatTime(five[days].begin)}`,
         `25 m² in ${15 + days} min`,
+        typeName('start_type', five[days].start_type, t),
       ]),
     );
+    // How each ended is an icon, with the name of the result.
+    expect(
+      rows.map((row) => row.querySelector('.record-state svg')!.getAttribute('aria-label')),
+    ).toEqual([1, 2, 3].map((days) => t(`clean.${five[days].result}`)));
     await settle(() => rows[1].click());
     expect(open).toHaveBeenCalledWith('history', five[2].record_id);
+  });
+
+  it('has a way to the History tab beside the title, which opens the tab itself', async () => {
+    const { root, open } = await show();
+    const action = root.querySelector<HTMLButtonElement>('.previous-cleans .section-head button')!;
+    expect(action.textContent).toBe('History');
+    // Not the name of the tab, which it would be taken for.
+    expect(action.getAttribute('aria-label')).toBe('All cleans in History');
+    await settle(() => action.click());
+    expect(open).toHaveBeenCalledWith('history', null);
   });
 
   it('lists fewer when there are fewer, and none without an earlier clean', async () => {
@@ -302,7 +320,7 @@ describe('the cleans before the last one', () => {
   it('offers no buttons without a History tab', async () => {
     const { root } = await show({}, { available: (panel) => panel === 'now' });
     expect(root.querySelectorAll('.previous-cleans li')).toHaveLength(3);
-    expect(root.querySelector('.previous-cleans .previous-when')!.textContent).toBe(
+    expect(root.querySelector('.previous-cleans .record time')!.textContent).toBe(
       `Yesterday, ${formatTime(five[1].begin)}`,
     );
     expect(root.querySelector('button')).toBeNull();
@@ -312,6 +330,10 @@ describe('the cleans before the last one', () => {
     const { root } = await show({}, {}, 'pl');
     expect(root.querySelector('.previous-cleans h3')?.textContent).toBe('Wcześniej');
     expect(button(root, 'Szczegóły')).toBeDefined();
+    // The visible text of the link is in its name.
+    const link = root.querySelector('.previous-cleans .section-head button')!;
+    expect(link.textContent).toBe('Historia');
+    expect(link.getAttribute('aria-label')).toBe('Historia: wszystkie sprzątania');
   });
 });
 

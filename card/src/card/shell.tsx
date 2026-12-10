@@ -9,6 +9,7 @@ import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
 import { BatteryIcon } from '../ui/battery';
 import { useForm, useTall } from '../ui/form';
+import { Icon } from '../ui/icon';
 import type { ShapeMemory } from '../ui/map-picture';
 import type { ZoomMemory } from '../ui/zoom-store';
 import type { DashboardData, Nav, PanelDef, PanelId } from './panels';
@@ -209,14 +210,15 @@ export function Shell(props: {
         )}
       </header>
       <nav>
-        {tabs.map(({ id, titleKey }) => (
+        {tabs.map(({ id, titleKey, icon }) => (
           <button
             key={id}
             type="button"
             aria-current={id === position.panel ? 'page' : undefined}
             onClick={() => nav.open(id)}
           >
-            {t(titleKey)}
+            <Icon name={icon} />
+            <span class="tab-label">{t(titleKey)}</span>
           </button>
         ))}
       </nav>

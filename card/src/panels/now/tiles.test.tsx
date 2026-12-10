@@ -17,13 +17,13 @@ const ALL: VacuumFacts = {
   drying: '1.5 h',
   warnings: [{ key: 'dirty_water_full' }, { error: 'vacuum', text: 'Wheels jammed' }],
   parts: [
-    { key: 'filter', percent: 93, used: 1234, left: 0.922, text: null, overdue: false },
-    { key: 'side_brush', percent: 0, used: 210, left: 0, text: null, overdue: true },
-    { key: 'dock_brush', percent: 71, used: null, left: 0.704, text: null, overdue: false },
+    { key: 'filter', percent: 93, used: 1234, life: 150, left: 0.922, text: null, overdue: false },
+    { key: 'side_brush', percent: 0, used: 210, life: 200, left: 0, text: null, overdue: true },
+    { key: 'dock_brush', percent: 71, used: null, life: 300, left: 0.704, text: null, overdue: false },
     // A dock part in a unit without a bar: nothing to say of it.
-    { key: 'strainer', percent: null, used: null, left: null, text: null, overdue: false },
+    { key: 'strainer', percent: null, used: null, life: 150, left: null, text: null, overdue: false },
     // A part in a unit without a bar keeps the words of Home Assistant.
-    { key: 'sensor', percent: null, used: null, left: null, text: '3 weeks', overdue: false },
+    { key: 'sensor', percent: null, used: null, life: 30, left: null, text: '3 weeks', overdue: false },
   ],
   totals: { count: '321', area: '4567 m²', time: '89 h', hours: 89 },
 };
@@ -67,10 +67,10 @@ describe('tiles at rest', () => {
     // As the app: name and share left, the hours used, and a bar; an overdue part
     // says so and has an empty bar; the dock's parts count uses, not hours.
     expect(rows(root, 'parts')).toEqual([
-      ['Filter', '93%', 'used 1,234 h', ''],
-      ['Side brush', 'Replace', 'used 210 h', ''],
-      ['Dock brush', '71%', ''],
-      ['Sensors', '3 weeks left'],
+      ['', 'Filterused 1,234 h of 150 h', '93%', ''],
+      ['', 'Side brushused 210 h of 200 h', 'Replace', ''],
+      ['', 'Dock brush', '71%', ''],
+      ['', 'Sensors3 weeks left'],
     ]);
     const bars = [...root.querySelectorAll<HTMLElement>('.part-bar')];
     expect(bars.map((bar) => bar.style.getPropertyValue('--left'))).toEqual(['0.922', '0', '0.704']);
@@ -84,11 +84,11 @@ describe('tiles at rest', () => {
     const root = await show(ALL, idle, 'pl');
     expect(titles(root)).toEqual(['Stacja', 'Części']);
     expect(rows(root, 'station')).toEqual([['Suszenie mopa', 'zostało 1.5 h']]);
-    expect(rows(root, 'parts').map((row) => row.slice(0, 3))).toEqual([
-      ['Filtr', '93%', 'zużycie 1234 h'],
-      ['Szczotka boczna', 'Do wymiany', 'zużycie 210 h'],
-      ['Szczotka stacji', '71%', ''],
-      ['Czujniki', 'zostało 3 weeks'],
+    expect(rows(root, 'parts').map((row) => row.slice(1, 3))).toEqual([
+      ['Filtrzużycie 1234 h z 150 h', '93%'],
+      ['Szczotka bocznazużycie 210 h z 200 h', 'Do wymiany'],
+      ['Szczotka stacji', '71%'],
+      ['Czujnikizostało 3 weeks'],
     ]);
   });
 
@@ -97,7 +97,7 @@ describe('tiles at rest', () => {
       {
         ...noFacts(),
         parts: (['filter', 'main_brush', 'side_brush', 'sensor', 'dock_brush', 'strainer'] as const).map(
-          (key) => ({ key, percent: 25, used: null, left: 0.25, text: null, overdue: false }),
+          (key) => ({ key, percent: 25, used: null, life: 100, left: 0.25, text: null, overdue: false }),
         ),
       },
       idle,

@@ -4,11 +4,12 @@ import { useEffect, useMemo } from 'preact/hooks';
 import type { DashboardData, Nav } from '../../card/panels';
 import type { VacuumFacts } from '../../data/facts';
 import type { RecordSummary } from '../../data/types';
-import { dayLabel, formatTime } from '../../format/dates';
-import { withAreaNames } from '../../format/labels';
+import { formatTime, shortDayLabel } from '../../format/dates';
+import { typeName, withAreaNames } from '../../format/labels';
 import { groupSteps } from '../../format/steps';
 import { formatArea, formatDuration, formatWhole } from '../../format/values';
 import type { MessageKey, Translate } from '../../i18n';
+import { FactList, RecordRow } from '../../ui/blocks';
 import { Section } from '../../ui/section';
 import { Timeline } from '../../ui/timeline';
 import { sayOnChange } from './said';
@@ -94,39 +95,41 @@ export function PreviousCleans({
   const now = new Date();
   const linked = nav.available('history');
   return (
-    <Section class="previous-cleans" title={t('now.previous_cleans')}>
+    <Section
+      class="previous-cleans"
+      icon="history"
+      title={t('now.previous_cleans')}
+      action={
+        linked
+          ? {
+              label: t('panel.history'),
+              name: t('now.all_cleans'),
+              onClick: () => nav.open('history', null),
+            }
+          : undefined
+      }
+    >
       <ul>
-        {previous.map((record) => {
-          const content = [
-            <span key="when" class="previous-when">
-              {t('details.headline', {
-                day: dayLabel(record.begin, now, t, language),
+        {previous.map((record) => (
+          <li key={record.record_id}>
+            <RecordRow
+              record={record}
+              t={t}
+              class="previous-clean"
+              when={t('details.headline', {
+                day: shortDayLabel(record.begin, now, t, language),
                 time: formatTime(record.begin),
               })}
-            </span>,
-            <span key="what" class="secondary">
-              {t('clean.area_in_duration', {
+              title={t('clean.area_in_duration', {
                 area: formatArea(record.cleaned_area_m2, language),
                 duration: formatDuration(record.duration_s, t),
               })}
-            </span>,
-          ];
-          return (
-            <li key={record.record_id}>
-              {linked ? (
-                <button
-                  type="button"
-                  class="previous-clean"
-                  onClick={() => nav.open('history', record.record_id)}
-                >
-                  {content}
-                </button>
-              ) : (
-                <div class="previous-clean">{content}</div>
-              )}
-            </li>
-          );
-        })}
+              source={typeName('start_type', record.start_type, t)}
+              state={record.result}
+              onOpen={linked ? () => nav.open('history', record.record_id) : undefined}
+            />
+          </li>
+        ))}
       </ul>
     </Section>
   );
@@ -155,15 +158,8 @@ export function Totals({
     return null;
   }
   return (
-    <Section class="totals" title={t('now.totals')}>
-      <dl>
-        {shown.map(([label, value]) => (
-          <div key={label}>
-            <dt>{t(label)}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
+    <Section class="totals" icon="totals" title={t('now.totals')}>
+      <FactList rows={shown.map(([label, value]) => [t(label), value])} />
     </Section>
   );
 }

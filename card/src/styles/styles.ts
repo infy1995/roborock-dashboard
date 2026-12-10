@@ -25,6 +25,22 @@ const SIDE = ':is(:has(> .tiles), :has(> .now-warnings), .cleaning)';
 export const STYLES = `
 :host {
   display: block;
+  /* The colour of a meaning as text or an icon. On a light card the theme's
+     colour is too faint (the warning orange is 2:1 on white), so it is mixed with
+     the text colour; on a dark card (the host has \`dark\`, from
+     \`hass.themes.darkMode\`) the theme's own colour is used, as on the boards. */
+  --rr-warning-ink: color-mix(in srgb, var(--warning-color) 55%, var(--primary-text-color));
+  --rr-primary-ink: color-mix(in srgb, var(--primary-color) 55%, var(--primary-text-color));
+  --rr-success-ink: color-mix(
+    in srgb,
+    var(--success-color, #43a047) 55%,
+    var(--primary-text-color)
+  );
+}
+:host([dark]) {
+  --rr-warning-ink: var(--warning-color);
+  --rr-primary-ink: var(--primary-color);
+  --rr-success-ink: var(--success-color, #43a047);
 }
 ha-card {
   display: block;
@@ -113,7 +129,11 @@ nav {
   margin-top: 4px;
   border-bottom: 1px solid var(--divider-color);
 }
+/* The icon of a tab before its label, both in the colour of the tab. */
 nav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   border-bottom: 2px solid transparent;
   color: var(--secondary-text-color);
 }
@@ -137,9 +157,9 @@ nav button[aria-current] {
   box-sizing: border-box;
   padding: 8px 16px 12px;
   border: 1px solid var(--divider-color);
-  /* The radius of the theme's cards, at most that of a small frame. A panel
-     view makes its card square and keeps the theme's radius aside. */
-  border-radius: min(var(--restore-card-border-radius, var(--ha-card-border-radius, 12px)), 8px);
+  /* The radius of the theme's cards, at most 12px. A panel view makes its card
+     square and keeps the theme's radius aside. */
+  border-radius: min(var(--restore-card-border-radius, var(--ha-card-border-radius, 12px)), 12px);
 }
 .section + .section {
   margin-top: 16px;
@@ -154,7 +174,55 @@ nav button[aria-current] {
 }
 /* The warnings: the one variant, in the warning colour. */
 .section-warning {
+  /* The raw colour in every theme on purpose: the border is decoration, the
+     title and icon inside carry the meaning (and the contrast). */
   border-color: var(--warning-color);
+}
+/* Icon and title on the left, an optional action on the right. */
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--secondary-text-color);
+}
+.section-head > .section-title {
+  flex: 1;
+  min-width: 0;
+}
+.section-warning .section-head > .icon {
+  color: var(--rr-warning-ink);
+}
+.section-action {
+  min-height: 40px;
+  padding: 0 4px;
+  color: var(--rr-primary-ink);
+  font-size: 13px;
+}
+/* Number tiles: a tinted area without a border, as many in a row as are 120px wide. */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+.stat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--secondary-background-color);
+}
+.stat > .icon {
+  flex: none;
+  color: var(--secondary-text-color);
+}
+.stat-label {
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.stat-value {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 .section dl {
   border-top: 0;
@@ -184,7 +252,7 @@ ol, ul {
 }
 .step {
   display: grid;
-  grid-template-columns: 3em 12px minmax(0, 1fr);
+  grid-template-columns: 3em 28px minmax(0, 1fr);
   column-gap: 8px;
 }
 .step time {
@@ -212,17 +280,22 @@ ol, ul {
   color: var(--secondary-text-color);
   font-size: 13px;
 }
-/* The line through the markers, from the first one to the last. */
+/* The column of the nodes, with the line through them from the first one to the
+   last: 2px, behind the nodes, which are opaque. */
 .marker {
   position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
 }
 .marker::before {
   content: '';
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 50%;
-  border-left: 1px solid var(--divider-color);
+  left: calc(50% - 1px);
+  width: 2px;
+  background: var(--divider-color);
 }
 .timeline > li:first-child > .step:first-child .marker::before,
 .timeline > li:first-child > ol:first-child > li:first-child .marker::before {
@@ -232,48 +305,52 @@ ol, ul {
 .timeline > li:last-child > ol:last-child > li:last-child .marker::before {
   bottom: calc(100% - 18px);
 }
-.marker::after {
-  content: '';
-  position: absolute;
-  top: 18px;
-  left: 50%;
+/* A round node with the icon of the step, tinted by its kind: a room start in the
+   primary colour, a problem in the warning colour, a finish in the colour of
+   completed, the others quiet. The tint is mixed over the section, so that it is
+   opaque and hides the line. The icon is a darker mix of the colour, so that it
+   reads in the light theme too. */
+.node {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
   box-sizing: border-box;
-  width: 7px;
-  height: 7px;
-  border: 1px solid var(--secondary-text-color);
+  width: 28px;
+  height: 28px;
+  margin-top: 4px;
   border-radius: 50%;
-  background: var(--card-background-color);
-  transform: translate(-50%, -50%);
+  background: color-mix(in srgb, var(--tone) 18%, var(--card-background-color));
+  color: var(--ink);
 }
-.big .marker::after {
-  width: 10px;
-  height: 10px;
-  background: var(--secondary-text-color);
+.node.start {
+  --tone: var(--primary-color);
+  --ink: var(--rr-primary-ink);
 }
-/* A problem: a diamond in the warning colour; the text says what it is. */
-.warning .marker::after {
-  width: 9px;
-  height: 9px;
-  border: 0;
-  border-radius: 0;
-  background: var(--warning-color);
-  transform: translate(-50%, -50%) rotate(45deg);
+.node.finish {
+  --tone: var(--success-color, #43a047);
+  --ink: var(--rr-success-ink);
 }
+.node.warning {
+  --tone: var(--warning-color);
+  --ink: var(--rr-warning-ink);
+}
+.node.other {
+  background: var(--secondary-background-color);
+  color: var(--secondary-text-color);
+}
+/* A problem is told by the colour of its node and label and its icon; the label
+   is not underlined. */
 .warning .step-label {
-  text-decoration: underline 2px var(--warning-color);
-  text-underline-offset: 4px;
+  color: var(--rr-warning-ink);
 }
 /* The room being cleaned, the one thing that stands out. */
 .current .step-label {
-  color: var(--primary-color);
+  color: var(--rr-primary-ink);
   font-weight: 700;
 }
-.current .marker::after {
-  width: 12px;
-  height: 12px;
-  border: 0;
-  background: var(--primary-color);
-  box-shadow: 0 0 0 3px var(--card-background-color), 0 0 0 4px var(--primary-color);
+.current .node {
+  box-shadow: 0 0 0 2px var(--card-background-color), 0 0 0 4px var(--primary-color);
 }
 /* The history: days as headings, a clean per row. */
 .day li + li {
@@ -281,14 +358,36 @@ ol, ul {
 }
 .record {
   display: grid;
-  grid-template-columns: 3em minmax(0, 1fr);
+  grid-template-columns: 3em minmax(0, 1fr) auto;
   column-gap: 8px;
-  align-items: baseline;
+  align-items: center;
+  box-sizing: border-box;
   width: 100%;
+  min-height: 40px;
   padding: 8px 0;
   color: var(--primary-text-color);
   line-height: 21px;
   text-align: left;
+}
+/* How the clean ended: its icon, in the colour of what it means. */
+.record-state {
+  display: grid;
+  color: var(--rr-success-ink);
+}
+.record-state.interrupted {
+  color: var(--rr-warning-ink);
+}
+/* Beside the last clean the time comes with its day, in a track as wide for every
+   row so that the areas line up; the board's 92px plus 8px, as a short date with
+   a weekday (Wed 10.06, 10:00) is wider than the board's text, on one line as on
+   the board. */
+.previous-clean {
+  grid-template-columns: 100px minmax(0, 1fr) auto;
+}
+.record.previous-clean time {
+  /* The boards' 12px: at 13px the widest day (Mon 15.06, 08:45) is 101px. */
+  font-size: 12px;
+  white-space: nowrap;
 }
 .record time {
   color: var(--secondary-text-color);
@@ -298,22 +397,19 @@ ol, ul {
 .record-line {
   display: block;
 }
-/* An interrupted clean: the diamond of a problem, and the word. */
-.interrupted {
-  display: flex;
+/* The result of a clean beside its facts: its icon and the word. */
+.result-mark {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
   color: var(--primary-text-color);
   font-size: 13px;
 }
-.interrupted::before {
-  content: '';
-  flex: none;
-  width: 7px;
-  height: 7px;
-  margin-left: 1px;
-  background: var(--warning-color);
-  transform: rotate(45deg);
+.result-mark > .icon {
+  color: var(--rr-success-ink);
+}
+.result-mark.interrupted > .icon {
+  color: var(--rr-warning-ink);
 }
 .history > .notice:first-child:not(:last-child) {
   margin-bottom: 12px;
@@ -480,8 +576,6 @@ dt {
   border-radius: 8px;
   background: var(--card-background-color);
   color: var(--primary-text-color);
-  font-size: 22px;
-  line-height: 1;
 }
 .map-controls button[aria-disabled] {
   color: var(--disabled-text-color, var(--secondary-text-color));
@@ -489,11 +583,8 @@ dt {
   cursor: default;
 }
 .map-controls svg {
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
+  width: 20px;
+  height: 20px;
 }
 /* An obstacle on the map (ui/obstacles.tsx): a teardrop whose tip is
    where it lies. It is --pin wide, a twentieth of the shown map from 32 to 56 px,
@@ -631,7 +722,9 @@ dt {
 }
 .obstacle-message {
   padding: 16px;
-  color: var(--secondary-text-color);
+  /* On the tint of the frame: the theme's grey mixed towards the text colour,
+     as Home Assistant's own #727272 is 3.8:1 on #e5e5e5. */
+  color: color-mix(in srgb, var(--secondary-text-color) 60%, var(--primary-text-color));
   text-align: center;
 }
 .obstacle-facts {
@@ -911,38 +1004,55 @@ dt {
 /* A part: its name and what is left, with a thin bar of its life below. */
 .part {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 12px;
-  align-items: baseline;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  column-gap: 10px;
+  row-gap: 6px;
+  align-items: center;
   padding: 6px 0;
   line-height: 21px;
 }
-/* The share left on the first line, at the right whatever the name does; the
-   hours used below, small and quiet. */
+.part > .icon {
+  color: var(--secondary-text-color);
+}
+/* A part that is due: its icon and the word in the warning colour. */
+.part.due > .icon {
+  color: var(--rr-warning-ink);
+}
+/* The name with the hours used of its life below, small and quiet; the share
+   left at the right whatever the name does. */
+.part-text {
+  display: flex;
+  flex-direction: column;
+}
 .part-left {
-  grid-column: 2;
-  grid-row: 1;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 .part-used {
-  grid-column: 1 / -1;
   color: var(--secondary-text-color);
   font-size: 13px;
   line-height: 18px;
   font-variant-numeric: tabular-nums;
 }
 .part-left.replace {
-  color: var(--error-color, #db4437);
+  color: var(--rr-warning-ink);
   font-weight: 500;
 }
 .part-bar {
-  grid-column: 1 / -1;
+  grid-column: 2 / -1;
   height: 4px;
   margin-top: 4px;
   border-radius: 2px;
   background:
     linear-gradient(var(--primary-color), var(--primary-color)) 0 0 / calc(var(--left) * 100%) 100%
+      no-repeat,
+    var(--divider-color);
+}
+/* A part that is due: its bar in the warning colour. */
+.part.due .part-bar {
+  background:
+    linear-gradient(var(--warning-color), var(--warning-color)) 0 0 / calc(var(--left) * 100%) 100%
       no-repeat,
     var(--divider-color);
 }
@@ -953,20 +1063,6 @@ dt {
 .previous-cleans li + li {
   border-top: 1px solid var(--divider-color);
 }
-/* The day and time on the left, wrapping if long; area and time on the right. */
-.previous-clean {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 0 12px;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 40px;
-  padding: 8px 0;
-  color: var(--primary-text-color);
-  line-height: 21px;
-  text-align: left;
-}
 .totals dl {
   max-width: none;
   margin-top: 8px;
@@ -976,9 +1072,6 @@ dt {
 }
 .totals dd {
   font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-.previous-clean > .secondary {
   text-align: right;
 }
 /* A larger card may show a taller map: as high as the window leaves below the
@@ -1094,9 +1187,10 @@ dt {
   line-height: 22px;
 }
 .photo-filters button[aria-pressed='true'] {
+  /* A tint of the theme's blue with its border, as the boards: white on the blue is 3.3:1. */
   border-color: var(--primary-color);
-  background: var(--primary-color);
-  color: var(--text-primary-color, #fff);
+  background: color-mix(in srgb, var(--primary-color) 18%, var(--card-background-color));
+  color: var(--primary-text-color);
 }
 .photo-filters + .notice, .photo-filters + .photo-day, .photo-day + .photo-day,
 .photo-notices + .notice, .photo-notices + .photo-day {
@@ -1148,7 +1242,7 @@ dt {
   padding: 4px;
   box-sizing: border-box;
   overflow: hidden;
-  color: var(--secondary-text-color);
+  color: color-mix(in srgb, var(--secondary-text-color) 60%, var(--primary-text-color));
   font-size: 12px;
   line-height: 16px;
   text-align: center;

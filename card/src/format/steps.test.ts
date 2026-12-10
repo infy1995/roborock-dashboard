@@ -1,6 +1,6 @@
 import live from '../../../tests/fixtures/websocket/live_active.json';
 import type { LivePayload, TimelineEvent } from '../data/types';
-import { groupSteps, isWarning } from './steps';
+import { groupSteps, isWarning, stepIcon } from './steps';
 
 let clock = 0;
 
@@ -291,5 +291,35 @@ describe('isWarning', () => {
     expect(isWarning(event('mop_wash_end'))).toBe(false);
     expect(isWarning(event('mop_wash_start', { '531': 10 }))).toBe(false);
     expect(isWarning(event('unknown'))).toBe(false);
+  });
+});
+
+describe('stepIcon', () => {
+  it('names the icon of a step by its kind', () => {
+    expect(stepIcon(event('segment_clean_start', { '2': 16 }))).toBe('start');
+    expect(stepIcon(event('task_end'))).toBe('finish');
+    expect(stepIcon(event('mop_wash_start'))).toBe('mopWash');
+    expect(stepIcon(event('dust_collection_start'))).toBe('dustEmpty');
+    expect(stepIcon(event('mop_attach', { '7': 1 }))).toBe('step');
+    expect(stepIcon(event('clean_start', { '252': 1 }))).toBe('start');
+  });
+
+  it('gives a problem the warning icon, whatever its type', () => {
+    expect(stepIcon(event('error', { '311': 38 }))).toBe('warning');
+    expect(stepIcon(event('segment_skipped', { '2': 17 }))).toBe('warning');
+    expect(stepIcon(event('mop_wash_end', { '531': 3 }))).toBe('warning');
+    expect(stepIcon(event('mop_wash_end', { '531': 0 }))).toBe('step');
+  });
+
+  it('gives the low-battery step the battery icon, which is a specific case of a warning', () => {
+    expect(stepIcon(event('state_change', { '111': 5, '112': 6, '1': 15 }))).toBe('lowBattery');
+    expect(stepIcon(event('state_change', { '111': 17, '112': 26, '1': 10 }))).toBe('lowBattery');
+    expect(stepIcon(event('state_change', { '111': 5, '112': 6, '1': 16 }))).toBe('step');
+    // The error event of the same meaning has the same icon (code 12).
+    expect(stepIcon(event('error', { '311': 12 }))).toBe('lowBattery');
+    // Other problems keep the triangle, also a state change to the error state.
+    expect(stepIcon(event('state_change', { '111': 5, '112': 12 }))).toBe('warning');
+    // A return to the dock with a charged battery is no problem.
+    expect(stepIcon(event('state_change', { '111': 5, '112': 6, '1': 50 }))).toBe('step');
   });
 });

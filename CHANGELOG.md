@@ -9,6 +9,17 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Changed
+
+- **New look of the card.** Most sections show an icon before their title, and the
+  cleans before the last one on "Now" have a link to History. A part shows how
+  many hours of its life are used ("used 42 h of 150 h") and turns to the warning
+  colour when it is due. How a clean ended is an icon in the lists, a check mark
+  or a warning triangle, in place of a mark on interrupted cleans only. The tabs
+  have icons, the frames are a little rounder, the steps of a clean have icons on
+  the time line, and in a light theme icons and warning colours are darker so
+  that they stay readable.
+
 ## [0.8.0] - 2026-12-09
 
 ### Added
