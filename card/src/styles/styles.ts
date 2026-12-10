@@ -1437,7 +1437,7 @@ dt {
   font-weight: 500;
   line-height: 22px;
 }
-.last-clean-headline:focus {
+.last-clean-headline:focus:not(:focus-visible) {
   outline: none;
 }
 .last-result {
