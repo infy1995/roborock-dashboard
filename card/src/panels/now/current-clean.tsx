@@ -35,6 +35,7 @@ export function CleanSteps({
   const rooms = withAreaNames(live.rooms, live.events, t);
   const key = useMemo(() => stepsKey(fixed, live), [fixed, live.events]);
   useStickToEnd(listRef, key, true, atEnd);
+  const listed = live.supports_live && groups.length > 0;
   return (
     <Section
       class="steps part-steps"
@@ -42,8 +43,14 @@ export function CleanSteps({
       title={t('details.timeline')}
       note={live.begin === null ? undefined : t('now.timeline_note', { time: formatTime(live.begin) })}
     >
-      {/* Its title and note stay in place; only the list scrolls, a region of its own. */}
-      <div class="steps-list" ref={listRef} data-scroll-name={t('details.timeline')}>
+      {/* Its title and note stay in place; only the list scrolls, a region of its own.
+          A notice instead of steps is no list: it needs no floor and does not
+          scroll. One box for both, which the steps follow. */}
+      <div
+        class={listed ? 'steps-list' : 'steps-empty'}
+        ref={listRef}
+        data-scroll-name={listed ? t('details.timeline') : undefined}
+      >
         {!live.supports_live ? (
           <p class="secondary">{t('now.no_live_timeline')}</p>
         ) : groups.length === 0 ? (

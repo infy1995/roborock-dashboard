@@ -524,6 +524,24 @@ describe('now panel in a fixed card', () => {
     expect(region(root, selector)).toEqual([null, null, null]);
   });
 
+  it('makes the box of the steps a list that scrolls only while it holds steps', async () => {
+    const empty = { ...active, events: [] };
+    const root = await mount(fixedElement(empty, true));
+    // The notice alone: no list, no name, so no floor of 10rem for it (arrange).
+    const box = root.querySelector<HTMLElement>('.zone-szczegoly > .steps .secondary')!.parentElement!;
+    expect(box.textContent).toBe(t('now.no_steps'));
+    expect([box.className, box.getAttribute('data-scroll-name')]).toEqual(['steps-empty', null]);
+    // Steps come: the same box (the steps follow it) becomes the list, a region where it scrolls.
+    box.style.overflowY = 'auto';
+    await mount(fixedElement(active, true), root);
+    expect(root.querySelector('.zone-szczegoly > .steps .timeline')!.parentElement).toBe(box);
+    expect([box.className, region(root, '.steps-list')]).toEqual(['steps-list', ['0', 'region', 'Timeline']]);
+    // Another clean without steps yet: the box is no region any longer.
+    await mount(fixedElement({ ...empty, begin: begin + 3600 }, true), root);
+    expect([box.className, box.getAttribute('data-scroll-name')]).toEqual(['steps-empty', null]);
+    expect(['tabindex', 'role', 'aria-label'].map((name) => box.getAttribute(name))).toEqual([null, null, null]);
+  });
+
   it('follows new steps, and the card becoming fixed', async () => {
     const set = vi.fn();
     vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(500);
@@ -632,7 +650,9 @@ describe('what the zones tell the stylesheet', () => {
       <div class="zone-lista" style="row-gap: 12px">${warnings === null ? '' : '<section class="now-warnings"></section>'}<section class="parts"></section></div>
       <div class="zone-scena">${noMap ? '<p class="no-map"></p>' : ''}</div>
       <div class="zone-szczegoly inner" style="row-gap: 12px"><section class="steps" style="padding-bottom: 16px">${
-        head === null ? '<p class="secondary"></p>' : '<div class="steps-list" data-scroll-name="Steps"><ol class="timeline"></ol></div>'
+        head === null
+          ? '<div class="steps-empty"><p class="secondary"></p></div>'
+          : '<div class="steps-list" data-scroll-name="Steps"><ol class="timeline"></ol></div>'
       }</section>${before ? '<section class="previous-cleans"></section>' : ''}</div>
     </div>`;
     document.body.append(shell);

@@ -111,6 +111,9 @@ function boxesIn(root: HTMLElement): HTMLElement[] {
   });
 }
 
+/** The boxes `markScrolling` made regions, so that it can take that away again. */
+const made = new WeakSet<HTMLElement>();
+
 /**
  * Sets or takes away the attributes of a region on each box that may scroll. A
  * box that stops being one while it has the focus (the window got lower, so its
@@ -122,18 +125,27 @@ export function markScrolling(root: HTMLElement): void {
   const scope = root.getRootNode() as Document | ShadowRoot;
   const focused = scope.activeElement;
   let lost: HTMLElement | null = null;
+  // A box made a region that lost its name since (a list of steps that holds a
+  // notice now) is no region either.
+  for (const box of root.querySelectorAll<HTMLElement>(`[role="region"]:not([${SCROLL_NAME}])`)) {
+    if (made.has(box)) {
+      boxes.push(box);
+    }
+  }
   for (const box of boxes) {
     const name = box.getAttribute(SCROLL_NAME);
-    if (name === null) {
+    if (name === null && !made.has(box)) {
       continue;
     }
     const { overflowY } = getComputedStyle(box);
-    if (overflowY === 'auto' || overflowY === 'scroll') {
+    if (name !== null && (overflowY === 'auto' || overflowY === 'scroll')) {
+      made.add(box);
       box.setAttribute('tabindex', '0');
       box.setAttribute('role', 'region');
       box.setAttribute('aria-label', name);
       box.toggleAttribute(MORE, moreBelow(box));
     } else {
+      made.delete(box);
       box.removeAttribute(MORE);
       if (box === focused) {
         lost = box;

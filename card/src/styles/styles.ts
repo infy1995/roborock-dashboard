@@ -919,7 +919,7 @@ dt {
   border-radius: inherit;
   background: var(--secondary-background-color);
 }
-.steps-list > .secondary {
+.steps-empty > .secondary {
   margin-top: 4px;
 }
 /* The panel is the container whose width decides the columns of "Now". */
