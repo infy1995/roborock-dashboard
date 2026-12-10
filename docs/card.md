@@ -37,8 +37,8 @@ row equally.
 
 Every part of a panel is a filled area without a border (your card's colour a
 little darker or lighter), with corners as round as your theme's cards up to
-12 px, and a small title: the last clean, "Before that", "In total", the steps,
-the tiles, the days of the history and of the photos, and the details and
+12 px, and a small title: the last clean, "Before that", "In total", the timeline,
+the parts, the days of the history and of the photos, and the details and
 timeline of a clean. The warnings are one tinted block in your theme's warning
 colour, without a title, each with its own icon. The header, the tabs and every panel share
 one width: at most 100rem, which is 1600 px at the browser's default text size
@@ -49,12 +49,26 @@ and grows with larger text, in the middle of a wider screen.
 The "Now" panel is open at first. It shows the current clean while the vacuum
 cleans, and otherwise the last one.
 
+### Where things stand
+
+"Now" has three zones, by the width of the card (not of the screen): the list
+on the left (the warnings first, then "This clean" or the Dock, the parts, the
+totals and "Before that"), the map in the middle, and the timeline or the last
+clean (the details) on the right.
+
+| Width inside the card | Layout |
+| --- | --- |
+| below 700 px (a phone, most columns of a dashboard) | One column: the warnings, the map, then, while cleaning, "This clean", the timeline, "Before that", the parts and the totals; between cleans the last clean, the Dock, the parts, "Before that" and the totals. |
+| 700 to 1299 px (for example a panel view on a laptop) | The list on the left (a third of the width, 280 to 340 px), on its right the map, and below the map the timeline or the last clean. |
+| from 1300 px (for example a panel view on a monitor, or on a laptop with the side bar of Home Assistant closed) | Three columns: the list (340 px) on the left, the map in the middle, the timeline or the last clean (340 px) on the right, with "Before that" under it. "Now" is then at most 100rem wide (1600 px at the default text size), in the middle of the card. |
+
+Without a map, the line "No map" stands where the map was and the timeline or
+the last clean takes the rest of that column.
+
 ### Warnings
 
-Warnings come first, before the map: under the tabs in a narrow card between
-cleans (while it cleans, under the heading and its summary), at the top of the
-column of the clean when the map stands beside it, and at the top of the tiles'
-column in [three columns](#tiles). They are: not enough clean
+Warnings come first: at the top of the list, and at the top of the page on a
+phone. They are: not enough clean
 water, the clean water tank empty, the dirty water tank full, an error of the
 vacuum and an error of the dock. When the dock's error says the same as a tank
 warning, it is shown once. Without a warning nothing takes their place, and a
@@ -63,26 +77,27 @@ steps stay open.
 
 ### While the vacuum cleans
 
-- The headline is the room being cleaned, or the state of the vacuum if the room
-  is not known. While the robot is in a zone of a zone clean, it reads "Zone
-  cleaning", as in the Roborock app.
-- One line sums the clean up: state, area, duration and, if the robot reports
-  it, the time it began. At the [start of a clean](entities.md#when-a-clean-starts)
-  the area and duration are not known yet; the line then holds only the state
-  and, if known, the start time. It is left out if it would only repeat the
-  headline.
-- Below it the steps of the clean, with their times, running down in time: the
-  oldest on top, the newest at the bottom. A step such as the start of a room
+- "This clean, since 11:41" is a section of its own: the room being cleaned, or
+  the state of the vacuum if the room is not known, in large type, and how far the
+  clean is on its right with a thin bar below, where the robot reports it. While
+  the robot is in a zone of a zone clean, the room reads "Zone cleaning", as in
+  the Roborock app. Under them the area and the duration of the clean, each only
+  once the robot reports it: at the [start of a clean](entities.md#when-a-clean-starts)
+  they are not known yet, and the section then holds only the room and the start
+  time, if known.
+- The "Timeline" section shows the steps of the clean, with their times, running
+  down in time: the oldest on top, the newest at the bottom, with the note
+  "since 11:41, all steps". A step such as the start of a room
   carries the smaller steps that followed it. The start of a clean says what
   kind it is (the whole home, a zone or chosen rooms), and a second line names
   the cleaning mode asked for, then its suction, mop, route and passes. The
   start of a room gets the same second line. A start in SmartPlan reads just
   "SmartPlan" and one with custom settings is named alone; a pass count of 0 is
   left out. The start of the room being cleaned reads "Kitchen, in progress".
-- You see the latest of these groups with its four newest small steps. "Show
-  earlier", above them, shows all steps, and the card grows to fit them. The
-  same button then reads "Hide earlier" and folds the steps again. It is there
-  only if the short view leaves steps out.
+- All steps are shown, without a button for earlier ones. Where the list scrolls
+  it follows the newest step, and its title stays in place.
+- "Before that" (the cleans before this one), the parts and the totals stay
+  while the vacuum cleans; see [Parts, Dock and totals](#parts-dock-and-totals).
 
 The robot reports far more steps than are worth reading, so the card follows
 what the Roborock app shows. It also points out problems, marked in your theme's
@@ -107,44 +122,49 @@ from that table); the app may word them differently for other models. The
 Polish texts are the card's own wording, not the app's: one name for each mode
 everywhere, for example "Odkurzanie i mopowanie".
 
-A vacuum without the live clean timeline shows the headline and the summary
-line, and says that it reports no steps (see
+A vacuum without the live clean timeline shows "This clean"
+and says that it reports no steps (see
 [Robot support](entities.md#robot-support)).
 
 ### Between cleans
 
-The state of the vacuum is the pill of the header; under the tabs come the
-[map](#map) and the last clean in the [clean history](entities.md#clean-history): the area including
-repeated passes, the duration, the day and the time it ended. "Details" opens
-that clean in the history. Below them are its steps as the history has them:
-its last room with the newest small steps, and "Show earlier" for the rest. They
-are read from what the integration stored, without asking the robot, so they are
-missing while the timeline of the clean has not been read yet or cannot be read,
-and for a robot without timelines of past cleans. While the history is still
-empty the card says so, or that older cleans are being loaded.
+The state of the vacuum is the pill of the header. The [map](#map) is in the
+middle, and the last clean in the [clean history](entities.md#clean-history) is
+a section of its own on the right: its title "Last clean", a headline with the
+day and time it began, the area including repeated passes and the duration (for
+example "Today 16:15, 25 m² in 15 min"), and how it ended, as an icon with its
+word. "Details" opens that clean in the history. Below the headline are its
+steps as the history has them: its last room with the newest small steps, and
+"Show earlier" for the rest on a phone, while a wider card shows all of them.
+They are read from what the integration stored, without asking the robot, so
+they are missing while the timeline of the clean has not been read yet or cannot
+be read, and for a robot without timelines of past cleans. While the history is
+still empty the card says so, or that older cleans are being loaded.
 
-Under the last clean, "Before that" lists the three cleans before it, each with
-its day and start time (today, yesterday, or a short date such as "Sat 13.06,
-10:00", with the year at the end for an older year), area and duration, how it
-was started, and an icon for how it ended (a check mark or a warning triangle);
-select one to open it in the history. A "History" link beside the title opens the
-tab. With no History tab the rows are not buttons and there is no link. "In total"
+"Before that" lists the three cleans before the last one, each with its day and
+start time (today, yesterday, or a short date such as "Sat 13.06, 10:00", with
+the year at the end for an older year), area and duration, how it was started,
+and an icon for how it ended (a check mark or a warning triangle); select one to
+open it in the history. A "History" link beside the title opens the tab. With no
+History tab the rows are not buttons and there is no link. "In total"
 shows the number of cleans, the area and the time that the core Roborock
 integration counts over the life of the vacuum, each only if Home Assistant has it.
 The time is in whole hours, as in the Roborock app, from one hour on; below that,
 and in a unit the card does not know, it is worded as Home Assistant words it.
 
-### Tiles
+### Parts, Dock and totals
 
-Next to the map, "Now" shows small tiles with what the core Roborock
-integration's own entities tell about the vacuum and its dock. They change
-nothing on the vacuum; there are no buttons in them.
+"Now" shows what the core Roborock integration's own entities tell about the
+vacuum and its dock in sections of their own: "This clean" while it cleans, the
+Dock, the parts and the totals. They change nothing on the vacuum; there are no
+buttons in them.
 
-| Tile | While the vacuum cleans | Between cleans |
+| Section | While the vacuum cleans | Between cleans |
 | --- | --- | --- |
-| This clean | Progress, area and duration of the clean | – |
-| Dock | Time left of drying the mop, while it dries | The same |
-| Parts | – | Time left of each part |
+| This clean | The room, how far the clean is, its area and duration | – |
+| Dock | – | Time left of drying the mop, while it dries |
+| Parts | Time left of each part | The same |
+| In total | The number of cleans, the area and the time | The same |
 
 - **Parts** read as in the maintenance screen of the Roborock app. The filter,
   the main brush, the side brush and the sensors show the share of their life
@@ -153,41 +173,30 @@ nothing on the vacuum; there are no buttons in them.
   150 h", and a thin bar of what is left. The dock's brush and strainer count uses instead of hours: their
   share left and the bar. A part past its life reads "Replace", with an empty
   bar. A time in a unit the card does not know is shown as Home Assistant words
-  it, without a share.
+  it, without a share. Parts and the totals stay while the vacuum cleans.
 - A value that Home Assistant does not have (no such entity on your vacuum, or
-  one that is disabled, unavailable or unknown) is left out, and so is a tile
-  with nothing in it. The state and the battery are not repeated in the
-  tiles; "This clean" shows the area and time of the summary line again, beside
-  how far the clean is.
+  one that is disabled, unavailable or unknown) is left out, and so is a section
+  with nothing in it. The state and the battery are not repeated: they are in
+  the header.
 
 The values come from the entities of the core Roborock integration on the
 vacuum's device and on its dock device; nothing is asked of the robot for them.
 
 ### Map
 
-"Now" shows the map of the vacuum: below the summary line while it cleans, and
-under the tabs between cleans. Between cleans it is the vacuum's current
+"Now" shows the map of the vacuum: in the middle of its zones.
+Between cleans it is the vacuum's current
 map, not the map of the last clean. The picture is the one the core Roborock
 integration draws in its image entity of that map, so the card shows what Home
 Assistant shows there, and it changes when the integration draws a new one.
 
-Where the map stands goes by the width of the card, not of the screen:
-
-| Width inside the card | Layout |
-| --- | --- |
-| below 560 px (a phone, most columns of a dashboard) | The map, below it the steps or the last clean, then the [tiles](#tiles). |
-| 560 to 999 px | The map beside them, in two equal columns; the tiles below the steps or the last clean. |
-| 1000 to 1299 px (for example a panel view on a laptop) | A large map, with the steps or the last clean in a narrow column on its right and the tiles below them. |
-| from 1300 px (for example a panel view on a monitor, or on a laptop with the side bar of Home Assistant closed) | Three columns: the tiles on the left, the map in the middle, the steps or the last clean on the right. "Now" is then at most 100rem wide (1600 px at the default text size), in the middle of the card. |
-
-The map is at most 448 px high; from 700 px inside the card it may use the
-height of the window less the room for what is above it, if that is more. So
-that a scrollbar cannot make the card jump to and fro, it returns to a narrower
-layout only 24 px below the width at which it took the wider one, also the three
-columns from 1300 px. Without a map the steps or the last
-clean and the tiles share the width, the tiles on the left from 1300 px, and
-either one alone takes all of it. In a
-[panel view](#panel-view) the map is as large as its column holds instead.
+Where the map stands goes by the width of the card, see
+[Where things stand](#where-things-stand). The map is at most 448 px high; from
+700 px inside the card it may use the height of the window less the room for what
+is above it, if that is more. So that a scrollbar cannot make the card jump to
+and fro, it returns to a narrower layout only 24 px below the width at which it
+took the wider one, also the three columns from 1300 px. In a
+[panel view](#panel-view) the map is as large as its place holds instead.
 
 If the picture has empty, transparent margins around the map, the card cuts them
 off, all but a small border, so the map is drawn as large as its room allows. A
@@ -198,7 +207,7 @@ The whole map is drawn a little smaller than its place on the card holds it
 (four fifths of it), in the middle, with a margin all round. Zooming starts from
 that size, and the map can be enlarged up to about 6 times (6.25 times the map
 as drawn, which is 5 times the place it has).
-The three buttons in the lower right corner of that whole place, which they do
+The three buttons, on a small rounded bar inside the map in the lower right corner of that whole place, which they do
 not leave when the map is zoomed, zoom in, zoom out and show the whole map
 again. The margin makes it less likely that they cover a corner of the map: it
 clears them where the place is about 400 px high or more; on a lower map the
@@ -499,26 +508,23 @@ the whole page. From 700 px inside the card, in a window at least 650 px high,
 it fills the window below the header of Home Assistant and the page does not
 scroll. What does not fit scrolls on its own:
 
-- "Now", below 1300 px: the column beside the map scrolls as one list, with the
-  warnings first, which stay at its top. Between cleans the last clean comes
-  next, then the tiles. While the vacuum cleans the tiles come first and the
-  steps last, so that the list ends at the newest step and follows it like the
-  steps of three columns. "Show earlier" makes the list longer. The map stays
-  where it is: its frame fills its column, and the whole map in it is as large
-  as the column holds and stays wholly on the screen.
-- "Now", from 1300 px: the tiles and the clean each scroll in their column, the
-  warnings above the tiles stay in view. Between cleans "Before that" and "In
-  total" stay at the bottom of the column. Where the column has room for at
-  least 10rem of steps, a last clean with steps takes the height of its column:
-  its steps scroll between its head and "Before that", which stays where it is
-  also when you open the earlier steps. Otherwise the whole column scrolls.
-- "Now" without a map: the warnings above, then the clean and the tiles, each
-  scrolling in its column.
+- "Now": the [three zones](#where-things-stand) scroll as follows. The list on
+  the left (warnings, "This clean" or the Dock, the parts, the totals) scrolls
+  as one, the warnings staying at its top; what you reach with the Tab key
+  comes into view below them. The map stays where it is: its frame fills its
+  place, and the whole map in it is as large as the place holds and stays wholly
+  on the screen. The timeline of a running clean, or the last clean's steps,
+  scrolls below its title: the title and the note ("since 18:22, all steps") stay
+  where they are. In the narrow column on the right of the map (below 1300 px) the
+  map gives way last: it keeps at least 16 rem, and the timeline at least 10 rem
+  of steps under its title; where both do not fit, the whole right column scrolls
+  as one, its title with it. In three columns (from 1300 px) "Before that" stays
+  under the timeline or the last clean, which keeps the room that is left.
 - "Now" with many warnings in a low window: where what is below the warnings
-  would have less than 10rem, all of "Now" scrolls as one, the warnings with
-  it, so that nothing scrolls inside something else that scrolls. Where the
-  warnings stay at the top of the list beside the map, what you reach with the
-  Tab key comes into view below them.
+  would have less than 10 rem, the whole list scrolls as one, the warnings with
+  it, so that nothing scrolls inside something else that scrolls.
+- "Now" without a map: the line "No map" stands where the map was, and the
+  timeline or the last clean takes the rest of that column.
 - "History": the list of cleans and, from 1000 px, the details and the timeline
   apart; below that the details and the timeline of a clean together. Under the
   [map of a clean](#map-of-the-clean) the whole clean scrolls as one, the map
@@ -526,14 +532,19 @@ scroll. What does not fit scrolls on its own:
   zooms.
 - "Photos": the photos, below the tabs, which stay.
 
+A window lower than 650 px, for example a 1920×1080 screen at 150% display
+scaling, is not filled by the card: the page scrolls instead of the columns, as
+it does for a card. In a window between 650 px and about 740 px the right column
+beside the map scrolls as a whole, because the map's 16 rem and the title of the
+timeline or the last clean would leave its steps too little room.
+
 While the vacuum cleans, the steps stay at the newest one. Scroll up to read
 earlier steps and they stay where you left them; scroll back to the end to follow
-again. That holds also when the window gets narrower or wider and the list
-beside the map scrolls instead of the steps, or the other way round: that one
-then starts at its top, and a new step does not move it. A list that scrolls
-already stays where you put it when its size changes. A new clean starts at
-its newest step. "Show earlier" does not scroll; if you have not scrolled the steps
-yourself, the next new step shows the end again.
+again. That holds also when the window gets narrower or wider and the right
+column scrolls instead of the steps, or the other way round: that one then
+starts at its top, and a new step does not move it. A list that scrolls already
+stays where you put it when its size changes. A new clean starts at its newest
+step.
 
 Each part that scrolls can be reached with the Tab key and scrolled with the
 arrow keys.

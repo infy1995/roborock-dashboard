@@ -79,7 +79,9 @@ boards with the panel view at 900×1000, phone boards with the card view 390 px
 wide at its full height. The board of a low window, `now-docked-cramped-medium`,
 is the card area of a window 700 px high at 1280 px (644 px under Home Assistant's
 56 px header): the map at its 16 rem and the last clean too short for its steps,
-so Szczegóły scrolls as a whole. The two `now-cleaning-section-*` boards show the card
+so Szczegóły scrolls as a whole. Where a block of Szczegóły scrolls on its own
+(the Timeline, the last clean), its title, note and headline stay in place and
+only the list of steps below them is the scrolling region. The two `now-cleaning-section-*` boards show the card
 in a section of a normal (sections) dashboard on a desktop, the page around it
 drawn quietly: the card is as tall as its content, the page scrolls as a whole
 and no column scrolls on its own. The narrow board uses the phone layout, with

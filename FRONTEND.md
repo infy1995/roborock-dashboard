@@ -24,23 +24,39 @@ does today.
   `wide`) and, for three columns of "Now", its width again (`full`: from
   1300px of content, in the wide form). The stylesheet places one tree
   (rule 8), so nothing loses its state when the width changes.
-- In a panel view that fills the window the page does not scroll; the columns
+- "Now" stands on three zones (`PanelLayout` of `card/src/ui/panel-layout.tsx`),
+  which History and Photos take over one by one. Lista holds what is to be read
+  (the warnings first, then "This clean" or the Dock, the parts, the totals and
+  "Before that" below the three columns); Scena the map, or
+  the line "No map" where there is none; Szczegoly the timeline of the running
+  clean or the last clean, and "Before that" in three columns. Their forms:
+  - one column (`narrow`, `split`): no box of its own, the blocks in the order
+    the boards give each state. Cleaning: the warnings, the map, "This clean", the
+    timeline, "Before that", the parts, the totals. Docked: the warnings, the
+    map, the last clean, the Dock, the parts, "Before that", the totals;
+  - the side column (`medium`, and `wide` below 1300px): Lista on the left (a
+    third of the width, 280 to 340px), the map above Szczegoly on the right;
+  - three columns (`wide` and `full`): Lista and Szczegoly 340px, the map in
+    the middle, 20px between them.
+- In a panel view that fills the window the page does not scroll; the zones
   do, in a window at least 650px high (`TALL` of `card/src/ui/form.ts`). In a
   lower one the view is not fixed: the card grows with its content and the page
   scrolls, as a card does (for example at 150% display scaling on a 1080p
   screen). A box that scrolls on its own is a named region the keyboard reaches
   (`useScrollRegions` of `card/src/ui/region.ts` names exactly the boxes the
   stylesheet lets scroll).
-- What scrolls in that view today: in "Now" with three columns each column (the
-  steps of a running clean, the column of the last clean, the tiles); in the
-  column of the last clean, where it leaves its steps at least 10rem (measured,
-  `roomy`), the steps between its head and the cleans before it and the totals
-  at the bottom; otherwise that column as a whole. With a map in two columns the
-  list beside the map scrolls as one, the map staying in view, the warnings at
-  its top, never over the focus; while a clean runs the tiles come before the
-  steps there and the list follows the newest step. Where the warnings leave
-  less than 10rem below them (the columns marked `crowded`), the columns scroll
-  as one, the warnings with them. "History": the list,
+- What scrolls in that view today: in "Now" Lista (the region "Now"), with the
+  warnings fixed at its top and never over the focus; Scena never, the map fills
+  it and stays in view; in Szczegoly the list of steps of its block (the region
+  "Timeline", or the last clean's steps), below the block's head, which stays in
+  place (the title and note, the last clean's headline), above "Before that". In the side column the map gives way
+  to Szczegoly last, down to 16rem for the map and 10rem of steps below the head
+  of the block (`--details-floor`). Where Szczegoly cannot keep that (`cramped`,
+  for example a window 700px high), it scrolls as a whole, its block with it.
+  Where the warnings leave Lista less than 10rem below them (`crowded`), Lista
+  scrolls as one, the warnings with them. A running clean's timeline follows its
+  newest step; its title and note stay in view above the steps.
+  "History": the list,
   and the facts with the timeline of a clean, as columns. When the clean shows a
   map, the map comes first, above the facts and the timeline, across both of their
   columns in a wide card, and the whole clean scrolls as one box under it (the
@@ -56,13 +72,17 @@ does today.
   box, 6.25 times the map as drawn). A remembered zoom is a fraction of the
   smaller whole map, so it looks 20% smaller than before. Pins keep their size,
   a twentieth of that box, so on the smaller map they lie closer and more of
-  them join into groups.
-- The three zoom buttons of the map lie in the lower right corner of the full
-  box the view fits the map in (not of the smaller map, nor of a view that is
-  larger than that box), on every screen, and stay there when it is zoomed. The
-  margin makes it less likely that they cover a corner of the map: it clears
-  them where that box is about 400px high or more; on a lower map the corner
-  is partly inside the buttons' band, and zooming moves a pin out.
+  them join into groups. Where a pin lies at the edge of the map in a fixed
+  view, it may reach over the padding of the panel (`.fixed > .panel:has(.map-pin)`
+  only), so that its marker is not cut off.
+- The three zoom buttons of the map are one pill inside the map, in the lower
+  right corner of the full box the view fits the map in (not of the smaller map,
+  nor of a view that is larger than that box), 8px from its edges, on every
+  screen, and stay there when it is zoomed: the section's colour at 92%, radius
+  12px, 4px of padding and gap, borderless buttons 36px square. The margin makes
+  it less likely that they cover a corner of the map: it clears them where that
+  box is about 400px high or more; on a lower map the corner is partly inside the
+  pill, and zooming moves a pin out.
 - Nothing can be moved while the map is larger than the view in neither
   direction (it needs a scale above the smaller room), so before then there is
   no drag, no grab cursor, no tab stop for the arrow keys, and one finger
@@ -97,8 +117,8 @@ does today.
   a phone each takes an equal share of the row, from the medium form they have
   14px of padding, 4px between them and 6px between the icon and the label; the
   current tab's icon and label are in the primary ink with a 2px line under it.
-- The type has five sizes: 24px planned for the running room (its heading is
-  22px now), 16px (the name, a headline), 14px (the body, a
+- The type has five sizes: 24px for the running room and its share, 16px (the
+  name, a headline), 14px (the body, a
   section's title), 13px (the small chrome: the pill, the battery, an action
   link) and 12px (labels, times, notes, detail lines).
 4. **Theme.** Colours come from theme variables; the colours of marks on the
@@ -153,7 +173,9 @@ Checking) and does not renumber this rule as 6. -->
    the app (a part's percent left and whole hours used, the total cleaning time
    in whole hours); otherwise as Home Assistant words them.
 7. **Warnings.** Warnings are visible without scrolling and take no space when
-   there are none.
+   there are none. In "Now" they are the first block of Lista (on a phone, the
+   first of the page), and in a fixed view they stay at the top of Lista while
+   the rest scrolls, never over the focus.
 
 - Texts live in the card's translations, in English and Polish, the same keys in
   both. States of the vacuum are worded by Home Assistant.
@@ -219,20 +241,27 @@ What the card does today, in every panel:
   filters (32px high) and the zoom buttons and pins of the map (at least 32px).
 - **Keyboard and focus:** everything that can be used is reached with Tab, in
   the order of reading; a box that scrolls on its own is a region with a name.
-  The focus is shown with an outline in the primary colour, drawn inside where
-  something scrolls so that it is not cut off. When content goes, the focus
-  moves to what took its place, not to the page; the steps of a last clean
-  that a newer clean replaces give it to "Details" (to the last clean itself
-  without a History tab), if they had it.
+  In "Now" Tab goes by zones, Lista, Scena, Szczegoly, each block in the order
+  it has there; on a phone, where the zones have no box, in the order of the
+  blocks on the screen (rule 7 and Layout). The focus is shown with an outline
+  in the primary colour, drawn inside where something scrolls so that it is not
+  cut off. When content goes, the focus moves to what took its place, not to
+  the page; the steps of a last clean that a newer clean replaces give it to
+  "Details" (to the headline of the last clean without a History tab), if they
+  had it.
 - **Nothing jumps:** "Show earlier" opens below its button; the steps of a
-  running clean stay at their end until the user scrolls away, also the list
+  running clean stay at their end until the user scrolls away, also the timeline
   beside the map in two columns; the user's last scroll of either counts when
   a change of width makes the other one scroll, which then starts at its top
   (not where the browser kept it, which may be its end) while the user is away
   from the end; a box that scrolls already is never moved by a change of its
-  size then; a new clean starts at its newest step; the history list keeps its place when a newer
-  clean arrives; a warning that comes or goes, a clean that starts or ends and a
-  change of width remount nothing.
+  size then; a new clean starts at its newest step; the history list keeps its
+  place when a newer clean arrives; a warning that comes or goes, a clean that
+  starts or ends and a change of width remount nothing. "Before that" is in one
+  place at a time (under the timeline in three columns, otherwise in Lista,
+  above the parts while a clean runs and below them when docked); when it
+  moves, a focus that was in it goes with it, to the same clean if it is listed
+  there, else to the section.
 
 ## Checking
 
@@ -260,7 +289,9 @@ What the card does today, in every panel:
   units with `withoutContainerUnits` of `card/e2e/card.ts`.
 - The browser specs in `card/e2e/` hold the rules that need a real browser:
   `card/e2e/width.spec.ts` (rule 1, every tab), `card/e2e/look.spec.ts` (rule 3,
-  every tab), `card/e2e/now-layout.spec.ts` and `card/e2e/panel.spec.ts`
+  every tab), `card/e2e/zones.spec.ts` (the zones as the boards draw them, what
+  scrolls, Polish labels in the narrowest zone), `card/e2e/now-layout.spec.ts`
+  and `card/e2e/panel.spec.ts`
   (rules 2, 7 and 8), and `card/e2e/history-map.spec.ts` (rule 2 for the map of
   a past clean: in view, one scrolling box, the wheel scrolls and Ctrl zooms, a
   tap hits a pin). The width and look specs walk the tabs by their buttons,
