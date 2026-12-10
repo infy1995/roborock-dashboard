@@ -562,7 +562,7 @@ dt {
   max-height: var(--map-max-height, 28rem);
   /* High enough for the buttons on the map, also with a very low map, which
      then lies in its middle. */
-  min-height: calc(32px + 2 * 8px);
+  min-height: calc(44px + 2 * 8px);
   /* A drag and a double click are for the map, not for selecting. */
   -webkit-user-select: none;
   user-select: none;
@@ -645,8 +645,8 @@ dt {
   box-sizing: border-box;
   width: ${FIT_WIDTH};
   height: ${FIT_HEIGHT};
-  min-width: calc(32px + 2 * 8px);
-  min-height: calc(32px + 2 * 8px);
+  min-width: calc(44px + 2 * 8px);
+  min-height: calc(44px + 2 * 8px);
   padding: 8px;
   display: flex;
   justify-content: flex-end;
@@ -661,6 +661,12 @@ dt {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 4px;
+  box-sizing: border-box;
+  padding: 4px;
+  border-radius: 12px;
+  /* The section's colour mixed with transparency, so that the map shows faintly
+     through; not opacity, which would fade the buttons. */
+  background: color-mix(in srgb, var(--rr-section) 92%, transparent);
   max-width: 100%;
   pointer-events: auto;
   /* Not the one of a map to drag, between the buttons. */
@@ -671,13 +677,13 @@ dt {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   min-height: 0;
   padding: 0;
-  border: 1px solid var(--divider-color);
+  border: 0;
   border-radius: 8px;
-  background: var(--card-background-color);
+  background: none;
   color: var(--primary-text-color);
 }
 .map-controls button[aria-disabled] {
