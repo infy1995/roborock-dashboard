@@ -168,6 +168,14 @@
       "height": null,
       "stage": "redesign",
       "demo": null
+    },
+    {
+      "file": "system-light.html",
+      "title": "Card system, light theme",
+      "width": 1440,
+      "height": null,
+      "stage": "redesign",
+      "demo": null
     }
   ]
 }
