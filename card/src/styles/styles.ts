@@ -1500,6 +1500,12 @@ dt {
     margin-inline: -16px;
     padding-inline: 16px;
   }
+  /* The side column is at the right edge of the card, where the 16px of the
+     padding are not all a pin needs (half its width and the edge of the picture,
+     which lies beyond the whole map): its map is that much narrower. */
+  .shell.fixed:is(.medium, .wide:not(.full)) .zone-scena:has(.map-pin) {
+    padding-inline-end: 8px;
+  }
   .fixed > .panel > * {
     flex: none;
   }

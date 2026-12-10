@@ -193,20 +193,28 @@ test('the layer of the pins does not widen the page', async ({ page }) => {
   expect(widths.content).toBe(widths.page);
 });
 
-test('a pin at the left edge of a map as wide as its column is whole in the panel view', {
+test('a pin at the right edge of a map as wide as its column is whole in the panel view', {
   tag: '@desktop',
 }, async ({ page }) => {
-  // High enough that the map fills the width of its column, which scrolls and so
-  // cuts off what stands out of it.
-  await page.setViewportSize({ width: 1100, height: 1100 });
+  // High enough that the map fills the width of Scena, which is at the right
+  // edge of the card, whose scrolling panel cuts off what stands out of it.
+  await page.setViewportSize({ width: 900, height: 1300 });
   const card = await openObstacles(page, { view: 'panel' });
   await expect(card.locator('.shell')).toHaveClass(/fixed/);
-  const chair = await box(pin(card, 'chair'));
+  const scena = await card
+    .locator('.zone-scena')
+    .evaluate((element) => element.clientWidth - Number.parseFloat(getComputedStyle(element).paddingInlineEnd));
+  expect((await box(card.locator('.map-whole'))).width).toBeCloseTo(scena, 0);
+  // A pin at the very edge of the picture, which is a little beyond the whole map.
+  const fabric = pin(card, 'fabric');
+  await fabric.evaluate((element: HTMLElement) => element.style.setProperty('--x', '1'));
+  await drawn(page);
+  const edge = await box(fabric);
   const column = await box(card.locator('.panel'));
-  expect(chair.x).toBeGreaterThanOrEqual(column.x);
-  // Its left edge is there to be tapped.
-  const head = { x: chair.x + 2, y: chair.y + chair.width / 2 };
-  expect(await hit(card, head)).toBe(NAMES.chair);
+  expect(edge.x + edge.width).toBeLessThanOrEqual(column.x + column.width);
+  // Its right edge is there to be tapped.
+  const head = { x: edge.x + edge.width - 2, y: edge.y + edge.width / 2 };
+  expect(await hit(card, head)).toBe(NAMES.fabric);
   // Only "Now" with its pins reaches over the padding of the card.
   const reach = () =>
     card.locator('.panel').evaluate((panel) => getComputedStyle(panel).marginLeft);
