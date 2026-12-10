@@ -174,6 +174,7 @@ function PastSteps({
   return (
     <Section
       class="past-steps"
+      icon="timeline"
       title={t('details.timeline')}
       {...scrollRegion(apart, t('details.timeline'))}
     >

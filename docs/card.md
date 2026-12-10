@@ -32,12 +32,12 @@ charges. Without a level it shows "–" and an empty icon. Each tab has an icon
 before its name.
 
 Every part of a panel stands in the same thin frame, with corners as round as
-your theme's cards up to 12 px, and a small title: the last
-clean, "Before that", "In total", the steps, the tiles, the days of the history
-and of the photos, and the details and timeline of a clean. The warnings have
-the same frame in your theme's warning colour. The header, the tabs and every
-panel share one width: at most 100rem, which is 1600 px at the browser's
-default text size and grows with larger text, in the middle of a wider screen.
+your theme's cards up to 12 px, and a small title: the last clean, "Before
+that", "In total", the steps, the tiles, the days of the history and of the
+photos, and the details and timeline of a clean. The warnings have the same
+frame in your theme's warning colour. The header, the tabs and every panel share
+one width: at most 100rem, which is 1600 px at the browser's default text size
+and grows with larger text, in the middle of a wider screen.
 
 ## Now
 

@@ -91,6 +91,10 @@ does today.
 5. **Rows.** In rows of a list the label is on the left and the value on the
    right, in the same place in every row; values are short enough that they
    never push labels around.
+
+<!-- A new list, so that Markdown keeps the number 11 (rules 8 to 10 follow in
+Checking) and does not renumber this rule as 6. -->
+
 11. **One icon per meaning.** An icon is one of `ui/icons.ts`, drawn with `Icon`;
    each meaning has one icon wherever it appears, and no icon serves two
    meanings. The glyphs of `ui/kinds.ts` (obstacle kinds and their fallback) are

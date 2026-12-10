@@ -157,8 +157,8 @@ nav button[aria-current] {
   box-sizing: border-box;
   padding: 8px 16px 12px;
   border: 1px solid var(--divider-color);
-  /* The radius of the theme's cards, at most 12px. A panel
-     view makes its card square and keeps the theme's radius aside. */
+  /* The radius of the theme's cards, at most 12px. A panel view makes its card
+     square and keeps the theme's radius aside. */
   border-radius: min(var(--restore-card-border-radius, var(--ha-card-border-radius, 12px)), 12px);
 }
 .section + .section {
