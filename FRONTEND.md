@@ -21,9 +21,9 @@ does today.
    others.
 
 - Columns follow the width of the card (the forms `narrow`, `split`, `medium`,
-  `wide`) and, for three columns of "Now", the width of the panel (from
-  1400px, in the wide form). The stylesheet places one tree (rule 8), so nothing
-  loses its state when the width changes.
+  `wide`) and, for three columns of "Now", its width again (`full`: from
+  1300px of content, in the wide form). The stylesheet places one tree
+  (rule 8), so nothing loses its state when the width changes.
 - In a panel view that fills the window the page does not scroll; the columns
   do. A box that scrolls on its own is a named region the keyboard reaches
   (`useScrollRegions` of `card/src/ui/region.ts` names exactly the boxes the

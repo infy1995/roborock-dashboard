@@ -66,7 +66,7 @@ changes bump the minor version.
   obstacle. Select one to see what it is and its photo; with "Save obstacle
   photos" off, the photo is shown and not saved. If you turned on the Roborock
   integration's own obstacle drawing, you can turn it off to avoid double marks.
-- **"Now" uses a large screen.** From about 1400 px wide (a panel view on a
+- **"Now" uses a large screen.** From about 1300 px of content (a panel view on a
   monitor) "Now" has three columns: tiles on the left, the map in the middle
   and the clean on the right; they stay while a clean runs. There the cleans
   before the last one and the totals stay at the bottom, and in a window high

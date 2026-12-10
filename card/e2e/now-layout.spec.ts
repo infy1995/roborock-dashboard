@@ -1,4 +1,4 @@
-// The columns of "Now": from 1400 px of panel the tiles left of the map and the
+// The columns of "Now": from 1300 px of content (`full`) the tiles left of the map and the
 // clean right of it, in at most 100rem in the middle; below that the map beside
 // the clean with the tiles under it, and in a narrow card all stacked. The demo's
 // vacuum has values of core for every tile.

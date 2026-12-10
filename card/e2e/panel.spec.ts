@@ -186,7 +186,7 @@ test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
     await expectStill(page, card);
     const steps = card.locator('.steps');
     expect(await overflows(steps)).toBe(true);
-    // Each half of the card, the tiles left of the steps, as from 1400 px.
+    // Each half of the card, the tiles left of the steps, as from 1300 px of content.
     const half = (1440 - 32 - 16) / 2;
     expect((await steps.boundingBox())!.width).toBe(half);
     const tiles = (await card.locator('.tiles').boundingBox())!;

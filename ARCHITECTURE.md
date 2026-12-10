@@ -822,7 +822,8 @@ scrolls) and the focus back itself, as the page is shorter meanwhile.
 
 The layout goes by the width of the card, which the shell measures on its own
 wrapper (`useForm`, with a `ResizeObserver`) and turns into one of four forms:
-`narrow`, `split`, `medium` and `wide`. A form is left only a little below the
+`narrow`, `split`, `medium` and `wide`; a `wide` card of at least 1300 px of
+content also has the class `full` (three columns of "Now"). A form is left only a little below the
 width it is entered at, and a card without a width (a hidden tab) keeps its
 form; without a `ResizeObserver` it stays `narrow`. The form is a class of the
 wrapper and the `form` property of the panels. A panel renders the same tree in
@@ -967,9 +968,9 @@ Rules of the card:
   (`.now-warnings`, nothing without one), the map frame, the clean (`.steps`
   or `.beside`) and the tiles (`.tiles`), in this order, which is the order of
   reading and of the Tab key. The stylesheet places them: stacked in a narrow
-  card, the map beside the clean and the tiles below 1400 px of panel, and from
-  1400 px in the wide form (a container query on `.panel` and the `wide`
-  class) three columns with the warnings and the tiles left of the map by grid
+  card, the map beside the clean and the tiles below 1300 px of content, and from
+  1300 px of content (the `full` class that `useForm` gives only to `wide`)
+  three columns with the warnings and the tiles left of the map by grid
   placement. There the order on the screen differs from the order of reading;
   that is accepted, as the map stays where its zoom and pins are and the
   keyboard goes map, clean, tiles. While a clean runs `.now-columns` has the

@@ -176,15 +176,15 @@ Where the map stands goes by the width of the card, not of the screen:
 | --- | --- |
 | below 560 px (a phone, most columns of a dashboard) | The map, below it the steps or the last clean, then the [tiles](#tiles). |
 | 560 to 999 px | The map beside them, in two equal columns; the tiles below the steps or the last clean. |
-| 1000 to 1399 px (for example a panel view on a laptop) | A large map, with the steps or the last clean in a narrow column on its right and the tiles below them. |
-| from 1400 px (for example a panel view on a monitor) | Three columns: the tiles on the left, the map in the middle, the steps or the last clean on the right. "Now" is then at most 100rem wide (1600 px at the default text size), in the middle of the card. |
+| 1000 to 1299 px (for example a panel view on a laptop) | A large map, with the steps or the last clean in a narrow column on its right and the tiles below them. |
+| from 1300 px (for example a panel view on a monitor, or on a laptop with the side bar of Home Assistant closed) | Three columns: the tiles on the left, the map in the middle, the steps or the last clean on the right. "Now" is then at most 100rem wide (1600 px at the default text size), in the middle of the card. |
 
 The map is at most 448 px high; from 700 px inside the card it may use the
 height of the window less the room for what is above it, if that is more. So
 that a scrollbar cannot make the card jump to and fro, it returns to a narrower
-layout only 24 px below the width at which it took the wider one; the three
-columns from 1400 px have no such margin. Without a map the steps or the last
-clean and the tiles share the width, the tiles on the left from 1400 px, and
+layout only 24 px below the width at which it took the wider one, also the three
+columns from 1300 px. Without a map the steps or the last
+clean and the tiles share the width, the tiles on the left from 1300 px, and
 either one alone takes all of it. In a
 [panel view](#panel-view) the map is as large as its column holds instead.
 
@@ -498,14 +498,14 @@ the whole page. From 700 px inside the card, in a window at least 500 px high,
 it fills the window below the header of Home Assistant and the page does not
 scroll. What does not fit scrolls on its own:
 
-- "Now", below 1400 px: the column beside the map scrolls as one list, with the
+- "Now", below 1300 px: the column beside the map scrolls as one list, with the
   warnings first, which stay at its top. Between cleans the last clean comes
   next, then the tiles. While the vacuum cleans the tiles come first and the
   steps last, so that the list ends at the newest step and follows it like the
   steps of three columns. "Show earlier" makes the list longer. The map stays
   where it is: its frame fills its column, and the whole map in it is as large
   as the column holds and stays wholly on the screen.
-- "Now", from 1400 px: the tiles and the clean each scroll in their column, the
+- "Now", from 1300 px: the tiles and the clean each scroll in their column, the
   warnings above the tiles stay in view. Between cleans "Before that" and "In
   total" stay at the bottom of the column. Where the column has room for at
   least 10rem of steps, a last clean with steps takes the height of its column:
