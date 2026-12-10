@@ -193,9 +193,11 @@ integration draws in its image entity of that map, so the card shows what Home
 Assistant shows there, and it changes when the integration draws a new one.
 
 Where the map stands goes by the width of the card, see
-[Where things stand](#where-things-stand). The map is at most 448 px high; from
-700 px inside the card it may use the height of the window less the room for what
-is above it, if that is more. So that a scrollbar cannot make the card jump to
+[Where things stand](#where-things-stand). In a card the map is as high as its
+width gives it, up to a cap: 28 rem (448 px at the default text size) in one
+column, 30 rem in the side column (from 700 px inside the card; it does not grow
+with the window) and, in three columns (from 1300 px), the larger of 28 rem and
+the height of the window less 14 rem. So that a scrollbar cannot make the card jump to
 and fro, it returns to a narrower layout only 24 px below the width at which it
 took the wider one, also the three columns from 1300 px. In a
 [panel view](#panel-view) the map is as large as its place holds instead.
@@ -214,7 +216,6 @@ not leave when the map is zoomed, zoom in, zoom out and show the whole map
 again. The margin makes it less likely that they cover a corner of the map: it
 clears them where the place is about 400 px high or more; on a lower map the
 corner of the map may still lie under them, and zooming in moves it out.
-In a card the map is as high as its width gives it, in the side column of a card at most 30 rem (it does not grow with the window); in three columns at most the larger of 28 rem and the height of the window less 14 rem. In a [panel view](#panel-view) it fills its column.
 The frame is as wide as the map's place on the card (in a
 [panel view](#panel-view) as high as its column too); the whole map lies in the
 middle of it, and a zoomed one spreads into the empty sides. It can be moved as
@@ -540,7 +541,10 @@ scaling, is not filled by the card: the page scrolls instead of the columns, as
 it does for a card. In the side column (below 1300 px) the right column, below the
 map, scrolls as a whole when the map's 16 rem and the title of the timeline or the
 last clean would leave its steps less than 10 rem; at the default text size that
-is a window up to about 720 px high, and a larger text makes it higher. The
+is a window up to about 720 px high, and a larger text makes it higher. Where
+a very large text in a low window would leave the right column less than
+10 rem under a map of 16 rem, the map gives way instead, down to a little over
+half of the column, so that both stay usable. The
 window of a 1920×1080 screen at 125% scaling (about 1536×730) is a panel view:
 three columns, which hold the steps without scrolling the column as a whole; with
 the side bar of Home Assistant open the content is about 1250 px, the side column,
