@@ -88,9 +88,17 @@ function boxesIn(root: HTMLElement): HTMLElement[] {
   });
 }
 
-/** Sets or takes away the attributes of a region on each box that may scroll. */
+/**
+ * Sets or takes away the attributes of a region on each box that may scroll. A
+ * box that stops being one while it has the focus (the window got lower, so its
+ * zone scrolls instead) would drop the focus to the page: it goes to the box
+ * that scrolls now, the one around it or else the one in it.
+ */
 export function markScrolling(root: HTMLElement): void {
   const boxes = [root, ...root.querySelectorAll<HTMLElement>(`[${SCROLL_NAME}]`)];
+  const scope = root.getRootNode() as Document | ShadowRoot;
+  const focused = scope.activeElement;
+  let lost: HTMLElement | null = null;
   for (const box of boxes) {
     const name = box.getAttribute(SCROLL_NAME);
     if (name === null) {
@@ -102,9 +110,17 @@ export function markScrolling(root: HTMLElement): void {
       box.setAttribute('role', 'region');
       box.setAttribute('aria-label', name);
     } else {
+      if (box === focused) {
+        lost = box;
+      }
       box.removeAttribute('tabindex');
       box.removeAttribute('role');
       box.removeAttribute('aria-label');
     }
+  }
+  if (lost) {
+    const now = '[role="region"][tabindex]';
+    const next = lost.parentElement?.closest<HTMLElement>(`${now}[${SCROLL_NAME}]`) ?? lost.querySelector<HTMLElement>(now);
+    next?.focus({ preventScroll: true });
   }
 }

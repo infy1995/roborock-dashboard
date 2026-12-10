@@ -44,6 +44,42 @@ describe('the boxes that may scroll', () => {
     ]);
   });
 
+  it('hand the focus to the box that scrolls now, not to the page, when the focused one stops', () => {
+    const root = document.body.appendChild(document.createElement('div'));
+    root.innerHTML =
+      '<div data-scroll-name="Details" style="overflow-y: auto"><div data-scroll-name="Steps" style="overflow-y: auto"></div></div>';
+    const [zone] = [...root.children] as HTMLElement[];
+    const steps = zone.firstElementChild as HTMLElement;
+    zone.style.overflowY = 'visible';
+    markScrolling(root);
+    steps.focus();
+    expect(document.activeElement).toBe(steps);
+    // The window is lower: the steps no longer scroll, their zone does.
+    steps.style.overflowY = 'visible';
+    zone.style.overflowY = 'auto';
+    markScrolling(root);
+    expect(attributes(steps)).toEqual([null, null, null]);
+    expect(document.activeElement).toBe(zone);
+    // And back: the zone stops, the steps scroll again.
+    steps.style.overflowY = 'auto';
+    zone.style.overflowY = 'visible';
+    markScrolling(root);
+    expect(document.activeElement).toBe(steps);
+  });
+
+  it('keep the focus of a box that is not one that stopped', () => {
+    const root = document.body.appendChild(document.createElement('div'));
+    root.innerHTML = '<div data-scroll-name="A" style="overflow-y: auto"></div><button></button>';
+    const [box, button] = [...root.children] as HTMLElement[];
+    markScrolling(root);
+    button.focus();
+    markScrolling(root);
+    expect(document.activeElement).toBe(button);
+    box.focus();
+    markScrolling(root);
+    expect(document.activeElement).toBe(box);
+  });
+
   it('are read again at each render, the box itself included', async () => {
     function Box({ scrolls }: { scrolls: boolean }) {
       const ref = useRef<HTMLDivElement>(null);
