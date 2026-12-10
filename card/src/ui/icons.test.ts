@@ -1,3 +1,4 @@
+import { mdiFloorPlan } from '@mdi/js';
 import { ICONS, type IconName } from './icons';
 import { glyphOf, GLYPHS } from './kinds';
 
@@ -13,6 +14,10 @@ describe('the icons of the card', () => {
   it('draws a low battery as a battery, not as the generic warning triangle', () => {
     // A specific case of a general meaning (FRONTEND rule 11), with a glyph of its own.
     expect(ICONS.lowBattery).not.toBe(ICONS.warning);
+  });
+
+  it('area is drawn as a floor plan, as on the boards', () => {
+    expect(ICONS.area).toBe(mdiFloorPlan);
   });
 
   it('reuses no glyph of an obstacle kind for another meaning', () => {

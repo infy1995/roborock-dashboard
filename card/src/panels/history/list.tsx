@@ -1,5 +1,5 @@
-// The past cleans by day, newest first.
-import { useLayoutEffect, useRef } from 'preact/hooks';
+// The past cleans, newest first, in one section, grouped by the day they began on.
+import { useId, useLayoutEffect, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { HistoryPayload, RecordSummary } from '../../data/types';
 import { beganAt, dayLabel, formatTime } from '../../format/dates';
@@ -62,17 +62,26 @@ function Row({
       state={record.result}
       current={current}
       onOpen={onOpen}
+      // Shown only where the clean replaces the list (a phone).
+      chevron
     />
   );
 }
 
-/** The cleans, newest first, under the day each began on. */
+/**
+ * The cleans, newest first, under the day each began on, with an id of the day
+ * that is one word (`aria-labelledby` reads a list of ids): its local date, or
+ * `none` for the cleans without a begin.
+ */
 function byDay(records: RecordSummary[]) {
-  const days: { key: string; records: RecordSummary[] }[] = [];
+  const days: { key: string; id: string; records: RecordSummary[] }[] = [];
   for (const record of records) {
-    const key = new Date(beganAt(record)).toDateString();
+    const date = new Date(beganAt(record));
+    const key = date.toDateString();
     if (days.at(-1)?.key !== key) {
-      days.push({ key, records: [] });
+      const id =
+        record.begin === null ? 'none' : `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+      days.push({ key, id, records: [] });
     }
     days.at(-1)!.records.push(record);
   }
@@ -93,6 +102,8 @@ function Cleans({
   const sorted = newestFirst(records);
   const older = moreError !== undefined || records.length < total;
   const root = useRef<HTMLDivElement>(null);
+  // The ids of the day labels, apart from those of another card on the page.
+  const ids = useId();
   const rows = () => root.current!.querySelectorAll<HTMLButtonElement>('.record');
   // The box that scrolls the list: the zone List around it, where the
   // stylesheet lets it scroll; on a phone none, as the page scrolls it.
@@ -171,23 +182,31 @@ function Cleans({
     <div class="history" ref={root}>
       {!complete && <Notice>{t('history.loading_older')}</Notice>}
       {complete && records.length === 0 && <Notice>{t('history.empty')}</Notice>}
-      {byDay(sorted).map((day) => (
-        <Section class="day" key={day.key} title={dayLabel(day.records[0].begin, now, t, language)}>
-          <ul>
-            {day.records.map((record) => (
-              <li key={record.record_id}>
-                <Row
-                  record={record}
-                  t={t}
-                  language={language}
-                  current={record.record_id === selected}
-                  onOpen={() => nav.open('history', record.record_id)}
-                />
-              </li>
-            ))}
-          </ul>
+      {sorted.length > 0 && (
+        // One section; each day a group named by its quiet label, not a heading.
+        <Section class="cleans">
+          {byDay(sorted).map((day) => (
+            <div class="day" key={day.key} role="group" aria-labelledby={`${ids}-${day.id}`}>
+              <span class="day-label" id={`${ids}-${day.id}`}>
+                {dayLabel(day.records[0].begin, now, t, language)}
+              </span>
+              <ul>
+                {day.records.map((record) => (
+                  <li key={record.record_id}>
+                    <Row
+                      record={record}
+                      t={t}
+                      language={language}
+                      current={record.record_id === selected}
+                      onOpen={() => nav.open('history', record.record_id)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </Section>
-      ))}
+      )}
       {moreError !== undefined && <Notice alert>{t('history.more_failed')}</Notice>}
       {older && (
         // One button for both, so that it keeps the focus when a request fails.

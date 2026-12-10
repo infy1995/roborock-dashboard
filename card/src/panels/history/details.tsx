@@ -6,18 +6,18 @@ import { useMemo, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import { AWAY } from '../../data/client';
 import type { RecordPayload } from '../../data/types';
-import { dayLabel, formatTime } from '../../format/dates';
+import { dayAndTime, formatTime } from '../../format/dates';
 import { formatError, typeName, withAreaNames } from '../../format/labels';
 import { groupSteps } from '../../format/steps';
 import { DASH, formatArea, formatDuration } from '../../format/values';
 import type { MessageKey, Translate } from '../../i18n';
-import { FactList } from '../../ui/blocks';
+import { CleanHeadline, FactList, Stat, StatGrid } from '../../ui/blocks';
+import type { IconName } from '../../ui/icons';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { Zone, type ZoneScroll } from '../../ui/panel-layout';
 import { Section } from '../../ui/section';
-import { Timeline } from '../../ui/timeline';
+import { StepsSection, Timeline } from '../../ui/timeline';
 import { PastMap } from './past-map';
-import { Result } from './result';
 
 interface DetailsProps extends PanelProps {
   recordId: number;
@@ -87,10 +87,19 @@ function Clean({
     value === null || record.dust_count_supported
       ? count(value)
       : t(value > 0 ? 'details.yes' : 'details.no');
-  const facts: [MessageKey, string][] = [
-    ['details.area', formatArea(record.cleaned_area_m2, language)],
-    ['details.duration', formatDuration(record.duration_s, t)],
-    ['details.end', formatTime(record.end)],
+  // How long it took, until when: without an end the duration alone (a dash
+  // without either), a dash for a duration not reported.
+  const duration = formatDuration(record.duration_s, t);
+  const time =
+    record.end === null ? duration : t('details.time_until', { duration, end: formatTime(record.end) });
+  // A past clean shows what the robot did not report: a dash in its tile.
+  const tiles: [IconName, MessageKey, string][] = [
+    ['area', 'details.area', formatArea(record.cleaned_area_m2, language)],
+    ['time', 'details.time', time],
+    ['mopWash', 'details.mop_washes', count(record.wash_count)],
+    ['dustEmpty', 'details.dust_emptying', dust(record.dust_collection_status)],
+  ];
+  const rows: [MessageKey, string][] = [
     ['details.start_type', typeName('start_type', record.start_type, t, record.raw_start_type)],
     ['details.clean_type', typeName('clean_type', record.clean_type, t, record.raw_clean_type)],
     [
@@ -98,25 +107,23 @@ function Clean({
       typeName('finish_reason', record.finish_reason, t, record.raw_finish_reason),
     ],
     ['details.passes', count(record.clean_times)],
-    ['details.mop_washes', count(record.wash_count)],
-    ['details.dust_emptying', dust(record.dust_collection_status)],
     ['details.error', formatError(record.error, t)],
   ];
+  // The heading, the facts, the timeline: blocks of their own, which the
+  // stylesheet places (in three columns the heading and the facts under the
+  // map, the timeline beside them).
   return (
     <>
+      <CleanHeadline class="clean-head" result={record.result} t={t}>
+        <h2>{record.begin === null ? DASH : dayAndTime(record.begin, new Date(), t, language)}</h2>
+      </CleanHeadline>
       <Section class="clean-facts">
-        <h2>
-          {record.begin === null
-            ? DASH
-            : t('details.headline', {
-                day: dayLabel(record.begin, new Date(), t, language),
-                time: formatTime(record.begin),
-              })}
-        </h2>
-        <p class="result secondary">
-          <Result result={record.result} t={t} />
-        </p>
-        <FactList rows={facts.map(([label, value]) => [t(label), value])} />
+        <StatGrid>
+          {tiles.map(([icon, label, value]) => (
+            <Stat key={label} icon={icon} label={t(label)} value={value} />
+          ))}
+        </StatGrid>
+        <FactList rows={rows.map(([label, value]) => [t(label), value])} />
       </Section>
       <PastSteps record={record} t={t} />
     </>
@@ -141,13 +148,15 @@ function PastSteps({ record, t }: { record: RecordPayload; t: Translate }) {
   if (message === undefined) {
     return null;
   }
+  // A past clean starts at its first step: its steps do not grow.
+  const listed = status === 'ready' && groups.length > 0;
   return (
-    <Section class="past-steps" icon="timeline" title={t('details.timeline')}>
-      {status === 'ready' && groups.length > 0 ? (
+    <StepsSection class="past-steps" listed={listed} t={t}>
+      {listed ? (
         <Timeline groups={groups} rooms={withAreaNames(record.rooms ?? {}, events!, t)} t={t} />
       ) : (
         <p class="secondary">{t(message)}</p>
       )}
-    </Section>
+    </StepsSection>
   );
 }

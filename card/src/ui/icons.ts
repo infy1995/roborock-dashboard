@@ -18,6 +18,7 @@ import {
   mdiFan,
   mdiFilterVariant,
   mdiFitToScreenOutline,
+  mdiFloorPlan,
   mdiFlagCheckered,
   mdiHistory,
   mdiHomeImportOutline,
@@ -28,7 +29,6 @@ import {
   mdiPlayCircleOutline,
   mdiPlus,
   mdiRobotVacuum,
-  mdiRulerSquare,
   mdiSigma,
   mdiStarOutline,
   mdiTimelineClockOutline,
@@ -47,7 +47,7 @@ export const ICONS = {
   // What a clean has.
   currentClean: mdiPlayCircleOutline,
   start: mdiPlay,
-  area: mdiRulerSquare,
+  area: mdiFloorPlan,
   time: mdiTimerOutline,
   timeline: mdiTimelineClockOutline,
   mopWash: mdiWater,
@@ -77,9 +77,11 @@ export const ICONS = {
   zoomFit: mdiFitToScreenOutline,
   star: mdiStarOutline,
   delete: mdiDeleteOutline,
+  close: mdiClose,
+  // Directions: back to the previous (the way back of an opened clean, the
+  // previous photo), on to the next (a row that opens, the next photo).
   previous: mdiChevronLeft,
   next: mdiChevronRight,
-  close: mdiClose,
 } as const satisfies Record<string, string>;
 
 /** What an icon can mean. */

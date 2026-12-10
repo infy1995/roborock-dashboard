@@ -224,20 +224,18 @@ for (const screen of [
     const panel = (await card.locator('.zones').boundingBox())!;
     expect(panel.width).toBe(content);
     expect(panel.x).toBe(outer.x + 17 + (inside - content) / 2);
-    // Details is the third column of 340 px: the facts and the timeline in it,
-    // one under the other.
-    for (const column of ['.clean-facts', '.past-steps']) {
-      const box = (await card.locator(`.zone-details > ${column}`).boundingBox())!;
-      expect(Math.abs(box.width - 340)).toBeLessThanOrEqual(1);
-    }
+    // The timeline is the third column of 340 px; the heading and the facts are
+    // under the map, as wide as it (expectColumns).
+    const steps = (await card.locator('.zone-details > .past-steps').boundingBox())!;
+    expect(Math.abs(steps.width - 340)).toBeLessThanOrEqual(1);
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, `monitor-${screen.width}x${screen.height}-history`);
 
-    // The newest clean: the map of the clean over its facts and its steps.
+    // The newest clean: the map of the clean over its heading and facts, its steps beside them.
     await card.locator('.record').first().click();
-    await expect(card.locator('dt').filter({ visible: true })).toHaveCount(10);
-    await expect(card.locator('dl > div', { hasText: 'Duration' }).locator('dd')).toHaveText(
-      '15 min',
+    await expect(card.locator('dt').filter({ visible: true })).toHaveCount(5);
+    await expect(card.locator('.stat', { hasText: 'Time' }).locator('.stat-value')).toHaveText(
+      /^15 min, until \d\d:\d\d$/,
     );
     await expect(card.locator('.past-steps .step').filter({ visible: true })).toHaveCount(2);
     await expect(card.locator('.past-map .map-frame')).toHaveCount(1);
@@ -250,6 +248,10 @@ for (const screen of [
     const label = (await card.locator('dt').first().boundingBox())!;
     const value = (await card.locator('dd').first().boundingBox())!;
     expect(value.x - label.x).toBeLessThanOrEqual(268);
+    // Under the map the rows stand in two columns: the second beside the first.
+    const second = (await card.locator('dt').nth(1).boundingBox())!;
+    expect(Math.abs(second.y - label.y)).toBeLessThanOrEqual(1);
+    expect(second.x).toBeGreaterThan(label.x + facts.width / 3);
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, `monitor-${screen.width}x${screen.height}-clean`);
   });

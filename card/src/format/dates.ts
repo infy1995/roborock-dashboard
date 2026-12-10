@@ -62,6 +62,24 @@ export function shortDayLabel(iso: string | null, now: Date, t: Translate, langu
 }
 
 /**
+ * When a clean began, its day and time ("Today, 08:45"): with the long day
+ * (`dayLabel`) where it stands on its own, the short one (`shortDayLabel`) in a
+ * narrow cell. Shared by the heading of a clean in History and "Before that".
+ */
+export function dayAndTime(
+  iso: string | null,
+  now: Date,
+  t: Translate,
+  language: string,
+  short = false,
+): string {
+  return t('details.headline', {
+    day: (short ? shortDayLabel : dayLabel)(iso, now, t, language),
+    time: formatTime(iso),
+  });
+}
+
+/**
  * The day of a time: today, yesterday or the weekday and date, with the year if
  * it is not that of `now`.
  */

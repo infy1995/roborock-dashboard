@@ -1,7 +1,7 @@
 // The small blocks that sections hold: number tiles, rows of a label and a value,
 // the parts and the cleans of a list. Each is the same wherever it is used, so
 // that "Now" and "History" look alike. Nothing here changes anything on the vacuum.
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, Ref } from 'preact';
 import type { Part, PartKey } from '../data/facts';
 import type { RecordSummary } from '../data/types';
 import { formatPercent, formatWhole } from '../format/values';
@@ -47,6 +47,50 @@ export function Chip({
       {dot && <span class={dot === 'success' ? 'chip-dot success' : 'chip-dot'} aria-hidden="true" />}
       {children}
     </span>
+  );
+}
+
+/**
+ * How a clean ended, beside its headline: its icon (a check in a circle or a
+ * warning triangle, in the colour of what it means) and its word. The icon says
+ * it too, so it is not read twice.
+ */
+export function ResultMark({ result, t }: { result: 'completed' | 'interrupted'; t: Translate }) {
+  return (
+    <span class={`result-mark ${result}`}>
+      <Icon name={result === 'completed' ? 'completed' : 'warning'} />
+      {t(`clean.${result}`)}
+    </span>
+  );
+}
+
+/**
+ * The headline of one clean with how it ended (`ResultMark`) beside it, wrapping
+ * under it where the line is too narrow: the last clean of "Now" and the clean
+ * shown in History. The panel gives the headline itself and its size.
+ */
+export function CleanHeadline({
+  result,
+  t,
+  class: extra,
+  headRef,
+  tabIndex,
+  children,
+}: {
+  result: 'completed' | 'interrupted';
+  t: Translate;
+  /** What the headline is, for the stylesheet. */
+  class?: string;
+  headRef?: Ref<HTMLDivElement>;
+  /** -1 where the focus may come to it, not by Tab. */
+  tabIndex?: number;
+  children: ComponentChildren;
+}) {
+  return (
+    <div class={['clean-headline', extra].filter(Boolean).join(' ')} ref={headRef} tabIndex={tabIndex}>
+      {children}
+      <ResultMark result={result} t={t} />
+    </div>
   );
 }
 
@@ -140,6 +184,7 @@ export function RecordRow({
   onOpen,
   t,
   class: extra,
+  chevron = false,
 }: {
   record: RecordSummary;
   /** When it began: the time, with its day where the list does not give one. */
@@ -154,6 +199,11 @@ export function RecordRow({
   t: Translate;
   /** What the row is, for the stylesheet. */
   class?: string;
+  /**
+   * A chevron after the result, that the row opens a page of its own: the list
+   * of History, which shows it only where the clean replaces the list (a phone).
+   */
+  chevron?: boolean;
 }) {
   const result = t(`clean.${state}`);
   const classes = ['record', extra].filter(Boolean).join(' ');
@@ -167,6 +217,11 @@ export function RecordRow({
       <span class={`record-state ${state}`}>
         <Icon name={state === 'completed' ? 'completed' : 'warning'} label={result} />
       </span>
+      {chevron && (
+        <span class="record-chevron" aria-hidden="true">
+          <Icon name="next" size={20} />
+        </span>
+      )}
     </>
   );
   return onOpen === undefined ? (

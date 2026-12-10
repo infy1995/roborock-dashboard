@@ -63,7 +63,8 @@ const zoomOf = (card: Locator) =>
 test('in a fixed view the map stays in view while the clean scrolls, the wheel over it zooms', {
   tag: '@desktop',
 }, async ({ page }) => {
-  // Low enough that the facts and the timeline do not fit their column.
+  // Low enough that the heading and the facts do not fit under the map: they
+  // scroll with the timeline in the third column (cramped).
   await page.setViewportSize({ width: 1440, height: 700 });
   const card = await openClean(page, 'panel');
   const view = card.locator('.past-map .map-view');
@@ -71,7 +72,7 @@ test('in a fixed view the map stays in view while the clean scrolls, the wheel o
   // No box that scrolls holds the map; the clean is the region "Clean" beside it.
   expect(await scrollBoxes(card)).toEqual([]);
   const clean = card.getByRole('region', { name: 'Clean', exact: true });
-  await expect(clean).toHaveClass('zone-details');
+  await expect(clean).toHaveClass('zone-details cramped');
   expect(await clean.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
   const map = (await view.boundingBox())!;
   // The wheel over the clean scrolls it; the map does not move.
@@ -128,14 +129,25 @@ for (const size of [
     const lineZone = (await none.locator('.zone-stage').boundingBox())!;
     expect(near(line.y, lineZone.y)).toBe(true);
     expect(line.height).toBeLessThan(80);
-    // Details where the clean belongs: beside the map in three columns, right
-    // under the line in the side column, with no empty band between them.
-    const details = (await none.locator('.zone-details').boundingBox())!;
+    // The clean right under the line, with no empty band between them: Details
+    // in the side column; in three columns the heading (Details has no box),
+    // then the facts, as high as their content, not stretched over the rest of
+    // the column.
     if (size.width === 900) {
+      const details = (await none.locator('.zone-details').boundingBox())!;
       expect(details.y - (lineZone.y + lineZone.height)).toBeCloseTo(16, 0);
       expect(lineZone.height).toBeLessThan(80);
     } else {
-      expect(near(details.y, lineZone.y)).toBe(true);
+      const head = (await none.locator('.zone-details > .clean-head').boundingBox())!;
+      expect(head.y - (line.y + line.height)).toBeCloseTo(12, 0);
+      const facts = none.locator('.zone-details > .clean-facts');
+      const filled = await facts.evaluate(
+        (section) =>
+          section.lastElementChild!.getBoundingClientRect().bottom +
+          Number.parseFloat(getComputedStyle(section).paddingBottom) -
+          section.getBoundingClientRect().bottom,
+      );
+      expect(Math.abs(filled)).toBeLessThanOrEqual(1);
     }
   });
 }
@@ -229,7 +241,7 @@ for (const where of ['panel', 'narrow'] as const) {
   });
 }
 
-// Low enough that the facts and the timeline do not fit their column: the clean
+// Low enough that the heading and the facts do not fit under the map: the clean
 // scrolls beside the map, and nothing, the buttons on the map included, is cut off.
 test.describe('a low wide panel view with a map', { tag: '@desktop' }, () => {
   test.use({ viewport: { width: 1440, height: 660 } });
@@ -243,7 +255,7 @@ test.describe('a low wide panel view with a map', { tag: '@desktop' }, () => {
     expect(await scrollBoxes(card)).toEqual([]);
     await expect(card.getByRole('region')).toHaveCount(2);
     await expect(card.getByRole('region', { name: 'List of cleans', exact: true })).toHaveCount(1);
-    await expect(card.getByRole('region', { name: 'Clean', exact: true })).toHaveClass('zone-details');
+    await expect(card.getByRole('region', { name: 'Clean', exact: true })).toHaveClass('zone-details cramped');
     expect(await cleanBox(card).evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
     await expect(card.locator('.past-map .map-view')).toBeInViewport({ ratio: 1 });
     // The three zoom buttons: a loop over none would pass without checking anything.

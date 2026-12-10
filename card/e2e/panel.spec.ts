@@ -117,12 +117,13 @@ for (const screen of [
       // The zone List is the box that scrolls the list.
       const list = card.locator('.zones-history > .zone-list');
       expect(await overflows(list)).toBe(true);
-      // "Show older" left the list at the first of the new cleans.
-      await wheel(page, list, -10000);
-      await expect.poll(() => scrolled(list)).toBe(0);
+      // The list scrolls with the wheel both ways; where its rows nearly fit,
+      // "Show older" may leave it at its top, so down first.
       await wheel(page, list, 10000);
       expect(await fromEnd(list)).toBeLessThan(1);
       await expect(card.locator('.record').last()).toBeInViewport({ ratio: 1 });
+      await wheel(page, list, -10000);
+      await expect.poll(() => scrolled(list)).toBe(0);
       await card.locator('.record').nth(LONG).click();
       await expect.poll(() => card.locator('.past-steps .step').count()).toBeGreaterThan(5);
       await expectStill(page, card);
@@ -130,19 +131,21 @@ for (const screen of [
   });
 }
 
-// Low enough that the facts of a clean do not fit either. The cleans here have no
-// map ('no-map'); with one the map stays beside them (history-map.spec.ts).
+// Low enough that the steps of a long clean do not fit their column. The cleans
+// here have no map ('no-map'), so the heading and the facts fit under the line
+// "No map" and only the steps of the timeline scroll beside them; with a map
+// they would not fit under it (cramped, history-map.spec.ts).
 test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
   test.use({ viewport: { width: 1440, height: 660 } });
 
-  test('the list and the clean each scroll alone', async ({ page }) => {
+  test('the list and the timeline each scroll alone', async ({ page }) => {
     const card = await openPanel(page, { state: 'no-map' });
     await tab(card, 'History').click();
     await card.locator('.record').nth(LONG).click();
     await expect.poll(() => card.locator('.past-steps .step').count()).toBeGreaterThan(5);
     await expectStill(page, card);
-    // The facts and the timeline scroll as one, the zone Details.
-    const regions = ['.zone-list', '.zone-details'].map((name) => card.locator(`.zones-history > ${name}`));
+    // The list, and the steps of the timeline below its head that stays.
+    const regions = [card.locator('.zones-history > .zone-list'), card.locator('.past-steps > .steps-list')];
     for (const part of ['.clean-facts', '.past-steps']) {
       expect(await overflows(card.locator(part))).toBe(false);
     }
@@ -162,29 +165,41 @@ test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
     }
   });
 
-  test('the regions are named and scroll with the keyboard', async ({ page }) => {
-    const card = await openPanel(page, { state: 'no-map' });
-    await tab(card, 'History').click();
-    await card.locator('.record').nth(LONG).click();
-    await expect.poll(() => card.locator('.past-steps .step').count()).toBeGreaterThan(5);
-    // The two zones, and no region of its own inside the clean.
-    await expect(card.getByRole('region')).toHaveCount(2);
-    for (const name of ['List of cleans', 'Clean']) {
-      const region = card.getByRole('region', { name, exact: true });
-      await region.focus();
-      await expect(region).toBeFocused();
-      await page.keyboard.press('End');
-      await expect.poll(() => fromEnd(region)).toBeLessThan(1);
-    }
-    // Tab from the last button of the list (Stage holds only the line "No map")
-    // reaches the clean; the outline is inside it, which would cut it off.
-    const clean = card.getByRole('region', { name: 'Clean', exact: true });
-    await card.locator('.zone-list button').last().focus();
-    await page.keyboard.press('Tab');
-    await expect(clean).toBeFocused();
-    await expect(clean).toHaveCSS('outline-offset', '-2px');
-    await expect(clean).toHaveCSS('outline-style', 'solid');
-  });
+  // At 1440 x 900 the steps of the timeline scroll below its head; at 1440 x 660
+  // with a map the heading and the facts do not fit under it, and the clean
+  // scrolls as a whole in the third column (cramped).
+  for (const [height, state, names] of [
+    [900, 'no-map', ['List of cleans', 'Timeline']],
+    [660, 'past-map', ['List of cleans', 'Clean']],
+  ] as const) {
+    test(`the regions are named and scroll with the keyboard (${height} high, ${state})`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height });
+      const card = await openPanel(page, { state });
+      await tab(card, 'History').click();
+      await card.locator('.record').nth(LONG).click();
+      await expect.poll(() => card.locator('.past-steps .step').count()).toBeGreaterThan(5);
+      // Two regions, and none inside another.
+      await expect(card.getByRole('region')).toHaveCount(2);
+      for (const name of names) {
+        const region = card.getByRole('region', { name, exact: true });
+        await region.focus();
+        await expect(region).toBeFocused();
+        await page.keyboard.press('End');
+        await expect.poll(() => fromEnd(region)).toBeLessThan(1);
+      }
+      if (state === 'no-map') {
+        // Tab from the last button of the list (Stage holds only the line "No
+        // map", the heading and the facts nothing to use) reaches the steps;
+        // the outline is inside them, which would cut it off.
+        const steps = card.getByRole('region', { name: 'Timeline', exact: true });
+        await card.locator('.zone-list button').last().focus();
+        await page.keyboard.press('Tab');
+        await expect(steps).toBeFocused();
+        await expect(steps).toHaveCSS('outline-offset', '-2px');
+        await expect(steps).toHaveCSS('outline-style', 'solid');
+      }
+    });
+  }
 
   test('a card that becomes fixed shows the newest step', async ({ page }) => {
     // High enough for three columns to fit their timeline, which then scrolls.

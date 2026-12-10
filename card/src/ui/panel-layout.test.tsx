@@ -274,4 +274,30 @@ describe('fitMap', () => {
     expect(fitMap(element)).toBeNull();
     expect(element.style.getPropertyValue('--map-floor')).toBe('');
   });
+
+  describe('in three columns', () => {
+    /** Zones of a fixed full shell; Details as given, `cramped` or not, with or without a timeline. */
+    function wide(details: string) {
+      const element = zones(framed, 420);
+      element.closest('.shell')!.className = 'shell wide full fixed';
+      element.querySelector('.zone-details')!.outerHTML = details;
+      return element;
+    }
+    const head = '<div class="clean-head"></div>';
+
+    it('lets the map give way when a clean without a timeline is cramped', () => {
+      const element = wide(`<div class="zone-details cramped">${head}</div>`);
+      expect(fitMap(element)).toBe(244);
+      expect(element.style.getPropertyValue('--map-floor')).toBe('244px');
+    });
+
+    it.each([
+      ['not cramped', `<div class="zone-details">${head}</div>`],
+      ['with a timeline', `<div class="zone-details cramped">${head}<div class="past-steps"></div></div>`],
+    ])('gives no floor %s', (_name, details) => {
+      const element = wide(details);
+      expect(fitMap(element)).toBeNull();
+      expect(element.style.getPropertyValue('--map-floor')).toBe('');
+    });
+  });
 });

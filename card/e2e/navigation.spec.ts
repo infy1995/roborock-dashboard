@@ -19,10 +19,10 @@ test('a clean opens with the map of that clean and gives the focus back', async 
   const row = card.locator('.record').nth(3);
   const id = await row.getAttribute('data-record');
   await row.click();
-  await expect(card.getByRole('button', { name: 'Back', exact: true })).toBeFocused();
-  await expect(card.locator('dt', { hasText: 'Duration' })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Back to History', exact: true })).toBeFocused();
+  await expect(card.locator('.clean-facts .stat-label', { hasText: 'Time' })).toBeVisible();
   await expect(card.locator('.past-map .map-frame')).toHaveCount(1);
-  await card.getByRole('button', { name: 'Back', exact: true }).click();
+  await card.getByRole('button', { name: 'Back to History', exact: true }).click();
   await expect(card.locator(`.record[data-record="${id}"]`)).toBeFocused();
 });
 
@@ -34,9 +34,9 @@ test('"Details" of the last clean opens it in the history', async ({ page }) => 
     'aria-current',
     'page',
   );
-  await expect(card.locator('dt', { hasText: 'Duration' })).toBeVisible();
-  // "Back" gives the focus to the row of the clean that was open: the newest.
-  await card.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(card.locator('.clean-facts .stat-label', { hasText: 'Time' })).toBeVisible();
+  // The way back gives the focus to the row of the clean that was open: the newest.
+  await card.getByRole('button', { name: 'Back to History', exact: true }).click();
   await expect(card.locator('.record').first()).toBeFocused();
 });
 

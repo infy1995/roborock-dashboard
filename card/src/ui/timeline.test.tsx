@@ -4,7 +4,7 @@ import type { StepGroup } from '../format/steps';
 import { createTranslator } from '../i18n';
 import { button, mount, settle, texts } from '../testing/fake-hass';
 import { ICONS } from './icons';
-import { Timeline } from './timeline';
+import { StepsSection, Timeline } from './timeline';
 
 const t = createTranslator('en');
 const rooms = { '16': 'Kitchen', '17': 'Living room' };
@@ -249,5 +249,41 @@ describe('timeline', () => {
     const root = await mount(<Timeline groups={[]} rooms={rooms} t={t} recent={4} />);
     expect(root.querySelectorAll('li')).toHaveLength(0);
     expect(button(root, 'Show earlier')).toBeUndefined();
+  });
+});
+
+describe('the section "Timeline"', () => {
+  const path = (el: Element) => el.querySelector('path')!.getAttribute('d');
+
+  it('holds the steps in a list with its own name below its head', async () => {
+    const ref = { current: null as HTMLDivElement | null };
+    const root = await mount(
+      <StepsSection class="steps" note="since 08:45" listed listRef={ref} t={t}>
+        <Timeline groups={groups} rooms={rooms} t={t} />
+      </StepsSection>,
+    );
+    const section = root.querySelector('section.steps')!;
+    expect(path(section.querySelector('.section-head')!)).toBe(ICONS.timeline);
+    expect(texts(section, '.section-title')).toEqual(['Timeline']);
+    expect(texts(section, '.section-note')).toEqual(['since 08:45']);
+    const list = section.querySelector(':scope > .steps-list')!;
+    expect(ref.current).toBe(list);
+    expect(list.getAttribute('data-scroll-name')).toBe('Timeline');
+    expect(list.querySelector('.timeline')).not.toBeNull();
+  });
+
+  it('holds a line in place of steps in no list, with no name', async () => {
+    const root = await mount(
+      <StepsSection class="past-steps" listed={false} t={createTranslator('pl')}>
+        <p class="secondary">Brak</p>
+      </StepsSection>,
+    );
+    const section = root.querySelector('section.past-steps')!;
+    expect(texts(section, '.section-title')).toEqual(['Przebieg']);
+    expect(section.querySelector('.section-note')).toBeNull();
+    const empty = section.querySelector(':scope > .steps-empty')!;
+    expect(empty.hasAttribute('data-scroll-name')).toBe(false);
+    expect(texts(empty, 'p')).toEqual(['Brak']);
+    expect(section.querySelector('.steps-list')).toBeNull();
   });
 });
