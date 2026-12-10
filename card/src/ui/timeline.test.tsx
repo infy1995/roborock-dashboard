@@ -108,6 +108,17 @@ describe('timeline', () => {
     // That no underline is drawn is checked in a browser, in e2e/look.spec.ts.
   });
 
+  it('a low-battery step keeps the warning tint with the battery icon', async () => {
+    const low: StepGroup = {
+      head: event('segment_clean_start', { '2': 16 }),
+      steps: [event('state_change', { '111': 5, '112': 6, '1': 12 })],
+    };
+    const root = await mount(<Timeline groups={[low]} rooms={rooms} t={t} />);
+    const step = root.querySelector('.step.warning')!;
+    expect(step.querySelector('.node')!.className).toBe('node warning');
+    expect(step.querySelector('.node path')!.getAttribute('d')).toBe(ICONS.lowBattery);
+  });
+
   it('marks the latest start of the room being cleaned', async () => {
     const again: StepGroup = { head: event('segment_clean_start', { '2': 16 }), steps: [] };
     const root = await mount(

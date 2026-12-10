@@ -5,6 +5,7 @@
 import {
   mdiAirFilter,
   mdiAlertOutline,
+  mdiBatteryAlertVariantOutline,
   mdiBrush,
   mdiBrushVariant,
   mdiCheckCircleOutline,
@@ -52,6 +53,8 @@ export const ICONS = {
   dustEmpty: mdiTrayArrowUp,
   station: mdiHomeImportOutline,
   warning: mdiAlertOutline,
+  // A specific case of a warning (FRONTEND rule 11), in the warning colour.
+  lowBattery: mdiBatteryAlertVariantOutline,
   completed: mdiCheckCircleOutline,
   finish: mdiFlagCheckered,
   // A step of the timeline that has no icon of its own.

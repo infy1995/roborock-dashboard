@@ -30,6 +30,8 @@ function nodeKind(icon: IconName): 'start' | 'finish' | 'warning' | 'other' {
     case 'finish':
     case 'warning':
       return icon;
+    case 'lowBattery':
+      return 'warning';
     default:
       return 'other';
   }

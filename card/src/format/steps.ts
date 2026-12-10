@@ -62,6 +62,10 @@ export function isWarning(event: TimelineEvent): boolean {
 
 /** The icon of a step, by its kind: a problem outweighs the type of the step. */
 export function stepIcon(event: TimelineEvent): IconName {
+  if (stateStep(event) === 'low_battery') {
+    // A specific case of a warning: the battery, in the warning tint (rule 11).
+    return 'lowBattery';
+  }
   if (isWarning(event)) {
     return 'warning';
   }

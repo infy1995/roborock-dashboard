@@ -310,4 +310,13 @@ describe('stepIcon', () => {
     expect(stepIcon(event('mop_wash_end', { '531': 3 }))).toBe('warning');
     expect(stepIcon(event('mop_wash_end', { '531': 0 }))).toBe('step');
   });
+
+  it('gives the low-battery step the battery icon, which is a specific case of a warning', () => {
+    expect(stepIcon(event('state_change', { '111': 5, '112': 6, '1': 15 }))).toBe('lowBattery');
+    expect(stepIcon(event('state_change', { '111': 17, '112': 26, '1': 10 }))).toBe('lowBattery');
+    // Other problems keep the triangle, also a state change to the error state.
+    expect(stepIcon(event('state_change', { '111': 5, '112': 12 }))).toBe('warning');
+    // A return to the dock with a charged battery is no problem.
+    expect(stepIcon(event('state_change', { '111': 5, '112': 6, '1': 50 }))).toBe('step');
+  });
 });
