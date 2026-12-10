@@ -745,13 +745,52 @@ test('three columns stay while a clean has nothing for the tiles yet', { tag: '@
   expect(beside.width).toBe(SIDE);
 });
 
+/** The day and time of each row on one line, which its cell holds without spilling. */
+async function expectOneLine(rows: Locator) {
+  const fits = await rows.evaluateAll((found) =>
+    found.map((row) => {
+      const time = row.querySelector('time')!;
+      const text = row.querySelector('.record-text')!.getBoundingClientRect();
+      const box = time.getBoundingClientRect();
+      return [
+        box.height < 2 * parseFloat(getComputedStyle(time).lineHeight),
+        time.scrollWidth <= time.clientWidth,
+        box.right <= text.left + 1,
+        // What failed, in the message.
+        `${time.textContent}: ${box.height}px high, ${time.scrollWidth} of ${time.clientWidth}px`,
+      ];
+    }),
+  );
+  expect(
+    fits.map((f) => f.slice(0, 3)),
+    fits.map((f) => f[3]).join('; '),
+  ).toEqual(fits.map(() => [true, true, true]));
+}
+
 test('the cleans before the last one keep the result icon on the right of a long day', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 700 });
+  // A week of days, so that every weekday is a day of one of the rows, the widest
+  // ones (Polish Sunday, English Wednesday) included.
+  const seen: Record<string, string[]> = { pl: [], en: [] };
+  for (const lang of ['pl', 'en'] as const) {
+    for (let day = 15; day <= 21; day++) {
+      await page.clock.setFixedTime(new Date(`2026-06-${day}T12:00:00Z`));
+      const card = await openDemo(page, { state: 'idle', lang });
+      await loadedMap(card);
+      const rows = card.locator('.previous-clean');
+      await expect(rows).toHaveCount(3);
+      seen[lang].push(...(await rows.locator('time').allTextContents()));
+      await expectOneLine(rows);
+    }
+  }
+  expect(seen.pl.some((text) => text.startsWith('nd '))).toBe(true);
+  expect(seen.en.some((text) => text.startsWith('Wed '))).toBe(true);
   const card = await open(page, { state: 'idle', lang: 'pl' });
   const rows = card.locator('.previous-clean');
   await expect(rows).toHaveCount(3);
+  await expectOneLine(rows);
   const place = await rows.evaluateAll((found) =>
     found.map((row) => {
       const when = row.querySelector('time')!.getBoundingClientRect();

@@ -384,7 +384,9 @@ ol, ul {
 .previous-clean {
   grid-template-columns: 100px minmax(0, 1fr) auto;
 }
-.previous-clean time {
+.record.previous-clean time {
+  /* The boards' 12px: at 13px the widest day (Mon 15.06, 08:45) is 101px. */
+  font-size: 12px;
   white-space: nowrap;
 }
 .record time {

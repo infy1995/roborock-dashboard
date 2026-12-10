@@ -119,14 +119,14 @@ empty the card says so, or that older cleans are being loaded.
 
 Under the last clean, "Before that" lists the three cleans before it, each with
 its day and start time (today, yesterday, or a short date such as "Sat 13.06,
-10:00", with the year at the end for an older year), area and duration, how it was started, and an icon for
-how it ended (a check mark or a warning triangle); select one to open it in the
-history. A "History" link beside the title opens the tab. With no History tab
-the rows are not buttons and there is no link. "In total" shows the number of
-cleans, the area and the time that the core Roborock integration counts over
-the life of the vacuum, each only if Home Assistant has it. The time is in
-whole hours, as in the Roborock app, from one hour on; below that, and in a
-unit the card does not know, it is worded as Home Assistant words it.
+10:00", with the year at the end for an older year), area and duration, how it
+was started, and an icon for how it ended (a check mark or a warning triangle);
+select one to open it in the history. A "History" link beside the title opens the
+tab. With no History tab the rows are not buttons and there is no link. "In total"
+shows the number of cleans, the area and the time that the core Roborock
+integration counts over the life of the vacuum, each only if Home Assistant has it.
+The time is in whole hours, as in the Roborock app, from one hour on; below that,
+and in a unit the card does not know, it is worded as Home Assistant words it.
 
 ### Tiles
 

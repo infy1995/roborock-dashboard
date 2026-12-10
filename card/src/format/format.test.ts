@@ -105,6 +105,29 @@ describe('dates', () => {
     expect(shortDayLabel(iso(1, 27), now, en, 'de')).toBe('Fri 27.02');
   });
 
+  it('has a short weekday of at most three letters for each day, in both languages', () => {
+    // 7 June 2026 is a Sunday.
+    const week = [0, 1, 2, 3, 4, 5, 6].map((day) => iso(5, 7 + day));
+    expect(week.map((day) => shortDayLabel(day, now, pl, 'pl'))).toEqual([
+      'nd 07.06',
+      'pon 08.06',
+      'wt 09.06',
+      'śr 10.06',
+      'czw 11.06',
+      'pt 12.06',
+      'sob 13.06',
+    ]);
+    expect(week.map((day) => shortDayLabel(day, now, en, 'en'))).toEqual([
+      'Sun 07.06',
+      'Mon 08.06',
+      'Tue 09.06',
+      'Wed 10.06',
+      'Thu 11.06',
+      'Fri 12.06',
+      'Sat 13.06',
+    ]);
+  });
+
   it('keeps today and yesterday and drops the weekday for the year of an older day', () => {
     expect(shortDayLabel(iso(2, 1, 0), now, en, 'en')).toBe('Today');
     expect(shortDayLabel(iso(1, 28), now, pl, 'pl')).toBe('Wczoraj');

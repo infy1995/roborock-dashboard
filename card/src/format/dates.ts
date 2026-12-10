@@ -49,10 +49,15 @@ export function shortDayLabel(iso: string | null, now: Date, t: Translate, langu
   if (date.getFullYear() !== now.getFullYear()) {
     return `${numbers}.${two(date.getFullYear() % 100)}`;
   }
-  // Polish short weekdays end in a dot, which the date after it does not need.
-  const weekday = new Intl.DateTimeFormat(DATE_LOCALES[localeFor(language)], { weekday: 'short' })
-    .format(date)
-    .replace(/\.$/, '');
+  const locale = localeFor(language);
+  // Polish short weekdays end in a dot, which the date after it does not need;
+  // Sunday is "niedz.", too wide for the cell, and "nd" in the usual short form.
+  const weekday =
+    locale === 'pl' && date.getDay() === 0
+      ? 'nd'
+      : new Intl.DateTimeFormat(DATE_LOCALES[locale], { weekday: 'short' })
+          .format(date)
+          .replace(/\.$/, '');
   return `${weekday} ${numbers}`;
 }
 
