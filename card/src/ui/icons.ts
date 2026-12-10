@@ -1,0 +1,75 @@
+// The icons of the card: one glyph of Material Design Icons for each meaning, so
+// that the same thing looks the same wherever it appears. The glyphs of the
+// obstacle kinds (`kinds.ts`) are not used here for anything else. Only the
+// paths imported here reach the bundle.
+import {
+  mdiAirFilter,
+  mdiAlertOutline,
+  mdiBrush,
+  mdiBrushVariant,
+  mdiCheckCircleOutline,
+  mdiChevronLeft,
+  mdiChevronRight,
+  mdiClose,
+  mdiDeleteOutline,
+  mdiEyeOutline,
+  mdiFan,
+  mdiFilterVariant,
+  mdiFitToScreenOutline,
+  mdiFlagCheckered,
+  mdiHistory,
+  mdiHomeImportOutline,
+  mdiImageMultipleOutline,
+  mdiMagnifyMinusOutline,
+  mdiMagnifyPlusOutline,
+  mdiPlay,
+  mdiRobotVacuum,
+  mdiRulerSquare,
+  mdiSigma,
+  mdiStarOutline,
+  mdiTimelineClockOutline,
+  mdiTimerOutline,
+  mdiTrayArrowUp,
+  mdiWater,
+  mdiWrenchOutline,
+} from '@mdi/js';
+
+/** The glyph of each meaning; no two meanings share one. */
+export const ICONS = {
+  // Tabs, and the sections they open.
+  now: mdiRobotVacuum,
+  history: mdiHistory,
+  photos: mdiImageMultipleOutline,
+  // What a clean has.
+  start: mdiPlay,
+  area: mdiRulerSquare,
+  time: mdiTimerOutline,
+  timeline: mdiTimelineClockOutline,
+  mopWash: mdiWater,
+  dustEmpty: mdiTrayArrowUp,
+  station: mdiHomeImportOutline,
+  warning: mdiAlertOutline,
+  completed: mdiCheckCircleOutline,
+  finish: mdiFlagCheckered,
+  totals: mdiSigma,
+  // The parts of the robot and of its dock.
+  parts: mdiWrenchOutline,
+  filter: mdiAirFilter,
+  mainBrush: mdiBrush,
+  sideBrush: mdiFan,
+  sensor: mdiEyeOutline,
+  dockBrush: mdiBrushVariant,
+  strainer: mdiFilterVariant,
+  // The viewer and the map.
+  zoomIn: mdiMagnifyPlusOutline,
+  zoomOut: mdiMagnifyMinusOutline,
+  zoomFit: mdiFitToScreenOutline,
+  star: mdiStarOutline,
+  delete: mdiDeleteOutline,
+  previous: mdiChevronLeft,
+  next: mdiChevronRight,
+  close: mdiClose,
+} as const satisfies Record<string, string>;
+
+/** What an icon can mean. */
+export type IconName = keyof typeof ICONS;
