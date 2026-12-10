@@ -1,6 +1,7 @@
 // Keeping a box that scrolls at its newest content.
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { scrollsOnItsOwn as scrolls } from './region';
 
 /** Less than this from the end, in px, counts as at the end. */
 const END = 4;
@@ -31,9 +32,6 @@ export function forClean(memory: StickMemory, clean: unknown): void {
   }
   memory.clean = clean;
 }
-
-/** Whether the stylesheet lets the box scroll; its content may still fit. */
-const scrolls = (element: Element) => ['auto', 'scroll'].includes(getComputedStyle(element).overflowY);
 
 /**
  * Where the end of `block` is in the content of the box (`bottom`) and the
