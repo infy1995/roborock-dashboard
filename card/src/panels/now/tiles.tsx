@@ -120,7 +120,7 @@ function warningText(warning: Warning, t: Translate): string {
 /** What a warning is in the log: its key, or which error it is. */
 const warningName = (warning: Warning) => ('key' in warning ? warning.key : `${warning.error} error`);
 
-/** The warnings, first in Lista (above the map on a phone). Nothing without one. */
+/** The warnings, first in List (above the map on a phone). Nothing without one. */
 export function Warnings({
   warnings,
   t,

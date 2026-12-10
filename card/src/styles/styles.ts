@@ -1027,7 +1027,7 @@ dt {
 .medium, .wide {
   --map-max-height: max(28rem, 100dvh - 14rem);
 }
-/* The map of a past clean, in Scena. It is not a section: no frame. */
+/* The map of a past clean, in Stage. It is not a section: no frame. */
 .past-map {
   /* The pins move when the map is zoomed: scroll anchoring would take that for a
      change above what is in view and scroll the page under the user's hand. */
@@ -1055,7 +1055,7 @@ dt {
    scrolls on its own, also in a card, as high as the map may be but never
    higher than the window; the page scrolls around it. It keeps its place by
    itself (panels/history/list.tsx). In a fixed view it fills its row. */
-:is(.medium, .wide) .zones-history > .zone-lista {
+:is(.medium, .wide) .zones-history > .zone-list {
   max-height: min(100dvh, max(28rem, 100dvh - 14rem));
   overflow: auto;
   overflow-anchor: none;
@@ -1069,20 +1069,20 @@ dt {
   grid-template-columns: minmax(0, min(40%, 16rem)) minmax(0, 1fr);
 }
 /* The mark of the shown clean in the padding of its day, its text in line. */
-:is(.medium, .wide) .zones-history > .zone-lista .record {
+:is(.medium, .wide) .zones-history > .zone-list .record {
   box-sizing: content-box;
   width: calc(100% - 8px);
   margin-left: -8px;
   padding-left: 8px;
 }
-:is(.medium, .wide) .zones-history > .zone-lista .history > :is(.notice, .action) {
+:is(.medium, .wide) .zones-history > .zone-list .history > :is(.notice, .action) {
   padding-left: 8px;
 }
-:is(.medium, .wide) .zones-history > .zone-lista .record[aria-current] {
+:is(.medium, .wide) .zones-history > .zone-list .record[aria-current] {
   box-shadow: inset 3px 0 0 var(--primary-color);
 }
 /* Inside the row, as the list cuts off what stands out of it. */
-:is(.medium, .wide) .zones-history > .zone-lista button:focus-visible {
+:is(.medium, .wide) .zones-history > .zone-list button:focus-visible {
   outline-offset: -2px;
 }
 /* Whatever a rule below sets as its display: the grid of photos under an
@@ -1269,14 +1269,14 @@ dt {
 .split .photo-facts, .medium .photo-facts, .wide .photo-facts {
   margin-top: 0;
 }
-/* The zones of a panel (ui/panel-layout.tsx): Lista, Scena and Szczegoly, always
+/* The zones of a panel (ui/panel-layout.tsx): List, Stage and Details, always
    the three wrappers in this order, placed by the form of the shell. Blocks are
    12px apart, as on the boards.
    - phone (narrow, split): the wrappers have no box (display: contents); the
      blocks are one column and the page scrolls;
    - medium, and wide below three columns: the list at the side (280 to 340px, a
      third of the width at most), the scene above the details;
-   - full: Lista, Scena and Szczegoly side by side, the side ones 340px. */
+   - full: List, Stage and Details side by side, the side ones 340px. */
 .zones {
   display: flex;
   flex-direction: column;
@@ -1288,7 +1288,7 @@ dt {
 .medium .zones, .wide .zones {
   display: grid;
   grid-template-columns: clamp(280px, 30%, 340px) minmax(0, 1fr);
-  grid-template-areas: "lista scena" "lista szczegoly";
+  grid-template-areas: "list stage" "list details";
   grid-template-rows: auto 1fr;
   align-items: start;
   gap: 16px;
@@ -1300,7 +1300,7 @@ dt {
 }
 .wide.full .zones {
   grid-template-columns: 340px minmax(0, 1fr) 340px;
-  grid-template-areas: "lista scena szczegoly";
+  grid-template-areas: "list stage details";
   grid-template-rows: auto;
   /* In three columns the map of a card is as high as the window leaves it, as a
      larger card's map always was; on the medium zones it is 30rem at most. */
@@ -1320,14 +1320,14 @@ dt {
 .medium .zones > .inner > *, .wide .zones > .inner > * {
   min-height: 0;
 }
-.zone-lista {
-  grid-area: lista;
+.zone-list {
+  grid-area: list;
 }
-.zone-scena {
-  grid-area: scena;
+.zone-stage {
+  grid-area: stage;
 }
-.zone-szczegoly {
-  grid-area: szczegoly;
+.zone-details {
+  grid-area: details;
 }
 /* In the zones the gap between the blocks is the zones' own, and a section's
    content starts 12px under its head (the head's margin). The list of History
@@ -1342,13 +1342,13 @@ dt {
 :is(.narrow, .split) .zones .part-warnings {
   order: 0;
 }
-:is(.narrow, .split) .zones .zone-scena > * {
+:is(.narrow, .split) .zones .zone-stage > * {
   order: 1;
 }
 :is(.narrow, .split) .zones .part-this-clean {
   order: 2;
 }
-:is(.narrow, .split) .zones .zone-szczegoly > * {
+:is(.narrow, .split) .zones .zone-details > * {
   order: 3;
 }
 :is(.narrow, .split) .zones .part-station {
@@ -1428,7 +1428,7 @@ dt {
 .last-steps {
   margin-top: 12px;
 }
-/* Scena without a map: a plain line in its place. */
+/* Stage without a map: a plain line in its place. */
 .no-map {
   display: flex;
   align-items: center;
@@ -1476,7 +1476,7 @@ dt {
   /* The side column is at the right edge of the card, where the 16px of the
      padding are not all a pin needs (half its width and the edge of the picture,
      which lies beyond the whole map): its map is that much narrower. */
-  .shell.fixed:is(.medium, .wide:not(.full)) .zone-scena:has(.map-pin) {
+  .shell.fixed:is(.medium, .wide:not(.full)) .zone-stage:has(.map-pin) {
     padding-inline-end: 8px;
   }
   .fixed > .panel > * {
@@ -1488,8 +1488,8 @@ dt {
     min-height: 0;
     overflow: auto;
   }
-  /* The zones of a panel are as high as the panel: Lista scrolls on its own, Scena
-     does not, and Szczegoly scrolls as a whole unless its own block does
+  /* The zones of a panel are as high as the panel: List scrolls on its own, Stage
+     does not, and Details scrolls as a whole unless its own block does
      (\`inner\`). On the medium zones the map takes about 55% of the right column,
      at least 16rem, and gives way first. Nothing scrolls inside what scrolls. */
   .shell.fixed .zones {
@@ -1510,87 +1510,87 @@ dt {
   .shell.fixed .zones > * {
     min-height: 0;
   }
-  .shell.fixed .zone-lista, .shell.fixed .zone-szczegoly:not(.inner) {
+  .shell.fixed .zone-list, .shell.fixed .zone-details:not(.inner) {
     overflow: auto;
   }
-  .shell.fixed .zone-scena {
+  .shell.fixed .zone-stage {
     justify-content: center;
     overflow: visible;
   }
-  /* The map fills Scena, also the map of a past clean (History), whose line
+  /* The map fills Stage, also the map of a past clean (History), whose line
      under it keeps its height; without a map only a line stands at its top (the
      line "No map", the notice of a record that loads or failed, or a past map
      without a frame: \`no-frame\`), and the details take the rest of the column. */
-  .shell.fixed .zone-scena > .past-map {
+  .shell.fixed .zone-stage > .past-map {
     flex: 1;
     display: flex;
     flex-direction: column;
     min-height: 0;
   }
-  .shell.fixed .zone-scena > .past-map > * {
+  .shell.fixed .zone-stage > .past-map > * {
     flex: none;
   }
-  .shell.fixed .zone-scena > .map-frame, .shell.fixed .zone-scena > .past-map > .map-frame {
+  .shell.fixed .zone-stage > .map-frame, .shell.fixed .zone-stage > .past-map > .map-frame {
     flex: 1;
   }
-  .shell.fixed .zone-scena:has(> :is(.no-map, .notice, .past-map.no-frame)) {
+  .shell.fixed .zone-stage:has(> :is(.no-map, .notice, .past-map.no-frame)) {
     justify-content: flex-start;
   }
-  .shell.fixed .zone-scena > .past-map.no-frame {
+  .shell.fixed .zone-stage > .past-map.no-frame {
     flex: none;
   }
-  .shell.fixed.medium .zones:has(> .zone-scena > :is(.no-map, .notice, .past-map.no-frame)),
-  .shell.fixed.wide:not(.full) .zones:has(> .zone-scena > :is(.no-map, .notice, .past-map.no-frame)) {
+  .shell.fixed.medium .zones:has(> .zone-stage > :is(.no-map, .notice, .past-map.no-frame)),
+  .shell.fixed.wide:not(.full) .zones:has(> .zone-stage > :is(.no-map, .notice, .past-map.no-frame)) {
     grid-template-rows: auto minmax(0, 1fr);
   }
-  /* The block of Szczegoly that scrolls on its own (the timeline, the last
+  /* The block of Details that scrolls on its own (the timeline, the last
      clean) takes the room "Before that" leaves under it; its steps keep 10rem,
      which panels/now measures with its head (\`--details-floor\`), so that on the
      medium zones the map gives way to it first. The map keeps 16rem, less
      (\`--map-floor\`, from panels/now) where a large text in a low window would
-     leave Szczegoly less than 10rem: then the map gives way, down to its 55%. */
+     leave Details less than 10rem: then the map gives way, down to its 55%. */
   .shell.fixed.medium .zones, .shell.fixed.wide:not(.full) .zones {
     grid-template-rows: minmax(var(--map-floor, 16rem), 55fr) minmax(var(--details-floor, 0px), 45fr);
   }
-  .shell.fixed .zone-szczegoly.inner:not(.cramped) > :is(.steps, .last-clean) {
+  .shell.fixed .zone-details.inner:not(.cramped) > :is(.steps, .last-clean) {
     flex: 1 1 0;
     min-height: 0;
     display: flex;
     flex-direction: column;
   }
-  .shell.fixed .zone-szczegoly.inner > :not(:is(.steps, .last-clean)) {
+  .shell.fixed .zone-details.inner > :not(:is(.steps, .last-clean)) {
     flex: none;
   }
   /* The head of the block (its title and note, the last clean's headline) stays
      in place; only the list of steps below it scrolls, and keeps 10rem. */
-  .shell.fixed .zone-szczegoly.inner:not(.cramped) > :is(.steps, .last-clean) > :not([data-scroll-name]) {
+  .shell.fixed .zone-details.inner:not(.cramped) > :is(.steps, .last-clean) > :not([data-scroll-name]) {
     flex: none;
   }
-  .shell.fixed .zone-szczegoly.inner:not(.cramped) > :is(.steps, .last-clean) > [data-scroll-name] {
+  .shell.fixed .zone-details.inner:not(.cramped) > :is(.steps, .last-clean) > [data-scroll-name] {
     flex: 1 1 0;
     min-height: 10rem;
     overflow: auto;
   }
-  /* Where that does not fit (cramped, set by panels/now), Szczegoly scrolls as a
+  /* Where that does not fit (cramped, set by panels/now), Details scrolls as a
      whole and its block neither scrolls nor keeps a floor. */
-  .shell.fixed .zone-szczegoly.cramped {
+  .shell.fixed .zone-details.cramped {
     overflow: auto;
   }
-  .shell.fixed .zone-szczegoly.cramped > * {
+  .shell.fixed .zone-details.cramped > * {
     flex: none;
     overflow: visible;
   }
-  /* The warnings stay at the top of Lista, opaque, while it scrolls under them,
+  /* The warnings stay at the top of List, opaque, while it scrolls under them,
      and what the keyboard reaches in it comes into view below them (the room is
      set by panels/now). Where they would leave it too little (crowded), they
      scroll with it. */
-  .shell.fixed .zone-lista:not(.crowded) > .now-warnings {
+  .shell.fixed .zone-list:not(.crowded) > .now-warnings {
     position: sticky;
     top: 0;
     z-index: 2;
   }
-  .shell.fixed .zone-lista:not(.crowded) > :not(.now-warnings),
-  .shell.fixed .zone-lista:not(.crowded) > :not(.now-warnings) * {
+  .shell.fixed .zone-list:not(.crowded) > :not(.now-warnings),
+  .shell.fixed .zone-list:not(.crowded) > :not(.now-warnings) * {
     scroll-margin-top: var(--warnings-room, 0px);
   }
   /* The view fills its column, and the map in it is as large as that holds, by
@@ -1604,8 +1604,8 @@ dt {
     aspect-ratio: auto;
     max-height: none;
   }
-  /* In a fixed view History's list fills its row, as Lista of "Now" does. */
-  .shell.fixed .zones-history > .zone-lista {
+  /* In a fixed view History's list fills its row, as List of "Now" does. */
+  .shell.fixed .zones-history > .zone-list {
     max-height: none;
   }
   /* A box of the zones that scrolls fades out at its bottom edge while more lies

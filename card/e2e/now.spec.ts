@@ -6,11 +6,11 @@ import { expect, expectWarningInk, loadedMap, openDemo, setNarrow, shot, test } 
 // The demo dates its cleans from now: with the date fixed, so are the times.
 const NOON = new Date('2026-06-15T12:00:00Z');
 
-/** Scena says that there is no map, and Szczegoly takes the rest of its column. */
+/** Stage says that there is no map, and Details takes the rest of its column. */
 async function expectNoMap(card: Locator) {
-  await expect(card.locator('.zone-scena > .no-map')).toHaveText('No map');
+  await expect(card.locator('.zone-stage > .no-map')).toHaveText('No map');
   await expect(card.locator('img.map')).toHaveCount(0);
-  await expect(card.locator('.zone-szczegoly > .steps .step').first()).toBeVisible();
+  await expect(card.locator('.zone-details > .steps .step').first()).toBeVisible();
 }
 
 test('a clean in progress names the robot, the room and its numbers', async ({ page }) => {
@@ -131,13 +131,13 @@ test('the focus in the steps of the last clean goes to Details for a newer clean
   await expect(details).toBeFocused();
 });
 
-test('Scena says No map', async ({ page }, testInfo) => {
+test('Stage says No map', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 900, height: 1000 });
   const card = await openDemo(page, { state: 'no-map', view: 'panel' });
   await expectNoMap(card);
   // The timeline takes the column the map would share.
   const notice = (await card.locator('.no-map').boundingBox())!;
-  const timeline = (await card.locator('.zone-szczegoly > .steps').boundingBox())!;
+  const timeline = (await card.locator('.zone-details > .steps').boundingBox())!;
   const zones = (await card.locator('.zones').boundingBox())!;
   expect(timeline.y - (notice.y + notice.height)).toBeCloseTo(16, 0);
   expect(timeline.y + timeline.height).toBeCloseTo(zones.y + zones.height, 0);

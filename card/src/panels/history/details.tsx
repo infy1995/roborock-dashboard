@@ -1,5 +1,5 @@
-// One past clean: its map in Scena; when it began, how it ended, what the robot
-// recorded and its steps in Szczegoly. It draws both zones itself (`Zone`), in
+// One past clean: its map in Stage; when it began, how it ended, what the robot
+// recorded and its steps in Details. It draws both zones itself (`Zone`), in
 // every state of its record, so that a record that comes changes what is in
 // them, never the zones.
 import { useMemo, useRef } from 'preact/hooks';
@@ -44,10 +44,10 @@ export function Details(props: DetailsProps) {
     }
   }
   // While the record loads or after it failed, its notice stands at the top of
-  // Scena, as the line without a map does, and Szczegoly is empty.
+  // Stage, as the line without a map does, and Details is empty.
   return (
     <>
-      <Zone which="scena" scroll={scroll.scena}>
+      <Zone which="stage" scroll={scroll.stage}>
         {record.status === 'loading' ? (
           <Notice>{t('notice.loading')}</Notice>
         ) : record.status === 'error' ? (
@@ -63,7 +63,7 @@ export function Details(props: DetailsProps) {
           />
         )}
       </Zone>
-      <Zone which="szczegoly" scroll={scroll.szczegoly}>
+      <Zone which="details" scroll={scroll.details}>
         {record.status === 'ready' && (
           <Clean record={record.data} t={t} language={language} />
         )}

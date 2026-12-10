@@ -1,7 +1,7 @@
 // "Now" on the three zones, where only a browser can tell: what scrolls and what
 // stays in a fixed view, where "Before that" stands in three columns, the
-// warnings over a Lista that scrolls, the steps followed across widths, a
-// Szczegoly that does not fit, and text that keeps to its box. Where the zones
+// warnings over a List that scrolls, the steps followed across widths, a
+// Details that does not fit, and text that keeps to its box. Where the zones
 // stand is in zones.spec.ts; what each block holds is in the unit tests.
 import type { Locator, Page } from '@playwright/test';
 import { drawn, expect, loadedMap, openDemo, shot, sticking, test } from './card';
@@ -48,22 +48,22 @@ test('a last clean without steps keeps its height, the cleans before it at the b
   const card = await open(page, { view: 'panel', state: 'late-timeline' });
   await expect(card.locator('.shell')).toHaveClass('shell wide full fixed');
   await answered(page);
-  await expect(card.locator('.zone-szczegoly > .last-clean')).toBeVisible();
+  await expect(card.locator('.zone-details > .last-clean')).toBeVisible();
   await expect(card.locator('.last-steps')).toHaveCount(0);
-  // "Before that" stays at the bottom of Szczegoly, under the last clean.
-  const zone = await box(card.locator('.zone-szczegoly'));
-  const earlier = await box(card.locator('.zone-szczegoly > .previous-cleans'));
+  // "Before that" stays at the bottom of Details, under the last clean.
+  const zone = await box(card.locator('.zone-details'));
+  const earlier = await box(card.locator('.zone-details > .previous-cleans'));
   expect(earlier.y + earlier.height).toBeCloseTo(zone.y + zone.height, 0);
   expect(await pageScrolls(page)).toBe(false);
 });
 
-test('a cramped Szczegoly scrolls as a whole', { tag: '@desktop' }, async ({ page }) => {
+test('a cramped Details scrolls as a whole', { tag: '@desktop' }, async ({ page }) => {
   // Clearly inside the band of a window 650 to about 720 px high where the map of
   // 16rem and the head of the last clean leave its steps less than 10rem.
   await page.setViewportSize({ width: 1280, height: 700 });
   const card = await open(page, { view: 'panel', state: 'long-clean' });
   await expect(card.locator('.shell')).toHaveClass('shell wide fixed');
-  const zone = card.locator('.zone-szczegoly');
+  const zone = card.locator('.zone-details');
   await expect(zone).toHaveClass(/ cramped/);
   // The zone is the one named region there; the last clean does not scroll in it.
   await expect(zone).toHaveAttribute('role', 'region');
@@ -74,7 +74,7 @@ test('a cramped Szczegoly scrolls as a whole', { tag: '@desktop' }, async ({ pag
   expect(names).not.toContain('Last clean');
   expect([unnamed, nested]).toEqual([0, 0]);
   // The map keeps its 16rem; the whole of the last clean is in reach.
-  expect((await box(card.locator('.zone-scena > .map-frame'))).height).toBeGreaterThanOrEqual(256);
+  expect((await box(card.locator('.zone-stage > .map-frame'))).height).toBeGreaterThanOrEqual(256);
   const last = card.locator('.last-steps .step').last();
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport({ ratio: 1 });
@@ -89,7 +89,7 @@ for (const state of ['idle', 'cleaning'] as const) {
   test(`Polish at 360 px does not scroll sideways, ${state}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 360, height: 800 });
     const card = await open(page, { lang: 'pl', state });
-    await expect(card.locator('.zone-lista h3').first()).toHaveText(
+    await expect(card.locator('.zone-list h3').first()).toHaveText(
       state === 'idle' ? 'Stacja' : /^To sprzątanie, od /,
     );
     expect(await sideways(page)).toBe(false);
@@ -98,29 +98,29 @@ for (const state of ['idle', 'cleaning'] as const) {
   });
 }
 
-test('in a fixed view many warnings stay at the top of Lista and cover no focus', {
+test('in a fixed view many warnings stay at the top of List and cover no focus', {
   tag: '@desktop',
 }, async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 700 });
   const card = await open(page, { view: 'panel', state: 'warnings' });
   await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
-  const lista = card.locator('.zone-lista');
-  const warnings = lista.locator('.now-warnings');
+  const list = card.locator('.zone-list');
+  const warnings = list.locator('.now-warnings');
   await expect(warnings.locator('li')).toHaveCount(5);
-  await expect(lista).not.toHaveClass(/crowded/);
-  // They stay at the top while Lista scrolls under them (by the wheel), opaque.
+  await expect(list).not.toHaveClass(/crowded/);
+  // They stay at the top while List scrolls under them (by the wheel), opaque.
   const top = await box(warnings);
-  const area = await box(lista);
+  const area = await box(list);
   await page.mouse.move(area.x + area.width / 2, area.y + area.height * 0.75);
   await page.mouse.wheel(0, 300);
-  await expect.poll(() => lista.evaluate((element) => element.scrollTop)).toBeGreaterThan(100);
+  await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(100);
   await drawn(page);
   expect((await box(warnings)).y).toBeCloseTo(top.y, 0);
-  // Walked back with the keyboard from the last stop of Lista, nothing it reaches
-  // is under them, nor outside what Lista shows.
+  // Walked back with the keyboard from the last stop of List, nothing it reaches
+  // is under them, nor outside what List shows.
   await card.evaluate((host) => {
     const stops = host.shadowRoot!.querySelectorAll<HTMLElement>(
-      '.zone-lista > :not(.now-warnings) :is(button, a[href], [tabindex="0"])',
+      '.zone-list > :not(.now-warnings) :is(button, a[href], [tabindex="0"])',
     );
     stops[stops.length - 1].focus();
   });
@@ -129,11 +129,11 @@ test('in a fixed view many warnings stay at the top of Lista and cover no focus'
   for (; walked < 30; walked++) {
     const seen = await card.evaluate((host) => {
       const active = host.shadowRoot!.activeElement;
-      if (!active?.closest('.zone-lista > :not(.now-warnings)')) {
+      if (!active?.closest('.zone-list > :not(.now-warnings)')) {
         return null;
       }
-      const over = host.shadowRoot!.querySelector('.zone-lista > .now-warnings')!.getBoundingClientRect();
-      const shown = host.shadowRoot!.querySelector('.zone-lista')!.getBoundingClientRect();
+      const over = host.shadowRoot!.querySelector('.zone-list > .now-warnings')!.getBoundingClientRect();
+      const shown = host.shadowRoot!.querySelector('.zone-list')!.getBoundingClientRect();
       const at = active.getBoundingClientRect();
       const under = at.top < over.bottom - 1 && at.bottom > over.top;
       const out = at.top < shown.top - 1 || at.bottom > shown.bottom + 1;
@@ -151,7 +151,7 @@ test('in a fixed view many warnings stay at the top of Lista and cover no focus'
   expect(covered).toEqual([]);
 });
 
-// The steps of a running clean scroll in the timeline, or in Szczegoly where that
+// The steps of a running clean scroll in the timeline, or in Details where that
 // does not fit (cramped), or with the page on a phone. The user's last scroll
 // counts whichever box it was: a box that starts to scroll after a change of
 // width starts at the end if the user left the steps there, else at its top. A
@@ -180,7 +180,7 @@ test('a change of width keeps where the user left the steps', { tag: '@desktop' 
   };
   const side = async () => {
     await page.setViewportSize({ width: 1184, height: 670 });
-    await expect(card.locator('.zone-szczegoly')).toHaveClass(/ cramped/);
+    await expect(card.locator('.zone-details')).toHaveClass(/ cramped/);
     await drawn(page);
     await expect(details).toHaveCount(1);
     await expect(steps).toHaveCount(0);

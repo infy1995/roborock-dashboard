@@ -1,5 +1,5 @@
-// The history in a medium or wide card, on the zones: the list in Lista, the
-// map of the shown clean in Scena, its facts and its timeline in Szczegoly.
+// The history in a medium or wide card, on the zones: the list in List, the
+// map of the shown clean in Stage, its facts and its timeline in Details.
 import type { Locator, Page } from '@playwright/test';
 import {
   expect,
@@ -18,8 +18,8 @@ const NOON = new Date('2026-06-15T12:00:00Z');
 /** Rows of the demo, newest first. */
 const ROW = { completed: 0, zones: 3 };
 
-/** The box that scrolls the list: the zone Lista. */
-const listOf = (card: Locator) => card.locator('.zones-history > .zone-lista');
+/** The box that scrolls the list: the zone List. */
+const listOf = (card: Locator) => card.locator('.zones-history > .zone-list');
 
 /** The primary colour of the demo's theme. */
 const PRIMARY = /rgb\(0, 154, 199\)/;
@@ -140,8 +140,8 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     await expect(card.locator('.shell')).toHaveClass('shell medium');
     await expect(card.locator('.past-steps .step')).toHaveCount(2);
     await expectColumns(card, 'side');
-    const facts = (await card.locator('.zone-szczegoly > .clean-facts').boundingBox())!;
-    const steps = (await card.locator('.zone-szczegoly > .past-steps').boundingBox())!;
+    const facts = (await card.locator('.zone-details > .clean-facts').boundingBox())!;
+    const steps = (await card.locator('.zone-details > .past-steps').boundingBox())!;
     expect(steps.y).toBeGreaterThanOrEqual(facts.y + facts.height);
     await expect(back(card)).toHaveCount(0);
     expect(await sticking(card)).toEqual([]);

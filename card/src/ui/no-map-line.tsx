@@ -1,4 +1,4 @@
-// The plain line that stands in Scena where there is no map: the info icon and
+// The plain line that stands in Stage where there is no map: the info icon and
 // what is missing. One for Now ("No map") and for History ("No map of this clean
 // is kept"), as the boards draw both.
 import type { ComponentChildren } from 'preact';

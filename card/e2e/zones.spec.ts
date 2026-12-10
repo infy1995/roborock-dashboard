@@ -58,16 +58,16 @@ test.describe('where a panel view is fixed', { tag: '@desktop' }, () => {
 const BLOCKS = {
   // "Now" while cleaning.
   now: {
-    lista: '.this-clean',
-    scena: '.map-frame',
-    szczegoly: ['.steps'],
+    list: '.this-clean',
+    stage: '.map-frame',
+    details: ['.steps'],
     phone: ['section-warning', 'map-frame', 'this-clean', 'steps', 'previous-cleans', 'parts', 'totals'],
   },
-  // History with a clean opened: on a phone the way back stands in Lista.
+  // History with a clean opened: on a phone the way back stands in List.
   history: {
-    lista: '.history',
-    scena: '.past-map',
-    szczegoly: ['.clean-facts', '.past-steps'],
+    list: '.history',
+    stage: '.past-map',
+    details: ['.clean-facts', '.past-steps'],
     phone: ['back', 'past-map', 'clean-facts', 'past-steps'],
   },
 } as const;
@@ -75,28 +75,28 @@ const BLOCKS = {
 /**
  * The zones of a panel as the boards draw them: three columns (the side ones
  * 340 px, 20 px apart), or the side column (a third of the width between 280
- * and 340 px, Scena above Szczegoly), or one column (the boards' phone order).
+ * and 340 px, Stage above Details), or one column (the boards' phone order).
  * Each zone holds its blocks.
  */
 async function expectZones(card: Locator, columns: 'three' | 'side' | 'one', gap: number, panel: keyof typeof BLOCKS = 'now') {
   const of = card.locator(`.zones-${panel}`);
-  const [lista, scena, szczegoly, zones] = await Promise.all(
-    ['> .zone-lista', '> .zone-scena', '> .zone-szczegoly', ''].map((selector) =>
+  const [list, stage, details, zones] = await Promise.all(
+    ['> .zone-list', '> .zone-stage', '> .zone-details', ''].map((selector) =>
       box(selector ? of.locator(`:scope ${selector}`) : of),
     ),
   );
   const blocks = BLOCKS[panel];
   if (columns === 'three') {
-    expect([lista.width, szczegoly.width]).toEqual([340, 340]);
-    expect(scena.x - (lista.x + lista.width)).toBeCloseTo(gap, 0);
-    expect(szczegoly.x - (scena.x + scena.width)).toBeCloseTo(gap, 0);
-    expect([scena.y, szczegoly.y]).toEqual([lista.y, lista.y]);
-    expect(szczegoly.x + szczegoly.width).toBeCloseTo(zones.x + zones.width, 0);
+    expect([list.width, details.width]).toEqual([340, 340]);
+    expect(stage.x - (list.x + list.width)).toBeCloseTo(gap, 0);
+    expect(details.x - (stage.x + stage.width)).toBeCloseTo(gap, 0);
+    expect([stage.y, details.y]).toEqual([list.y, list.y]);
+    expect(details.x + details.width).toBeCloseTo(zones.x + zones.width, 0);
   } else if (columns === 'side') {
-    expect(lista.width).toBeCloseTo(Math.min(340, Math.max(280, (zones.width - gap) * 0.3)), 0);
-    expect(scena.x - (lista.x + lista.width)).toBeCloseTo(gap, 0);
-    expect(szczegoly.x).toBe(scena.x);
-    expect(szczegoly.y - (scena.y + scena.height)).toBeCloseTo(gap, 0);
+    expect(list.width).toBeCloseTo(Math.min(340, Math.max(280, (zones.width - gap) * 0.3)), 0);
+    expect(stage.x - (list.x + list.width)).toBeCloseTo(gap, 0);
+    expect(details.x).toBe(stage.x);
+    expect(details.y - (stage.y + stage.height)).toBeCloseTo(gap, 0);
   } else {
     // No box of their own: the blocks are one column, in the order of the phone board.
     const order = await of
@@ -110,11 +110,11 @@ async function expectZones(card: Locator, columns: 'three' | 'side' | 'one', gap
     expect(order).toEqual(blocks.phone);
   }
   if (columns !== 'one' || panel === 'now') {
-    await expect(of.locator(`:scope > .zone-lista > ${blocks.lista}`)).toHaveCount(1);
+    await expect(of.locator(`:scope > .zone-list > ${blocks.list}`)).toHaveCount(1);
   }
-  await expect(of.locator(`:scope > .zone-scena > ${blocks.scena}`)).toHaveCount(1);
-  for (const block of blocks.szczegoly) {
-    await expect(of.locator(`:scope > .zone-szczegoly > ${block}`)).toHaveCount(1);
+  await expect(of.locator(`:scope > .zone-stage > ${blocks.stage}`)).toHaveCount(1);
+  for (const block of blocks.details) {
+    await expect(of.locator(`:scope > .zone-details > ${block}`)).toHaveCount(1);
   }
 }
 
@@ -132,11 +132,11 @@ test.describe('the zones stand as the boards draw them', { tag: '@desktop' }, ()
     expect([zones.x, zones.width]).toEqual([header.x, header.width]);
     expect(zones.x - outer.x).toBeCloseTo(outer.x + outer.width - (zones.x + zones.width), 0);
     // The map as wide as its column and no higher, in its proportions.
-    const scena = await box(card.locator('.zone-scena'));
+    const stage = await box(card.locator('.zone-stage'));
     const map = await box(card.locator('.map-zoom'));
-    expect(scena.width).toBe(1600 - 2 * 340 - 2 * 20);
-    expect(map.height).toBeLessThanOrEqual(scena.height);
-    expect(Math.abs(map.x + map.width / 2 - (scena.x + scena.width / 2))).toBeLessThanOrEqual(1);
+    expect(stage.width).toBe(1600 - 2 * 340 - 2 * 20);
+    expect(map.height).toBeLessThanOrEqual(stage.height);
+    expect(Math.abs(map.x + map.width / 2 - (stage.x + stage.width / 2))).toBeLessThanOrEqual(1);
   });
 
   for (const units of [true, false]) {
@@ -183,9 +183,9 @@ test.describe('the zones stand as the boards draw them', { tag: '@desktop' }, ()
     await loadedMap(card);
     await expectZones(card, 'side', 16);
     expect(await pageScrolls(page)).toBe(false);
-    // The zones fill the panel: Lista and Szczegoly reach its bottom.
+    // The zones fill the panel: List and Details reach its bottom.
     const zones = await box(card.locator('.zones'));
-    for (const zone of ['.zone-lista', '.zone-szczegoly']) {
+    for (const zone of ['.zone-list', '.zone-details']) {
       const found = await box(card.locator(zone));
       expect(found.y + found.height).toBeCloseTo(zones.y + zones.height, 0);
     }
@@ -225,25 +225,25 @@ test.describe('what scrolls in a fixed view', { tag: '@desktop' }, () => {
     { width: 900, height: 1000 },
     { width: 1440, height: 900 },
   ]) {
-    test(`in a fixed view Lista and the timeline scroll on their own and the map stays (${size.width} x ${size.height})`, async ({ page }) => {
+    test(`in a fixed view List and the timeline scroll on their own and the map stays (${size.width} x ${size.height})`, async ({ page }) => {
       await page.setViewportSize(size);
       const card = await openDemo(page, { view: 'panel' });
       await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
       const frame = await loadedMap(card);
-      const lista = card.locator('.zone-lista');
-      const timeline = card.locator('.zone-szczegoly .steps-list');
-      // Each is a region the keyboard reaches; Szczegoly itself is not.
-      await expect(lista).toHaveAttribute('role', 'region');
+      const list = card.locator('.zone-list');
+      const timeline = card.locator('.zone-details .steps-list');
+      // Each is a region the keyboard reaches; Details itself is not.
+      await expect(list).toHaveAttribute('role', 'region');
       await expect(timeline).toHaveAttribute('role', 'region');
-      await expect(card.locator('.zone-szczegoly')).not.toHaveAttribute('role');
+      await expect(card.locator('.zone-details')).not.toHaveAttribute('role');
       const { boxes, nested } = await scrolling(page);
       expect(nested).toBe(0);
-      expect(boxes).toEqual(expect.arrayContaining(['zone-lista', 'steps-list']));
-      // The map fills Scena and stays while the others scroll.
+      expect(boxes).toEqual(expect.arrayContaining(['zone-list', 'steps-list']));
+      // The map fills Stage and stays while the others scroll.
       const map = await box(frame);
-      const scena = await box(card.locator('.zone-scena'));
-      expect(map.height).toBeGreaterThan(scena.height - 1);
-      await lista.evaluate((element) => element.scrollBy(0, 200));
+      const stage = await box(card.locator('.zone-stage'));
+      expect(map.height).toBeGreaterThan(stage.height - 1);
+      await list.evaluate((element) => element.scrollBy(0, 200));
       await timeline.evaluate((element) => element.scrollBy(0, -200));
       await drawn(page);
       expect(await box(frame)).toEqual(map);
@@ -265,12 +265,12 @@ test.describe('the fade at the bottom edge of a box that scrolls', { tag: '@desk
       end: element.scrollTop + element.clientHeight >= element.scrollHeight - 1,
     }));
 
-  test('Lista and the timeline fade while more lies below, not at their end, nor where all fits', async ({ page }) => {
+  test('List and the timeline fade while more lies below, not at their end, nor where all fits', async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 1000 });
     const card = await openDemo(page, { view: 'panel' });
     await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
     await loadedMap(card);
-    for (const selector of ['.zone-lista', '.zone-szczegoly .steps-list']) {
+    for (const selector of ['.zone-list', '.zone-details .steps-list']) {
       const box = card.locator(selector);
       await box.evaluate((element) => element.scrollTo(0, 0));
       await drawn(page);
@@ -317,7 +317,7 @@ test.describe('a large text in a low window', { tag: '@desktop' }, () => {
     const card = await openDemo(page, { view: 'panel' });
     await page.addStyleTag({ content: 'html { font-size: 20px !important; }' });
     await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
-    await expect(card.locator('.zone-szczegoly')).toHaveClass(/cramped/);
+    await expect(card.locator('.zone-details')).toHaveClass(/cramped/);
     await drawn(page);
     // The panel itself does not scroll (the zones are as high as it), so no
     // scrolling box sits in another and every one is a named region.
@@ -326,14 +326,14 @@ test.describe('a large text in a low window', { tag: '@desktop' }, () => {
     expect(unnamed).toEqual([]);
     expect(await pageScrolls(page)).toBe(false);
     // Twice that text in a window just high enough: 16rem of map alone would be
-    // more than the zones, so the map gives way and Szczegoly keeps 45% of them.
+    // more than the zones, so the map gives way and Details keeps 45% of them.
     await page.setViewportSize({ width: 1280, height: 650 });
     await page.addStyleTag({ content: 'html { font-size: 40px !important; }' });
     await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
     await drawn(page);
     const zones = await box(card.locator('.zones'));
-    await expect.poll(async () => (await box(card.locator('.zone-szczegoly'))).height).toBeGreaterThan(0.4 * zones.height);
-    expect((await box(card.locator('.zone-scena'))).height).toBeGreaterThan(0.5 * zones.height);
+    await expect.poll(async () => (await box(card.locator('.zone-details'))).height).toBeGreaterThan(0.4 * zones.height);
+    expect((await box(card.locator('.zone-stage'))).height).toBeGreaterThan(0.5 * zones.height);
     expect(await pageScrolls(page)).toBe(false);
   });
 
@@ -346,9 +346,9 @@ test.describe('a large text in a low window', { tag: '@desktop' }, () => {
     await expect(card.locator('.shell')).toHaveClass('shell wide fixed');
     await drawn(page);
     const clean = card.getByRole('region', { name: 'Clean', exact: true });
-    await expect(clean).toHaveClass('zone-szczegoly');
+    await expect(clean).toHaveClass('zone-details');
     const { nested, unnamed, boxes } = await scrolling(page);
-    expect(boxes).toContain('zone-szczegoly');
+    expect(boxes).toContain('zone-details');
     expect(nested).toBe(0);
     expect(unnamed).toEqual([]);
     expect(await pageScrolls(page)).toBe(false);
@@ -357,7 +357,7 @@ test.describe('a large text in a low window', { tag: '@desktop' }, () => {
     await expect(card.locator('.shell')).toHaveClass('shell wide fixed');
     await drawn(page);
     const zones = await box(card.locator('.zones'));
-    await expect.poll(async () => (await box(card.locator('.zone-szczegoly'))).height).toBeGreaterThan(0.4 * zones.height);
+    await expect.poll(async () => (await box(card.locator('.zone-details'))).height).toBeGreaterThan(0.4 * zones.height);
     await expect(card.locator('.zones')).toHaveAttribute('style', /--map-floor/);
     expect(await pageScrolls(page)).toBe(false);
   });
@@ -375,7 +375,7 @@ test.describe('the head of a block that scrolls', { tag: '@desktop' }, () => {
       const card = await openDemo(page, { view: 'panel', state: 'more-steps' });
       await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
       await loadedMap(card);
-      const section = card.locator('.zone-szczegoly > .steps');
+      const section = card.locator('.zone-details > .steps');
       const list = section.locator('.steps-list');
       const longer = await list.evaluate((element) => element.scrollHeight - element.clientHeight);
       expect(longer, 'the steps are longer than their box').toBeGreaterThan(0);
@@ -456,7 +456,7 @@ const crowded = (card: Locator) =>
   }, ROWS);
 
 test.describe('labels and values in the narrowest zone', { tag: '@desktop' }, () => {
-  // 900 px is the side column at its narrowest (Lista 280 px), where the longest
+  // 900 px is the side column at its narrowest (List 280 px), where the longest
   // Polish labels ("Powierzchnia", "zużyte 118 h z 200 h", "Wczoraj 17:41") meet
   // their values.
   for (const state of ['cleaning', 'long-clean'] as const) {
@@ -464,7 +464,7 @@ test.describe('labels and values in the narrowest zone', { tag: '@desktop' }, ()
       await page.setViewportSize({ width: 900, height: 1000 });
       const card = await openDemo(page, { view: 'panel', state, lang: 'pl' });
       await loadedMap(card);
-      expect((await box(card.locator('.zone-lista'))).width).toBe(280);
+      expect((await box(card.locator('.zone-list'))).width).toBe(280);
       await expect(card.locator('.part')).not.toHaveCount(0);
       await expect(card.locator('.totals dt').first()).toBeVisible();
       expect(await crowded(card)).toEqual([]);

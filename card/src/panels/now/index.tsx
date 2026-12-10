@@ -1,7 +1,7 @@
 // "Now": the clean in progress while the vacuum cleans, otherwise the last one, on
-// the three zones of the card (ui/panel-layout.tsx). Lista holds the warnings,
+// the three zones of the card (ui/panel-layout.tsx). List holds the warnings,
 // "This clean" or the station, the parts, "Before that" below three columns and
-// the totals; Scena the map; Szczegoly the timeline or the last clean, and
+// the totals; Stage the map; Details the timeline or the last clean, and
 // "Before that" in three columns.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
@@ -22,54 +22,54 @@ import { Parts, partsToShow, Station, ThisClean, Warnings } from './tiles';
 /**
  * Tells the stylesheet, from the sizes of the boxes, what it cannot know itself,
  * in a fixed view only (elsewhere the page scrolls and it takes it all away):
- * - on Lista, the room the warnings take at its top (`--warnings-room`), which
+ * - on List, the room the warnings take at its top (`--warnings-room`), which
  *   what the keyboard reaches in it gets as its `scroll-margin-top`, so that it
  *   is not hidden under them; and `crowded` where the warnings leave it less than
  *   its floor: then they scroll with it;
  * - on `.zones` of the medium zones, `--map-floor` where the map gives way below
- *   16rem so that Szczegoly keeps a usable height (`fitMap` of ui/panel-layout);
- * - on Szczegoly, `cramped` where its block (the timeline or the last clean) does
+ *   16rem so that Details keeps a usable height (`fitMap` of ui/panel-layout);
+ * - on Details, `cramped` where its block (the timeline or the last clean) does
  *   not get the floor of its steps: on the medium zones below the map's floor (or the line "No map"), in
  *   three columns above "Before that". Then the zone scrolls as a whole and the
  *   block does not; otherwise `.zones` gets the least height of that block as
  *   `--details-floor`, so that the map gives way to it first.
  * None of what it measures depends on what it sets: the height of the zones (the
- * panel's), of Lista and of the warnings, the head of the block above its steps
+ * panel's), of List and of the warnings, the head of the block above its steps
  * and its padding below them, "Before that" and the root font. Returns whether
- * Szczegoly is cramped, for the log, in a fixed view only.
+ * Details is cramped, for the log, in a fixed view only.
  */
 export function arrange(zones: HTMLElement): string | undefined {
-  const lista = zones.querySelector<HTMLElement>(':scope > .zone-lista');
-  const szczegoly = zones.querySelector<HTMLElement>(':scope > .zone-szczegoly');
+  const list = zones.querySelector<HTMLElement>(':scope > .zone-list');
+  const details = zones.querySelector<HTMLElement>(':scope > .zone-details');
   const fixed = zones.closest('.fixed') !== null;
   const floor = FLOOR * px(getComputedStyle(document.documentElement).fontSize);
-  const warnings = lista?.querySelector<HTMLElement>(':scope > .now-warnings') ?? null;
-  const listGap = lista ? px(getComputedStyle(lista).rowGap) : 0;
-  const crowded = fixed && !!lista && !!warnings && lista.clientHeight - warnings.offsetHeight - listGap < floor;
-  lista?.classList.toggle('crowded', crowded);
-  if (fixed && lista && warnings && !crowded) {
-    lista.style.setProperty('--warnings-room', `${warnings.offsetHeight + listGap}px`);
+  const warnings = list?.querySelector<HTMLElement>(':scope > .now-warnings') ?? null;
+  const listGap = list ? px(getComputedStyle(list).rowGap) : 0;
+  const crowded = fixed && !!list && !!warnings && list.clientHeight - warnings.offsetHeight - listGap < floor;
+  list?.classList.toggle('crowded', crowded);
+  if (fixed && list && warnings && !crowded) {
+    list.style.setProperty('--warnings-room', `${warnings.offsetHeight + listGap}px`);
   } else {
-    lista?.style.removeProperty('--warnings-room');
+    list?.style.removeProperty('--warnings-room');
   }
-  const least = fixed && szczegoly ? blockFloor(szczegoly, floor) : null;
+  const least = fixed && details ? blockFloor(details, floor) : null;
   const full = zones.closest('.full') !== null;
   const none = sceneLine(zones);
   const gap = px(getComputedStyle(zones).rowGap);
-  // On the medium zones the map stands above Szczegoly: 16rem, or less where
-  // that would leave Szczegoly too little (see `fitMap`); or the line "No map".
+  // On the medium zones the map stands above Details: 16rem, or less where
+  // that would leave Details too little (see `fitMap`); or the line "No map".
   const map = fitMap(zones);
   let cramped = false;
-  if (least !== null && szczegoly) {
+  if (least !== null && details) {
     if (full) {
-      const before = szczegoly.querySelector<HTMLElement>(':scope > .previous-cleans');
-      const below = before ? before.offsetHeight + px(getComputedStyle(szczegoly).rowGap) : 0;
+      const before = details.querySelector<HTMLElement>(':scope > .previous-cleans');
+      const below = before ? before.offsetHeight + px(getComputedStyle(details).rowGap) : 0;
       cramped = zones.clientHeight < least + below;
     } else {
       cramped = zones.clientHeight < (none ? none.offsetHeight : map!) + gap + least;
     }
   }
-  szczegoly?.classList.toggle('cramped', cramped);
+  details?.classList.toggle('cramped', cramped);
   if (least !== null && !cramped) {
     zones.style.setProperty('--details-floor', `${Math.ceil(least)}px`);
   } else {
@@ -79,13 +79,13 @@ export function arrange(zones: HTMLElement): string | undefined {
 }
 
 /**
- * The least height of the block of Szczegoly that scrolls on its own: its head
+ * The least height of the block of Details that scrolls on its own: its head
  * above the steps, their floor and its padding below; null without steps, which
  * then need no floor. Measured from the top of its content, so that a scroll of
  * it changes nothing.
  */
-function blockFloor(szczegoly: HTMLElement, floor: number): number | null {
-  const block = szczegoly.querySelector<HTMLElement>(':scope > .steps, :scope > .last-clean');
+function blockFloor(details: HTMLElement, floor: number): number | null {
+  const block = details.querySelector<HTMLElement>(':scope > .steps, :scope > .last-clean');
   const steps = block?.querySelector<HTMLElement>(':scope > .steps-list, :scope > .last-steps');
   if (!block || !steps) {
     return null;
@@ -95,8 +95,8 @@ function blockFloor(szczegoly: HTMLElement, floor: number): number | null {
   return head + floor + px(getComputedStyle(block).paddingBottom);
 }
 
-/** Where "Before that" is: in Szczegoly in three columns, else in Lista after "This clean" or after the parts. */
-type Place = 'szczegoly' | 'a' | 'b';
+/** Where "Before that" is: in Details in three columns, else in List after "This clean" or after the parts. */
+type Place = 'details' | 'a' | 'b';
 
 export function NowPanel(props: PanelProps) {
   const { data, t } = props;
@@ -111,7 +111,7 @@ export function NowPanel(props: PanelProps) {
     t,
   });
   // Where the user left the steps, whichever box scrolled them: the height of
-  // the window decides whether the timeline or Szczegoly scrolls. Above the
+  // the window decides whether the timeline or Details scrolls. Above the
   // switch and the zones, which go while the live data loads or fails.
   const [atEnd] = useState<StickMemory>(() => ({ current: true }));
   const follow = useMemo(
@@ -166,17 +166,17 @@ function NowZones(
 ) {
   const { data, t, live, atEnd, follow, overlay, onHidden, language } = props;
   const cleaning = live.active;
-  // Szczegoly scrolls as a whole where its block does not fit (cramped): the
+  // Details scrolls as a whole where its block does not fit (cramped): the
   // steps are followed there too, with the same memory, to their own end, not
   // to "Before that" below them in three columns, which the user scrolls to.
-  const szczegoly = useRef<HTMLDivElement>(null);
-  useStickToEnd(szczegoly, follow, cleaning, atEnd, () => szczegoly.current!.querySelector(':scope > .steps'));
+  const details = useRef<HTMLDivElement>(null);
+  useStickToEnd(details, follow, cleaning, atEnd, () => details.current!.querySelector(':scope > .steps'));
   // A picture that fails is added to `failedPictures`; "Now" draws again to say so.
   const [, setFailed] = useState(0);
   const earlier = earlierOf(props, cleaning ? live.begin : undefined);
-  const place: Place = props.full && props.form === 'wide' ? 'szczegoly' : cleaning ? 'a' : 'b';
+  const place: Place = props.full && props.form === 'wide' ? 'details' : cleaning ? 'a' : 'b';
   const earlierRef = useRef<HTMLElement>(null);
-  useEarlierFocus(earlierRef, place, szczegoly);
+  useEarlierFocus(earlierRef, place, details);
   const before = (where: Place) =>
     earlier.length > 0 && place === where ? (
       <PreviousCleans
@@ -186,7 +186,7 @@ function NowZones(
         t={t}
         language={language}
         sectionRef={earlierRef}
-        place={where === 'szczegoly' ? undefined : where}
+        place={where === 'details' ? undefined : where}
       />
     ) : null;
 
@@ -212,10 +212,10 @@ function NowZones(
       form={props.form}
       full={props.full}
       memory={data.photoChanges}
-      szczegolyRef={szczegoly}
+      detailsRef={details}
       arrange={arrange}
-      scroll={{ lista: t('region.now'), szczegoly: { inner: true, name: t('region.details') } }}
-      lista={
+      scroll={{ list: t('region.now'), details: { inner: true, name: t('region.details') } }}
+      list={
         <>
           {/* Always there, so that a warning that comes or goes moves nothing after it in the tree. */}
           <Warnings warnings={data.facts.warnings} t={t} memory={data.photoChanges} />
@@ -230,7 +230,7 @@ function NowZones(
           <Totals totals={data.facts.totals} t={t} language={language} />
         </>
       }
-      scena={
+      stage={
         <>
           {noMap && <NoMapLine>{t('now.no_map')}</NoMapLine>}
           <MapPicture
@@ -247,14 +247,14 @@ function NowZones(
           />
         </>
       }
-      szczegoly={
+      details={
         <>
           {cleaning ? (
             <CleanSteps live={live} t={t} fixed={props.fixed} atEnd={atEnd} />
           ) : (
             <LastClean {...props} />
           )}
-          {before('szczegoly')}
+          {before('details')}
         </>
       }
     />
@@ -271,7 +271,7 @@ function NowZones(
  * clean as the last clean. Read while the old one
  * is still on the page, at every render.
  */
-function useEarlierFocus(ref: { current: HTMLElement | null }, place: Place, szczegoly: { current: HTMLElement | null }) {
+function useEarlierFocus(ref: { current: HTMLElement | null }, place: Place, details: { current: HTMLElement | null }) {
   const last = useRef(place);
   const moved = last.current !== place;
   last.current = place;
@@ -291,7 +291,7 @@ function useEarlierFocus(ref: { current: HTMLElement | null }, place: Place, szc
       return;
     }
     const section = ref.current;
-    const found = earlierTarget(section, szczegoly.current, was.record);
+    const found = earlierTarget(section, details.current, was.record);
     if (found && focusIfLost(found[0])) {
       console.debug(
         was.moved && section
@@ -306,7 +306,7 @@ function useEarlierFocus(ref: { current: HTMLElement | null }, place: Place, szc
 /** Where the focus of "Before that" goes (see `useEarlierFocus`), with its name for the log. */
 function earlierTarget(
   section: HTMLElement | null,
-  szczegoly: HTMLElement | null,
+  details: HTMLElement | null,
   record: string | null,
 ): [HTMLElement, string] | null {
   const key = record === null ? null : `[data-record="${CSS.escape(record)}"]`;
@@ -318,6 +318,6 @@ function earlierTarget(
     return [section, 'Before that'];
   }
   // A row has the focus only where it opens History, as do the Details of the last clean.
-  const details = key === null ? null : szczegoly?.querySelector<HTMLElement>(`.last-clean${key} .section-action`);
-  return details ? [details, 'Details'] : null;
+  const action = key === null ? null : details?.querySelector<HTMLElement>(`.last-clean${key} .section-action`);
+  return action ? [action, 'Details'] : null;
 }

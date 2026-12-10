@@ -103,7 +103,7 @@ for (const screen of [
     test('between cleans', async ({ page }) => {
       const card = await openPanel(page, { state: 'idle' });
       await loadedMap(card);
-      await expect(card.locator('.zone-szczegoly > .last-clean')).toBeVisible();
+      await expect(card.locator('.zone-details > .last-clean')).toBeVisible();
       await expectStill(page, card);
       await expectMapInside(page, card);
     });
@@ -114,8 +114,8 @@ for (const screen of [
       await card.getByRole('button', { name: 'Show older', exact: true }).click();
       await expect(card.locator('.record')).toHaveCount(24);
       await expectStill(page, card);
-      // The zone Lista is the box that scrolls the list.
-      const list = card.locator('.zones-history > .zone-lista');
+      // The zone List is the box that scrolls the list.
+      const list = card.locator('.zones-history > .zone-list');
       expect(await overflows(list)).toBe(true);
       // "Show older" left the list at the first of the new cleans.
       await wheel(page, list, -10000);
@@ -141,8 +141,8 @@ test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
     await card.locator('.record').nth(LONG).click();
     await expect.poll(() => card.locator('.past-steps .step').count()).toBeGreaterThan(5);
     await expectStill(page, card);
-    // The facts and the timeline scroll as one, the zone Szczegoly.
-    const regions = ['.zone-lista', '.zone-szczegoly'].map((name) => card.locator(`.zones-history > ${name}`));
+    // The facts and the timeline scroll as one, the zone Details.
+    const regions = ['.zone-list', '.zone-details'].map((name) => card.locator(`.zones-history > ${name}`));
     for (const part of ['.clean-facts', '.past-steps']) {
       expect(await overflows(card.locator(part))).toBe(false);
     }
@@ -176,10 +176,10 @@ test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
       await page.keyboard.press('End');
       await expect.poll(() => fromEnd(region)).toBeLessThan(1);
     }
-    // Tab from the last button of the list (Scena holds only the line "No map")
+    // Tab from the last button of the list (Stage holds only the line "No map")
     // reaches the clean; the outline is inside it, which would cut it off.
     const clean = card.getByRole('region', { name: 'Clean', exact: true });
-    await card.locator('.zone-lista button').last().focus();
+    await card.locator('.zone-list button').last().focus();
     await page.keyboard.press('Tab');
     await expect(clean).toBeFocused();
     await expect(clean).toHaveCSS('outline-offset', '-2px');
@@ -261,10 +261,10 @@ test.describe('the timeline under the map of the side column while a clean runs'
     await loadedMap(card);
     await expect(card.locator('.shell')).toHaveClass('shell medium fixed');
     // Below the map, in its own scrolling box, with room for its steps.
-    await expect(card.locator('.zone-szczegoly')).not.toHaveClass(/cramped/);
+    await expect(card.locator('.zone-details')).not.toHaveClass(/cramped/);
     const timeline = card.getByRole('region', { name: 'Timeline', exact: true });
     expect(await overflows(timeline)).toBe(true);
-    const map = (await card.locator('.zone-scena').boundingBox())!;
+    const map = (await card.locator('.zone-stage').boundingBox())!;
     expect((await timeline.boundingBox())!.y).toBeGreaterThan(map.y + map.height);
     await expect.poll(() => fromEnd(timeline)).toBeLessThan(1);
     return { card, timeline, count: await card.locator('.steps .step').count() };
@@ -297,13 +297,13 @@ test('at 900 px the facts and timeline of a clean scroll as one', { tag: '@deskt
   await expect(card.locator('.shell')).toHaveClass('shell medium fixed');
   await expectStill(page, card);
   const clean = card.getByRole('region', { name: 'Clean', exact: true });
-  await expect(clean).toHaveClass('zone-szczegoly');
+  await expect(clean).toHaveClass('zone-details');
   await expect(card.getByRole('region', { name: 'Timeline' })).toHaveCount(0);
   expect(await overflows(clean)).toBe(true);
   expect(await overflows(card.locator('.clean-facts'))).toBe(false);
   expect(await overflows(card.locator('.past-steps'))).toBe(false);
   // The map above it keeps its row, at least 16rem, and does not move.
-  const map = card.locator('.zone-scena .map-frame');
+  const map = card.locator('.zone-stage .map-frame');
   const scene = (await map.boundingBox())!;
   expect(scene.height).toBeGreaterThanOrEqual(256);
   const list = (await card.locator('.history').boundingBox())!;
@@ -343,16 +343,16 @@ test('under a very long state the header wraps and the map and the details keep 
   expect(header!.height).toBeGreaterThan(name!.height + 26);
   expect(battery!.x + battery!.width).toBeLessThanOrEqual(header!.x + header!.width + 1);
   await expect(card.locator('.shell')).toHaveClass('shell medium fixed');
-  // The map keeps its 16rem and Szczegoly 10rem, which then scrolls as a whole.
+  // The map keeps its 16rem and Details 10rem, which then scrolls as a whole.
   const zones = card.locator('.zones');
-  await expect(card.locator('.zone-szczegoly')).toHaveClass(/cramped/);
-  await expect.poll(async () => (await card.locator('.zone-scena').boundingBox())!.height).toBeGreaterThanOrEqual(16 * 16);
-  expect((await card.locator('.zone-szczegoly').boundingBox())!.height).toBeGreaterThanOrEqual(10 * 16);
+  await expect(card.locator('.zone-details')).toHaveClass(/cramped/);
+  await expect.poll(async () => (await card.locator('.zone-stage').boundingBox())!.height).toBeGreaterThanOrEqual(16 * 16);
+  expect((await card.locator('.zone-details').boundingBox())!.height).toBeGreaterThanOrEqual(10 * 16);
   const panel = card.locator('.panel');
   expect(await overflows(panel)).toBe(true);
   expect(await pageScrolls(page)).toBe(false);
   // The wheel in the 12px above the zones, which are not what scrolls there (a
-  // wheel over the map zooms it, over Lista scrolls that).
+  // wheel over the map zooms it, over List scrolls that).
   const before = await scrolled(panel);
   const above = (await panel.boundingBox())!;
   await page.mouse.move(above.x + above.width / 2, above.y + 6);

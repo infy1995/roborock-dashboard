@@ -231,7 +231,7 @@ describe('useStickToEnd', () => {
 
 /**
  * A box that scrolls the steps and, below them, "Before that" (`after`), as
- * Szczegoly in three columns where they do not fit: it follows the end of the
+ * Details in three columns where they do not fit: it follows the end of the
  * steps, not its own.
  */
 function Zone({ changes, after }: { changes: unknown; after: boolean }) {
