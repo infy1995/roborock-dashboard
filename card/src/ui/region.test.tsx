@@ -1,6 +1,6 @@
 import { useRef } from 'preact/hooks';
 import { mount } from '../testing/fake-hass';
-import { markScrolling, useScrollRegions } from './region';
+import { markScrolling, scrollsOnItsOwn, useScrollRegions } from './region';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -24,6 +24,20 @@ function frames() {
     },
   };
 }
+
+describe('scrollsOnItsOwn', () => {
+  it.each([
+    ['auto', true],
+    ['scroll', true],
+    ['visible', false],
+    ['hidden', false],
+    ['', false],
+  ])('overflow-y %j: %s', (overflowY, scrolls) => {
+    const box = document.body.appendChild(document.createElement('div'));
+    box.style.overflowY = overflowY;
+    expect(scrollsOnItsOwn(box)).toBe(scrolls);
+  });
+});
 
 describe('the boxes that may scroll', () => {
   it('are regions exactly while the stylesheet lets them scroll', () => {
@@ -120,6 +134,29 @@ describe('the boxes that may scroll', () => {
       await mount(<Zones scrolls={false} />, root);
       expect(list.hasAttribute('data-more')).toBe(false);
     });
+  });
+
+  it('leave alone a region that is not theirs, and the scrolling of what is no region', async () => {
+    function Zones() {
+      const ref = useRef<HTMLDivElement>(null);
+      useScrollRegions(ref);
+      return (
+        <div ref={ref}>
+          <div role="region" aria-label="Own" tabindex={0} />
+          <div class="plain" />
+        </div>
+      );
+    }
+    const root = await mount(<Zones />);
+    const own = root.querySelector<HTMLElement>('[role="region"]')!;
+    expect(attributes(own)).toEqual(['0', 'region', 'Own']);
+    root.querySelector('.plain')!.dispatchEvent(new Event('scroll'));
+    own.dispatchEvent(new Event('scroll'));
+    expect(own.hasAttribute('data-more')).toBe(false);
+    expect(root.querySelector('.plain')!.hasAttribute('data-more')).toBe(false);
+    // A target that is no element (a text node) has no attributes to read.
+    const text = root.querySelector('.plain')!.appendChild(document.createTextNode('x'));
+    text.dispatchEvent(new Event('scroll'));
   });
 
   it('keep the focus of a box that is not one that stopped', () => {

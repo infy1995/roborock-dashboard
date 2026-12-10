@@ -9,6 +9,7 @@ import type { Translate } from '../../i18n';
 import { RecordRow } from '../../ui/blocks';
 import { focusIfLost } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
+import { scrollsOnItsOwn } from '../../ui/region';
 import { Section } from '../../ui/section';
 
 interface ListProps extends PanelProps {
@@ -97,8 +98,7 @@ function Cleans({
   // stylesheet lets it scroll; on a phone none, as the page scrolls it.
   const scroller = () => {
     const zone = root.current?.closest<HTMLElement>('.zone-lista');
-    const { overflowY } = zone ? getComputedStyle(zone) : { overflowY: '' };
-    return overflowY === 'auto' || overflowY === 'scroll' ? zone! : null;
+    return zone && scrollsOnItsOwn(zone) ? zone : null;
   };
   useLayoutEffect(() => {
     const row = root.current!.querySelector<HTMLElement>(`[data-record="${returnTo}"]`);

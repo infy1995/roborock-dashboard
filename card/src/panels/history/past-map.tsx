@@ -7,6 +7,7 @@ import type { PastMapFallback, PastMapView } from '../../data/hooks';
 import type { RecordPayload } from '../../data/types';
 import type { Translate } from '../../i18n';
 import { MapPicture, type Picture } from '../../ui/map-picture';
+import { NoMapLine } from '../../ui/no-map-line';
 import { useObstacleView } from '../../ui/use-obstacle-view';
 
 type Data = PanelProps['data'];
@@ -96,7 +97,7 @@ export function PastMap({
         <p class="past-map-note secondary">{t('details.map_floor')}</p>
       </>
     ) : (
-      <p class="past-map-note secondary">{nothingBecause(view.reason, t)}</p>
+      <NoMapLine>{nothingBecause(view.reason, t)}</NoMapLine>
     );
   } else {
     // One element for the kept map and for the room that holds its place, so that

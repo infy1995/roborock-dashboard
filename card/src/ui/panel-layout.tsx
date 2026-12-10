@@ -24,9 +24,9 @@ export interface ZoneScroll {
 /** The least height of the map on the medium zones, in rem, before Szczegoly gives way. */
 const MAP_FLOOR = 16;
 /** The least height, in rem, that Szczegoly keeps below the map on the medium zones. */
-const DETAILS_FLOOR = 10;
+export const DETAILS_FLOOR = 10;
 
-const px = (value: string) => Number.parseFloat(value) || 0;
+export const px = (value: string) => Number.parseFloat(value) || 0;
 
 /** The words of the log for the zones a form and `full` give. */
 function zonesOf(form: Form, full: boolean | undefined): string {

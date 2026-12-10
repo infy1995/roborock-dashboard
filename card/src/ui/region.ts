@@ -10,6 +10,12 @@ function moreBelow(box: HTMLElement): boolean {
   return box.scrollTop + box.clientHeight < box.scrollHeight - 1;
 }
 
+/** Whether the stylesheet lets the box scroll on its own (not whether it has more than it shows). */
+export function scrollsOnItsOwn(box: Element): boolean {
+  const { overflowY } = getComputedStyle(box);
+  return overflowY === 'auto' || overflowY === 'scroll';
+}
+
 /** Where a box may scroll, its name as a region; the stylesheet decides whether it does. */
 export const SCROLL_NAME = 'data-scroll-name';
 
@@ -132,8 +138,7 @@ export function markScrolling(root: HTMLElement): void {
     if (name === null && !made.has(box)) {
       continue;
     }
-    const { overflowY } = getComputedStyle(box);
-    if (name !== null && (overflowY === 'auto' || overflowY === 'scroll')) {
+    if (name !== null && scrollsOnItsOwn(box)) {
       made.add(box);
       box.setAttribute('tabindex', '0');
       box.setAttribute('role', 'region');

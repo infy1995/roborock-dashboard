@@ -6,11 +6,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { RecordSummary } from '../../data/types';
-import { Icon } from '../../ui/icon';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { MapPicture } from '../../ui/map-picture';
+import { NoMapLine } from '../../ui/no-map-line';
 import { ErrorNotice, Notice } from '../../ui/notice';
-import { fitMap, PanelLayout, sceneLine } from '../../ui/panel-layout';
+import { DETAILS_FLOOR as FLOOR, fitMap, PanelLayout, px, sceneLine } from '../../ui/panel-layout';
 import { sayOnChange } from '../../ui/said';
 import { forClean, type StickMemory, useStickToEnd } from '../../ui/stick';
 import { useObstacleView } from '../../ui/use-obstacle-view';
@@ -18,11 +18,6 @@ import { CleanSteps, stepsKey } from './current-clean';
 import { LastClean } from './last-clean';
 import { earlierCleans, PreviousCleans, Totals } from './recent';
 import { Parts, partsToShow, Station, ThisClean, Warnings } from './tiles';
-
-/** The least height, in rem, of what scrolls below the warnings, and of the steps in Szczegoly. */
-const FLOOR = 10;
-
-const px = (value: string) => Number.parseFloat(value) || 0;
 
 /**
  * Tells the stylesheet, from the sizes of the boxes, what it cannot know itself,
@@ -237,12 +232,7 @@ function NowZones(
       }
       scena={
         <>
-          {noMap && (
-            <p class="no-map part-map">
-              <Icon name="info" size={20} />
-              {t('now.no_map')}
-            </p>
-          )}
+          {noMap && <NoMapLine>{t('now.no_map')}</NoMapLine>}
           <MapPicture
             picture={picture}
             failed={data.failedPictures}

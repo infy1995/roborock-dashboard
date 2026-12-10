@@ -1362,7 +1362,7 @@ describe('history map', () => {
       img.dispatchEvent(new Event('load'));
     });
   const pins = (root: ParentNode) => [...root.querySelectorAll<HTMLButtonElement>('.map-pin')];
-  const note = (root: ParentNode) => root.querySelector('.past-map-note')?.textContent;
+  const note = (root: ParentNode) => root.querySelector('.past-map-note, .no-map')?.textContent;
   const dialog = (root: ParentNode) => root.querySelector<HTMLDialogElement>('dialog')!;
   const message = (root: ParentNode) => root.querySelector('.obstacle-message')?.textContent;
   const lines = (): string[] => debug.mock.calls.map((call: unknown[]) => call.join(' '));
@@ -1562,9 +1562,9 @@ describe('history map', () => {
       );
       expect(root.querySelector('.past-map .map-frame')).toBeNull();
       expect(root.querySelector('.past-map img')).toBeNull();
-      expect(root.querySelectorAll('.past-map-note')).toHaveLength(1);
+      expect(root.querySelectorAll('.past-map-note, .no-map')).toHaveLength(1);
       expect(note(root)).toBe(text);
-      expect(root.querySelector('.past-map-note')!.className).toBe('past-map-note secondary');
+      expect(root.querySelector('.no-map svg')).not.toBeNull();
       // The facts are still there.
       expect(root.querySelector('.clean-facts dl')).not.toBeNull();
     },

@@ -8,7 +8,7 @@ import { formatTime } from '../../format/dates';
 import { obstacleName } from '../../format/labels';
 import { focusIfLost } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
-import { useScrollRegions } from '../../ui/region';
+import { scrollsOnItsOwn, useScrollRegions } from '../../ui/region';
 import { FILTERS, Filters, Grid, newestFirst, type PhotoFilter } from './grid';
 import { Viewer } from './viewer';
 
@@ -33,8 +33,7 @@ const parentOf = (element: Element): Element | null =>
 /** The nearest box around the element that scrolls; null if the page does. */
 function scroller(element: Element): Element | null {
   for (let up = parentOf(element); up; up = parentOf(up)) {
-    const { overflowY } = getComputedStyle(up);
-    if ((overflowY === 'auto' || overflowY === 'scroll') && up.scrollHeight > up.clientHeight) {
+    if (scrollsOnItsOwn(up) && up.scrollHeight > up.clientHeight) {
       return up;
     }
   }
