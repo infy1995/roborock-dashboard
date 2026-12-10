@@ -14,7 +14,7 @@ export interface Part {
   percent: number | null;
   /** Whole hours used; null for the dock's parts, which count uses, and without a unit of a time. */
   used: number | null;
-  /** The part's whole life in hours, which `used` is a part of. */
+  /** The part's full life: hours, or uses for the dock's parts. */
   life: number;
   /** 0..1 of the full life, for the bar; 0 when overdue; null if the unit is not one of a time. */
   left: number | null;

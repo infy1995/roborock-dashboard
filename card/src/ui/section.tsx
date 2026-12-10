@@ -21,7 +21,7 @@ type SectionProps = {
   action?: {
     label: string;
     onClick: () => void;
-    /** Its name for assistive technology where `label` alone would be ambiguous; it contains `label`. */
+    /** Its name for assistive technology where `label` alone would be ambiguous; it contains `label`, so that the visible text is in the name. */
     name?: string;
   };
   /** The warnings: the one variant, in the warning colour. */

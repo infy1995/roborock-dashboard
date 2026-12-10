@@ -115,9 +115,11 @@ missing while the timeline of the clean has not been read yet or cannot be read,
 and for a robot without timelines of past cleans. While the history is still
 empty the card says so, or that older cleans are being loaded.
 
-Under the last clean, "Before that" lists the three cleans before it, with their
-day, start time, area and duration; select one to open it in the history. With
-no History tab they are not buttons. "In total" shows the number of cleans, the
+Under the last clean, "Before that" lists the three cleans before it, each with
+its day and start time, area and duration, how it was started, and an icon for
+how it ended (a check mark or a warning triangle); select one to open it in the
+history. A "History" link beside the title opens the tab. With no History tab
+the rows are not buttons and there is no link. "In total" shows the number of cleans, the
 area and the time that the core Roborock integration counts over the life of
 the vacuum, each only if Home Assistant has it. The time is in whole hours, as
 in the Roborock app, from one hour on; below that, and in a unit the card does
@@ -286,8 +288,9 @@ turned them on and they double the pins, turn them off there.
 
 The past cleans of the [clean history](entities.md#clean-history), grouped by
 day, the newest first. A row shows the time the clean began, the area including
-repeated passes and the duration, and below them how it was started. At the right of the row an icon says how the clean ended: a check mark in a circle for a completed one, a
-warning triangle for an interrupted one. Screen readers hear the result of every clean.
+repeated passes and the duration, and below them how it was started. At the right of the row an icon says how the clean ended:
+a check mark in a circle for a completed one, a warning triangle for an
+interrupted one. Screen readers hear the result of every clean.
 
 The list starts with the 20 newest cleans, and "Show older" adds 20 more. While
 the history is first being filled, "Loading older cleans" stands above it. If

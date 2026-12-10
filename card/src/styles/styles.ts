@@ -327,7 +327,7 @@ ol, ul {
 }
 .record {
   display: grid;
-  grid-template-columns: minmax(3em, auto) minmax(0, 1fr) auto;
+  grid-template-columns: 3em minmax(0, 1fr) auto;
   column-gap: 8px;
   align-items: center;
   box-sizing: border-box;
@@ -345,6 +345,12 @@ ol, ul {
 }
 .record-state.interrupted {
   color: var(--warning-color);
+}
+/* Beside the last clean the time comes with its day, in a track as wide for every
+   row so that the areas line up; the board's 92px, wrapping where a long day
+   (Polish names) does not fit, which the board does not show. */
+.previous-clean {
+  grid-template-columns: 92px minmax(0, 1fr) auto;
 }
 .record time {
   color: var(--secondary-text-color);
@@ -1006,6 +1012,13 @@ dt {
   border-radius: 2px;
   background:
     linear-gradient(var(--primary-color), var(--primary-color)) 0 0 / calc(var(--left) * 100%) 100%
+      no-repeat,
+    var(--divider-color);
+}
+/* A part that is due: its bar in the warning colour. */
+.part.due .part-bar {
+  background:
+    linear-gradient(var(--warning-color), var(--warning-color)) 0 0 / calc(var(--left) * 100%) 100%
       no-repeat,
     var(--divider-color);
 }

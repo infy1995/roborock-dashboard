@@ -330,6 +330,10 @@ describe('the cleans before the last one', () => {
     const { root } = await show({}, {}, 'pl');
     expect(root.querySelector('.previous-cleans h3')?.textContent).toBe('Wcześniej');
     expect(button(root, 'Szczegóły')).toBeDefined();
+    // The visible text of the link is in its name.
+    const link = root.querySelector('.previous-cleans .section-head button')!;
+    expect(link.textContent).toBe('Historia');
+    expect(link.getAttribute('aria-label')).toBe('Historia: wszystkie sprzątania');
   });
 });
 
