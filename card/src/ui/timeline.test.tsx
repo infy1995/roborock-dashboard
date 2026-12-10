@@ -119,6 +119,14 @@ describe('timeline', () => {
     expect(step.querySelector('.node path')!.getAttribute('d')).toBe(ICONS.lowBattery);
   });
 
+  it('the low-battery error has the same battery icon and the warning tint', async () => {
+    const low: StepGroup = { head: null, steps: [event('error', { '311': 12 })] };
+    const root = await mount(<Timeline groups={[low]} rooms={rooms} t={t} />);
+    const node = root.querySelector('.step.warning .node')!;
+    expect(node.className).toBe('node warning');
+    expect(node.querySelector('path')!.getAttribute('d')).toBe(ICONS.lowBattery);
+  });
+
   it('marks the latest start of the room being cleaned', async () => {
     const again: StepGroup = { head: event('segment_clean_start', { '2': 16 }), steps: [] };
     const root = await mount(

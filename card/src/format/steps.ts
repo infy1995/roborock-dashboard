@@ -3,6 +3,7 @@
 // app, and add the problems it leaves out. Field numbers are those of
 // docs/entities.md; a field of event type n has a number starting with n.
 import type { TimelineEvent } from '../data/types';
+import errorCodes from './error_codes.json';
 import { hasMessage } from '../i18n';
 import type { IconName } from '../ui/icons';
 import { settingsStep } from './settings';
@@ -48,6 +49,15 @@ export function stateStep({ type, values }: TimelineEvent): StateStep | null {
   }
 }
 
+/** Low battery, whether the robot reports it as an error or as a state change. */
+export function isLowBattery(event: TimelineEvent): boolean {
+  const codes: Record<string, string> = errorCodes;
+  return (
+    stateStep(event) === 'low_battery' ||
+    (event.type === 'error' && codes[String(event.values['311'])] === 'low_battery')
+  );
+}
+
 /** A step that reports a problem. */
 export function isWarning(event: TimelineEvent): boolean {
   const state = stateStep(event);
@@ -62,7 +72,7 @@ export function isWarning(event: TimelineEvent): boolean {
 
 /** The icon of a step, by its kind: a problem outweighs the type of the step. */
 export function stepIcon(event: TimelineEvent): IconName {
-  if (stateStep(event) === 'low_battery') {
+  if (isLowBattery(event)) {
     // A specific case of a warning: the battery, in the warning tint (rule 11).
     return 'lowBattery';
   }

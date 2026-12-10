@@ -83,7 +83,7 @@ guard.
 | [photos-phone](photos-phone.html) | Photos on a phone | 860 wide (two screens of 390) | `photos`, card, Photos tab: the grid, then the first photo opened | redesign |
 | [photo-viewer-wide](photo-viewer-wide.html) | Obstacle photo | 1440×900 | `photos`, panel, Photos tab, the first photo opened | redesign |
 | [system](system.html) | Card system | 1440 wide | none | redesign |
-| [system-light](system-light.html) | Card system, light theme | 1440 wide | none | redesign |
+| [system-light](system-light.html) | Card system, light theme only | 1440 wide | none | redesign |
 
 ## Comparing the card with the boards
 
