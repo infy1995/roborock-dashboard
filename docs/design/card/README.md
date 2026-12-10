@@ -54,8 +54,10 @@ boards with the panel view at 900×1000, phone boards with the card view 390 px
 wide at its full height. The two `now-cleaning-section-*` boards show the card
 in a section of a normal (sections) dashboard on a desktop, the page around it
 drawn quietly: the card is as tall as its content, the page scrolls as a whole
-and no column scrolls on its own; the map is as high as the card view allows
-(`max(28rem, window height - 14rem)` from 700 px, 28rem below). They are
+and no column scrolls on its own. The narrow board uses the phone layout, with
+the map as high as the card view allows (`max(28rem, window height - 14rem)`
+from 700 px, 28rem below); the wide one (1200 px) uses the medium arrangement:
+a side column next to the map, the timeline under the map. They are
 compared with the card view 500 and 1200 px wide, in a window 900 px high.
 [boards.json](boards.json) holds the same table for the
 guard.
@@ -66,7 +68,7 @@ guard.
 | [now-cleaning-medium](now-cleaning-medium.html) | Now, medium layout | 900×1000 | `cleaning`, panel | redesign |
 | [now-cleaning-phone](now-cleaning-phone.html) | Now on a phone | 390 wide | `cleaning`, card | redesign |
 | [now-cleaning-section-narrow](now-cleaning-section-narrow.html) | Now in a narrow section of a dashboard | 1440 wide page, card 500 wide | `cleaning`, card, 500 px wide in a 900 px window | redesign |
-| [now-cleaning-section-wide](now-cleaning-section-wide.html) | Now in a wide section of a dashboard | 1440 wide page, card 1200 wide | `cleaning`, card, 1200 px wide in a 900 px window | redesign |
+| [now-cleaning-section-wide](now-cleaning-section-wide.html) | Now in a wide section of a dashboard, medium arrangement | 1440×1190, card 1200 wide | `cleaning`, card, 1200 px wide in a 900 px window; the card view in a wide section uses the medium arrangement | redesign |
 | [now-docked-wide](now-docked-wide.html) | Now, docked | 1440×900 | `long-clean`, panel | redesign |
 | [now-docked-medium](now-docked-medium.html) | Now docked, medium layout | 900×1000 | `long-clean`, panel | redesign |
 | [now-docked-phone](now-docked-phone.html) | Now docked, phone | 390 wide | `long-clean`, card | redesign |

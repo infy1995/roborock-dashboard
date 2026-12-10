@@ -37,9 +37,9 @@
     },
     {
       "file": "now-cleaning-section-wide.html",
-      "title": "Now in a wide section of a dashboard",
+      "title": "Now in a wide section of a dashboard, medium arrangement",
       "width": 1440,
-      "height": null,
+      "height": 1190,
       "stage": "redesign",
       "demo": [{ "state": "cleaning", "view": "card", "width": 1200, "window": 900 }]
     },
