@@ -5,7 +5,7 @@
 // takes the place of the list, with a way back in Lista.
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
-import { focusIfLost } from '../../ui/focus';
+import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { fitMap, PanelLayout } from '../../ui/panel-layout';
 import { Details } from './details';
 import { List, newestFirst } from './list';
@@ -50,12 +50,23 @@ export function HistoryPanel(props: PanelProps) {
     shown === null && zones.current?.querySelector('.zone-scena:focus-within, .zone-szczegoly:focus-within')
       ? preselected.current
       : null;
+  // Back had the focus and goes (the card became wider): read here, while it is
+  // still on the page.
+  const backGoes = !(phone && recordId !== null) && holdsFocus(zones.current?.querySelector('.back') ?? null);
   useLayoutEffect(() => {
     // No row when the clean closed because the history failed or loads again:
     // then the zones went too.
     const row = zones.current?.querySelector<HTMLElement>(`[data-record="${closing}"]`);
     if (row) {
       focusIfLost(row);
+    } else if (backGoes && !zones.current?.querySelector('[data-record]')) {
+      // No row to take Back's place (the history failed or loads): the focus goes
+      // to the notice that stands in Lista (inside its region, where that scrolls).
+      const notice = zones.current?.querySelector<HTMLElement>('.zone-lista .notice');
+      if (notice) {
+        notice.tabIndex = -1;
+        focusIfLost(notice);
+      }
     }
   });
   // Only a clean that the user opened may be asked of the robot.

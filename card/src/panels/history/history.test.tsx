@@ -999,6 +999,26 @@ describe('history in columns', () => {
     expect(document.activeElement).toBe(tab);
   });
 
+  it('gives a focus that Back had to the notice of the list when no row takes its place', async () => {
+    const nav = { recordId: interrupted.record_id };
+    const root = await mount(element({}, nav, 'en', 'narrow'));
+    expect(document.activeElement).toBe(button(root, 'Back'));
+    const history = { status: 'error' as const, code: 'unavailable' };
+    await mount(element({ history }, nav, 'en', 'medium'), root);
+    expect(button(root, 'Back')).toBeUndefined();
+    expect(document.activeElement).toBe(root.querySelector('.zone-lista .notice'));
+  });
+
+  it('leaves a focus elsewhere when Back goes and no row takes its place', async () => {
+    const tab = document.body.appendChild(document.createElement('button'));
+    const nav = { recordId: interrupted.record_id };
+    const root = await mount(element({}, nav, 'en', 'narrow'));
+    tab.focus();
+    const history = { status: 'error' as const, code: 'unavailable' };
+    await mount(element({ history }, nav, 'en', 'medium'), root);
+    expect(document.activeElement).toBe(tab);
+  });
+
   describe('the row of the shown clean, when the list comes', () => {
     const scrollTop = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
 
