@@ -249,7 +249,7 @@ describe('useStickToEnd with the end of a block', () => {
   /** Where the steps end in the content of the box, which is 500 px high, of which 100 px are seen. */
   let stepsEnd: number;
   let top: number;
-  let set: ReturnType<typeof vi.fn>;
+  let set: ReturnType<typeof vi.fn<(value: number) => void>>;
 
   beforeEach(() => {
     high = 500;
