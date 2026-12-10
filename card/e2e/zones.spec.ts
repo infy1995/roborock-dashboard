@@ -63,12 +63,13 @@ const BLOCKS = {
     details: ['.steps'],
     phone: ['section-warning', 'map-frame', 'this-clean', 'steps', 'previous-cleans', 'parts', 'totals'],
   },
-  // History with a clean opened: on a phone the way back stands in List.
+  // History with a clean opened: on a phone the way back stands in List, and
+  // the heading of the clean above its map.
   history: {
     list: '.history',
     stage: '.past-map',
-    details: ['.clean-facts', '.past-steps'],
-    phone: ['back', 'past-map', 'clean-facts', 'past-steps'],
+    details: ['.clean-head', '.clean-facts', '.past-steps'],
+    phone: ['back', 'clean-headline', 'past-map', 'clean-facts', 'past-steps'],
   },
 } as const;
 
@@ -80,12 +81,26 @@ const BLOCKS = {
  */
 async function expectZones(card: Locator, columns: 'three' | 'side' | 'one', gap: number, panel: keyof typeof BLOCKS = 'now') {
   const of = card.locator(`.zones-${panel}`);
-  const [list, stage, details, zones] = await Promise.all(
-    ['> .zone-list', '> .zone-stage', '> .zone-details', ''].map((selector) =>
+  const [list, stage, zones] = await Promise.all(
+    ['> .zone-list', '> .zone-stage', ''].map((selector) =>
       box(selector ? of.locator(`:scope ${selector}`) : of),
     ),
   );
+  // History's three columns (the board): Details has no box; its timeline is
+  // the third column, its heading and facts stand under the map, 12px apart.
+  const own = await of.locator(':scope > .zone-details').boundingBox();
+  const details =
+    own ?? (columns === 'three' ? await box(of.locator(':scope > .zone-details > .past-steps')) : null)!;
   const blocks = BLOCKS[panel];
+  if (columns === 'three' && own === null) {
+    let above = stage;
+    for (const part of ['.clean-head', '.clean-facts']) {
+      const under = await box(of.locator(`:scope > .zone-details > ${part}`));
+      expect([under.x, under.width]).toEqual([stage.x, stage.width]);
+      expect(under.y - (above.y + above.height)).toBeCloseTo(12, 0);
+      above = under;
+    }
+  }
   if (columns === 'three') {
     expect([list.width, details.width]).toEqual([340, 340]);
     expect(stage.x - (list.x + list.width)).toBeCloseTo(gap, 0);
@@ -361,6 +376,31 @@ test.describe('a large text in a low window', { tag: '@desktop' }, () => {
     await expect(card.locator('.zones')).toHaveAttribute('style', /--map-floor/);
     expect(await pageScrolls(page)).toBe(false);
   });
+
+  test('History in three columns with a root font of 20px: the map keeps 16rem, the clean scrolls beside it, every box that scrolls is named', async ({ page }) => {
+    // 1440 x 760 (zones about 577 px): with a root font of 20px the map's 16rem
+    // are 320 px, and with the heading and the facts under it (their px sizes
+    // stay) they do not fit the middle column, so History is cramped; with 16px
+    // (256 px of map) the same window is not.
+    await page.setViewportSize({ width: 1440, height: 760 });
+    const card = await openDemo(page, { view: 'panel', state: 'past-map' });
+    await card.getByRole('button', { name: 'History', exact: true }).click();
+    await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', 800);
+    await expect(card.locator('.zones-history > .zone-details')).toHaveClass('zone-details');
+    // The larger text before the tab is opened again: in History it changes the
+    // size of no box (its text is in px), so only a new arrangement reads it.
+    await card.getByRole('button', { name: 'Now', exact: true }).click();
+    await page.addStyleTag({ content: 'html { font-size: 20px !important; }' });
+    await card.getByRole('button', { name: 'History', exact: true }).click();
+    await expect(card.locator('.shell')).toHaveClass('shell wide full fixed');
+    await expect(card.locator('.zones-history > .zone-details')).toHaveClass('zone-details cramped');
+    await drawn(page);
+    expect((await box(card.locator('.zone-stage'))).height).toBeGreaterThanOrEqual(16 * 20);
+    const { nested, unnamed } = await scrolling(page);
+    expect(nested).toBe(0);
+    expect(unnamed).toEqual([]);
+    expect(await pageScrolls(page)).toBe(false);
+  });
 });
 
 test.describe('the head of a block that scrolls', { tag: '@desktop' }, () => {
@@ -409,6 +449,8 @@ const ROWS: [row: string, parts: string[]][] = [
   ['.stat', ['.stat-label', '.stat-value']],
   ['.part', ['.part-text', '.part-left']],
   ['.totals dl > div', ['dt', 'dd']],
+  ['.clean-facts dl > div', ['dt', 'dd']],
+  ['.cleans .record', ['time', '.record-text', '.record-state']],
   ['.previous-clean', ['time', '.record-text', '.record-state']],
 ];
 
@@ -470,6 +512,16 @@ test.describe('labels and values in the narrowest zone', { tag: '@desktop' }, ()
       expect(await crowded(card)).toEqual([]);
     });
   }
+
+  test('at 900 px in Polish no label overlaps its value (History: the list, the tiles and the rows of a clean)', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 1000 });
+    const card = await openDemo(page, { view: 'panel', state: 'past-map', lang: 'pl' });
+    await card.getByRole('button', { name: 'Historia', exact: true }).click();
+    await expect(card.locator('.clean-facts dt').first()).toBeVisible();
+    expect((await box(card.locator('.zone-list'))).width).toBe(280);
+    await expect(card.locator('.clean-facts .stat')).toHaveCount(4);
+    expect(await crowded(card)).toEqual([]);
+  });
 });
 
 test.describe('the phone order of a docked Now', { tag: '@desktop' }, () => {

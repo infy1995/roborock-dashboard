@@ -22,7 +22,7 @@ export interface ZoneScroll {
 }
 
 /** The least height of the map on the medium zones, in rem, before Details gives way. */
-const MAP_FLOOR = 16;
+export const MAP_FLOOR = 16;
 /** The least height, in rem, that Details keeps below the map on the medium zones. */
 export const DETAILS_FLOOR = 10;
 

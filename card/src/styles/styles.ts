@@ -241,7 +241,7 @@ nav button[aria-current] {
 .panel {
   padding-top: 12px;
 }
-.panel > .secondary, .clean-facts > .secondary {
+.panel > .secondary {
   margin-top: 4px;
 }
 .notice {
@@ -455,9 +455,52 @@ ol, ul {
 .current .node {
   box-shadow: 0 0 0 2px var(--rr-section), 0 0 0 4px var(--primary-color);
 }
-/* The history: days as headings, a clean per row. */
-.day li + li {
+/* The list of History: one section, the cleans grouped per day under a quiet
+   12px label (a group label, not a heading), a divider above every day but the
+   first and none between the rows. A row has 8px of padding and a radius of
+   8px; the shown one is tinted, its time in the strong ink, as its 12px in the
+   plain ink are just under 4.5:1 on the tint. */
+.day + .day {
+  margin-top: 4px;
   border-top: 1px solid var(--divider-color);
+}
+.day-label {
+  display: block;
+  padding: 6px 8px;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+  line-height: 16px;
+}
+.day + .day > .day-label {
+  padding-top: 10px;
+}
+.cleans ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cleans .record {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  padding: 8px;
+  border-radius: 8px;
+}
+.cleans .record[aria-current] {
+  background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-section));
+}
+.cleans .record[aria-current] time {
+  color: var(--rr-primary-ink-strong);
+}
+/* The chevron of a row that opens the clean in place of the list: only on a
+   phone, in the secondary colour (3:1 on the section). */
+.record-chevron {
+  display: none;
+  color: var(--secondary-text-color);
+}
+:is(.narrow, .split) .cleans .record {
+  grid-template-columns: 44px minmax(0, 1fr) auto auto;
+}
+:is(.narrow, .split) .cleans .record-chevron {
+  display: grid;
 }
 .record {
   display: grid;
@@ -488,13 +531,13 @@ ol, ul {
   grid-template-columns: 100px minmax(0, 1fr) auto;
 }
 .record.previous-clean time {
-  /* The boards' 12px: at 13px the widest day (Mon 15.06, 08:45) is 101px. */
-  font-size: 12px;
   white-space: nowrap;
 }
+/* The boards' 12px: at 13px the widest day of "Before that" (Mon 15.06, 08:45)
+   is 101px. */
 .record time {
   color: var(--secondary-text-color);
-  font-size: 13px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 .record-line {
@@ -531,8 +574,19 @@ ol, ul {
 .history > .notice:not(:first-child) {
   margin-top: 12px;
 }
+/* The way back of an opened clean on a phone: "‹ History", 44px high, in the
+   primary ink. */
 .back {
-  margin-top: -8px;
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  color: var(--rr-primary-ink);
+}
+.back > .icon {
+  flex: none;
 }
 dl {
   max-width: 40rem;
@@ -1071,26 +1125,74 @@ dt {
   overflow: auto;
   overflow-anchor: none;
 }
-/* The facts fill their column; however wide it is, a value stays near its
+/* The heading of a past clean: 24px, how it ended beside it (CleanHeadline).
+   It is not a section. */
+.clean-head h2 {
+  font-size: 24px;
+  line-height: 1.2;
+}
+/* The facts of a past clean: one section without a title, the tiles 2×2, then
+   the rows, which fill their column; however wide it is, a value stays near its
    label. */
-:is(.medium, .wide) .zones-history dl {
+.clean-facts .stat-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.clean-facts dl {
   max-width: none;
+  margin-top: 12px;
 }
 :is(.medium, .wide) .zones-history dl > div {
   grid-template-columns: minmax(0, min(40%, 16rem)) minmax(0, 1fr);
 }
-/* The mark of the shown clean in the padding of its day, its text in line. */
-:is(.medium, .wide) .zones-history > .zone-list .record {
-  box-sizing: content-box;
-  width: calc(100% - 8px);
-  margin-left: -8px;
-  padding-left: 8px;
+/* History's three columns (the board history-wide): List; the map, then the
+   heading and the facts under it; the timeline alone in the third column, 12px
+   between the rows. Details has no box of its own there: its blocks are placed
+   in the grid (and the DOM keeps their order for Tab). Where they do not fit
+   under a map of its minimum in a fixed view (\`cramped\`, set by
+   panels/history), Details has its box again in the third column and scrolls
+   as a whole: the zones' own three columns, the map alone in the middle. In a
+   card the facts' row takes what the timeline leaves, so that the map keeps
+   its height. */
+.wide.full .zones-history {
+  row-gap: 12px;
 }
-:is(.medium, .wide) .zones-history > .zone-list .history > :is(.notice, .action) {
-  padding-left: 8px;
+.wide.full .zones-history:not(:has(> .zone-details.cramped)) {
+  grid-template-areas: "list stage steps" "list head steps" "list facts steps";
+  grid-template-rows: auto auto minmax(0, 1fr);
 }
-:is(.medium, .wide) .zones-history > .zone-list .record[aria-current] {
-  box-shadow: inset 3px 0 0 var(--primary-color);
+.wide.full .zones-history > .zone-details:not(.cramped) {
+  display: contents;
+}
+.wide.full .zones-history > .zone-details:not(.cramped) > .clean-head {
+  grid-area: head;
+  align-self: start;
+}
+.wide.full .zones-history > .zone-details:not(.cramped) > .clean-facts {
+  grid-area: facts;
+  align-self: start;
+}
+.wide.full .zones-history > .zone-details:not(.cramped) > .past-steps {
+  grid-area: steps;
+}
+/* In the middle column the tiles stand in one row and the rows in two columns. */
+.wide.full .zones-history > .zone-details:not(.cramped) > .clean-facts .stat-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.wide.full .zones-history > .zone-details:not(.cramped) > .clean-facts dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 32px;
+}
+/* A clean without a past timeline: two columns, the clean in the right part.
+   Cramped, Details has its box under the map, as in the side column. Only for
+   a clean whose record is there, so that one that loads keeps three columns. */
+.wide.full .zones-history:has(> .zone-details > .clean-head):not(:has(> .zone-details > .past-steps)) {
+  grid-template-columns: 340px minmax(0, 1fr);
+  grid-template-areas: "list stage" "list head" "list facts";
+}
+.wide.full .zones-history:has(> .zone-details.cramped > .clean-head):not(:has(> .zone-details > .past-steps)) {
+  grid-template-areas: "list stage" "list details";
+  grid-template-rows: minmax(16rem, 55fr) minmax(0, 45fr);
 }
 /* Inside the row, as the list cuts off what stands out of it. */
 :is(.medium, .wide) .zones-history > .zone-list button:focus-visible {
@@ -1341,16 +1443,21 @@ dt {
   grid-area: details;
 }
 /* In the zones the gap between the blocks is the zones' own, and a section's
-   content starts 12px under its head (the head's margin). The list of History
-   is no block of a zone: its day sections keep the 12px between them. */
-.zones :not(.history) > .section + .section, .zones .map-frame, .zones .section-head + * {
+   content starts 12px under its head (the head's margin). */
+.zones .section + .section, .zones .map-frame, .zones .section-head + * {
   margin-top: 0;
 }
 /* On a phone the blocks are one column in the order the boards give each state:
    cleaning, the warnings, the map, This clean, the timeline, Before that, the
    parts and the totals; docked, the warnings, the map, the last clean, the
-   station, the parts, Before that and the totals. Tab still follows the zones. */
+   station, the parts, Before that and the totals. History: the way back and the
+   heading of the clean (one class stronger than Details' own order, so that it
+   wins wherever it stands), the map, the facts, the timeline. Tab still follows
+   the zones. */
 :is(.narrow, .split) .zones .part-warnings {
+  order: 0;
+}
+:is(.narrow, .split) .zones-history .zone-details > .clean-head {
   order: 0;
 }
 :is(.narrow, .split) .zones .zone-stage > * {
@@ -1544,7 +1651,10 @@ dt {
   .shell.fixed.medium .zones, .shell.fixed.wide:not(.full) .zones {
     grid-template-rows: minmax(var(--map-floor, 16rem), 55fr) minmax(var(--details-floor, 0px), 45fr);
   }
-  .shell.fixed .zone-details.inner:not(.cramped) > :is(.steps, .last-clean) {
+  /* The same for the timeline of History alone in the third column (not
+     cramped), whose Details has no box: no region there either. */
+  .shell.fixed .zone-details.inner:not(.cramped) > :is(.steps, .last-clean),
+  .shell.fixed.full .zones-history > .zone-details:not(.cramped) > .past-steps {
     flex: 1 1 0;
     min-height: 0;
     display: flex;
@@ -1553,15 +1663,30 @@ dt {
   .shell.fixed .zone-details.inner > :not(:is(.steps, .last-clean)) {
     flex: none;
   }
+  .shell.fixed.full .zones-history > .zone-details:not(.cramped) {
+    overflow: visible;
+  }
   /* The head of the block (its title and note, the last clean's headline) stays
      in place; only the list of steps below it scrolls, and keeps 10rem. */
-  .shell.fixed .zone-details.inner:not(.cramped) > :is(.steps, .last-clean) > :not([data-scroll-name]) {
+  .shell.fixed .zone-details.inner:not(.cramped) > :is(.steps, .last-clean) > :not([data-scroll-name]),
+  .shell.fixed.full .zones-history > .zone-details:not(.cramped) > .past-steps > :not([data-scroll-name]) {
     flex: none;
   }
-  .shell.fixed .zone-details.inner:not(.cramped) > :is(.steps, .last-clean) > [data-scroll-name] {
+  .shell.fixed .zone-details.inner:not(.cramped) > :is(.steps, .last-clean) > [data-scroll-name],
+  .shell.fixed.full .zones-history > .zone-details:not(.cramped) > .past-steps > [data-scroll-name] {
     flex: 1 1 0;
     min-height: 10rem;
     overflow: auto;
+  }
+  /* In a fixed view History's map takes what the heading and the facts leave in
+     the middle column; without a map frame the line stands on top, then the
+     heading and the facts, whose row takes the rest (the facts not stretched
+     over it). */
+  .shell.fixed.wide.full .zones-history:not(:has(> .zone-details.cramped)) {
+    grid-template-rows: minmax(0, 1fr) auto auto;
+  }
+  .shell.fixed.wide.full .zones-history:has(> .zone-stage > .past-map.no-frame):not(:has(> .zone-details.cramped)) {
+    grid-template-rows: auto auto minmax(0, 1fr);
   }
   /* Where that does not fit (cramped, set by panels/now), Details scrolls as a
      whole and its block neither scrolls nor keeps a floor. */

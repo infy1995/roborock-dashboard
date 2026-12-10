@@ -385,6 +385,8 @@ describe('the cleans before the last one', () => {
     expect(
       rows.map((row) => row.querySelector('.record-state svg')!.getAttribute('aria-label')),
     ).toEqual([1, 2, 3].map((days) => t(`clean.${five[days].result}`)));
+    // No chevron, unlike a row of History: the clean opens in another tab.
+    expect(section.querySelector('.record-chevron')).toBeNull();
     await settle(() => rows[1].click());
     expect(open).toHaveBeenCalledWith('history', five[2].record_id);
   });

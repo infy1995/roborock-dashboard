@@ -128,6 +128,14 @@ for (const [state, theme] of [
       }
       const panel = card.locator('.panel');
       await expect(panel.locator('section').first()).toBeVisible();
+      if (name === 'History') {
+        // The list is one section without a title; the clean beside it (on a
+        // phone, opened in its place) has its facts and its timeline.
+        if (!(await panel.locator('.clean-head').isVisible())) {
+          await panel.locator('.record').first().click();
+        }
+        await expect(panel.locator('.past-steps')).toBeVisible();
+      }
       const seen = await panel.evaluate(look);
       expect(seen.count, name).toBeGreaterThan(0);
       expect(seen.unshared, name).toEqual([]);
@@ -223,10 +231,22 @@ const faint = (panel: Element) => {
   }
   const inside = '.section, .stat';
   for (const element of panel.querySelectorAll(
-    '.section-title, .section-note, .section-action, .step-label, .step-detail, .step time, .stat-label, .stat-value, .part-left, .now-warnings li',
+    '.section-title, .section-note, .section-action, .step-label, .step-detail, .step time, .stat-label, .stat-value, .part-left, .now-warnings li, .day-label, .cleans .record time, .cleans .record-line',
   )) {
     if (shown(element) && element.closest(inside)) {
       check(element, 4.5);
+    }
+  }
+  // Not in a section: the heading of a clean of History with its result (the
+  // word at 4.5:1, its icon at 3:1), and the way back to the list.
+  for (const element of panel.querySelectorAll('.clean-head .result-mark, .back')) {
+    if (shown(element)) {
+      check(element, 4.5);
+    }
+  }
+  for (const element of panel.querySelectorAll('.clean-head .result-mark svg.icon, .back svg.icon')) {
+    if (shown(element)) {
+      check(element, 3);
     }
   }
   // The photo filters, the pressed one on its fill included.
@@ -242,7 +262,7 @@ const faint = (panel: Element) => {
     if (
       shown(element) &&
       element.closest(inside) &&
-      (!element.closest('button') || element.closest('.record-state'))
+      (!element.closest('button') || element.closest('.record-state, .record-chevron'))
     ) {
       check(element, 3);
     }
@@ -260,12 +280,29 @@ for (const [theme, secondary] of [
   const named = secondary === null ? theme : `${theme} with ${secondary} as the secondary text`;
   test(`sections, nodes, the warnings and the header meet 4.5:1 for text and 3:1 for icons in ${named}`, async ({
     page,
-  }) => {
+  }, testInfo) => {
     /**
      * What the walk saw of the parts that matter, so that it cannot pass on
      * nothing, the number tiles (`.stat`) of "This clean" among them.
      */
-    const seen = { nodes: 0, warnings: 0, actions: 0, states: 0, warningBlocks: 0, pills: 0, tabs: 0, stats: 0 };
+    const seen = {
+      nodes: 0,
+      warnings: 0,
+      actions: 0,
+      states: 0,
+      warningBlocks: 0,
+      pills: 0,
+      tabs: 0,
+      stats: 0,
+      // History's own: its tiles, the day labels, the shown row on its tint, the
+      // heading's result (three columns), the chevrons and the way back (a phone).
+      historyStats: 0,
+      dayLabels: 0,
+      shownRows: 0,
+      results: 0,
+      chevrons: 0,
+      back: 0,
+    };
     for (const state of ['photos', 'warnings', 'cleaning'] as const) {
       const card = await openDemo(page, { view: 'panel', state, theme });
       if (secondary !== null) {
@@ -296,6 +333,22 @@ for (const [theme, secondary] of [
         seen.stats += await panel.locator('.stat').count();
         seen.actions += await panel.locator('.section-action').count();
         seen.states += await panel.locator('.record-state svg.icon').count();
+        seen.historyStats += await panel.locator('.zones-history .stat').count();
+        seen.dayLabels += await panel.locator('.day-label').count();
+        seen.shownRows += await panel.locator('.cleans .record[aria-current] time').count();
+        seen.results += await panel.locator('.clean-head .result-mark').count();
+        seen.chevrons += await panel.locator('.record-chevron svg.icon').filter({ visible: true }).count();
+        if (name === 'History' && (await panel.locator('.record-chevron').first().isVisible())) {
+          // On a phone: a clean opened in place of the list, with its way back.
+          await panel.locator('.record').first().click();
+          await expect(panel.locator('.back')).toBeVisible();
+          await expect(panel.locator('.clean-head')).toBeVisible();
+          expect(await panel.evaluate(faint), `${state} ${name}: a clean`).toEqual([]);
+          seen.back += await panel.locator('.back').count();
+          seen.results += await panel.locator('.clean-head .result-mark').count();
+          seen.historyStats += await panel.locator('.zones-history .stat').count();
+          await panel.locator('.back').click();
+        }
         const warnings = panel.locator('.step.warning');
         seen.warnings += await warnings.count();
         // A problem is told by its colour and icon, with no underline.
@@ -314,6 +367,16 @@ for (const [theme, secondary] of [
     expect(seen.pills, 'state pills seen').toBeGreaterThan(0);
     expect(seen.tabs, 'current tab icons seen').toBeGreaterThan(0);
     expect(seen.stats, 'number tiles seen').toBeGreaterThan(0);
+    // History's tiles on their own, not met by those of "Now" alone.
+    expect(seen.historyStats, "History's tiles seen").toBeGreaterThan(0);
+    expect(seen.dayLabels, 'day labels seen').toBeGreaterThan(0);
+    expect(seen.results, "the heading's result seen").toBeGreaterThan(0);
+    if (testInfo.project.name === 'phone') {
+      expect(seen.chevrons, 'chevrons of the rows seen').toBeGreaterThan(0);
+      expect(seen.back, 'way back seen').toBeGreaterThan(0);
+    } else {
+      expect(seen.shownRows, 'shown row seen').toBeGreaterThan(0);
+    }
   });
 }
 
@@ -394,6 +457,7 @@ for (const [width, height] of [
   [2400, 1250],
   [900, 700],
   [1440, 680],
+  [1440, 900],
 ]) {
   test(`what scrolls on every tab is one named region, none inside another, at ${width} x ${height}`, {
     tag: '@desktop',
@@ -431,6 +495,10 @@ for (const [width, height] of [
                 .map((element) => element.className),
               nested: all.filter((element) => all.some((other) => other !== element && other.contains(element)))
                 .length,
+              // A region is a box: none without one (History's Details in three columns).
+              boxless: [...host.shadowRoot!.querySelectorAll('[role="region"]')]
+                .filter((element) => getComputedStyle(element).display === 'contents')
+                .map((element) => element.className),
             };
           });
         // Once what the tab reads has come and the boxes have settled: the same
@@ -440,9 +508,10 @@ for (const [width, height] of [
           const found = await scan();
           await drawn(page);
           expect(await scan(), `${state} ${name}: settled`).toEqual(found);
-          expect({ unnamed: found.unnamed, nested: found.nested }, `${state} ${name}`).toEqual({
+          expect({ unnamed: found.unnamed, nested: found.nested, boxless: found.boxless }, `${state} ${name}`).toEqual({
             unnamed: [],
             nested: 0,
+            boxless: [],
           });
           scrolling[`${state} ${name}`] = found.boxes.length;
         }).toPass({ timeout: 5000 });

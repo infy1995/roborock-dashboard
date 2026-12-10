@@ -27,7 +27,8 @@ import {
   VACUUM,
 } from '../../testing/fake-hass';
 import type { Form } from '../../ui/form';
-import { HistoryPanel } from '.';
+import { ICONS } from '../../ui/icons';
+import { arrange as arrangeHistory, HistoryPanel } from '.';
 
 const t = createTranslator('en');
 const fixture = history as HistoryPayload;
@@ -97,7 +98,7 @@ async function show(data: Partial<DashboardData> = {}, nav: Partial<Nav> = {}, l
 }
 
 const rows = (root: ParentNode) => [...root.querySelectorAll<HTMLButtonElement>('.record')];
-const days = (root: ParentNode) => texts(root, 'h3');
+const days = (root: ParentNode) => texts(root, '.day-label');
 const day = (record: RecordSummary) => dayLabel(record.begin, new Date(), t, 'en');
 
 /** The class of each block in Stage and in Details. */
@@ -116,9 +117,19 @@ function scrolling(selector: string) {
   onTestFinished(() => style.remove());
 }
 
-/** The labels and values of the details, in order. */
-const facts = (root: ParentNode) =>
+/** The labels and values of the tiles of a clean, in order. */
+const tiles = (root: ParentNode) =>
+  texts(root, '.clean-facts .stat-label').map((label, index) => [
+    label,
+    texts(root, '.clean-facts .stat-value')[index],
+  ]);
+/** The labels and values of the rows of a clean, in order. */
+const rowFacts = (root: ParentNode) =>
   texts(root, 'dt').map((label, index) => [label, texts(root, 'dd')[index]]);
+/** What the facts of a clean say: the tiles, then the rows. */
+const facts = (root: ParentNode) => [...tiles(root), ...rowFacts(root)];
+/** The way back to the list: its visible text is the tab's name, its name says where it goes. */
+const back = (root: ParentNode) => root.querySelector<HTMLButtonElement>('button.back') ?? undefined;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -148,6 +159,45 @@ describe('history list', () => {
     expect(
       [...root.querySelectorAll('.day')].map((group) => texts(group, '.record time')),
     ).toEqual([['17:31'], ['23:55', '00:05'], ['23:55'], ['09:00']]);
+  });
+
+  it('the cleans are one section, grouped per day, each group named by its quiet label', async () => {
+    const records = [at(1, 2026, 11, 5, 17, 31), at(2, 2026, 11, 4, 9, 0), { ...completed, record_id: 3, begin: null }];
+    const { root } = await show({ history: page(records) });
+    const sections = root.querySelectorAll('.history section');
+    expect(sections).toHaveLength(1);
+    expect(sections[0].className).toBe('section cleans');
+    // Not headings: no title of a section, no h3, no heading role.
+    expect(root.querySelector('h3, [role="heading"], .section-title')).toBeNull();
+    const groups = [...sections[0].querySelectorAll(':scope > .day')];
+    expect(groups.map((group) => group.getAttribute('role'))).toEqual(['group', 'group', 'group']);
+    // Each group is named by its label: one id, unique, that resolves.
+    const names = groups.map((group) => {
+      const id = group.getAttribute('aria-labelledby')!;
+      expect(id).toMatch(/^\S+$/);
+      const label = root.querySelector(`[id="${id}"]`)!;
+      expect(label.tagName).toBe('SPAN');
+      expect(label.className).toBe('day-label');
+      expect(label.parentElement).toBe(group);
+      return label.textContent;
+    });
+    expect(names).toEqual(['Today', 'Yesterday', '–']);
+    expect(new Set(groups.map((group) => group.getAttribute('aria-labelledby'))).size).toBe(3);
+    expect(groups.map((group) => [...group.children].map((part) => part.tagName))).toEqual(
+      Array(3).fill(['SPAN', 'UL']),
+    );
+  });
+
+  it('has no section of cleans without a clean', async () => {
+    const { root } = await show({ history: page([]) });
+    expect(root.querySelector('.cleans')).toBeNull();
+  });
+
+  it('a row of History has a chevron, which the stylesheet shows on a phone only', async () => {
+    const { root } = await show();
+    expect(rows(root).map((row) => row.lastElementChild!.className)).toEqual(
+      Array(3).fill('record-chevron'),
+    );
   });
 
   it('shows time, area, duration and start type of each clean', async () => {
@@ -279,17 +329,16 @@ describe('history details', () => {
       `${day(full)}, ${formatTime(full.begin)}`,
     );
     expect(root.querySelector('.interrupted')).toBeNull();
-    expect(texts(root, '.result')).toEqual(['Completed']);
+    expect(texts(root, '.clean-head .result-mark')).toEqual(['Completed']);
     expect(facts(root)).toEqual([
       ['Area', '25 m²'],
-      ['Duration', '15 min'],
-      ['End', formatTime(full.end)],
+      ['Time', `15 min, until ${formatTime(full.end)}`],
+      ['Mop washes', '1'],
+      ['Dust emptying', '1'],
       ['Started from', 'Button on the robot'],
       ['Type', 'Unknown (0)'],
       ['Finish reason', 'Unknown (1)'],
       ['Passes', '1'],
-      ['Mop washes', '1'],
-      ['Dust emptying', '1'],
       ['Error', 'None'],
     ]);
   });
@@ -333,6 +382,58 @@ describe('history details', () => {
     expect(texts(root, '.interrupted')).toEqual(['Interrupted']);
   });
 
+  it('the heading shows when the clean began and how it ended', async () => {
+    const { root } = await show(detail({ result: 'interrupted' }), opened);
+    const head = root.querySelector('.zone-details > .clean-head')!;
+    // Not a section: the heading of the clean, with its result beside it.
+    expect(head.className).toBe('clean-headline clean-head');
+    expect([...head.children].map((part) => part.tagName)).toEqual(['H2', 'SPAN']);
+    expect(head.querySelector('h2')!.textContent).toBe(`${day(full)}, ${formatTime(full.begin)}`);
+    expect(head.querySelector('.result-mark')!.className).toBe('result-mark interrupted');
+    expect(head.querySelector('.result-mark')!.textContent).toBe('Interrupted');
+    // The result is in the heading only, not again with the facts.
+    expect(root.querySelectorAll('.result-mark')).toHaveLength(1);
+  });
+
+  it.each([
+    ['both', {}, `15 min, until ${formatTime(full.end)}`],
+    ['no end', { end: null }, '15 min'],
+    ['no duration', { duration_s: null }, `–, until ${formatTime(full.end)}`],
+    ['neither', { end: null, duration_s: null }, '–'],
+  ])('the tiles show the area, the time until the end (%s), the mop washes and the dust emptying', async (_name, changes, time) => {
+    const { root } = await show(detail(changes), opened);
+    expect(tiles(root)).toEqual([
+      ['Area', '25 m²'],
+      ['Time', time],
+      ['Mop washes', '1'],
+      ['Dust emptying', '1'],
+    ]);
+    const glyphs = [...root.querySelectorAll('.clean-facts .stat path')].map((path) => path.getAttribute('d'));
+    expect(glyphs).toEqual([ICONS.area, ICONS.time, ICONS.mopWash, ICONS.dustEmpty]);
+  });
+
+  it('the tiles keep a dash where not reported', async () => {
+    const changes = { cleaned_area_m2: null, wash_count: null, dust_collection_status: null };
+    const { root } = await show(detail(changes), opened);
+    expect(tiles(root).map(([, value]) => value)).toEqual(['–', `15 min, until ${formatTime(full.end)}`, '–', '–']);
+  });
+
+  it('the rows are Started from, Type, Finish reason, Passes and Error, in the section of the tiles', async () => {
+    const { root } = await show(detail({ clean_times: null }), opened);
+    expect(rowFacts(root)).toEqual([
+      ['Started from', 'Button on the robot'],
+      ['Type', 'Unknown (0)'],
+      ['Finish reason', 'Unknown (1)'],
+      ['Passes', '–'],
+      ['Error', 'None'],
+    ]);
+    // One section without a title: the tiles, then the rows.
+    const section = root.querySelector('.zone-details > .clean-facts')!;
+    expect(section.tagName).toBe('SECTION');
+    expect(section.querySelector('.section-title')).toBeNull();
+    expect([...section.children].map((part) => part.className)).toEqual(['stat-grid', 'facts']);
+  });
+
   it('names an error, or gives its number', async () => {
     const known = await show(detail({ error: 38 }), opened);
     expect(facts(known.root).at(-1)).toEqual(['Error', t('error.clear_water_box_hoare')]);
@@ -360,7 +461,8 @@ describe('history details', () => {
     };
     const { root } = await show(detail(nothing), opened);
     expect(root.querySelector('h2')?.textContent).toBe('–');
-    expect(texts(root, 'dd')).toEqual(Array(10).fill('–'));
+    expect(texts(root, '.stat-value')).toEqual(Array(4).fill('–'));
+    expect(texts(root, 'dd')).toEqual(Array(5).fill('–'));
   });
 
   it('shows 0 where the robot reported 0', async () => {
@@ -376,23 +478,39 @@ describe('history details', () => {
       finish_reason: 'finished_cleaning',
     };
     const { root } = await show(detail(names), opened);
-    expect(facts(root).slice(3, 6)).toEqual([
+    expect(rowFacts(root).slice(0, 3)).toEqual([
       ['Started from', 'Door bell'],
       ['Type', 'Unknown'],
       ['Finish reason', 'Cleaning finished'],
     ]);
   });
 
-  it('speaks Polish', async () => {
+  it('in Polish: the tiles, the rows and the way back', async () => {
     const { root } = await show({}, opened, 'pl');
-    expect(facts(root)).toContainEqual(['Powierzchnia', '25 m²']);
-    expect(facts(root)).toContainEqual(['Rodzaj', 'Nieznane (0)']);
-    expect(facts(root)).toContainEqual(['Błąd', 'Brak']);
+    expect(facts(root)).toEqual([
+      ['Powierzchnia', '25 m²'],
+      ['Czas', `15 min, do ${formatTime(full.end)}`],
+      ['Mycia mopa', '1'],
+      ['Opróżnianie kurzu', '1'],
+      ['Uruchomione z', 'Przycisk na robocie'],
+      ['Rodzaj', 'Nieznane (0)'],
+      ['Powód zakończenia', 'Nieznane (1)'],
+      ['Przejścia', '1'],
+      ['Błąd', 'Brak'],
+    ]);
+    expect(back(root)!.textContent).toBe('Historia');
+    expect(back(root)!.getAttribute('aria-label')).toBe('Wróć do listy: Historia');
   });
 
-  it('goes back to the list', async () => {
+  it("the way back names its way and shows the tab's name", async () => {
     const { root, open } = await show({}, opened);
-    await settle(() => button(root, 'Back')!.click());
+    const way = back(root)!;
+    // The visible word is in its name, which does not collide with the tab's.
+    expect(way.textContent).toBe('History');
+    expect(way.getAttribute('aria-label')).toBe('Back to History');
+    expect(way.querySelector('path')!.getAttribute('d')).toBe(ICONS.previous);
+    expect(way.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
+    await settle(() => way.click());
     expect(open).toHaveBeenCalledWith('history', null);
   });
 
@@ -407,7 +525,7 @@ describe('history details', () => {
     expect(root.querySelector('.zone-stage')!.firstElementChild!.textContent).toBe(text);
     expect(root.querySelector('.zone-details')!.children).toHaveLength(0);
     expect(root.querySelector('dl')).toBeNull();
-    await settle(() => button(root, 'Back')!.click());
+    await settle(() => back(root)!.click());
     expect(open).toHaveBeenCalledWith('history', null);
   });
 });
@@ -429,11 +547,21 @@ describe('history details: timeline', () => {
     // The map in Stage, the facts and the steps in Details.
     expect(zoneParts(root)).toEqual([
       ['past-map'],
-      ['section clean-facts', 'section past-steps'],
+      ['clean-headline clean-head', 'section clean-facts', 'section past-steps'],
     ]);
     expect(root.querySelector('.clean-facts')!.lastElementChild).toBe(root.querySelector('dl'));
     expect(labels(root)).toEqual(['Start: Kitchen', 'Unknown step (99)']);
     expect(said(root)).toEqual([]);
+  });
+
+  it("the timeline's steps are a list with its own name below the head", async () => {
+    const { root } = await show(detail(), opened);
+    const section = root.querySelector('.past-steps')!;
+    // The head, which stays where the steps scroll on their own, then the list.
+    expect([...section.children].map((part) => part.className)).toEqual(['section-head', 'steps-list']);
+    const list = section.querySelector('.steps-list')!;
+    expect(list.getAttribute('data-scroll-name')).toBe('Timeline');
+    expect(list.querySelector('.timeline')).not.toBeNull();
   });
 
   it('shows the whole timeline, folds nothing and marks no current room', async () => {
@@ -443,7 +571,7 @@ describe('history details: timeline', () => {
     ]);
     const { root } = await show(detail({ events }), opened);
     expect(labels(root)).toHaveLength(21);
-    expect([...root.querySelectorAll('button')].map((node) => node.textContent)).toEqual(['Back']);
+    expect([...root.querySelectorAll('button')].map((node) => node.textContent)).toEqual(['History']);
     expect(root.querySelector('[aria-current="step"]')).toBeNull();
   });
 
@@ -510,7 +638,7 @@ describe('history focus', () => {
     const root = await mount(element({}));
     expect(focused()).toBe(document.body);
     await mount(element({}, { recordId: interrupted.record_id }), root);
-    expect(focused()).toBe(button(root, 'Back'));
+    expect(focused()).toBe(back(root));
     await mount(element({}), root);
     expect(focused()).toBe(rows(root)[1]);
   });
@@ -527,7 +655,7 @@ describe('history focus', () => {
     const shadow = host.attachShadow({ mode: 'open' });
     const target = shadow.appendChild(document.createElement('div'));
     await mount(element({}, { recordId: full.record_id }), target);
-    expect(shadow.activeElement?.textContent).toBe('Back');
+    expect(shadow.activeElement?.getAttribute('aria-label')).toBe('Back to History');
   });
 
   const older = at(9, 2023, 9, 1, 12, 0);
@@ -662,8 +790,8 @@ describe('history in the card', () => {
     await settle(() => button(root, 'History')!.click());
     await send(some(3));
     await settle(() => rows(root)[0].click());
-    const back = button(root, 'Back')!;
-    expect(document.activeElement).toBe(back);
+    const way = back(root)!;
+    expect(document.activeElement).toBe(way);
     const washes = () => facts(root).find(([label]) => label === 'Mop washes')![1];
     expect(washes()).toBe('1');
     let answer: (record: RecordPayload) => void = () => {};
@@ -675,19 +803,19 @@ describe('history in the card', () => {
     expect(root.querySelector('[role]')).toBeNull();
     await settle(() => answer({ ...full, wash_count: 2 }));
     expect(washes()).toBe('2');
-    expect(document.activeElement).toBe(back);
+    expect(document.activeElement).toBe(way);
     callWS.mockImplementationOnce(() => Promise.reject({ code: 'unavailable' }));
     await send(some(3));
     expect(callWS).toHaveBeenCalledTimes(3);
     expect(washes()).toBe('2');
     expect(root.querySelector('[role]')).toBeNull();
-    expect(document.activeElement).toBe(back);
+    expect(document.activeElement).toBe(way);
     expect(debug).toHaveBeenCalledWith(
       'roborock-dashboard-card: %s failed: %s',
       'roborock_dashboard/record',
       'unavailable',
     );
-    await settle(() => back.click());
+    await settle(() => way.click());
     await send(some(3));
     expect(callWS).toHaveBeenCalledTimes(3);
     expect(fake.subscriptions.filter((s) => s.message.limit !== undefined)).toHaveLength(1);
@@ -729,7 +857,7 @@ describe('history in the card', () => {
     expect(root.querySelector('dl')).toBeNull();
     await settle(() => button(root, 'History')!.click());
     expect(root.querySelector('dl')).not.toBeNull();
-    await settle(() => button(root, 'Back')!.click());
+    await settle(() => back(root)!.click());
     expect(rows(root)).toHaveLength(3);
     expect(document.activeElement).toBe(rows(root)[0]);
   });
@@ -867,9 +995,9 @@ describe('history in columns', () => {
     rows(root)[2].focus();
     await mount(element({}, nav, 'en', 'narrow'), root);
     expect(rows(root)).toHaveLength(0);
-    const back = button(root, 'Back')!;
-    expect(back.parentElement!.className).toBe('zone-list');
-    expect(document.activeElement).toBe(back);
+    const way = back(root)!;
+    expect(way.parentElement!.className).toBe('zone-list');
+    expect(document.activeElement).toBe(way);
   });
 
   it('the list keeps its node across a row click, the preselection and a change between medium and wide', async () => {
@@ -910,7 +1038,7 @@ describe('history in columns', () => {
     // The notice at the top of Stage, Details empty.
     expect(zoneParts(root)).toEqual([['notice'], []]);
     await mount(element({}, nav, 'en', 'medium'), root);
-    expect(zoneParts(root)).toEqual([['past-map'], ['section clean-facts', 'section past-steps']]);
+    expect(zoneParts(root)).toEqual([['past-map'], ['clean-headline clean-head', 'section clean-facts', 'section past-steps']]);
     await mount(element(failed, nav, 'en', 'medium'), root);
     expect(zoneParts(root)).toEqual([['notice'], []]);
     expect(texts(root, '.zone-stage [role="alert"]')).toEqual([t('notice.unavailable')]);
@@ -995,17 +1123,17 @@ describe('history in columns', () => {
     const nav = { recordId: interrupted.record_id };
     const root = await mount(element({}, nav, 'en', 'medium'));
     await mount(element({}, nav, 'en', 'narrow'), root);
-    expect(button(root, 'Back')).toBeDefined();
+    expect(back(root)).toBeDefined();
     expect(document.activeElement).toBe(tab);
   });
 
   it('gives a focus that Back had to the notice of the list when no row takes its place', async () => {
     const nav = { recordId: interrupted.record_id };
     const root = await mount(element({}, nav, 'en', 'narrow'));
-    expect(document.activeElement).toBe(button(root, 'Back'));
+    expect(document.activeElement).toBe(back(root));
     const history = { status: 'error' as const, code: 'unavailable' };
     await mount(element({ history }, nav, 'en', 'medium'), root);
-    expect(button(root, 'Back')).toBeUndefined();
+    expect(back(root)).toBeUndefined();
     expect(document.activeElement).toBe(root.querySelector('.zone-list .notice'));
   });
 
@@ -1083,7 +1211,7 @@ describe('history in columns', () => {
     await set(400);
     expect(showing(root)).toBe(true);
     expect(rows(root)).toHaveLength(0);
-    await settle(() => button(root, 'Back')!.click());
+    await settle(() => back(root)!.click());
     expect(showing(root)).toBe(false);
     expect(document.activeElement).toBe(rows(root)[1]);
   });
@@ -1195,13 +1323,13 @@ describe('history in columns', () => {
     expect(texts(root, '.zone-list [role="alert"]')).toEqual([t('notice.unavailable')]);
     expect(showing(root)).toBe(true);
     // The list's notice stands where the way back stood: beside the clean, none.
-    expect(button(root, 'Back')).toBeUndefined();
+    expect(back(root)).toBeUndefined();
   });
 
   it('marks the shown row and offers no way back in columns', async () => {
     const root = await mount(element({}, { recordId: interrupted.record_id }, 'en', 'medium'));
     expect(current(root)).toEqual([interrupted.record_id]);
-    expect(button(root, 'Back')).toBeUndefined();
+    expect(back(root)).toBeUndefined();
     expect([...root.querySelector('.zone-list')!.children].map((child) => child.className)).toEqual(['history']);
   });
 
@@ -1402,7 +1530,7 @@ describe('history map', () => {
     expect(usePastMap).toHaveBeenCalledWith(full.record_id, full.past_map, true);
     expect(zoneParts(root)).toEqual([
       ['past-map'],
-      ['section clean-facts', 'section past-steps'],
+      ['clean-headline clean-head', 'section clean-facts', 'section past-steps'],
     ]);
     // The signed link as it came: nothing is added to it.
     expect(image(root)!.getAttribute('src')).toBe(kept.url);
@@ -1758,5 +1886,162 @@ describe('history map', () => {
     await settle(() => root.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!.click());
     expect([...memory.mapZoom.places.keys()]).toEqual([full.map_entity]);
     expect(localStorage.length).toBe(1);
+  });
+});
+
+describe("History's arrange: the heading and the facts beside the map, or above the timeline", () => {
+  const font = (size: string) => {
+    document.documentElement.style.fontSize = size;
+    onTestFinished(() => {
+      document.documentElement.style.fontSize = '';
+    });
+  };
+  const height = (box: Element, value: number, name = 'clientHeight') =>
+    Object.defineProperty(box, name, { value, configurable: true });
+
+  /**
+   * The zones of a shell, 12px between the rows of the middle column. jsdom has
+   * no layout: the heading and the facts are as high as the boards measured
+   * them, in the middle column (`mid`, when Details is not cramped: tiles in a
+   * row, rows in two columns) or in the third (`narrow`, cramped: 2×2, one
+   * column, the heading on two lines), so that what `arrange` sets moves them.
+   */
+  function build({
+    fixed = true,
+    full = true,
+    zones = 900,
+    frame = true,
+    clean = true,
+    timeline = true,
+    mid = [29, 234],
+    narrow = [51, 394],
+  }) {
+    const shell = document.createElement('div');
+    shell.className = ['shell', full ? 'wide full' : 'wide', fixed && 'fixed'].filter(Boolean).join(' ');
+    shell.innerHTML = `<div class="zones zones-history" style="row-gap: 12px">
+      <div class="zone-list"></div>
+      <div class="zone-stage">${frame ? '<div class="past-map"><div class="map-frame"></div></div>' : '<div class="past-map no-frame"><p class="no-map"></p></div>'}</div>
+      <div class="zone-details" style="row-gap: 12px">${
+        clean ? '<div class="clean-headline clean-head"></div><section class="clean-facts"></section>' : ''
+      }${clean && timeline ? '<section class="past-steps"></section>' : ''}</div>
+    </div>`;
+    document.body.append(shell);
+    const element = shell.querySelector<HTMLElement>('.zones')!;
+    height(element, zones);
+    const details = shell.querySelector<HTMLElement>('.zone-details')!;
+    const where = () => (details.classList.contains('cramped') ? narrow : mid);
+    const head = shell.querySelector('.clean-head');
+    if (head) Object.defineProperty(head, 'offsetHeight', { get: () => where()[0], configurable: true });
+    const facts = shell.querySelector('.clean-facts');
+    if (facts) Object.defineProperty(facts, 'offsetHeight', { get: () => where()[1], configurable: true });
+    const line = shell.querySelector('.past-map.no-frame');
+    if (line) height(line, 18, 'offsetHeight');
+    return element;
+  }
+  const cramped = (zones: HTMLElement) => zones.querySelector('.zone-details')!.classList.contains('cramped');
+
+  // Not cramped: 16rem + 12 + 29 + 12 + 234 = 543. Cramped: 256 + 24 + 51 + 12 + 394 = 737.
+  it.each([
+    [900, false],
+    [543, false],
+    [542, true],
+  ])('cramps where the map would get less than its minimum: zones of %spx, cramped %s', (zones, expected) => {
+    const element = build({ zones });
+    expect(arrangeHistory(element)).toBe(expected ? 'cramped' : 'not cramped');
+    expect(cramped(element)).toBe(expected);
+  });
+
+  it('un-cramps when the window grows past the bound of the third column', () => {
+    const element = build({ zones: 500 });
+    arrangeHistory(element);
+    expect(cramped(element)).toBe(true);
+    for (const [zones, expected] of [
+      [736, true],
+      [737, false],
+    ] as const) {
+      height(element, zones);
+      expect(arrangeHistory(element)).toBe(expected ? 'cramped' : 'not cramped');
+      expect(cramped(element)).toBe(expected);
+    }
+  });
+
+  it('does not flip at the edge: between the two bounds it stays as it is', () => {
+    const element = build({ zones: 600 });
+    // Not cramped at 600 (≥ 543), and it stays so, again and again.
+    for (let read = 0; read < 3; read += 1) {
+      arrangeHistory(element);
+      expect(cramped(element)).toBe(false);
+    }
+    // Cramped below 543; at 600 (< 737) it stays cramped, again and again.
+    height(element, 542);
+    arrangeHistory(element);
+    height(element, 600);
+    for (let read = 0; read < 3; read += 1) {
+      arrangeHistory(element);
+      expect(cramped(element)).toBe(true);
+    }
+  });
+
+  it('measures in rem: a larger root font raises the minimum of the map', () => {
+    font('20px');
+    // 20rem = 320: 320 + 24 + 263 = 607.
+    expect(arrangeHistory(build({ zones: 607 }))).toBe('not cramped');
+    expect(arrangeHistory(build({ zones: 606 }))).toBe('cramped');
+  });
+
+  it('without a frame the line is the minimum', () => {
+    // 18 + 24 + 263 = 305.
+    expect(arrangeHistory(build({ zones: 305, frame: false }))).toBe('not cramped');
+    expect(arrangeHistory(build({ zones: 304, frame: false }))).toBe('cramped');
+  });
+
+  it('without a timeline it un-cramps by the height measured cramped', () => {
+    // Two columns; cramped the heading and the facts stand under the map in its
+    // box, 2×2 and one column, as high as in the third column.
+    const element = build({ zones: 500, timeline: false });
+    arrangeHistory(element);
+    expect(cramped(element)).toBe(true);
+    height(element, 736);
+    arrangeHistory(element);
+    expect(cramped(element)).toBe(true);
+    height(element, 737);
+    arrangeHistory(element);
+    expect(cramped(element)).toBe(false);
+  });
+
+  it.each([
+    ['outside a fixed view', { fixed: false }],
+    ['below three columns', { full: false }],
+    ['while the record loads', { clean: false }],
+  ])('is never cramped %s, and says nothing', (_name, options) => {
+    const element = build({ zones: 300, ...options });
+    element.querySelector('.zone-details')!.classList.add('cramped');
+    expect(arrangeHistory(element)).toBeUndefined();
+    expect(cramped(element)).toBe(false);
+  });
+
+  it('lets the map give way on the medium zones, as on Now', () => {
+    font('40px');
+    const element = build({ zones: 444, full: false });
+    arrangeHistory(element);
+    // 16rem alone is more than the zones: 55% of 444 - 12, as fitMap gives it.
+    expect(element.style.getPropertyValue('--map-floor')).toBe('237px');
+  });
+
+  it('says its word once per change in the log, and nothing while the record loads', async () => {
+    const line = 'roborock-dashboard-card: history details: %s';
+    const said = () => vi.mocked(console.debug).mock.calls.filter(([text]) => text === line);
+    const shell = document.body.appendChild(document.createElement('div'));
+    shell.className = 'shell wide full fixed';
+    const photoChanges = new PhotoChanges();
+    const opened = { recordId: full.record_id };
+    // The record loads: no heading, nothing to say.
+    await mount(element({ photoChanges, useRecord: () => ({ status: 'loading' }) }, opened, 'en', 'wide', true), shell);
+    expect(said()).toEqual([]);
+    // jsdom has no layout: zones 0px high leave the map nothing, so cramped.
+    await mount(element({ photoChanges }, opened, 'en', 'wide', true), shell);
+    expect(said()).toEqual([[line, 'cramped']]);
+    await mount(element({ photoChanges }, opened, 'en', 'wide', true), shell);
+    expect(said()).toEqual([[line, 'cramped']]);
   });
 });
