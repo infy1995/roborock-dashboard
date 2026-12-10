@@ -1330,8 +1330,9 @@ dt {
   grid-area: szczegoly;
 }
 /* In the zones the gap between the blocks is the zones' own, and a section's
-   content starts 12px under its head (the head's margin). */
-.zones .section + .section, .zones .map-frame, .zones .section-head + * {
+   content starts 12px under its head (the head's margin). The list of History
+   is no block of a zone: its day sections keep the 12px between them. */
+.zones :not(.history) > .section + .section, .zones .map-frame, .zones .section-head + * {
   margin-top: 0;
 }
 /* On a phone the blocks are one column in the order the boards give each state:

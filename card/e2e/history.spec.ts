@@ -33,6 +33,13 @@ async function openClean(page: Page, row: number, params: Parameters<typeof open
   return card;
 }
 
+test('the day sections of the list are 12px apart', async ({ page }) => {
+  const card = await openHistory(page);
+  const first = (await card.locator('.day').nth(0).boundingBox())!;
+  const second = (await card.locator('.day').nth(1).boundingBox())!;
+  expect(second.y - (first.y + first.height)).toBeCloseTo(12, 0);
+});
+
 /** The value beside a label of the facts of a clean. */
 const fact = (card: Locator, label: string) =>
   card.locator('dl > div').filter({ has: card.page().getByText(label, { exact: true }) }).locator('dd');
