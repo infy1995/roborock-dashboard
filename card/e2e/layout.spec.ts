@@ -115,6 +115,14 @@ for (const { layout, width, form, full } of WIDTHS) {
     await loadedMap(card);
     await expectProportions(card, form);
     await expectForm(card, form, full);
+    if (form !== 'narrow') {
+      // The columns start 16 px below what heads the clean: its summary (the demo's
+      // clean has one) as much as its heading.
+      await expect(card.locator('.panel > .summary')).toHaveCount(1);
+      const lead = (await card.locator('.panel > .summary').boundingBox())!;
+      const columns = (await card.locator('.now-columns').boundingBox())!;
+      expect(Math.abs(columns.y - (lead.y + lead.height + 16))).toBeLessThanOrEqual(1);
+    }
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, `layout-${layout}`);
   });

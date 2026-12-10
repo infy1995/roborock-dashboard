@@ -972,8 +972,9 @@ dt {
   grid-template-columns: minmax(0, 1fr) 22rem;
 }
 /* In columns all start at the same top, 16 px below the heading of a clean that
-   runs; a docked "Now" has none, and its columns start under the tabs. */
-:is(.split, .medium, .wide) h2 + .now-columns:is(${MAP}, :has(> .tiles)) {
+   runs (and its summary, if it has one); a docked "Now" has none, and its
+   columns start under the tabs. */
+:is(.split, .medium, .wide) :is(h2, .summary) + .now-columns:is(${MAP}, :has(> .tiles)) {
   margin-top: 16px;
 }
 :is(.split, .medium, .wide) .now-columns:is(${MAP}, :has(> .tiles)) > * {

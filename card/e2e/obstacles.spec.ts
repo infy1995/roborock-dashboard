@@ -222,6 +222,8 @@ test('the buttons of the map stay over a pin with the focus', { tag: '@desktop' 
 }) => {
   const card = await openObstacles(page);
   const reset = card.getByRole('button', { name: 'Show the whole map', exact: true });
+  // The buttons are in the bottom corner of the map, which may be below the window.
+  await reset.scrollIntoViewIfNeeded();
   const button = await box(reset);
   const middle = { x: button.x + button.width / 2, y: button.y + button.height / 2 };
   // A pin moved under the button, as an obstacle there would have it.

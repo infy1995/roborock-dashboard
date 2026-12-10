@@ -67,10 +67,13 @@ const look = (panel: Element) => {
         const probe = document.createElement('div');
         probe.style.background = `var(${variable})`;
         panel.append(probe);
-        const rgb = getComputedStyle(probe).backgroundColor.match(/[\d.]+/g)!.map(Number);
+        const colour = getComputedStyle(probe).backgroundColor;
+        const rgb = colour.match(/[\d.]+/g)!.map(Number);
         probe.remove();
+        // `rgb()` is 0 to 255 per channel, a mixed `color(srgb ...)` 0 to 1.
+        const scale = colour.startsWith('rgb') ? 255 : 1;
         return rgb.slice(0, 3).map((value) => {
-          const part = value / 255;
+          const part = value / scale;
           return part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
         });
       };
