@@ -225,9 +225,9 @@ async function renderDemo(browser, demoUrl, shot, theme, width, height) {
     if (cardView) {
       await page.addStyleTag({ content: '.bar { display: none; }' });
     }
-    if (section) {
-      await page.addStyleTag({ content: `#stage { width: ${width}px; }` });
-    }
+    // A card of its own width needs no rule for it: the demo writes the width of
+    // its address (100%) into the inline style of `#stage`, which wins over any
+    // style sheet, so the viewport (width + 2 * PAGE_PADDING) sets the width.
     const card = page.locator('roborock-dashboard-card');
     await card.locator(TAB_READY.Now).waitFor({ timeout: TIMEOUT });
     // The demo keeps its default for a value it does not have and writes what it

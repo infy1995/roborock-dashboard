@@ -10,6 +10,7 @@ import {
   mdiCheckCircleOutline,
   mdiChevronLeft,
   mdiChevronRight,
+  mdiCircleSmall,
   mdiClose,
   mdiDeleteOutline,
   mdiEyeOutline,
@@ -20,9 +21,10 @@ import {
   mdiHistory,
   mdiHomeImportOutline,
   mdiImageMultipleOutline,
-  mdiMagnifyMinusOutline,
-  mdiMagnifyPlusOutline,
+  mdiMinus,
   mdiPlay,
+  mdiPlayCircleOutline,
+  mdiPlus,
   mdiRobotVacuum,
   mdiRulerSquare,
   mdiSigma,
@@ -41,6 +43,7 @@ export const ICONS = {
   history: mdiHistory,
   photos: mdiImageMultipleOutline,
   // What a clean has.
+  currentClean: mdiPlayCircleOutline,
   start: mdiPlay,
   area: mdiRulerSquare,
   time: mdiTimerOutline,
@@ -51,6 +54,8 @@ export const ICONS = {
   warning: mdiAlertOutline,
   completed: mdiCheckCircleOutline,
   finish: mdiFlagCheckered,
+  // A step of the timeline that has no icon of its own.
+  step: mdiCircleSmall,
   totals: mdiSigma,
   // The parts of the robot and of its dock.
   parts: mdiWrenchOutline,
@@ -61,8 +66,8 @@ export const ICONS = {
   dockBrush: mdiBrushVariant,
   strainer: mdiFilterVariant,
   // The viewer and the map.
-  zoomIn: mdiMagnifyPlusOutline,
-  zoomOut: mdiMagnifyMinusOutline,
+  zoomIn: mdiPlus,
+  zoomOut: mdiMinus,
   zoomFit: mdiFitToScreenOutline,
   star: mdiStarOutline,
   delete: mdiDeleteOutline,

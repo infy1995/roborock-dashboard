@@ -80,8 +80,8 @@ steps stay open.
 
 The robot reports far more steps than are worth reading, so the card follows
 what the Roborock app shows. It also points out problems, marked in your theme's
-warning colour: a robot error by name, a mop wash that did not finish with the
-reason, and a skipped room. Some steps carry a second line, such as the mop wash
+warning colour (darker in a light theme, so that it can be read): a robot error
+by name, a mop wash that did not finish with the reason, and a skipped room. Some steps carry a second line, such as the mop wash
 mode or the settings of a clean or a room. The mop water of a room shows as a
 level of the robot's slider with its range name, for example "level 15
 (medium)", as the app's settings panel names it; a value outside the slider
@@ -121,11 +121,11 @@ Under the last clean, "Before that" lists the three cleans before it, each with
 its day and start time, area and duration, how it was started, and an icon for
 how it ended (a check mark or a warning triangle); select one to open it in the
 history. A "History" link beside the title opens the tab. With no History tab
-the rows are not buttons and there is no link. "In total" shows the number of cleans, the
-area and the time that the core Roborock integration counts over the life of
-the vacuum, each only if Home Assistant has it. The time is in whole hours, as
-in the Roborock app, from one hour on; below that, and in a unit the card does
-not know, it is worded as Home Assistant words it.
+the rows are not buttons and there is no link. "In total" shows the number of
+cleans, the area and the time that the core Roborock integration counts over
+the life of the vacuum, each only if Home Assistant has it. The time is in
+whole hours, as in the Roborock app, from one hour on; below that, and in a
+unit the card does not know, it is worded as Home Assistant words it.
 
 ### Tiles
 
@@ -142,8 +142,8 @@ nothing on the vacuum; there are no buttons in them.
 - **Parts** read as in the maintenance screen of the Roborock app. The filter,
   the main brush, the side brush and the sensors show the share of their life
   left on the right (150, 300, 200 and 30 hours; rounded up, as the app does),
-  below the name the hours used of its life, for example "used 18 h of 150 h", and a thin bar of what
-  is left. The dock's brush and strainer count uses instead of hours: their
+  below the name the hours used of its life, for example "used 18 h of
+  150 h", and a thin bar of what is left. The dock's brush and strainer count uses instead of hours: their
   share left and the bar. A part past its life reads "Replace", with an empty
   bar. A time in a unit the card does not know is shown as Home Assistant words
   it, without a share.
@@ -290,8 +290,8 @@ turned them on and they double the pins, turn them off there.
 
 The past cleans of the [clean history](entities.md#clean-history), grouped by
 day, the newest first. A row shows the time the clean began, the area including
-repeated passes and the duration, and below them how it was started. At the right of the row an icon says how the clean ended:
-a check mark in a circle for a completed one, a warning triangle for an
+repeated passes and the duration, and below them how it was started. At the
+right of the row an icon says how the clean ended: a check mark in a circle for a completed one, a warning triangle for an
 interrupted one. Screen readers hear the result of every clean.
 
 The list starts with the 20 newest cleans, and "Show older" adds 20 more. While

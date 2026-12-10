@@ -75,7 +75,7 @@ export function stepIcon(event: TimelineEvent): IconName {
     case 'dust_collection_start':
       return 'dustEmpty';
     default:
-      return 'timeline';
+      return 'step';
   }
 }
 

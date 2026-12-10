@@ -61,7 +61,7 @@ export function Tiles({ facts, live, t, language, memory }: TilesProps) {
   return (
     <div class="tiles" data-scroll-name={t('region.tiles')}>
       {shown.includes('clean') && (
-        <Section class="tile progress" icon="now" title={t('tiles.clean')}>
+        <Section class="tile progress" icon="currentClean" title={t('tiles.clean')}>
           <Rows rows={clean} t={t} />
         </Section>
       )}

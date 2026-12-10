@@ -195,7 +195,7 @@ nav button[aria-current] {
 .section-action {
   min-height: 40px;
   padding: 0 4px;
-  color: var(--primary-color);
+  color: var(--rr-primary-ink);
   font-size: 13px;
 }
 /* Number tiles: a tinted area without a border, as many in a row as are 120px wide. */

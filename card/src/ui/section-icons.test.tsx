@@ -1,0 +1,101 @@
+import history from '../../../tests/fixtures/websocket/history.json';
+import liveActive from '../../../tests/fixtures/websocket/live_active.json';
+import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
+import record from '../../../tests/fixtures/websocket/record.json';
+import { PANELS, type DashboardData } from '../card/panels';
+import type { VacuumFacts } from '../data/facts';
+import { PhotoChanges } from '../data/photo-changes';
+import type { HistoryPayload, LivePayload, RecordPayload } from '../data/types';
+import { createTranslator } from '../i18n';
+import { mount, noFacts, VACUUM } from '../testing/fake-hass';
+import { ICONS, type IconName } from './icons';
+
+// The icon of a section is its meaning (FRONTEND rule 11): swapping or dropping
+// one must fail here, so each section of Now and History is read from the DOM.
+
+const t = createTranslator('en');
+const idle = liveIdle as unknown as LivePayload;
+const active = liveActive as unknown as LivePayload;
+const full = record as unknown as RecordPayload;
+const records = (history as HistoryPayload).records;
+const ready = <T,>(data: T) => ({ status: 'ready' as const, data });
+
+/** Everything core can tell: the station, the parts, the warnings and the totals. */
+const facts: VacuumFacts = {
+  ...noFacts(),
+  drying: '1.5 h',
+  warnings: [{ key: 'dirty_water_full' }],
+  parts: [{ key: 'filter', percent: 93, used: 1234, life: 150, left: 0.922, text: null, overdue: false }],
+  totals: { count: '321', area: '4567 m²', time: '89 h', hours: 89 },
+};
+
+function data(change: Partial<DashboardData>): DashboardData {
+  return {
+    live: ready(idle),
+    history: ready<HistoryPayload>({ records, total: records.length, complete: true }),
+    stateText: 'Docked',
+    loadMore: () => {},
+    retryMore: () => {},
+    useRecord: () => ready(full),
+    usePhotos: () => ({ status: 'loading' }),
+    starPhoto: () => Promise.resolve(null),
+    deletePhoto: () => Promise.resolve(null),
+    obstaclePhoto: () => Promise.resolve({ code: 'not_found' }),
+    mapPicture: () => null,
+    failedPictures: new Set(),
+    mapShape: {},
+    mapZoom: { places: new Map() },
+    usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
+    pastMapShape: {},
+    pastMapZoom: { places: new Map(), volatile: true },
+    entityId: VACUUM,
+    photoChanges: new PhotoChanges(),
+    facts,
+    ...change,
+  };
+}
+
+async function panel(id: 'now' | 'history', change: Partial<DashboardData>, recordId: number | null = null) {
+  const Panel = PANELS.find((one) => one.id === id)!.component;
+  return mount(
+    <Panel
+      data={data(change)}
+      nav={{ panel: id, recordId, available: () => true, open: () => {} }}
+      t={t}
+      form="narrow"
+      language="en"
+    />,
+  );
+}
+
+const shown: Record<string, () => Promise<HTMLElement>> = {
+  idle: () => panel('now', {}),
+  cleaning: () => panel('now', { live: ready(active) }),
+  details: () => panel('history', {}, full.record_id),
+};
+
+beforeEach(() => {
+  vi.spyOn(console, 'debug').mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  document.body.replaceChildren();
+});
+
+describe('the icons of the sections of Now and History', () => {
+  it.each<[string, string, string, IconName]>([
+    ['idle', '.previous-cleans', 'Before that', 'history'],
+    ['idle', '.totals', 'In total', 'totals'],
+    ['idle', '.tile.station', 'Dock', 'station'],
+    ['idle', '.tile.parts', 'Parts', 'parts'],
+    ['idle', '.now-warnings', 'Warnings', 'warning'],
+    ['cleaning', '.tile.progress', 'This clean', 'currentClean'],
+    ['details', '.past-steps', 'Timeline', 'timeline'],
+  ])('%s: %s ("%s") shows the icon %s', async (state, selector, title, icon) => {
+    const root = await shown[state]();
+    const section = root.querySelector(selector)!;
+    expect(section, selector).not.toBeNull();
+    expect(section.querySelector('.section-title')?.textContent).toBe(title);
+    expect(section.querySelector('.section-head > svg.icon path')?.getAttribute('d')).toBe(ICONS[icon]);
+  });
+});

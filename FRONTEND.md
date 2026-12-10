@@ -101,7 +101,13 @@ Checking) and does not renumber this rule as 6. -->
    not reused for another meaning. How a clean ended is an icon (a check in a
    circle, or a warning triangle), never a dot or a text tick. A tab has its icon
    before its label; the icon is decoration and the label names the tab. The
-   battery keeps its drawn icon, which fills to the level.
+   battery keeps its drawn icon, which fills to the level. "A room or a clean
+   started" (a play triangle) and "this clean, now running" (a play triangle in a
+   circle) are two meanings; a step of the timeline without an icon of its own
+   has a small neutral dot, and the zoom buttons of a map are a plus and a minus.
+   Where a board draws another glyph for a meaning, the board changes (the main
+   brush is a brush, as the broom is an obstacle kind; the Timeline title is a
+   timeline, as the clock is the time).
 
 ## Content
 

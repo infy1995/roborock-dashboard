@@ -164,16 +164,21 @@ const faint = (panel: Element) => {
   };
   const inside = '.section, .stat';
   for (const element of panel.querySelectorAll(
-    '.section-title, .step-label, .step-detail, .step time, .stat-label, .stat-value, .part-left',
+    '.section-title, .section-action, .step-label, .step-detail, .step time, .stat-label, .stat-value, .part-left',
   )) {
     if (shown(element) && element.closest(inside)) {
       check(element, 4.5);
     }
   }
   // Icons beside a button's text, or a button of its own, are not those of a
-  // section's title, a node or a tile.
+  // section's title, a node or a tile; the state of a clean in a row is one
+  // that carries a meaning (the row's text does not say it).
   for (const element of panel.querySelectorAll('svg.icon')) {
-    if (shown(element) && element.closest(inside) && !element.closest('button')) {
+    if (
+      shown(element) &&
+      element.closest(inside) &&
+      (!element.closest('button') || element.closest('.record-state'))
+    ) {
       check(element, 3);
     }
   }
@@ -190,7 +195,7 @@ for (const theme of ['light', 'dark'] as const) {
      * renders one yet, so `faint` only has their selectors ready. The task that
      * first renders a `.stat` counts them here and expects at least one.
      */
-    const seen = { nodes: 0, warnings: 0 };
+    const seen = { nodes: 0, warnings: 0, actions: 0, states: 0 };
     for (const state of ['photos', 'warnings', 'cleaning'] as const) {
       const card = await openDemo(page, { view: 'panel', state, theme });
       const tabs = card.locator('nav button');
@@ -206,6 +211,8 @@ for (const theme of ['light', 'dark'] as const) {
         }
         expect(await panel.evaluate(faint), `${state} ${name}`).toEqual([]);
         seen.nodes += await panel.locator('.step .node').count();
+        seen.actions += await panel.locator('.section-action').count();
+        seen.states += await panel.locator('.record-state svg.icon').count();
         const warnings = panel.locator('.step.warning');
         seen.warnings += await warnings.count();
         // A problem is told by its colour and icon, with no underline.
@@ -218,6 +225,8 @@ for (const theme of ['light', 'dark'] as const) {
     }
     expect(seen.nodes, 'timeline nodes seen').toBeGreaterThan(0);
     expect(seen.warnings, 'warning steps seen').toBeGreaterThan(0);
+    expect(seen.actions, 'section links seen').toBeGreaterThan(0);
+    expect(seen.states, 'clean states seen').toBeGreaterThan(0);
   });
 }
 

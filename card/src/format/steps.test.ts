@@ -300,14 +300,14 @@ describe('stepIcon', () => {
     expect(stepIcon(event('task_end'))).toBe('finish');
     expect(stepIcon(event('mop_wash_start'))).toBe('mopWash');
     expect(stepIcon(event('dust_collection_start'))).toBe('dustEmpty');
-    expect(stepIcon(event('mop_attach', { '7': 1 }))).toBe('timeline');
-    expect(stepIcon(event('clean_start', { '252': 1 }))).toBe('timeline');
+    expect(stepIcon(event('mop_attach', { '7': 1 }))).toBe('step');
+    expect(stepIcon(event('clean_start', { '252': 1 }))).toBe('step');
   });
 
   it('gives a problem the warning icon, whatever its type', () => {
     expect(stepIcon(event('error', { '311': 38 }))).toBe('warning');
     expect(stepIcon(event('segment_skipped', { '2': 17 }))).toBe('warning');
     expect(stepIcon(event('mop_wash_end', { '531': 3 }))).toBe('warning');
-    expect(stepIcon(event('mop_wash_end', { '531': 0 }))).toBe('timeline');
+    expect(stepIcon(event('mop_wash_end', { '531': 0 }))).toBe('step');
   });
 });
