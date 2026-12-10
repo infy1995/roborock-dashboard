@@ -22,6 +22,34 @@ export function Stat({ icon, label, value }: { icon: IconName; label: string; va
   );
 }
 
+/**
+ * A small pill with a word or two: the state of the vacuum in the header (26px
+ * high), or a result in a section (24px). The tone says what it is about: the
+ * primary colour while it works, the warning colour for a fault, quiet for the
+ * rest. Its tint is opaque, so the text on it is measured against it. A long text
+ * wraps inside it; it is never cut.
+ */
+export function Chip({
+  tone,
+  dot,
+  class: extra,
+  children,
+}: {
+  tone: 'primary' | 'warning' | 'neutral';
+  /** A dot before the text, in the colour of the tone, or in the colour of "fine". */
+  dot?: boolean | 'success';
+  class?: string;
+  children: ComponentChildren;
+}) {
+  const classes = ['chip', `chip-${tone}`, extra].filter(Boolean).join(' ');
+  return (
+    <span class={classes}>
+      {dot && <span class={dot === 'success' ? 'chip-dot success' : 'chip-dot'} aria-hidden="true" />}
+      {children}
+    </span>
+  );
+}
+
 /** The tiles side by side, wrapping where one would be narrower than 120px. */
 export function StatGrid({ children }: { children: ComponentChildren }) {
   return <div class="stat-grid">{children}</div>;

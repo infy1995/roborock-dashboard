@@ -48,7 +48,7 @@
   "obstacle.card": "Karta",
   "obstacle.obstacle": "Przeszkoda",
   "obstacle.unknown": "Przeszkoda (kod {code})",
-  "header.battery": "Bateria {level}",
+  "header.battery_label": "Bateria",
   "editor.vacuum": "Robot",
   "notice.loading": "Wczytywanie…",
   "notice.choose_vacuum": "Wybierz robota w edytorze karty.",

@@ -7,7 +7,8 @@ import { useHistory, useLive, usePastMap, usePhotos, useRecord } from '../data/h
 import { PhotoChanges } from '../data/photo-changes';
 import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
-import { BatteryIcon } from '../ui/battery';
+import { BatteryIcon, LOW_BATTERY } from '../ui/battery';
+import { Chip } from '../ui/blocks';
 import { useForm, useTall } from '../ui/form';
 import { Icon } from '../ui/icon';
 import type { ShapeMemory } from '../ui/map-picture';
@@ -59,10 +60,25 @@ function photoChangesOf(memory: CardMemory, entityId: string): PhotoChanges {
   return changes;
 }
 
+/**
+ * What the state pill says by its colour: the primary colour while the vacuum
+ * works, the warning colour for an error, quiet for the rest (docked, idle, and
+ * a state the card does not know).
+ */
+export function toneOf(state: string): 'primary' | 'warning' | 'neutral' {
+  if (state === 'cleaning' || state === 'returning') {
+    return 'primary';
+  }
+  return state === 'error' ? 'warning' : 'neutral';
+}
+
 export function Shell(props: {
   hass: Hass;
   entityId: string;
   name: string;
+  /** The raw state of the vacuum entity, by which the pill is toned. */
+  state: string;
+  /** Home Assistant's words for it. */
   stateText: string;
   panels: readonly PanelDef[];
   t: Translate;
@@ -202,10 +218,19 @@ export function Shell(props: {
     <div class={`shell ${form}${fixed ? ' fixed' : ''}`} ref={wrapper}>
       <header>
         <div class="name">{props.name}</div>
+        <Chip class="state-pill" tone={toneOf(props.state)} dot={props.state === 'docked' ? 'success' : true}>
+          {props.stateText}
+        </Chip>
         {live.status === 'ready' && (
-          <div class="battery">
+          <div
+            class={
+              live.data.battery !== null && live.data.battery <= LOW_BATTERY ? 'battery low' : 'battery'
+            }
+          >
             <BatteryIcon level={live.data.battery} charging={data.facts.charging === true} />
-            {t('header.battery', { level: formatPercent(live.data.battery) })}
+            {/* The word is for assistive technology; the percent is what shows. */}
+            <span class="visually-hidden">{t('header.battery_label')} </span>
+            {formatPercent(live.data.battery)}
           </div>
         )}
       </header>

@@ -81,7 +81,7 @@ test('the card follows the vacuum to the end of its clean', async ({ page }) => 
   const card = await openDemo(page);
   await expect(card.getByRole('heading', { level: 2 })).toHaveText('Kitchen');
   await page.getByRole('button', { name: 'Next update' }).click();
-  await expect(card.getByRole('heading', { level: 2 })).toHaveText('Docked');
+  await expect(card.locator('.state-pill')).toHaveText('Docked');
   await expect(card.locator('.now-columns > .steps')).toHaveCount(0);
   await expect(card.locator('.last-clean > p')).toHaveText([
     '25 m² in 15 min',
@@ -201,7 +201,7 @@ test('an integration that comes up is asked again by the card', async ({ page })
       'asks again by itself.',
   );
   await page.getByRole('button', { name: 'Next update' }).click();
-  await expect(card.getByRole('heading', { level: 2 })).toHaveText('Docked');
+  await expect(card.locator('.state-pill')).toHaveText('Docked');
   await expect(card.locator('.last-clean h3')).toHaveText('Last clean');
   await expect(card.getByRole('alert')).toHaveCount(0);
 });

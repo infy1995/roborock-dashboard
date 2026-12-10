@@ -6,6 +6,7 @@ import type { Locator, Page } from '@playwright/test';
 import {
   drawn,
   expect,
+  expectColour,
   expectWarningInk,
   loadedMap,
   openDemo,
@@ -91,7 +92,10 @@ test.describe('three columns on a large panel view', { tag: '@desktop' }, () => 
       const columns = await box(card.locator('.now-columns'));
       expect(columns.width).toBe(1600);
       expect(Math.abs(columns.x - panel.x - (panel.width - 1600) / 2)).toBeLessThanOrEqual(1);
-      expect((await box(card.locator('.panel > h2'))).x).toBe(columns.x);
+      // The heading of a clean in progress (a docked Now has none) is as wide.
+      if (state === 'cleaning') {
+        expect((await box(card.locator('.panel > h2'))).x).toBe(columns.x);
+      }
       // Each scrolls alone; the page does not.
       expect(await pageScrolls(page)).toBe(false);
       await expect(card.getByRole('region', { name: 'Vacuum and dock', exact: true })).toBeVisible();
@@ -386,16 +390,16 @@ const kept = (card: Locator) =>
   );
 
 test.describe('the warnings', () => {
-  test('are under the heading and above the map in a narrow card', async ({ page }) => {
+  test('are under the tabs and above the map in a narrow card', async ({ page }) => {
     const card = await open(page, { state: 'idle' });
     await setWidth(page, 360);
     await expect(card.locator('.shell')).toHaveClass('shell narrow');
-    const [heading, warned, frame] = await Promise.all([
-      box(card.locator('.panel > h2')),
+    const [tabs, warned, frame] = await Promise.all([
+      box(card.locator('nav')),
       box(warningsOf(card)),
       box(map(card)),
     ]);
-    expect(Math.abs(warned.y - (heading.y + heading.height + GAP))).toBeLessThanOrEqual(1);
+    expect(Math.abs(warned.y - (tabs.y + tabs.height + GAP))).toBeLessThanOrEqual(1);
     expect(Math.abs(frame.y - (warned.y + warned.height + GAP))).toBeLessThanOrEqual(1);
     expect(warned.width).toBe(frame.width);
     // Not among the tiles any more.
@@ -490,7 +494,8 @@ test.describe('the warnings', () => {
       await expect(warningsOf(card)).toBeInViewport({ ratio: 1 });
       // One scrolling area in the column: the tiles, not the warnings above them.
       expect(await overflows(warningsOf(card))).toBe(false);
-      expect(await warningsOf(card).getAttribute('role')).toBeNull();
+      // A named group, not a region (what scrolls is) and not a live role.
+      expect(await warningsOf(card).getAttribute('role')).toBe('group');
       if (units) {
         await expectThreeColumns(card);
         const warned = await box(warningsOf(card));
@@ -630,7 +635,8 @@ test('warnings that grow alone crowd three columns without a loop of sizes', {
     warningsOf(card).evaluate((element: HTMLElement, value) => {
       element.style.fontSize = value;
     }, size);
-  await grow('40px');
+  // The block has no title now, so it takes more to leave the columns too little.
+  await grow('64px');
   await expect(columns).toHaveClass(/crowded/);
   await drawn(page);
   await grow('');
@@ -841,10 +847,17 @@ test('the tiles say what is due and what to look at', async ({ page }) => {
   await expectWarningInk(parts.locator('.replace'));
   await expect(parts.nth(2).locator('.part-bar')).toHaveAttribute('style', /--left: ?0;?$/);
   await expect(parts.nth(4).locator('.part-bar')).toHaveAttribute('style', /--left: ?0\.7;?$/);
-  // A warning has the frame and the mark of a warning.
+  // A warning is a tinted block with the icon of a warning, its text in the strong
+  // ink (45% of the warning colour with the text colour, #ffa600 and #141414).
   const warnings = warningsOf(card);
   await expect(warnings.locator('li')).toHaveText(['Dirty water tank full']);
-  await expect(warnings).toHaveCSS('border-top-color', 'rgb(255, 166, 0)');
+  await expect(warnings).toHaveCSS('border-top-width', '0px');
+  await expectColour(warnings.locator('li > span'), [
+    0.45 * 255 + 0.55 * 20,
+    0.45 * 166 + 0.55 * 20,
+    0.55 * 20,
+  ]);
+  await expectWarningInk(warnings.locator('li > svg'));
   await expect(tiles(card).locator('h3')).toHaveText(['Dock', 'Parts']);
   await expect(tiles(card).locator('.station dd')).toHaveText(['40 min left']);
 });

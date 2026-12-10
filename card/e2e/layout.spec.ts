@@ -218,7 +218,7 @@ for (const screen of [
     // The facts fill their column, and a value stays near its label however
     // wide that is: at most 16rem and the gap of 12 px from where it starts.
     const facts = (await card.locator('.clean-facts').boundingBox())!;
-    expect((await card.locator('dl').boundingBox())!.width).toBe(facts.width - 34);
+    expect((await card.locator('dl').boundingBox())!.width).toBe(facts.width - 32);
     const label = (await card.locator('dt').first().boundingBox())!;
     const value = (await card.locator('dd').first().boundingBox())!;
     expect(value.x - label.x).toBeLessThanOrEqual(268);

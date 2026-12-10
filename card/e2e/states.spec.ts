@@ -11,7 +11,7 @@ test('state cleaning', async ({ page }, testInfo) => {
 
 test('state idle', async ({ page }, testInfo) => {
   const card = await openDemo(page, { state: 'idle' });
-  await expect(card.getByRole('heading', { level: 2, name: 'Docked', exact: true })).toBeVisible();
+  await expect(card.locator('.state-pill')).toHaveText('Docked');
   await expect(
     card.getByRole('heading', { level: 3, name: 'Last clean', exact: true }),
   ).toBeVisible();
@@ -35,7 +35,8 @@ test('state loading', async ({ page }, testInfo) => {
   const card = await openDemo(page, { state: 'loading' });
   await page.clock.runFor(1000);
   await expect(card.getByRole('status')).toHaveText('Loading…');
-  await expect(card.getByRole('heading', { level: 2 })).toHaveCount(0);
+  // No section yet: what the loading tabs show is a notice. The state pill is the header's.
+  await expect(card.locator('.panel section')).toHaveCount(0);
   await shot(card, testInfo, 'loading');
 });
 
@@ -44,7 +45,8 @@ test('another state answers in the time the loading test lets pass', async ({ pa
   await page.clock.install();
   const card = await openDemo(page, { state: 'idle' });
   await page.clock.runFor(1000);
-  await expect(card.getByRole('heading', { level: 2, name: 'Docked', exact: true })).toBeVisible();
+  await expect(card.locator('.state-pill')).toHaveText('Docked');
+  await expect(card.getByRole('heading', { level: 3, name: 'Last clean', exact: true })).toBeVisible();
 });
 
 test('state empty-history', async ({ page }, testInfo) => {

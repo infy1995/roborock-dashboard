@@ -48,7 +48,7 @@
   "obstacle.card": "Card",
   "obstacle.obstacle": "Obstacle",
   "obstacle.unknown": "Obstacle (code {code})",
-  "header.battery": "Battery {level}",
+  "header.battery_label": "Battery",
   "editor.vacuum": "Vacuum",
   "notice.loading": "Loading…",
   "notice.choose_vacuum": "Choose a vacuum in the card editor.",

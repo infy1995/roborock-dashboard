@@ -83,6 +83,26 @@ export async function expectWarningInk(
   );
 }
 
+/**
+ * Says that the text colour of an element is the given sRGB colour (0 to 255 per
+ * channel), whatever the form the browser reports it in (`rgb()`, or `color()`
+ * for a mixed one), to within a hundredth.
+ */
+export async function expectColour(
+  element: Locator,
+  wanted: readonly [number, number, number],
+  what = 'colour',
+): Promise<void> {
+  const seen = await element.evaluate((node) => {
+    const [first, ...rest] = getComputedStyle(node).color.match(/[\d.]+/g)!.map(Number);
+    const scale = getComputedStyle(node).color.startsWith('rgb') ? 255 : 1;
+    return [first, ...rest.slice(0, 2)].map((value) => value / scale);
+  });
+  seen.forEach((value, index) =>
+    expect(Math.abs(value - wanted[index] / 255), `${what}: ${seen.join(' ')}`).toBeLessThan(0.01),
+  );
+}
+
 /** Sets the width the page gives the card. */
 export async function setWidth(page: Page, px: number): Promise<void> {
   await page.locator('#stage').evaluate((stage: HTMLElement, width) => {

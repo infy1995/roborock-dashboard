@@ -23,7 +23,10 @@ export interface Part {
   overdue: boolean;
 }
 export type WarningKey = 'water_shortage' | 'clean_water_empty' | 'dirty_water_full';
-export type Warning = { key: WarningKey } | { error: 'vacuum' | 'dock'; text: string };
+export type Warning =
+  | { key: WarningKey }
+  /** `low`: the robot's own error of a low battery, which has an icon of its own. */
+  | { error: 'vacuum' | 'dock'; text: string; low?: true };
 export interface VacuumFacts {
   progress: string | null;
   /** Whether the battery charges (or is full on the dock), as core's sensor of it says; null without one. */
@@ -267,7 +270,11 @@ export function vacuumFacts(hass: Hass, entityId: string): VacuumFacts {
     if (entity && entity.state !== fine && !repeated) {
       const text = hass.formatEntityState(entity);
       // Core has no words for some errors, which then show as their keys.
-      warnings.push({ error, text: text === entity.state ? text.replace(/_/g, ' ') : text });
+      warnings.push({
+        error,
+        text: text === entity.state ? text.replace(/_/g, ' ') : text,
+        ...(entity.state === 'low_battery' ? { low: true as const } : {}),
+      });
     }
   }
 

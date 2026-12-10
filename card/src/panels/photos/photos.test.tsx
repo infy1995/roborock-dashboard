@@ -1056,6 +1056,7 @@ describe('photos that do not load', () => {
         hass={fakeHass({ connection: fake.connection })}
         entityId={VACUUM}
         name="Robot"
+        state="docked"
         stateText="Docked"
         panels={PANELS}
         t={t}

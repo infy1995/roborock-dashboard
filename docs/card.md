@@ -25,17 +25,22 @@ asks you to choose a vacuum.
 
 ## Look
 
-The header names the vacuum and its battery level, with an icon that fills with
-it. At 20% and below the icon takes your theme's warning colour, and it shows a
-bolt while the core Roborock integration's "Charging" sensor says the vacuum
-charges. Without a level it shows "–" and an empty icon. Each tab has an icon
-before its name.
+The header names the vacuum, shows its state (Docked, Cleaning, …) in a pill and,
+at the right, its battery level as a percent with an icon that fills with it.
+The pill is blue while the vacuum cleans or returns, orange for an error and
+quiet otherwise, with a green dot while it is docked; a long state takes a line
+of its own and is not cut. At 20% and below the battery takes your theme's
+warning colour, and it shows a bolt while the core Roborock integration's
+"Charging" sensor says the vacuum charges. Without a level it shows "–" and an
+empty icon. Each tab has an icon before its name; on a phone the tabs share the
+row equally.
 
-Every part of a panel stands in the same thin frame, with corners as round as
-your theme's cards up to 12 px, and a small title: the last clean, "Before
-that", "In total", the steps, the tiles, the days of the history and of the
-photos, and the details and timeline of a clean. The warnings have the same
-frame in your theme's warning colour. The header, the tabs and every panel share
+Every part of a panel is a filled area without a border (your card's colour a
+little darker or lighter), with corners as round as your theme's cards up to
+12 px, and a small title: the last clean, "Before that", "In total", the steps,
+the tiles, the days of the history and of the photos, and the details and
+timeline of a clean. The warnings are one tinted block in your theme's warning
+colour, without a title, each with its own icon. The header, the tabs and every panel share
 one width: at most 100rem, which is 1600 px at the browser's default text size
 and grows with larger text, in the middle of a wider screen.
 
@@ -46,7 +51,7 @@ cleans, and otherwise the last one.
 
 ### Warnings
 
-Warnings come first, before the map: under the headline in a narrow card, at
+Warnings come first, before the map: under the tabs in a narrow card, at
 the top of the column of the clean when the map stands beside it, and at the top
 of the tiles' column in [three columns](#tiles). They are: not enough clean
 water, the clean water tank empty, the dirty water tank full, an error of the
@@ -107,8 +112,8 @@ line, and says that it reports no steps (see
 
 ### Between cleans
 
-The headline is the state of the vacuum, followed by the [map](#map) and the
-last clean in the [clean history](entities.md#clean-history): the area including
+The state of the vacuum is the pill of the header; under the tabs come the
+[map](#map) and the last clean in the [clean history](entities.md#clean-history): the area including
 repeated passes, the duration, the day and the time it ended. "Details" opens
 that clean in the history. Below them are its steps as the history has them:
 its last room with the newest small steps, and "Show earlier" for the rest. They
@@ -150,7 +155,7 @@ nothing on the vacuum; there are no buttons in them.
   it, without a share.
 - A value that Home Assistant does not have (no such entity on your vacuum, or
   one that is disabled, unavailable or unknown) is left out, and so is a tile
-  with nothing in it. The heading and the battery are not repeated in the
+  with nothing in it. The state and the battery are not repeated in the
   tiles; "This clean" shows the area and time of the summary line again, beside
   how far the clean is.
 

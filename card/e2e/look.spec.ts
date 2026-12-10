@@ -43,13 +43,23 @@ const look = (panel: Element) => {
     // A section element is the shared one.
     unshared: sections.filter((element) => !element.matches('section.section')).map((e) => e.className),
     frames: [...new Set(sections.map((element) => style(element, frame)))],
-    colours: [
+    // The one fill of the sections (the warnings have their own), and what
+    // `--rr-section` is where the panel is.
+    fills: [
       ...new Set(
         sections
           .filter((element) => !element.matches('.now-warnings'))
-          .map((element) => style(element, ['border-top-color'])),
+          .map((element) => getComputedStyle(element).backgroundColor),
       ),
     ],
+    section: (() => {
+      const probe = document.createElement('div');
+      probe.style.background = 'var(--rr-section)';
+      panel.append(probe);
+      const fill = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return fill;
+    })(),
     nested: sections.filter((element) => element.parentElement!.closest('.section')).length,
     // Every small title is the title of a section, in its one style.
     titles: [
@@ -98,10 +108,15 @@ for (const state of ['photos', 'warnings', 'cleaning'] as const) {
       expect(seen.frames, name).toHaveLength(1);
       // Round as the theme's cards, also where the panel view makes the card square.
       expect(seen.radius, name).toEqual(['12px']);
+      // No border and 16px of padding, in every section, the warnings too.
+      expect(seen.frames[0], name).toBe('0px 0px 0px 0px none 12px 16px 16px 16px');
       expect(seen.framed, name).toEqual([]);
-      expect(seen.colours, name).toHaveLength(1);
+      // One fill: the card's colour mixed a little towards its text.
+      expect(seen.fills, name).toEqual([seen.section]);
       expect(seen.nested, name).toBe(0);
       expect(seen.titles, name).toHaveLength(1);
+      // 14px, 500, in the primary text colour (not the old secondary).
+      expect(seen.titles[0], name).toMatch(/^14px 500 /);
       expect(seen.edges, name).toEqual([]);
     }
   });
@@ -162,9 +177,25 @@ const faint = (panel: Element) => {
       found.push(`${name} ${seen.toFixed(2)} < ${least}: ${getComputedStyle(element).color} on ${back.map(Math.round)}`);
     }
   };
+  // The header and the tabs are outside the panel and its sections: the pill,
+  // the battery, the name and each tab's label at 4.5:1, a tab's icon at 3:1.
+  if (panel.matches('header, nav')) {
+    for (const element of panel.querySelectorAll('.name, .state-pill, .battery, nav button, .tab-label')) {
+      if (shown(element)) {
+        check(element, 4.5);
+      }
+    }
+    // The battery's icon is decoration in the raw colour at 20% and below.
+    for (const element of panel.querySelectorAll('svg.icon')) {
+      if (shown(element)) {
+        check(element, 3);
+      }
+    }
+    return found;
+  }
   const inside = '.section, .stat';
   for (const element of panel.querySelectorAll(
-    '.section-title, .section-action, .step-label, .step-detail, .step time, .stat-label, .stat-value, .part-left',
+    '.section-title, .section-note, .section-action, .step-label, .step-detail, .step time, .stat-label, .stat-value, .part-left, .now-warnings li',
   )) {
     if (shown(element) && element.closest(inside)) {
       check(element, 4.5);
@@ -191,8 +222,15 @@ const faint = (panel: Element) => {
   return found;
 };
 
-for (const theme of ['light', 'dark'] as const) {
-  test(`sections and timeline nodes meet 4.5:1 for text and 3:1 for icons in ${theme}`, async ({
+// The third walk is Home Assistant's default secondary text, #727272 (about 4.8:1
+// on white), on the sections and tiles that are darker than the card.
+for (const [theme, secondary] of [
+  ['light', null],
+  ['dark', null],
+  ['light', '#727272'],
+] as const) {
+  const named = secondary === null ? theme : `${theme} with ${secondary} as the secondary text`;
+  test(`sections, nodes, the warnings and the header meet 4.5:1 for text and 3:1 for icons in ${named}`, async ({
     page,
   }) => {
     /**
@@ -201,9 +239,14 @@ for (const theme of ['light', 'dark'] as const) {
      * renders one yet, so `faint` only has their selectors ready. The task that
      * first renders a `.stat` counts them here and expects at least one.
      */
-    const seen = { nodes: 0, warnings: 0, actions: 0, states: 0 };
+    const seen = { nodes: 0, warnings: 0, actions: 0, states: 0, warningBlocks: 0, pills: 0, tabs: 0 };
     for (const state of ['photos', 'warnings', 'cleaning'] as const) {
       const card = await openDemo(page, { view: 'panel', state, theme });
+      if (secondary !== null) {
+        await page.evaluate((colour) => {
+          document.documentElement.style.setProperty('--secondary-text-color', colour);
+        }, secondary);
+      }
       const tabs = card.locator('nav button');
       for (const name of await tabNames(card)) {
         await tabs.filter({ hasText: name }).click();
@@ -216,6 +259,13 @@ for (const theme of ['light', 'dark'] as const) {
           await earlier.first().click();
         }
         expect(await panel.evaluate(faint), `${state} ${name}`).toEqual([]);
+        // The header and the tabs, outside the panel: the pill, the battery and
+        // the current tab's label and icon.
+        expect(await card.locator('.shell > header').evaluate(faint), `${state} ${name}: header`).toEqual([]);
+        expect(await card.locator('.shell > nav').evaluate(faint), `${state} ${name}: tabs`).toEqual([]);
+        seen.pills += await card.locator('.shell > header .state-pill').count();
+        seen.tabs += await card.locator('.shell > nav [aria-current="page"] svg.icon').count();
+        seen.warningBlocks += await panel.locator('.now-warnings li').count();
         seen.nodes += await panel.locator('.step .node').count();
         seen.actions += await panel.locator('.section-action').count();
         seen.states += await panel.locator('.record-state svg.icon').count();
@@ -233,8 +283,32 @@ for (const theme of ['light', 'dark'] as const) {
     expect(seen.warnings, 'warning steps seen').toBeGreaterThan(0);
     expect(seen.actions, 'section links seen').toBeGreaterThan(0);
     expect(seen.states, 'clean states seen').toBeGreaterThan(0);
+    expect(seen.warningBlocks, 'warning items seen').toBeGreaterThan(0);
+    expect(seen.pills, 'state pills seen').toBeGreaterThan(0);
+    expect(seen.tabs, 'current tab icons seen').toBeGreaterThan(0);
   });
 }
+
+test('on a phone the tabs share the row and are 44px high', { tag: '@phone' }, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const card = await openDemo(page, { state: 'photos' });
+  await tabNames(card);
+  const tabs = await card.locator('nav button').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { x, width, height } = button.getBoundingClientRect();
+      return { x, width, height };
+    }),
+  );
+  const nav = (await card.locator('nav').boundingBox())!;
+  expect(tabs).toHaveLength(3);
+  for (const tab of tabs) {
+    expect(tab.height).toBe(44);
+    // An equal share each, with no gap between them.
+    expect(Math.abs(tab.width - nav.width / 3)).toBeLessThanOrEqual(1);
+  }
+  expect(Math.abs(tabs[1].x - (tabs[0].x + tabs[0].width))).toBeLessThanOrEqual(1);
+  expect(Math.abs(tabs[2].x - (tabs[1].x + tabs[1].width))).toBeLessThanOrEqual(1);
+});
 
 for (const [width, height] of [
   [2400, 1250],
@@ -303,10 +377,12 @@ test('the warnings are the one section in another colour', async ({ page }) => {
   const clean = card.locator('section.section:not(.now-warnings)').first();
   await expect(warnings).toBeVisible();
   const colour = (found: typeof warnings) =>
-    found.evaluate((element) => getComputedStyle(element).borderTopColor);
+    found.evaluate((element) => getComputedStyle(element).backgroundColor);
   const warning = await card.locator('.shell').evaluate((shell) =>
     getComputedStyle(shell).getPropertyValue('--warning-color').trim(),
   );
   expect(warning).not.toBe('');
+  // Its tint, not a border: the others are the one fill of the sections.
   expect(await colour(warnings)).not.toBe(await colour(clean));
+  expect(await warnings.evaluate((element) => getComputedStyle(element).borderTopWidth)).toBe('0px');
 });

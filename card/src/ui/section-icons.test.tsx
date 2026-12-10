@@ -88,7 +88,6 @@ describe('the icons of the sections of Now and History', () => {
     ['idle', '.totals', 'In total', 'totals'],
     ['idle', '.tile.station', 'Dock', 'station'],
     ['idle', '.tile.parts', 'Parts', 'parts'],
-    ['idle', '.now-warnings', 'Warnings', 'warning'],
     ['cleaning', '.tile.progress', 'This clean', 'currentClean'],
     ['details', '.past-steps', 'Timeline', 'timeline'],
   ])('%s: %s ("%s") shows the icon %s', async (state, selector, title, icon) => {

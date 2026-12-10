@@ -68,14 +68,35 @@ does today.
 ## Look
 
 3. **One section.** Every section of every panel, present and future, is the
-   shared section component: its frame, spacing and title. No own frames, no
-   divider lines as section borders, no own title styles, no frame inside a
-   frame. The warnings are the one variant, in the warning colour. Lists inside
-   a section may have thin lines between their rows. The one exception to "no
+   shared section component: its surface, spacing and title. A section is a
+   filled surface without a border (`--rr-section`: the card's own colour a
+   little towards its text), 16px of padding, 12px between its head and its
+   content and between sections, its title 14px/500 in the primary text colour
+   with its icon in the secondary one, and optionally a note (12px, secondary)
+   and an action at the right of the title. No own frames, no divider lines as
+   section borders, no own title styles, no frame inside a frame. The warnings
+   are the one variant: a block without a head, in an opaque tint of the warning
+   colour, one item per warning with its own icon (the warning triangle, or the
+   battery for a low battery, rule 11) and its text in the strong warning ink;
+   it is a named group, not a landmark and not a live region. Lists inside a
+   section may have thin lines between their rows. The one exception to "no
    frame inside a frame": a tile (`StatGrid`) in a section is a tinted area
-   without a border, radius 8px. Not sections: the header and the tabs, the
-   heading and summary of a panel, the map, the photo viewer and the obstacle
-   dialog.
+   without a border (`--rr-tile`, a little more towards the text), radius 8px.
+   Not sections: the header and the tabs, the heading and summary of a panel,
+   the map, the photo viewer and the obstacle dialog.
+- The header is the vacuum's name (16px), its state in a pill (`Chip`, 26px high,
+  13px: the primary tint while it cleans or returns, the warning tint for an
+  error, otherwise neutral with a dot, green while docked; the row wraps, so a
+  long state takes a line of its own and is never cut) and the battery at the
+  right, drawn and then its percent (the word "Battery" is for assistive
+  technology only; the text turns to the warning ink at 20% and below). A docked
+  "Now" has no heading of the state: the pill says it. The tabs are 44px high; on
+  a phone each takes an equal share of the row, from the medium form they have
+  14px of padding and 4px between them; the current tab's icon and label are in
+  the primary ink with a 2px line under it.
+- The type has five sizes: 24px (the running room), 16px (the name, a headline),
+  14px (the body, a section's title), 13px (the small chrome: the pill, the
+  battery, an action link) and 12px (labels, times, notes, detail lines).
 4. **Theme.** Colours come from theme variables; the colours of marks on the
    map are the exception. The type takes the theme's family in fixed sizes. The
    radius is the theme's card radius, at most 12px; in a panel view, which makes
@@ -86,8 +107,18 @@ does today.
    `--rr-success-ink`): in a light theme the theme's colour mixed with the text
    colour, because the plain warning orange is only 2:1 on white; in a dark theme
    (`hass.themes.darkMode`) the theme's own colour, as on the boards (the owner's
-   decision: darkened in light only). Decoration, such as a frame, a bar or the
-   battery at 20% and below, may keep the raw colour.
+   decision: darkened in light only). Text on a tint of its own colour uses a
+   stronger ink (`--rr-warning-ink-strong` on the warnings and the error pill;
+   `--rr-primary-ink-strong` on the primary pill, a lighter mix in a dark theme,
+   where the raw colour is 4.25:1 on its tint). The secondary text on a section
+   or a tile, which are darker than the card, is `--rr-muted-on-tint` (60% of it
+   mixed towards the primary text; Home Assistant's own #727272 is 4.3:1 on a
+   light section); inside a section `--secondary-text-color` is set to it. The
+   surfaces `--rr-section` and `--rr-tile` are mixed from the card's colour
+   (`--ha-card-background`, else `--card-background-color`), so the card matches
+   its neighbours on a dashboard, and a section stands apart from the card by at
+   least 1.1:1. Decoration, such as a bar, a dot or the battery's icon at 20% and
+   below, may keep the raw colour.
 5. **Rows.** In rows of a list the label is on the left and the value on the
    right, in the same place in every row; values are short enough that they
    never push labels around.

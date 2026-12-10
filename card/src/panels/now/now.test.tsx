@@ -209,9 +209,10 @@ describe('now panel while cleaning', () => {
     expect(root.querySelector('.summary')?.textContent).toBe('Sprzątanie, 14 m² w 18 min');
   });
 
-  it('starts the headline of an idle vacuum with a capital letter', async () => {
+  it('a docked Now has no state heading: the state is the header\'s pill', async () => {
     const { root } = await show({ live: ready(idle), stateText: 'zadokowany' }, {}, 'pl');
-    expect(headline(root)).toBe('Zadokowany');
+    expect(root.querySelector('h2')).toBeNull();
+    expect(root.textContent).not.toContain('adokowany');
   });
 
   it.each([
@@ -304,9 +305,9 @@ describe('now panel between cleans', () => {
     vi.useRealTimers();
   });
 
-  it('shows the state and the last clean', async () => {
+  it('shows the last clean, without a heading of the state', async () => {
     const { root, open } = await show({ ...between, history: list(shuffled) });
-    expect(headline(root)).toBe('Charging');
+    expect(root.querySelector('h2')).toBeNull();
     expect(root.querySelector('h3')?.textContent).toBe('Last clean');
     expect(texts(root, 'p')).toEqual([
       '25 m² in 15 min',
@@ -315,11 +316,6 @@ describe('now panel between cleans', () => {
     expect(root.querySelector('ol')).toBeNull();
     await settle(() => button(root, 'Details')!.click());
     expect(open).toHaveBeenCalledWith('history', records[0].record_id);
-  });
-
-  it('shows a dash as headline without a state', async () => {
-    const { root } = await show({ ...between, stateText: null });
-    expect(headline(root)).toBe('–');
   });
 
   it('takes the area with repeats, and the day of the begin without an end', async () => {
@@ -361,7 +357,7 @@ describe('now panel between cleans', () => {
     ['still being filled', list([], false), t('history.loading_older')],
   ])('says that the history is %s', async (_name, state, text) => {
     const { root } = await show({ ...between, history: state });
-    expect(headline(root)).toBe('Charging');
+    expect(root.querySelector('h2')).toBeNull();
     expect(texts(root, '[role]')).toEqual([text]);
     expect(button(root, 'Details')).toBeUndefined();
   });
@@ -477,7 +473,8 @@ describe('now panel map', () => {
     });
     expect(image(root)).not.toBeNull();
     const columns = root.querySelector('.now-columns')!;
-    expect(root.querySelector('h2')!.nextElementSibling).toBe(columns);
+    // Nothing above the columns: the state is the header's pill, not a heading.
+    expect(columns.previousElementSibling).toBeNull();
     expect(columns.children).toHaveLength(2);
     expect(columns.firstElementChild).toBe(root.querySelector('.map-frame'));
     expect(columns.lastElementChild!.className).toBe('beside');

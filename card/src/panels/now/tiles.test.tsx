@@ -5,6 +5,7 @@ import type { LivePayload } from '../../data/types';
 import { createTranslator } from '../../i18n';
 import { PhotoChanges } from '../../data/photo-changes';
 import { mount, noFacts, texts } from '../../testing/fake-hass';
+import { ICONS } from '../../ui/icons';
 import { Tiles, Warnings } from './tiles';
 
 const active = liveActive as unknown as LivePayload;
@@ -218,28 +219,39 @@ describe('the warnings', () => {
     { error: 'dock', text: 'Duct blockage' },
   ];
 
-  it('name every warning, under a title', async () => {
-    const root = await mount(warn(EVERY));
-    expect(texts(root, '.now-warnings h3')).toEqual(['Warnings']);
+  it('the warnings are one block without a title, each with its own icon, the battery for low battery', async () => {
+    const root = await mount(warn([...EVERY, { error: 'vacuum', text: 'Low battery', low: true }]));
+    const block = root.querySelector('.now-warnings')!;
+    expect(block.querySelector('h3, .section-head')).toBeNull();
     expect(texts(root, '.now-warnings li')).toEqual([
       'Not enough clean water',
       'Clean water tank empty',
       'Dirty water tank full',
       'Vacuum: Wheels jammed',
       'Dock: Duct blockage',
+      'Vacuum: Low battery',
     ]);
-    expect(root.querySelector('.now-warnings')!.getAttribute('role')).toBeNull();
+    // Named for assistive technology, a group and not a landmark, with no live
+    // role: a lasting warning would be announced at every opening.
+    expect(block.getAttribute('aria-label')).toBe('Warnings');
+    expect(['role', 'tabindex'].map((name) => block.getAttribute(name))).toEqual(['group', null]);
+    const icons = [...block.querySelectorAll('li > svg.icon')];
+    expect(icons.map((icon) => icon.querySelector('path')!.getAttribute('d'))).toEqual([
+      ...Array<string>(5).fill(ICONS.warning),
+      ICONS.lowBattery,
+    ]);
+    expect(icons.every((icon) => icon.getAttribute('aria-hidden') === 'true')).toBe(true);
+    expect(icons.every((icon) => icon.getAttribute('width') === '20')).toBe(true);
   });
 
   it('speak Polish, and never scroll on their own', async () => {
     const root = await mount(warn(ALL.warnings, 'pl'));
     expect(texts(root, '.now-warnings li')).toEqual(['Pełny zbiornik brudnej wody', 'Robot: Wheels jammed']);
-    expect(texts(root, '.now-warnings h3')).toEqual(['Ostrzeżenia']);
     const warnings = root.querySelector('.now-warnings')!;
     expect(['tabindex', 'role', 'aria-label'].map((name) => warnings.getAttribute(name))).toEqual([
       null,
-      null,
-      null,
+      'group',
+      'Ostrzeżenia',
     ]);
   });
 

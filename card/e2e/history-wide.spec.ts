@@ -223,8 +223,8 @@ test.describe('in columns', { tag: '@desktop' }, () => {
       } else {
         await expect(card.locator('.clean')).toHaveCount(0);
         const row = (await card.locator('.record').first().boundingBox())!;
-        // In the frame of its day.
-        expect(row.width).toBe(width - 34 - 34);
+        // In the frame of its day: the card's 34 and the section's 32 (no border).
+        expect(row.width).toBe(width - 34 - 32);
       }
       expect(await sticking(card)).toEqual([]);
     }

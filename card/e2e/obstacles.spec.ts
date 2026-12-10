@@ -72,7 +72,7 @@ async function spot(card: Locator, at: { x: number; y: number }) {
  */
 async function withoutTiles(page: Page, card: Locator) {
   await page.getByRole('button', { name: 'Next update' }).click();
-  await expect(card.getByRole('heading', { level: 2 })).toHaveText('Docked');
+  await expect(card.locator('.state-pill')).toHaveText('Docked');
   await card.evaluate((element: RoborockDashboardCard) => {
     const hass = element.hass!;
     element.hass = { ...hass, entities: { 'vacuum.demo_robot': hass.entities['vacuum.demo_robot'] } };
@@ -367,7 +367,7 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
       page.locator('#next').evaluate((next: HTMLButtonElement) => next.click());
     // The clean ends; the one after has the wire further up, on the same map.
     await update();
-    await expect(card.locator('h2').first()).toHaveText('Docked');
+    await expect(card.locator('.state-pill')).toHaveText('Docked');
     await loadedMap(card);
     const wire = pin(card, 'wire');
     await wire.focus();
@@ -385,7 +385,7 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     // The switch of the demo, without taking the focus: the map of the clean
     // goes, and that of the last clean comes with its pins.
     await page.locator('#next').evaluate((next: HTMLButtonElement) => next.click());
-    await expect(card.locator('h2').first()).toHaveText('Docked');
+    await expect(card.locator('.state-pill')).toHaveText('Docked');
     await loadedMap(card);
     await expect.poll(() => focused(card)).toBe(NAMES.wire);
     expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
@@ -561,7 +561,7 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     await expect(view(card)).toBeVisible();
     // The switch of the demo, behind the dialog.
     await page.locator('#next').evaluate((next: HTMLButtonElement) => next.click());
-    await expect(card.locator('h2').first()).toHaveText('Docked');
+    await expect(card.locator('.state-pill')).toHaveText('Docked');
     await expect(view(card)).toBeVisible();
     await expect(view(card).getByRole('heading')).toHaveText('Wire');
     // Still modal, with the focus kept in it.
@@ -579,7 +579,7 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
       host.shadowRoot!.querySelector('dialog')!.close();
       document.querySelector<HTMLButtonElement>('#next')!.click();
     });
-    await expect(card.locator('h2').first()).toHaveText('Docked');
+    await expect(card.locator('.state-pill')).toHaveText('Docked');
     await drawn(page);
     await expect(view(card)).toBeHidden();
   });

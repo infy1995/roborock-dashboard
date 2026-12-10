@@ -7,7 +7,7 @@ import type { IconName } from './icons';
 type SectionProps = {
   /** Where it scrolls on its own: a region the keyboard reaches (ui/region.ts). */
   tabIndex?: number;
-  role?: 'region';
+  role?: 'region' | 'group';
   'aria-label'?: string;
   /** Its name where the stylesheet may let it scroll (ui/region.ts). */
   'data-scroll-name'?: string;
@@ -17,14 +17,21 @@ type SectionProps = {
   title?: ComponentChildren;
   /** The icon of what the section is, before its title. */
   icon?: IconName;
+  /** A short plain text at the right of the title, such as since when. Not interactive. */
+  note?: string;
   /** A link-like button at the right of the title, such as the way to a tab. */
   action?: {
     label: string;
     onClick: () => void;
     /** Its name for assistive technology where `label` alone would be ambiguous; it contains `label`, so that the visible text is in the name. */
     name?: string;
+    /** To give the focus back to it, where what it opened goes. */
+    ref?: Ref<HTMLButtonElement>;
   };
-  /** The warnings: the one variant, in the warning colour. */
+  /**
+   * The warnings: the one variant, a tinted block without a head, named by its
+   * `aria-label`; what it holds is a list of the warnings.
+   */
   warning?: boolean;
   sectionRef?: Ref<HTMLElement>;
   children?: ComponentChildren;
@@ -34,6 +41,7 @@ export function Section({
   class: name,
   title,
   icon,
+  note,
   action,
   warning,
   sectionRef,
@@ -42,20 +50,28 @@ export function Section({
 }: SectionProps) {
   const classes = ['section', warning && 'section-warning', name].filter(Boolean).join(' ');
   const heading = title !== undefined && <h3 class="section-title">{title}</h3>;
+  const head = !warning && (icon !== undefined || action !== undefined || note !== undefined);
   return (
     <section ref={sectionRef} class={classes} {...rest}>
-      {icon !== undefined || action !== undefined ? (
+      {head ? (
         <div class="section-head">
           {icon !== undefined && <Icon name={icon} />}
           {heading}
+          {note !== undefined && <span class="section-note">{note}</span>}
           {action !== undefined && (
-            <button type="button" class="section-action" aria-label={action.name} onClick={action.onClick}>
+            <button
+              ref={action.ref}
+              type="button"
+              class="section-action"
+              aria-label={action.name}
+              onClick={action.onClick}
+            >
               {action.label}
             </button>
           )}
         </div>
       ) : (
-        heading
+        !warning && heading
       )}
       {children}
     </section>

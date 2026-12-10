@@ -1,7 +1,7 @@
 // The history and one clean of it, in every state a person can see them, in a
 // narrow card; history-wide.spec.ts has the columns.
 import type { Locator, Page } from '@playwright/test';
-import { expect, expectWarningInk, openDemo, setNarrow, shot, test } from './card';
+import { expect, expectColour, expectWarningInk, openDemo, setNarrow, shot, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the days.
 const NOON = new Date('2026-06-15T12:00:00Z');
@@ -261,7 +261,7 @@ test('older cleans that fail to load can be asked for again', async ({ page }) =
 
 test('the history says that it is loading, on both tabs', async ({ page }) => {
   const card = await openDemo(page, { state: 'history-loading' });
-  await expect(card.getByRole('heading', { level: 2 })).toHaveText('Docked');
+  await expect(card.locator('.state-pill')).toHaveText('Docked');
   await expect(card.getByRole('status')).toHaveText('Loading…');
   const history = card.getByRole('button', { name: 'History', exact: true });
   await history.click();
@@ -273,7 +273,7 @@ test('the history says that it is loading, on both tabs', async ({ page }) => {
 test('a history that is not available says so, on both tabs', async ({ page }) => {
   const card = await openDemo(page, { state: 'history-unavailable' });
   const message = 'The data is not available right now. Try again later.';
-  await expect(card.getByRole('heading', { level: 2 })).toHaveText('Docked');
+  await expect(card.locator('.state-pill')).toHaveText('Docked');
   await expect(card.getByRole('alert')).toHaveText(message);
   const history = card.getByRole('button', { name: 'History', exact: true });
   await history.click();
@@ -314,7 +314,7 @@ test('the history and a clean in Polish and the dark theme', async ({ page }, te
   await page.clock.setFixedTime(NOON);
   const card = await openDemo(page, { lang: 'pl', theme: 'dark' });
   const primary = 'rgb(225, 225, 225)';
-  const secondary = 'rgb(155, 155, 155)';
+  const muted = [183, 183, 183] as const;
   await setNarrow(page, card);
   await card.getByRole('button', { name: 'Historia', exact: true }).click();
   await expect(card.locator('.day h3').nth(0)).toHaveText('Dzisiaj');
@@ -324,9 +324,11 @@ test('the history and a clean in Polish and the dark theme', async ({ page }, te
   await expect(row.locator('.record-line')).toHaveText(['25 m² w 15 min', 'Przycisk na robocie']);
   await expect(card.locator('.record-state.interrupted svg').first()).toHaveAttribute('aria-label', 'Przerwane');
   await expect(card.getByRole('button', { name: 'Pokaż starsze', exact: true })).toBeVisible();
-  await expect(card.locator('.day h3').first()).toHaveCSS('color', secondary);
+  // A section's title is in the primary text colour; the secondary text on a section is
+  // 60% of it mixed towards the primary one (183 of 155 and 225), as it must hold 4.5:1.
+  await expect(card.locator('.day h3').first()).toHaveCSS('color', primary);
   await expect(row).toHaveCSS('color', primary);
-  await expect(row.locator('time')).toHaveCSS('color', secondary);
+  await expectColour(row.locator('time'), muted, 'time');
   await shot(card, testInfo, 'history-pl-dark');
   await row.click();
   await expect(card.getByRole('button', { name: 'Wstecz', exact: true })).toBeVisible();
@@ -345,7 +347,7 @@ test('the history and a clean in Polish and the dark theme', async ({ page }, te
     'Błąd',
   ]);
   await expect(card.getByRole('heading', { level: 3 })).toHaveText('Przebieg');
-  await expect(card.locator('dt').first()).toHaveCSS('color', secondary);
+  await expectColour(card.locator('dt').first(), muted, 'label');
   await expect(card.locator('dd').first()).toHaveCSS('color', primary);
   await shot(card, testInfo, 'clean-pl-dark');
 });
