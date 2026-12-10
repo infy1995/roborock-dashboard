@@ -497,6 +497,21 @@ const crowded = (card: Locator) =>
     return found;
   }, ROWS);
 
+/** The elements of `selector` whose text runs over more than one line, by their text. */
+const brokenLines = (card: Locator, selector: string) =>
+  card.locator('.zones').evaluate((zones, query) => {
+    const broken: string[] = [];
+    for (const element of zones.querySelectorAll(query)) {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+      if (tops.size > 1) {
+        broken.push(`${element.textContent} (${tops.size} lines)`);
+      }
+    }
+    return broken;
+  }, selector);
+
 test.describe('labels and values in the narrowest zone', { tag: '@desktop' }, () => {
   // 900 px is the side column at its narrowest (List 280 px), where the longest
   // Polish labels ("Powierzchnia", "zużyte 118 h z 200 h", "Wczoraj 17:41") meet
@@ -521,6 +536,11 @@ test.describe('labels and values in the narrowest zone', { tag: '@desktop' }, ()
     expect((await box(card.locator('.zone-list'))).width).toBe(280);
     await expect(card.locator('.clean-facts .stat')).toHaveCount(4);
     expect(await crowded(card)).toEqual([]);
+    // A column too narrow for its text does not overlap anything: the text breaks
+    // anywhere and runs down one character a line. Each time of the list and each
+    // value of the tiles stays on one line.
+    await expect(card.locator('.cleans .record time').first()).toBeVisible();
+    expect(await brokenLines(card, '.cleans .record time, .clean-facts .stat-value')).toEqual([]);
   });
 });
 
