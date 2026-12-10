@@ -141,6 +141,38 @@
       "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
     },
     {
+      "file": "history-wide-cramped.html",
+      "title": "History, three columns in a low window",
+      "width": 1440,
+      "height": 644,
+      "stage": "redesign",
+      "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
+    },
+    {
+      "file": "history-wide-no-map.html",
+      "title": "History, a clean without a map",
+      "width": 1440,
+      "height": 900,
+      "stage": "redesign",
+      "demo": [{ "state": "no-map", "view": "panel", "tab": "History", "wait": ".clean-facts" }]
+    },
+    {
+      "file": "history-wide-no-timeline.html",
+      "title": "History, a robot without past timelines",
+      "width": 1440,
+      "height": 900,
+      "stage": "redesign",
+      "demo": [
+        {
+          "state": "past-map",
+          "view": "panel",
+          "tab": "History",
+          "click": ".record >> nth=5",
+          "wait": ".past-map img.map"
+        }
+      ]
+    },
+    {
       "file": "history-medium.html",
       "title": "History, medium layout",
       "width": 900,

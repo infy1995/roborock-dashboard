@@ -2,17 +2,18 @@
 import type { RefObject } from 'preact';
 import { useLayoutEffect } from 'preact/hooks';
 
-/** The attributes of such a box; none while the page scrolls instead. */
-export function scrollRegion(scrolls: boolean | undefined, name: string) {
-  return scrolls ? ({ tabIndex: 0, role: 'region', 'aria-label': name } as const) : {};
-}
-
 /** Set on a box that scrolls while more lies below it: the stylesheet fades its bottom edge. */
 export const MORE = 'data-more';
 
 /** More content below what the box shows (a pixel is rounding). */
 function moreBelow(box: HTMLElement): boolean {
   return box.scrollTop + box.clientHeight < box.scrollHeight - 1;
+}
+
+/** Whether the stylesheet lets the box scroll on its own (not whether it has more than it shows). */
+export function scrollsOnItsOwn(box: Element): boolean {
+  const { overflowY } = getComputedStyle(box);
+  return overflowY === 'auto' || overflowY === 'scroll';
 }
 
 /** Where a box may scroll, its name as a region; the stylesheet decides whether it does. */
@@ -137,8 +138,7 @@ export function markScrolling(root: HTMLElement): void {
     if (name === null && !made.has(box)) {
       continue;
     }
-    const { overflowY } = getComputedStyle(box);
-    if (name !== null && (overflowY === 'auto' || overflowY === 'scroll')) {
+    if (name !== null && scrollsOnItsOwn(box)) {
       made.add(box);
       box.setAttribute('tabindex', '0');
       box.setAttribute('role', 'region');

@@ -6,11 +6,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { RecordSummary } from '../../data/types';
-import { Icon } from '../../ui/icon';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { MapPicture } from '../../ui/map-picture';
+import { NoMapLine } from '../../ui/no-map-line';
 import { ErrorNotice, Notice } from '../../ui/notice';
-import { PanelLayout } from '../../ui/panel-layout';
+import { DETAILS_FLOOR as FLOOR, fitMap, PanelLayout, px, sceneLine } from '../../ui/panel-layout';
 import { sayOnChange } from '../../ui/said';
 import { forClean, type StickMemory, useStickToEnd } from '../../ui/stick';
 import { useObstacleView } from '../../ui/use-obstacle-view';
@@ -18,13 +18,6 @@ import { CleanSteps, stepsKey } from './current-clean';
 import { LastClean } from './last-clean';
 import { earlierCleans, PreviousCleans, Totals } from './recent';
 import { Parts, partsToShow, Station, ThisClean, Warnings } from './tiles';
-
-/** The least height, in rem, of what scrolls below the warnings, and of the steps in Szczegoly. */
-const FLOOR = 10;
-/** The least height of the map on the medium zones, in rem, before Szczegoly gives way. */
-const MAP_FLOOR = 16;
-
-const px = (value: string) => Number.parseFloat(value) || 0;
 
 /**
  * Tells the stylesheet, from the sizes of the boxes, what it cannot know itself,
@@ -34,7 +27,7 @@ const px = (value: string) => Number.parseFloat(value) || 0;
  *   is not hidden under them; and `crowded` where the warnings leave it less than
  *   its floor: then they scroll with it;
  * - on `.zones` of the medium zones, `--map-floor` where the map gives way below
- *   16rem so that Szczegoly keeps a usable height (`mapFloor`);
+ *   16rem so that Szczegoly keeps a usable height (`fitMap` of ui/panel-layout);
  * - on Szczegoly, `cramped` where its block (the timeline or the last clean) does
  *   not get the floor of its steps: on the medium zones below the map's floor (or the line "No map"), in
  *   three columns above "Before that". Then the zone scrolls as a whole and the
@@ -42,9 +35,10 @@ const px = (value: string) => Number.parseFloat(value) || 0;
  *   `--details-floor`, so that the map gives way to it first.
  * None of what it measures depends on what it sets: the height of the zones (the
  * panel's), of Lista and of the warnings, the head of the block above its steps
- * and its padding below them, "Before that" and the root font.
+ * and its padding below them, "Before that" and the root font. Returns whether
+ * Szczegoly is cramped, for the log, in a fixed view only.
  */
-export function arrange(zones: HTMLElement): void {
+export function arrange(zones: HTMLElement): string | undefined {
   const lista = zones.querySelector<HTMLElement>(':scope > .zone-lista');
   const szczegoly = zones.querySelector<HTMLElement>(':scope > .zone-szczegoly');
   const fixed = zones.closest('.fixed') !== null;
@@ -60,16 +54,11 @@ export function arrange(zones: HTMLElement): void {
   }
   const least = fixed && szczegoly ? blockFloor(szczegoly, floor) : null;
   const full = zones.closest('.full') !== null;
-  const none = zones.querySelector<HTMLElement>(':scope > .zone-scena > .no-map');
+  const none = sceneLine(zones);
   const gap = px(getComputedStyle(zones).rowGap);
   // On the medium zones the map stands above Szczegoly: 16rem, or less where
-  // that would leave Szczegoly too little (see `mapFloor`); or the line "No map".
-  const map = fixed && !full && !none ? mapFloor(zones.clientHeight, gap, floor / FLOOR) : null;
-  if (map !== null && map < MAP_FLOOR * (floor / FLOOR)) {
-    zones.style.setProperty('--map-floor', `${map}px`);
-  } else {
-    zones.style.removeProperty('--map-floor');
-  }
+  // that would leave Szczegoly too little (see `fitMap`); or the line "No map".
+  const map = fitMap(zones);
   let cramped = false;
   if (least !== null && szczegoly) {
     if (full) {
@@ -86,18 +75,7 @@ export function arrange(zones: HTMLElement): void {
   } else {
     zones.style.removeProperty('--details-floor');
   }
-}
-
-/**
- * The least height of the map on the medium zones, in whole px, from the height
- * of the zones, the gap between the map and Szczegoly and the root font: 16rem,
- * unless that leaves Szczegoly less than 10rem (a large text in a low window,
- * where 16rem alone may be more than the zones). Then the map gives way, down to
- * 55% of the room, its share: Szczegoly always keeps a usable height.
- */
-export function mapFloor(zones: number, gap: number, rem: number): number {
-  const room = zones - gap;
-  return Math.floor(Math.min(MAP_FLOOR * rem, Math.max(0.55 * room, room - FLOOR * rem)));
+  return fixed ? (cramped ? 'cramped' : 'not cramped') : undefined;
 }
 
 /**
@@ -254,12 +232,7 @@ function NowZones(
       }
       scena={
         <>
-          {noMap && (
-            <p class="no-map part-map">
-              <Icon name="info" size={20} />
-              {t('now.no_map')}
-            </p>
-          )}
+          {noMap && <NoMapLine>{t('now.no_map')}</NoMapLine>}
           <MapPicture
             picture={picture}
             failed={data.failedPictures}

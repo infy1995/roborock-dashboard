@@ -215,18 +215,22 @@ test('a pin at the right edge of a map as wide as its column is whole in the pan
   // Its right edge is there to be tapped.
   const head = { x: edge.x + edge.width - 2, y: edge.y + edge.width / 2 };
   expect(await hit(card, head)).toBe(NAMES.fabric);
-  // Only "Now" with its pins reaches over the padding of the card.
-  const reach = () =>
-    card.locator('.panel').evaluate((panel) => getComputedStyle(panel).marginLeft);
-  expect(await reach()).toBe('-16px');
-  await card.getByRole('button', { name: 'History', exact: true }).click();
-  await expect(card.locator('.history')).toBeVisible();
-  expect(await reach()).toBe('0px');
+  // A map with its pins reaches over the padding of the card: on "Now", and on
+  // History once the pins of the past map are drawn; without pins none does.
+  const reach = (of: Locator) =>
+    of.locator('.panel').evaluate((panel) => getComputedStyle(panel).marginLeft);
+  expect(await reach(card)).toBe('-16px');
+  const past = await openDemo(page, { state: 'past-map', view: 'panel' });
+  await past.getByRole('button', { name: 'History', exact: true }).click();
+  await expect(past.locator('.past-map .map-pin').first()).toBeVisible();
+  expect(await reach(past)).toBe('-16px');
+  const none = await openDemo(page, { state: 'no-map', view: 'panel' });
+  await none.getByRole('button', { name: 'History', exact: true }).click();
+  await expect(none.locator('.clean-facts')).toBeVisible();
+  expect(await reach(none)).toBe('0px');
   const plain = await openDemo(page, { view: 'panel' });
   await loadedMap(plain);
-  expect(await plain.locator('.panel').evaluate((panel) => getComputedStyle(panel).marginLeft)).toBe(
-    '0px',
-  );
+  expect(await reach(plain)).toBe('0px');
 });
 
 test('the buttons of the map stay over a pin with the focus', { tag: '@desktop' }, async ({

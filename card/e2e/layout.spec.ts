@@ -219,16 +219,16 @@ for (const screen of [
     await card.getByRole('button', { name: 'History', exact: true }).click();
     await expect(card.locator('.record').filter({ visible: true })).toHaveCount(20);
     expect((await card.boundingBox())!.width).toBe(screen.width - 256);
-    await expectColumns(card, 'wide');
+    await expectColumns(card, 'full');
     const outer = (await card.boundingBox())!;
-    const panel = (await card.locator('.history-panel').boundingBox())!;
+    const panel = (await card.locator('.zones').boundingBox())!;
     expect(panel.width).toBe(content);
     expect(panel.x).toBe(outer.x + 17 + (inside - content) / 2);
-    // The list of 18rem and two gaps; the facts and the timeline share the rest.
-    const half = (content - 288 - 32) / 2;
+    // Szczegoly is the third column of 340 px: the facts and the timeline in it,
+    // one under the other.
     for (const column of ['.clean-facts', '.past-steps']) {
-      const box = (await card.locator(column).boundingBox())!;
-      expect(Math.abs(box.width - half)).toBeLessThanOrEqual(1);
+      const box = (await card.locator(`.zone-szczegoly > ${column}`).boundingBox())!;
+      expect(Math.abs(box.width - 340)).toBeLessThanOrEqual(1);
     }
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, `monitor-${screen.width}x${screen.height}-history`);
@@ -242,7 +242,7 @@ for (const screen of [
     await expect(card.locator('.past-steps .step').filter({ visible: true })).toHaveCount(2);
     await expect(card.locator('.past-map .map-frame')).toHaveCount(1);
     expect((await card.boundingBox())!.width).toBe(screen.width - 256);
-    await expectColumns(card, 'wide');
+    await expectColumns(card, 'full');
     // The facts fill their column, and a value stays near its label however
     // wide that is: at most 16rem and the gap of 12 px from where it starts.
     const facts = (await card.locator('.clean-facts').boundingBox())!;

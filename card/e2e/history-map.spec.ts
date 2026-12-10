@@ -1,7 +1,9 @@
 // The map of a past clean in History, in the panel view of Home Assistant and in
-// a narrow card: in view above the facts, in one scrolling box with them, the
-// wheel scrolling that box and Ctrl with the wheel zooming, a tap on a pin hitting
-// the pin. Conditions of what it shows (which map, which reason) are unit tests.
+// a narrow card: in a panel view it fills Scena and stays in view while the clean
+// scrolls beside or under it, and the wheel over it zooms, as on "Now"; in a
+// narrow card it is above the facts, the page scrolls and Ctrl with the wheel
+// zooms; a tap on a pin hits the pin. Conditions of what it shows (which map,
+// which reason) are unit tests.
 import type { Locator, Page } from '@playwright/test';
 import { drawn, expect, openDemo, setNarrow, sticking, test } from './card';
 
@@ -52,49 +54,123 @@ const scrollBoxes = (card: Locator) =>
     return found;
   });
 
-/** Where the page or the box that scrolls the clean is scrolled to. */
-const scrolled = (page: Page, card: Locator, where: Where) =>
-  where === 'panel'
-    ? card.locator('.clean').evaluate((element) => element.scrollTop)
-    : page.evaluate(() => window.scrollY);
+/** The box that scrolls the clean in a panel view: the zone Szczegoly. */
+const cleanBox = (card: Locator) => card.locator('.zones-history > .zone-szczegoly');
 
 const zoomOf = (card: Locator) =>
   card.locator('.past-map .map-zoom').evaluate((layer: HTMLElement) => layer.style.transform);
+
+test('in a fixed view the map stays in view while the clean scrolls, the wheel over it zooms', {
+  tag: '@desktop',
+}, async ({ page }) => {
+  // Low enough that the facts and the timeline do not fit their column.
+  await page.setViewportSize({ width: 1440, height: 700 });
+  const card = await openClean(page, 'panel');
+  const view = card.locator('.past-map .map-view');
+  await expect(view).toBeInViewport({ ratio: 1 });
+  // No box that scrolls holds the map; the clean is the region "Clean" beside it.
+  expect(await scrollBoxes(card)).toEqual([]);
+  const clean = card.getByRole('region', { name: 'Clean', exact: true });
+  await expect(clean).toHaveClass('zone-szczegoly');
+  expect(await clean.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  const map = (await view.boundingBox())!;
+  // The wheel over the clean scrolls it; the map does not move.
+  const facts = (await card.locator('.clean-facts').boundingBox())!;
+  await page.mouse.move(facts.x + facts.width / 2, facts.y + 40);
+  await page.mouse.wheel(0, 200);
+  await expect.poll(() => cleanBox(card).evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  expect(await view.boundingBox()).toEqual(map);
+  // The wheel over the map zooms it, as on "Now"; the clean stays where it was.
+  const at = await cleanBox(card).evaluate((element) => element.scrollTop);
+  const whole = await zoomOf(card);
+  await page.mouse.move(map.x + map.width / 2, map.y + map.height / 2);
+  await page.mouse.wheel(0, -200);
+  await expect.poll(() => zoomOf(card)).not.toBe(whole);
+  expect(await cleanBox(card).evaluate((element) => element.scrollTop)).toBe(at);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+// The map fills Scena: in three columns and in the side column it touches its
+// top and bottom (or, where it is wider than high, its sides); without a map
+// frame the line stands at the top of Scena and the clean takes its place.
+for (const size of [
+  { width: 1440, height: 900 },
+  { width: 900, height: 1000 },
+]) {
+  test(`the map fills Scena without an empty band, or its line stands at the top of it (${size.width} x ${size.height})`, {
+    tag: '@desktop',
+  }, async ({ page }) => {
+    await page.setViewportSize(size);
+    // Not by its pins: on a map that does not fill Scena they join into fewer.
+    await page.clock.setFixedTime(NOON);
+    const card = await openDemo(page, { state: 'past-map', view: 'panel' });
+    await card.getByRole('button', { name: 'History', exact: true }).click();
+    await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', 800);
+    await drawn(page);
+    const scena = (await card.locator('.zone-scena').boundingBox())!;
+    // Its content: in the side column 8 px at the right are kept for the pins.
+    const inner = await card
+      .locator('.zone-scena')
+      .evaluate((element) => element.clientWidth - Number.parseFloat(getComputedStyle(element).paddingInlineEnd));
+    const view = (await card.locator('.past-map .map-view').boundingBox())!;
+    const near = (a: number, b: number) => Math.abs(a - b) <= 1;
+    // The view of the map is the whole of Scena, in both directions.
+    expect(
+      [near(view.x, scena.x), near(view.y, scena.y), near(view.width, inner), near(view.height, scena.height)],
+      JSON.stringify({ scena, inner, view }),
+    ).toEqual([true, true, true, true]);
+    // A clean without a kept map nor a floor map: only the line, at the top.
+    await page.clock.setFixedTime(NOON);
+    const none = await openDemo(page, { state: 'no-map', view: 'panel' });
+    await none.getByRole('button', { name: 'History', exact: true }).click();
+    await expect(none.locator('.clean-facts')).toBeVisible();
+    const line = (await none.locator('.zone-scena > .past-map').boundingBox())!;
+    const lineZone = (await none.locator('.zone-scena').boundingBox())!;
+    expect(near(line.y, lineZone.y)).toBe(true);
+    expect(line.height).toBeLessThan(80);
+    // Szczegoly where the clean belongs: beside the map in three columns, right
+    // under the line in the side column, with no empty band between them.
+    const details = (await none.locator('.zone-szczegoly').boundingBox())!;
+    if (size.width === 900) {
+      expect(details.y - (lineZone.y + lineZone.height)).toBeCloseTo(16, 0);
+      expect(lineZone.height).toBeLessThan(80);
+    } else {
+      expect(near(details.y, lineZone.y)).toBe(true);
+    }
+  });
+}
+
+test('the map of a clean in a narrow card is in view, the page scrolls, the wheel scrolls it and Ctrl zooms', {
+  tag: '@desktop',
+}, async ({ page }) => {
+  const scrolled = () => page.evaluate(() => window.scrollY);
+  const card = await openClean(page, 'narrow');
+  await expect(card.locator('.past-map .map-view')).toBeInViewport({ ratio: 1 });
+  // The map is not a box that scrolls: the page is.
+  expect(await scrollBoxes(card)).toEqual([]);
+  const before = await scrolled();
+  expect(await page.evaluate(() => document.scrollingElement!.scrollHeight > innerHeight)).toBe(true);
+  const view = (await card.locator('.past-map .map-view').boundingBox())!;
+  const whole = await zoomOf(card);
+  // The wheel over the map, near its top: it scrolls and does not zoom, and what
+  // is under the pointer stays the map.
+  await page.mouse.move(view.x + view.width / 2, view.y + 80);
+  await page.mouse.wheel(0, 120);
+  await expect.poll(scrolled).toBeGreaterThan(before);
+  expect(await zoomOf(card)).toBe(whole);
+  // With Ctrl it zooms in, and the page stays where it was.
+  const at = await scrolled();
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -200);
+  await page.keyboard.up('Control');
+  await expect.poll(() => zoomOf(card)).not.toBe(whole);
+  expect(await scrolled()).toBe(at);
+});
 
 for (const where of ['panel', 'narrow'] as const) {
   test.describe(`the map of a clean in ${where === 'panel' ? 'the panel view' : 'a narrow card'}`, {
     tag: '@desktop',
   }, () => {
-    test('is in view, has one scrolling box, the wheel scrolls it and Ctrl zooms', async ({
-      page,
-    }) => {
-      const card = await openClean(page, where);
-      await expect(card.locator('.past-map .map-view')).toBeInViewport({ ratio: 1 });
-      // The map is not a box that scrolls: in the panel view the clean is the one,
-      // in a narrow card the page is.
-      expect(await scrollBoxes(card)).toEqual(where === 'panel' ? ['clean'] : []);
-      const before = await scrolled(page, card, where);
-      expect(
-        where === 'panel'
-          ? await card.locator('.clean').evaluate((e) => e.scrollHeight > e.clientHeight)
-          : await page.evaluate(() => document.scrollingElement!.scrollHeight > innerHeight),
-      ).toBe(true);
-      const view = (await card.locator('.past-map .map-view').boundingBox())!;
-      const whole = await zoomOf(card);
-      // The wheel over the map, near its top: it scrolls and does not zoom, and what
-      // is under the pointer stays the map.
-      await page.mouse.move(view.x + view.width / 2, view.y + 80);
-      await page.mouse.wheel(0, 120);
-      await expect.poll(() => scrolled(page, card, where)).toBeGreaterThan(before);
-      expect(await zoomOf(card)).toBe(whole);
-      // With Ctrl it zooms in, and the clean stays where it was.
-      const at = await scrolled(page, card, where);
-      await page.keyboard.down('Control');
-      await page.mouse.wheel(0, -200);
-      await page.keyboard.up('Control');
-      await expect.poll(() => zoomOf(card)).not.toBe(whole);
-      expect(await scrolled(page, card, where)).toBe(at);
-    });
 
     test('a tap on a pin hits the pin and shows its photo or says there is none', async ({
       page,
@@ -127,9 +203,18 @@ for (const where of ['panel', 'narrow'] as const) {
     const card = await openClean(page, where);
     const pin = card.locator('.past-map .map-pin').and(card.getByRole('button', { name: /^Plastic bag|^Obstacle/ }));
     await expect(pin).toHaveCount(1);
+    // The map fills Scena now, so no pin of the demo lies at its edge: this one
+    // is moved to the top left corner of the picture, a little beyond the whole map.
+    await pin.evaluate((element: HTMLElement) => {
+      element.style.setProperty('--x', '0');
+      element.style.setProperty('--y', '0');
+    });
+    await drawn(page);
     const box = (await pin.boundingBox())!;
-    // What is at the left of the head and at its top, where the box that scrolls the
-    // clean would cut the pin off, is the pin.
+    const picture = (await card.locator('.past-map img.map').boundingBox())!;
+    expect(Math.abs(box.x + box.width / 2 - picture.x)).toBeLessThanOrEqual(2);
+    // What is at the left of the head and at its top, where the panel (which
+    // scrolls in a fixed view) or the card would cut the pin off, is the pin.
     const hits = await pin.evaluate(
       (element, at) => {
         const root = element.getRootNode() as ShadowRoot;
@@ -144,19 +229,22 @@ for (const where of ['panel', 'narrow'] as const) {
   });
 }
 
-// Low enough that the facts and the timeline do not fit under the map: the clean
-// scrolls as one box and nothing, the buttons on the map included, is cut off.
+// Low enough that the facts and the timeline do not fit their column: the clean
+// scrolls beside the map, and nothing, the buttons on the map included, is cut off.
 test.describe('a low wide panel view with a map', { tag: '@desktop' }, () => {
   test.use({ viewport: { width: 1440, height: 660 } });
 
-  test('has one scrolling box and the whole map with its buttons in view', async ({ page }) => {
+  test('keeps the whole map and its buttons in view, and the clean scrolls beside it', async ({ page }) => {
     const card = await openClean(page, 'panel');
     expect(await page.evaluate(() => document.scrollingElement!.scrollHeight > innerHeight)).toBe(
       false,
     );
-    expect(await scrollBoxes(card)).toEqual(['clean']);
+    // No box that scrolls around the map; the list and the clean are the regions.
+    expect(await scrollBoxes(card)).toEqual([]);
     await expect(card.getByRole('region')).toHaveCount(2);
-    await expect(card.getByRole('region', { name: 'Clean', exact: true })).toHaveCount(1);
+    await expect(card.getByRole('region', { name: 'List of cleans', exact: true })).toHaveCount(1);
+    await expect(card.getByRole('region', { name: 'Clean', exact: true })).toHaveClass('zone-szczegoly');
+    expect(await cleanBox(card).evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
     await expect(card.locator('.past-map .map-view')).toBeInViewport({ ratio: 1 });
     // The three zoom buttons: a loop over none would pass without checking anything.
     const controls = card.locator('.past-map .map-controls button');

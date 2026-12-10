@@ -750,7 +750,8 @@ describe('what the zones tell the stylesheet', () => {
     (full, zones, head, before, size, cramped, floor) => {
       font(size);
       const element = build({ full, zones, head, before });
-      arrange(element);
+      // The word of the log, of what it set.
+      expect(arrange(element)).toBe(cramped ? 'cramped' : 'not cramped');
       expect(szczegoly(element).classList.contains('cramped')).toBe(cramped);
       expect(element.style.getPropertyValue('--details-floor')).toBe(floor);
     },
@@ -816,7 +817,8 @@ describe('what the zones tell the stylesheet', () => {
     arrange(zones);
     expect([lista(zones).classList.contains('crowded'), szczegoly(zones).classList.contains('cramped')]).toEqual([true, true]);
     zones.closest('.shell')!.classList.remove('fixed');
-    arrange(zones);
+    // Nothing to say where the page scrolls.
+    expect(arrange(zones)).toBeUndefined();
     expect([lista(zones).classList.contains('crowded'), szczegoly(zones).classList.contains('cramped')]).toEqual([false, false]);
     expect(lista(zones).style.getPropertyValue('--warnings-room')).toBe('');
     expect(zones.style.getPropertyValue('--details-floor')).toBe('');

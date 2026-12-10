@@ -70,6 +70,8 @@ export default defineConfig(({ command }) => ({
         'src/ui/blocks.tsx': CRITICAL,
         // The three zones of every panel and what scrolls in them.
         'src/ui/panel-layout.tsx': CRITICAL,
+        // The line that stands in Scena where there is no map, shared by Now and History.
+        'src/ui/no-map-line.tsx': CRITICAL,
       },
     },
   },

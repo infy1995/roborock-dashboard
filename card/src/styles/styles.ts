@@ -517,7 +517,7 @@ ol, ul {
 .history > .notice:first-child:not(:last-child) {
   margin-bottom: 12px;
 }
-.history > .notice:not(:first-child), .back + .notice {
+.history > .notice:not(:first-child) {
   margin-top: 12px;
 }
 .back {
@@ -1027,19 +1027,16 @@ dt {
 .medium, .wide {
   --map-max-height: max(28rem, 100dvh - 14rem);
 }
-/* The map of a past clean, above its facts. It is not a section: no frame. As high
-   as a map may be but never more than half the window, so that it is in view with
-   the facts below it. The wheel over it scrolls the clean (it is not told it is in
-   a panel view), and Ctrl with the wheel zooms. */
+/* The map of a past clean, in Scena. It is not a section: no frame. */
 .past-map {
-  --map-max-height: min(28rem, 50dvh);
-  margin-bottom: 16px;
   /* The pins move when the map is zoomed: scroll anchoring would take that for a
-     change above what is in view and scroll the clean under the user's hand. */
+     change above what is in view and scroll the page under the user's hand. */
   overflow-anchor: none;
 }
-.past-map .map-frame {
-  margin-top: 0;
+/* On a phone, where the page scrolls, as high as a map may be but never more
+   than half the window, so that it is in view with the facts below it. */
+:is(.narrow, .split) .past-map {
+  --map-max-height: min(28rem, 50dvh);
 }
 .past-map-note {
   margin-top: 8px;
@@ -1048,70 +1045,45 @@ dt {
   margin-top: 0;
 }
 /* The steps of a past clean, below its facts. */
-.past-steps {
-  margin-top: 16px;
-}
 .past-steps .timeline {
   margin-top: 4px;
 }
 .past-steps p {
   margin-top: 4px;
 }
-/* The history in columns, in a medium or wide card: the list, which scrolls by
-   itself, beside the shown clean, whose row is marked. */
-.history-panel.columns {
-  display: grid;
-  grid-template-columns: 18rem minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
+/* History beside its list (the side column and three columns): the list
+   scrolls on its own, also in a card, as high as the map may be but never
+   higher than the window; the page scrolls around it. It keeps its place by
+   itself (panels/history/list.tsx). In a fixed view it fills its row. */
+:is(.medium, .wide) .zones-history > .zone-lista {
+  max-height: min(100dvh, max(28rem, 100dvh - 14rem));
+  overflow: auto;
+  overflow-anchor: none;
 }
 /* The facts fill their column; however wide it is, a value stays near its
    label. */
-.columns dl {
+:is(.medium, .wide) .zones-history dl {
   max-width: none;
 }
-.columns dl > div {
+:is(.medium, .wide) .zones-history dl > div {
   grid-template-columns: minmax(0, min(40%, 16rem)) minmax(0, 1fr);
 }
-.columns > .history {
-  /* As high as the map may be, but never higher than the window. */
-  max-height: min(100dvh, max(28rem, 100dvh - 14rem));
-  overflow: auto;
-  /* The list keeps its place by itself (panels/history/list.tsx). */
-  overflow-anchor: none;
-}
 /* The mark of the shown clean in the padding of its day, its text in line. */
-.columns .record {
+:is(.medium, .wide) .zones-history > .zone-lista .record {
   box-sizing: content-box;
   width: calc(100% - 8px);
   margin-left: -8px;
   padding-left: 8px;
 }
-.columns > .history > .notice, .columns > .history > .action {
+:is(.medium, .wide) .zones-history > .zone-lista .history > :is(.notice, .action) {
   padding-left: 8px;
 }
-.columns .record[aria-current] {
+:is(.medium, .wide) .zones-history > .zone-lista .record[aria-current] {
   box-shadow: inset 3px 0 0 var(--primary-color);
 }
 /* Inside the row, as the list cuts off what stands out of it. */
-.columns > .history button:focus-visible {
+:is(.medium, .wide) .zones-history > .zone-lista button:focus-visible {
   outline-offset: -2px;
-}
-/* A wide card: the facts of the clean and its steps in two columns of equal
-   width, which the facts keep also without steps. */
-.wide .clean {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-.wide .clean > .past-steps {
-  margin-top: 0;
-}
-/* The map, or what is said of it, above both columns. */
-.wide .clean > .past-map {
-  grid-column: 1 / -1;
-  margin-bottom: 0;
 }
 /* Whatever a rule below sets as its display: the grid of photos under an
    opened one stays in the page, hidden. */
@@ -1358,8 +1330,9 @@ dt {
   grid-area: szczegoly;
 }
 /* In the zones the gap between the blocks is the zones' own, and a section's
-   content starts 12px under its head (the head's margin). */
-.zones .section + .section, .zones .map-frame, .zones .section-head + * {
+   content starts 12px under its head (the head's margin). The list of History
+   is no block of a zone: its day sections keep the 12px between them. */
+.zones :not(.history) > .section + .section, .zones .map-frame, .zones .section-head + * {
   margin-top: 0;
 }
 /* On a phone the blocks are one column in the order the boards give each state:
@@ -1509,11 +1482,6 @@ dt {
   .fixed > .panel > * {
     flex: none;
   }
-  /* Under a very long headline History keeps a usable height and the panel scrolls. */
-  .fixed > .panel > .history-panel.columns {
-    flex: 1;
-    min-height: 12rem;
-  }
   /* "Photos" scrolls in its own box, named as a region (ui/region.ts). */
   .fixed > .panel > .photos-panel {
     flex: 1;
@@ -1549,16 +1517,30 @@ dt {
     justify-content: center;
     overflow: visible;
   }
-  /* The map fills Scena; without one the line stands at its top and the
-     details take the rest of the column. */
-  .shell.fixed .zone-scena > .map-frame {
+  /* The map fills Scena, also the map of a past clean (History), whose line
+     under it keeps its height; without a map only a line stands at its top (the
+     line "No map", the notice of a record that loads or failed, or a past map
+     without a frame: \`no-frame\`), and the details take the rest of the column. */
+  .shell.fixed .zone-scena > .past-map {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .shell.fixed .zone-scena > .past-map > * {
+    flex: none;
+  }
+  .shell.fixed .zone-scena > .map-frame, .shell.fixed .zone-scena > .past-map > .map-frame {
     flex: 1;
   }
-  .shell.fixed .zone-scena:has(> .no-map) {
+  .shell.fixed .zone-scena:has(> :is(.no-map, .notice, .past-map.no-frame)) {
     justify-content: flex-start;
   }
-  .shell.fixed.medium .zones:has(> .zone-scena > .no-map),
-  .shell.fixed.wide:not(.full) .zones:has(> .zone-scena > .no-map) {
+  .shell.fixed .zone-scena > .past-map.no-frame {
+    flex: none;
+  }
+  .shell.fixed.medium .zones:has(> .zone-scena > :is(.no-map, .notice, .past-map.no-frame)),
+  .shell.fixed.wide:not(.full) .zones:has(> .zone-scena > :is(.no-map, .notice, .past-map.no-frame)) {
     grid-template-rows: auto minmax(0, 1fr);
   }
   /* The block of Szczegoly that scrolls on its own (the timeline, the last
@@ -1622,51 +1604,9 @@ dt {
     aspect-ratio: auto;
     max-height: none;
   }
-  /* The map of a past clean is not a column: it keeps its proportions and its cap,
-     and the clean scrolls under it. */
-  .fixed .past-map .map-frame {
-    container-type: normal;
-  }
-  .fixed .past-map .map-view {
-    height: auto;
-    aspect-ratio: var(--map-w, 4) / var(--map-h, 3);
-    max-height: var(--map-max-height, 28rem);
-  }
-  .fixed .history-panel.columns {
-    grid-template-rows: minmax(0, 1fr);
-    align-items: stretch;
-  }
-  .fixed .columns > .history {
+  /* In a fixed view History's list fills its row, as Lista of "Now" does. */
+  .shell.fixed .zones-history > .zone-lista {
     max-height: none;
-    min-height: 0;
-  }
-  .medium.fixed .clean {
-    min-height: 0;
-    overflow: auto;
-  }
-  .wide.fixed .clean {
-    grid-template-rows: minmax(0, 1fr);
-    align-items: stretch;
-    min-height: 0;
-  }
-  .wide.fixed .clean:has(> .past-map) {
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  /* With a map in the page the whole clean scrolls under it, as one box (the clean is
-     the region then, details.tsx): the map stays in view at the top, and the wheel
-     over it scrolls the facts and the steps. */
-  .wide.fixed .clean:has(> .past-map > .map-frame) {
-    grid-template-rows: none;
-    align-items: start;
-    overflow: auto;
-  }
-  .wide.fixed .clean:has(> .past-map > .map-frame) > :is(.clean-facts, .past-steps) {
-    min-height: auto;
-    overflow: visible;
-  }
-  .wide.fixed .clean-facts, .wide.fixed .past-steps {
-    min-height: 0;
-    overflow: auto;
   }
   /* A box of the zones that scrolls fades out at its bottom edge while more lies
      below it (ui/region.ts sets \`data-more\`): the last 24px go to what lies
@@ -1696,8 +1636,14 @@ dt {
     width: min(100%, calc(var(--map-max-height, 28rem) * var(--map-w, 4) / var(--map-h, 3)));
     margin: 0 auto;
   }
+  /* In a fixed view the frame is as high as its zone: the view takes that height
+     and its width follows from its proportions, so that the map stays inside the
+     frame (the width of the rule above only caps it). */
   .fixed .map-view {
     aspect-ratio: var(--map-w, 4) / var(--map-h, 3);
+    width: auto;
+    max-width: min(100%, calc(var(--map-max-height, 28rem) * var(--map-w, 4) / var(--map-h, 3)));
+    height: 100%;
   }
   .map-zoom, .map-placeholder {
     width: calc(100% * ${INSET});

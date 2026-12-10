@@ -4,7 +4,7 @@ import record from '../../../../tests/fixtures/websocket/record.json';
 import { act } from 'preact/test-utils';
 import { PANELS, type DashboardData, type Nav } from '../../card/panels';
 import { newCardMemory, Shell } from '../../card/shell';
-import type { Loadable, PastMapView } from '../../data/hooks';
+import { type Loadable, type PastMapView, usePastMap, useRecord } from '../../data/hooks';
 import { PhotoChanges } from '../../data/photo-changes';
 import type {
   HistoryPayload,
@@ -100,6 +100,22 @@ const rows = (root: ParentNode) => [...root.querySelectorAll<HTMLButtonElement>(
 const days = (root: ParentNode) => texts(root, 'h3');
 const day = (record: RecordSummary) => dayLabel(record.begin, new Date(), t, 'en');
 
+/** The class of each block in Scena and in Szczegoly. */
+const zoneParts = (root: ParentNode) =>
+  ['.zone-scena', '.zone-szczegoly'].map((zone) =>
+    [...root.querySelector(zone)!.children].map((part) => part.className),
+  );
+
+/**
+ * Lets a box of these classes scroll, as the stylesheet does in a column: the
+ * card reads its computed `overflow-y`.
+ */
+function scrolling(selector: string) {
+  const style = document.head.appendChild(document.createElement('style'));
+  style.textContent = `${selector} { overflow-y: auto; }`;
+  onTestFinished(() => style.remove());
+}
+
 /** The labels and values of the details, in order. */
 const facts = (root: ParentNode) =>
   texts(root, 'dt').map((label, index) => [label, texts(root, 'dd')[index]]);
@@ -107,6 +123,8 @@ const facts = (root: ParentNode) =>
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 11, 5, 18, 0));
+  // The zones say what they got (ui/panel-layout.tsx); a test that reads the log spies on it itself.
+  vi.spyOn(console, 'debug').mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -385,6 +403,9 @@ describe('history details', () => {
   ])('has a way back while the record is %s', async (_name, state, text) => {
     const { root, open } = await show({ useRecord: () => state }, opened);
     expect(texts(root, '[role]')).toEqual([text]);
+    // At the top of Scena, as the line without a map; Szczegoly empty.
+    expect(root.querySelector('.zone-scena')!.firstElementChild!.textContent).toBe(text);
+    expect(root.querySelector('.zone-szczegoly')!.children).toHaveLength(0);
     expect(root.querySelector('dl')).toBeNull();
     await settle(() => button(root, 'Back')!.click());
     expect(open).toHaveBeenCalledWith('history', null);
@@ -405,13 +426,12 @@ describe('history details: timeline', () => {
   it('shows the steps of a read timeline below the facts, under a heading', async () => {
     const { root } = await show(detail(), opened);
     expect(texts(root, 'h3')).toEqual(['Timeline']);
-    const parts = [...root.querySelector('.clean')!.children];
-    expect(parts.map((part) => part.className)).toEqual([
-      'past-map',
-      'section clean-facts',
-      'section past-steps',
+    // The map in Scena, the facts and the steps in Szczegoly.
+    expect(zoneParts(root)).toEqual([
+      ['past-map'],
+      ['section clean-facts', 'section past-steps'],
     ]);
-    expect(parts[1].lastElementChild).toBe(root.querySelector('dl'));
+    expect(root.querySelector('.clean-facts')!.lastElementChild).toBe(root.querySelector('dl'));
     expect(labels(root)).toEqual(['Start: Kitchen', 'Unknown step (99)']);
     expect(said(root)).toEqual([]);
   });
@@ -732,11 +752,11 @@ describe('history in columns', () => {
   const newer = at(1_800_000_000, 2026, 11, 5, 17, 0);
 
   /** The history tab of a card of this width, before its list arrived. */
-  async function wide(width: number) {
+  async function wide(width: number, answer: (message: { type: string }) => unknown = () => full) {
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
     const resize = stubWidth(width);
     const fake = fakeConnection();
-    const callWS = vi.fn(() => Promise.resolve(full));
+    const callWS = vi.fn((message: { type: string }) => Promise.resolve(answer(message)));
     const hass = fakeHass({
       connection: fake.connection,
       callWS: callWS as unknown as ReturnType<typeof fakeHass>['callWS'],
@@ -763,7 +783,8 @@ describe('history in columns', () => {
     return { root, fake, callWS, send, messages, said, set };
   }
 
-  const panel = (root: ParentNode) => root.querySelector('.history-panel')!;
+  /** Whether a clean is shown in Szczegoly. */
+  const showing = (root: ParentNode) => root.querySelector('.zone-szczegoly > .clean-facts') !== null;
   const current = (root: ParentNode) =>
     rows(root)
       .filter((row) => row.getAttribute('aria-current') === 'true')
@@ -775,9 +796,9 @@ describe('history in columns', () => {
       const { root, send, messages, said } = await wide(width);
       // Not in the order of the payload: the one that began last.
       await send(some([interrupted, completed, empty]));
-      expect(panel(root).classList.contains('columns')).toBe(true);
+      expect(root.querySelector('.zone-lista > .history')).not.toBeNull();
       expect(rows(root)).toHaveLength(3);
-      expect(root.querySelector('.clean dl')).not.toBeNull();
+      expect(root.querySelector('.zone-szczegoly dl')).not.toBeNull();
       expect(current(root)).toEqual([completed.record_id]);
       expect(messages()).toStrictEqual([stored(completed)]);
       expect(said()).toHaveLength(1);
@@ -790,7 +811,7 @@ describe('history in columns', () => {
     await send();
     await settle(fake.reconnect);
     await send();
-    expect(root.querySelector('.clean dl')).not.toBeNull();
+    expect(root.querySelector('.zone-szczegoly dl')).not.toBeNull();
     expect(messages().length).toBeGreaterThan(1);
     for (const message of messages()) {
       expect(message).toStrictEqual(stored(completed));
@@ -840,13 +861,132 @@ describe('history in columns', () => {
     expect(said()).toHaveLength(2);
   });
 
-  it('gives "Back" the focus when the list that had it leaves', async () => {
+  it('the way back is in Lista and gets the focus when the list that had it leaves', async () => {
     const nav = { recordId: interrupted.record_id };
     const root = await mount(element({}, nav, 'en', 'medium'));
     rows(root)[2].focus();
     await mount(element({}, nav, 'en', 'narrow'), root);
     expect(rows(root)).toHaveLength(0);
-    expect(document.activeElement).toBe(button(root, 'Back'));
+    const back = button(root, 'Back')!;
+    expect(back.parentElement!.className).toBe('zone-lista');
+    expect(document.activeElement).toBe(back);
+  });
+
+  it('the list keeps its node across a row click, the preselection and a change between medium and wide', async () => {
+    const { root, send, set } = await wide(800);
+    await send();
+    const list = root.querySelector('.history');
+    const lista = root.querySelector('.zone-lista');
+    expect(list).not.toBeNull();
+    await settle(() => rows(root)[1].click());
+    await set(1100);
+    await settle(() => rows(root)[2].click());
+    await set(800);
+    expect(current(root)).toEqual([empty.record_id]);
+    expect(root.querySelector('.history')).toBe(list);
+    expect(root.querySelector('.zone-lista')).toBe(lista);
+  });
+
+  it("the Scena and Szczegoly wrappers are there without a clean, also on the phone's list", async () => {
+    for (const form of ['narrow', 'split'] as const) {
+      const root = await mount(element({}, {}, 'en', form));
+      expect([...root.querySelector('.zones-history')!.children].map((zone) => zone.className)).toEqual([
+        'zone-lista',
+        'zone-scena',
+        'zone-szczegoly',
+      ]);
+      expect(zoneParts(root)).toEqual([[], []]);
+      expect(rows(root)).toHaveLength(3);
+    }
+  });
+
+  it('the wrappers stay while the record goes from loading to ready', async () => {
+    const nav = { recordId: interrupted.record_id };
+    const loading = { useRecord: () => ({ status: 'loading' as const }) };
+    const failed = { useRecord: () => ({ status: 'error' as const, code: 'unavailable' }) };
+    const root = await mount(element(loading, nav, 'en', 'medium'));
+    const scena = root.querySelector('.zone-scena')!;
+    const szczegoly = root.querySelector('.zone-szczegoly')!;
+    // The notice at the top of Scena, Szczegoly empty.
+    expect(zoneParts(root)).toEqual([['notice'], []]);
+    await mount(element({}, nav, 'en', 'medium'), root);
+    expect(zoneParts(root)).toEqual([['past-map'], ['section clean-facts', 'section past-steps']]);
+    await mount(element(failed, nav, 'en', 'medium'), root);
+    expect(zoneParts(root)).toEqual([['notice'], []]);
+    expect(texts(root, '.zone-scena [role="alert"]')).toEqual([t('notice.unavailable')]);
+    expect(root.querySelector('.zone-scena')).toBe(scena);
+    expect(root.querySelector('.zone-szczegoly')).toBe(szczegoly);
+  });
+
+  /** A record whose map the integration may still read, as the record asked for. */
+  const pendingMap = (message: { type: string; record_id?: number }) =>
+    message.type === 'roborock_dashboard/record_map'
+      ? { status: 'unavailable' }
+      : { ...full, record_id: message.record_id, past_map: { status: 'pending' } };
+  const RECORD_TYPE = 'roborock_dashboard/record';
+  const MAP_TYPE = 'roborock_dashboard/record_map';
+  /** The reads that may make the integration ask the robot: of the record (fetch left out) and of its map. */
+  const asking = (sent: unknown[]) => {
+    const all = sent as { type: string; fetch?: boolean }[];
+    return [
+      all.filter((message) => message.type === RECORD_TYPE && message.fetch === undefined).length,
+      all.filter((message) => message.type === MAP_TYPE).length,
+    ];
+  };
+
+  it('a clean shown or opened asks for its record once and for its map with fetch at most once, across a change of form and a history push', async () => {
+    const { root, send, messages, set } = await wide(800, pendingMap);
+    await send();
+    // The preselected clean asks for nothing.
+    expect(asking(messages())).toEqual([0, 0]);
+    await settle(() => rows(root)[1].click());
+    // The map is asked for once the record came, in an effect after the paint.
+    await vi.waitFor(() => expect(asking(messages())).toEqual([1, 1]));
+    await settle();
+    for (const width of [1100, 800, 400, 800]) {
+      await set(width);
+    }
+    await send();
+    // The push reads the record again as stored.
+    expect(messages().at(-1)).toStrictEqual(stored(interrupted));
+    expect(asking(messages())).toEqual([1, 1]);
+  });
+
+  it.each([
+    ['comes', [page(fixture.records)]],
+    ['fails and loads again', [{ status: 'error' as const, code: 'unavailable' }, { status: 'loading' as const }, page(fixture.records)]],
+  ])('a clean opened while the history loads keeps its zones, and the history that %s asks nothing again', async (_name, then) => {
+    const callWS = vi.fn((message: { type: string; record_id?: number }) => Promise.resolve(pendingMap(message)));
+    const hass = fakeHass({ callWS: callWS as unknown as ReturnType<typeof fakeHass>['callWS'] });
+    const real: Partial<DashboardData> = {
+      useRecord: (id, ask) => useRecord(hass, VACUUM, id, undefined, ask),
+      usePastMap: (id, past, ask) => usePastMap(hass, VACUUM, id, past, ask),
+    };
+    const nav = { recordId: interrupted.record_id };
+    const show = (history: DashboardData['history']) => element({ ...real, history }, nav, 'en', 'medium');
+    const root = await mount(show({ status: 'loading' }));
+    await settle();
+    const szczegoly = root.querySelector('.zone-szczegoly');
+    expect(showing(root)).toBe(true);
+    for (const history of then) {
+      await mount(show(history), root);
+      await settle();
+      expect(root.querySelector('.zone-szczegoly')).toBe(szczegoly);
+    }
+    const sent = (callWS.mock.calls as unknown[][]).map(([message]) => message);
+    expect(asking(sent)).toEqual([1, 1]);
+  });
+
+  it('the notice stands alone only while no clean is shown', async () => {
+    const loading = { history: { status: 'loading' as const } };
+    // No clean: the notice of the list across the panel, without zones.
+    const root = await mount(element(loading, {}, 'en', 'wide'));
+    expect(root.querySelector('.zones')).toBeNull();
+    expect(texts(root, '[role]')).toEqual([t('notice.loading')]);
+    // A clean opened meanwhile has its zones, the notice in Lista.
+    await mount(element(loading, { recordId: interrupted.record_id }, 'en', 'wide'), root);
+    expect(texts(root, '.zone-lista [role]')).toEqual([t('notice.loading')]);
+    expect(showing(root)).toBe(true);
   });
 
   it('leaves a focus elsewhere when the list leaves', async () => {
@@ -859,11 +999,33 @@ describe('history in columns', () => {
     expect(document.activeElement).toBe(tab);
   });
 
+  it('gives a focus that Back had to the notice of the list when no row takes its place', async () => {
+    const nav = { recordId: interrupted.record_id };
+    const root = await mount(element({}, nav, 'en', 'narrow'));
+    expect(document.activeElement).toBe(button(root, 'Back'));
+    const history = { status: 'error' as const, code: 'unavailable' };
+    await mount(element({ history }, nav, 'en', 'medium'), root);
+    expect(button(root, 'Back')).toBeUndefined();
+    expect(document.activeElement).toBe(root.querySelector('.zone-lista .notice'));
+  });
+
+  it('leaves a focus elsewhere when Back goes and no row takes its place', async () => {
+    const tab = document.body.appendChild(document.createElement('button'));
+    const nav = { recordId: interrupted.record_id };
+    const root = await mount(element({}, nav, 'en', 'narrow'));
+    tab.focus();
+    const history = { status: 'error' as const, code: 'unavailable' };
+    await mount(element({ history }, nav, 'en', 'medium'), root);
+    expect(document.activeElement).toBe(tab);
+  });
+
   describe('the row of the shown clean, when the list comes', () => {
     const scrollTop = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
 
     // The list shows 100 px, the rows are 60 px high.
+    // The box that scrolls is the zone around the list.
     beforeEach(() => {
+      scrolling('.zone-lista');
       Object.defineProperty(Element.prototype, 'scrollTop', {
         configurable: true,
         writable: true,
@@ -872,7 +1034,7 @@ describe('history in columns', () => {
       vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
         this: Element,
       ) {
-        const list = this.closest<HTMLElement>('.history')!;
+        const list = this.closest<HTMLElement>('.zone-lista')!;
         const index = [...list.querySelectorAll('.record')].indexOf(this);
         const top = index < 0 ? 0 : index * 60 - list.scrollTop;
         return { top, bottom: top + (index < 0 ? 100 : 60) } as DOMRect;
@@ -889,7 +1051,7 @@ describe('history in columns', () => {
 
     const scrolledTo = async (record: RecordSummary, form: Form = 'medium') => {
       const root = await mount(element({}, { recordId: record.record_id }, 'en', form));
-      return root.querySelector('.history')?.scrollTop;
+      return root.querySelector('.zone-lista')?.scrollTop;
     };
 
     it('is scrolled into view in the list', async () => {
@@ -908,31 +1070,36 @@ describe('history in columns', () => {
   it('closes a preselected clean in a narrow card, and keeps an opened one', async () => {
     const { root, send, set } = await wide(800);
     await send();
-    expect(root.querySelector('.clean')).not.toBeNull();
+    expect(showing(root)).toBe(true);
+    const list = root.querySelector('.history');
     await set(400);
-    expect(root.querySelector('.clean')).toBeNull();
+    expect(showing(root)).toBe(false);
     expect(rows(root)).toHaveLength(3);
     expect(current(root)).toEqual([]);
-    expect(panel(root).classList.contains('columns')).toBe(false);
+    // The same list, which a closing clean does not draw anew.
+    expect(root.querySelector('.history')).toBe(list);
     await set(800);
     await settle(() => rows(root)[1].click());
     await set(400);
-    expect(root.querySelector('.clean')).not.toBeNull();
+    expect(showing(root)).toBe(true);
     expect(rows(root)).toHaveLength(0);
     await settle(() => button(root, 'Back')!.click());
-    expect(root.querySelector('.clean')).toBeNull();
+    expect(showing(root)).toBe(false);
     expect(document.activeElement).toBe(rows(root)[1]);
   });
 
-  it('gives the row the focus that a preselected clean had when it closes', async () => {
-    const { root, send, set } = await wide(800);
-    await send();
-    const clean = root.querySelector<HTMLElement>('.clean')!;
-    clean.tabIndex = 0;
-    clean.focus();
-    await set(400);
-    expect(document.activeElement).toBe(rows(root)[0]);
-  });
+  it.each(['.zone-scena', '.zone-szczegoly'])(
+    'a closing preselected clean gives its row the focus from %s',
+    async (zone) => {
+      const { root, send, set } = await wide(800);
+      await send();
+      const box = root.querySelector<HTMLElement>(zone)!;
+      box.tabIndex = 0;
+      box.focus();
+      await set(400);
+      expect(document.activeElement).toBe(rows(root)[0]);
+    },
+  );
 
   it('takes no focus when a preselected clean that had none closes', async () => {
     const { send, set } = await wide(800);
@@ -941,24 +1108,25 @@ describe('history in columns', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it('copes with a history that fails while the preselected clean has the focus', async () => {
+  it('a clean that closes with the zones does not throw', async () => {
     const root = await mount(element({}, {}, 'en', 'medium'));
-    const clean = root.querySelector<HTMLElement>('.clean')!;
-    clean.tabIndex = 0;
-    clean.focus();
+    const facts = root.querySelector<HTMLElement>('.clean-facts')!;
+    facts.tabIndex = 0;
+    facts.focus();
     const history = { status: 'error' as const, code: 'unavailable' };
     await mount(element({ history }, {}, 'en', 'medium'), root);
-    expect(root.querySelector('.clean')).toBeNull();
+    // The notice alone: no zones, so no row to give the focus to.
+    expect(root.querySelector('.zones')).toBeNull();
     expect(document.activeElement).toBe(document.body);
   });
 
   it('reads the record no second time between medium and wide', async () => {
     const { root, send, messages, set } = await wide(800);
     await send();
-    const clean = root.querySelector('.clean');
+    const facts = root.querySelector('.clean-facts');
     await set(1100);
     await set(800);
-    expect(root.querySelector('.clean')).toBe(clean);
+    expect(root.querySelector('.clean-facts')).toBe(facts);
     expect(messages()).toStrictEqual([stored(completed)]);
   });
 
@@ -975,12 +1143,12 @@ describe('history in columns', () => {
     const { root, send, messages, said, set } = await wide(400);
     await send();
     await settle(() => rows(root)[1].click());
-    const clean = root.querySelector('.clean');
+    const facts = root.querySelector('.clean-facts');
     await set(800);
-    expect(root.querySelector('.clean')).toBe(clean);
+    expect(root.querySelector('.clean-facts')).toBe(facts);
     expect(current(root)).toEqual([interrupted.record_id]);
     await set(400);
-    expect(root.querySelector('.clean')).toBe(clean);
+    expect(root.querySelector('.clean-facts')).toBe(facts);
     expect(messages()).toStrictEqual([asked(interrupted)]);
     expect(said()).toEqual([]);
   });
@@ -989,11 +1157,11 @@ describe('history in columns', () => {
     const { root, send, messages, set } = await wide(800);
     await send();
     await settle(() => rows(root)[1].click());
-    const clean = root.querySelector('.clean');
+    const facts = root.querySelector('.clean-facts');
     await set(400);
-    expect(root.querySelector('.clean')).toBe(clean);
+    expect(root.querySelector('.clean-facts')).toBe(facts);
     await set(800);
-    expect(root.querySelector('.clean')).toBe(clean);
+    expect(root.querySelector('.clean-facts')).toBe(facts);
     // The preselected clean as stored, then the one that was opened, once.
     expect(messages()).toStrictEqual([stored(completed), asked(interrupted)]);
   });
@@ -1001,8 +1169,7 @@ describe('history in columns', () => {
   it('has no columns, and reads no clean, below 700 px', async () => {
     const { root, send, messages, said } = await wide(699);
     await send();
-    expect(panel(root).classList.contains('columns')).toBe(false);
-    expect(root.querySelector('.clean')).toBeNull();
+    expect(showing(root)).toBe(false);
     expect(messages()).toEqual([]);
     expect(said()).toEqual([]);
   });
@@ -1012,29 +1179,30 @@ describe('history in columns', () => {
     ['rejected', { status: 'error' as const, code: 'unavailable' }],
     ['empty', page([])],
     ['still being filled', page([], { complete: false })],
-  ])('shows the history without columns while it is %s', async (_name, state) => {
+  ])('shows the notice alone, without zones, while the history is %s', async (_name, state) => {
     const useRecord = vi.fn(() => ready(full));
     const root = await mount(element({ history: state, useRecord }, {}, 'en', 'wide'));
-    expect(panel(root).classList.contains('columns')).toBe(false);
-    expect(root.querySelector('.clean')).toBeNull();
+    expect(root.querySelector('.zones')).toBeNull();
+    expect(root.querySelector('.notice')).not.toBeNull();
     expect(useRecord).not.toHaveBeenCalled();
   });
 
-  it('shows an opened clean alone, with a way back, while there is no list', async () => {
+  it('keeps an opened clean in its zones, beside the notice of the list, while the history failed', async () => {
     const history = { status: 'error' as const, code: 'unavailable' };
     const nav = { recordId: full.record_id };
     const root = await mount(element({ history }, nav, 'en', 'wide'));
-    expect(panel(root).classList.contains('columns')).toBe(false);
     expect(root.querySelector('.history')).toBeNull();
-    expect(root.querySelector('[role]')).toBeNull();
-    expect(button(root, 'Back')).toBeDefined();
+    expect(texts(root, '.zone-lista [role="alert"]')).toEqual([t('notice.unavailable')]);
+    expect(showing(root)).toBe(true);
+    // The list's notice stands where the way back stood: beside the clean, none.
+    expect(button(root, 'Back')).toBeUndefined();
   });
 
   it('marks the shown row and offers no way back in columns', async () => {
     const root = await mount(element({}, { recordId: interrupted.record_id }, 'en', 'medium'));
     expect(current(root)).toEqual([interrupted.record_id]);
     expect(button(root, 'Back')).toBeUndefined();
-    expect([...panel(root).children].map((child) => child.className)).toEqual(['history', 'clean']);
+    expect([...root.querySelector('.zone-lista')!.children].map((child) => child.className)).toEqual(['history']);
   });
 
   it('marks no row in one column', async () => {
@@ -1050,28 +1218,39 @@ describe('history in columns', () => {
   });
 
   describe('the place in the list', () => {
-    /** The rows stand 50 px apart, below the top of the list less what is scrolled. */
+    /**
+     * The rows stand 50 px apart, below the top of the box that scrolls the
+     * list (the zone Lista) less what is scrolled.
+     */
     function layOut() {
       vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
         this: Element,
       ) {
-        const list = this.closest<HTMLElement>('.history')!;
+        const list = this.closest<HTMLElement>('.zone-lista') ?? (this as HTMLElement);
         const index = [...list.querySelectorAll('.record')].indexOf(this);
         const top = index < 0 ? 0 : index * 50 - (list.scrollTop || 0);
         return { top, bottom: top + 50 } as DOMRect;
       });
     }
 
-    async function scrolled(to: number, records = fixture.records) {
+    async function scrolled(to: number, records = fixture.records, form: Form = 'medium') {
       layOut();
+      if (form === 'medium') {
+        scrolling('.zone-lista');
+      }
       const show = (next: RecordSummary[]) =>
-        element({ history: page(next, { total: 40 }) }, {}, 'en', 'medium');
+        element({ history: page(next, { total: 40 }) }, {}, 'en', form);
       const root = await mount(show(records));
-      // With no clean yet there are no columns, but the list is the same one.
-      const list = root.querySelector<HTMLElement>('.history')!;
+      const list = root.querySelector<HTMLElement>('.zone-lista')!;
       Object.defineProperty(list, 'scrollTop', { writable: true, value: to });
       return { list, update: (next: RecordSummary[]) => mount(show(next), root) };
     }
+
+    it('a list in one column moves nothing: the page scrolls it', async () => {
+      const { list, update } = await scrolled(40, fixture.records, 'narrow');
+      await update([newer, ...fixture.records]);
+      expect(list.scrollTop).toBe(40);
+    });
 
     it('keeps the place of a scrolled list when a newer clean arrives', async () => {
       const { list, update } = await scrolled(40);
@@ -1114,9 +1293,14 @@ describe('history in columns', () => {
     });
 
     it('copes with a list that had no clean yet', async () => {
-      const { list, update } = await scrolled(0, []);
-      await update(fixture.records);
-      expect(list.scrollTop).toBe(0);
+      layOut();
+      scrolling('.zone-lista');
+      const show = (next: RecordSummary[]) => element({ history: page(next) }, {}, 'en', 'medium');
+      const root = await mount(show([]));
+      // The notice alone, then the zones with the list at its top.
+      expect(root.querySelector('.zone-lista')).toBeNull();
+      await mount(show(fixture.records), root);
+      expect(root.querySelector('.zone-lista')!.scrollTop).toBe(0);
     });
   });
 });
@@ -1130,51 +1314,29 @@ describe('history in a fixed card', () => {
       box.getAttribute('tabindex'),
     ]);
 
+  // With a map or without one, the clean scrolls as a whole: the zone Szczegoly.
   it.each<[Form, string, boolean, [string, string, string][]]>([
-    // Under a map the clean scrolls as one, as in a medium card.
-    ['wide', 'en', true, [['history', 'List of cleans', '0'], ['clean', 'Clean', '0']]],
-    ['wide', 'pl', true, [['history', 'Lista sprzątań', '0'], ['clean', 'Sprzątanie', '0']]],
-    [
-      'wide',
-      'en',
-      false,
-      [
-        ['history', 'List of cleans', '0'],
-        ['section clean-facts', 'Clean', '0'],
-        ['section past-steps', 'Timeline', '0'],
-      ],
-    ],
-    [
-      'wide',
-      'pl',
-      false,
-      [
-        ['history', 'Lista sprzątań', '0'],
-        ['section clean-facts', 'Sprzątanie', '0'],
-        ['section past-steps', 'Przebieg', '0'],
-      ],
-    ],
-    // The facts and the timeline scroll together there.
-    [
-      'medium',
-      'en',
-      true,
-      [
-        ['history', 'List of cleans', '0'],
-        ['clean', 'Clean', '0'],
-      ],
-    ],
-  ])('names what scrolls on its own in a %s card (%s, with a map: %s)', async (form, language, mapped, expected) => {
-    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    ['wide', 'en', true, [['zone-lista', 'List of cleans', '0'], ['zone-szczegoly', 'Clean', '0']]],
+    ['wide', 'pl', true, [['zone-lista', 'Lista sprzątań', '0'], ['zone-szczegoly', 'Sprzątanie', '0']]],
+    ['wide', 'en', false, [['zone-lista', 'List of cleans', '0'], ['zone-szczegoly', 'Clean', '0']]],
+    ['medium', 'pl', false, [['zone-lista', 'Lista sprzątań', '0'], ['zone-szczegoly', 'Sprzątanie', '0']]],
+  ])('names the zones that scroll in a %s card (%s, with a map: %s)', async (form, language, mapped, expected) => {
+    scrolling('.zone-lista, .zone-szczegoly');
     const data = mapped ? {} : { usePastMap: () => ({ kind: 'fallback' as const, reason: 'missing' as const }) };
     const root = await mount(element(data, {}, language, form, true));
     expect(regions(root)).toEqual(expected);
-    await mount(element(data, {}, language, form, false), root);
+    // Nothing inside them is a region of its own.
+    expect(root.querySelectorAll('[data-scroll-name]')).toHaveLength(2);
+  });
+
+  it('names no zone that does not scroll', async () => {
+    const root = await mount(element({}, {}, 'en', 'wide', true));
     expect(regions(root)).toEqual([]);
   });
 
-  // The panel of the card scrolls then, not the list.
-  it('names nothing without columns', async () => {
+  // The notice alone: no zones, nothing that scrolls on its own.
+  it('names nothing without a clean to show', async () => {
+    scrolling('.zone-lista, .zone-szczegoly');
     const root = await mount(element({ history: page([]) }, {}, 'en', 'wide', true));
     expect(root.querySelector('.history')).not.toBeNull();
     expect(regions(root)).toEqual([]);
@@ -1220,7 +1382,7 @@ describe('history map', () => {
       img.dispatchEvent(new Event('load'));
     });
   const pins = (root: ParentNode) => [...root.querySelectorAll<HTMLButtonElement>('.map-pin')];
-  const note = (root: ParentNode) => root.querySelector('.past-map-note')?.textContent;
+  const note = (root: ParentNode) => root.querySelector('.past-map-note, .no-map')?.textContent;
   const dialog = (root: ParentNode) => root.querySelector<HTMLDialogElement>('dialog')!;
   const message = (root: ParentNode) => root.querySelector('.obstacle-message')?.textContent;
   const lines = (): string[] => debug.mock.calls.map((call: unknown[]) => call.join(' '));
@@ -1236,11 +1398,9 @@ describe('history map', () => {
     const mapPicture = vi.fn(floorOf);
     const root = await showMap({ usePastMap, mapPicture });
     expect(usePastMap).toHaveBeenCalledWith(full.record_id, full.past_map, true);
-    const parts = [...root.querySelector('.clean')!.children];
-    expect(parts.map((part) => part.className)).toEqual([
-      'past-map',
-      'section clean-facts',
-      'section past-steps',
+    expect(zoneParts(root)).toEqual([
+      ['past-map'],
+      ['section clean-facts', 'section past-steps'],
     ]);
     // The signed link as it came: nothing is added to it.
     expect(image(root)!.getAttribute('src')).toBe(kept.url);
@@ -1422,9 +1582,9 @@ describe('history map', () => {
       );
       expect(root.querySelector('.past-map .map-frame')).toBeNull();
       expect(root.querySelector('.past-map img')).toBeNull();
-      expect(root.querySelectorAll('.past-map-note')).toHaveLength(1);
+      expect(root.querySelectorAll('.past-map-note, .no-map')).toHaveLength(1);
       expect(note(root)).toBe(text);
-      expect(root.querySelector('.past-map-note')!.className).toBe('past-map-note secondary');
+      expect(root.querySelector('.no-map svg')).not.toBeNull();
       // The facts are still there.
       expect(root.querySelector('.clean-facts dl')).not.toBeNull();
     },
@@ -1535,13 +1695,15 @@ describe('history map', () => {
     expect(pins(root)).toHaveLength(2);
   });
 
-  it.each<Form>(['medium', 'wide'])(
-    'the wheel over the map scrolls the details column, not the map, in a panel view (%s)',
-    async (form) => {
-    const root = await showMap({}, { form, fixed: true });
-    // The clean is the one box that scrolls, with the map in it.
-    expect(root.querySelector('.clean')!.getAttribute('role')).toBe('region');
-    expect(root.querySelector('.past-map')!.closest('[role="region"]')).toBe(root.querySelector('.clean'));
+  it.each<[Form, boolean]>([
+    ['medium', true],
+    ['wide', true],
+    ['medium', false],
+    ['narrow', false],
+  ])('the map of a past clean zooms with the wheel in a fixed view (%s, fixed %s)', async (form, fixed) => {
+    const root = await showMap({}, { form, fixed });
+    // In Scena, which never scrolls: the map is no part of what scrolls.
+    expect(root.querySelector('.past-map')!.parentElement!.className).toBe('zone-scena');
     await loadMap(root);
     const view = root.querySelector<HTMLElement>('.past-map .map-view')!;
     const wheel = (ctrlKey: boolean) => {
@@ -1551,12 +1713,11 @@ describe('history map', () => {
       });
       return event.defaultPrevented;
     };
-    // Not taken for the zoom: the browser scrolls what holds the map.
-    expect(wheel(false)).toBe(false);
-    // Ctrl and the wheel still zoom it.
+    // In a fixed view the wheel zooms, as on Now; elsewhere the browser scrolls the page.
+    expect(wheel(false)).toBe(fixed);
+    // Ctrl and the wheel zoom it everywhere.
     expect(wheel(true)).toBe(true);
-    },
-  );
+  });
 
   it('History has its own shape memory and focus memory', async () => {
     const memory = newCardMemory();

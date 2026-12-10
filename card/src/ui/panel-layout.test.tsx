@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { mount } from '../testing/fake-hass';
 import type { Form } from './form';
-import { PanelLayout } from './panel-layout';
+import { fitMap, PanelLayout, Zone, type ZoneScroll } from './panel-layout';
 
 /** What the card keeps of the vacuum, with which what was logged is kept. */
 let memory: object;
@@ -20,19 +20,19 @@ afterEach(() => {
 type Props = Parameters<typeof PanelLayout>[0];
 
 function layout(props: Partial<Props> = {}) {
-  return (
-    <PanelLayout
-      name="now"
-      form="wide"
-      full
-      lista={<p class="in-lista">list</p>}
-      scena={<p class="in-scena">scene</p>}
-      szczegoly={<p class="in-szczegoly">details</p>}
-      scroll={{ lista: 'List', szczegoly: 'Details' }}
-      memory={memory}
-      {...props}
-    />
-  );
+  // Either the blocks of Scena and Szczegoly or a pair: the type holds one of them.
+  const all = {
+    name: 'now',
+    form: 'wide',
+    full: true,
+    lista: <p class="in-lista">list</p>,
+    scena: <p class="in-scena">scene</p>,
+    szczegoly: <p class="in-szczegoly">details</p>,
+    scroll: { lista: 'List', szczegoly: 'Details' },
+    memory,
+    ...props,
+  } as Props;
+  return <PanelLayout {...all} />;
 }
 
 describe('PanelLayout', () => {
@@ -158,10 +158,120 @@ describe('PanelLayout', () => {
     expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: now zones: %s', zones);
   });
 
+  it('a pair renders Scena and Szczegoly in their place with the names of the scroll', async () => {
+    const pair = vi.fn((scroll: ZoneScroll) => (
+      <>
+        <Zone which="scena" scroll={scroll.scena}>
+          <p class="in-scena">map</p>
+        </Zone>
+        <Zone which="szczegoly" scroll={scroll.szczegoly}>
+          <p class="in-szczegoly">clean</p>
+        </Zone>
+      </>
+    ));
+    const scroll = { lista: 'List', szczegoly: 'Clean' };
+    const root = await mount(layout({ scena: undefined, szczegoly: undefined, pair, scroll }));
+    expect(pair).toHaveBeenCalledWith(scroll);
+    const zones = [...root.querySelector('.zones')!.children];
+    expect(zones.map((zone) => [zone.className, zone.getAttribute('data-scroll-name'), zone.textContent])).toEqual([
+      ['zone-lista', 'List', 'list'],
+      ['zone-scena', null, 'map'],
+      ['zone-szczegoly', 'Clean', 'clean'],
+    ]);
+    // Lista stays the same element when the panel draws Scena and Szczegoly itself, or not.
+    const lista = zones[0];
+    await mount(layout({ scroll }), root);
+    expect(root.querySelector('.zone-lista')).toBe(lista);
+    await mount(layout({ scena: undefined, szczegoly: undefined, pair, scroll }), root);
+    expect(root.querySelector('.zone-lista')).toBe(lista);
+  });
+
+  it('the zones carry the name of the panel', async () => {
+    const root = await mount(layout({ name: 'history' }));
+    expect(root.querySelector('.zones')!.className).toBe('zones zones-history');
+  });
+
+  it('zonesRef is the zones', async () => {
+    const ref = { current: null as HTMLDivElement | null };
+    const root = await mount(layout({ zonesRef: ref }));
+    expect(ref.current).toBe(root.querySelector('.zones'));
+    render(null, root);
+    expect(ref.current).toBeNull();
+  });
+
+  it('what arrange returns is logged once per change, and an empty word keeps the last one', async () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const details = () => debug.mock.calls.filter(([line]) => String(line).includes(' details: '));
+    let word: string | undefined = 'not cramped';
+    const arrange = () => word;
+    const root = await mount(layout({ arrange }));
+    await mount(layout({ arrange }), root);
+    expect(details()).toEqual([['roborock-dashboard-card: now details: %s', 'not cramped']]);
+    word = 'cramped';
+    await mount(layout({ arrange }), root);
+    word = undefined;
+    await mount(layout({ arrange }), root);
+    word = '';
+    await mount(layout({ arrange }), root);
+    word = 'cramped';
+    await mount(layout({ arrange }), root);
+    expect(details()).toEqual([
+      ['roborock-dashboard-card: now details: %s', 'not cramped'],
+      ['roborock-dashboard-card: now details: %s', 'cramped'],
+    ]);
+    // The arrange and the name of the latest render, also for what the observers see.
+    await mount(layout({ name: 'history', arrange: () => 'cramped' }), root);
+    expect(details().at(-1)).toEqual(['roborock-dashboard-card: history details: %s', 'cramped']);
+  });
+
   it('leaves nothing behind when it ends', async () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
     const root = await mount(layout());
     render(null, root);
     expect(root.querySelector('.zones')).toBeNull();
+  });
+});
+
+describe('fitMap', () => {
+  /** History's zones in a medium shell, `height` px high, with what Scena holds. */
+  function zones(scena: string, height = 420, fixed = true) {
+    const shell = document.createElement('div');
+    shell.className = fixed ? 'shell medium fixed' : 'shell medium';
+    shell.innerHTML = `<div class="zones zones-history" style="row-gap: 16px">
+      <div class="zone-lista"></div><div class="zone-scena">${scena}</div><div class="zone-szczegoly"></div>
+    </div>`;
+    document.body.append(shell);
+    const element = shell.querySelector<HTMLElement>('.zones')!;
+    Object.defineProperty(element, 'clientHeight', { value: height, configurable: true });
+    element.style.setProperty('--map-floor', '1px');
+    return element;
+  }
+  const framed = '<div class="past-map"><div class="map-frame"></div></div>';
+
+  it('lets the map of a past clean give way as the map of Now does', () => {
+    // 420 - 16 - 10rem = 244, less than 16rem.
+    const element = zones(framed);
+    expect(fitMap(element)).toBe(244);
+    expect(element.style.getPropertyValue('--map-floor')).toBe('244px');
+    // 16rem and 10rem below it fit: the map keeps its floor.
+    const tall = zones(framed, 600);
+    expect(fitMap(tall)).toBe(256);
+    expect(tall.style.getPropertyValue('--map-floor')).toBe('');
+  });
+
+  it.each([
+    ['a past map without a frame', '<div class="past-map no-frame"><p class="past-map-note"></p></div>'],
+    ["the record's notice", '<p class="notice" role="status">Loading…</p>'],
+    ['Now without a map', '<p class="no-map"></p>'],
+  ])('gives no floor with %s, only a line in Scena', (_name, scena) => {
+    const element = zones(scena);
+    expect(fitMap(element)).toBeNull();
+    expect(element.style.getPropertyValue('--map-floor')).toBe('');
+  });
+
+  it('gives no floor where the page scrolls', () => {
+    const element = zones(framed, 420, false);
+    expect(fitMap(element)).toBeNull();
+    expect(element.style.getPropertyValue('--map-floor')).toBe('');
   });
 });
