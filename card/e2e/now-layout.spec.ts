@@ -108,12 +108,16 @@ test('in a fixed view many warnings stay at the top of Lista and cover no focus'
   const warnings = lista.locator('.now-warnings');
   await expect(warnings.locator('li')).toHaveCount(5);
   await expect(lista).not.toHaveClass(/crowded/);
-  // They stay at the top while Lista scrolls under them, opaque.
+  // They stay at the top while Lista scrolls under them (by the wheel), opaque.
   const top = await box(warnings);
-  await lista.evaluate((element) => element.scrollBy(0, 300));
+  const area = await box(lista);
+  await page.mouse.move(area.x + area.width / 2, area.y + area.height * 0.75);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => lista.evaluate((element) => element.scrollTop)).toBeGreaterThan(100);
   await drawn(page);
   expect((await box(warnings)).y).toBeCloseTo(top.y, 0);
-  // Walked back with the keyboard from the last stop of Lista, nothing it reaches is under them.
+  // Walked back with the keyboard from the last stop of Lista, nothing it reaches
+  // is under them, nor outside what Lista shows.
   await card.evaluate((host) => {
     const stops = host.shadowRoot!.querySelectorAll<HTMLElement>(
       '.zone-lista > :not(.now-warnings) :is(button, a[href], [tabindex="0"])',
@@ -129,8 +133,11 @@ test('in a fixed view many warnings stay at the top of Lista and cover no focus'
         return null;
       }
       const over = host.shadowRoot!.querySelector('.zone-lista > .now-warnings')!.getBoundingClientRect();
+      const shown = host.shadowRoot!.querySelector('.zone-lista')!.getBoundingClientRect();
       const at = active.getBoundingClientRect();
-      return at.top < over.bottom - 1 && at.bottom > over.top ? `${active.className} at ${at.top}` : '';
+      const under = at.top < over.bottom - 1 && at.bottom > over.top;
+      const out = at.top < shown.top - 1 || at.bottom > shown.bottom + 1;
+      return under || out ? `${active.className} at ${at.top}${under ? ', under the warnings' : ', out of view'}` : '';
     });
     if (seen === null) {
       break;

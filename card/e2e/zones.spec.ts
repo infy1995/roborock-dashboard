@@ -218,13 +218,26 @@ test.describe('the fade at the bottom edge of a box that scrolls', { tag: '@desk
       const start = await fade(box);
       expect(start.more, selector).toBe(true);
       expect(start.mask, selector).toContain('linear-gradient');
-      // What lies in the faded strip still takes the click.
-      const bounds = await box.boundingBox();
-      const hit = await card.evaluate(
-        (host, at) => host.shadowRoot!.elementFromPoint(at.x, at.y)?.closest('.zones') !== null,
-        { x: bounds!.x + bounds!.width / 2, y: bounds!.y + bounds!.height - 6 },
-      );
-      expect(hit, selector).toBe(true);
+      // What lies in the faded strip still takes the click: a row (one that opens
+      // nothing), scrolled to 6 px above the bottom edge while more lies below, gets it.
+      const at = await box.evaluate((element) => {
+        const bottom = element.getBoundingClientRect().bottom - 6;
+        const rows = [...element.querySelectorAll<HTMLElement>('.part, .totals dl > div, .step')];
+        const row = rows.find((found) => {
+          const { top, height } = found.getBoundingClientRect();
+          return top + height / 2 > bottom;
+        })!;
+        const rect = row.getBoundingClientRect();
+        element.scrollTop += rect.top + rect.height / 2 - bottom;
+        const now = row.getBoundingClientRect();
+        Object.assign(window, { clicked: false });
+        row.addEventListener('click', () => Object.assign(window, { clicked: true }), { once: true });
+        return { x: now.left + Math.min(now.width / 2, 40), y: now.top + now.height / 2 };
+      });
+      await drawn(page);
+      expect((await fade(box)).more, selector).toBe(true);
+      await page.mouse.click(at.x, at.y);
+      expect(await page.evaluate(() => (window as unknown as { clicked: boolean }).clicked), selector).toBe(true);
       await box.evaluate((element) => element.scrollTo(0, element.scrollHeight));
       await drawn(page);
       expect(await fade(box), selector).toEqual({ more: false, mask: 'none', end: true });
@@ -240,7 +253,7 @@ test.describe('the fade at the bottom edge of a box that scrolls', { tag: '@desk
 });
 
 test.describe('a large text in a low window', { tag: '@desktop' }, () => {
-  test('1280 x 700 with a root font of 20px: the zones scroll, nothing in a box that is not named', async ({ page }) => {
+  test('1280 x 700 with a root font of 20px: the zones scroll, nothing in a box that is not named; with 40px the map gives way', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 700 });
     const card = await openDemo(page, { view: 'panel' });
     await page.addStyleTag({ content: 'html { font-size: 20px !important; }' });
@@ -252,6 +265,16 @@ test.describe('a large text in a low window', { tag: '@desktop' }, () => {
     const { nested, unnamed } = await scrolling(page);
     expect(nested).toBe(0);
     expect(unnamed).toEqual([]);
+    expect(await pageScrolls(page)).toBe(false);
+    // Twice that text in a window just high enough: 16rem of map alone would be
+    // more than the zones, so the map gives way and Szczegoly keeps 45% of them.
+    await page.setViewportSize({ width: 1280, height: 650 });
+    await page.addStyleTag({ content: 'html { font-size: 40px !important; }' });
+    await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
+    await drawn(page);
+    const zones = await box(card.locator('.zones'));
+    await expect.poll(async () => (await box(card.locator('.zone-szczegoly'))).height).toBeGreaterThan(0.4 * zones.height);
+    expect((await box(card.locator('.zone-scena'))).height).toBeGreaterThan(0.5 * zones.height);
     expect(await pageScrolls(page)).toBe(false);
   });
 });
