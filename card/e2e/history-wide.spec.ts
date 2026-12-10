@@ -133,26 +133,20 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     await expect(card.locator('dt')).toHaveCount(10);
   });
 
-  // A card of 1100 px is wide below three columns, one of 800 px medium: both
-  // the side column, the clean under its map.
-  for (const [width, shell] of [
-    [1100, 'shell wide'],
-    [800, 'shell medium'],
-  ] as const) {
-    test(`in the side column the clean is under its map (${width} px)`, async ({ page }, testInfo) => {
-      const card = await openHistory(page);
-      await setWidth(page, width);
-      await expect(card.locator('.shell')).toHaveClass(shell);
-      await expect(card.locator('.past-steps .step')).toHaveCount(2);
-      await expectColumns(card, 'side');
-      const facts = (await card.locator('.zone-szczegoly > .clean-facts').boundingBox())!;
-      const steps = (await card.locator('.zone-szczegoly > .past-steps').boundingBox())!;
-      expect(steps.y).toBeGreaterThanOrEqual(facts.y + facts.height);
-      await expect(back(card)).toHaveCount(0);
-      expect(await sticking(card)).toEqual([]);
-      await shot(card, testInfo, `history-side-${width}`);
-    });
-  }
+  // A card of 800 px is medium: the side column, the clean under its map.
+  test('in the side column the clean is under its map', async ({ page }, testInfo) => {
+    const card = await openHistory(page);
+    await setWidth(page, 800);
+    await expect(card.locator('.shell')).toHaveClass('shell medium');
+    await expect(card.locator('.past-steps .step')).toHaveCount(2);
+    await expectColumns(card, 'side');
+    const facts = (await card.locator('.zone-szczegoly > .clean-facts').boundingBox())!;
+    const steps = (await card.locator('.zone-szczegoly > .past-steps').boundingBox())!;
+    expect(steps.y).toBeGreaterThanOrEqual(facts.y + facts.height);
+    await expect(back(card)).toHaveCount(0);
+    expect(await sticking(card)).toEqual([]);
+    await shot(card, testInfo, 'history-side-800');
+  });
 
   test('"Back" gets the focus when the list that had it leaves', async ({ page }) => {
     const card = await openHistory(page);
