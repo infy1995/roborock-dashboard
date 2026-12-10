@@ -404,7 +404,8 @@ under `## [Unreleased]` in `CHANGELOG.md`:
 3. Commit as `chore(release): 0.2.0`, open a pull request into `develop` with
    that title and squash-merge it.
 4. Open a pull request from `develop` into `main`, titled
-   `chore(release): 0.2.0`, and merge it with **Create a merge commit** (never
+   `chore(release): publish 0.2.0` (not the title of step 3, so that `main` does
+   not show two identical lines), and merge it with **Create a merge commit** (never
    squash or rebase), keeping the pull request title as the title of the commit
    and leaving its body empty. The workflow does the rest.
 
@@ -466,7 +467,7 @@ trigger the path filter, so the first release had to be started manually.
 
 If something has to be fixed first, the fix takes the same way as the release:
 a pull request into `develop`, then another one from `develop` into `main`,
-titled `chore(release): X.Y.Z` and merged with a merge commit. The version is
+titled `chore(release): publish X.Y.Z` and merged with a merge commit. The version is
 not released yet, so keep it. If users need to know about the fix, put its entry
 into the `## [X.Y.Z]` section instead of `## [Unreleased]`; otherwise the pull
 request into `develop` gets the `no-changelog` label. The one into `main` needs
