@@ -994,7 +994,7 @@ describe('shell in the panel view', () => {
     const root = await mount(shell(true));
     await settle();
     const wrapper = root.querySelector('.shell')!;
-    expect(height.matchMedia).toHaveBeenCalledWith('(min-height: 500px)');
+    expect(height.matchMedia).toHaveBeenCalledWith('(min-height: 650px)');
     expect(wrapper.className).toBe('shell wide');
     expect(logged()).toEqual([]);
     await height.set(true);
@@ -1007,7 +1007,7 @@ describe('shell in the panel view', () => {
   });
 
   it('has the styles of a fixed card inside the same height', () => {
-    expect(STYLES).toContain('@media (min-height: 500px)');
+    expect(STYLES).toContain('@media (min-height: 650px)');
   });
 });
 

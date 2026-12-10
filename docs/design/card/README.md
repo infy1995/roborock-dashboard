@@ -25,6 +25,20 @@ raw primary does not. Secondary text (the battery, the tabs that are not open)
 comes from the theme: the boards draw `#a8a8a8`, which is illustrative, and
 Home Assistant's dark theme has `#9b9b9b`.
 
+The map of "Now" is drawn straight on the card, with no panel of its own behind
+it (the boards of "Now" had a dark one; the History boards, which come with
+their own stage, still do). A box of the zones that scrolls fades out over its
+last 24 px, to what lies behind it, while more lies below it; a board draws
+that (a mask on the scrolling region) exactly where its own region holds more
+than it shows, as it stands: the list of `now-cleaning-medium`,
+`now-no-map-medium`, `now-docked-wide`, `now-docked-zones-wide`,
+`now-docked-medium` and `now-docked-cramped-medium`, the timeline of
+`now-cleaning-medium`, the last clean of `now-docked-wide`,
+`now-docked-zones-wide` and `now-docked-medium`, and Szczegoly of
+`now-docked-cramped-medium`. Where all fits (the timeline of
+`now-cleaning-wide`, `now-cleaning-rooms-wide` and `now-no-map-medium`) the
+region is drawn without it.
+
 The design (the spec of a change) wins over a board. A board that the built card
 deliberately leaves is changed in the same pull request
 ([FRONTEND.md](../../../FRONTEND.md), rule 10).
@@ -51,6 +65,13 @@ the card does not have them yet, so a comparison skips them:
 
 - the controls section (Clean, Whole home, Rooms, Zones, the settings, To the
   dock): `now-docked-wide`, `now-docked-medium`, `now-docked-zones-wide`;
+- the rooms of a running room clean on the map (`now-cleaning-rooms-wide`): the
+  clean's rooms in full colour and the other rooms dimmed as on the zones
+  boards and the room cleaned now ringed in the primary colour (the robot's
+  position on the map, which may lag a map refresh and can be wrong in a
+  hallway), read-only (no order numbers, no tap), only while a room clean runs,
+  also one started in the Roborock app; nothing dims for a whole-home, zone or
+  spot clean;
 - the room choice on the map: `now-docked-wide`, `now-docked-medium`,
   `now-docked-phone`;
 - the zones on the map with Add zone: `now-docked-zones-wide`,
@@ -72,7 +93,9 @@ boards with the panel view at 900×1000, phone boards with the card view 390 px
 wide at its full height. The board of a low window, `now-docked-cramped-medium`,
 is the card area of a window 700 px high at 1280 px (644 px under Home Assistant's
 56 px header): the map at its 16 rem and the last clean too short for its steps,
-so Szczegóły scrolls as a whole. The two `now-cleaning-section-*` boards show the card
+so Szczegóły scrolls as a whole. Where a block of Szczegóły scrolls on its own
+(the Timeline, the last clean), its title, note and headline stay in place and
+only the list of steps below them is the scrolling region. The two `now-cleaning-section-*` boards show the card
 in a section of a normal (sections) dashboard on a desktop, the page around it
 drawn quietly: the card is as tall as its content, the page scrolls as a whole
 and no column scrolls on its own. The narrow board uses the phone layout, with
@@ -98,6 +121,7 @@ guard.
 | [now-docked-phone](now-docked-phone.html) | Now docked, phone | 390 wide | `long-clean`, card | redesign |
 | [now-docked-zones-wide](now-docked-zones-wide.html) | Now docked, zones | 1440×900 | `long-clean`, panel | redesign |
 | [now-docked-zones-phone](now-docked-zones-phone.html) | Now docked, zones, phone | 390 wide | `long-clean`, card | redesign |
+| [now-cleaning-rooms-wide](now-cleaning-rooms-wide.html) | Now, cleaning, the rooms of the clean | 1440×900 | none | later |
 | [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 390×844 | none | later |
 | [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | redesign |
 | [history-medium](history-medium.html) | History, medium layout | 900×1000 | `past-map`, panel, History tab | redesign |

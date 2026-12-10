@@ -36,6 +36,20 @@ export function forClean(memory: StickMemory, clean: unknown): void {
 const scrolls = (element: Element) => ['auto', 'scroll'].includes(getComputedStyle(element).overflowY);
 
 /**
+ * Where the end of `block` is in the content of the box (`bottom`) and the
+ * scroll of the box that brings it to its bottom edge (`at`), or null where
+ * nothing lies below the block: then the end of the box is its own.
+ */
+function blockEnd(element: HTMLElement, block: Element | null): { at: number; bottom: number } | null {
+  if (!block?.nextElementSibling) {
+    return null;
+  }
+  const bottom =
+    block.getBoundingClientRect().bottom - element.getBoundingClientRect().top - element.clientTop + element.scrollTop;
+  return { at: Math.max(0, Math.min(element.scrollHeight - element.clientHeight, bottom - element.clientHeight)), bottom };
+}
+
+/**
  * Scrolls `ref` to its end on mount, when `changes` changes and when the box
  * changes its size, unless the user scrolled away from the end. Then a box
  * that the stylesheet starts to let scroll, as after a change of width, starts
@@ -48,7 +62,18 @@ export function useStickToEnd(
   on = true,
   /** Shared with another box of the same content; the box's own if left out. */
   memory?: StickMemory,
+  /**
+   * The block in the box whose end is followed, where more lies below it that
+   * the user may scroll to ("Before that" under the steps): the box is at its
+   * end while the end of the block is in view, and follows it by no more than
+   * brings it into view.
+   */
+  block?: () => Element | null,
 ): void {
+  const blockOf = useRef(block);
+  blockOf.current = block;
+  /** Where the followed end is, as a scroll of the box; null for the box's own. */
+  const endOf = (element: HTMLElement) => blockEnd(element, blockOf.current?.() ?? null);
   // Judged from the last scroll: content that grows below moves nothing by itself.
   const [own] = useState<StickMemory>(() => ({ current: true }));
   const atEnd = memory ?? own;
@@ -74,7 +99,11 @@ export function useStickToEnd(
       if (!following.current || !scrolls(element)) {
         return;
       }
-      const now = element.scrollHeight - element.clientHeight - element.scrollTop < END;
+      const end = endOf(element);
+      const now =
+        end === null
+          ? element.scrollHeight - element.clientHeight - element.scrollTop < END
+          : element.scrollTop > end.at - END && element.scrollTop < end.bottom + END;
       if (now !== atEnd.current) {
         atEnd.current = now;
         console.debug(
@@ -95,7 +124,17 @@ export function useStickToEnd(
       return;
     }
     if (atEnd.current) {
-      element.scrollTop = element.scrollHeight;
+      const end = endOf(element);
+      if (end === null) {
+        element.scrollTop = element.scrollHeight;
+      } else if (element.scrollTop < end.at || element.scrollTop >= end.bottom) {
+        element.scrollTop = end.at;
+      } else {
+        return;
+      }
+      // Its own move: the browser tells of it later, when the box may have
+      // shrunk and left it short of the new end.
+      placed.current = element.scrollTop;
     } else if (scrolled.current && !was && element.scrollTop > 0) {
       // Once, as it starts to scroll; never on a mere change of its size.
       element.scrollTop = 0;

@@ -29,6 +29,8 @@ export type Warning =
   | { error: 'vacuum' | 'dock'; text: string; low?: true };
 export interface VacuumFacts {
   progress: string | null;
+  /** The share of the clean done as the same sensor's number, for a bar; null without one. */
+  progressValue: number | null;
   /** Whether the battery charges (or is full on the dock), as core's sensor of it says; null without one. */
   charging: boolean | null;
   /** The time left of drying the mop, only while there is some. */
@@ -217,6 +219,11 @@ export function vacuumFacts(hass: Hass, entityId: string): VacuumFacts {
     values.size,
   );
 
+  // The state of a sensor as a number; null without one, or where it is none.
+  const number = (key: CoreKey): number | null => {
+    const value = values.has(key) ? Number(values.get(key)!.state) : Number.NaN;
+    return Number.isFinite(value) ? value : null;
+  };
   const words = (key: CoreKey): string | null => {
     const entity = values.get(key);
     return entity ? hass.formatEntityState(entity) : null;
@@ -286,6 +293,7 @@ export function vacuumFacts(hass: Hass, entityId: string): VacuumFacts {
   const charging = charger?.state === 'on' ? true : charger?.state === 'off' ? false : null;
   return {
     progress: words('clean_percent'),
+    progressValue: number('clean_percent'),
     charging,
     drying: drying ? words('mop_drying_remaining_time') : null,
     warnings,

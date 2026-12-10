@@ -27,7 +27,7 @@ const PHONE = { width: 390, height: 844 };
 const SECTION_WINDOW = 900;
 const PAGE_PADDING = 16;
 // What shows that a tab has its content.
-const TAB_READY = { Now: '.now-columns', History: '.record', Photos: '.photo-tile' };
+const TAB_READY = { Now: '.zones', History: '.record', Photos: '.photo-tile' };
 const TIMEOUT = 15_000;
 const THEMES = ['light', 'dark'];
 

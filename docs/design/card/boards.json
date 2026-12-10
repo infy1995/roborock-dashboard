@@ -67,7 +67,7 @@
       "height": 900,
       "stage": "redesign",
       "later": "The controls section (Clean, Whole home, Rooms, Zones, the settings and To the dock), the room choice on the map and the station buttons of the Dock section.",
-      "demo": [{ "state": "long-clean", "view": "panel" }]
+      "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
       "file": "now-docked-medium.html",
@@ -76,7 +76,7 @@
       "height": 1000,
       "stage": "redesign",
       "later": "The controls section, the room choice on the map and the station buttons of the Dock section.",
-      "demo": [{ "state": "long-clean", "view": "panel" }]
+      "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
       "file": "now-docked-cramped-medium.html",
@@ -85,7 +85,7 @@
       "height": 644,
       "stage": "redesign",
       "later": "The controls section, the room choice on the map and the station buttons of the Dock section.",
-      "demo": [{ "state": "long-clean", "view": "panel" }]
+      "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
       "file": "now-docked-phone.html",
@@ -94,7 +94,16 @@
       "height": null,
       "stage": "redesign",
       "later": "The room choice on the map, the action buttons under the map and the Clean section (Clean, Whole home, Rooms, Zones, Settings), with the controls (a later stage), and the station buttons of the Dock section.",
-      "demo": [{ "state": "long-clean", "view": "card" }]
+      "demo": [{ "state": "long-clean", "view": "card", "wait": ".last-clean .step" }]
+    },
+    {
+      "file": "now-cleaning-rooms-wide.html",
+      "title": "Now, cleaning, the rooms of the clean",
+      "width": 1440,
+      "height": 900,
+      "stage": "later",
+      "later": "The rooms of a running room clean in colour and the other rooms dimmed on the map; read-only, only while a room clean runs.",
+      "demo": null
     },
     {
       "file": "now-docked-zones-wide.html",
@@ -103,7 +112,7 @@
       "height": 900,
       "stage": "redesign",
       "later": "The zones on the map with Add zone, the controls section and the station buttons of the Dock section.",
-      "demo": [{ "state": "long-clean", "view": "panel" }]
+      "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
       "file": "now-docked-zones-phone.html",
@@ -112,7 +121,7 @@
       "height": null,
       "stage": "redesign",
       "later": "The zones on the map with Add zone, the action buttons under the map and the Clean section, with the controls (a later stage), and the station buttons of the Dock section.",
-      "demo": [{ "state": "long-clean", "view": "card" }]
+      "demo": [{ "state": "long-clean", "view": "card", "wait": ".last-clean .step" }]
     },
     {
       "file": "now-settings-sheet-phone.html",

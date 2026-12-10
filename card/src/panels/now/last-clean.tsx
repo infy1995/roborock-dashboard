@@ -1,26 +1,23 @@
-// The newest clean of the history, shown while the vacuum does not clean, with
-// its steps, the cleans before it and what core counts of all cleans.
+// The newest clean of the history, shown in Szczegóły while the vacuum does not
+// clean: when and how much, how it ended, and its steps.
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { RecordSummary } from '../../data/types';
-import { beganAt, dayLabel, formatTime } from '../../format/dates';
+import { dayLabel, formatTime } from '../../format/dates';
 import { formatArea, formatDuration } from '../../format/values';
-import { focusIfLost } from '../../ui/focus';
+import type { Translate } from '../../i18n';
+import { focusIfLost, holdsFocus } from '../../ui/focus';
+import { Icon } from '../../ui/icon';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { Section } from '../../ui/section';
-import { LastSteps, PreviousCleans, Totals } from './recent';
+import { LastSteps, newestFirst } from './recent';
 
+/**
+ * The last clean, or what the history says instead of it: that it loads, could
+ * not be read, or holds no clean yet.
+ */
 export function LastClean(props: PanelProps) {
   const { data, t } = props;
-  return (
-    <>
-      <Newest {...props} />
-      <Totals totals={data.facts.totals} t={t} language={props.language} />
-    </>
-  );
-}
-
-function Newest({ data, nav, t, language }: PanelProps) {
   const { history } = data;
   if (history.status === 'loading') {
     return <Notice>{t('notice.loading')}</Notice>;
@@ -32,38 +29,40 @@ function Newest({ data, nav, t, language }: PanelProps) {
   if (records.length === 0) {
     return <Notice>{t(complete ? 'history.empty' : 'history.loading_older')}</Notice>;
   }
-  // Stable: of cleans that began at the same time, the one listed first.
-  const newest = [...records].sort((a, b) => beganAt(b) - beganAt(a));
-  return (
-    <>
-      <LastCleanSection last={newest[0]} data={data} nav={nav} t={t} language={language} />
-      <PreviousCleans records={newest} nav={nav} t={t} language={language} />
-    </>
-  );
+  return <LastCleanSection {...props} last={newestFirst(records)[0]} />;
 }
 
-/** Whether the focus is inside the element, also in a shadow root. */
-function holdsFocus(element: Element | null): boolean {
-  return !!element && element.contains((element.getRootNode() as Document | ShadowRoot).activeElement);
+/**
+ * When the last clean began, and how much it did in how long: a dash for one of
+ * the two not reported, and the time alone without either.
+ */
+export function lastHeadline(last: RecordSummary, t: Translate, language: string): string {
+  const at = last.begin ?? last.end;
+  const when = { day: dayLabel(at, new Date(), t, language), time: formatTime(at) };
+  if (last.cleaned_area_m2 === null && last.duration_s === null) {
+    return t('now.last_clean_when', when);
+  }
+  return t('now.last_clean_headline', {
+    ...when,
+    area: formatArea(last.cleaned_area_m2, language),
+    duration: formatDuration(last.duration_s, t),
+  });
 }
 
-function LastCleanSection({
-  last,
-  data,
-  nav,
-  t,
-  language,
-}: Pick<PanelProps, 'data' | 'nav' | 't' | 'language'> & { last: RecordSummary }) {
+function LastCleanSection({ last, data, nav, t, language, form }: PanelProps & { last: RecordSummary }) {
   const section = useRef<HTMLElement>(null);
   const details = useRef<HTMLButtonElement>(null);
+  const headline = useRef<HTMLParagraphElement>(null);
   const linked = nav.available('history');
-  // The steps of another clean replace those shown: if they had the focus, it
+  // The steps of another clean replace those shown, and a wider card unfolds
+  // them, which takes away "Show earlier": if they had the focus and lose it, it
   // goes to what stays, as the user did not take it elsewhere. Read while they
   // are still on the page.
-  const shown = useRef(last.record_id);
+  const fold = form === 'narrow' || form === 'split';
+  const shown = useRef(`${last.record_id} ${fold}`);
   const refocus = useRef(false);
-  if (shown.current !== last.record_id) {
-    shown.current = last.record_id;
+  if (shown.current !== `${last.record_id} ${fold}`) {
+    shown.current = `${last.record_id} ${fold}`;
     refocus.current = holdsFocus(section.current!.querySelector('.last-steps'));
   }
   useLayoutEffect(() => {
@@ -71,45 +70,47 @@ function LastCleanSection({
       return;
     }
     refocus.current = false;
-    const target = details.current ?? section.current!;
-    focusIfLost(target);
-    console.debug(
-      'roborock-dashboard-card: the steps of the last clean with the focus went; focus to %s',
-      target === details.current ? 'Details' : 'the last clean',
-    );
-  }, [last.record_id]);
+    const target = details.current ?? headline.current!;
+    // Unfolded, the steps keep a focus that was not on "Show earlier".
+    if (focusIfLost(target)) {
+      console.debug(
+        'roborock-dashboard-card: the steps of the last clean with the focus went; focus to %s',
+        target === details.current ? 'Details' : 'the last clean',
+      );
+    }
+  }, [last.record_id, fold]);
+  const result = last.result === 'completed' ? 'completed' : 'interrupted';
   return (
     <Section
-      class="last-clean"
+      class="last-clean part-last-clean"
+      icon="finish"
       title={t('now.last_clean')}
       sectionRef={section}
-      // Without Details the focus may come to the section itself, not by Tab.
-      tabIndex={linked ? undefined : -1}
+      // Where a clean of "Before that" that became the last one sends its focus (panels/now).
+      data-record={last.record_id}
+      action={
+        linked
+          ? { label: t('now.details'), onClick: () => nav.open('history', last.record_id), ref: details }
+          : undefined
+      }
     >
-      <p>
-        {t('clean.area_in_duration', {
-          area: formatArea(last.cleaned_area_m2, language),
-          duration: formatDuration(last.duration_s, t),
-        })}
+      {/* Without Details the focus may come to the headline, not by Tab: the
+          steps' own tab stop is the one of a region that scrolls. */}
+      <p class="last-clean-headline" ref={headline} tabIndex={linked ? undefined : -1}>
+        <span class="headline">{lastHeadline(last, t, language)}</span>
+        <span class={`last-result ${result}`}>
+          <Icon name={result === 'completed' ? 'completed' : 'warning'} />
+          {t(`clean.${result}`)}
+        </span>
       </p>
-      <p class="secondary">
-        {t('now.last_clean_ended', {
-          day: dayLabel(last.end ?? last.begin, new Date(), t, language),
-          time: formatTime(last.end),
-        })}
-      </p>
-      {linked && (
-        <button
-          ref={details}
-          type="button"
-          class="action"
-          onClick={() => nav.open('history', last.record_id)}
-        >
-          {t('now.details')}
-        </button>
-      )}
       {/* Keyed: another last clean is another record to read. */}
-      <LastSteps key={last.record_id} data={data} recordId={last.record_id} t={t} />
+      <LastSteps
+        key={last.record_id}
+        data={data}
+        recordId={last.record_id}
+        fold={form === 'narrow' || form === 'split'}
+        t={t}
+      />
     </Section>
   );
 }

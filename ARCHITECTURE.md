@@ -779,10 +779,10 @@ how it is built.
 | --- | --- |
 | `card/` | The custom element (`card/src/card/element.tsx`), the configuration and editor form (`card/src/card/config.ts`), the header (the name, the state in a pill, the battery) and tabs, each with the icon its panel names (`card/src/card/shell.tsx`) and the panel registry, where a panel names its title and its tab icon (`card/src/card/panels.ts`). |
 | `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`, among them `requestRecordMap`, the `record_map` call), their payload types (`card/src/data/types.ts`) the hooks that hold the data (`card/src/data/hooks.ts`, among them `usePastMap`), the photo changes on their way and refused (`card/src/data/photo-changes.ts`), and what core's entities say about the vacuum and its dock, found in the registry by translation key (the charging sensor, which has none, by its device class `battery_charging`) and read from `hass.states` (`card/src/data/facts.ts`). |
-| `panels/now/` | The "Now" panel: the current clean, or the last one (`card/src/panels/now/last-clean.tsx`) with its steps, the three cleans before it and the totals (`card/src/panels/now/recent.tsx`); the warnings and the tiles of what core's entities say (`card/src/panels/now/tiles.tsx`, from `facts` of `DashboardData`); what "Now" last logged, kept with the vacuum's `photoChanges` so that a line is logged on change only (`card/src/panels/now/said.ts`). |
+| `panels/now/` | The "Now" panel on the three zones (`card/src/panels/now/index.tsx`, with its `arrange`): the timeline of the current clean (`card/src/panels/now/current-clean.tsx`), or the last one (`card/src/panels/now/last-clean.tsx`) with its steps; "Before that" and the totals (`card/src/panels/now/recent.tsx`); the warnings, "This clean", the station and the parts from what core's entities say (`card/src/panels/now/tiles.tsx`, from `facts` of `DashboardData`). What a panel last logged is kept with the vacuum's `photoChanges` so that a line is logged on change only (`card/src/ui/said.ts`, also for the zones' line of `card/src/ui/panel-layout.tsx`). |
 | `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one clean with its facts and timeline (`card/src/panels/history/details.tsx`), the map of that clean above them (`card/src/panels/history/past-map.tsx`), which of the two are shown (`card/src/panels/history/index.tsx`: one of them, or in a medium or wide card both side by side, with the newest clean until one is opened) and how a clean ended, as an icon with its word (`card/src/panels/history/result.tsx`). |
 | `panels/photos/` | The "Photos" panel: the filters and the saved photos by day (`card/src/panels/photos/grid.tsx`), one photo with its star and delete (`card/src/panels/photos/viewer.tsx`), and which of the two is shown, new links for pictures that fail, the refusals shown over the grid (those whose photo is not open), and the place and focus on the way back, also when a photo left during its change goes (`card/src/panels/photos/index.tsx`). The changes on their way and the refused ones, by photo, are kept for the life of the card element in `CardMemory.photoChanges`, one `PhotoChanges` (`card/src/data/photo-changes.ts`) for each vacuum entity, so they outlast a switch of tabs and of the card's vacuum. |
-| `ui/` | Parts panels share: the one section of every panel, its frame, spacing and title (`card/src/ui/section.tsx`), the icons, one per meaning, as Material Design Icons paths (`card/src/ui/icons.ts`, the `IconName` type) and the `Icon` that draws one by name, or an obstacle kind by its glyph (`card/src/ui/icon.tsx`), the blocks sections hold, the same in "Now" and "History": the pill (`Chip`), number tiles, rows of a label and a value, a part with its bar and a clean of a list with the result as an icon (`card/src/ui/blocks.tsx`), the battery icon of the header (`card/src/ui/battery.tsx`), the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), the arithmetic of a zoomed map (`card/src/ui/zoom.ts`), what the mouse and fingers do with it (`card/src/ui/zoom-gestures.ts`) and where the zoom of each map is kept (`card/src/ui/zoom-store.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`), whether the card can be seen (`card/src/ui/visible.ts`), the pins of the obstacles on a map and the view of one with its photo (`card/src/ui/obstacles.tsx`), the state around them that "Now" and "History" share (`card/src/ui/use-obstacle-view.tsx`), which pins join into one (`card/src/ui/cluster.ts`) and the symbol and colour of each kind (`card/src/ui/kinds.ts`). |
+| `ui/` | Parts panels share: the one section of every panel, its frame, spacing and title (`card/src/ui/section.tsx`), the icons, one per meaning, as Material Design Icons paths (`card/src/ui/icons.ts`, the `IconName` type) and the `Icon` that draws one by name, or an obstacle kind by its glyph (`card/src/ui/icon.tsx`), the blocks sections hold, the same in "Now" and "History": the pill (`Chip`), number tiles, rows of a label and a value, a part with its bar and a clean of a list with the result as an icon (`card/src/ui/blocks.tsx`), the battery icon of the header (`card/src/ui/battery.tsx`), the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus and telling where it is (`card/src/ui/focus.ts`), the three zones every panel is laid out in, Lista, Scena and Szczegoly, which the stylesheet places by the form of the card, and what scrolls in them (`card/src/ui/panel-layout.tsx`), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), the arithmetic of a zoomed map (`card/src/ui/zoom.ts`), what the mouse and fingers do with it (`card/src/ui/zoom-gestures.ts`) and where the zoom of each map is kept (`card/src/ui/zoom-store.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`), whether the card can be seen (`card/src/ui/visible.ts`), the pins of the obstacles on a map and the view of one with its photo (`card/src/ui/obstacles.tsx`), the state around them that "Now" and "History" share (`card/src/ui/use-obstacle-view.tsx`), which pins join into one (`card/src/ui/cluster.ts`) and the symbol and colour of each kind (`card/src/ui/kinds.ts`). |
 | `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`), which also gives a clean start the fields of the clean-start event sent in the same second. `card/src/format/settings.ts` decodes what a settings step changed, without texts. `card/src/format/starts.ts` decides what the start of a clean or a room shows, without texts. |
 | `i18n/` | The texts, in English and Polish. |
 | `styles/` | The styles of the shadow root. |
@@ -835,7 +835,7 @@ when a newer clean is added above, without relying on the browser's scroll
 anchoring.
 
 Home Assistant tells the element where it is (`layout`, `preview`). In a panel
-view, not previewed, a `medium` or `wide` card in a window at least 500 px high
+view, not previewed, a `medium` or `wide` card in a window at least 650 px high
 (`useTall`) is `fixed`: the wrapper gets that class, the panels the `fixed`
 property. The stylesheet then makes `ha-card` as high as the window below the
 header and the paddings of the view, and passes that height down, so that the
@@ -846,44 +846,48 @@ and `useScrollRegions` (`card/src/ui/region.ts`) makes it a region the keyboard
 reaches exactly while its computed `overflow-y` lets it scroll, read after each
 render, on a change of size and when boxes inside are added or taken away. The
 steps of the running clean stay at their end until the user scrolls away from
-them (`useStickToEnd`). "Now" is one tree in every form (`NowColumns`): the
-warnings, the map, the steps of the running clean or the last clean
-(`.beside`), and the tiles, so that a clean that starts or ends remounts none
-of the map, the tiles or the columns. It keeps one scrolling area in a column:
-in two columns with a map the columns themselves (`.now-columns`, the region
-"Now") scroll as a flex list, the map sticky and overlapping it on the left,
-the warnings sticky at its top; what the keyboard reaches in the list (not the
-map) has a `scroll-margin-top` of their height (`--warnings-room`; their own tint
-is opaque, so the list does not show through them), so that the
-focus is never hidden under them and the pins of the map do not move the list;
-while a clean runs the
-steps come after the tiles (`order`), so that the list ends at the newest step
-and follows it (`useStickToEnd` on the columns, only while it cleans; a scroll
-at rest does not count). The columns and the steps share whether the user left
-them at the end (a `StickMemory` of `NowPanel`), so that the last scroll of
-either counts when the width makes the other scroll; a scroll event of a box
-the stylesheet does not let scroll (the browser moving it to its top) does not
-count, one of a box whose content came to fit does. Away from the end, a box
-that the stylesheet starts to let scroll (where the browser gives back its old
-position, maybe its end) is put at its top, once, as it starts; the scroll
-that causes does not count, and a box that scrolls already is never moved by
-a change of its size. The memory outlives the columns, which go while the
-live data loads or fails, so `forClean` starts it at the end for a clean with
-another `begin`; the clean that ends is forgotten, one that starts is kept. In three columns each column scrolls; the last clean
-with steps is a flex column whose steps (`.last-steps`) take the room between
-its head and the cleans before it and the totals, where that room is at least
-10rem (`roomy`); otherwise the steps do not scroll and the column scrolls as a
-whole instead. A last clean without steps keeps its height, the cleans before
-it and the totals at the bottom of the column. The warnings never scroll on
-their own: they take what they need, and what scrolls below them keeps 10rem;
-where that does not fit (`crowded`) the columns scroll as one, and in two
-columns the warnings scroll with them. What the stylesheet cannot know
-(`crowded`, `roomy`, the scroll padding) `arrange` of
-`card/src/panels/now/index.tsx` measures in the same pass as the regions, also
-when the warnings or other parts change their size alone. What it measures does
-not depend on what it sets: the last clean is laid out the same either way, and
-a scrollbar of its column while it is not roomy can only make it taller, which
-keeps it so. "Photos" scrolls in its own box below the tabs (the region
+them (`useStickToEnd`). "Now" is one tree in every form, laid out in the three zones of `PanelLayout`
+(`card/src/ui/panel-layout.tsx`): Lista (the warnings, "This clean" or the Dock,
+the parts, the totals, and "Before that" below three columns), Scena (the map,
+or the line "No map") and Szczegoly (the timeline of the running clean or the
+last clean, and "Before that" in three columns). The zones always render, in
+this order, so a clean that starts or ends remounts none of the map and the
+blocks; the stylesheet places them by the form (one column in the order of the
+boards' phone state, the side column, three columns). Which box scrolls in a
+fixed view: Lista (the region "Now"), with the warnings sticky at its top;
+what the keyboard reaches in it has a `scroll-margin-top` of their height
+(`--warnings-room`; their own tint is opaque, so the list does not show through
+them), so that the focus is never hidden under them. Szczegoly's block (the
+section "Timeline", or the last clean) does not scroll itself: its head (title
+and note, the last clean's headline) stays in place and only the list of steps
+(`.steps-list`, `.last-steps`) below it is the region, never one in another. In
+the side column the map gives way to that list last, down to 16rem and its
+10rem; where Szczegoly cannot keep them it is `cramped`, scrolls as a whole and
+the list does not. The warnings never scroll on their own: they take what they
+need, and what scrolls below them keeps 10rem; where that does not fit
+(`crowded`) Lista scrolls as one, the warnings with it. Where 16rem would leave Szczegoly less than 10rem in all (a large text in a
+low window), the map gives way, down to 55% of the room (`--map-floor`,
+`mapFloor`). What the stylesheet
+cannot know (`crowded`, `cramped`, `--details-floor`, `--map-floor`, `--warnings-room`)
+`arrange` of `card/src/panels/now/index.tsx` measures in the same pass as the
+regions, also when the warnings or other parts change their size alone, in a
+fixed view only; the head of the block counts in the floor. What it measures
+does not depend on what it sets. The steps of the running clean stay at their
+end until the user scrolls away from them (`useStickToEnd` on the list, only
+while it cleans; a scroll at rest does not count). Whether the user left them
+at the end is shared by the list and Szczegoly (a `StickMemory` of `NowPanel`),
+so that the last scroll of either counts when the width makes the other scroll;
+a scroll event of a box the stylesheet does not let scroll (the browser moving
+it to its top) does not count, one of a box whose content came to fit does.
+Away from the end, a box that the stylesheet starts to let scroll (where the
+browser gives back its old position, maybe its end) is put at its top, once, as
+it starts; the scroll that causes does not count, and a box that scrolls
+already is never moved by a change of its size. The memory outlives the zones,
+which go while the live data loads or fails, so `forClean` starts it at the end
+for a clean with another `begin`; the clean that ends is forgotten, one that
+starts is kept. "Before that" is rendered in one place at a time, keyed by it;
+a focus in it goes with it (`useEarlierFocus`, logged as `Earlier moved`), and a focus on a clean that leaves it, as it became the last clean, goes to "Before that" itself or, where that went too, to the Details of that clean, found by the `data-record` of the last clean. In three columns a cramped Szczegoly follows the end of the steps, not its own: "Before that" below them stays where the user scrolls to it (the `block` of `useStickToEnd`). A timeline without steps (its notice) is no list (`.steps-empty`, no name): it does not scroll and needs no floor.
+"Photos" scrolls in its own box below the tabs (the region
 "Photos").
 
 The card renews its subscriptions itself (`resubscribe: false`): the
@@ -964,20 +968,19 @@ Rules of the card:
   walks the tabs and checks that every section and small title is the shared
   one, with one fill, no border, no frame inside a frame and no divider along a
   frame, and the contrast of the header, the tabs, the sections and the warnings.
-- "Now" has one tree in every form: in `.now-columns` the warnings
-  (`.now-warnings`, nothing without one), the map frame, the clean (`.steps`
-  or `.beside`) and the tiles (`.tiles`), in this order, which is the order of
-  reading and of the Tab key. The stylesheet places them: stacked in a narrow
-  card, the map beside the clean and the tiles below 1300 px of content, and from
-  1300 px of content (the `full` class that `useForm` gives only to `wide`)
-  three columns with the warnings and the tiles left of the map by grid
-  placement. There the order on the screen differs from the order of reading;
-  that is accepted, as the map stays where its zoom and pins are and the
-  keyboard goes map, clean, tiles. While a clean runs `.now-columns` has the
-  class `cleaning`, which keeps three columns before the tiles have anything.
-  The map frame keeps its place in the tree, so its zoom and pins stay when the
-  warnings or the tiles come and go. The tiles only show `facts` and the live
-  clean; they have no buttons.
+- "Now" has one tree in every form, in the three zones of `PanelLayout`:
+  `.zone-lista` (the warnings `.now-warnings`, nothing without one, then "This
+  clean" `.this-clean` or the Dock `.station`, "Before that" `.previous-cleans`
+  while it is in Lista, the parts `.parts`, the totals `.totals`), `.zone-scena`
+  (the map frame, or the line `.no-map`) and `.zone-szczegoly` (the timeline
+  `.steps` or the last clean `.last-clean`, and "Before that" in three columns).
+  The zones are in this order, which is the order of reading and of the Tab key;
+  the blocks carry `part-<name>` for the phone, where the zones have no box and
+  the stylesheet orders the blocks as the boards' phone state does. The map
+  frame keeps its place in the tree, so its zoom and pins stay when the warnings
+  or the other blocks come and go. The blocks only show `facts`, the live clean
+  and the records; they have no buttons but "Details" and the link to
+  History in "Before that".
 - The obstacle pins are drawn over the map by "Now" through the `overlay` of
   `MapPicture`, which gives an `OverlayPlace` (the sizes, the zoom and what is
   seen) only while the loaded picture is the one it measured; the pins also need

@@ -53,7 +53,7 @@ export async function openDemo(page: Page, params: Partial<DemoParams> = {}): Pr
  * that tells whether the Photos tab is, which a name taken before would miss.
  */
 export async function tabNames(card: Locator): Promise<string[]> {
-  await expect(card.locator('.now-columns')).toBeVisible();
+  await expect(card.locator('.zones')).toBeVisible();
   return card.locator('nav button').allTextContents();
 }
 

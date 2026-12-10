@@ -1,5 +1,5 @@
 // Using the card: its tabs, buttons and keyboard focus, the language and theme.
-import { expect, loadedMap, openDemo, setNarrow, test } from './card';
+import { expect, loadedMap, openDemo, setNarrow, setWidth, test } from './card';
 
 test('history shows 20 cleans, then all of them', async ({ page }) => {
   const card = await openDemo(page);
@@ -51,10 +51,13 @@ test('the map is back after a look at the history', async ({ page }) => {
   expect((await frame.boundingBox())!.height).toBeCloseTo(before, 0);
 });
 
-test('earlier steps unfold and fold', async ({ page }) => {
-  const card = await openDemo(page);
-  const steps = card.locator('.step');
-  const toggle = card.locator('button.earlier');
+// Folded on a phone only: the last clean at 390 px.
+test('earlier steps of the last clean unfold and fold', async ({ page }) => {
+  const card = await openDemo(page, { state: 'long-clean' });
+  await setWidth(page, 390);
+  await expect(card.locator('.shell')).toHaveClass('shell narrow');
+  const steps = card.locator('.last-steps .step');
+  const toggle = card.locator('.last-steps button.earlier');
   await expect(toggle).toHaveText('Show earlier');
   const short = await steps.count();
   await toggle.click();
@@ -67,11 +70,11 @@ test('earlier steps unfold and fold', async ({ page }) => {
 test('speaks Polish and follows the dark theme', async ({ page }) => {
   const card = await openDemo(page, { lang: 'pl', theme: 'dark' });
   await expect(card.getByRole('button', { name: 'Historia', exact: true })).toBeVisible();
-  await expect(card.getByRole('heading', { level: 2 })).toHaveCSS('color', 'rgb(225, 225, 225)');
+  await expect(card.locator('.this-clean-headline')).toHaveCSS('color', 'rgb(225, 225, 225)');
   await expect(card.locator('.battery')).toHaveCSS('color', 'rgb(155, 155, 155)');
 });
 
 test('follows the light theme', async ({ page }) => {
   const card = await openDemo(page);
-  await expect(card.getByRole('heading', { level: 2 })).toHaveCSS('color', 'rgb(20, 20, 20)');
+  await expect(card.locator('.this-clean-headline')).toHaveCSS('color', 'rgb(20, 20, 20)');
 });

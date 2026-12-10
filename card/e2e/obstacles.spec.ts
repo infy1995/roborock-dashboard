@@ -77,7 +77,7 @@ async function withoutTiles(page: Page, card: Locator) {
     const hass = element.hass!;
     element.hass = { ...hass, entities: { 'vacuum.demo_robot': hass.entities['vacuum.demo_robot'] } };
   });
-  await expect(card.locator('.tiles')).toHaveCount(0);
+  await expect(card.locator('.this-clean, .station, .parts')).toHaveCount(0);
   await loadedMap(card);
 }
 
@@ -146,7 +146,8 @@ test.describe('the size of a pin', { tag: '@desktop' }, () => {
     const card = await openObstacles(page, { view: 'panel' });
     await withoutTiles(page, card);
     const wanted = await pinWidth(card);
-    expect(wanted).toBeGreaterThan(48);
+    // Scena of three columns in at most 100rem: 880 px at the default text size.
+    expect(wanted).toBeGreaterThan(40);
     await expect
       .poll(async () => Math.abs((await box(pin(card, 'wire'))).width - wanted))
       .toBeLessThan(0.5);
@@ -155,9 +156,12 @@ test.describe('the size of a pin', { tag: '@desktop' }, () => {
       (await box(pin(card, 'wire').locator('.pin-glyph path'))).width /
       (await box(pin(card, 'wire'))).width;
     const part = await glyphPart();
+    // Larger text widens the 100rem of the zones, and so the map.
+    await page.evaluate(() => (document.documentElement.style.fontSize = '24px'));
     await page.setViewportSize({ width: 2560 * 2, height: 1300 * 2 });
     await expect.poll(async () => (await box(pin(card, 'wire'))).width).toBe(56);
     expect(Math.abs((await glyphPart()) - part)).toBeLessThan(0.01);
+    await page.evaluate(() => (document.documentElement.style.fontSize = ''));
     await page.setViewportSize({ width: 600, height: 1300 });
     await expect.poll(async () => (await box(pin(card, 'wire'))).width).toBe(32);
     expect(Math.abs((await glyphPart()) - part)).toBeLessThan(0.01);
@@ -189,20 +193,28 @@ test('the layer of the pins does not widen the page', async ({ page }) => {
   expect(widths.content).toBe(widths.page);
 });
 
-test('a pin at the left edge of a map as wide as its column is whole in the panel view', {
+test('a pin at the right edge of a map as wide as its column is whole in the panel view', {
   tag: '@desktop',
 }, async ({ page }) => {
-  // High enough that the map fills the width of its column, which scrolls and so
-  // cuts off what stands out of it.
-  await page.setViewportSize({ width: 1100, height: 1100 });
+  // High enough that the map fills the width of Scena, which is at the right
+  // edge of the card, whose scrolling panel cuts off what stands out of it.
+  await page.setViewportSize({ width: 900, height: 1300 });
   const card = await openObstacles(page, { view: 'panel' });
   await expect(card.locator('.shell')).toHaveClass(/fixed/);
-  const chair = await box(pin(card, 'chair'));
+  const scena = await card
+    .locator('.zone-scena')
+    .evaluate((element) => element.clientWidth - Number.parseFloat(getComputedStyle(element).paddingInlineEnd));
+  expect((await box(card.locator('.map-whole'))).width).toBeCloseTo(scena, 0);
+  // A pin at the very edge of the picture, which is a little beyond the whole map.
+  const fabric = pin(card, 'fabric');
+  await fabric.evaluate((element: HTMLElement) => element.style.setProperty('--x', '1'));
+  await drawn(page);
+  const edge = await box(fabric);
   const column = await box(card.locator('.panel'));
-  expect(chair.x).toBeGreaterThanOrEqual(column.x);
-  // Its left edge is there to be tapped.
-  const head = { x: chair.x + 2, y: chair.y + chair.width / 2 };
-  expect(await hit(card, head)).toBe(NAMES.chair);
+  expect(edge.x + edge.width).toBeLessThanOrEqual(column.x + column.width);
+  // Its right edge is there to be tapped.
+  const head = { x: edge.x + edge.width - 2, y: edge.y + edge.width / 2 };
+  expect(await hit(card, head)).toBe(NAMES.fabric);
   // Only "Now" with its pins reaches over the padding of the card.
   const reach = () =>
     card.locator('.panel').evaluate((panel) => getComputedStyle(panel).marginLeft);
@@ -727,7 +739,7 @@ test.describe('pictures of the pins by the size of the map', { tag: '@desktop' }
       await withoutTiles(page, panel);
       await expect
         .poll(async () => (await box(pin(panel, 'wire'))).width)
-        .toBeGreaterThan(48);
+        .toBeGreaterThan(40);
       await page.screenshot({ path: name('panel-2560') });
     });
   }

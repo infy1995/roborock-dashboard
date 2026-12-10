@@ -263,11 +263,9 @@ for (const [theme, secondary] of [
   }) => {
     /**
      * What the walk saw of the parts that matter, so that it cannot pass on
-     * nothing. Number tiles (`.stat`) are not measured by this test: no tab
-     * renders one yet, so `faint` only has their selectors ready. The task that
-     * first renders a `.stat` counts them here and expects at least one.
+     * nothing, the number tiles (`.stat`) of "This clean" among them.
      */
-    const seen = { nodes: 0, warnings: 0, actions: 0, states: 0, warningBlocks: 0, pills: 0, tabs: 0 };
+    const seen = { nodes: 0, warnings: 0, actions: 0, states: 0, warningBlocks: 0, pills: 0, tabs: 0, stats: 0 };
     for (const state of ['photos', 'warnings', 'cleaning'] as const) {
       const card = await openDemo(page, { view: 'panel', state, theme });
       if (secondary !== null) {
@@ -281,7 +279,7 @@ for (const [theme, secondary] of [
         const panel = card.locator('.panel');
         await expect(panel.locator('section').first()).toBeVisible();
         await expect(panel).not.toContainText('Loading');
-        // The problems of the demo are among the earlier steps.
+        // The problems of the demo are among the earlier steps (folded only on a phone).
         const earlier = panel.locator('button.earlier[aria-expanded="false"]');
         if ((await earlier.count()) > 0) {
           await earlier.first().click();
@@ -295,6 +293,7 @@ for (const [theme, secondary] of [
         seen.tabs += await card.locator('.shell > nav [aria-current="page"] svg.icon').count();
         seen.warningBlocks += await panel.locator('.now-warnings li').count();
         seen.nodes += await panel.locator('.step .node').count();
+        seen.stats += await panel.locator('.stat').count();
         seen.actions += await panel.locator('.section-action').count();
         seen.states += await panel.locator('.record-state svg.icon').count();
         const warnings = panel.locator('.step.warning');
@@ -314,6 +313,7 @@ for (const [theme, secondary] of [
     expect(seen.warningBlocks, 'warning items seen').toBeGreaterThan(0);
     expect(seen.pills, 'state pills seen').toBeGreaterThan(0);
     expect(seen.tabs, 'current tab icons seen').toBeGreaterThan(0);
+    expect(seen.stats, 'number tiles seen').toBeGreaterThan(0);
   });
 }
 
@@ -393,6 +393,7 @@ test('on a phone the tabs share the row and are 44px high', { tag: '@phone' }, a
 for (const [width, height] of [
   [2400, 1250],
   [900, 700],
+  [1440, 680],
 ]) {
   test(`what scrolls on every tab is one named region, none inside another, at ${width} x ${height}`, {
     tag: '@desktop',

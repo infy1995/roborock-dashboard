@@ -349,9 +349,9 @@ describe('map picture sizes in container units', () => {
       const start = STYLES.indexOf(`\n${selector} {`);
       return STYLES.slice(start, STYLES.indexOf('\n}', start));
     };
-    expect(rule('.map-view')).toContain('min-height: calc(32px + 2 * 8px);');
+    expect(rule('.map-view')).toContain('min-height: calc(44px + 2 * 8px);');
     // The layer of the buttons has the same minimum, and the box of the map.
-    expect(rule('.map-whole')).toContain('min-height: calc(32px + 2 * 8px);');
+    expect(rule('.map-whole')).toContain('min-height: calc(44px + 2 * 8px);');
     expect(rule('.map-whole')).toContain('pointer-events: none;');
     expect(rule('.map-controls')).toContain('pointer-events: auto;');
   });

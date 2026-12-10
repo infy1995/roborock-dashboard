@@ -86,15 +86,17 @@ describe('the icons of the sections of Now and History', () => {
   it.each<[string, string, string, IconName]>([
     ['idle', '.previous-cleans', 'Before that', 'history'],
     ['idle', '.totals', 'In total', 'totals'],
-    ['idle', '.tile.station', 'Dock', 'station'],
-    ['idle', '.tile.parts', 'Parts', 'parts'],
-    ['cleaning', '.tile.progress', 'This clean', 'currentClean'],
+    ['idle', '.station', 'Dock', 'station'],
+    ['idle', '.last-clean', 'Last clean', 'finish'],
+    ['idle', '.parts', 'Parts', 'parts'],
+    ['cleaning', '.this-clean', 'This clean, since', 'currentClean'],
+    ['cleaning', '.steps', 'Timeline', 'timeline'],
     ['details', '.past-steps', 'Timeline', 'timeline'],
   ])('%s: %s ("%s") shows the icon %s', async (state, selector, title, icon) => {
     const root = await shown[state]();
     const section = root.querySelector(selector)!;
     expect(section, selector).not.toBeNull();
-    expect(section.querySelector('.section-title')?.textContent).toBe(title);
+    expect(section.querySelector('.section-title')?.textContent).toMatch(new RegExp(`^${title}`));
     expect(section.querySelector('.section-head > svg.icon path')?.getAttribute('d')).toBe(ICONS[icon]);
   });
 });

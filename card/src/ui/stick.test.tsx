@@ -142,6 +142,35 @@ describe('useStickToEnd', () => {
     expect(disconnect).toHaveBeenCalledTimes(1);
   });
 
+  // The browser tells of a scroll after it: by then the box may have shrunk (as
+  // the timeline when "Before that" comes under it), which would make the box's
+  // own move to the end look like the user's move away from it.
+  it('does not count its own move to the end when the box shrank before the browser told of it', async () => {
+    let resized = () => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const view = await shown('a');
+    expect(view.top()).toBe(200);
+    // Shrunk by 100 px: the end is 100 px further down, and the scroll comes late.
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(0);
+    await act(() => {
+      view.box.dispatchEvent(new Event('scroll'));
+    });
+    expect(debug).not.toHaveBeenCalledWith(FOLLOWS, 'no');
+    high = 300;
+    await act(() => resized());
+    expect(view.set).toHaveBeenLastCalledWith(300);
+  });
+
   it('follows nothing while off, and starts at the end when it turns on', async () => {
     const view = await shown('a', false);
     expect(view.set).not.toHaveBeenCalled();
@@ -197,6 +226,117 @@ describe('useStickToEnd', () => {
     high = 900;
     view.box.dispatchEvent(new Event('scroll'));
     expect(debug).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A box that scrolls the steps and, below them, "Before that" (`after`), as
+ * Szczegoly in three columns where they do not fit: it follows the end of the
+ * steps, not its own.
+ */
+function Zone({ changes, after }: { changes: unknown; after: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useStickToEnd(ref, changes, true, undefined, () => ref.current!.querySelector('.steps'));
+  return (
+    <div ref={ref} style={{ overflowY: 'auto' }}>
+      <section class="steps" />
+      {after && <section class="previous-cleans" />}
+    </div>
+  );
+}
+
+describe('useStickToEnd with the end of a block', () => {
+  /** Where the steps end in the content of the box, which is 500 px high, of which 100 px are seen. */
+  let stepsEnd: number;
+  let top: number;
+  let set: ReturnType<typeof vi.fn<(value: number) => void>>;
+
+  beforeEach(() => {
+    high = 500;
+    stepsEnd = 300;
+    top = 0;
+    set = vi.fn((value: number) => {
+      top = Math.max(0, Math.min(value, high - 100));
+    });
+    const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+    Object.defineProperty(Element.prototype, 'scrollTop', { configurable: true, get: () => top, set });
+    // The box at the top of the page; the steps move up with its scroll.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return (this.matches('.steps') ? { top: 0, bottom: stepsEnd - top } : { top: 0, bottom: 100 }) as DOMRect;
+    });
+    onTestFinished(() => {
+      if (descriptor) {
+        Object.defineProperty(Element.prototype, 'scrollTop', descriptor);
+      } else {
+        delete (Element.prototype as { scrollTop?: number }).scrollTop;
+      }
+    });
+  });
+
+  async function zone(after = true) {
+    const root = await mount(<Zone changes="a" after={after} />);
+    const box = root.firstElementChild!;
+    return {
+      update: (changes: unknown) => mount(<Zone changes={changes} after={after} />, root),
+      scroll: async (to: number) => {
+        top = to;
+        await act(() => {
+          box.dispatchEvent(new Event('scroll'));
+        });
+      },
+    };
+  }
+
+  it('brings the end of the steps into view, with what lies below them out of it', async () => {
+    const view = await zone();
+    expect(top).toBe(200);
+    // A new step: as far as its end, no further.
+    stepsEnd = 350;
+    await view.update('b');
+    expect(top).toBe(250);
+  });
+
+  it('follows again while the end of the steps is in view, also with what lies below them', async () => {
+    const view = await zone();
+    // Down to "Before that", the steps' end above the view: not following.
+    await view.scroll(400);
+    stepsEnd = 340;
+    await view.update('b');
+    expect(top).toBe(400);
+    // Up until the end of the steps is in view, below its bottom edge or not.
+    await view.scroll(260);
+    stepsEnd = 380;
+    await view.update('c');
+    expect(top).toBe(280);
+    await view.scroll(150);
+    stepsEnd = 400;
+    await view.update('d');
+    expect(top).toBe(150);
+    await view.scroll(297);
+    stepsEnd = 420;
+    await view.update('e');
+    expect(top).toBe(320);
+    expect(debug.mock.calls).toEqual([
+      [FOLLOWS, 'no'],
+      [FOLLOWS, 'yes'],
+      [FOLLOWS, 'no'],
+      [FOLLOWS, 'yes'],
+    ]);
+  });
+
+  it('brings back the end of the steps that a box which starts to scroll keeps above its view', async () => {
+    const view = await zone();
+    // The browser left it at "Before that" (as when the zone starts to scroll), while following.
+    top = 400;
+    await view.update('b');
+    expect(top).toBe(200);
+  });
+
+  it('follows its own end where nothing lies below the steps', async () => {
+    const view = await zone(false);
+    expect(set).toHaveBeenLastCalledWith(500);
+    await view.scroll(398);
+    expect(debug.mock.calls).toEqual([]);
   });
 });
 

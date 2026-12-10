@@ -24,7 +24,25 @@ changes bump the minor version.
   tinted block with an icon for each, and the text is a little smaller. The three
   columns of "Now" start at about 1300 px of content (for example a laptop panel
   with the side bar of Home Assistant closed), and they hold at the edge so that
-  the card does not flicker between two layouts.
+  the card does not flicker between two layouts. In a panel view the columns
+  scroll on their own only in a window at least 650 px high; in a lower one (for
+  example at 150% display scaling on a 1080p screen) the page scrolls instead,
+  as it does for a card; and in the side column (below 1300 px) the right column
+  below the map scrolls as a whole when the map's 16 rem and the title of its
+  block leave its steps less than 10 rem (at the default text size, a window up
+  to about 720 px high). "Now" is laid out in three zones: the list on the left
+  (the warnings first, then, while the vacuum cleans, "This clean", "Before
+  that", the parts and the totals; between cleans the Dock, the parts, "Before
+  that" and the totals), the map in the middle, and the timeline or the last
+  clean on the right; in the side column the timeline is below the map, and in
+  three columns "Before that" is under it, not in the list. A box that scrolls
+  fades out at its bottom edge while more lies below it. "This clean" shows the
+  room and how far the clean is, in large type, with its area and time; the
+  timeline shows every step of the clean with its title kept in place while the
+  steps scroll; the parts, the totals and the cleans before it stay while the
+  vacuum cleans; the last clean shows when it began, its area and duration, and
+  how it ended. Without a map "Now" says "No map" where the map was. The zoom
+  buttons of a map sit on a small bar inside the map.
 
 ## [0.8.0] - 2026-12-09
 

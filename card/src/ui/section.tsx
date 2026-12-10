@@ -11,6 +11,8 @@ type SectionProps = {
   'aria-label'?: string;
   /** Its name where the stylesheet may let it scroll (ui/region.ts). */
   'data-scroll-name'?: string;
+  /** The clean it is of, where it is one clean (the last clean of "Now"). */
+  'data-record'?: number;
   /** What the section is, for the stylesheet: its place and the layout inside. */
   class?: string;
   /** Its small title, if it has one. */
