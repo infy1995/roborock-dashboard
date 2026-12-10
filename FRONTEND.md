@@ -90,12 +90,12 @@ does today.
   long state takes a line of its own and is never cut) and the battery at the
   right, drawn and then its percent (the word "Battery" is for assistive
   technology only; the text turns to the warning ink at 20% and below). A docked
-  "Now" has no heading of the state: the pill says it. The tabs are 44px high; on
+  "Now" (between cleans) has no heading of the state: the pill says it. The tabs are 44px high; on
   a phone each takes an equal share of the row, from the medium form they have
   14px of padding, 4px between them and 6px between the icon and the label; the
   current tab's icon and label are in the primary ink with a 2px line under it.
-- The type has five sizes: 24px (the running room: the target of PR 2b, the
-  heading is 22px until then), 16px (the name, a headline), 14px (the body, a
+- The type has five sizes: 24px planned for the running room (its heading is
+  22px now), 16px (the name, a headline), 14px (the body, a
   section's title), 13px (the small chrome: the pill, the battery, an action
   link) and 12px (labels, times, notes, detail lines).
 4. **Theme.** Colours come from theme variables; the colours of marks on the

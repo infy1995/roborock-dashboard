@@ -17,6 +17,14 @@ no `role="alert"`. Type sizes: 24 (the running room and its share, a record's
 title), 16 (the card's name, a headline), 14 (text and section titles), 13
 (small chrome) and 12 (labels, times, details).
 
+The state pill of the header has a radius of 13px and `4px 10px` of padding, so
+that a long state that wraps never touches its edge, and in the dark theme its
+primary text is the strong ink of the card (`--rr-primary-ink-strong`, the
+primary mixed 70% towards the text), which holds 4.5:1 on its tint where the
+raw primary does not. Secondary text (the battery, the tabs that are not open)
+comes from the theme: the boards draw `#a8a8a8`, which is illustrative, and
+Home Assistant's dark theme has `#9b9b9b`.
+
 The design (the spec of a change) wins over a board. A board that the built card
 deliberately leaves is changed in the same pull request
 ([FRONTEND.md](../../../FRONTEND.md), rule 10).

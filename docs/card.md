@@ -27,9 +27,9 @@ asks you to choose a vacuum.
 
 The header names the vacuum, shows its state (Docked, Cleaning, …) in a pill and,
 at the right, its battery level as a percent with an icon that fills with it.
-The pill is blue while the vacuum cleans or returns, orange for an error and
-quiet otherwise, with a green dot while it is docked; a long state takes a line
-of its own and is not cut. At 20% and below the battery takes your theme's
+The pill is in your theme's primary colour while the vacuum cleans or returns,
+in its warning colour for an error and quiet otherwise, with a green dot while it
+is docked; a long state takes a line of its own and is not cut. At 20% and below the battery takes your theme's
 warning colour, and it shows a bolt while the core Roborock integration's
 "Charging" sensor says the vacuum charges. Without a level it shows "–" and an
 empty icon. Each tab has an icon before its name; on a phone the tabs share the
@@ -51,9 +51,10 @@ cleans, and otherwise the last one.
 
 ### Warnings
 
-Warnings come first, before the map: under the tabs in a narrow card, at
-the top of the column of the clean when the map stands beside it, and at the top
-of the tiles' column in [three columns](#tiles). They are: not enough clean
+Warnings come first, before the map: under the tabs in a narrow card between
+cleans (while it cleans, under the heading and its summary), at the top of the
+column of the clean when the map stands beside it, and at the top of the tiles'
+column in [three columns](#tiles). They are: not enough clean
 water, the clean water tank empty, the dirty water tank full, an error of the
 vacuum and an error of the dock. When the dock's error says the same as a tank
 warning, it is shown once. Without a warning nothing takes their place, and a
