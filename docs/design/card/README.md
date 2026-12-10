@@ -25,6 +25,15 @@ raw primary does not. Secondary text (the battery, the tabs that are not open)
 comes from the theme: the boards draw `#a8a8a8`, which is illustrative, and
 Home Assistant's dark theme has `#9b9b9b`.
 
+The map of "Now" is drawn straight on the card, with no panel of its own behind
+it (the boards of "Now" had a dark one; the History boards, which come with
+their own stage, still do). A box of the zones that scrolls fades out over its
+last 24 px, to what lies behind it, while more lies below it; the boards draw
+that (a mask on the scrolling region) where the demo's content overflows: the
+list of the medium and low boards, the docked wide boards and the steps of the
+timeline or the last clean. Where all fits (the list and timeline of
+`now-cleaning-wide`) the region is drawn without it.
+
 The design (the spec of a change) wins over a board. A board that the built card
 deliberately leaves is changed in the same pull request
 ([FRONTEND.md](../../../FRONTEND.md), rule 10).

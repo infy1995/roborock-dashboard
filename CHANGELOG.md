@@ -27,11 +27,16 @@ changes bump the minor version.
   the card does not flicker between two layouts. In a panel view the columns
   scroll on their own only in a window at least 650 px high; in a lower one (for
   example at 150% display scaling on a 1080p screen) the page scrolls instead,
-  as it does for a card; and between 650 px and about 740 px the right column
-  beside the map scrolls as a whole. "Now" is laid out in three zones: the list
-  on the left (the warnings first, then "This clean" or the Dock, the parts, the
-  totals and "Before that"), the map in the middle, and the timeline or the last
-  clean on the right. "This clean" shows the room and how far the clean is, in
+  as it does for a card; and in the side column (below 1300 px) the right column
+  below the map scrolls as a whole when the map's 16 rem and the title of its
+  block leave its steps less than 10 rem (at the default text size, a window up
+  to about 720 px high). "Now" is laid out in three zones: the list on the left
+  (the warnings first, then "This clean" and "Before that" while the vacuum
+  cleans, or the Dock, the parts and "Before that" between cleans, and last the
+  totals), the map in the middle, and the timeline or the last clean on the
+  right; in the side column the timeline is below the map, and in three columns
+  "Before that" is under it, not in the list. A box that scrolls fades out at
+  its bottom edge while more lies below it. "This clean" shows the room and how far the clean is, in
   large type, with its area and time; the timeline shows every step of the clean
   with its title kept in place while the steps scroll; the parts, the totals and
   the cleans before it stay while the vacuum cleans; the last clean shows when

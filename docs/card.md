@@ -52,14 +52,16 @@ cleans, and otherwise the last one.
 ### Where things stand
 
 "Now" has three zones, by the width of the card (not of the screen): the list
-on the left (the warnings first, then "This clean" or the Dock, the parts, the
-totals and "Before that"), the map in the middle, and the timeline or the last
-clean (the details) on the right.
+on the left (the warnings first, then "This clean" and "Before that" while the
+vacuum cleans, or the Dock, the parts and "Before that" between cleans, and last
+the totals; in three columns "Before that" is not in the list but under the
+timeline), the map in the middle, and the timeline or the last clean (the
+details) on the right.
 
 | Width inside the card | Layout |
 | --- | --- |
 | below 700 px (a phone, most columns of a dashboard) | One column: the warnings, the map, then, while cleaning, "This clean", the timeline, "Before that", the parts and the totals; between cleans the last clean, the Dock, the parts, "Before that" and the totals. |
-| 700 to 1299 px (for example a panel view on a laptop) | The list on the left (a third of the width, 280 to 340 px), on its right the map, and below the map the timeline or the last clean. |
+| 700 to 1299 px (for example a panel view on a laptop) | The list on the left (a third of the width, 280 to 340 px), on its right the map, and below the map (in this side column) the timeline or the last clean. "Before that" is in the list: above the parts while the vacuum cleans, between the parts and the totals between cleans. |
 | from 1300 px (for example a panel view on a monitor, or on a laptop with the side bar of Home Assistant closed) | Three columns: the list (340 px) on the left, the map in the middle, the timeline or the last clean (340 px) on the right, with "Before that" under it. "Now" is then at most 100rem wide (1600 px at the default text size), in the middle of the card. |
 
 Without a map, the line "No map" stands where the map was and the timeline or
@@ -212,6 +214,7 @@ not leave when the map is zoomed, zoom in, zoom out and show the whole map
 again. The margin makes it less likely that they cover a corner of the map: it
 clears them where the place is about 400 px high or more; on a lower map the
 corner of the map may still lie under them, and zooming in moves it out.
+In a card the map is as high as its width gives it, in the side column of a card at most 30 rem (it does not grow with the window); in three columns at most the larger of 28 rem and the height of the window less 14 rem. In a [panel view](#panel-view) it fills its column.
 The frame is as wide as the map's place on the card (in a
 [panel view](#panel-view) as high as its column too); the whole map lies in the
 middle of it, and a zoomed one spreads into the empty sides. It can be moved as
@@ -534,9 +537,15 @@ scroll. What does not fit scrolls on its own:
 
 A window lower than 650 px, for example a 1920×1080 screen at 150% display
 scaling, is not filled by the card: the page scrolls instead of the columns, as
-it does for a card. In a window between 650 px and about 740 px the right column
-beside the map scrolls as a whole, because the map's 16 rem and the title of the
-timeline or the last clean would leave its steps too little room.
+it does for a card. In the side column (below 1300 px) the right column, below the
+map, scrolls as a whole when the map's 16 rem and the title of the timeline or the
+last clean would leave its steps less than 10 rem; at the default text size that
+is a window up to about 720 px high, and a larger text makes it higher. The
+window of a 1920×1080 screen at 125% scaling (about 1536×730) is a panel view:
+three columns, which hold the steps without scrolling the column as a whole; with
+the side bar of Home Assistant open the content is about 1250 px, the side column,
+and a docked "Now" scrolls its right column as a whole only below about 721 px of
+window height.
 
 While the vacuum cleans, the steps stay at the newest one. Scroll up to read
 earlier steps and they stay where you left them; scroll back to the end to follow

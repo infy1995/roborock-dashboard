@@ -52,10 +52,10 @@ does today.
   place (the title and note, the last clean's headline), above "Before that". In the side column the map gives way
   to Szczegoly last, down to 16rem for the map and 10rem of steps below the head
   of the block (`--details-floor`). Where Szczegoly cannot keep that (`cramped`,
-  for example a window 700px high), it scrolls as a whole, its block with it.
+  for example a window 700px high), it scrolls as a whole, its block with it, as the region "Details of the clean" (not "Details", the name of the button), and the panel itself does not scroll.
   Where the warnings leave Lista less than 10rem below them (`crowded`), Lista
   scrolls as one, the warnings with them. A running clean's timeline follows its
-  newest step; its title and note stay in view above the steps.
+  newest step; its title and note stay in view above the steps. A box of the zones that scrolls fades out at its bottom edge (24px, to what lies behind it, in a light and a dark theme; a mask, so it takes no click and adds no scrolling box) while more lies below it, and not at its end or where all fits (`data-more` of `ui/region.ts`).
   "History": the list,
   and the facts with the timeline of a clean, as columns. When the clean shows a
   map, the map comes first, above the facts and the timeline, across both of their
@@ -74,7 +74,9 @@ does today.
   a twentieth of that box, so on the smaller map they lie closer and more of
   them join into groups. Where a pin lies at the edge of the map in a fixed
   view, it may reach over the padding of the panel (`.fixed > .panel:has(.map-pin)`
-  only), so that its marker is not cut off.
+  only), so that its marker is not cut off; in the side column, which is at the
+  right edge of the card, its map is 8px narrower for that (`padding-inline-end`
+  of Scena), as the picture lies a little beyond the whole map.
 - The three zoom buttons of the map are one pill inside the map, in the lower
   right corner of the full box the view fits the map in (not of the smaller map,
   nor of a view that is larger than that box), 8px from its edges, on every
@@ -241,12 +243,17 @@ What the card does today, in every panel:
   filters (32px high) and the zoom buttons and pins of the map (at least 32px).
 - **Keyboard and focus:** everything that can be used is reached with Tab, in
   the order of reading; a box that scrolls on its own is a region with a name.
-  In "Now" Tab goes by zones, Lista, Scena, Szczegoly, each block in the order
-  it has there; on a phone, where the zones have no box, in the order of the
-  blocks on the screen (rule 7 and Layout). The focus is shown with an outline
+  In "Now" Tab follows the zones in reading order, Lista, Scena, Szczegoly, each
+  block in the order it has in its zone. On a phone, where the blocks are
+  reordered by CSS `order` (the order of the boards), Tab can differ from the
+  order on the screen; it is the order of the zones, not of the screen (the
+  owner's decision: the markup is the one tree of rule 8). The focus is shown with an outline
   in the primary colour, drawn inside where something scrolls so that it is not
   cut off. When content goes, the focus moves to what took its place, not to
-  the page; the steps of a last clean that a newer clean replaces give it to
+  the page; a box that stops scrolling while it has the focus (the window got
+  lower and its zone scrolls instead, or the other way round) gives it to the
+  box that scrolls now, not to the page; the steps of a last clean that a newer
+  clean replaces give it to
   "Details" (to the headline of the last clean without a History tab), if they
   had it.
 - **Nothing jumps:** "Show earlier" opens below its button; the steps of a
