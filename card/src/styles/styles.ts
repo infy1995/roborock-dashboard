@@ -129,7 +129,11 @@ nav {
   margin-top: 4px;
   border-bottom: 1px solid var(--divider-color);
 }
+/* The icon of a tab before its label, both in the colour of the tab. */
 nav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   border-bottom: 2px solid transparent;
   color: var(--secondary-text-color);
 }
@@ -153,9 +157,9 @@ nav button[aria-current] {
   box-sizing: border-box;
   padding: 8px 16px 12px;
   border: 1px solid var(--divider-color);
-  /* The radius of the theme's cards, at most that of a small frame. A panel
+  /* The radius of the theme's cards, at most 12px. A panel
      view makes its card square and keeps the theme's radius aside. */
-  border-radius: min(var(--restore-card-border-radius, var(--ha-card-border-radius, 12px)), 8px);
+  border-radius: min(var(--restore-card-border-radius, var(--ha-card-border-radius, 12px)), 12px);
 }
 .section + .section {
   margin-top: 16px;
@@ -368,7 +372,7 @@ ol, ul {
 /* How the clean ended: its icon, in the colour of what it means. */
 .record-state {
   display: grid;
-  color: var(--success-color, #43a047);
+  color: var(--rr-success-ink);
 }
 .record-state.interrupted {
   color: var(--rr-warning-ink);
@@ -396,7 +400,7 @@ ol, ul {
   font-size: 13px;
 }
 .result-mark > .icon {
-  color: var(--success-color, #43a047);
+  color: var(--rr-success-ink);
 }
 .result-mark.interrupted > .icon {
   color: var(--rr-warning-ink);

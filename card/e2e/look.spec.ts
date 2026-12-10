@@ -97,7 +97,7 @@ for (const state of ['photos', 'warnings', 'cleaning'] as const) {
       expect(seen.unshared, name).toEqual([]);
       expect(seen.frames, name).toHaveLength(1);
       // Round as the theme's cards, also where the panel view makes the card square.
-      expect(seen.radius, name).toEqual(['8px']);
+      expect(seen.radius, name).toEqual(['12px']);
       expect(seen.framed, name).toEqual([]);
       expect(seen.colours, name).toHaveLength(1);
       expect(seen.nested, name).toBe(0);
