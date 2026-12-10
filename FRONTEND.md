@@ -29,8 +29,8 @@ does today.
   `card/src/ui/panel-layout.tsx`), which Photos takes over next. In History
   List holds the list of cleans (on a phone, with a clean open, the way back
   instead), Stage the map of the shown clean, or a line at its top (no map, or
-  the notice of a record that loads or failed), and Details its facts and its
-  timeline; while no clean is shown and none is listed (the history loads,
+  the notice of a record that loads or failed), and Details its heading, its
+  facts and its timeline, in this order; while no clean is shown and none is listed (the history loads,
   failed or is empty), the notice of the list stands alone across the panel,
   without zones, and a clean opened meanwhile keeps its zones. In "Now" List holds what is to be read
   (the warnings first, then "This clean" or the Dock, the parts, the totals and
@@ -44,14 +44,25 @@ does today.
   - the side column (`medium`, and `wide` below 1300px): List on the left (a
     third of the width, 280 to 340px), the map above Details on the right;
   - three columns (`wide` and `full`): List and Details 340px, the map in
-    the middle, 20px between them.
+    the middle, 20px between them. History follows its board there
+    (`history-wide`): the map, then the heading and the facts under it in the
+    middle column (12px between them), the timeline alone in the third; Details
+    has no box of its own then, the stylesheet places its blocks, and the DOM
+    keeps their order for Tab. Where a lower window would leave the map less
+    than 16rem with them (`cramped`, measured by History's `arrange`), the
+    heading and the facts move into the third column above the timeline, which
+    scrolls as a whole, and come back when the window grows (the bound is one
+    way, so it never flips at the edge). A clean without a past timeline takes
+    two columns, the clean in all of the right part. On a phone History's
+    order is the way back, the heading, the map, the facts, the timeline.
 - In a panel view that fills the window the page does not scroll; the zones
   do, in a window at least 650px high (`TALL` of `card/src/ui/form.ts`). In a
   lower one the view is not fixed: the card grows with its content and the page
   scrolls, as a card does (for example at 150% display scaling on a 1080p
   screen). A box that scrolls on its own is a named region the keyboard reaches
   (`useScrollRegions` of `card/src/ui/region.ts` names exactly the boxes the
-  stylesheet lets scroll).
+  stylesheet lets scroll, and never a wrapper without a box of its own,
+  `display: contents`, whatever its overflow).
 - What scrolls in that view today: in "Now" List (the region "Now"), with the
   warnings fixed at its top and never over the focus; Stage never, the map fills
   it and stays in view; in Details the list of steps of its block (the region
@@ -72,12 +83,22 @@ does today.
   scrolls on its own beside the clean also in a card, at most as high as the
   window less 14rem (at least 28rem, never more than the window), the page
   scrolling around it, and grows by 20 with every "Show older"; Stage never,
-  the map fills it and stays in view, and the wheel over it zooms, as on "Now";
-  Details, the facts and the timeline of the clean, scrolls as a whole (the
-  region "Clean"; nothing inside it scrolls on its own). In the side column the
-  map takes about 55% of the right column, at least 16rem, and gives way as
-  "Now"'s does (`fitMap`); without a map frame its line stands at the top of
-  Stage and Details takes the rest. In a card that is not fixed the page
+  the map fills it and stays in view, and the wheel over it zooms, as on "Now".
+  In three columns only the steps of the timeline scroll (the region
+  "Timeline"), below its head, which stays in place, and the map takes what
+  the heading and the facts leave it; cramped, Details scrolls as a whole in
+  the third column (the region "Clean", the steps then not on their own), and a
+  focus in the steps goes to it and back. In the side column Details, the
+  heading, the facts and the timeline of the clean, scrolls as a whole (the
+  region "Clean"; nothing inside it scrolls on its own); the map takes about
+  55% of the right column, at least 16rem, and gives way as "Now"'s does
+  (`fitMap`). Without a map frame its line stands at the top of Stage: in the
+  side column Details takes the rest, in three columns the heading and the
+  facts follow right under the line (the facts as high as their content), and
+  cramped, which only a very large text in a low window gives, the line stands
+  alone in the middle column, the one empty band the card has. In a card that
+  is not fixed the same arrangement stands with the page scrolling (never
+  cramped), the timeline as high as its steps. In a card that is not fixed the page
   scrolls the clean and the wheel over the map scrolls the page (Ctrl zooms);
   on a phone the map is at most half the window high. "Photos": the photos,
   below the tabs.
@@ -123,7 +144,22 @@ does today.
    frame inside a frame": a tile (`StatGrid`) in a section is a tinted area
    without a border (`--rr-tile`, a little more towards the text), radius 8px.
    Not sections: the header and the tabs, the heading and summary of a panel,
-   the map, the photo viewer and the obstacle dialog.
+   the map, the photo viewer and the obstacle dialog, and the heading of a
+   clean in History.
+- How a clean ended has one look wherever its headline stands (the last clean
+  of "Now", a clean in History): its icon and its word, 13px, beside the
+  headline (`ResultMark` and `CleanHeadline` of `ui/blocks.tsx`), never a pill.
+  History's heading is 24px; its facts are one section without a title, the
+  tiles (Area, Time "15 min, until 09:00", Mop washes, Dust emptying, a dash
+  where not reported) and then the rows (Started from, Type, Finish reason,
+  Passes, Error), the tiles in one row and the rows in two columns under the map
+  of three columns, 2×2 and one column elsewhere.
+- History's list is one section: the cleans grouped per day under a quiet 12px
+  label in the secondary colour (a group label, not a heading), a divider above
+  every day but the first and none between the rows; a row has 8px of padding
+  and a radius of 8px, the shown one a tint of the primary colour (16%) with its
+  time in the strong primary ink. On a phone a row ends in a chevron in the
+  secondary colour, as it opens the clean in place of the list.
 - The header is the vacuum's name (16px), its state in a pill (`Chip`, 26px high,
   13px: the primary tint while it cleans or returns, the warning tint for an
   error, otherwise neutral with a dot, green while docked; the row wraps, so a
@@ -267,7 +303,11 @@ What the card does today, in every panel:
   In "Now" and History Tab follows the zones in reading order, List, Stage,
   Details, each block in the order it has in its zone; in History the list
   (or, on a phone with a clean open, the way back, first), the map's pins and
-  buttons, then the clean. On a phone, where the blocks are
+  buttons, then the clean (its heading, facts and timeline), also in three
+  columns, where the stylesheet places them. The way back shows "‹ History"
+  and is named "Back to History" ("Wróć do listy: Historia"): a button named
+  "History" alone would be the tab's. The days of the list are groups named by
+  their labels, so a screen reader names the day as it enters its rows. On a phone, where the blocks are
   reordered by CSS `order` (the order of the boards), Tab can differ from the
   order on the screen; it is the order of the zones, not of the screen (the
   owner's decision: the markup is the one tree of rule 8). The focus is shown with an outline

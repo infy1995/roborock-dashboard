@@ -308,11 +308,14 @@ turned them on and they double the pins, turn them off there.
 
 ## History
 
-The past cleans of the [clean history](entities.md#clean-history), grouped by
-day, the newest first. A row shows the time the clean began, the area including
+The past cleans of the [clean history](entities.md#clean-history), in one list
+grouped by day under a small label (Today, Yesterday, then the date), the newest
+first. A row shows the time the clean began, the area including
 repeated passes and the duration, and below them how it was started. At the
 right of the row an icon says how the clean ended: a check mark in a circle for a completed one, a warning triangle for an
-interrupted one. Screen readers hear the result of every clean.
+interrupted one; on a phone an arrow follows it, as the row opens the clean in
+place of the list. The clean shown beside the list has its row tinted. Screen
+readers hear the result of every clean, and the day as they enter its cleans.
 
 The list starts with the 20 newest cleans, and "Show older" adds 20 more. While
 the history is first being filled, "Loading older cleans" stands above it. If
@@ -327,16 +330,19 @@ side by side, on the same [three zones](#where-things-stand) as "Now":
 
 | Width inside the card | Layout |
 | --- | --- |
-| below 700 px | The list, or the clean you selected with "Back" to the list above its map, its details and its [timeline](#timeline). |
+| below 700 px | The list, or the clean you selected: "‹ History" back to the list, the day and time of the clean, its map, its details and its [timeline](#timeline). |
 | 700 to 1299 px | The list in a column on the left; on the right the [map of the clean](#map-of-the-clean), with the details and the timeline under it. |
-| from 1300 px | Three columns: the list, the map of the clean, and its details with the timeline. |
+| from 1300 px | Three columns: the list; the map of the clean with its day and time and its details under it; the timeline. A clean without a timeline takes the two right columns. |
 
 As with the [map](#map), the card returns to fewer columns only 24 px below
 those widths. The list scrolls by itself, also in a card, at most as high as
 the window less 14 rem (at least 28 rem, never higher than the window), and stays
 where you scrolled it when a new clean arrives; when you open the history again,
 it shows the row of the clean you opened. In a [panel view](#panel-view) the map
-stays in view while the details scroll.
+stays in view while the details scroll. In three columns of a panel view whose
+window is too low for the map with the details under it (16 rem of map), the
+day and time and the details move to the third column above the timeline and
+scroll with it, and come back when the window grows.
 
 Until you select a clean, the newest one is shown, and its row is marked. A clean
 that arrives later does not take its place while the list holds the shown one. The
@@ -346,23 +352,26 @@ for it, which may show "Loading…" while the integration asks the robot. When t
 card is narrowed to one column, that clean is closed again, while a clean you selected
 stays open. While the history is loading, empty or cannot be loaded, its notice
 stands alone across the card; from 700 px a clean you opened meanwhile stays
-beside it, below that the clean replaces the list and the notice until "Back".
+beside it, below that the clean replaces the list and the notice until "‹ History".
 
 ### Details of a clean
 
-Select a clean to see its details:
+Select a clean to see its details, four tiles and then rows, with a dash for a
+value the robot did not report:
 
 | Detail | Meaning |
 | --- | --- |
 | Area | The cleaned area including repeated passes, as in the Roborock app. |
-| Duration, End | The cleaning time and the time of day the clean ended. |
-| Started from, Type, Finish reason | How it was started, what was cleaned and why it ended. |
-| Passes, Mop washes | The number of passes and of mop washes the robot recorded. |
+| Time | The cleaning time and the time of day the clean ended, for example "15 min, until 09:00". |
+| Mop washes | The number of mop washes the robot recorded. |
 | Dust emptying | The number of times the dock emptied the dust bin, if the vacuum reports a number; otherwise "Yes" or "No". |
+| Started from, Type, Finish reason | How it was started, what was cleaned and why it ended. |
+| Passes | The number of passes the robot recorded. |
 | Error | The robot error recorded for the clean by name, or "None". |
 
 Above them are the day and time the clean began and whether it was completed or
-interrupted. In one column "Back" returns to the list; the opened clean stays
+interrupted, as an icon and its word. In one column "‹ History" returns to the
+list (screen readers hear "Back to History"); the opened clean stays
 open while you look at "Now". Open details follow the history: if the record
 changes, as after its [second read](entities.md#clean-history), they show the new
 values. A clean that cannot be read right now says so; open it again later.
@@ -404,9 +413,11 @@ map of the same floor as it is today, never the map of another floor:
 
 ### Timeline
 
-"Timeline", below the details or, in a wide card, beside them, shows the steps of
+"Timeline", below the details or, in three columns, beside them, shows the steps of
 the clean, chosen and worded as [while the vacuum cleans](#while-the-vacuum-cleans),
-but all of them at once and with no room marked as being cleaned. In place of the
+but all of them at once, from the first, and with no room marked as being
+cleaned. In three columns of a panel view its title stays in place and only the
+steps scroll; in a lower window it scrolls with the details above it. In place of the
 steps it may say:
 
 | Text | Meaning |
