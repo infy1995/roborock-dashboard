@@ -28,6 +28,35 @@ export function beganAt({ begin }: { begin: string | null }): number {
 const DATE_LOCALES = { en: 'en-GB', pl: 'pl-PL' };
 
 /**
+ * The day of a time for a narrow cell: today or yesterday, then a short weekday
+ * and the day and month as numbers (Sat 13.06); a day of another year has no
+ * weekday and ends in the two-digit year (13.06.25).
+ */
+export function shortDayLabel(iso: string | null, now: Date, t: Translate, language: string): string {
+  const date = toDate(iso);
+  if (date === null) {
+    return DASH;
+  }
+  const day = date.toDateString();
+  if (day === now.toDateString()) {
+    return t('format.today');
+  }
+  if (day === new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toDateString()) {
+    return t('format.yesterday');
+  }
+  const two = (n: number) => String(n).padStart(2, '0');
+  const numbers = `${two(date.getDate())}.${two(date.getMonth() + 1)}`;
+  if (date.getFullYear() !== now.getFullYear()) {
+    return `${numbers}.${two(date.getFullYear() % 100)}`;
+  }
+  // Polish short weekdays end in a dot, which the date after it does not need.
+  const weekday = new Intl.DateTimeFormat(DATE_LOCALES[localeFor(language)], { weekday: 'short' })
+    .format(date)
+    .replace(/\.$/, '');
+  return `${weekday} ${numbers}`;
+}
+
+/**
  * The day of a time: today, yesterday or the weekday and date, with the year if
  * it is not that of `now`.
  */

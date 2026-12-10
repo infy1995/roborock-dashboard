@@ -1,6 +1,6 @@
 import type { TimelineEvent } from '../data/types';
 import { createTranslator } from '../i18n';
-import { dayLabel, formatTime } from './dates';
+import { dayLabel, formatTime, shortDayLabel } from './dates';
 import {
   errorName,
   eventLabel,
@@ -95,6 +95,25 @@ describe('dates', () => {
     expect(dayLabel(at(2025, 11, 30), newYear, pl, 'pl')).toBe('Wtorek, 30 grudnia 2025');
     // The same day and month, a year earlier.
     expect(dayLabel(at(2025, 1, 27), now, en, 'en')).toBe('Thursday, 27 February 2025');
+  });
+
+  it('shortens other days to a weekday and a numeric date, to fit a narrow cell', () => {
+    expect(shortDayLabel(iso(1, 27), now, en, 'en')).toBe('Fri 27.02');
+    expect(shortDayLabel(iso(1, 27), now, pl, 'pl')).toBe('pt 27.02');
+    expect(shortDayLabel(iso(0, 3), now, en, 'en')).toBe('Sat 03.01');
+    expect(shortDayLabel(iso(0, 3), now, pl, 'pl')).toBe('sob 03.01');
+    expect(shortDayLabel(iso(1, 27), now, en, 'de')).toBe('Fri 27.02');
+  });
+
+  it('keeps today and yesterday and drops the weekday for the year of an older day', () => {
+    expect(shortDayLabel(iso(2, 1, 0), now, en, 'en')).toBe('Today');
+    expect(shortDayLabel(iso(1, 28), now, pl, 'pl')).toBe('Wczoraj');
+    const at = (year: number, month: number, day: number) =>
+      new Date(year, month, day, 12).toISOString();
+    expect(shortDayLabel(at(2025, 5, 13), now, en, 'en')).toBe('13.06.25');
+    expect(shortDayLabel(at(2025, 5, 13), now, pl, 'pl')).toBe('13.06.25');
+    expect(shortDayLabel(null, now, en, 'en')).toBe(DASH);
+    expect(shortDayLabel('never', now, en, 'en')).toBe(DASH);
   });
 
   it('keeps today and yesterday across New Year', () => {

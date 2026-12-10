@@ -253,7 +253,7 @@ ol, ul {
 .step {
   display: grid;
   grid-template-columns: 3em 28px minmax(0, 1fr);
-  column-gap: 10px;
+  column-gap: 8px;
 }
 .step time {
   padding-top: 8px;
@@ -378,10 +378,14 @@ ol, ul {
   color: var(--rr-warning-ink);
 }
 /* Beside the last clean the time comes with its day, in a track as wide for every
-   row so that the areas line up; the board's 92px, wrapping where a long day
-   (Polish names) does not fit, which the board does not show. */
+   row so that the areas line up; the board's 92px plus 8px, as a short date with
+   a weekday (Wed 10.06, 10:00) is wider than the board's text, on one line as on
+   the board. */
 .previous-clean {
-  grid-template-columns: 92px minmax(0, 1fr) auto;
+  grid-template-columns: 100px minmax(0, 1fr) auto;
+}
+.previous-clean time {
+  white-space: nowrap;
 }
 .record time {
   color: var(--secondary-text-color);

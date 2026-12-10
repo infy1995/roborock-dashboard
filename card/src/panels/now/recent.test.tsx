@@ -6,7 +6,7 @@ import type { VacuumFacts } from '../../data/facts';
 import type { Loadable } from '../../data/hooks';
 import { PhotoChanges } from '../../data/photo-changes';
 import type { HistoryPayload, LivePayload, RecordPayload, RecordSummary } from '../../data/types';
-import { dayLabel, formatTime } from '../../format/dates';
+import { formatTime, shortDayLabel } from '../../format/dates';
 import { typeName } from '../../format/labels';
 import { createTranslator } from '../../i18n';
 import { button, mount, noFacts, settle, texts } from '../../testing/fake-hass';
@@ -287,7 +287,7 @@ describe('the cleans before the last one', () => {
       rows.map((row) => [...row.querySelectorAll('time, .record-line')].map((part) => part.textContent)),
     ).toEqual(
       [1, 2, 3].map((days) => [
-        `${dayLabel(five[days].begin, new Date(), t, 'en')}, ${formatTime(five[days].begin)}`,
+        `${shortDayLabel(five[days].begin, new Date(), t, 'en')}, ${formatTime(five[days].begin)}`,
         `25 m² in ${15 + days} min`,
         typeName('start_type', five[days].start_type, t),
       ]),

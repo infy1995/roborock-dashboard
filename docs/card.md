@@ -118,7 +118,8 @@ and for a robot without timelines of past cleans. While the history is still
 empty the card says so, or that older cleans are being loaded.
 
 Under the last clean, "Before that" lists the three cleans before it, each with
-its day and start time, area and duration, how it was started, and an icon for
+its day and start time (today, yesterday, or a short date such as "Sat 13.06,
+10:00", with the year at the end for an older year), area and duration, how it was started, and an icon for
 how it ended (a check mark or a warning triangle); select one to open it in the
 history. A "History" link beside the title opens the tab. With no History tab
 the rows are not buttons and there is no link. "In total" shows the number of

@@ -757,15 +757,19 @@ test('the cleans before the last one keep the result icon on the right of a long
       const when = row.querySelector('time')!.getBoundingClientRect();
       const what = row.querySelector('.record-text')!.getBoundingClientRect();
       const state = row.querySelector('.record-state')!.getBoundingClientRect();
+      const time = row.querySelector('time')!;
       return [
         Math.round(state.right - row.getBoundingClientRect().right),
         what.left >= when.right - 1,
         state.left >= what.right - 1,
+        // The day and time on one line that fits its cell.
+        when.height < 2 * parseFloat(getComputedStyle(time).lineHeight),
+        time.scrollWidth <= time.clientWidth,
       ];
     }),
   );
-  // The icon at the right edge, after the day and time and the text, whatever wraps.
-  expect(place).toEqual(place.map(() => [0, true, true]));
+  // The icon at the right edge, after the day and time and the text, the time on one line.
+  expect(place).toEqual(place.map(() => [0, true, true, true, true]));
 });
 
 test('the tiles say what is due and what to look at', async ({ page }) => {
