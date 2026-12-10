@@ -92,6 +92,12 @@ function applyLook(): void {
 /** What Home Assistant tells a card of the view it is in. */
 const layout = () => (switches.view.value === 'panel' ? 'panel' : undefined);
 
+/** The `hass` of a connection, with the theme as Home Assistant tells it. */
+const hassOf = (connection: ReturnType<typeof createFakeHass>) => ({
+  ...connection.hass(switches.lang.value),
+  themes: { darkMode: switches.theme.value === 'dark' },
+});
+
 /** A new card and a new connection: each state starts afresh. */
 function start(): void {
   const created = createFakeHass(switches.state.value as Scenario, (text) => {
@@ -107,7 +113,7 @@ function start(): void {
   card = document.createElement(CARD_TYPE) as RoborockDashboardCard;
   card.setConfig({ type: `custom:${CARD_TYPE}`, entity: fake.entityId });
   card.layout = layout();
-  card.hass = fake.hass(switches.lang.value);
+  card.hass = hassOf(fake);
   stage.replaceChildren(card);
 }
 
@@ -117,9 +123,12 @@ switches.state.addEventListener('change', () => {
 });
 switches.lang.addEventListener('change', () => {
   applyLook();
-  card.hass = fake.hass(switches.lang.value);
+  card.hass = hassOf(fake);
 });
-switches.theme.addEventListener('change', applyLook);
+switches.theme.addEventListener('change', () => {
+  applyLook();
+  card.hass = hassOf(fake);
+});
 switches.width.addEventListener('change', applyLook);
 switches.view.addEventListener('change', () => {
   applyLook();
@@ -127,7 +136,7 @@ switches.view.addEventListener('change', () => {
 });
 next.addEventListener('click', () => {
   fake.next();
-  card.hass = fake.hass(switches.lang.value);
+  card.hass = hassOf(fake);
 });
 lose.addEventListener('click', () => {
   const current = fake;
@@ -138,11 +147,11 @@ lose.addEventListener('click', () => {
       lose.disabled = false;
       next.disabled = false;
       // As Home Assistant does after `ready`: new states, which the map waits for.
-      card.hass = current.hass(switches.lang.value);
+      card.hass = hassOf(current);
     }
   });
   // As Home Assistant does while it has no connection.
-  card.hass = { ...current.hass(switches.lang.value), connected: false };
+  card.hass = { ...hassOf(current), connected: false };
 });
 
 applyLook();

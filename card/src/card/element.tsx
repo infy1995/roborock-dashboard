@@ -165,6 +165,8 @@ export class RoborockDashboardCard extends HTMLElement {
   }
 
   private update(): void {
+    // The stylesheet picks its colours of text and icons by this (see `STYLES`).
+    this.toggleAttribute('dark', this._hass?.themes?.darkMode === true);
     // A detached card renders nothing, so it cannot subscribe and be forgotten.
     if (this.isConnected && this.config && this._hass) {
       // From the first time on, so that no loss is missed.

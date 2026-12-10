@@ -25,6 +25,22 @@ const SIDE = ':is(:has(> .tiles), :has(> .now-warnings), .cleaning)';
 export const STYLES = `
 :host {
   display: block;
+  /* The colour of a meaning as text or an icon. On a light card the theme's
+     colour is too faint (the warning orange is 2:1 on white), so it is mixed with
+     the text colour; on a dark card (the host has \`dark\`, from
+     \`hass.themes.darkMode\`) the theme's own colour is used, as on the boards. */
+  --rr-warning-ink: color-mix(in srgb, var(--warning-color) 55%, var(--primary-text-color));
+  --rr-primary-ink: color-mix(in srgb, var(--primary-color) 55%, var(--primary-text-color));
+  --rr-success-ink: color-mix(
+    in srgb,
+    var(--success-color, #43a047) 55%,
+    var(--primary-text-color)
+  );
+}
+:host([dark]) {
+  --rr-warning-ink: var(--warning-color);
+  --rr-primary-ink: var(--primary-color);
+  --rr-success-ink: var(--success-color, #43a047);
 }
 ha-card {
   display: block;
@@ -154,6 +170,8 @@ nav button[aria-current] {
 }
 /* The warnings: the one variant, in the warning colour. */
 .section-warning {
+  /* The raw colour in every theme on purpose: the border is decoration, the
+     title and icon inside carry the meaning (and the contrast). */
   border-color: var(--warning-color);
 }
 /* Icon and title on the left, an optional action on the right. */
@@ -168,8 +186,7 @@ nav button[aria-current] {
   min-width: 0;
 }
 .section-warning .section-head > .icon {
-  /* The warning colour is faint on a light card: a darker mix of it. */
-  color: color-mix(in srgb, var(--warning-color) 55%, var(--primary-text-color));
+  color: var(--rr-warning-ink);
 }
 .section-action {
   min-height: 40px;
@@ -300,16 +317,19 @@ ol, ul {
   margin-top: 4px;
   border-radius: 50%;
   background: color-mix(in srgb, var(--tone) 18%, var(--card-background-color));
-  color: color-mix(in srgb, var(--tone) 55%, var(--primary-text-color));
+  color: var(--ink);
 }
 .node.start {
   --tone: var(--primary-color);
+  --ink: var(--rr-primary-ink);
 }
 .node.finish {
   --tone: var(--success-color, #43a047);
+  --ink: var(--rr-success-ink);
 }
 .node.warning {
   --tone: var(--warning-color);
+  --ink: var(--rr-warning-ink);
 }
 .node.other {
   background: var(--secondary-background-color);
@@ -318,11 +338,11 @@ ol, ul {
 /* A problem is told by the colour of its node and label and its icon; the label
    is not underlined. */
 .warning .step-label {
-  color: color-mix(in srgb, var(--warning-color) 55%, var(--primary-text-color));
+  color: var(--rr-warning-ink);
 }
 /* The room being cleaned, the one thing that stands out. */
 .current .step-label {
-  color: color-mix(in srgb, var(--primary-color) 60%, var(--primary-text-color));
+  color: var(--rr-primary-ink);
   font-weight: 700;
 }
 .current .node {
@@ -351,7 +371,7 @@ ol, ul {
   color: var(--success-color, #43a047);
 }
 .record-state.interrupted {
-  color: color-mix(in srgb, var(--warning-color) 55%, var(--primary-text-color));
+  color: var(--rr-warning-ink);
 }
 /* Beside the last clean the time comes with its day, in a track as wide for every
    row so that the areas line up; the board's 92px, wrapping where a long day
@@ -379,7 +399,7 @@ ol, ul {
   color: var(--success-color, #43a047);
 }
 .result-mark.interrupted > .icon {
-  color: color-mix(in srgb, var(--warning-color) 55%, var(--primary-text-color));
+  color: var(--rr-warning-ink);
 }
 .history > .notice:first-child:not(:last-child) {
   margin-bottom: 12px;
@@ -984,7 +1004,7 @@ dt {
 }
 /* A part that is due: its icon and the word in the warning colour. */
 .part.due > .icon {
-  color: color-mix(in srgb, var(--warning-color) 55%, var(--primary-text-color));
+  color: var(--rr-warning-ink);
 }
 /* The name with the hours used of its life below, small and quiet; the share
    left at the right whatever the name does. */
@@ -1004,7 +1024,7 @@ dt {
   font-variant-numeric: tabular-nums;
 }
 .part-left.replace {
-  color: color-mix(in srgb, var(--warning-color) 55%, var(--primary-text-color));
+  color: var(--rr-warning-ink);
   font-weight: 500;
 }
 .part-bar {

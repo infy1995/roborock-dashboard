@@ -59,15 +59,28 @@ export async function tabNames(card: Locator): Promise<string[]> {
 
 /**
  * Says that the text colour of an element is the warning colour as the card
- * uses it for text and icons: a darker mix of it with the text colour, so that
- * it is read on a light card too, still orange (red above green above blue).
+ * uses it for text and icons, in the demo's theme: on a light card 55% of it
+ * mixed with the text colour (#ffa600 and #141414), on a dark card the theme's
+ * own #ffa600. Compared in sRGB, 0 to 1, whatever the form the browser reports.
  */
-export async function expectWarmColour(element: Locator): Promise<void> {
-  const channels = await element.evaluate((node) =>
-    (getComputedStyle(node).color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number),
+export async function expectWarningInk(
+  element: Locator,
+  theme: 'light' | 'dark' = 'light',
+): Promise<void> {
+  const seen = await element.evaluate((node) => {
+    const [first, ...rest] = getComputedStyle(node).color.match(/[\d.]+/g)!.map(Number);
+    const scale = getComputedStyle(node).color.startsWith('rgb') ? 255 : 1;
+    return [first, ...rest.slice(0, 2)].map((value) => value / scale);
+  });
+  const wanted =
+    theme === 'light'
+      ? [0.55 * 1 + 0.45 * (20 / 255), 0.55 * (166 / 255) + 0.45 * (20 / 255), 0.45 * (20 / 255)]
+      : [1, 166 / 255, 0];
+  seen.forEach((value, index) =>
+    expect(Math.abs(value - wanted[index]), `${theme} warning ink: ${seen.join(' ')}`).toBeLessThan(
+      0.01,
+    ),
   );
-  const [red, green, blue] = channels;
-  expect(red > green && green > blue, `a warm colour: ${channels.join(' ')}`).toBe(true);
 }
 
 /** Sets the width the page gives the card. */

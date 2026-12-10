@@ -33,6 +33,8 @@ export interface Hass {
   devices?: Record<string, { identifiers: [string, string][] } | undefined>;
   config: { components: string[] };
   language: string;
+  /** The theme in use; `darkMode` is what the user (or the system) chose. */
+  themes?: { darkMode?: boolean };
   formatEntityState(state: HassEntity): string;
   callWS<T>(message: object): Promise<T>;
   connection: HassConnection;

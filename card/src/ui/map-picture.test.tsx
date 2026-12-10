@@ -4,7 +4,7 @@ import { createTranslator } from '../i18n';
 import { STYLES } from '../styles/styles';
 import { fakeHass, mount } from '../testing/fake-hass';
 import { ICONS } from './icons';
-import { MapPicture,type OverlayPlace, type ShapeMemory } from './map-picture';
+import { MapPicture, type OverlayPlace, type ShapeMemory } from './map-picture';
 import type { ZoomMemory } from './zoom-store';
 
 const t = createTranslator('en');

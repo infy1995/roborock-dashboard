@@ -1,7 +1,7 @@
 // The history and one clean of it, in every state a person can see them, in a
 // narrow card; history-wide.spec.ts has the columns.
 import type { Locator, Page } from '@playwright/test';
-import { expect, expectWarmColour, openDemo, setNarrow, shot, test } from './card';
+import { expect, expectWarningInk, openDemo, setNarrow, shot, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the days.
 const NOON = new Date('2026-06-15T12:00:00Z');
@@ -68,7 +68,7 @@ test('an interrupted clean is marked in the list', async ({ page }) => {
   const mark = row.locator('.record-state.interrupted');
   await expect(mark.locator('svg')).toHaveAttribute('aria-label', 'Interrupted');
   await expect(mark).toBeVisible();
-  await expectWarmColour(mark);
+  await expectWarningInk(mark);
   await expect(row).toHaveAccessibleName('09:45, 10 m² in 7 min, Unknown, Interrupted');
 });
 

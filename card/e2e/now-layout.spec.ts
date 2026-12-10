@@ -6,7 +6,7 @@ import type { Locator, Page } from '@playwright/test';
 import {
   drawn,
   expect,
-  expectWarmColour,
+  expectWarningInk,
   loadedMap,
   openDemo,
   setWidth,
@@ -795,7 +795,7 @@ test('the tiles say what is due and what to look at', async ({ page }) => {
     expect(new Set(level.map(([, right]) => right)).size).toBe(1);
   }).toPass({ timeout: 5000 });
   // "Replace" in the warning colour, its bar empty; the others filled by what is left.
-  await expectWarmColour(parts.locator('.replace'));
+  await expectWarningInk(parts.locator('.replace'));
   await expect(parts.nth(2).locator('.part-bar')).toHaveAttribute('style', /--left: ?0;?$/);
   await expect(parts.nth(4).locator('.part-bar')).toHaveAttribute('style', /--left: ?0\.7;?$/);
   // A warning has the frame and the mark of a warning.

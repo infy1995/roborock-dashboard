@@ -1,7 +1,7 @@
 // Every section of every tab is the card's one section: the same frame, padding
 // and title, no frame inside a frame; only the warnings have their own colour.
 // The tabs are walked by their buttons, so that one added later is checked too.
-import { drawn, expect, openDemo, tabNames, test } from './card';
+import { drawn, expect, expectWarningInk, openDemo, tabNames, test } from './card';
 
 /** What each section, each title and each frame of the tab shown looks like. */
 const look = (panel: Element) => {
@@ -181,12 +181,14 @@ const faint = (panel: Element) => {
 };
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`sections, nodes and tiles meet 4.5:1 for text and 3:1 for icons in ${theme}`, async ({
+  test(`sections and timeline nodes meet 4.5:1 for text and 3:1 for icons in ${theme}`, async ({
     page,
   }) => {
     /**
      * What the walk saw of the parts that matter, so that it cannot pass on
-     * nothing. Tiles (`.stat`) are checked too, but no tab shows one yet.
+     * nothing. Number tiles (`.stat`) are not measured by this test: no tab
+     * renders one yet, so `faint` only has their selectors ready. The task that
+     * first renders a `.stat` counts them here and expects at least one.
      */
     const seen = { nodes: 0, warnings: 0 };
     for (const state of ['photos', 'warnings', 'cleaning'] as const) {
@@ -209,6 +211,8 @@ for (const theme of ['light', 'dark'] as const) {
         // A problem is told by its colour and icon, with no underline.
         for (const label of await warnings.locator('.step-label').all()) {
           expect(await label.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe('none');
+          // The theme's own colour on a dark card, a darker mix of it on a light one.
+          await expectWarningInk(label, theme);
         }
       }
     }

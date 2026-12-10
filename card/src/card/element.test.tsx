@@ -35,6 +35,27 @@ describe('element', () => {
     vi.unstubAllGlobals();
   });
 
+  it('has the dark attribute while the theme of Home Assistant is dark, and follows it', async () => {
+    const { element } = await add(config);
+    expect(element.hasAttribute('dark')).toBe(false);
+    await settle(() => {
+      element.hass = fakeHass({ themes: { darkMode: true } });
+    });
+    expect(element.hasAttribute('dark')).toBe(true);
+    await settle(() => {
+      element.hass = fakeHass({ themes: { darkMode: false } });
+    });
+    expect(element.hasAttribute('dark')).toBe(false);
+    await settle(() => {
+      element.hass = fakeHass({ themes: { darkMode: true } });
+    });
+    await settle(() => {
+      // A `hass` that says nothing of themes is a light one.
+      element.hass = fakeHass();
+    });
+    expect(element.hasAttribute('dark')).toBe(false);
+  });
+
   it('renders an ha-card with its styles in a shadow root', async () => {
     const { element, root } = await add(config);
     expect(root.querySelector('ha-card')).not.toBeNull();
