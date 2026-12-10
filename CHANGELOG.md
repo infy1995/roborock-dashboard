@@ -43,11 +43,11 @@ changes bump the minor version.
   vacuum cleans; the last clean shows when it began, its area and duration, and
   how it ended. Without a map "Now" says "No map" where the map was. The zoom
   buttons of a map sit on a small bar inside the map. History stands on the same
-  three zones: the list on the left, the map of the clean in the middle (or
-  above its details in the side column), its details and timeline on the right;
-  its three columns start at about 1300 px of content too. In a panel view the
-  map of a past clean stays in view while its details scroll, and the wheel over
-  it zooms, as on "Now"; the list keeps scrolling on its own also in a card.
+  three zones: the list on the left, the map of the clean in the middle with its
+  heading and details under it (above its details in the side column), its
+  timeline on the right; its three columns start at about 1300 px of content
+  too. In a panel view the map of a past clean stays in view while its details
+  scroll, and the wheel over it zooms, as on "Now"; the list keeps scrolling on its own also in a card.
   History's list is one list with a small label per day and the shown clean
   tinted; on a phone a row ends in an arrow and an opened clean leads back with
   "‹ History". A clean shows its day and time in large type with how it ended

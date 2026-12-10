@@ -342,7 +342,9 @@ it shows the row of the clean you opened. In a [panel view](#panel-view) the map
 stays in view while the details scroll. In three columns of a panel view whose
 window is too low for the map with the details under it (16 rem of map), the
 day and time and the details move to the third column above the timeline and
-scroll with it, and come back when the window grows.
+scroll with it. They come back under the map only when the window has grown
+well beyond that height (about 150 px more than where they moved, so that the
+card does not flip at the edge); opening another clean measures again.
 
 Until you select a clean, the newest one is shown, and its row is marked. A clean
 that arrives later does not take its place while the list holds the shown one. The

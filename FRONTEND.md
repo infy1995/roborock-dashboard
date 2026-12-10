@@ -51,8 +51,10 @@ does today.
     keeps their order for Tab. Where a lower window would leave the map less
     than 16rem with them (`cramped`, measured by History's `arrange`), the
     heading and the facts move into the third column above the timeline, which
-    scrolls as a whole, and come back when the window grows (the bound is one
-    way, so it never flips at the edge). A clean without a past timeline takes
+    scrolls as a whole, and come back only when the window has grown by about
+    150px more than where they moved (the bound is one way, decided by measured
+    heights, so it never flips at the edge); opening another clean measures
+    again. A clean without a past timeline takes
     two columns, the clean in all of the right part. On a phone History's
     order is the way back, the heading, the map, the facts, the timeline.
 - In a panel view that fills the window the page does not scroll; the zones
