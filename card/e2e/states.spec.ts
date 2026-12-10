@@ -3,7 +3,7 @@ import { expect, loadedMap, openDemo, shot, test } from './card';
 
 test('state cleaning', async ({ page }, testInfo) => {
   const card = await openDemo(page);
-  await expect(card.getByRole('heading', { level: 2, name: 'Kitchen', exact: true })).toBeVisible();
+  await expect(card.locator('.this-clean-room')).toHaveText('Kitchen');
   await expect(card.getByText(/Battery 82\s?%/)).toBeVisible();
   await loadedMap(card);
   await shot(card, testInfo, 'cleaning');

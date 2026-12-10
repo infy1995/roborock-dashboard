@@ -1,4 +1,4 @@
-// Where the card puts its map, and the steps or the last clean beside or below
+// Where the card puts the map in Scena, and Lista and Szczegoly beside or below
 // it, at the widths it is given, and that nothing of it is wider than the card.
 import type { Locator } from '@playwright/test';
 import type { Form } from '../src/ui/form';
@@ -19,42 +19,47 @@ import { WIDTHS } from './widths';
 // a margin around it.
 
 /**
- * The side column of a wide card, the column of the tiles left of the map from
- * 1300 px of content, the most "Now" takes of the width (100rem) and the gap
- * between two columns, in px.
+ * The side columns of three (`full`), the most "Now" takes of the width (100rem)
+ * and the gaps of the zones in a wide and a medium card, in px.
  */
-const SIDE = 352;
-const TILES = 288;
+const SIDE = 340;
 const MOST = 1600;
-const THREE = 1300;
-const GAP = 16;
+const WIDE_GAP = 20;
+const MEDIUM_GAP = 16;
 
-/** The room of the map in a wide card: beside the clean, and from 1300 px also the tiles. */
-const wideRoom = (content: number) =>
-  content >= THREE ? Math.min(content, MOST) - TILES - SIDE - 2 * GAP : content - SIDE - GAP;
+/** Lista beside Scena: a third of the width of the zones, from 280 to 340 px. */
+const lista = (content: number) => Math.min(340, Math.max(280, 0.3 * content));
 
-/** What stands beside the map or below it: the steps, or the last clean. */
-const BESIDE = '.now-columns > .steps, .now-columns > .beside';
+/** The width of Scena, which the map fills, in the content width of the card. */
+function scenaWidth(content: number, form: Form, full: boolean): number {
+  if (form === 'narrow' || form === 'split') {
+    return content;
+  }
+  if (full) {
+    return Math.min(content, MOST) - 2 * SIDE - 2 * WIDE_GAP;
+  }
+  return content - lista(content) - (form === 'wide' ? WIDE_GAP : MEDIUM_GAP);
+}
 
 /**
- * The box the whole map is fitted in is as wide as its room, but no wider than
- * the cap of its height allows, and has the proportions of the shown area; the
+ * The box the whole map is fitted in is as wide as Scena, but no wider than the
+ * cap of its height allows, and has the proportions of the shown area; the
  * whole map is drawn at 0.8 of it (the number is written out here, not taken
- * from the card). The view around it is as wide as the room and as high as that
- * box, and the map lies in its middle. The cap is 28rem (448 px), in a medium or
- * wide card the window less 14rem (224 px) if that is more.
+ * from the card). The view around it is as wide as Scena and as high as that
+ * box, and the map lies in its middle. The cap is 28rem (448 px) on a phone,
+ * 30rem (480 px) beside Lista in a card, and in three columns the window less
+ * 14rem (224 px) if that is more than 28rem.
  */
-async function expectProportions(card: Locator, form: Form) {
+async function expectProportions(card: Locator, form: Form, full = false) {
   const view = card.locator('.map-view');
   const map = card.locator('.map-zoom');
   const high = card.page().viewportSize()!.height;
-  const cap = form === 'medium' || form === 'wide' ? Math.max(448, high - 224) : 448;
+  const cap = form === 'narrow' || form === 'split' ? 448 : full ? Math.max(448, high - 224) : 480;
   await expect
     .poll(async () => {
       // `ha-card` has 16 px of padding and 1 px of border on each side.
       const content = (await card.boundingBox())!.width - 34;
-      const room =
-        form === 'narrow' ? content : form === 'wide' ? wideRoom(content) : (content - GAP) / 2;
+      const room = scenaWidth(content, form, full);
       const outer = (await view.boundingBox())!;
       const inner = (await map.boundingBox())!;
       const width = Math.min(room, (cap * 408) / 416);
@@ -72,8 +77,10 @@ async function expectProportions(card: Locator, form: Form) {
 
 /**
  * Tried until it holds: the card learns its width only after it was drawn. A
- * wide card has the three columns of "Now" (the shell's class `full`, the tiles
- * left of the map) exactly when `full` says so.
+ * wide card has the three columns of "Now" (the shell's class `full`) exactly
+ * when `full` says so: Lista, Scena and Szczegoly side by side; below that
+ * Lista beside Scena with Szczegoly under it; on a phone one column, the map
+ * above the clean.
  */
 async function expectForm(card: Locator, form: Form, full = false) {
   await expect(async () => {
@@ -81,22 +88,25 @@ async function expectForm(card: Locator, form: Form, full = false) {
     expect(classes.includes('full')).toBe(full);
     const content = (await card.boundingBox())!.width - 34;
     const map = (await card.locator('.map-frame').boundingBox())!;
-    const beside = (await card.locator(BESIDE).boundingBox())!;
-    if (form === 'narrow') {
-      expect(beside.y).toBeGreaterThanOrEqual(map.y + map.height);
-      expect(Math.abs(beside.width - content)).toBeLessThanOrEqual(1);
+    const clean = (await card.locator('.zone-szczegoly > :is(.steps, .last-clean)').boundingBox())!;
+    if (form === 'narrow' || form === 'split') {
+      expect(clean.y).toBeGreaterThanOrEqual(map.y + map.height);
+      expect(Math.abs(clean.width - content)).toBeLessThanOrEqual(1);
+      return;
+    }
+    const side = (await card.locator('.zone-lista').boundingBox())!;
+    const gap = form === 'wide' ? WIDE_GAP : MEDIUM_GAP;
+    expect(Math.abs(map.width - scenaWidth(content, form, full))).toBeLessThanOrEqual(1);
+    expect(Math.abs(map.x - (side.x + side.width + gap))).toBeLessThanOrEqual(1);
+    expect(Math.abs(map.y - side.y)).toBeLessThanOrEqual(1);
+    if (full) {
+      expect([side.width, clean.width]).toEqual([SIDE, SIDE]);
+      expect(Math.abs(clean.x - (map.x + map.width + gap))).toBeLessThanOrEqual(1);
+      expect(Math.abs(clean.y - map.y)).toBeLessThanOrEqual(1);
     } else {
-      expect(beside.x).toBeGreaterThanOrEqual(map.x + map.width);
-      // The frame has a margin of 16 px above, the column (the warnings, if any,
-      // then the clean) starts with its row.
-      const top = (await card.locator('.now-columns > :is(.now-warnings, .steps, .beside)').first().boundingBox())!;
-      expect(Math.abs(map.y - top.y)).toBeLessThanOrEqual(20);
-      const width = form === 'wide' ? SIDE : (content - GAP) / 2;
-      expect(Math.abs(beside.width - width)).toBeLessThanOrEqual(1);
-      if (full) {
-        const tiles = (await card.locator('.now-columns > .tiles').boundingBox())!;
-        expect(tiles.x + tiles.width).toBeLessThanOrEqual(map.x);
-      }
+      expect(Math.abs(side.width - lista(content))).toBeLessThanOrEqual(1);
+      expect(clean.x).toBe(map.x);
+      expect(Math.abs(clean.y - (map.y + map.height + gap))).toBeLessThanOrEqual(1);
     }
   }).toPass({ timeout: 5000 });
 }
@@ -113,15 +123,13 @@ for (const { layout, width, form, full } of WIDTHS) {
     const card = await openDemo(page);
     await setWidth(page, width);
     await loadedMap(card);
-    await expectProportions(card, form);
+    await expectProportions(card, form, full);
     await expectForm(card, form, full);
     if (form !== 'narrow') {
-      // The columns start 16 px below what heads the clean: its summary (the demo's
-      // clean has one) as much as its heading.
-      await expect(card.locator('.panel > .summary')).toHaveCount(1);
-      const lead = (await card.locator('.panel > .summary').boundingBox())!;
-      const columns = (await card.locator('.now-columns').boundingBox())!;
-      expect(Math.abs(columns.y - (lead.y + lead.height + 16))).toBeLessThanOrEqual(1);
+      // The zones start 12 px under the tabs: nothing heads them.
+      const tabs = (await card.locator('nav').boundingBox())!;
+      const zones = (await card.locator('.zones').boundingBox())!;
+      expect(Math.abs(zones.y - (tabs.y + tabs.height + 12))).toBeLessThanOrEqual(1);
     }
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, `layout-${layout}`);
@@ -130,17 +138,9 @@ for (const { layout, width, form, full } of WIDTHS) {
 
 // The card pads its content by 16 px and has a border of 1 px, so its content is
 // 34 px less than the width set here. A form is left only 24 px below the width
-// it is entered at. `full` is a wide card with the three columns.
+// it is entered at. `full` is a wide card with the three columns. (From 560 px
+// the form is `split`, which "Now" lays out as a phone: form.test.tsx pins it.)
 const BOUNDARIES: readonly { name: string; steps: readonly [number, Form | 'full'][] }[] = [
-  {
-    name: 'side by side from 560 px of content, and stacked again below 536 px',
-    steps: [
-      [592, 'narrow'],
-      [596, 'split'],
-      [580, 'split'],
-      [560, 'narrow'],
-    ],
-  },
   {
     name: 'wide from 1000 px of content, and medium again below 976 px',
     steps: [
@@ -178,23 +178,12 @@ for (const { name, steps } of BOUNDARIES) {
     }
   });
 }
-
-// A wide card below 1300 px of content keeps the side column, the tiles below
-// the clean.
-test('a card 1200 px wide keeps the side column', { tag: '@desktop' }, async ({ page }) => {
-  const card = await openDemo(page);
-  await setWidth(page, 1200);
-  await loadedMap(card);
-  await expect(card.locator('.shell')).toHaveClass('shell wide');
-  await expectForm(card, 'wide');
-});
-
 test('cleaning at full width', async ({ page }, testInfo) => {
   const card = await openDemo(page);
   await loadedMap(card);
   const phone = testInfo.project.name === 'phone';
   const form = phone ? 'narrow' : 'wide';
-  await expectProportions(card, form);
+  await expectProportions(card, form, !phone);
   // The window of 1440 px gives the card 1374 px of content: three columns.
   await expectForm(card, form, !phone);
   expect(await sticking(card)).toEqual([]);
@@ -216,9 +205,7 @@ for (const screen of [
     await loadedMap(card);
     // The page caps the width of the card at that of the window.
     expect((await card.boundingBox())!.width).toBe(screen.width - 256);
-    await card.locator('button.earlier').click();
-    await expect(card.locator('button.earlier')).toHaveText('Hide earlier');
-    await expectProportions(card, 'wide');
+    await expectProportions(card, 'wide', true);
     await expectForm(card, 'wide', true);
     await expectMonitorMap(card, screen.height);
     expect(await sticking(card)).toEqual([]);
@@ -273,8 +260,8 @@ for (const screen of [
     const card = await openDemo(page, { state: 'idle' });
     await setWidth(page, screen.width - 256);
     await loadedMap(card);
-    await expect(card.locator('.beside .last-clean')).toBeVisible();
-    await expectProportions(card, 'wide');
+    await expect(card.locator('.zone-szczegoly > .last-clean')).toBeVisible();
+    await expectProportions(card, 'wide', true);
     await expectForm(card, 'wide', true);
     await expectMonitorMap(card, screen.height);
     expect(await sticking(card)).toEqual([]);
@@ -317,8 +304,6 @@ test('nothing sticks out at 280 px', async ({ page }, testInfo) => {
   const card = await openDemo(page);
   await setWidth(page, 280);
   await loadedMap(card);
-  await card.locator('button.earlier').click();
-  await expect(card.locator('button.earlier')).toHaveText('Hide earlier');
   await expect(card.locator('.step').first()).toBeVisible();
   expect(await sticking(card)).toEqual([]);
   await shot(card, testInfo, 'narrow-now');

@@ -10,7 +10,10 @@ import { formatTime, shortDayLabel } from '../../format/dates';
 import { typeName } from '../../format/labels';
 import { createTranslator } from '../../i18n';
 import { button, mount, noFacts, settle, texts } from '../../testing/fake-hass';
+import type { Form } from '../../ui/form';
 import { NowPanel } from '.';
+import { lastHeadline } from './last-clean';
+import { earlierCleans } from './recent';
 
 const t = createTranslator('en');
 const idle = liveIdle as unknown as LivePayload;
@@ -56,6 +59,7 @@ function element(
   nav: Partial<Nav> = {},
   language = 'en',
   open = vi.fn(),
+  form: Form = 'narrow',
 ) {
   return (
     <NowPanel
@@ -87,7 +91,7 @@ function element(
       }}
       nav={{ panel: 'now', recordId: null, available: () => true, open, ...nav }}
       t={createTranslator(language)}
-      form="narrow"
+      form={form}
       language={language}
     />
   );
@@ -116,7 +120,10 @@ describe('the last clean with its steps', () => {
   it('shows the facts alone while the record loads', async () => {
     answer = { status: 'loading' };
     const { root } = await show();
-    expect(texts(root, '.last-clean p')).toEqual(['25 m² in 15 min', `Today, ended at ${formatTime(NEWEST.end)}`]);
+    expect(texts(root, '.last-clean-headline > span')).toEqual([
+      `Today ${formatTime(NEWEST.begin)}, 25 m² in 15 min`,
+      'Completed',
+    ]);
     expect(root.querySelector('.last-steps')).toBeNull();
     expect(root.querySelector('[role]:not(svg)')).toBeNull();
     expect(stepsLines()).toEqual([]);
@@ -126,7 +133,7 @@ describe('the last clean with its steps', () => {
     answer = { status: 'error', code: 'unavailable' };
     const { root } = await show();
     await mount(element({ stateText: 'Charging' }), root);
-    expect(texts(root, '.last-clean p')).toHaveLength(2);
+    expect(texts(root, '.last-clean-headline > span')).toHaveLength(2);
     expect(root.querySelector('.last-steps')).toBeNull();
     expect(root.querySelector('[role="alert"]')).toBeNull();
     expect(stepsLines()).toEqual([
@@ -149,11 +156,54 @@ describe('the last clean with its steps', () => {
     expect(earlier()!.getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('have a name for where the stylesheet lets them scroll on their own', async () => {
+  it('is named for where the stylesheet lets it scroll on its own, as a whole', async () => {
     const { root } = await show();
-    const steps = root.querySelector('.last-steps')!;
-    expect(steps.getAttribute('data-scroll-name')).toBe('Steps of the last clean');
-    expect(steps.getAttribute('role')).toBeNull();
+    const section = root.querySelector('section.last-clean')!;
+    expect(section.getAttribute('data-scroll-name')).toBe('Last clean');
+    expect(section.getAttribute('role')).toBeNull();
+    // Its steps never scroll inside it.
+    expect(root.querySelector('.last-steps')!.hasAttribute('data-scroll-name')).toBe(false);
+  });
+
+  it("the last clean's steps are folded only on the phone", async () => {
+    const second = { time: 1700090950, type: 'segment_clean_start', raw_type: 42, values: { 2: 17 } };
+    answer = ready({ ...example, events: [...example.events!, second] } as RecordPayload);
+    for (const form of ['narrow', 'split'] as const) {
+      const root = await mount(element({}, {}, 'en', vi.fn(), form));
+      expect(button(root, 'Show earlier')).toBeDefined();
+    }
+    for (const form of ['medium', 'wide'] as const) {
+      const root = await mount(element({}, {}, 'en', vi.fn(), form));
+      expect(button(root, 'Show earlier')).toBeUndefined();
+      expect(texts(root, '.last-steps .step-label')).toContain('Start: Kitchen');
+      expect(root.querySelectorAll('.last-steps .step').length).toBeGreaterThan(2);
+    }
+  });
+
+  it('the last clean has a Completed or Interrupted chip', async () => {
+    const { root } = await show();
+    const result = () => root.querySelector('.last-result')!;
+    expect(result().textContent).toBe('Completed');
+    expect(result().classList.contains('completed')).toBe(true);
+    await mount(element({ history: list([{ ...NEWEST, result: 'interrupted' }]) }), root);
+    expect(result().textContent).toBe('Interrupted');
+    expect(result().classList.contains('interrupted')).toBe(true);
+    // The icon says it too, beside its word: not read twice.
+    expect(result().querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
+    await mount(element({ history: list([{ ...NEWEST, result: 'interrupted' }]) }, {}, 'pl'), root);
+    expect(result().textContent).toBe('Przerwane');
+  });
+
+  it("the last clean's headline with missing numbers", () => {
+    const at = `Today ${formatTime(NEWEST.begin)}`;
+    expect(lastHeadline({ ...NEWEST, cleaned_area_m2: null }, t, 'en')).toBe(`${at}, – in 15 min`);
+    expect(lastHeadline({ ...NEWEST, duration_s: null }, t, 'en')).toBe(`${at}, 25 m² in –`);
+    expect(lastHeadline({ ...NEWEST, cleaned_area_m2: null, duration_s: null }, t, 'en')).toBe(at);
+    // Without a begin, the end.
+    expect(lastHeadline({ ...NEWEST, begin: null }, t, 'en')).toBe(`Today ${formatTime(NEWEST.end)}, 25 m² in 15 min`);
+    expect(lastHeadline({ ...NEWEST, begin: null, end: null, cleaned_area_m2: null, duration_s: null }, t, 'en')).toBe(
+      '– –',
+    );
   });
 
   it('does not say it again when Now is opened again', async () => {
@@ -235,10 +285,11 @@ describe('the focus when another clean becomes the last one', () => {
 
   it('goes to the last clean itself without a History tab', async () => {
     const root = await focusedInSteps({ available: (panel) => panel !== 'history' });
-    const section = root.querySelector<HTMLElement>('section.last-clean')!;
-    expect(document.activeElement).toBe(section);
+    // Its headline: the section's own tab stop is the one of a region that scrolls.
+    const headline = root.querySelector<HTMLElement>('.last-clean-headline')!;
+    expect(document.activeElement).toBe(headline);
     // Not a stop of the Tab key.
-    expect(section.tabIndex).toBe(-1);
+    expect(headline.tabIndex).toBe(-1);
     expect(focusLines()).toEqual([
       'roborock-dashboard-card: the steps of the last clean with the focus went; focus to %s the last clean',
     ]);
@@ -272,7 +323,27 @@ describe('the focus when another clean becomes the last one', () => {
     // The same last clean: only the steps of another clean move the focus.
     await mount(element({ stateText: 'Charging' }), root);
     expect(document.activeElement).toBe(button(root, 'Show earlier'));
-    expect(root.querySelector('section.last-clean')!.hasAttribute('tabindex')).toBe(false);
+    expect(root.querySelector('.last-clean-headline')!.hasAttribute('tabindex')).toBe(false);
+  });
+});
+
+describe('which cleans are "Before that"', () => {
+  const ids = (found: RecordSummary[]) => found.map((record) => record.record_id);
+  const at = (index: number) => Date.parse(five[index].begin!) / 1000;
+
+  it('at rest, the three after the last clean', () => {
+    expect(ids(earlierCleans([five[3], five[0], five[4], five[1], five[2]]))).toEqual(ids(five.slice(1, 4)));
+  });
+
+  it('earlier cleans are those that began before the running one, the newest finished one included', () => {
+    // The running clean is not in the history yet: the newest finished one is listed.
+    expect(ids(earlierCleans(five, at(0) + 3600))).toEqual(ids(five.slice(0, 3)));
+    // One the history already holds, or that began at the same time, is not.
+    expect(ids(earlierCleans(five, at(0)))).toEqual(ids(five.slice(1, 4)));
+    expect(ids(earlierCleans(five, at(3)))).toEqual(ids(five.slice(4)));
+    // A clean without a begin: every clean.
+    expect(ids(earlierCleans(five, null))).toEqual(ids(five.slice(0, 3)));
+    expect(earlierCleans([], at(0))).toEqual([]);
   });
 });
 

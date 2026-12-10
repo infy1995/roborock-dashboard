@@ -1,10 +1,11 @@
 // The three zones every panel is laid out in: Lista (the list), Scena (the scene,
 // a map) and Szczegoly (the details). One tree for every width; the stylesheet
 // places the wrappers by the form of the card (see FRONTEND.md, Layout).
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, Ref } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { Form } from './form';
 import { SCROLL_NAME, useScrollRegions } from './region';
+import { sayOnChange } from './said';
 
 /** What scrolls in each zone, by its name as a region (see `useScrollRegions`). */
 export interface ZoneScroll {
@@ -47,6 +48,8 @@ export function PanelLayout({
   szczegoly,
   scroll,
   arrange,
+  memory,
+  szczegolyRef,
 }: {
   /** The panel, as the debug log names it. */
   name: string;
@@ -58,20 +61,26 @@ export function PanelLayout({
   scroll: ZoneScroll;
   /** Tells the stylesheet what it cannot know, from the sizes inside `zones`. */
   arrange?: (zones: HTMLElement) => void;
+  /** What the card keeps of the vacuum, with which what was logged is kept. */
+  memory: object;
+  /** Szczegoly itself, for a panel that follows what scrolls there. */
+  szczegolyRef?: Ref<HTMLDivElement>;
 }) {
   const zones = useRef<HTMLDivElement>(null);
   useScrollRegions(zones, arrange);
   const placed = zonesOf(form, full);
-  // Once per change: the effect runs only when what it says changed.
+  // Once per change, also when the tab is opened again.
   useLayoutEffect(() => {
-    console.debug('roborock-dashboard-card: %s zones: %s', name, placed);
-  }, [name, placed]);
+    sayOnChange(memory, `roborock-dashboard-card: ${name} zones: %s`, placed);
+  }, [name, placed, memory]);
   // Always the three wrappers, in this order: Tab follows them.
   return (
     <div ref={zones} class="zones">
       <div {...zone('lista', scroll.lista)}>{lista}</div>
       <div {...zone('scena', scroll.scena)}>{scena}</div>
-      <div {...zone('szczegoly', scroll.szczegoly)}>{szczegoly}</div>
+      <div ref={szczegolyRef} {...zone('szczegoly', scroll.szczegoly)}>
+        {szczegoly}
+      </div>
     </div>
   );
 }

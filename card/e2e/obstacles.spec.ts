@@ -77,7 +77,7 @@ async function withoutTiles(page: Page, card: Locator) {
     const hass = element.hass!;
     element.hass = { ...hass, entities: { 'vacuum.demo_robot': hass.entities['vacuum.demo_robot'] } };
   });
-  await expect(card.locator('.tiles')).toHaveCount(0);
+  await expect(card.locator('.this-clean, .station, .parts')).toHaveCount(0);
   await loadedMap(card);
 }
 
@@ -146,7 +146,8 @@ test.describe('the size of a pin', { tag: '@desktop' }, () => {
     const card = await openObstacles(page, { view: 'panel' });
     await withoutTiles(page, card);
     const wanted = await pinWidth(card);
-    expect(wanted).toBeGreaterThan(48);
+    // Scena of three columns in at most 100rem: 880 px at the default text size.
+    expect(wanted).toBeGreaterThan(40);
     await expect
       .poll(async () => Math.abs((await box(pin(card, 'wire'))).width - wanted))
       .toBeLessThan(0.5);
@@ -155,9 +156,12 @@ test.describe('the size of a pin', { tag: '@desktop' }, () => {
       (await box(pin(card, 'wire').locator('.pin-glyph path'))).width /
       (await box(pin(card, 'wire'))).width;
     const part = await glyphPart();
+    // Larger text widens the 100rem of the zones, and so the map.
+    await page.evaluate(() => (document.documentElement.style.fontSize = '24px'));
     await page.setViewportSize({ width: 2560 * 2, height: 1300 * 2 });
     await expect.poll(async () => (await box(pin(card, 'wire'))).width).toBe(56);
     expect(Math.abs((await glyphPart()) - part)).toBeLessThan(0.01);
+    await page.evaluate(() => (document.documentElement.style.fontSize = ''));
     await page.setViewportSize({ width: 600, height: 1300 });
     await expect.poll(async () => (await box(pin(card, 'wire'))).width).toBe(32);
     expect(Math.abs((await glyphPart()) - part)).toBeLessThan(0.01);
@@ -727,7 +731,7 @@ test.describe('pictures of the pins by the size of the map', { tag: '@desktop' }
       await withoutTiles(page, panel);
       await expect
         .poll(async () => (await box(pin(panel, 'wire'))).width)
-        .toBeGreaterThan(48);
+        .toBeGreaterThan(40);
       await page.screenshot({ path: name('panel-2560') });
     });
   }

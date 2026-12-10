@@ -96,6 +96,9 @@ export function useStickToEnd(
     }
     if (atEnd.current) {
       element.scrollTop = element.scrollHeight;
+      // Its own move: the browser tells of it later, when the box may have
+      // shrunk and left it short of the new end.
+      placed.current = element.scrollTop;
     } else if (scrolled.current && !was && element.scrollTop > 0) {
       // Once, as it starts to scroll; never on a mere change of its size.
       element.scrollTop = 0;

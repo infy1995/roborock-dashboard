@@ -679,9 +679,10 @@ for (const view of ['card', 'panel'] as const) {
     test('moves only as far as the view lets it, and not where it is narrower', async ({
       page,
     }, testInfo) => {
-      // A desktop below the three columns of a large panel, whose middle one is narrower.
+      // A desktop below the three columns of a large panel, whose middle one is narrower;
+      // high enough that the map, 55% of the right column, is wider than its view at 5 times.
       if (testInfo.project.name === 'desktop') {
-        await page.setViewportSize({ width: 1300, height: 900 });
+        await page.setViewportSize({ width: 1300, height: 1300 });
       }
       const card = await open(page);
       const frame = card.locator('.map-view');

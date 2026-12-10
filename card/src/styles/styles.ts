@@ -13,17 +13,6 @@ import { INSET } from '../ui/zoom';
 const FIT_WIDTH = 'min(100cqw, 100cqh * var(--map-w, 4) / var(--map-h, 3))';
 const FIT_HEIGHT = 'min(100cqh, 100cqw * var(--map-h, 3) / var(--map-w, 4))';
 
-/** "Now" with a map, and without one (none, or a picture that failed). */
-const MAP = ':has(> .map-frame:not(:empty))';
-const NO_MAP = ':not(:has(> .map-frame:not(:empty)))';
-/** "Now" with warnings. */
-const WARNED = ':has(> .now-warnings)';
-/**
- * "Now" with something for the column left of the map: tiles, warnings, or a
- * clean that runs, whose tiles may come at any time.
- */
-const SIDE = ':is(:has(> .tiles), :has(> .now-warnings), .cleaning)';
-
 export const STYLES = `
 :host {
   display: block;
@@ -252,10 +241,7 @@ nav button[aria-current] {
 .panel {
   padding-top: 12px;
 }
-.panel > .now-columns:first-child > :first-child {
-  margin-top: 0;
-}
-.summary, .panel > .secondary, .clean-facts > .secondary {
+.panel > .secondary, .clean-facts > .secondary {
   margin-top: 4px;
 }
 .notice {
@@ -352,12 +338,6 @@ nav button[aria-current] {
 }
 .section dl > div:last-child {
   border-bottom: 0;
-}
-.last-clean > p {
-  margin-top: 4px;
-}
-h2 + .notice, h2 + .now-columns > .beside:first-child > .notice {
-  margin-top: 8px;
 }
 ol, ul {
   list-style: none;
@@ -949,166 +929,6 @@ dt {
   max-width: 100rem;
   margin-inline: auto;
 }
-/* "Now": the map, the clean (its steps, or the last clean) and the tiles, in
-   this order in the page. Stacked in a narrow card. Otherwise the map has the
-   first column and spans both rows, and the clean and the tiles below it share
-   the second; in a wide card that one has a fixed width and the map gets the
-   rest. Without a map (none, or a picture that failed) the clean and the tiles
-   share the width, and one alone is not left in half of it. The form is a class
-   of the shell, which measures the card (ui/form.ts). From 1300 px of content (the
-   class "full") the tiles stand left of the map (below). */
-.split .now-columns:has(> .map-frame:not(:empty)),
-.medium .now-columns:has(> .map-frame:not(:empty)),
-.wide .now-columns:has(> .map-frame:not(:empty)),
-.split .now-columns:has(> .tiles),
-.medium .now-columns:has(> .tiles),
-.wide .now-columns:has(> .tiles) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-.wide .now-columns:has(> .map-frame:not(:empty)) {
-  grid-template-columns: minmax(0, 1fr) 22rem;
-}
-/* In columns all start at the same top, 16 px below the heading of a clean that
-   runs (and its summary, if it has one); a docked "Now" has none, and its
-   columns start under the tabs. */
-:is(.split, .medium, .wide) :is(h2, .summary) + .now-columns:is(${MAP}, :has(> .tiles)) {
-  margin-top: 16px;
-}
-:is(.split, .medium, .wide) .now-columns:is(${MAP}, :has(> .tiles)) > * {
-  margin-top: 0;
-}
-/* The second row takes what the map is higher than the clean. */
-.now-columns:has(> .map-frame:not(:empty)):has(> .tiles) {
-  grid-template-rows: auto 1fr;
-}
-.now-columns:has(> .map-frame:not(:empty)):has(> .tiles) > .map-frame {
-  grid-column: 1;
-  grid-row: 1 / span 2;
-}
-.now-columns:has(> .map-frame:not(:empty)):has(> .tiles) > :is(.steps, .beside) {
-  grid-column: 2;
-  grid-row: 1;
-}
-.now-columns:has(> .map-frame:not(:empty)):has(> .tiles) > .tiles {
-  grid-column: 2;
-  grid-row: 2;
-}
-/* Below the clean the gap of the grid is enough; stacked they keep their margin. */
-:is(.split, .medium, .wide) .now-columns:has(> .map-frame:not(:empty)):has(> .tiles) > .tiles {
-  margin-top: 0;
-}
-/* The warnings come first: under the heading of a clean that runs (docked, under
-   the tabs), above the map. Beside a map at the
-   top of the column of the clean, so that the map keeps its size; without a map
-   above the rest, as wide as it. */
-.now-warnings {
-  margin-top: 16px;
-}
-.now-columns${NO_MAP} > .now-warnings ~ :is(.steps, .beside) {
-  margin-top: 16px;
-}
-.now-columns${MAP}${WARNED} {
-  grid-template-rows: auto 1fr;
-}
-.now-columns${MAP}${WARNED}:has(> .tiles) {
-  grid-template-rows: auto auto 1fr;
-}
-:is(.split, .medium, .wide) .now-columns${MAP}${WARNED} > .map-frame {
-  grid-column: 1;
-  grid-row: 1 / -1;
-}
-:is(.split, .medium, .wide) .now-columns${MAP}${WARNED} > .now-warnings {
-  grid-column: 2;
-  grid-row: 1;
-  margin-top: 0;
-}
-:is(.split, .medium, .wide) .now-columns${MAP}${WARNED} > :is(.steps, .beside) {
-  grid-column: 2;
-  grid-row: 2;
-}
-:is(.split, .medium, .wide) .now-columns${MAP}${WARNED} > .tiles {
-  grid-column: 2;
-  grid-row: 3;
-}
-.now-columns${NO_MAP} > .now-warnings {
-  grid-column: 1 / -1;
-}
-/* There the gap of the grid is enough. */
-:is(.split, .medium, .wide) .now-columns${NO_MAP}:has(> .tiles) > .now-warnings ~ :is(.steps, .beside) {
-  margin-top: 0;
-}
-/* Three columns: the warnings and the tiles, the map and the clean. Also while a
-   clean runs without anything for the left column yet, so that the columns do
-   not change when something comes. Without a map the tiles are left of the
-   clean, which share the width. */
-.wide.full .now-columns${MAP}${SIDE} {
-  grid-template-columns: 18rem minmax(0, 1fr) 22rem;
-  grid-template-rows: auto;
-}
-.wide.full .now-columns${MAP}${SIDE} > .tiles {
-  grid-column: 1;
-  grid-row: 1;
-  margin-top: 0;
-}
-.wide.full .now-columns${MAP}${SIDE} > .map-frame {
-  grid-column: 2;
-  grid-row: 1;
-}
-.wide.full .now-columns${MAP}${SIDE} > :is(.steps, .beside) {
-  grid-column: 3;
-}
-.wide.full .now-columns${MAP}${SIDE}${WARNED} {
-  grid-template-rows: auto 1fr;
-}
-.wide.full .now-columns${MAP}${SIDE}${WARNED} > .now-warnings {
-  grid-column: 1;
-  grid-row: 1;
-  margin-top: 0;
-}
-.wide.full .now-columns${MAP}${SIDE}${WARNED} > .tiles {
-  grid-row: 2;
-  margin-top: 0;
-}
-.wide.full .now-columns${MAP}${SIDE}${WARNED} > :is(.map-frame, .steps, .beside) {
-  grid-row: 1 / -1;
-}
-.wide.full .now-columns${NO_MAP}${WARNED}:has(> .tiles) > :is(.tiles, .steps, .beside) {
-  grid-row: 2;
-}
-.wide.full .now-columns:not(:has(> .map-frame:not(:empty))):has(> .tiles) > .tiles {
-  grid-column: 1;
-  grid-row: 1;
-}
-.wide.full .now-columns:not(:has(> .map-frame:not(:empty))):has(> .tiles) > :is(.steps, .beside) {
-  grid-column: 2;
-  grid-row: 1;
-}
-/* The tiles: each with a short title, its rows quiet and aligned. */
-.tiles {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-top: 16px;
-}
-.tiles > .section + .section {
-  margin-top: 0;
-}
-.tile dl {
-  max-width: none;
-  margin-top: 0;
-}
-.tile dl > div {
-  grid-template-columns: minmax(0, 1fr) auto;
-  padding: 4px 0;
-  border-bottom: 0;
-}
-.tile dd {
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
 /* A warning: its icon (the ink of the warning) and its text, in the strong ink. */
 .now-warnings li {
   display: flex;
@@ -1185,14 +1005,14 @@ dt {
 .previous-cleans li + li {
   border-top: 1px solid var(--divider-color);
 }
-.totals dl {
+:is(.totals, .station) dl {
   max-width: none;
   margin-top: 8px;
 }
-.totals dl > div {
+:is(.totals, .station) dl > div {
   grid-template-columns: minmax(0, 1fr) auto;
 }
-.totals dd {
+:is(.totals, .station) dd {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -1528,6 +1348,120 @@ dt {
 .zone-szczegoly {
   grid-area: szczegoly;
 }
+/* In the zones the gap between the blocks is the zones' own, and a section's
+   content starts 12px under its head (the head's margin). */
+.zones .section + .section, .zones .map-frame, .zones .section-head + * {
+  margin-top: 0;
+}
+/* In three columns the map of a card is as high as the window leaves it, as a
+   larger card's map always was; on the medium zones it is 30rem at most. */
+.wide.full .zones {
+  --map-max-height: max(28rem, 100dvh - 14rem);
+}
+/* On a phone the blocks are one column in the order the boards give each state:
+   cleaning, the warnings, the map, This clean, the timeline, Before that, the
+   parts and the totals; docked, the warnings, the map, the last clean, the
+   station, the parts, Before that and the totals. Tab still follows the zones. */
+:is(.narrow, .split) .zones .part-warnings {
+  order: 0;
+}
+:is(.narrow, .split) .zones .zone-scena > * {
+  order: 1;
+}
+:is(.narrow, .split) .zones .part-this-clean {
+  order: 2;
+}
+:is(.narrow, .split) .zones .zone-szczegoly > * {
+  order: 3;
+}
+:is(.narrow, .split) .zones .part-station {
+  order: 4;
+}
+:is(.narrow, .split) .zones .part-earlier-a {
+  order: 5;
+}
+:is(.narrow, .split) .zones .part-parts {
+  order: 6;
+}
+:is(.narrow, .split) .zones .part-earlier-b {
+  order: 7;
+}
+:is(.narrow, .split) .zones .part-totals {
+  order: 8;
+}
+/* "This clean": the room and the share, 24px, a bar of the share, the tiles. */
+.this-clean-headline {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--primary-text-color);
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 32px;
+}
+.this-clean-room {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.this-clean-share {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.progress-bar {
+  height: 6px;
+  margin-top: 12px;
+  border-radius: 3px;
+  background:
+    linear-gradient(var(--primary-color), var(--primary-color)) 0 0 / calc(var(--done) * 100%) 100%
+      no-repeat,
+    var(--divider-color);
+}
+.this-clean .stat-grid {
+  margin-top: 12px;
+}
+/* The last clean: a 16px headline with how it ended, its icon and word. */
+.last-clean-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--primary-text-color);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 22px;
+}
+.last-clean-headline:focus {
+  outline: none;
+}
+.last-result {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+}
+.last-result.completed > .icon {
+  color: var(--rr-success-ink);
+}
+.last-result.interrupted > .icon {
+  color: var(--rr-warning-ink);
+}
+.last-steps {
+  margin-top: 12px;
+}
+/* Scena without a map: a plain line in its place. */
+.no-map {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  color: var(--secondary-text-color);
+}
+.no-map > .icon {
+  flex: none;
+}
 /* The panel view (card/shell.tsx sets \`fixed\`): the card is as high as the window
    below the header of Home Assistant, and what does not fit scrolls inside it,
    each column on its own. */
@@ -1565,6 +1499,11 @@ dt {
   .fixed > .panel > * {
     flex: none;
   }
+  /* Under a very long headline History keeps a usable height and the panel scrolls. */
+  .fixed > .panel > .history-panel.columns {
+    flex: 1;
+    min-height: 12rem;
+  }
   /* "Photos" scrolls in its own box, named as a region (ui/region.ts). */
   .fixed > .panel > .photos-panel {
     flex: 1;
@@ -1579,9 +1518,13 @@ dt {
     flex: 1;
     min-height: 0;
     grid-template-rows: minmax(0, 1fr);
+    /* Each zone as high as its row, not as its content, so that it can scroll. */
+    align-items: stretch;
   }
-  .shell.fixed.medium .zones, .shell.fixed.wide:not(.full) .zones {
-    grid-template-rows: minmax(16rem, 55fr) minmax(0, 45fr);
+  /* Under a very long header they keep the map's 16rem and 10rem of details
+     below it, and the panel scrolls. */
+  .shell.fixed > .panel > .zones {
+    min-height: calc(26rem + 20px);
   }
   .shell.fixed .zones > * {
     min-height: 0;
@@ -1593,205 +1536,57 @@ dt {
     justify-content: center;
     overflow: visible;
   }
-  /* Under a very long headline they keep a usable height and the panel scrolls. */
-  .fixed > .panel > .now-columns, .fixed > .panel > .history-panel.columns {
+  /* The map fills Scena; without one the line stands at its top and the
+     details take the rest of the column. */
+  .shell.fixed .zone-scena > .map-frame {
     flex: 1;
-    min-height: 12rem;
   }
-  /* "Now": without a map the steps or the last clean fill the height alone. */
-  .fixed .now-columns {
-    display: flex;
-    flex-direction: column;
+  .shell.fixed .zone-scena:has(> .no-map) {
+    justify-content: flex-start;
   }
-  .fixed .now-columns > .steps, .fixed .now-columns > .beside {
-    flex: 1;
+  .shell.fixed.medium .zones:has(> .zone-scena > .no-map),
+  .shell.fixed.wide:not(.full) .zones:has(> .zone-scena > .no-map) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  /* The block of Szczegoly that scrolls on its own (the timeline, the last
+     clean) takes the room "Before that" leaves under it; its steps keep 10rem,
+     which panels/now measures with its head (\`--details-floor\`), so that on the
+     medium zones the map gives way to it first. */
+  .shell.fixed.medium .zones, .shell.fixed.wide:not(.full) .zones {
+    grid-template-rows: minmax(16rem, 55fr) minmax(var(--details-floor, 0px), 45fr);
+  }
+  .shell.fixed .zone-szczegoly.inner:not(.cramped) > [data-scroll-name] {
+    flex: 1 1 0;
     min-height: 0;
     overflow: auto;
   }
-  /* Without a map the clean and the tiles each as high as the columns. */
-  .shell.fixed .now-columns:has(> .tiles) {
-    grid-template-rows: minmax(0, 1fr);
-    align-items: stretch;
-  }
-  .fixed .now-columns > .tiles {
-    min-height: 0;
-    overflow: auto;
-  }
-  /* The warnings in view: above the rest, whole, never scrolling on their own,
-     so that a column has one scrolling area. What scrolls below keeps 10rem;
-     where that does not fit (crowded, set by panels/now from the sizes), all
-     of the columns scroll as one instead. */
-  .fixed .now-columns > .now-warnings {
+  .shell.fixed .zone-szczegoly.inner > :not([data-scroll-name]) {
     flex: none;
   }
-  .fixed .now-columns${WARNED} > :is(.steps, .beside) {
+  .shell.fixed .zone-szczegoly.inner:not(.cramped) > [data-scroll-name] > :is(.timeline, .last-steps) {
     min-height: 10rem;
   }
-  .shell.fixed .now-columns${NO_MAP}${WARNED}:has(> .tiles) {
-    grid-template-rows: max-content minmax(10rem, 1fr);
-  }
-  .shell.fixed .now-columns${NO_MAP}${WARNED}.crowded {
-    overflow: auto;
-    grid-template-rows: max-content max-content;
-    align-items: start;
-  }
-  .shell.fixed .now-columns${NO_MAP}${WARNED}.crowded > * {
-    flex: none;
-    min-height: auto;
-    overflow: visible;
-  }
-  /* With a map in two columns, and in a low window with warnings: one list beside
-     the map, which stays where it is. The warnings stay at its top; while a clean
-     runs the tiles come before the steps, so that the list ends at the newest
-     step and can follow it. "Show earlier" only makes the list longer. */
-  .shell.fixed .now-columns${MAP} {
-    container-type: size;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
+  /* Where that does not fit (cramped, set by panels/now), Szczegoly scrolls as a
+     whole and its block neither scrolls nor keeps a floor. */
+  .shell.fixed .zone-szczegoly.cramped {
     overflow: auto;
   }
-  .shell.fixed .now-columns${MAP} > * {
+  .shell.fixed .zone-szczegoly.cramped > * {
     flex: none;
-    box-sizing: border-box;
-    min-height: auto;
-    max-height: none;
-    margin-left: calc(50% + 8px);
     overflow: visible;
   }
-  .wide.fixed .now-columns${MAP} > * {
-    margin-left: calc(100% - 22rem);
-  }
-  .shell.fixed .now-columns${MAP} > .map-frame {
-    order: -1;
-    position: sticky;
-    top: 0;
-    width: calc(50% - 8px);
-    margin-left: 0;
-    /* As high as the columns, and overlapping what follows, which starts at the
-       top beside it; by the window where there are no container units. */
-    height: calc(100dvh - 14rem);
-    height: 100cqh;
-    margin-bottom: calc(14rem - 100dvh - 16px);
-    margin-bottom: calc(-100cqh - 16px);
-  }
-  .wide.fixed .now-columns${MAP} > .map-frame {
-    width: calc(100% - 22rem - 16px);
-  }
-  /* What the keyboard reaches in the list scrolls into view below them (the room
-     is set by panels/now from their height); not the map, which stays, so that
-     its pins do not move the list. Where they would leave the list too little
-     room (crowded), they scroll with it. */
-  .shell.fixed .now-columns${MAP}:not(.crowded) > .now-warnings {
+  /* The warnings stay at the top of Lista, opaque, while it scrolls under them,
+     and what the keyboard reaches in it comes into view below them (the room is
+     set by panels/now). Where they would leave it too little (crowded), they
+     scroll with it. */
+  .shell.fixed .zone-lista:not(.crowded) > .now-warnings {
     position: sticky;
     top: 0;
     z-index: 2;
   }
-  .shell.fixed .now-columns${MAP}:not(.crowded) > :not(.map-frame, .now-warnings),
-  .shell.fixed .now-columns${MAP}:not(.crowded) > :not(.map-frame, .now-warnings) * {
+  .shell.fixed .zone-lista:not(.crowded) > :not(.now-warnings),
+  .shell.fixed .zone-lista:not(.crowded) > :not(.now-warnings) * {
     scroll-margin-top: var(--warnings-room, 0px);
-  }
-  .shell.fixed .now-columns${MAP}.cleaning > .steps {
-    order: 1;
-  }
-  /* As the panel, it reaches over the padding for the pins at the side of the
-     map, its content where it was. */
-  .shell.fixed .now-columns${MAP}:has(.map-pin) {
-    width: calc(min(100%, 100rem) + 32px);
-    max-width: none;
-    margin-inline: calc((100% - min(100%, 100rem)) / 2 - 16px);
-    padding-inline: 16px;
-  }
-  /* Three columns: each scrolls on its own, as high as the columns. */
-  .shell.full.fixed .now-columns${MAP}${SIDE} {
-    display: grid;
-    overflow: visible;
-    grid-template-rows: minmax(0, 1fr);
-    align-items: stretch;
-    gap: 16px;
-  }
-  .shell.full.fixed .now-columns${MAP}${SIDE}:has(.map-pin) {
-    width: 100%;
-    max-width: 100rem;
-    margin-inline: auto;
-    padding-inline: 0;
-  }
-  .shell.full.fixed .now-columns${MAP}${SIDE}${WARNED} {
-    grid-template-rows: max-content minmax(10rem, 1fr);
-  }
-  .shell.full.fixed .now-columns${MAP}${SIDE} > * {
-    margin: 0;
-  }
-  .shell.full.fixed .now-columns${MAP}${SIDE} > .map-frame {
-    position: static;
-    width: auto;
-    height: auto;
-  }
-  .shell.full.fixed .now-columns${MAP}${SIDE}:not(.crowded) > .now-warnings {
-    position: static;
-  }
-  /* Nothing scrolls under them: each column scrolls on its own. */
-  .shell.full.fixed .now-columns${MAP}${SIDE}:not(.crowded) > :not(.map-frame, .now-warnings),
-  .shell.full.fixed .now-columns${MAP}${SIDE}:not(.crowded) > :not(.map-frame, .now-warnings) * {
-    scroll-margin-top: 0;
-  }
-  .shell.full.fixed .now-columns${MAP}${SIDE} > :is(.steps, .beside, .tiles) {
-    min-height: 0;
-    overflow: auto;
-  }
-  /* Beside the last clean the cleans before it and the totals at the bottom. */
-  .shell.full.fixed .now-columns${MAP}${SIDE} > .beside {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-  }
-  .shell.full.fixed .now-columns${MAP}${SIDE} > .beside > * {
-    flex: none;
-    margin-top: 0;
-  }
-  .shell.full.fixed .now-columns${MAP}${SIDE} > .beside > .last-clean + * {
-    margin-top: auto;
-  }
-  /* The last clean with steps is a flex column in either case, so that what
-     is measured of it (arrange in panels/now) is the same in both. */
-  .shell.full.fixed .now-columns${MAP}${SIDE} > .beside > .last-clean:has(> .last-steps) {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .shell.full.fixed .now-columns${MAP}${SIDE} > .beside > .last-clean > .last-steps {
-    align-self: stretch;
-  }
-  /* Where the column leaves its steps at least 10rem (roomy, measured), the
-     last clean takes the room of the column, its steps scrolling in it, so
-     that the cleans before it and the totals stay where they are when the
-     steps open. Otherwise the column scrolls as a whole. */
-  .shell.full.fixed .now-columns${MAP}${SIDE}.roomy:not(.crowded) > .beside:has(> .last-clean > .last-steps) {
-    overflow: visible;
-  }
-  .shell.full.fixed .now-columns${MAP}${SIDE}.roomy:not(.crowded) > .beside > .last-clean:has(> .last-steps) {
-    flex: 1 0 auto;
-  }
-  .shell.full.fixed .now-columns${MAP}${SIDE}.roomy:not(.crowded) > .beside > .last-clean > .last-steps {
-    flex: 1 1 0;
-    min-height: 10rem;
-    overflow: auto;
-  }
-  /* Crowded by the warnings, the columns scroll as one, the map with them in
-     view. */
-  .shell.full.fixed .now-columns${MAP}${SIDE}${WARNED}.crowded {
-    overflow: auto;
-    grid-template-rows: max-content 1fr;
-    align-items: start;
-  }
-  .shell.full.fixed .now-columns${MAP}${SIDE}${WARNED}.crowded > :is(.steps, .beside, .tiles) {
-    overflow: visible;
-  }
-  .shell.full.fixed .now-columns${MAP}${SIDE}${WARNED}.crowded > .map-frame {
-    position: sticky;
-    top: 0;
-    height: calc(100dvh - 14rem);
-    height: 100cqh;
   }
   /* The view fills its column, and the map in it is as large as that holds, by
      the width or by the height. */

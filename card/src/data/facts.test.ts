@@ -93,6 +93,7 @@ describe('vacuum facts', () => {
   it('reads everything core knows about the vacuum and its dock', () => {
     expect(facts(ALL)).toEqual({
       progress: '45 %',
+      progressValue: 45,
       charging: null,
       drying: '1.5 h',
       warnings: [
@@ -359,6 +360,13 @@ describe('vacuum facts', () => {
         devices: { robot: {} as NonNullable<Hass['devices']>[string] },
       }).progress,
     ).toBe('45 %');
+  });
+
+  it("progressValue is the sensor's number", () => {
+    expect(facts([['clean_percent', '45', '%']]).progressValue).toBe(45);
+    expect(facts([['clean_percent', '7.5', '%']]).progressValue).toBe(7.5);
+    expect(facts([['clean_percent', 'many', '%']]).progressValue).toBeNull();
+    expect(facts([]).progressValue).toBeNull();
   });
 
   it('says nothing of drying once no time is left', () => {

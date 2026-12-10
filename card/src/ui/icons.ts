@@ -22,6 +22,7 @@ import {
   mdiHistory,
   mdiHomeImportOutline,
   mdiImageMultipleOutline,
+  mdiInformationOutline,
   mdiMinus,
   mdiPlay,
   mdiPlayCircleOutline,
@@ -57,6 +58,8 @@ export const ICONS = {
   lowBattery: mdiBatteryAlertVariantOutline,
   completed: mdiCheckCircleOutline,
   finish: mdiFlagCheckered,
+  // A plain notice where something is not there, as "No map".
+  info: mdiInformationOutline,
   // A step of the timeline that has no icon of its own.
   step: mdiCircleSmall,
   totals: mdiSigma,

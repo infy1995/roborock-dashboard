@@ -90,8 +90,8 @@ describe('element', () => {
     expect(root.querySelector('.name')?.textContent).toBe('Robot');
     expect(root.querySelector('.battery')?.textContent).toBe('Battery 82%');
     expect(texts(root, 'nav button')).toEqual(['Now', 'History']);
-    expect(root.querySelector('h2')?.textContent).toBe('Kitchen');
-    expect(root.querySelector('.summary')?.textContent).toContain('Cleaning, 14 m² in 18 min');
+    expect(root.querySelector('.this-clean-room')?.textContent).toBe('Kitchen');
+    expect(texts(root, '.this-clean .stat-value')).toEqual(['14 m²', '18 min']);
   });
 
   it('keeps its subscriptions across hass updates and follows the language', async () => {

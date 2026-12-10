@@ -142,6 +142,35 @@ describe('useStickToEnd', () => {
     expect(disconnect).toHaveBeenCalledTimes(1);
   });
 
+  // The browser tells of a scroll after it: by then the box may have shrunk (as
+  // the timeline when "Before that" comes under it), which would make the box's
+  // own move to the end look like the user's move away from it.
+  it('does not count its own move to the end when the box shrank before the browser told of it', async () => {
+    let resized = () => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const view = await shown('a');
+    expect(view.top()).toBe(200);
+    // Shrunk by 100 px: the end is 100 px further down, and the scroll comes late.
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(0);
+    await act(() => {
+      view.box.dispatchEvent(new Event('scroll'));
+    });
+    expect(debug).not.toHaveBeenCalledWith(FOLLOWS, 'no');
+    high = 300;
+    await act(() => resized());
+    expect(view.set).toHaveBeenLastCalledWith(300);
+  });
+
   it('follows nothing while off, and starts at the end when it turns on', async () => {
     const view = await shown('a', false);
     expect(view.set).not.toHaveBeenCalled();

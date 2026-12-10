@@ -15,7 +15,8 @@ test('the picture leaves the page while the card is out of view', async ({ page 
   await expect(card.locator('img.map')).toHaveCount(0);
   await expect(card.locator('.map-placeholder')).toHaveCount(1);
   expect((await frame.boundingBox())!.height).toBeCloseTo(before, 0);
-  await card.scrollIntoViewIfNeeded();
+  // The map, near the top of a card that is longer than the window.
+  await card.locator('.map-frame').scrollIntoViewIfNeeded();
   await loadedMap(card);
 });
 
@@ -27,11 +28,11 @@ test('a card taken off the page and put back shows the map again', async ({ page
     element.remove();
     parent.append(element);
   });
-  await expect(card.getByRole('heading', { level: 2 })).toHaveText('Kitchen');
+  await expect(card.locator('.this-clean-room')).toHaveText('Kitchen');
   await loadedMap(card);
 });
 
-test('a lost connection holds the room of the map and keeps the steps unfolded', async ({
+test('a lost connection holds the room of the map and keeps every step of the timeline', async ({
   page,
 }) => {
   // The clock is the test's, so that it need not wait for the connection.
@@ -39,9 +40,8 @@ test('a lost connection holds the room of the map and keeps the steps unfolded',
   const card = await openDemo(page);
   await setWidth(page, 360);
   const frame = await loadedMap(card);
-  await card.locator('button.earlier').click();
-  await expect(card.locator('button.earlier')).toHaveText('Hide earlier');
-  const unfolded = await card.locator('.step').count();
+  const steps = await card.locator('.steps .step').count();
+  expect(steps).toBeGreaterThan(2);
   const before = (await frame.boundingBox())!.height;
   // Paused, so that the connection cannot return while its loss is looked at.
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
@@ -59,6 +59,5 @@ test('a lost connection holds the room of the map and keeps the steps unfolded',
   // The demo's battery is one lower after a return: the new data has arrived.
   await expect(card.getByText(/Battery 81\s?%/)).toBeVisible();
   await loadedMap(card);
-  await expect(card.locator('button.earlier')).toHaveText('Hide earlier');
-  await expect(card.locator('.step')).toHaveCount(unfolded);
+  await expect(card.locator('.steps .step')).toHaveCount(steps);
 });

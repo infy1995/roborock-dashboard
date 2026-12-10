@@ -3,9 +3,12 @@ import { mount } from '../testing/fake-hass';
 import type { Form } from './form';
 import { PanelLayout } from './panel-layout';
 
+/** What the card keeps of the vacuum, with which what was logged is kept. */
+let memory: object;
 beforeEach(() => {
   // The log line of each mount is the subject of a test of its own.
   vi.spyOn(console, 'debug').mockImplementation(() => {});
+  memory = {};
 });
 
 afterEach(() => {
@@ -26,6 +29,7 @@ function layout(props: Partial<Props> = {}) {
       scena={<p class="in-scena">scene</p>}
       szczegoly={<p class="in-szczegoly">details</p>}
       scroll={{ lista: 'List', szczegoly: 'Details' }}
+      memory={memory}
       {...props}
     />
   );
@@ -113,7 +117,7 @@ describe('PanelLayout', () => {
 
   it('the zones a panel got are logged once per change', async () => {
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
-    const line = (zones: string) => ['roborock-dashboard-card: %s zones: %s', 'now', zones];
+    const line = (zones: string) => ['roborock-dashboard-card: now zones: %s', zones];
     const root = await mount(layout());
     expect(debug.mock.calls).toEqual([line('three columns')]);
     await mount(layout(), root);
@@ -127,6 +131,19 @@ describe('PanelLayout', () => {
       line('side column'),
       line('one column'),
     ]);
+    // Not again when the tab is opened anew; another vacuum says it for itself.
+    render(null, root);
+    await mount(layout({ full: undefined, form: 'narrow' }), root);
+    expect(debug.mock.calls).toHaveLength(3);
+    memory = {};
+    await mount(layout({ full: undefined, form: 'narrow' }), root);
+    expect(debug.mock.calls).toHaveLength(4);
+  });
+
+  it('hands Szczegoly to the panel', async () => {
+    const ref = { current: null as HTMLDivElement | null };
+    const root = await mount(layout({ szczegolyRef: ref }));
+    expect(ref.current).toBe(root.querySelector('.zone-szczegoly'));
   });
 
   it.each<[Form, boolean | undefined, string]>([
@@ -138,7 +155,7 @@ describe('PanelLayout', () => {
   ])('a %s card, full %s, is %s', async (form, full, zones) => {
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
     await mount(layout({ form, full }));
-    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: %s zones: %s', 'now', zones);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: now zones: %s', zones);
   });
 
   it('leaves nothing behind when it ends', async () => {
