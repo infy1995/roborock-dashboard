@@ -543,6 +543,11 @@ ol, ul {
 .record-line {
   display: block;
 }
+/* What a clean did (the area in the time), 500 as the boards draw it in every
+   list of cleans; how it started below it, quiet. */
+.record-text > .record-line:first-child {
+  font-weight: 500;
+}
 /* How a clean ended (ui/blocks.tsx ResultMark): its icon, in the colour of what
    it means, and its word, 13px, beside the headline of the clean
    (CleanHeadline), which wraps it under itself where the line is too narrow. */
@@ -987,6 +992,11 @@ dt {
 .steps-empty > .secondary {
   margin-top: 4px;
 }
+/* The steps of the section "Timeline" (StepsSection: the clean in progress and
+   a past clean) start right under its head, as the boards draw them. */
+.steps-list > .timeline {
+  margin-top: 0;
+}
 /* The panel is the container whose width decides the columns of "Now". */
 .panel {
   container: panel / inline-size;
@@ -1108,13 +1118,6 @@ dt {
 }
 .past-map-note:first-child {
   margin-top: 0;
-}
-/* The steps of a past clean, below its facts. */
-.past-steps .timeline {
-  margin-top: 4px;
-}
-.past-steps p {
-  margin-top: 4px;
 }
 /* History beside its list (the side column and three columns): the list
    scrolls on its own, also in a card, as high as the map may be but never

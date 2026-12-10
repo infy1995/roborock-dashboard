@@ -97,9 +97,9 @@ does today.
   facts follow right under the line (the facts as high as their content), and
   cramped, which only a very large text in a low window gives, the line stands
   alone in the middle column, the one empty band the card has. In a card that
-  is not fixed the same arrangement stands with the page scrolling (never
-  cramped), the timeline as high as its steps. In a card that is not fixed the page
-  scrolls the clean and the wheel over the map scrolls the page (Ctrl zooms);
+  is not fixed the same arrangement stands, never cramped, the timeline as high
+  as its steps; the page scrolls the clean and the wheel over the map scrolls
+  the page (Ctrl zooms);
   on a phone the map is at most half the window high. "Photos": the photos,
   below the tabs.
 - The whole map is drawn at 0.8 of the size its view fits it in, in the middle,
@@ -157,7 +157,8 @@ does today.
 - History's list is one section: the cleans grouped per day under a quiet 12px
   label in the secondary colour (a group label, not a heading), a divider above
   every day but the first and none between the rows; a row has 8px of padding
-  and a radius of 8px, the shown one a tint of the primary colour (16%) with its
+  and a radius of 8px (in every list of cleans its first line, the area in the
+  time, is 500), the shown one a tint of the primary colour (16%) with its
   time in the strong primary ink. On a phone a row ends in a chevron in the
   secondary colour, as it opens the clean in place of the list.
 - The header is the vacuum's name (16px), its state in a pill (`Chip`, 26px high,
