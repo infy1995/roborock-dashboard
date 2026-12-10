@@ -173,6 +173,14 @@ Checking) and does not renumber this rule as 6. -->
    Where a board draws another glyph for a meaning, the board changes (the main
    brush is a brush, as the broom is an obstacle kind; the Timeline title is a
    timeline, as the clock is the time).
+12. **Reuse the components.** Every part of the card is built from the shared
+    blocks: `ui/blocks.tsx` (tiles, rows, parts, cleans), `Section`,
+    `PanelLayout`, `Icon`, `Timeline`, `MapPicture` and the focus and scroll
+    helpers (`ui/focus.ts`, `ui/stick.ts`). When a panel needs something that
+    another panel already shows, it is extracted into one shared component that
+    both use, never copied. A panel has no CSS of its own that repeats the
+    styles of a shared block. A new shared block comes with its tests and a
+    coverage tier of its own in `card/vite.config.ts`.
 
 ## Content
 

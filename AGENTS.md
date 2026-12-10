@@ -232,6 +232,9 @@ important finding, and so is a missing comparison with those boards, a
 difference that the change introduces or leaves in what it changes and does not
 name, or a board left unchanged where the card deliberately differs from it.
 
+Markup, logic or CSS that a panel repeats from another panel or from a shared
+block of the card (FRONTEND rule 12) is an important finding.
+
 Every reviewer, person or agent, reads
 the review checklist in `.claude/skills/review-checklist/SKILL.md` before
 reviewing, goes through all of its checks and ends the report with its table. A
