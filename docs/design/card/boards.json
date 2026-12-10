@@ -1,5 +1,5 @@
 {
-  "about": "The boards of this folder and the demo state each one is compared with; see README.md. Read by scripts/mockup_guard.mjs. stage: now (the card shows it), redesign (the approved target, being built; the card does not show it yet) or later (a later stage); later names the regions of a board that come in a later stage. width and height are the size of the board's root element; a height of null: as tall as its content. A demo shot: state (a scenario of card/demo/fake-hass.ts), view (card or panel), and optionally tab (the English name of a tab button), click (a Playwright selector clicked after the tab) and wait (a selector of the card that shows the shot is ready). demo is null for a board with no demo state; a phone board that shows two screens has two shots.",
+  "about": "The boards of this folder and the demo state each one is compared with; see README.md. Read by scripts/mockup_guard.mjs. stage: now (the card shows it), redesign (the approved target, being built; the card does not show it yet) or later (a later stage); later names the regions of a board that come in a later stage. width and height are the size of the board's root element; a height of null: as tall as its content. A demo shot: state (a scenario of card/demo/fake-hass.ts), view (card or panel), for a card view optionally width (the card's own width in px, as a desktop window with that card alone; window is then the window's height, 900 unless given) and optionally tab (the English name of a tab button), click (a Playwright selector clicked after the tab) and wait (a selector of the card that shows the shot is ready). demo is null for a board with no demo state; a phone board that shows two screens has two shots.",
   "boards": [
     {
       "file": "now-cleaning-wide.html",
@@ -25,6 +25,23 @@
       "stage": "redesign",
       "later": "The action buttons under the map (Pause, To the dock), with the controls (a later stage).",
       "demo": [{ "state": "cleaning", "view": "card" }]
+    },
+    {
+      "file": "now-cleaning-section-narrow.html",
+      "title": "Now in a narrow section of a dashboard",
+      "width": 1440,
+      "height": null,
+      "stage": "redesign",
+      "later": "The action buttons under the map (Pause, To the dock), with the controls (a later stage).",
+      "demo": [{ "state": "cleaning", "view": "card", "width": 500, "window": 900 }]
+    },
+    {
+      "file": "now-cleaning-section-wide.html",
+      "title": "Now in a wide section of a dashboard",
+      "width": 1440,
+      "height": null,
+      "stage": "redesign",
+      "demo": [{ "state": "cleaning", "view": "card", "width": 1200, "window": 900 }]
     },
     {
       "file": "now-docked-wide.html",

@@ -21,6 +21,11 @@ const ROBOTO = 'https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700
 // off the picture; in the card view it is hidden.
 const HEADER = 56;
 const PHONE = { width: 390, height: 844 };
+// A card view with a width of its own (a card in a section of a dashboard on a
+// desktop): the window is this high unless the shot says otherwise, and the page
+// holds the card with the 16 px that the demo's body keeps around it.
+const SECTION_WINDOW = 900;
+const PAGE_PADDING = 16;
 // What shows that a tab has its content.
 const TAB_READY = { Now: '.now-columns', History: '.record', Photos: '.photo-tile' };
 const TIMEOUT = 15_000;
@@ -184,9 +189,14 @@ const imagesLoaded = () => {
 
 /** The demo in one shot's state and theme, at the given size. */
 async function renderDemo(browser, demoUrl, shot, theme, width, height) {
-  const phone = shot.view === 'card';
+  const cardView = shot.view === 'card';
+  // A card view of a given width is a desktop window, not a phone.
+  const section = cardView && shot.width !== undefined;
+  const phone = cardView && !section;
   const context = await browser.newContext({
-    viewport: { width, height: phone ? height : height + HEADER },
+    viewport: section
+      ? { width: width + 2 * PAGE_PADDING, height }
+      : { width, height: phone ? height : height + HEADER },
     deviceScaleFactor: 1,
     locale: 'en-GB',
     timezoneId: 'UTC',
@@ -212,8 +222,11 @@ async function renderDemo(browser, demoUrl, shot, theme, width, height) {
     });
     await page.goto(`${demoUrl}/?${query}`);
     await page.addStyleTag({ url: ROBOTO }).catch(() => notes.push('Roboto could not be loaded'));
-    if (phone) {
+    if (cardView) {
       await page.addStyleTag({ content: '.bar { display: none; }' });
+    }
+    if (section) {
+      await page.addStyleTag({ content: `#stage { width: ${width}px; }` });
     }
     const card = page.locator('roborock-dashboard-card');
     await card.locator(TAB_READY.Now).waitFor({ timeout: TIMEOUT });
@@ -241,9 +254,13 @@ async function renderDemo(browser, demoUrl, shot, theme, width, height) {
       .catch(() => notes.push('an image in view did not load'));
     await page.evaluate(() => document.fonts.ready);
     await drawn(page);
-    const png = phone
-      ? await page.screenshot({ fullPage: true })
-      : await page.screenshot({ clip: { x: 0, y: HEADER, width, height } });
+    // A card of its own width is taken alone at its full height: the page around
+    // it is the board's.
+    const png = section
+      ? await card.screenshot()
+      : phone
+        ? await page.screenshot({ fullPage: true })
+        : await page.screenshot({ clip: { x: 0, y: HEADER, width, height } });
     return { png, notes };
   } finally {
     await context.close();
@@ -329,8 +346,13 @@ async function main() {
           } else {
             for (const shot of board.demo) {
               const phone = shot.view === 'card';
-              const width = phone ? PHONE.width : board.width;
-              const height = phone ? PHONE.height : board.height;
+              const section = phone && shot.width !== undefined;
+              const width = shot.width ?? (phone ? PHONE.width : board.width);
+              const height = section
+                ? (shot.window ?? SECTION_WINDOW)
+                : phone
+                  ? PHONE.height
+                  : board.height;
               const demo = await renderDemo(browser, options.demo, shot, theme, width, height);
               notes.push(...demo.notes.map((note) => `demo ${theme} ${shot.state}: ${note}`));
               const steps = [shot.tab && `tab ${shot.tab}`, shot.click && `click ${shot.click}`]
@@ -338,7 +360,7 @@ async function main() {
                 .join(', ');
               columns.push({
                 label: `Demo ${shot.state}, ${shot.view} view, ${theme}`,
-                detail: `${width}${phone ? ' wide, full height' : `×${height}`}${steps ? `; ${steps}` : ''}`,
+                detail: `${width}${phone ? ' wide, full height' : `×${height}`}${section ? `; the card alone, in a window ${height} high` : ''}${steps ? `; ${steps}` : ''}`,
                 width,
                 png: demo.png,
               });
