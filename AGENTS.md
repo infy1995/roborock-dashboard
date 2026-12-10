@@ -194,9 +194,11 @@ A change that adds behaviour must be understandable from a debug log.
 - Pull requests into `develop` are squash-merged: the title becomes the commit,
   with an empty body.
 - A release is first a pull request into `develop` that only bumps the version
-  and tidies the release's changelog entries for users, then a pull request
-  from `develop` into `main`, both titled `chore(release): X.Y.Z`. The one into
-  `main` is merged with a merge commit, never squashed or rebased. See
+  and tidies the release's changelog entries for users, titled
+  `chore(release): X.Y.Z`, then a pull request from `develop` into `main`,
+  titled `chore(release): publish X.Y.Z` so that `main` does not show two
+  identical lines. The one into `main` is merged with a merge commit, never
+  squashed or rebased. See
   [Releasing](CONTRIBUTING.md#releasing).
 
 ## Pull requests and commits
