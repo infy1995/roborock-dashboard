@@ -720,7 +720,9 @@ dt {
 }
 .obstacle-message {
   padding: 16px;
-  color: var(--secondary-text-color);
+  /* On the tint of the frame: the theme's grey mixed towards the text colour,
+     as Home Assistant's own #727272 is 3.8:1 on #e5e5e5. */
+  color: color-mix(in srgb, var(--secondary-text-color) 60%, var(--primary-text-color));
   text-align: center;
 }
 .obstacle-facts {
@@ -1183,9 +1185,10 @@ dt {
   line-height: 22px;
 }
 .photo-filters button[aria-pressed='true'] {
+  /* A tint of the theme's blue with its border, as the boards: white on the blue is 3.3:1. */
   border-color: var(--primary-color);
-  background: var(--primary-color);
-  color: var(--text-primary-color, #fff);
+  background: color-mix(in srgb, var(--primary-color) 18%, var(--card-background-color));
+  color: var(--primary-text-color);
 }
 .photo-filters + .notice, .photo-filters + .photo-day, .photo-day + .photo-day,
 .photo-notices + .notice, .photo-notices + .photo-day {
@@ -1237,7 +1240,7 @@ dt {
   padding: 4px;
   box-sizing: border-box;
   overflow: hidden;
-  color: var(--secondary-text-color);
+  color: color-mix(in srgb, var(--secondary-text-color) 60%, var(--primary-text-color));
   font-size: 12px;
   line-height: 16px;
   text-align: center;

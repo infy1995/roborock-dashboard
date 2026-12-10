@@ -80,6 +80,7 @@ export function stepIcon(event: TimelineEvent): IconName {
     return 'warning';
   }
   switch (event.type) {
+    case 'clean_start':
     case 'segment_clean_start':
       return 'start';
     case 'task_end':

@@ -170,6 +170,12 @@ const faint = (panel: Element) => {
       check(element, 4.5);
     }
   }
+  // The photo filters, the pressed one on its fill included.
+  for (const element of panel.querySelectorAll('.photo-filters button')) {
+    if (shown(element)) {
+      check(element, 4.5);
+    }
+  }
   // Icons beside a button's text, or a button of its own, are not those of a
   // section's title, a node or a tile; the state of a clean in a row is one
   // that carries a meaning (the row's text does not say it).

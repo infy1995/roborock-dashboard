@@ -89,6 +89,9 @@ function applyLook(): void {
   history.replaceState(null, '', `?${new URLSearchParams(query)}`);
 }
 
+/** Whether the fake connection is lost, until its recovery: kept through a refresh. */
+let lost = false;
+
 /** What Home Assistant tells a card of the view it is in. */
 const layout = () => (switches.view.value === 'panel' ? 'panel' : undefined);
 
@@ -96,6 +99,7 @@ const layout = () => (switches.view.value === 'panel' ? 'panel' : undefined);
 const hassOf = (connection: ReturnType<typeof createFakeHass>) => ({
   ...connection.hass(switches.lang.value),
   themes: { darkMode: switches.theme.value === 'dark' },
+  ...(lost ? { connected: false } : {}),
 });
 
 /** A new card and a new connection: each state starts afresh. */
@@ -107,6 +111,7 @@ function start(): void {
     }
   });
   fake = created;
+  lost = false;
   log.textContent = '';
   lose.disabled = false;
   next.disabled = false;
@@ -142,8 +147,10 @@ lose.addEventListener('click', () => {
   const current = fake;
   lose.disabled = true;
   next.disabled = true;
+  lost = true;
   current.loseConnection(() => {
     if (current === fake) {
+      lost = false;
       lose.disabled = false;
       next.disabled = false;
       // As Home Assistant does after `ready`: new states, which the map waits for.
@@ -151,7 +158,7 @@ lose.addEventListener('click', () => {
     }
   });
   // As Home Assistant does while it has no connection.
-  card.hass = { ...hassOf(current), connected: false };
+  card.hass = hassOf(current);
 });
 
 applyLook();

@@ -301,7 +301,7 @@ describe('stepIcon', () => {
     expect(stepIcon(event('mop_wash_start'))).toBe('mopWash');
     expect(stepIcon(event('dust_collection_start'))).toBe('dustEmpty');
     expect(stepIcon(event('mop_attach', { '7': 1 }))).toBe('step');
-    expect(stepIcon(event('clean_start', { '252': 1 }))).toBe('step');
+    expect(stepIcon(event('clean_start', { '252': 1 }))).toBe('start');
   });
 
   it('gives a problem the warning icon, whatever its type', () => {
