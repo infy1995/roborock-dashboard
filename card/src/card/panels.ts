@@ -103,6 +103,8 @@ export interface PanelProps {
   form: Form;
   /** True in a panel view whose columns scroll on their own. */
   fixed?: boolean;
+  /** True in a wide card with room for the three columns of "Now" (from 1300 px of content). */
+  full?: boolean;
   /** True while the card is shown in the card editor or picker. */
   preview?: boolean;
 }

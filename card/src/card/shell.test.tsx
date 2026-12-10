@@ -980,6 +980,14 @@ describe('shell in the panel view', () => {
     expect(logged()).toEqual([FIXED, SCROLLS]);
   });
 
+  it("the shell's classes are form, full, fixed in this order", async () => {
+    stubWidth(1300);
+    const root = await mount(shell(false));
+    expect(root.querySelector('.shell')!.className).toBe('shell wide full');
+    await mount(shell(true), root);
+    expect(root.querySelector('.shell')!.className).toBe('shell wide full fixed');
+  });
+
   it('is fixed only in a window high enough for the columns', async () => {
     stubWidth(1100);
     const height = stubHeight(false);

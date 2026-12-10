@@ -2,7 +2,7 @@ import { render, type RefObject } from 'preact';
 import { useRef } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 import { mount, stubWidth } from '../testing/fake-hass';
-import { formFor, useForm, type Form } from './form';
+import { formFor, isFull, useForm, type Form } from './form';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -45,10 +45,24 @@ describe('formFor', () => {
   });
 });
 
+describe('isFull', () => {
+  it.each<[number, boolean, boolean]>([
+    [1300, false, true],
+    [1299, false, false],
+    [1280, true, true],
+    [1276, true, true],
+    [1275, true, false],
+    [1280, false, false],
+  ])('takes %s px as full: %s held gives %s', (width, current, full) => {
+    expect(isFull(width, current)).toBe(full);
+  });
+});
+
 describe('useForm', () => {
   function Probe() {
     const ref = useRef<HTMLDivElement>(null);
-    return <div ref={ref}>{useForm(ref as RefObject<HTMLElement | null>)}</div>;
+    const { form, full } = useForm(ref as RefObject<HTMLElement | null>);
+    return <div ref={ref}>{form + (full ? ' full' : '')}</div>;
   }
 
   const line = (form: Form) => ['roborock-dashboard-card: the card has the %s form', form];
@@ -65,6 +79,28 @@ describe('useForm', () => {
     expect(root.textContent).toBe('medium');
     await width.set(810);
     expect(debug.mock.calls).toEqual([line('wide'), line('medium')]);
+  });
+
+  it('full is logged once per change', async () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const full = (on: string) => ['roborock-dashboard-card: three columns: %s', on];
+    const width = stubWidth(1300);
+    const root = await mount(<Probe />);
+    expect(root.textContent).toBe('wide full');
+    await width.set(1290);
+    await width.set(1280);
+    expect(root.textContent).toBe('wide full');
+    await width.set(1275);
+    expect(root.textContent).toBe('wide');
+    await width.set(1200);
+    expect(debug.mock.calls).toEqual([line('wide'), full('on'), full('off')]);
+  });
+
+  it('has no full below the wide form', async () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    stubWidth(800);
+    const root = await mount(<Probe />);
+    expect(root.textContent).toBe('medium');
   });
 
   it('keeps its form while it has no width, as in a hidden tab', async () => {

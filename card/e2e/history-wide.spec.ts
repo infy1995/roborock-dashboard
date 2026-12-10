@@ -241,7 +241,7 @@ test.describe('in columns', { tag: '@desktop' }, () => {
       // By its text: until the history answers, "Loading…" is there instead.
       const notice = card.getByRole(role).filter({ hasText: text });
       await expect(notice).toBeVisible();
-      await expect(card.locator('.shell')).toHaveClass('shell wide');
+      await expect(card.locator('.shell')).toHaveClass('shell wide full');
       const content = (await card.boundingBox())!.width - 34;
       expect((await notice.boundingBox())!.width).toBe(content);
       await expect(card.locator('.history-panel')).not.toHaveClass(/columns/);

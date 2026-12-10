@@ -105,7 +105,7 @@ export function Shell(props: {
   const skipped = useRef<string | null>(null);
   // The wrapper of all the shell draws, so its width is that of the content.
   const wrapper = useRef<HTMLDivElement>(null);
-  const form = useForm(wrapper);
+  const { form, full } = useForm(wrapper);
   const tall = useTall();
   // The card is then as high as the window, and its columns scroll on their own.
   const fixed = !!props.panel && (form === 'medium' || form === 'wide') && tall;
@@ -215,7 +215,7 @@ export function Shell(props: {
   const Panel = tabs.find((panel) => panel.id === position.panel)!.component;
 
   return (
-    <div class={`shell ${form}${fixed ? ' fixed' : ''}`} ref={wrapper}>
+    <div class={`shell ${form}${full ? ' full' : ''}${fixed ? ' fixed' : ''}`} ref={wrapper}>
       <header>
         <div class="name">{props.name}</div>
         <Chip class="state-pill" tone={toneOf(props.state)} dot={props.state === 'docked' ? 'success' : true}>
@@ -257,6 +257,7 @@ export function Shell(props: {
           language={hass.language}
           form={form}
           fixed={fixed}
+          full={full}
           preview={!!props.preview}
         />
       </div>

@@ -368,7 +368,7 @@ for (const width of [280, 320]) {
   });
 }
 
-test('on a phone the tabs share the row and are 44px high',{ tag: '@phone' }, async ({ page }) => {
+test('on a phone the tabs share the row and are 44px high', { tag: '@phone' }, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const card = await openDemo(page, { state: 'photos' });
   await tabNames(card);

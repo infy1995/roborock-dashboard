@@ -85,7 +85,7 @@ test.describe('three columns on a large panel view', { tag: '@desktop' }, () => 
   for (const state of ['idle', 'cleaning'] as const) {
     test(`tiles, map and clean, ${state}`, async ({ page }, testInfo) => {
       const card = await open(page, { view: 'panel', state });
-      await expect(card.locator('.shell')).toHaveClass('shell wide fixed');
+      await expect(card.locator('.shell')).toHaveClass('shell wide full fixed');
       await expectThreeColumns(card);
       // At most 100rem in the middle of the panel, the heading with it.
       const panel = await box(card.locator('.panel'));
@@ -171,7 +171,7 @@ test.describe('the last clean in three columns', { tag: '@desktop' }, () => {
   test('scrolls as a whole in a low window, with nothing out of reach', async ({ page }) => {
     await page.setViewportSize({ width: 2400, height: 560 });
     const card = await open(page, { view: 'panel', state: 'long-clean' });
-    await expect(card.locator('.shell')).toHaveClass('shell wide fixed');
+    await expect(card.locator('.shell')).toHaveClass('shell wide full fixed');
     await card.getByRole('button', { name: 'Show earlier', exact: true }).click();
     // The steps do not scroll on their own; the column scrolls to all of them.
     expect(await overflows(card.locator('.last-steps'))).toBe(false);
@@ -207,7 +207,7 @@ for (const height of [560, 888]) {
   for (const state of ['long-clean', 'warnings', 'idle'] as const) {
     test(`has no scrolling area inside another, ${state}`, async ({ page }) => {
       const card = await open(page, { view: 'panel', state });
-      await expect(card.locator('.shell')).toHaveClass('shell wide fixed');
+      await expect(card.locator('.shell')).toHaveClass('shell wide full fixed');
       // The steps of the last clean come with its record.
       await expect(card.locator('.last-steps .step').first()).toBeVisible();
       if (state === 'long-clean') {
@@ -321,7 +321,7 @@ test('three columns in a low window give the tiles the whole height', { tag: '@d
 }) => {
   await page.setViewportSize({ width: 1700, height: 700 });
   const card = await open(page, { view: 'panel', state: 'idle' });
-  await expect(card.locator('.shell')).toHaveClass('shell wide fixed');
+  await expect(card.locator('.shell')).toHaveClass('shell wide full fixed');
   await expectThreeColumns(card);
   const region = card.getByRole('region', { name: 'Vacuum and dock', exact: true });
   const last = card.getByRole('region', { name: 'Last clean', exact: true });
