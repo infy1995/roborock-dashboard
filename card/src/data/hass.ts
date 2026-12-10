@@ -144,13 +144,14 @@ export function mapPicture(
 export function vacuumView(
   hass: Hass,
   entityId: string,
-): { name: string; stateText: string } | null {
+): { name: string; state: string; stateText: string } | null {
   const entity = hass.states[entityId];
   if (!entity) {
     return null;
   }
   return {
     name: entity.attributes.friendly_name || entityId,
+    state: entity.state,
     stateText: hass.formatEntityState(entity),
   };
 }

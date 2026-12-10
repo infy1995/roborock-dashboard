@@ -1,7 +1,8 @@
 // Every section of every tab is the card's one section: the same frame, padding
 // and title, no frame inside a frame; only the warnings have their own colour.
 // The tabs are walked by their buttons, so that one added later is checked too.
-import { drawn, expect, expectWarningInk, openDemo, tabNames, test } from './card';
+import type { RoborockDashboardCard } from '../src/card/element';
+import { drawn, expect, expectWarningInk, openDemo, setWidth, tabNames, test } from './card';
 
 /** What each section, each title and each frame of the tab shown looks like. */
 const look = (panel: Element) => {
@@ -43,13 +44,43 @@ const look = (panel: Element) => {
     // A section element is the shared one.
     unshared: sections.filter((element) => !element.matches('section.section')).map((e) => e.className),
     frames: [...new Set(sections.map((element) => style(element, frame)))],
-    colours: [
+    // The one fill of the sections (the warnings have their own), and what
+    // `--rr-section` is where the panel is.
+    fills: [
       ...new Set(
         sections
           .filter((element) => !element.matches('.now-warnings'))
-          .map((element) => style(element, ['border-top-color'])),
+          .map((element) => getComputedStyle(element).backgroundColor),
       ),
     ],
+    section: (() => {
+      const probe = document.createElement('div');
+      probe.style.background = 'var(--rr-section)';
+      panel.append(probe);
+      const fill = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return fill;
+    })(),
+    // How far the section stands from the card's colour (WCAG's ratio, as 1:1 to 21:1).
+    apart: (() => {
+      const channels = (variable: string) => {
+        const probe = document.createElement('div');
+        probe.style.background = `var(${variable})`;
+        panel.append(probe);
+        const colour = getComputedStyle(probe).backgroundColor;
+        const rgb = colour.match(/[\d.]+/g)!.map(Number);
+        probe.remove();
+        // `rgb()` is 0 to 255 per channel, a mixed `color(srgb ...)` 0 to 1.
+        const scale = colour.startsWith('rgb') ? 255 : 1;
+        return rgb.slice(0, 3).map((value) => {
+          const part = value / scale;
+          return part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+        });
+      };
+      const light = ([r, g, b]: number[]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const [high, low] = [light(channels('--rr-card')), light(channels('--rr-section'))].sort((a, b) => b - a);
+      return (high + 0.05) / (low + 0.05);
+    })(),
     nested: sections.filter((element) => element.parentElement!.closest('.section')).length,
     // Every small title is the title of a section, in its one style.
     titles: [
@@ -77,9 +108,14 @@ const look = (panel: Element) => {
   };
 };
 
-for (const state of ['photos', 'warnings', 'cleaning'] as const) {
-  test(`every section of every tab has the shared frame: ${state}`, async ({ page }) => {
-    const card = await openDemo(page, { view: 'panel', state });
+for (const [state, theme] of [
+  ['photos', 'light'],
+  ['warnings', 'light'],
+  ['cleaning', 'light'],
+  ['cleaning', 'dark'],
+] as const) {
+  test(`every section of every tab has the shared frame: ${state}, ${theme}`, async ({ page }) => {
+    const card = await openDemo(page, { view: 'panel', state, theme });
     const tabs = card.locator('nav button');
     const found = await tabNames(card);
     if (state === 'photos') {
@@ -98,10 +134,17 @@ for (const state of ['photos', 'warnings', 'cleaning'] as const) {
       expect(seen.frames, name).toHaveLength(1);
       // Round as the theme's cards, also where the panel view makes the card square.
       expect(seen.radius, name).toEqual(['12px']);
+      // No border and 16px of padding, in every section, the warnings too.
+      expect(seen.frames[0], name).toBe('0px 0px 0px 0px none 12px 16px 16px 16px');
       expect(seen.framed, name).toEqual([]);
-      expect(seen.colours, name).toHaveLength(1);
+      // One fill: the card's colour mixed a little towards its text.
+      expect(seen.fills, name).toEqual([seen.section]);
+      // ... and stands apart from the card, in light and dark: at least 1.1:1.
+      expect(seen.apart, name).toBeGreaterThanOrEqual(1.1);
       expect(seen.nested, name).toBe(0);
       expect(seen.titles, name).toHaveLength(1);
+      // 14px, 500, in the primary text colour (not the old secondary).
+      expect(seen.titles[0], name).toMatch(/^14px 500 /);
       expect(seen.edges, name).toEqual([]);
     }
   });
@@ -162,9 +205,25 @@ const faint = (panel: Element) => {
       found.push(`${name} ${seen.toFixed(2)} < ${least}: ${getComputedStyle(element).color} on ${back.map(Math.round)}`);
     }
   };
+  // The header and the tabs are outside the panel and its sections: the pill,
+  // the battery, the name and each tab's label at 4.5:1, a tab's icon at 3:1.
+  if (panel.matches('header, nav')) {
+    for (const element of panel.querySelectorAll('.name, .state-pill, .battery, nav button, .tab-label')) {
+      if (shown(element)) {
+        check(element, 4.5);
+      }
+    }
+    // The battery's icon is decoration in the raw colour at 20% and below.
+    for (const element of panel.querySelectorAll('svg.icon')) {
+      if (shown(element)) {
+        check(element, 3);
+      }
+    }
+    return found;
+  }
   const inside = '.section, .stat';
   for (const element of panel.querySelectorAll(
-    '.section-title, .section-action, .step-label, .step-detail, .step time, .stat-label, .stat-value, .part-left',
+    '.section-title, .section-note, .section-action, .step-label, .step-detail, .step time, .stat-label, .stat-value, .part-left, .now-warnings li',
   )) {
     if (shown(element) && element.closest(inside)) {
       check(element, 4.5);
@@ -191,8 +250,15 @@ const faint = (panel: Element) => {
   return found;
 };
 
-for (const theme of ['light', 'dark'] as const) {
-  test(`sections and timeline nodes meet 4.5:1 for text and 3:1 for icons in ${theme}`, async ({
+// The third walk is Home Assistant's default secondary text, #727272 (about 4.8:1
+// on white), on the sections and tiles that are darker than the card.
+for (const [theme, secondary] of [
+  ['light', null],
+  ['dark', null],
+  ['light', '#727272'],
+] as const) {
+  const named = secondary === null ? theme : `${theme} with ${secondary} as the secondary text`;
+  test(`sections, nodes, the warnings and the header meet 4.5:1 for text and 3:1 for icons in ${named}`, async ({
     page,
   }) => {
     /**
@@ -201,9 +267,14 @@ for (const theme of ['light', 'dark'] as const) {
      * renders one yet, so `faint` only has their selectors ready. The task that
      * first renders a `.stat` counts them here and expects at least one.
      */
-    const seen = { nodes: 0, warnings: 0, actions: 0, states: 0 };
+    const seen = { nodes: 0, warnings: 0, actions: 0, states: 0, warningBlocks: 0, pills: 0, tabs: 0 };
     for (const state of ['photos', 'warnings', 'cleaning'] as const) {
       const card = await openDemo(page, { view: 'panel', state, theme });
+      if (secondary !== null) {
+        await page.evaluate((colour) => {
+          document.documentElement.style.setProperty('--secondary-text-color', colour);
+        }, secondary);
+      }
       const tabs = card.locator('nav button');
       for (const name of await tabNames(card)) {
         await tabs.filter({ hasText: name }).click();
@@ -216,6 +287,13 @@ for (const theme of ['light', 'dark'] as const) {
           await earlier.first().click();
         }
         expect(await panel.evaluate(faint), `${state} ${name}`).toEqual([]);
+        // The header and the tabs, outside the panel: the pill, the battery and
+        // the current tab's label and icon.
+        expect(await card.locator('.shell > header').evaluate(faint), `${state} ${name}: header`).toEqual([]);
+        expect(await card.locator('.shell > nav').evaluate(faint), `${state} ${name}: tabs`).toEqual([]);
+        seen.pills += await card.locator('.shell > header .state-pill').count();
+        seen.tabs += await card.locator('.shell > nav [aria-current="page"] svg.icon').count();
+        seen.warningBlocks += await panel.locator('.now-warnings li').count();
         seen.nodes += await panel.locator('.step .node').count();
         seen.actions += await panel.locator('.section-action').count();
         seen.states += await panel.locator('.record-state svg.icon').count();
@@ -233,8 +311,84 @@ for (const theme of ['light', 'dark'] as const) {
     expect(seen.warnings, 'warning steps seen').toBeGreaterThan(0);
     expect(seen.actions, 'section links seen').toBeGreaterThan(0);
     expect(seen.states, 'clean states seen').toBeGreaterThan(0);
+    expect(seen.warningBlocks, 'warning items seen').toBeGreaterThan(0);
+    expect(seen.pills, 'state pills seen').toBeGreaterThan(0);
+    expect(seen.tabs, 'current tab icons seen').toBeGreaterThan(0);
   });
 }
+
+// The header in its two warning looks, which the demo has no state for: an error
+// state (the warning pill) and a battery of 20% or less (its text in the warning ink).
+for (const theme of ['light', 'dark'] as const) {
+  test(`the error pill and a low battery meet 4.5:1 in ${theme}`, async ({ page }) => {
+    const card = await openDemo(page, { view: 'panel', state: 'idle', theme });
+    await tabNames(card);
+    await card.evaluate((element: RoborockDashboardCard) => {
+      const { hass } = element;
+      const base = hass!.connection;
+      const vacuum = hass!.states['vacuum.demo_robot']!;
+      element.hass = {
+        ...hass!,
+        states: { ...hass!.states, 'vacuum.demo_robot': { ...vacuum, state: 'error' } },
+        connection: {
+          addEventListener: base.addEventListener.bind(base),
+          removeEventListener: base.removeEventListener.bind(base),
+          subscribeMessage: <T,>(callback: (message: T) => void, message: object, options?: { resubscribe?: boolean }) =>
+            base.subscribeMessage<T>(
+              (payload: T) => {
+                callback('battery' in (payload as object) ? ({ ...(payload as object), battery: 15 } as T) : payload);
+              },
+              message,
+              options,
+            ),
+        },
+      };
+    });
+    await expect(card.locator('header .state-pill.chip-warning')).toBeVisible();
+    await expect(card.locator('header .battery.low')).toContainText('15%');
+    expect(await card.locator('.shell > header').evaluate(faint)).toEqual([]);
+    await expectWarningInk(card.locator('header .battery.low'), theme);
+  });
+}
+
+// The Polish tab names at the narrowest width a card gets: each stays on one line.
+test('the tabs keep their names whole at 280 px, in Polish', { tag: '@phone' }, async ({ page }) => {
+  const card = await openDemo(page, { lang: 'pl', state: 'photos' });
+  await tabNames(card);
+  await setWidth(page, 280);
+  await expect(card.locator('.shell')).toHaveClass(/narrow/);
+  for (const label of await card.locator('nav .tab-label').all()) {
+    const lines = await label.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+    });
+    expect(lines, (await label.textContent()) ?? '').toBe(1);
+  }
+  // Nothing is wider than the row.
+  expect(await card.locator('nav').evaluate((nav) => nav.scrollWidth - nav.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test('on a phone the tabs share the row and are 44px high', { tag: '@phone' }, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const card = await openDemo(page, { state: 'photos' });
+  await tabNames(card);
+  const tabs = await card.locator('nav button').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { x, width, height } = button.getBoundingClientRect();
+      return { x, width, height };
+    }),
+  );
+  const nav = (await card.locator('nav').boundingBox())!;
+  expect(tabs).toHaveLength(3);
+  for (const tab of tabs) {
+    expect(tab.height).toBe(44);
+    // An equal share each, with no gap between them.
+    expect(Math.abs(tab.width - nav.width / 3)).toBeLessThanOrEqual(1);
+  }
+  expect(Math.abs(tabs[1].x - (tabs[0].x + tabs[0].width))).toBeLessThanOrEqual(1);
+  expect(Math.abs(tabs[2].x - (tabs[1].x + tabs[1].width))).toBeLessThanOrEqual(1);
+});
 
 for (const [width, height] of [
   [2400, 1250],
@@ -303,10 +457,12 @@ test('the warnings are the one section in another colour', async ({ page }) => {
   const clean = card.locator('section.section:not(.now-warnings)').first();
   await expect(warnings).toBeVisible();
   const colour = (found: typeof warnings) =>
-    found.evaluate((element) => getComputedStyle(element).borderTopColor);
+    found.evaluate((element) => getComputedStyle(element).backgroundColor);
   const warning = await card.locator('.shell').evaluate((shell) =>
     getComputedStyle(shell).getPropertyValue('--warning-color').trim(),
   );
   expect(warning).not.toBe('');
+  // Its tint, not a border: the others are the one fill of the sections.
   expect(await colour(warnings)).not.toBe(await colour(clean));
+  expect(await warnings.evaluate((element) => getComputedStyle(element).borderTopWidth)).toBe('0px');
 });

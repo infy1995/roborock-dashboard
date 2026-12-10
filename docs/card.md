@@ -25,17 +25,22 @@ asks you to choose a vacuum.
 
 ## Look
 
-The header names the vacuum and its battery level, with an icon that fills with
-it. At 20% and below the icon takes your theme's warning colour, and it shows a
-bolt while the core Roborock integration's "Charging" sensor says the vacuum
-charges. Without a level it shows "–" and an empty icon. Each tab has an icon
-before its name.
+The header names the vacuum, shows its state (Docked, Cleaning, …) in a pill and,
+at the right, its battery level as a percent with an icon that fills with it.
+The pill is in your theme's primary colour while the vacuum cleans or returns,
+in its warning colour for an error and quiet otherwise, with a green dot while it
+is docked; a long state takes a line of its own and is not cut. At 20% and below the battery takes your theme's
+warning colour, and it shows a bolt while the core Roborock integration's
+"Charging" sensor says the vacuum charges. Without a level it shows "–" and an
+empty icon. Each tab has an icon before its name; on a phone the tabs share the
+row equally.
 
-Every part of a panel stands in the same thin frame, with corners as round as
-your theme's cards up to 12 px, and a small title: the last clean, "Before
-that", "In total", the steps, the tiles, the days of the history and of the
-photos, and the details and timeline of a clean. The warnings have the same
-frame in your theme's warning colour. The header, the tabs and every panel share
+Every part of a panel is a filled area without a border (your card's colour a
+little darker or lighter), with corners as round as your theme's cards up to
+12 px, and a small title: the last clean, "Before that", "In total", the steps,
+the tiles, the days of the history and of the photos, and the details and
+timeline of a clean. The warnings are one tinted block in your theme's warning
+colour, without a title, each with its own icon. The header, the tabs and every panel share
 one width: at most 100rem, which is 1600 px at the browser's default text size
 and grows with larger text, in the middle of a wider screen.
 
@@ -46,9 +51,10 @@ cleans, and otherwise the last one.
 
 ### Warnings
 
-Warnings come first, before the map: under the headline in a narrow card, at
-the top of the column of the clean when the map stands beside it, and at the top
-of the tiles' column in [three columns](#tiles). They are: not enough clean
+Warnings come first, before the map: under the tabs in a narrow card between
+cleans (while it cleans, under the heading and its summary), at the top of the
+column of the clean when the map stands beside it, and at the top of the tiles'
+column in [three columns](#tiles). They are: not enough clean
 water, the clean water tank empty, the dirty water tank full, an error of the
 vacuum and an error of the dock. When the dock's error says the same as a tank
 warning, it is shown once. Without a warning nothing takes their place, and a
@@ -107,8 +113,8 @@ line, and says that it reports no steps (see
 
 ### Between cleans
 
-The headline is the state of the vacuum, followed by the [map](#map) and the
-last clean in the [clean history](entities.md#clean-history): the area including
+The state of the vacuum is the pill of the header; under the tabs come the
+[map](#map) and the last clean in the [clean history](entities.md#clean-history): the area including
 repeated passes, the duration, the day and the time it ended. "Details" opens
 that clean in the history. Below them are its steps as the history has them:
 its last room with the newest small steps, and "Show earlier" for the rest. They
@@ -150,7 +156,7 @@ nothing on the vacuum; there are no buttons in them.
   it, without a share.
 - A value that Home Assistant does not have (no such entity on your vacuum, or
   one that is disabled, unavailable or unknown) is left out, and so is a tile
-  with nothing in it. The heading and the battery are not repeated in the
+  with nothing in it. The state and the battery are not repeated in the
   tiles; "This clean" shows the area and time of the summary line again, beside
   how far the clean is.
 
@@ -160,7 +166,7 @@ vacuum's device and on its dock device; nothing is asked of the robot for them.
 ### Map
 
 "Now" shows the map of the vacuum: below the summary line while it cleans, and
-below the headline between cleans. Between cleans it is the vacuum's current
+under the tabs between cleans. Between cleans it is the vacuum's current
 map, not the map of the last clean. The picture is the one the core Roborock
 integration draws in its image entity of that map, so the card shows what Home
 Assistant shows there, and it changes when the integration draws a new one.
@@ -171,15 +177,15 @@ Where the map stands goes by the width of the card, not of the screen:
 | --- | --- |
 | below 560 px (a phone, most columns of a dashboard) | The map, below it the steps or the last clean, then the [tiles](#tiles). |
 | 560 to 999 px | The map beside them, in two equal columns; the tiles below the steps or the last clean. |
-| 1000 to 1399 px (for example a panel view on a laptop) | A large map, with the steps or the last clean in a narrow column on its right and the tiles below them. |
-| from 1400 px (for example a panel view on a monitor) | Three columns: the tiles on the left, the map in the middle, the steps or the last clean on the right. "Now" is then at most 100rem wide (1600 px at the default text size), in the middle of the card. |
+| 1000 to 1299 px (for example a panel view on a laptop) | A large map, with the steps or the last clean in a narrow column on its right and the tiles below them. |
+| from 1300 px (for example a panel view on a monitor, or on a laptop with the side bar of Home Assistant closed) | Three columns: the tiles on the left, the map in the middle, the steps or the last clean on the right. "Now" is then at most 100rem wide (1600 px at the default text size), in the middle of the card. |
 
 The map is at most 448 px high; from 700 px inside the card it may use the
 height of the window less the room for what is above it, if that is more. So
 that a scrollbar cannot make the card jump to and fro, it returns to a narrower
-layout only 24 px below the width at which it took the wider one; the three
-columns from 1400 px have no such margin. Without a map the steps or the last
-clean and the tiles share the width, the tiles on the left from 1400 px, and
+layout only 24 px below the width at which it took the wider one, also the three
+columns from 1300 px. Without a map the steps or the last
+clean and the tiles share the width, the tiles on the left from 1300 px, and
 either one alone takes all of it. In a
 [panel view](#panel-view) the map is as large as its column holds instead.
 
@@ -493,14 +499,14 @@ the whole page. From 700 px inside the card, in a window at least 500 px high,
 it fills the window below the header of Home Assistant and the page does not
 scroll. What does not fit scrolls on its own:
 
-- "Now", below 1400 px: the column beside the map scrolls as one list, with the
+- "Now", below 1300 px: the column beside the map scrolls as one list, with the
   warnings first, which stay at its top. Between cleans the last clean comes
   next, then the tiles. While the vacuum cleans the tiles come first and the
   steps last, so that the list ends at the newest step and follows it like the
   steps of three columns. "Show earlier" makes the list longer. The map stays
   where it is: its frame fills its column, and the whole map in it is as large
   as the column holds and stays wholly on the screen.
-- "Now", from 1400 px: the tiles and the clean each scroll in their column, the
+- "Now", from 1300 px: the tiles and the clean each scroll in their column, the
   warnings above the tiles stay in view. Between cleans "Before that" and "In
   total" stay at the bottom of the column. Where the column has room for at
   least 10rem of steps, a last clean with steps takes the height of its column:

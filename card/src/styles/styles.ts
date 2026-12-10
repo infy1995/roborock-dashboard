@@ -1,5 +1,7 @@
 // The styles of the shadow root. Colours and fonts come from the theme of Home
-// Assistant only. Three text sizes: 22, 15 and 13 px. Nothing moves.
+// Assistant only. Five text sizes: 24 planned for the running room (its
+// heading is 22 now), 16 (the name, a headline), 14 (the body, a section's title),
+// 13 (the small chrome) and 12 px (labels). Nothing moves.
 import { TALL } from '../ui/form';
 import { INSET } from '../ui/zoom';
 
@@ -31,22 +33,39 @@ export const STYLES = `
      \`hass.themes.darkMode\`) the theme's own colour is used, as on the boards. */
   --rr-warning-ink: color-mix(in srgb, var(--warning-color) 55%, var(--primary-text-color));
   --rr-primary-ink: color-mix(in srgb, var(--primary-color) 55%, var(--primary-text-color));
+  /* The primary colour as text on its own tint (a pill): where the ink is under
+     4.5:1 there, as the raw colour of a dark card is (4.25:1), a lighter mix. */
+  --rr-primary-ink-strong: var(--rr-primary-ink);
   --rr-success-ink: color-mix(
     in srgb,
     var(--success-color, #43a047) 55%,
     var(--primary-text-color)
   );
+  /* The text of the warnings, on their tint: a stronger mix than the ink, which
+     is for the icon and the lines of a step (5.4:1 on the tint over white). */
+  --rr-warning-ink-strong: color-mix(in srgb, var(--warning-color) 45%, var(--primary-text-color));
+  /* The surfaces, all of the card's own colour (the one a dashboard gives
+     \`ha-card\`), a little towards the text: a section, and a tile or a neutral
+     pill on it, a little more. */
+  --rr-card: var(--ha-card-background, var(--card-background-color, #fff));
+  --rr-section: color-mix(in srgb, var(--rr-card) 95%, var(--primary-text-color));
+  --rr-tile: color-mix(in srgb, var(--rr-card) 90%, var(--primary-text-color));
+  /* The secondary text on a section or a tile, which are darker than the card:
+     Home Assistant's #727272 is 4.34:1 on the section of a light card. */
+  --rr-muted-on-tint: color-mix(in srgb, var(--secondary-text-color) 60%, var(--primary-text-color));
 }
 :host([dark]) {
   --rr-warning-ink: var(--warning-color);
+  --rr-warning-ink-strong: var(--warning-color);
   --rr-primary-ink: var(--primary-color);
+  --rr-primary-ink-strong: color-mix(in srgb, var(--primary-color) 70%, var(--primary-text-color));
   --rr-success-ink: var(--success-color, #43a047);
 }
 ha-card {
   display: block;
   padding: 16px;
   color: var(--primary-text-color);
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -77,21 +96,92 @@ button:focus-visible {
   outline: 2px solid var(--primary-color);
   outline-offset: 2px;
 }
+/* The name, the state in a pill, and the battery at the right edge. The row wraps,
+   so a long state takes a line of its own and is not cut. */
 header {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 12px;
+  align-items: center;
+  gap: 6px 12px;
+}
+:is(.narrow, .split) header {
+  column-gap: 10px;
 }
 .name {
+  font-size: 16px;
   font-weight: 500;
 }
-/* The level with a battery that it fills, in the colour of a warning when low. */
+/* The word that only assistive technology reads. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* A small pill: a tint of its tone over the card's colour (over the section's,
+   inside one), opaque, so that the text on it is measured against it. */
+.chip {
+  --chip-base: var(--rr-card);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.section .chip {
+  --chip-base: var(--rr-section);
+}
+.chip-primary {
+  --tone: var(--primary-color);
+  background: color-mix(in srgb, var(--tone) 16%, var(--chip-base));
+  color: var(--rr-primary-ink-strong);
+}
+.chip-warning {
+  --tone: var(--warning-color);
+  background: color-mix(in srgb, var(--tone) 16%, var(--chip-base));
+  color: var(--rr-warning-ink-strong);
+}
+.chip-neutral {
+  --tone: var(--secondary-text-color);
+  background: var(--rr-tile);
+  color: var(--rr-muted-on-tint);
+}
+.chip-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+.chip-dot.success {
+  background: var(--success-color, #43a047);
+}
+/* In the header the pill is 26px high, or higher where its text wraps. */
+.state-pill {
+  height: auto;
+  min-height: 26px;
+  border-radius: 13px;
+  font-size: 13px;
+  line-height: 18px;
+}
+/* The level with a battery that it fills, at the right edge; the colour of a
+   warning when low (the icon raw, the text in the ink). */
 .battery {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 4px;
+  margin-left: auto;
+}
+.battery.low {
+  color: var(--rr-warning-ink);
 }
 .battery-icon {
   flex: none;
@@ -122,27 +212,48 @@ header {
   color: var(--secondary-text-color);
   font-size: 13px;
 }
+/* The tabs: 44px high, 4px apart and 14px of padding each; on a phone each takes an
+   equal share of the row. The icon of a tab before its label, both in the
+   colour of the tab; the current one in the primary ink with a 2px line (the
+   raw colour: a line is decoration). */
 nav {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 20px;
-  margin-top: 4px;
+  gap: 4px;
+  margin-top: 12px;
   border-bottom: 1px solid var(--divider-color);
 }
-/* The icon of a tab before its label, both in the colour of the tab. */
 nav button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 14px;
   border-bottom: 2px solid transparent;
   color: var(--secondary-text-color);
 }
 nav button[aria-current] {
   border-bottom-color: var(--primary-color);
-  color: var(--primary-text-color);
+  color: var(--rr-primary-ink);
 }
+:is(.narrow, .split) nav {
+  gap: 0;
+}
+:is(.narrow, .split) nav button {
+  flex: 1;
+  min-width: 0;
+  justify-content: center;
+  padding: 0;
+}
+/* 12px between the tabs and the first block of every tab. A docked "Now" starts
+   with its columns, whose first block has no margin of its own, so that the gap
+   is the same whatever that block is (the warnings, the map, the clean or the
+   tiles). */
 .panel {
-  padding-top: 16px;
+  padding-top: 12px;
+}
+.panel > .now-columns:first-child > :first-child {
+  margin-top: 0;
 }
 .summary, .panel > .secondary, .clean-facts > .secondary {
   margin-top: 4px;
@@ -150,50 +261,62 @@ nav button[aria-current] {
 .notice {
   color: var(--secondary-text-color);
 }
-/* The one section of every panel (ui/section.tsx): a thin frame, the same
-   padding and a small quiet title; the sections of a group 16 px apart. Rows of
-   a list inside may have thin lines between them, never along the frame. */
+/* The one section of every panel (ui/section.tsx): a filled surface without a
+   border (the card's colour a little towards its text), 16px of padding, 12px
+   between its head and its content, and the sections of a group 12px apart.
+   Rows of a list inside may have thin lines between them. Inside it the
+   secondary text is the one that holds its contrast on the section. */
 .section {
+  --secondary-text-color: var(--rr-muted-on-tint);
   box-sizing: border-box;
-  padding: 8px 16px 12px;
-  border: 1px solid var(--divider-color);
+  padding: 16px;
+  border: 0;
+  background: var(--rr-section);
   /* The radius of the theme's cards, at most 12px. A panel view makes its card
      square and keeps the theme's radius aside. */
   border-radius: min(var(--restore-card-border-radius, var(--ha-card-border-radius, 12px)), 12px);
 }
 .section + .section {
-  margin-top: 16px;
+  margin-top: 12px;
 }
+/* The title: 14px, in the primary text colour, its icon in the secondary one. */
 .section-title {
-  padding: 4px 0;
-  color: var(--secondary-text-color);
-  font-size: 13px;
+  padding: 0;
+  color: var(--primary-text-color);
+  font-size: 14px;
   font-weight: 500;
   /* Whole pixels, so that what scrolls below ends where its last line does. */
   line-height: 20px;
 }
-/* The warnings: the one variant, in the warning colour. */
-.section-warning {
-  /* The raw colour in every theme on purpose: the border is decoration, the
-     title and icon inside carry the meaning (and the contrast). */
-  border-color: var(--warning-color);
+.section > .section-title + * {
+  margin-top: 12px;
 }
-/* Icon and title on the left, an optional action on the right. */
+/* The warnings: the one variant, a tinted block without a head. The tint is
+   opaque, so that a list that scrolls under it does not show through. */
+.section-warning {
+  background: color-mix(in srgb, var(--warning-color) 12%, var(--rr-section));
+  color: var(--rr-warning-ink-strong);
+}
+/* Icon and title on the left, an optional note and action on the right; 12px
+   between the head and what follows. */
 .section-head {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-bottom: 12px;
   color: var(--secondary-text-color);
 }
 .section-head > .section-title {
   flex: 1;
   min-width: 0;
 }
-.section-warning .section-head > .icon {
-  color: var(--rr-warning-ink);
+.section-note {
+  color: var(--secondary-text-color);
+  font-size: 12px;
 }
 .section-action {
   min-height: 40px;
+  margin-block: -10px;
   padding: 0 4px;
   color: var(--rr-primary-ink);
   font-size: 13px;
@@ -210,7 +333,7 @@ nav button[aria-current] {
   gap: 10px;
   padding: 10px;
   border-radius: 8px;
-  background: var(--secondary-background-color);
+  background: var(--rr-tile);
 }
 .stat > .icon {
   flex: none;
@@ -320,7 +443,7 @@ ol, ul {
   height: 28px;
   margin-top: 4px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--tone) 18%, var(--card-background-color));
+  background: color-mix(in srgb, var(--tone) 18%, var(--rr-section));
   color: var(--ink);
 }
 .node.start {
@@ -336,7 +459,7 @@ ol, ul {
   --ink: var(--rr-warning-ink);
 }
 .node.other {
-  background: var(--secondary-background-color);
+  background: var(--rr-tile);
   color: var(--secondary-text-color);
 }
 /* A problem is told by the colour of its node and label and its icon; the label
@@ -350,7 +473,7 @@ ol, ul {
   font-weight: 700;
 }
 .current .node {
-  box-shadow: 0 0 0 2px var(--card-background-color), 0 0 0 4px var(--primary-color);
+  box-shadow: 0 0 0 2px var(--rr-section), 0 0 0 4px var(--primary-color);
 }
 /* The history: days as headings, a clean per row. */
 .day li + li {
@@ -832,8 +955,8 @@ dt {
    the second; in a wide card that one has a fixed width and the map gets the
    rest. Without a map (none, or a picture that failed) the clean and the tiles
    share the width, and one alone is not left in half of it. The form is a class
-   of the shell, which measures the card (ui/form.ts). From 1400 px of panel the
-   tiles stand left of the map (below). */
+   of the shell, which measures the card (ui/form.ts). From 1300 px of content (the
+   class "full") the tiles stand left of the map (below). */
 .split .now-columns:has(> .map-frame:not(:empty)),
 .medium .now-columns:has(> .map-frame:not(:empty)),
 .wide .now-columns:has(> .map-frame:not(:empty)),
@@ -848,8 +971,10 @@ dt {
 .wide .now-columns:has(> .map-frame:not(:empty)) {
   grid-template-columns: minmax(0, 1fr) 22rem;
 }
-/* In columns all start at the same top, 16 px below the heading. */
-:is(.split, .medium, .wide) .now-columns:is(${MAP}, :has(> .tiles)) {
+/* In columns all start at the same top, 16 px below the heading of a clean that
+   runs (and its summary, if it has one); a docked "Now" has none, and its
+   columns start under the tabs. */
+:is(.split, .medium, .wide) :is(h2, .summary) + .now-columns:is(${MAP}, :has(> .tiles)) {
   margin-top: 16px;
 }
 :is(.split, .medium, .wide) .now-columns:is(${MAP}, :has(> .tiles)) > * {
@@ -875,7 +1000,8 @@ dt {
 :is(.split, .medium, .wide) .now-columns:has(> .map-frame:not(:empty)):has(> .tiles) > .tiles {
   margin-top: 0;
 }
-/* The warnings come first: under the heading, above the map. Beside a map at the
+/* The warnings come first: under the heading of a clean that runs (docked, under
+   the tabs), above the map. Beside a map at the
    top of the column of the clean, so that the map keeps its size; without a map
    above the rest, as wide as it. */
 .now-warnings {
@@ -918,55 +1044,53 @@ dt {
    clean runs without anything for the left column yet, so that the columns do
    not change when something comes. Without a map the tiles are left of the
    clean, which share the width. */
-@container panel (min-width: 1400px) {
-  .wide .now-columns${MAP}${SIDE} {
-    grid-template-columns: 18rem minmax(0, 1fr) 22rem;
-    grid-template-rows: auto;
-  }
-  .wide .now-columns${MAP}${SIDE} > .tiles {
-    grid-column: 1;
-    grid-row: 1;
-    margin-top: 0;
-  }
-  .wide .now-columns${MAP}${SIDE} > .map-frame {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .wide .now-columns${MAP}${SIDE} > :is(.steps, .beside) {
-    grid-column: 3;
-  }
-  .wide .now-columns${MAP}${SIDE}${WARNED} {
-    grid-template-rows: auto 1fr;
-  }
-  .wide .now-columns${MAP}${SIDE}${WARNED} > .now-warnings {
-    grid-column: 1;
-    grid-row: 1;
-    margin-top: 0;
-  }
-  .wide .now-columns${MAP}${SIDE}${WARNED} > .tiles {
-    grid-row: 2;
-    margin-top: 0;
-  }
-  .wide .now-columns${MAP}${SIDE}${WARNED} > :is(.map-frame, .steps, .beside) {
-    grid-row: 1 / -1;
-  }
-  .wide .now-columns${NO_MAP}${WARNED}:has(> .tiles) > :is(.tiles, .steps, .beside) {
-    grid-row: 2;
-  }
-  .wide .now-columns:not(:has(> .map-frame:not(:empty))):has(> .tiles) > .tiles {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  .wide .now-columns:not(:has(> .map-frame:not(:empty))):has(> .tiles) > :is(.steps, .beside) {
-    grid-column: 2;
-    grid-row: 1;
-  }
+.wide.full .now-columns${MAP}${SIDE} {
+  grid-template-columns: 18rem minmax(0, 1fr) 22rem;
+  grid-template-rows: auto;
+}
+.wide.full .now-columns${MAP}${SIDE} > .tiles {
+  grid-column: 1;
+  grid-row: 1;
+  margin-top: 0;
+}
+.wide.full .now-columns${MAP}${SIDE} > .map-frame {
+  grid-column: 2;
+  grid-row: 1;
+}
+.wide.full .now-columns${MAP}${SIDE} > :is(.steps, .beside) {
+  grid-column: 3;
+}
+.wide.full .now-columns${MAP}${SIDE}${WARNED} {
+  grid-template-rows: auto 1fr;
+}
+.wide.full .now-columns${MAP}${SIDE}${WARNED} > .now-warnings {
+  grid-column: 1;
+  grid-row: 1;
+  margin-top: 0;
+}
+.wide.full .now-columns${MAP}${SIDE}${WARNED} > .tiles {
+  grid-row: 2;
+  margin-top: 0;
+}
+.wide.full .now-columns${MAP}${SIDE}${WARNED} > :is(.map-frame, .steps, .beside) {
+  grid-row: 1 / -1;
+}
+.wide.full .now-columns${NO_MAP}${WARNED}:has(> .tiles) > :is(.tiles, .steps, .beside) {
+  grid-row: 2;
+}
+.wide.full .now-columns:not(:has(> .map-frame:not(:empty))):has(> .tiles) > .tiles {
+  grid-column: 1;
+  grid-row: 1;
+}
+.wide.full .now-columns:not(:has(> .map-frame:not(:empty))):has(> .tiles) > :is(.steps, .beside) {
+  grid-column: 2;
+  grid-row: 1;
 }
 /* The tiles: each with a short title, its rows quiet and aligned. */
 .tiles {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   margin-top: 16px;
 }
 .tiles > .section + .section {
@@ -985,21 +1109,19 @@ dt {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
-/* A warning: a diamond in the warning colour. */
+/* A warning: its icon (the ink of the warning) and its text, in the strong ink. */
 .now-warnings li {
-  position: relative;
-  padding: 4px 0 4px 18px;
-  line-height: 21px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 20px;
 }
-.now-warnings li::before {
-  content: '';
-  position: absolute;
-  top: 11px;
-  left: 1px;
-  width: 8px;
-  height: 8px;
-  background: var(--warning-color);
-  transform: rotate(45deg);
+.now-warnings li + li {
+  margin-top: 4px;
+}
+.now-warnings li > .icon {
+  flex: none;
+  color: var(--rr-warning-ink);
 }
 /* A part: its name and what is left, with a thin bar of its life below. */
 .part {
@@ -1485,7 +1607,6 @@ dt {
     position: sticky;
     top: 0;
     z-index: 2;
-    background: var(--ha-card-background, var(--card-background-color, #fff));
   }
   .shell.fixed .now-columns${MAP}:not(.crowded) > :not(.map-frame, .now-warnings),
   .shell.fixed .now-columns${MAP}:not(.crowded) > :not(.map-frame, .now-warnings) * {
@@ -1503,98 +1624,95 @@ dt {
     padding-inline: 16px;
   }
   /* Three columns: each scrolls on its own, as high as the columns. */
-  @container panel (min-width: 1400px) {
-    .shell.fixed .now-columns${MAP}${SIDE} {
-      display: grid;
-      overflow: visible;
-      grid-template-rows: minmax(0, 1fr);
-      align-items: stretch;
-      gap: 16px;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE}:has(.map-pin) {
-      width: 100%;
-      max-width: 100rem;
-      margin-inline: auto;
-      padding-inline: 0;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE}${WARNED} {
-      grid-template-rows: max-content minmax(10rem, 1fr);
-    }
-    .shell.fixed .now-columns${MAP}${SIDE} > * {
-      margin: 0;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE} > .map-frame {
-      position: static;
-      width: auto;
-      height: auto;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE}:not(.crowded) > .now-warnings {
-      position: static;
-      background: none;
-    }
-    /* Nothing scrolls under them: each column scrolls on its own. */
-    .shell.fixed .now-columns${MAP}${SIDE}:not(.crowded) > :not(.map-frame, .now-warnings),
-    .shell.fixed .now-columns${MAP}${SIDE}:not(.crowded) > :not(.map-frame, .now-warnings) * {
-      scroll-margin-top: 0;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE} > :is(.steps, .beside, .tiles) {
-      min-height: 0;
-      overflow: auto;
-    }
-    /* Beside the last clean the cleans before it and the totals at the bottom. */
-    .shell.fixed .now-columns${MAP}${SIDE} > .beside {
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE} > .beside > * {
-      flex: none;
-      margin-top: 0;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE} > .beside > .last-clean + * {
-      margin-top: auto;
-    }
-    /* The last clean with steps is a flex column in either case, so that what
-       is measured of it (arrange in panels/now) is the same in both. */
-    .shell.fixed .now-columns${MAP}${SIDE} > .beside > .last-clean:has(> .last-steps) {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE} > .beside > .last-clean > .last-steps {
-      align-self: stretch;
-    }
-    /* Where the column leaves its steps at least 10rem (roomy, measured), the
-       last clean takes the room of the column, its steps scrolling in it, so
-       that the cleans before it and the totals stay where they are when the
-       steps open. Otherwise the column scrolls as a whole. */
-    .shell.fixed .now-columns${MAP}${SIDE}.roomy:not(.crowded) > .beside:has(> .last-clean > .last-steps) {
-      overflow: visible;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE}.roomy:not(.crowded) > .beside > .last-clean:has(> .last-steps) {
-      flex: 1 0 auto;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE}.roomy:not(.crowded) > .beside > .last-clean > .last-steps {
-      flex: 1 1 0;
-      min-height: 10rem;
-      overflow: auto;
-    }
-    /* Crowded by the warnings, the columns scroll as one, the map with them in
-       view. */
-    .shell.fixed .now-columns${MAP}${SIDE}${WARNED}.crowded {
-      overflow: auto;
-      grid-template-rows: max-content 1fr;
-      align-items: start;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE}${WARNED}.crowded > :is(.steps, .beside, .tiles) {
-      overflow: visible;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE}${WARNED}.crowded > .map-frame {
-      position: sticky;
-      top: 0;
-      height: calc(100dvh - 14rem);
-      height: 100cqh;
-    }
+  .shell.full.fixed .now-columns${MAP}${SIDE} {
+    display: grid;
+    overflow: visible;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 16px;
+  }
+  .shell.full.fixed .now-columns${MAP}${SIDE}:has(.map-pin) {
+    width: 100%;
+    max-width: 100rem;
+    margin-inline: auto;
+    padding-inline: 0;
+  }
+  .shell.full.fixed .now-columns${MAP}${SIDE}${WARNED} {
+    grid-template-rows: max-content minmax(10rem, 1fr);
+  }
+  .shell.full.fixed .now-columns${MAP}${SIDE} > * {
+    margin: 0;
+  }
+  .shell.full.fixed .now-columns${MAP}${SIDE} > .map-frame {
+    position: static;
+    width: auto;
+    height: auto;
+  }
+  .shell.full.fixed .now-columns${MAP}${SIDE}:not(.crowded) > .now-warnings {
+    position: static;
+  }
+  /* Nothing scrolls under them: each column scrolls on its own. */
+  .shell.full.fixed .now-columns${MAP}${SIDE}:not(.crowded) > :not(.map-frame, .now-warnings),
+  .shell.full.fixed .now-columns${MAP}${SIDE}:not(.crowded) > :not(.map-frame, .now-warnings) * {
+    scroll-margin-top: 0;
+  }
+  .shell.full.fixed .now-columns${MAP}${SIDE} > :is(.steps, .beside, .tiles) {
+    min-height: 0;
+    overflow: auto;
+  }
+  /* Beside the last clean the cleans before it and the totals at the bottom. */
+  .shell.full.fixed .now-columns${MAP}${SIDE} > .beside {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .shell.full.fixed .now-columns${MAP}${SIDE} > .beside > * {
+    flex: none;
+    margin-top: 0;
+  }
+  .shell.full.fixed .now-columns${MAP}${SIDE} > .beside > .last-clean + * {
+    margin-top: auto;
+  }
+  /* The last clean with steps is a flex column in either case, so that what
+     is measured of it (arrange in panels/now) is the same in both. */
+  .shell.full.fixed .now-columns${MAP}${SIDE} > .beside > .last-clean:has(> .last-steps) {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .shell.full.fixed .now-columns${MAP}${SIDE} > .beside > .last-clean > .last-steps {
+    align-self: stretch;
+  }
+  /* Where the column leaves its steps at least 10rem (roomy, measured), the
+     last clean takes the room of the column, its steps scrolling in it, so
+     that the cleans before it and the totals stay where they are when the
+     steps open. Otherwise the column scrolls as a whole. */
+  .shell.full.fixed .now-columns${MAP}${SIDE}.roomy:not(.crowded) > .beside:has(> .last-clean > .last-steps) {
+    overflow: visible;
+  }
+  .shell.full.fixed .now-columns${MAP}${SIDE}.roomy:not(.crowded) > .beside > .last-clean:has(> .last-steps) {
+    flex: 1 0 auto;
+  }
+  .shell.full.fixed .now-columns${MAP}${SIDE}.roomy:not(.crowded) > .beside > .last-clean > .last-steps {
+    flex: 1 1 0;
+    min-height: 10rem;
+    overflow: auto;
+  }
+  /* Crowded by the warnings, the columns scroll as one, the map with them in
+     view. */
+  .shell.full.fixed .now-columns${MAP}${SIDE}${WARNED}.crowded {
+    overflow: auto;
+    grid-template-rows: max-content 1fr;
+    align-items: start;
+  }
+  .shell.full.fixed .now-columns${MAP}${SIDE}${WARNED}.crowded > :is(.steps, .beside, .tiles) {
+    overflow: visible;
+  }
+  .shell.full.fixed .now-columns${MAP}${SIDE}${WARNED}.crowded > .map-frame {
+    position: sticky;
+    top: 0;
+    height: calc(100dvh - 14rem);
+    height: 100cqh;
   }
   /* The view fills its column, and the map in it is as large as that holds, by
      the width or by the height. */

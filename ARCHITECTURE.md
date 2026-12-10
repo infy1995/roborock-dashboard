@@ -777,12 +777,12 @@ how it is built.
 
 | Folder in `card/src/` | What it holds |
 | --- | --- |
-| `card/` | The custom element (`card/src/card/element.tsx`), the configuration and editor form (`card/src/card/config.ts`), the header and tabs, each with the icon its panel names (`card/src/card/shell.tsx`) and the panel registry, where a panel names its title and its tab icon (`card/src/card/panels.ts`). |
+| `card/` | The custom element (`card/src/card/element.tsx`), the configuration and editor form (`card/src/card/config.ts`), the header (the name, the state in a pill, the battery) and tabs, each with the icon its panel names (`card/src/card/shell.tsx`) and the panel registry, where a panel names its title and its tab icon (`card/src/card/panels.ts`). |
 | `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`, among them `requestRecordMap`, the `record_map` call), their payload types (`card/src/data/types.ts`) the hooks that hold the data (`card/src/data/hooks.ts`, among them `usePastMap`), the photo changes on their way and refused (`card/src/data/photo-changes.ts`), and what core's entities say about the vacuum and its dock, found in the registry by translation key (the charging sensor, which has none, by its device class `battery_charging`) and read from `hass.states` (`card/src/data/facts.ts`). |
 | `panels/now/` | The "Now" panel: the current clean, or the last one (`card/src/panels/now/last-clean.tsx`) with its steps, the three cleans before it and the totals (`card/src/panels/now/recent.tsx`); the warnings and the tiles of what core's entities say (`card/src/panels/now/tiles.tsx`, from `facts` of `DashboardData`); what "Now" last logged, kept with the vacuum's `photoChanges` so that a line is logged on change only (`card/src/panels/now/said.ts`). |
 | `panels/history/` | The "History" panel: the past cleans by day (`card/src/panels/history/list.tsx`), one clean with its facts and timeline (`card/src/panels/history/details.tsx`), the map of that clean above them (`card/src/panels/history/past-map.tsx`), which of the two are shown (`card/src/panels/history/index.tsx`: one of them, or in a medium or wide card both side by side, with the newest clean until one is opened) and how a clean ended, as an icon with its word (`card/src/panels/history/result.tsx`). |
 | `panels/photos/` | The "Photos" panel: the filters and the saved photos by day (`card/src/panels/photos/grid.tsx`), one photo with its star and delete (`card/src/panels/photos/viewer.tsx`), and which of the two is shown, new links for pictures that fail, the refusals shown over the grid (those whose photo is not open), and the place and focus on the way back, also when a photo left during its change goes (`card/src/panels/photos/index.tsx`). The changes on their way and the refused ones, by photo, are kept for the life of the card element in `CardMemory.photoChanges`, one `PhotoChanges` (`card/src/data/photo-changes.ts`) for each vacuum entity, so they outlast a switch of tabs and of the card's vacuum. |
-| `ui/` | Parts panels share: the one section of every panel, its frame, spacing and title (`card/src/ui/section.tsx`), the icons, one per meaning, as Material Design Icons paths (`card/src/ui/icons.ts`, the `IconName` type) and the `Icon` that draws one by name, or an obstacle kind by its glyph (`card/src/ui/icon.tsx`), the blocks sections hold, the same in "Now" and "History": number tiles, rows of a label and a value, a part with its bar and a clean of a list with the result as an icon (`card/src/ui/blocks.tsx`), the battery icon of the header (`card/src/ui/battery.tsx`), the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), the arithmetic of a zoomed map (`card/src/ui/zoom.ts`), what the mouse and fingers do with it (`card/src/ui/zoom-gestures.ts`) and where the zoom of each map is kept (`card/src/ui/zoom-store.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`), whether the card can be seen (`card/src/ui/visible.ts`), the pins of the obstacles on a map and the view of one with its photo (`card/src/ui/obstacles.tsx`), the state around them that "Now" and "History" share (`card/src/ui/use-obstacle-view.tsx`), which pins join into one (`card/src/ui/cluster.ts`) and the symbol and colour of each kind (`card/src/ui/kinds.ts`). |
+| `ui/` | Parts panels share: the one section of every panel, its frame, spacing and title (`card/src/ui/section.tsx`), the icons, one per meaning, as Material Design Icons paths (`card/src/ui/icons.ts`, the `IconName` type) and the `Icon` that draws one by name, or an obstacle kind by its glyph (`card/src/ui/icon.tsx`), the blocks sections hold, the same in "Now" and "History": the pill (`Chip`), number tiles, rows of a label and a value, a part with its bar and a clean of a list with the result as an icon (`card/src/ui/blocks.tsx`), the battery icon of the header (`card/src/ui/battery.tsx`), the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), keeping the keyboard focus (`card/src/ui/focus.ts`), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), the arithmetic of a zoomed map (`card/src/ui/zoom.ts`), what the mouse and fingers do with it (`card/src/ui/zoom-gestures.ts`) and where the zoom of each map is kept (`card/src/ui/zoom-store.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`), whether the card can be seen (`card/src/ui/visible.ts`), the pins of the obstacles on a map and the view of one with its photo (`card/src/ui/obstacles.tsx`), the state around them that "Now" and "History" share (`card/src/ui/use-obstacle-view.tsx`), which pins join into one (`card/src/ui/cluster.ts`) and the symbol and colour of each kind (`card/src/ui/kinds.ts`). |
 | `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`), which also gives a clean start the fields of the clean-start event sent in the same second. `card/src/format/settings.ts` decodes what a settings step changed, without texts. `card/src/format/starts.ts` decides what the start of a clean or a room shows, without texts. |
 | `i18n/` | The texts, in English and Polish. |
 | `styles/` | The styles of the shadow root. |
@@ -822,7 +822,8 @@ scrolls) and the focus back itself, as the page is shorter meanwhile.
 
 The layout goes by the width of the card, which the shell measures on its own
 wrapper (`useForm`, with a `ResizeObserver`) and turns into one of four forms:
-`narrow`, `split`, `medium` and `wide`. A form is left only a little below the
+`narrow`, `split`, `medium` and `wide`; a `wide` card of at least 1300 px of
+content also has the class `full` (three columns of "Now"). A form is left only a little below the
 width it is entered at, and a card without a width (a hidden tab) keeps its
 form; without a `ResizeObserver` it stays `narrow`. The form is a class of the
 wrapper and the `form` property of the panels. A panel renders the same tree in
@@ -852,7 +853,8 @@ of the map, the tiles or the columns. It keeps one scrolling area in a column:
 in two columns with a map the columns themselves (`.now-columns`, the region
 "Now") scroll as a flex list, the map sticky and overlapping it on the left,
 the warnings sticky at its top; what the keyboard reaches in the list (not the
-map) has a `scroll-margin-top` of their height (`--warnings-room`), so that the
+map) has a `scroll-margin-top` of their height (`--warnings-room`; their own tint
+is opaque, so the list does not show through them), so that the
 focus is never hidden under them and the pins of the map do not move the list;
 while a clean runs the
 steps come after the tiles (`order`), so that the list ends at the newest step
@@ -951,20 +953,24 @@ Rules of the card:
   an inline-size container (`panel`) for every tab.
 - One section: every group of content of a panel is `Section` of
   `card/src/ui/section.tsx` (`<section class="section">` with an optional
-  `.section-title`, an optional `icon` before it and an `action` at its right
-  (both in `.section-head`), and `warning` for the warnings), styled once in
-  `card/src/styles/styles.ts`. It has no name of its own unless it scrolls on
+  `.section-title`, an optional `icon` before it, a `note` and an `action`
+  (whose `ref` returns the focus to it) at its right (all in `.section-head`),
+  and `warning` for the warnings: a block without a head, a named group), styled
+  once in `card/src/styles/styles.ts`: a filled surface (`--rr-section`, tiles
+  `--rr-tile`, both mixed from the card's colour on the host) without a border.
+  It has no name of its own unless it scrolls on
   its own (`data-scroll-name` with `useScrollRegions`, or `scrollRegion` in
   History), so it adds no landmark. `card/e2e/look.spec.ts`
   walks the tabs and checks that every section and small title is the shared
-  one, with one frame, no frame inside a frame and no divider along a frame.
+  one, with one fill, no border, no frame inside a frame and no divider along a
+  frame, and the contrast of the header, the tabs, the sections and the warnings.
 - "Now" has one tree in every form: in `.now-columns` the warnings
   (`.now-warnings`, nothing without one), the map frame, the clean (`.steps`
   or `.beside`) and the tiles (`.tiles`), in this order, which is the order of
   reading and of the Tab key. The stylesheet places them: stacked in a narrow
-  card, the map beside the clean and the tiles below 1400 px of panel, and from
-  1400 px in the wide form (a container query on `.panel` and the `wide`
-  class) three columns with the warnings and the tiles left of the map by grid
+  card, the map beside the clean and the tiles below 1300 px of content, and from
+  1300 px of content (the `full` class that `useForm` gives only to `wide`)
+  three columns with the warnings and the tiles left of the map by grid
   placement. There the order on the screen differs from the order of reading;
   that is accepted, as the map stays where its zoom and pins are and the
   keyboard goes map, clean, tiles. While a clean runs `.now-columns` has the

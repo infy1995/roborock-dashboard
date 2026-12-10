@@ -77,7 +77,7 @@ test('the built bundle shows a card', async ({ page }) => {
     },
   );
   const card = page.locator(CARD);
-  await expect(card.getByRole('heading', { level: 2, name: 'Docked', exact: true })).toBeVisible();
+  await expect(card.locator('.state-pill')).toHaveText('Docked');
   await expect(
     card.getByRole('heading', { level: 3, name: 'Last clean', exact: true }),
   ).toBeVisible();

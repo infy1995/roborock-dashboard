@@ -21,7 +21,15 @@ describe('hass', () => {
   });
 
   it('reads the name and the translated state of a vacuum', () => {
-    expect(vacuumView(fakeHass(), VACUUM)).toEqual({ name: 'Robot', stateText: 'Cleaning' });
+    expect(vacuumView(fakeHass(), VACUUM)).toMatchObject({ name: 'Robot', stateText: 'Cleaning' });
+  });
+
+  it('vacuumView gives the raw state', () => {
+    expect(vacuumView(fakeHass(), VACUUM)).toEqual({
+      name: 'Robot',
+      state: 'cleaning',
+      stateText: 'Cleaning',
+    });
   });
 
   it('names a vacuum without a friendly name by its entity id', () => {

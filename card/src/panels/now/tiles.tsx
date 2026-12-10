@@ -8,6 +8,7 @@ import type { LivePayload } from '../../data/types';
 import { formatArea, formatDuration } from '../../format/values';
 import type { MessageKey, Translate } from '../../i18n';
 import { FactList, PartRow } from '../../ui/blocks';
+import { Icon } from '../../ui/icon';
 import { Section } from '../../ui/section';
 import { sayOnChange } from './said';
 
@@ -108,11 +109,18 @@ export function Warnings({
     return null;
   }
   return (
-    <Section class="now-warnings" warning icon="warning" title={t('tiles.warnings')}>
+    // A named group, not a landmark (the one region of a page is what scrolls), and
+    // no live role: a warning that lasts would be announced at every opening.
+    <Section class="now-warnings" warning role="group" aria-label={t('tiles.warnings')}>
       <ul>
         {warnings.map((warning) => {
           const text = warningText(warning, t);
-          return <li key={text}>{text}</li>;
+          return (
+            <li key={text}>
+              <Icon name={'low' in warning ? 'lowBattery' : 'warning'} size={20} />
+              <span>{text}</span>
+            </li>
+          );
         })}
       </ul>
     </Section>

@@ -52,7 +52,11 @@ const both: PanelDef[] = [
   { id: 'history', titleKey: 'panel.history', icon: 'history', component: History },
 ];
 
-async function show(panels: readonly PanelDef[], more: Partial<Hass> = {}) {
+async function show(
+  panels: readonly PanelDef[],
+  more: Partial<Hass> = {},
+  header: { state: string; stateText: string } = { state: 'cleaning', stateText: 'Cleaning' },
+) {
   const fake = fakeConnection();
   const calls: object[] = [];
   const hass = fakeHass({
@@ -68,7 +72,8 @@ async function show(panels: readonly PanelDef[], more: Partial<Hass> = {}) {
       hass={hass}
       entityId={VACUUM}
       name="Robot"
-      stateText="Cleaning"
+      state={header.state}
+      stateText={header.stateText}
       panels={panels}
       t={createTranslator('en')}
     />,
@@ -153,6 +158,45 @@ describe('shell', () => {
     debug.mockRestore();
   });
 
+  it("the header shows the state in a pill and the battery as a percent after a hidden Battery", async () => {
+    const { root, fake } = await show(both);
+    expect(root.querySelector('header .name')?.textContent).toBe('Robot');
+    const pill = root.querySelector('header .state-pill')!;
+    expect(pill.textContent).toBe('Cleaning');
+    expect(pill.classList.contains('chip')).toBe(true);
+    // The dot beside the words is decoration.
+    expect(pill.querySelector('.chip-dot')!.getAttribute('aria-hidden')).toBe('true');
+    await settle(() => fake.latest('live').send({ battery: 82 }));
+    const battery = root.querySelector('header .battery')!;
+    // The word is for assistive technology; what shows is the percent.
+    expect(battery.querySelector('.visually-hidden')?.textContent).toBe('Battery ');
+    expect(battery.textContent).toBe('Battery 82%');
+    // The battery's icon comes first and is decoration.
+    expect(battery.firstElementChild!.matches('svg[aria-hidden="true"]')).toBe(true);
+    expect(root.querySelector('header h2')).toBeNull();
+  });
+
+  it.each([
+    ['cleaning', 'chip-primary', ''],
+    ['returning', 'chip-primary', ''],
+    ['docked', 'chip-neutral', 'success'],
+    ['error', 'chip-warning', ''],
+    ['idle', 'chip-neutral', ''],
+    ['something_new', 'chip-neutral', ''],
+  ])("the pill's tone follows the vacuum's state (%s)", async (state, tone, dot) => {
+    const { root } = await show(both, {}, { state, stateText: 'Words' });
+    const pill = root.querySelector('header .state-pill')!;
+    expect(pill.classList.contains(tone)).toBe(true);
+    expect(pill.querySelector('.chip-dot')!.className.trim()).toBe(`chip-dot ${dot}`.trim());
+  });
+
+  it('a long state is kept whole in the pill', async () => {
+    const long = 'Returning to the dock to empty the bin and wash the mop, then charging again '.repeat(3).trim();
+    const { root } = await show(both, {}, { state: 'returning', stateText: long });
+    // Never cut: the row wraps and the pill grows (the stylesheet; panel.spec).
+    expect(root.querySelector('header .state-pill')!.textContent).toBe(long);
+  });
+
   it('shows the battery the live data reports, and a dash without one', async () => {
     const { root, fake } = await show(both);
     expect(root.querySelector('.name')?.textContent).toBe('Robot');
@@ -166,6 +210,22 @@ describe('shell', () => {
     await settle(() => fake.latest('live').send({ battery: null }));
     expect(root.querySelector('.battery')?.textContent).toBe('Battery –');
     expect(root.querySelector('.battery .battery-level')).toBeNull();
+  });
+
+  it('starts the state in the pill with a capital letter', async () => {
+    const { root } = await show(both, {}, { state: 'docked', stateText: 'zadokowany' });
+    expect(root.querySelector('header .state-pill')!.textContent).toBe('Zadokowany');
+  });
+
+  it.each([
+    [20, true],
+    [21, false],
+    [0, true],
+    [null, false],
+  ])('marks the battery as low at 20%% and below only (%s)', async (level, low) => {
+    const { root, fake } = await show(both);
+    await settle(() => fake.latest('live').send({ battery: level }));
+    expect(root.querySelector('header .battery')!.classList.contains('low')).toBe(low);
   });
 
   it('has a bolt in the battery while core says it charges', async () => {
@@ -349,6 +409,7 @@ describe('shell and the photos', () => {
         hass={hass}
         entityId={VACUUM}
         name="Robot"
+        state="cleaning"
         stateText="Cleaning"
         panels={[
           {
@@ -398,6 +459,7 @@ describe('shell and the photos', () => {
         hass={fakeHass()}
         entityId={VACUUM}
         name="Robot"
+        state="cleaning"
         stateText="Cleaning"
         panels={panels}
         t={createTranslator('en')}
@@ -470,6 +532,7 @@ describe('shell and the photos', () => {
           hass={hass(progress)}
           entityId={VACUUM}
           name="Robot"
+          state="cleaning"
           stateText="Cleaning"
           panels={[
             {
@@ -501,6 +564,7 @@ describe('shell and the photos', () => {
           hass={fakeHass()}
           entityId={entityId}
           name="Robot"
+          state="cleaning"
           stateText="Cleaning"
           memory={memory}
           panels={[
@@ -621,6 +685,7 @@ describe('shell and the map', () => {
         hass={current}
         entityId={VACUUM}
         name="Robot"
+        state="cleaning"
         stateText="Cleaning"
         panels={panels}
         t={createTranslator('en')}
@@ -691,6 +756,7 @@ describe('shell and the map', () => {
         hass={hass}
         entityId={VACUUM}
         name="Robot"
+        state="cleaning"
         stateText="Cleaning"
         panels={[
           {
@@ -854,6 +920,7 @@ describe('shell in the panel view', () => {
       hass={fakeHass()}
       entityId={VACUUM}
       name="Robot"
+      state="cleaning"
       stateText="Cleaning"
       panels={probe}
       t={createTranslator('en')}
@@ -913,6 +980,14 @@ describe('shell in the panel view', () => {
     expect(logged()).toEqual([FIXED, SCROLLS]);
   });
 
+  it("the shell's classes are form, full, fixed in this order", async () => {
+    stubWidth(1300);
+    const root = await mount(shell(false));
+    expect(root.querySelector('.shell')!.className).toBe('shell wide full');
+    await mount(shell(true), root);
+    expect(root.querySelector('.shell')!.className).toBe('shell wide full fixed');
+  });
+
   it('is fixed only in a window high enough for the columns', async () => {
     stubWidth(1100);
     const height = stubHeight(false);
@@ -954,6 +1029,7 @@ describe('shell and the map of a past clean', () => {
         hass={hass}
         entityId={VACUUM}
         name="Robot"
+        state="cleaning"
         stateText="Cleaning"
         panels={[
           {

@@ -2,7 +2,6 @@
 import type { ComponentChildren } from 'preact';
 import { useMemo, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
-import { capitalize, DASH } from '../../format/values';
 import { MapPicture } from '../../ui/map-picture';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { useScrollRegions } from '../../ui/region';
@@ -98,7 +97,7 @@ function NowColumns({
 
 export function NowPanel(props: PanelProps) {
   const { data, t } = props;
-  const { live, stateText } = data;
+  const { live } = data;
   const obstacles = live.status === 'ready' ? live.data.obstacles : undefined;
   // Above the switch between a clean and the last one, so that a clean that
   // starts or ends keeps the view open, and a pin with the focus outlives its map.
@@ -150,11 +149,8 @@ export function NowPanel(props: PanelProps) {
   }
   return (
     <>
-      {cleaning ? (
-        <CleanHeading {...props} live={live.data} />
-      ) : (
-        <h2>{capitalize(stateText ?? DASH)}</h2>
-      )}
+      {/* Between cleans the state is the pill of the header, not a heading. */}
+      {cleaning && <CleanHeading {...props} live={live.data} />}
       {/* The same tree with and without a map, in every form and while a clean
           starts and ends, so that the map, the steps and the tiles keep their
           state; the stylesheet places it. */}

@@ -2,7 +2,7 @@ import type { Part } from '../data/facts';
 import type { RecordSummary } from '../data/types';
 import { createTranslator } from '../i18n';
 import { mount } from '../testing/fake-hass';
-import { FactList, PartRow, RecordRow, Stat, StatGrid } from './blocks';
+import { Chip, FactList, PartRow, RecordRow, Stat, StatGrid } from './blocks';
 import { ICONS } from './icons';
 import { Section } from './section';
 
@@ -202,5 +202,30 @@ describe('RecordRow', () => {
     expect(plain.className).toBe('record previous-clean');
     expect((plain as HTMLElement).dataset.record).toBe('7');
     expect(plain.hasAttribute('aria-label')).toBe(false);
+  });
+});
+
+describe('the chip', () => {
+  it('holds its whole text in the class of its tone, with a dot only when asked', async () => {
+    const root = await mount(
+      <>
+        <Chip tone="primary" class="state-pill" dot>
+          Cleaning, with a text that is long enough to wrap
+        </Chip>
+        <Chip tone="neutral">Completed</Chip>
+        <Chip tone="warning" dot="success">
+          Error
+        </Chip>
+      </>,
+    );
+    const [one, two, three] = [...root.querySelectorAll('.chip')];
+    expect(one.className).toBe('chip chip-primary state-pill');
+    expect(one.textContent).toBe('Cleaning, with a text that is long enough to wrap');
+    expect(one.querySelector('.chip-dot')!.getAttribute('aria-hidden')).toBe('true');
+    expect(one.querySelector('.chip-dot')!.className).toBe('chip-dot');
+    expect(two.className).toBe('chip chip-neutral');
+    expect(two.querySelector('.chip-dot')).toBeNull();
+    // The dot may have a colour of its own, apart from the tone.
+    expect(three.querySelector('.chip-dot')!.className).toBe('chip-dot success');
   });
 });

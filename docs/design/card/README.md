@@ -7,6 +7,24 @@ is the demo's "Demo robot"); open it in any browser. The boards are drawn in
 Home Assistant's dark theme; the light theme is compared with them for the
 layout only.
 
+The surfaces are the theme's: the card is the theme's card colour, a section is
+that colour mixed with 5% of the text colour (`--rr-section`, `#262626` in the
+dark theme) and a tile or a neutral pill 10% (`--rr-tile`, `#303030`), without
+borders. The card and every section have 16 px of padding. A warning is a block
+of the warning colour at 12% over the section, its text in the raw warning
+colour in the dark theme (`--rr-warning-ink-strong` in the light one), and has
+no `role="alert"`. Type sizes: 24 (the running room and its share, a record's
+title), 16 (the card's name, a headline), 14 (text and section titles), 13
+(small chrome) and 12 (labels, times, details).
+
+The state pill of the header has a radius of 13px and `4px 10px` of padding, so
+that a long state that wraps never touches its edge, and in the dark theme its
+primary text is the strong ink of the card (`--rr-primary-ink-strong`, the
+70% of the primary mixed with 30% of the text colour), which holds 4.5:1 on its tint where the
+raw primary does not. Secondary text (the battery, the tabs that are not open)
+comes from the theme: the boards draw `#a8a8a8`, which is illustrative, and
+Home Assistant's dark theme has `#9b9b9b`.
+
 The design (the spec of a change) wins over a board. A board that the built card
 deliberately leaves is changed in the same pull request
 ([FRONTEND.md](../../../FRONTEND.md), rule 10).
@@ -51,7 +69,10 @@ the card does not have them yet, so a comparison skips them:
 The demo state is a scenario of the card demo (`card/demo/fake-hass.ts`), shown
 in English. Wide boards are compared with the panel view at 1440×900, medium
 boards with the panel view at 900×1000, phone boards with the card view 390 px
-wide at its full height. The two `now-cleaning-section-*` boards show the card
+wide at its full height. The board of a low window, `now-docked-cramped-medium`,
+is the card area of a window 700 px high at 1280 px (644 px under Home Assistant's
+56 px header): the map at its 16 rem and the last clean too short for its steps,
+so Szczegóły scrolls as a whole. The two `now-cleaning-section-*` boards show the card
 in a section of a normal (sections) dashboard on a desktop, the page around it
 drawn quietly: the card is as tall as its content, the page scrolls as a whole
 and no column scrolls on its own. The narrow board uses the phone layout, with
@@ -68,9 +89,12 @@ guard.
 | [now-cleaning-medium](now-cleaning-medium.html) | Now, medium layout | 900×1000 | `cleaning`, panel | redesign |
 | [now-cleaning-phone](now-cleaning-phone.html) | Now on a phone | 390 wide | `cleaning`, card | redesign |
 | [now-cleaning-section-narrow](now-cleaning-section-narrow.html) | Now in a narrow section of a dashboard | 1440 wide page, card 500 wide | `cleaning`, card, 500 px wide in a 900 px window | redesign |
-| [now-cleaning-section-wide](now-cleaning-section-wide.html) | Now in a wide section of a dashboard, medium arrangement | 1440×1190, card 1200 wide | `cleaning`, card, 1200 px wide in a 900 px window; the card view in a wide section uses the medium arrangement | redesign |
+| [now-cleaning-section-wide](now-cleaning-section-wide.html) | Now in a wide section of a dashboard, medium arrangement | 1440×1206, card 1200 wide | `cleaning`, card, 1200 px wide in a 900 px window; the card view in a wide section uses the medium arrangement | redesign |
+| [now-no-map-medium](now-no-map-medium.html) | Now without a map, medium layout | 900×1000 | `no-map`, panel | redesign |
+| [now-no-map-phone](now-no-map-phone.html) | Now without a map, phone | 390 wide | `no-map`, card | redesign |
 | [now-docked-wide](now-docked-wide.html) | Now, docked | 1440×900 | `long-clean`, panel | redesign |
 | [now-docked-medium](now-docked-medium.html) | Now docked, medium layout | 900×1000 | `long-clean`, panel | redesign |
+| [now-docked-cramped-medium](now-docked-cramped-medium.html) | Now docked, medium layout in a low window | 1280×644 | `long-clean`, panel (a window 700 px high) | redesign |
 | [now-docked-phone](now-docked-phone.html) | Now docked, phone | 390 wide | `long-clean`, card | redesign |
 | [now-docked-zones-wide](now-docked-zones-wide.html) | Now docked, zones | 1440×900 | `long-clean`, panel | redesign |
 | [now-docked-zones-phone](now-docked-zones-phone.html) | Now docked, zones, phone | 390 wide | `long-clean`, card | redesign |

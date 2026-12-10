@@ -223,8 +223,8 @@ test.describe('in columns', { tag: '@desktop' }, () => {
       } else {
         await expect(card.locator('.clean')).toHaveCount(0);
         const row = (await card.locator('.record').first().boundingBox())!;
-        // In the frame of its day.
-        expect(row.width).toBe(width - 34 - 34);
+        // In the frame of its day: the card's 34 and the section's 32 (no border).
+        expect(row.width).toBe(width - 34 - 32);
       }
       expect(await sticking(card)).toEqual([]);
     }
@@ -241,7 +241,7 @@ test.describe('in columns', { tag: '@desktop' }, () => {
       // By its text: until the history answers, "Loading…" is there instead.
       const notice = card.getByRole(role).filter({ hasText: text });
       await expect(notice).toBeVisible();
-      await expect(card.locator('.shell')).toHaveClass('shell wide');
+      await expect(card.locator('.shell')).toHaveClass('shell wide full');
       const content = (await card.boundingBox())!.width - 34;
       expect((await notice.boundingBox())!.width).toBe(content);
       await expect(card.locator('.history-panel')).not.toHaveClass(/columns/);

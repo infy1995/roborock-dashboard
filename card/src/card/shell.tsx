@@ -5,9 +5,10 @@ import { vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, usePastMap, usePhotos, useRecord } from '../data/hooks';
 import { PhotoChanges } from '../data/photo-changes';
-import { formatPercent } from '../format/values';
+import { capitalize, formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
-import { BatteryIcon } from '../ui/battery';
+import { BatteryIcon, LOW_BATTERY } from '../ui/battery';
+import { Chip } from '../ui/blocks';
 import { useForm, useTall } from '../ui/form';
 import { Icon } from '../ui/icon';
 import type { ShapeMemory } from '../ui/map-picture';
@@ -59,10 +60,25 @@ function photoChangesOf(memory: CardMemory, entityId: string): PhotoChanges {
   return changes;
 }
 
+/**
+ * What the state pill says by its colour: the primary colour while the vacuum
+ * works, the warning colour for an error, quiet for the rest (docked, idle, and
+ * a state the card does not know).
+ */
+export function toneOf(state: string): 'primary' | 'warning' | 'neutral' {
+  if (state === 'cleaning' || state === 'returning') {
+    return 'primary';
+  }
+  return state === 'error' ? 'warning' : 'neutral';
+}
+
 export function Shell(props: {
   hass: Hass;
   entityId: string;
   name: string;
+  /** The raw state of the vacuum entity, by which the pill is toned. */
+  state: string;
+  /** Home Assistant's words for it. */
   stateText: string;
   panels: readonly PanelDef[];
   t: Translate;
@@ -89,7 +105,7 @@ export function Shell(props: {
   const skipped = useRef<string | null>(null);
   // The wrapper of all the shell draws, so its width is that of the content.
   const wrapper = useRef<HTMLDivElement>(null);
-  const form = useForm(wrapper);
+  const { form, full } = useForm(wrapper);
   const tall = useTall();
   // The card is then as high as the window, and its columns scroll on their own.
   const fixed = !!props.panel && (form === 'medium' || form === 'wide') && tall;
@@ -199,13 +215,22 @@ export function Shell(props: {
   const Panel = tabs.find((panel) => panel.id === position.panel)!.component;
 
   return (
-    <div class={`shell ${form}${fixed ? ' fixed' : ''}`} ref={wrapper}>
+    <div class={`shell ${form}${full ? ' full' : ''}${fixed ? ' fixed' : ''}`} ref={wrapper}>
       <header>
         <div class="name">{props.name}</div>
+        <Chip class="state-pill" tone={toneOf(props.state)} dot={props.state === 'docked' ? 'success' : true}>
+          {capitalize(props.stateText)}
+        </Chip>
         {live.status === 'ready' && (
-          <div class="battery">
+          <div
+            class={
+              live.data.battery !== null && live.data.battery <= LOW_BATTERY ? 'battery low' : 'battery'
+            }
+          >
             <BatteryIcon level={live.data.battery} charging={data.facts.charging === true} />
-            {t('header.battery', { level: formatPercent(live.data.battery) })}
+            {/* The word is for assistive technology; the percent is what shows. */}
+            <span class="visually-hidden">{t('header.battery_label')} </span>
+            {formatPercent(live.data.battery)}
           </div>
         )}
       </header>
@@ -232,6 +257,7 @@ export function Shell(props: {
           language={hass.language}
           form={form}
           fixed={fixed}
+          full={full}
           preview={!!props.preview}
         />
       </div>

@@ -233,6 +233,15 @@ describe('vacuum facts', () => {
     ).toContainEqual({ error: 'dock', text: '<water_empty>' });
   });
 
+  it('marks the error of a low battery, which has an icon of its own', () => {
+    expect(facts([['vacuum_error', 'low_battery']]).warnings).toEqual([
+      { error: 'vacuum', text: '<low_battery>', low: true },
+    ]);
+    expect(facts([['vacuum_error', 'wheels_jammed']]).warnings).toEqual([
+      { error: 'vacuum', text: '<wheels_jammed>' },
+    ]);
+  });
+
   it('writes an error Home Assistant has no words for as its key with spaces', () => {
     const values: Value[] = [['dock_error', 'auto_empty_dock_fan_error', undefined, 'dock']];
     expect(facts(values, { formatEntityState: ({ state }) => state }).warnings).toEqual([

@@ -186,7 +186,7 @@ test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
     await expectStill(page, card);
     const steps = card.locator('.steps');
     expect(await overflows(steps)).toBe(true);
-    // Each half of the card, the tiles left of the steps, as from 1400 px.
+    // Each half of the card, the tiles left of the steps, as from 1300 px of content.
     const half = (1440 - 32 - 16) / 2;
     expect((await steps.boundingBox())!.width).toBe(half);
     const tiles = (await card.locator('.tiles').boundingBox())!;
@@ -332,9 +332,9 @@ test('at 900 px the facts and timeline of a clean scroll as one', { tag: '@deskt
   expect(await card.locator('.history').boundingBox()).toEqual(list);
 });
 
-// The lowest window with columns. No headline of the demo is long enough there to
+// The lowest window with columns. No state of the demo is long enough there to
 // leave the columns less than their floor, so the card is given a state that is.
-test('under a very long headline the columns keep 12rem', { tag: '@desktop' }, async ({
+test('under a very long state the header wraps and the columns keep 12rem', { tag: '@desktop' }, async ({
   page,
 }) => {
   await page.setViewportSize({ width: 900, height: 500 });
@@ -343,19 +343,45 @@ test('under a very long headline the columns keep 12rem', { tag: '@desktop' }, a
   await card.evaluate((element: RoborockDashboardCard) => {
     element.hass = {
       ...element.hass!,
-      formatEntityState: () => 'a very long state '.repeat(40),
+      formatEntityState: () => 'a very long state '.repeat(60),
     };
   });
-  await expect(card.locator('h2')).toContainText('a very long state');
+  const pill = card.locator('.state-pill');
+  await expect(pill).toContainText('a very long state');
+  // The header wraps: the pill takes lines of its own and is never cut, so it
+  // is as tall as its text and stays inside the card.
+  const [header, cut, name, battery] = await Promise.all([
+    card.locator('header').boundingBox(),
+    pill.evaluate((element) => element.scrollHeight - element.clientHeight),
+    card.locator('header .name').boundingBox(),
+    card.locator('header .battery').boundingBox(),
+  ]);
+  expect(cut).toBeLessThanOrEqual(0);
+  expect((await pill.boundingBox())!.height).toBeGreaterThan(26 * 2);
+  expect(header!.height).toBeGreaterThan(name!.height + 26);
+  expect(battery!.x + battery!.width).toBeLessThanOrEqual(header!.x + header!.width + 1);
   await expect(card.locator('.shell')).toHaveClass('shell medium fixed');
   const columns = card.locator('.now-columns');
   await expect.poll(async () => (await columns.boundingBox())!.height).toBe(12 * 16);
   const panel = card.locator('.panel');
   expect(await overflows(panel)).toBe(true);
   expect(await pageScrolls(page)).toBe(false);
-  await wheel(page, panel, 10000);
-  // Not 1: the headline above can end between two pixels.
-  await expect(columns).toBeInViewport({ ratio: 0.99 });
+  // The wheel in the 16px above the columns, which are not what scrolls there (a
+  // wheel over the map zooms it, over the list beside it scrolls that).
+  const before = await scrolled(panel);
+  const above = (await panel.boundingBox())!;
+  await page.mouse.move(above.x + above.width / 2, above.y + 8);
+  await page.mouse.wheel(0, 10000);
+  await expect.poll(() => scrolled(panel)).not.toBe(before);
+  // What the header leaves the panel is less than 12rem here: it scrolls to the
+  // end of the columns, which keep their height.
+  await expect
+    .poll(async () => {
+      const [list, area] = await Promise.all([columns.boundingBox(), panel.boundingBox()]);
+      return Math.abs(list!.y + list!.height - (area!.y + area!.height));
+    })
+    .toBeLessThanOrEqual(1);
+  expect((await columns.boundingBox())!.height).toBe(12 * 16);
 });
 
 /** The page scrolls to the end of what it holds, and the card cuts nothing off. */

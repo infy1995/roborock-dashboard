@@ -1,4 +1,4 @@
-// The columns of "Now": from 1400 px of panel the tiles left of the map and the
+// The columns of "Now": from 1300 px of content (`full`) the tiles left of the map and the
 // clean right of it, in at most 100rem in the middle; below that the map beside
 // the clean with the tiles under it, and in a narrow card all stacked. The demo's
 // vacuum has values of core for every tile.
@@ -6,6 +6,7 @@ import type { Locator, Page } from '@playwright/test';
 import {
   drawn,
   expect,
+  expectColour,
   expectWarningInk,
   loadedMap,
   openDemo,
@@ -23,6 +24,8 @@ const NOON = new Date('2026-06-15T12:00:00Z');
 const TILES = 288;
 const SIDE = 352;
 const GAP = 16;
+/** The gap of the boards between the header and the tabs, and the tabs and the first block. */
+const TOP = 12;
 
 const box = async (found: Locator) => (await found.boundingBox())!;
 const clean = (card: Locator) => card.locator('.now-columns > .steps, .now-columns > .beside');
@@ -84,14 +87,17 @@ test.describe('three columns on a large panel view', { tag: '@desktop' }, () => 
   for (const state of ['idle', 'cleaning'] as const) {
     test(`tiles, map and clean, ${state}`, async ({ page }, testInfo) => {
       const card = await open(page, { view: 'panel', state });
-      await expect(card.locator('.shell')).toHaveClass('shell wide fixed');
+      await expect(card.locator('.shell')).toHaveClass('shell wide full fixed');
       await expectThreeColumns(card);
       // At most 100rem in the middle of the panel, the heading with it.
       const panel = await box(card.locator('.panel'));
       const columns = await box(card.locator('.now-columns'));
       expect(columns.width).toBe(1600);
       expect(Math.abs(columns.x - panel.x - (panel.width - 1600) / 2)).toBeLessThanOrEqual(1);
-      expect((await box(card.locator('.panel > h2'))).x).toBe(columns.x);
+      // The heading of a clean in progress (a docked Now has none) is as wide.
+      if (state === 'cleaning') {
+        expect((await box(card.locator('.panel > h2'))).x).toBe(columns.x);
+      }
       // Each scrolls alone; the page does not.
       expect(await pageScrolls(page)).toBe(false);
       await expect(card.getByRole('region', { name: 'Vacuum and dock', exact: true })).toBeVisible();
@@ -167,7 +173,7 @@ test.describe('the last clean in three columns', { tag: '@desktop' }, () => {
   test('scrolls as a whole in a low window, with nothing out of reach', async ({ page }) => {
     await page.setViewportSize({ width: 2400, height: 560 });
     const card = await open(page, { view: 'panel', state: 'long-clean' });
-    await expect(card.locator('.shell')).toHaveClass('shell wide fixed');
+    await expect(card.locator('.shell')).toHaveClass('shell wide full fixed');
     await card.getByRole('button', { name: 'Show earlier', exact: true }).click();
     // The steps do not scroll on their own; the column scrolls to all of them.
     expect(await overflows(card.locator('.last-steps'))).toBe(false);
@@ -203,7 +209,7 @@ for (const height of [560, 888]) {
   for (const state of ['long-clean', 'warnings', 'idle'] as const) {
     test(`has no scrolling area inside another, ${state}`, async ({ page }) => {
       const card = await open(page, { view: 'panel', state });
-      await expect(card.locator('.shell')).toHaveClass('shell wide fixed');
+      await expect(card.locator('.shell')).toHaveClass('shell wide full fixed');
       // The steps of the last clean come with its record.
       await expect(card.locator('.last-steps .step').first()).toBeVisible();
       if (state === 'long-clean') {
@@ -317,7 +323,7 @@ test('three columns in a low window give the tiles the whole height', { tag: '@d
 }) => {
   await page.setViewportSize({ width: 1700, height: 700 });
   const card = await open(page, { view: 'panel', state: 'idle' });
-  await expect(card.locator('.shell')).toHaveClass('shell wide fixed');
+  await expect(card.locator('.shell')).toHaveClass('shell wide full fixed');
   await expectThreeColumns(card);
   const region = card.getByRole('region', { name: 'Vacuum and dock', exact: true });
   const last = card.getByRole('region', { name: 'Last clean', exact: true });
@@ -386,21 +392,50 @@ const kept = (card: Locator) =>
   );
 
 test.describe('the warnings', () => {
-  test('are under the heading and above the map in a narrow card', async ({ page }) => {
+  test('are under the tabs and above the map in a narrow card', async ({ page }) => {
     const card = await open(page, { state: 'idle' });
     await setWidth(page, 360);
     await expect(card.locator('.shell')).toHaveClass('shell narrow');
-    const [heading, warned, frame] = await Promise.all([
-      box(card.locator('.panel > h2')),
+    const [head, tabs, warned, frame] = await Promise.all([
+      box(card.locator('header')),
+      box(card.locator('nav')),
       box(warningsOf(card)),
       box(map(card)),
     ]);
-    expect(Math.abs(warned.y - (heading.y + heading.height + GAP))).toBeLessThanOrEqual(1);
+    expect(Math.abs(tabs.y - (head.y + head.height + TOP))).toBeLessThanOrEqual(1);
+    expect(Math.abs(warned.y - (tabs.y + tabs.height + TOP))).toBeLessThanOrEqual(1);
+    // One warning: its block is 16px of padding, one line of 20px, and 16px.
+    expect(warned.height).toBe(52);
     expect(Math.abs(frame.y - (warned.y + warned.height + GAP))).toBeLessThanOrEqual(1);
     expect(warned.width).toBe(frame.width);
     // Not among the tiles any more.
     await expect(tiles(card).locator('h3')).toHaveText(['Dock', 'Parts']);
   });
+
+  // A docked vacuum with no map and no warning: the clean is the first block.
+  // The demo has no such state: its warning and its map are taken out of the page,
+  // or the map is left as a picture that failed (an empty frame).
+  for (const failed of [false, true]) {
+    test(`the first block is under the tabs with no map and no warning${failed ? ', a failed picture' : ''}`, {
+      tag: '@phone',
+    }, async ({ page }) => {
+      const card = await open(page, { state: 'idle' });
+      await setWidth(page, 390);
+      await expect(card.locator('.shell')).toHaveClass('shell narrow');
+      await card.evaluate((host, empty) => {
+        const columns = host.shadowRoot!.querySelector('.now-columns')!;
+        columns.querySelector('.now-warnings')?.remove();
+        const frame = columns.querySelector('.map-frame')!;
+        if (empty) {
+          frame.replaceChildren();
+        } else {
+          frame.remove();
+        }
+      }, failed);
+      const [tabs, first] = await Promise.all([box(card.locator('nav')), box(clean(card))]);
+      expect(Math.abs(first.y - (tabs.y + tabs.height + TOP))).toBeLessThanOrEqual(1);
+    });
+  }
 
   test('are above the clean beside the map, which keeps its size', { tag: '@desktop' }, async ({
     page,
@@ -490,7 +525,8 @@ test.describe('the warnings', () => {
       await expect(warningsOf(card)).toBeInViewport({ ratio: 1 });
       // One scrolling area in the column: the tiles, not the warnings above them.
       expect(await overflows(warningsOf(card))).toBe(false);
-      expect(await warningsOf(card).getAttribute('role')).toBeNull();
+      // A named group, not a region (what scrolls is) and not a live role.
+      expect(await warningsOf(card).getAttribute('role')).toBe('group');
       if (units) {
         await expectThreeColumns(card);
         const warned = await box(warningsOf(card));
@@ -630,7 +666,8 @@ test('warnings that grow alone crowd three columns without a loop of sizes', {
     warningsOf(card).evaluate((element: HTMLElement, value) => {
       element.style.fontSize = value;
     }, size);
-  await grow('40px');
+  // The block has no title now, so it takes more to leave the columns too little.
+  await grow('64px');
   await expect(columns).toHaveClass(/crowded/);
   await drawn(page);
   await grow('');
@@ -841,10 +878,17 @@ test('the tiles say what is due and what to look at', async ({ page }) => {
   await expectWarningInk(parts.locator('.replace'));
   await expect(parts.nth(2).locator('.part-bar')).toHaveAttribute('style', /--left: ?0;?$/);
   await expect(parts.nth(4).locator('.part-bar')).toHaveAttribute('style', /--left: ?0\.7;?$/);
-  // A warning has the frame and the mark of a warning.
+  // A warning is a tinted block with the icon of a warning, its text in the strong
+  // ink (45% of the warning colour with the text colour, #ffa600 and #141414).
   const warnings = warningsOf(card);
   await expect(warnings.locator('li')).toHaveText(['Dirty water tank full']);
-  await expect(warnings).toHaveCSS('border-top-color', 'rgb(255, 166, 0)');
+  await expect(warnings).toHaveCSS('border-top-width', '0px');
+  await expectColour(warnings.locator('li > span'), [
+    0.45 * 255 + 0.55 * 20,
+    0.45 * 166 + 0.55 * 20,
+    0.55 * 20,
+  ]);
+  await expectWarningInk(warnings.locator('li > svg'));
   await expect(tiles(card).locator('h3')).toHaveText(['Dock', 'Parts']);
   await expect(tiles(card).locator('.station dd')).toHaveText(['40 min left']);
 });
