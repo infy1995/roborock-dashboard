@@ -21,7 +21,10 @@ changes bump the minor version.
   header shows the state of the vacuum in a pill, and the battery as a percent;
   the tabs are higher and, on a phone, share the row. Sections are filled areas
   in a shade of your card's colour instead of framed boxes, the warnings are one
-  tinted block with an icon for each, and the text is a little smaller.
+  tinted block with an icon for each, and the text is a little smaller. The three
+  columns of "Now" start at about 1300 px of content (for example a laptop panel
+  with the side bar of Home Assistant closed), and they hold at the edge so that
+  the card does not flicker between two layouts.
 
 ## [0.8.0] - 2026-12-09
 
@@ -66,7 +69,7 @@ changes bump the minor version.
   obstacle. Select one to see what it is and its photo; with "Save obstacle
   photos" off, the photo is shown and not saved. If you turned on the Roborock
   integration's own obstacle drawing, you can turn it off to avoid double marks.
-- **"Now" uses a large screen.** From about 1300 px of content (a panel view on a
+- **"Now" uses a large screen.** From about 1400 px wide (a panel view on a
   monitor) "Now" has three columns: tiles on the left, the map in the middle
   and the clean on the right; they stay while a clean runs. There the cleans
   before the last one and the totals stay at the bottom, and in a window high

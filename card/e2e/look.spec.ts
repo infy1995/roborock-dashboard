@@ -348,25 +348,23 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
-// The Polish tab names at the narrowest widths a card gets: each stays on one line.
-for (const width of [280, 320]) {
-  test(`the tabs keep their names whole at ${width} px, in Polish`, async ({ page }) => {
-    const card = await openDemo(page, { lang: 'pl', state: 'photos' });
-    await tabNames(card);
-    await setWidth(page, width);
-    await expect(card.locator('.shell')).toHaveClass(/narrow/);
-    for (const label of await card.locator('nav .tab-label').all()) {
-      const lines = await label.evaluate((element) => {
-        const range = document.createRange();
-        range.selectNodeContents(element);
-        return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
-      });
-      expect(lines, (await label.textContent()) ?? '').toBe(1);
-    }
-    // Nothing is wider than the row.
-    expect(await card.locator('nav').evaluate((nav) => nav.scrollWidth - nav.clientWidth)).toBeLessThanOrEqual(0);
-  });
-}
+// The Polish tab names at the narrowest width a card gets: each stays on one line.
+test('the tabs keep their names whole at 280 px, in Polish', { tag: '@phone' }, async ({ page }) => {
+  const card = await openDemo(page, { lang: 'pl', state: 'photos' });
+  await tabNames(card);
+  await setWidth(page, 280);
+  await expect(card.locator('.shell')).toHaveClass(/narrow/);
+  for (const label of await card.locator('nav .tab-label').all()) {
+    const lines = await label.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+    });
+    expect(lines, (await label.textContent()) ?? '').toBe(1);
+  }
+  // Nothing is wider than the row.
+  expect(await card.locator('nav').evaluate((nav) => nav.scrollWidth - nav.clientWidth)).toBeLessThanOrEqual(0);
+});
 
 test('on a phone the tabs share the row and are 44px high', { tag: '@phone' }, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

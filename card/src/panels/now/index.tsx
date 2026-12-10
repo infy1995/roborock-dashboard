@@ -149,7 +149,7 @@ export function NowPanel(props: PanelProps) {
   }
   return (
     <>
-      {/* The state of a docked vacuum is the pill of the header, not a heading. */}
+      {/* Between cleans the state is the pill of the header, not a heading. */}
       {cleaning && <CleanHeading {...props} live={live.data} />}
       {/* The same tree with and without a map, in every form and while a clean
           starts and ends, so that the map, the steps and the tiles keep their

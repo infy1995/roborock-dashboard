@@ -1,6 +1,6 @@
 // The styles of the shadow root. Colours and fonts come from the theme of Home
-// Assistant only. Five text sizes: 24 (the running room; the heading is
-// 22 until PR 2b), 16 (the name, a headline), 14 (the body, a section's title),
+// Assistant only. Five text sizes: 24 planned for the running room (its
+// heading is 22 now), 16 (the name, a headline), 14 (the body, a section's title),
 // 13 (the small chrome) and 12 px (labels). Nothing moves.
 import { TALL } from '../ui/form';
 import { INSET } from '../ui/zoom';
@@ -219,7 +219,7 @@ header {
 nav {
   display: flex;
   gap: 4px;
-  margin-top: 4px;
+  margin-top: 12px;
   border-bottom: 1px solid var(--divider-color);
 }
 nav button {
@@ -245,13 +245,15 @@ nav button[aria-current] {
   justify-content: center;
   padding: 0;
 }
+/* 12px between the tabs and the first block of every tab. A docked "Now" starts
+   with its columns, whose first block has no margin of its own, so that the gap
+   is the same whatever that block is (the warnings, the map, the clean or the
+   tiles). */
 .panel {
-  padding-top: 16px;
+  padding-top: 12px;
 }
-/* A docked "Now" starts with its blocks, which have their 16px above them: the
-   state is the pill of the header. */
-.panel:has(> .now-columns:first-child) {
-  padding-top: 0;
+.panel > .now-columns:first-child > :first-child {
+  margin-top: 0;
 }
 .summary, .panel > .secondary, .clean-facts > .secondary {
   margin-top: 4px;
@@ -969,8 +971,9 @@ dt {
 .wide .now-columns:has(> .map-frame:not(:empty)) {
   grid-template-columns: minmax(0, 1fr) 22rem;
 }
-/* In columns all start at the same top, 16 px below the heading. */
-:is(.split, .medium, .wide) .now-columns:is(${MAP}, :has(> .tiles)) {
+/* In columns all start at the same top, 16 px below the heading of a clean that
+   runs; a docked "Now" has none, and its columns start under the tabs. */
+:is(.split, .medium, .wide) h2 + .now-columns:is(${MAP}, :has(> .tiles)) {
   margin-top: 16px;
 }
 :is(.split, .medium, .wide) .now-columns:is(${MAP}, :has(> .tiles)) > * {
@@ -996,7 +999,8 @@ dt {
 :is(.split, .medium, .wide) .now-columns:has(> .map-frame:not(:empty)):has(> .tiles) > .tiles {
   margin-top: 0;
 }
-/* The warnings come first: under the heading, above the map. Beside a map at the
+/* The warnings come first: under the heading of a clean that runs (docked, under
+   the tabs), above the map. Beside a map at the
    top of the column of the clean, so that the map keeps its size; without a map
    above the rest, as wide as it. */
 .now-warnings {
@@ -1109,7 +1113,6 @@ dt {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 2px 0;
   line-height: 20px;
 }
 .now-warnings li + li {

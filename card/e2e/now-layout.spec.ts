@@ -24,6 +24,8 @@ const NOON = new Date('2026-06-15T12:00:00Z');
 const TILES = 288;
 const SIDE = 352;
 const GAP = 16;
+/** The gap of the boards between the header and the tabs, and the tabs and the first block. */
+const TOP = 12;
 
 const box = async (found: Locator) => (await found.boundingBox())!;
 const clean = (card: Locator) => card.locator('.now-columns > .steps, .now-columns > .beside');
@@ -394,17 +396,46 @@ test.describe('the warnings', () => {
     const card = await open(page, { state: 'idle' });
     await setWidth(page, 360);
     await expect(card.locator('.shell')).toHaveClass('shell narrow');
-    const [tabs, warned, frame] = await Promise.all([
+    const [head, tabs, warned, frame] = await Promise.all([
+      box(card.locator('header')),
       box(card.locator('nav')),
       box(warningsOf(card)),
       box(map(card)),
     ]);
-    expect(Math.abs(warned.y - (tabs.y + tabs.height + GAP))).toBeLessThanOrEqual(1);
+    expect(Math.abs(tabs.y - (head.y + head.height + TOP))).toBeLessThanOrEqual(1);
+    expect(Math.abs(warned.y - (tabs.y + tabs.height + TOP))).toBeLessThanOrEqual(1);
+    // One warning: its block is 16px of padding, one line of 20px, and 16px.
+    expect(warned.height).toBe(52);
     expect(Math.abs(frame.y - (warned.y + warned.height + GAP))).toBeLessThanOrEqual(1);
     expect(warned.width).toBe(frame.width);
     // Not among the tiles any more.
     await expect(tiles(card).locator('h3')).toHaveText(['Dock', 'Parts']);
   });
+
+  // A docked vacuum with no map and no warning: the clean is the first block.
+  // The demo has no such state: its warning and its map are taken out of the page,
+  // or the map is left as a picture that failed (an empty frame).
+  for (const failed of [false, true]) {
+    test(`the first block is under the tabs with no map and no warning${failed ? ', a failed picture' : ''}`, {
+      tag: '@phone',
+    }, async ({ page }) => {
+      const card = await open(page, { state: 'idle' });
+      await setWidth(page, 390);
+      await expect(card.locator('.shell')).toHaveClass('shell narrow');
+      await card.evaluate((host, empty) => {
+        const columns = host.shadowRoot!.querySelector('.now-columns')!;
+        columns.querySelector('.now-warnings')?.remove();
+        const frame = columns.querySelector('.map-frame')!;
+        if (empty) {
+          frame.replaceChildren();
+        } else {
+          frame.remove();
+        }
+      }, failed);
+      const [tabs, first] = await Promise.all([box(card.locator('nav')), box(clean(card))]);
+      expect(Math.abs(first.y - (tabs.y + tabs.height + TOP))).toBeLessThanOrEqual(1);
+    });
+  }
 
   test('are above the clean beside the map, which keeps its size', { tag: '@desktop' }, async ({
     page,
