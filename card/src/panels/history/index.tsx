@@ -1,8 +1,8 @@
 // "History": the past cleans, and the one that was opened, on the three zones of
-// the card (ui/panel-layout.tsx): the list in Lista, the map of the shown clean in
-// Scena, its facts and its steps in Szczegoly. A medium or wide card shows the
+// the card (ui/panel-layout.tsx): the list in List, the map of the shown clean in
+// Stage, its facts and its steps in Details. A medium or wide card shows the
 // newest clean beside the list until one is opened; on a phone an opened clean
-// takes the place of the list, with a way back in Lista.
+// takes the place of the list, with a way back in List.
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
@@ -47,7 +47,7 @@ export function HistoryPanel(props: PanelProps) {
   // it had goes to its row; read here, while the clean is still on the page.
   const zones = useRef<HTMLDivElement>(null);
   const closing =
-    shown === null && zones.current?.querySelector('.zone-scena:focus-within, .zone-szczegoly:focus-within')
+    shown === null && zones.current?.querySelector('.zone-stage:focus-within, .zone-details:focus-within')
       ? preselected.current
       : null;
   // Back had the focus and goes (the card became wider): read here, while it is
@@ -61,8 +61,8 @@ export function HistoryPanel(props: PanelProps) {
       focusIfLost(row);
     } else if (backGoes && !zones.current?.querySelector('[data-record]')) {
       // No row to take Back's place (the history failed or loads): the focus goes
-      // to the notice that stands in Lista (inside its region, where that scrolls).
-      const notice = zones.current?.querySelector<HTMLElement>('.zone-lista .notice');
+      // to the notice that stands in List (inside its region, where that scrolls).
+      const notice = zones.current?.querySelector<HTMLElement>('.zone-list .notice');
       if (notice) {
         notice.tabIndex = -1;
         focusIfLost(notice);
@@ -87,8 +87,8 @@ export function HistoryPanel(props: PanelProps) {
       memory={data.photoChanges}
       zonesRef={zones}
       arrange={arrange}
-      scroll={{ lista: t('region.list'), szczegoly: t('region.clean') }}
-      lista={
+      scroll={{ list: t('region.list'), details: t('region.clean') }}
+      list={
         phone && recordId !== null ? (
           <Back {...props} />
         ) : (
@@ -96,7 +96,7 @@ export function HistoryPanel(props: PanelProps) {
         )
       }
       {...(shown === null
-        ? { scena: null, szczegoly: null }
+        ? { stage: null, details: null }
         : {
             pair: (scroll) => (
               <Details

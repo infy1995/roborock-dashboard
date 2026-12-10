@@ -146,7 +146,7 @@ test.describe('the size of a pin', { tag: '@desktop' }, () => {
     const card = await openObstacles(page, { view: 'panel' });
     await withoutTiles(page, card);
     const wanted = await pinWidth(card);
-    // Scena of three columns in at most 100rem: 880 px at the default text size.
+    // Stage of three columns in at most 100rem: 880 px at the default text size.
     expect(wanted).toBeGreaterThan(40);
     await expect
       .poll(async () => Math.abs((await box(pin(card, 'wire'))).width - wanted))
@@ -196,15 +196,15 @@ test('the layer of the pins does not widen the page', async ({ page }) => {
 test('a pin at the right edge of a map as wide as its column is whole in the panel view', {
   tag: '@desktop',
 }, async ({ page }) => {
-  // High enough that the map fills the width of Scena, which is at the right
+  // High enough that the map fills the width of Stage, which is at the right
   // edge of the card, whose scrolling panel cuts off what stands out of it.
   await page.setViewportSize({ width: 900, height: 1300 });
   const card = await openObstacles(page, { view: 'panel' });
   await expect(card.locator('.shell')).toHaveClass(/fixed/);
-  const scena = await card
-    .locator('.zone-scena')
+  const stage = await card
+    .locator('.zone-stage')
     .evaluate((element) => element.clientWidth - Number.parseFloat(getComputedStyle(element).paddingInlineEnd));
-  expect((await box(card.locator('.map-whole'))).width).toBeCloseTo(scena, 0);
+  expect((await box(card.locator('.map-whole'))).width).toBeCloseTo(stage, 0);
   // A pin at the very edge of the picture, which is a little beyond the whole map.
   const fabric = pin(card, 'fabric');
   await fabric.evaluate((element: HTMLElement) => element.style.setProperty('--x', '1'));

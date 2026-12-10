@@ -1,4 +1,4 @@
-// The steps of the clean in progress, all of them, in Szczegóły: the one block of
+// The steps of the clean in progress, all of them, in Details: the one block of
 // "Now" that follows the newest step.
 import { useMemo, useRef } from 'preact/hooks';
 import type { LivePayload } from '../../data/types';
@@ -27,7 +27,7 @@ export function CleanSteps({
   live: LivePayload;
   t: Translate;
   fixed?: boolean;
-  /** Shared with Szczegóły, which scrolls instead where it does not fit. */
+  /** Shared with Details, which scrolls instead where it does not fit. */
   atEnd: StickMemory;
 }) {
   const listRef = useRef<HTMLDivElement>(null);

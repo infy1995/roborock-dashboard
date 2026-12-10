@@ -35,7 +35,7 @@ const list = (items: RecordSummary[], complete = true) =>
   ready<HistoryPayload>({ records: items, total: items.length, complete });
 const picture = { url: '/api/image_proxy/image.map?token=a&_=1', name: 'Downstairs' };
 
-/** Something for every block of Lista. */
+/** Something for every block of List. */
 const FULL_FACTS: VacuumFacts = {
   ...noFacts(),
   progress: '45 %',
@@ -105,7 +105,7 @@ const labels = (root: ParentNode) => texts(root, '.step-label');
 const BLOCKS = ['now-warnings', 'this-clean', 'station', 'previous-cleans', 'parts', 'totals', 'map-frame', 'no-map', 'steps', 'last-clean'];
 /** The classes that name the blocks of each zone, in the order of the page. */
 const zones = (root: ParentNode) =>
-  ['lista', 'scena', 'szczegoly'].map((zone) =>
+  ['list', 'stage', 'details'].map((zone) =>
     [...root.querySelector(`.zone-${zone}`)!.children].map((block) => BLOCKS.find((name) => block.classList.contains(name))),
   );
 const lines = (): string[] => vi.mocked(console.debug).mock.calls.map((call: unknown[]) => call.join(' '));
@@ -119,7 +119,7 @@ describe('now panel while cleaning', () => {
       values: {},
     }));
     const { root } = await show({ live: ready({ ...active, events: [...active.events, ...small] }) });
-    const timeline = root.querySelector('.zone-szczegoly > .steps')!;
+    const timeline = root.querySelector('.zone-details > .steps')!;
     expect(timeline.querySelector('h3')?.textContent).toBe('Timeline');
     expect(timeline.querySelector('.section-note')?.textContent).toBe(`since ${formatTime(begin)}, all steps`);
     // Every step, oldest first, without a button for the earlier ones, also on a phone.
@@ -186,7 +186,7 @@ describe('now panel while cleaning', () => {
 
   it('while cleaning, totals, parts and earlier cleans stay', async () => {
     const { root } = await show({ facts: FULL_FACTS }, {}, 'en', { form: 'medium' });
-    expect(texts(root, '.zone-lista h3')).toEqual([
+    expect(texts(root, '.zone-list h3')).toEqual([
       `This clean, since ${formatTime(begin)}`,
       'Before that',
       'Parts',
@@ -224,10 +224,10 @@ describe('now panel between cleans', () => {
     vi.useRealTimers();
   });
 
-  it('shows the last clean in Szczegoly, with Details as the action of its head', async () => {
+  it('shows the last clean in Details, with Details as the action of its head', async () => {
     const { root, open } = await show({ ...between, history: list(shuffled) });
     expect(root.querySelector('h2')).toBeNull();
-    const clean = root.querySelector('.zone-szczegoly > .last-clean')!;
+    const clean = root.querySelector('.zone-details > .last-clean')!;
     expect(clean.querySelector('h3')?.textContent).toBe('Last clean');
     expect(texts(clean, '.last-clean-headline > span')).toEqual([
       `Today ${formatTime(records[0].begin)}, 25 m² in 15 min`,
@@ -265,7 +265,7 @@ describe('now panel between cleans', () => {
   ])('says in the place of the last clean that the history is %s', async (_name, state, text) => {
     const { root } = await show({ ...between, history: state });
     expect(root.querySelector('h2')).toBeNull();
-    expect(texts(root, '.zone-szczegoly [role]')).toEqual([text]);
+    expect(texts(root, '.zone-details [role]')).toEqual([text]);
     expect(button(root, 'Details')).toBeUndefined();
     expect(root.querySelector('.previous-cleans')).toBeNull();
   });
@@ -298,27 +298,27 @@ describe('the zones of Now', () => {
       'part-totals',
       'part-last-clean',
     ]);
-    // Lista and Szczegoly are named for when they scroll; Szczegoly leaves it to its block.
-    expect(root.querySelector('.zone-lista')!.getAttribute('data-scroll-name')).toBe('Now');
-    expect(root.querySelector('.zone-szczegoly')!.getAttribute('data-scroll-name')).toBe('Details of the clean');
-    expect(root.querySelector('.zone-szczegoly')!.classList.contains('inner')).toBe(true);
-    expect(root.querySelector('.zone-scena')!.hasAttribute('data-scroll-name')).toBe(false);
+    // List and Details are named for when they scroll; Details leaves it to its block.
+    expect(root.querySelector('.zone-list')!.getAttribute('data-scroll-name')).toBe('Now');
+    expect(root.querySelector('.zone-details')!.getAttribute('data-scroll-name')).toBe('Details of the clean');
+    expect(root.querySelector('.zone-details')!.classList.contains('inner')).toBe(true);
+    expect(root.querySelector('.zone-stage')!.hasAttribute('data-scroll-name')).toBe(false);
   });
 
-  it('Earlier is in Szczegoly on full, after This clean while cleaning and after the parts when docked', async () => {
+  it('Earlier is in Details on full, after This clean while cleaning and after the parts when docked', async () => {
     const facts = FULL_FACTS;
     const place = (root: ParentNode) => {
       const earlier = root.querySelector('.previous-cleans')!;
       return [earlier.parentElement!.classList[0], earlier.previousElementSibling?.classList[1]];
     };
     let root = await mount(element({ facts }, {}, 'en', { form: 'wide', full: true }));
-    expect(place(root)).toEqual(['zone-szczegoly', 'steps']);
+    expect(place(root)).toEqual(['zone-details', 'steps']);
     root = await mount(element({ facts }, {}, 'en', { form: 'wide' }));
-    expect(place(root)).toEqual(['zone-lista', 'this-clean']);
+    expect(place(root)).toEqual(['zone-list', 'this-clean']);
     root = await mount(element({ facts, live: ready(idle) }, {}, 'en', { form: 'wide', full: true }));
-    expect(place(root)).toEqual(['zone-szczegoly', 'last-clean']);
+    expect(place(root)).toEqual(['zone-details', 'last-clean']);
     root = await mount(element({ facts, live: ready(idle) }, {}, 'en', { form: 'medium' }));
-    expect(place(root)).toEqual(['zone-lista', 'parts']);
+    expect(place(root)).toEqual(['zone-list', 'parts']);
     // In one place only.
     expect(root.querySelectorAll('.previous-cleans')).toHaveLength(1);
   });
@@ -332,9 +332,9 @@ describe('the zones of Now', () => {
     // A clean starts: "Before that" moves after This clean and still lists it.
     await mount(element({}, {}, 'en', { form: 'medium' }), root);
     expect(document.activeElement).toBe(row());
-    // The form crosses full: to Szczegoly.
+    // The form crosses full: to Details.
     await mount(element({}, {}, 'en', { form: 'wide', full: true }), root);
-    expect(root.querySelector('.zone-szczegoly .previous-cleans')).not.toBeNull();
+    expect(root.querySelector('.zone-details .previous-cleans')).not.toBeNull();
     expect(document.activeElement).toBe(row());
     expect(moved()).toEqual([
       'roborock-dashboard-card: Earlier moved with the focus; focus to %s the same clean',
@@ -399,21 +399,21 @@ describe('the zones of Now', () => {
     for (const live of [idle, active]) {
       const quiet = { ...FULL_FACTS, warnings: [] };
       const root = await mount(element({ facts: quiet, live: ready(live), mapPicture: () => picture }, {}, 'en', { form: 'wide' }));
-      const lista = root.querySelector('.zone-lista')!;
-      const before = [...lista.children];
+      const list = root.querySelector('.zone-list')!;
+      const before = [...list.children];
       await mount(element({ facts: FULL_FACTS, live: ready(live), mapPicture: () => picture }, {}, 'en', { form: 'wide' }), root);
-      expect(lista.firstElementChild!.classList.contains('now-warnings')).toBe(true);
-      expect(texts(lista, '.now-warnings li')).toEqual(['Dirty water tank full']);
-      [...lista.children].slice(1).forEach((child, index) => expect(child).toBe(before[index]));
+      expect(list.firstElementChild!.classList.contains('now-warnings')).toBe(true);
+      expect(texts(list, '.now-warnings li')).toEqual(['Dirty water tank full']);
+      [...list.children].slice(1).forEach((child, index) => expect(child).toBe(before[index]));
       await mount(element({ facts: quiet, live: ready(live), mapPicture: () => picture }, {}, 'en', { form: 'wide' }), root);
-      [...lista.children].forEach((child, index) => expect(child).toBe(before[index]));
+      [...list.children].forEach((child, index) => expect(child).toBe(before[index]));
     }
   });
 
   it('keeps the zones, the map, the parts and the totals as a clean starts and ends', async () => {
     const data = { facts: FULL_FACTS, mapPicture: () => picture };
     const root = await mount(element({ ...data, live: ready(idle) }, {}, 'en', { form: 'wide', fixed: true }));
-    const kept = () => ['.zones', '.zone-szczegoly', 'img.map', '.parts', '.totals'].map((selector) => root.querySelector(selector));
+    const kept = () => ['.zones', '.zone-details', 'img.map', '.parts', '.totals'].map((selector) => root.querySelector(selector));
     const before = kept();
     expect(before).not.toContain(null);
     await mount(element(data, {}, 'en', { form: 'wide', fixed: true }), root);
@@ -450,38 +450,38 @@ describe('now panel map', () => {
   it.each([
     ['cleaning', active],
     ['idle', idle],
-  ])('shows the map in Scena, %s', async (_, live) => {
+  ])('shows the map in Stage, %s', async (_, live) => {
     const { root } = await show({ mapPicture: mapPicture(), live: ready(live) });
     expect(image(root)?.getAttribute('src')).toBe(picture.url);
     expect(image(root)?.alt).toBe('Map: Downstairs');
-    expect(root.querySelector('.zone-scena > .map-frame')).not.toBeNull();
+    expect(root.querySelector('.zone-stage > .map-frame')).not.toBeNull();
     expect(root.querySelector('.no-map')).toBeNull();
   });
 
-  it('without a map, after a failed picture and for a temporary reason Scena shows No map, No map and the placeholder', async () => {
+  it('without a map, after a failed picture and for a temporary reason Stage shows No map, No map and the placeholder', async () => {
     const failedPictures = new Set<string>();
-    const scena = (root: ParentNode) => root.querySelector('.zone-scena')!;
+    const stage = (root: ParentNode) => root.querySelector('.zone-stage')!;
     // No map entity, or a reason that does not pass.
     let root = await mount(element({ live: ready({ ...active, map_entity: null }) }));
-    expect(texts(scena(root), '.no-map')).toEqual(['No map']);
-    expect(scena(root).querySelector('.no-map svg')).not.toBeNull();
-    expect(scena(root).querySelector('.map-frame')).toBeNull();
+    expect(texts(stage(root), '.no-map')).toEqual(['No map']);
+    expect(stage(root).querySelector('.no-map svg')).not.toBeNull();
+    expect(stage(root).querySelector('.map-frame')).toBeNull();
     // A picture that fails: "Now" draws again and says so; the empty frame stays, taking no room.
     root = await mount(element({ mapPicture: () => picture, failedPictures }));
-    expect(scena(root).querySelector('.no-map')).toBeNull();
+    expect(stage(root).querySelector('.no-map')).toBeNull();
     await act(() => {
       image(root)!.dispatchEvent(new Event('error'));
     });
     expect(failedPictures.has(picture.url)).toBe(true);
-    expect(texts(scena(root), '.no-map')).toEqual(['No map']);
-    expect(scena(root).querySelector('.map-frame')!.childElementCount).toBe(0);
+    expect(texts(stage(root), '.no-map')).toEqual(['No map']);
+    expect(stage(root).querySelector('.map-frame')!.childElementCount).toBe(0);
     // Held for a while (not connected, or waiting for the picture): the placeholder keeps the room.
     root = await mount(element({ mapPicture: () => 'held' }));
-    expect(scena(root).querySelector('.no-map')).toBeNull();
-    expect(scena(root).querySelector('.map-placeholder')).not.toBeNull();
+    expect(stage(root).querySelector('.no-map')).toBeNull();
+    expect(stage(root).querySelector('.map-placeholder')).not.toBeNull();
     // In Polish.
     root = await mount(element({ live: ready({ ...idle, map_entity: null }) }, {}, 'pl'));
-    expect(texts(scena(root), '.no-map')).toEqual(['Brak mapy']);
+    expect(texts(stage(root), '.no-map')).toEqual(['Brak mapy']);
   });
 
   it('keeps one tree while idle, with and without a picture', async () => {
@@ -541,12 +541,12 @@ describe('now panel in a fixed card', () => {
   };
 
   it.each([
-    ['.zone-lista', active, 'en', 'Now'],
-    ['.zone-lista', idle, 'pl', 'Teraz'],
+    ['.zone-list', active, 'en', 'Now'],
+    ['.zone-list', idle, 'pl', 'Teraz'],
     ['.steps-list', active, 'en', 'Timeline'],
     ['.steps-list', active, 'pl', 'Przebieg'],
-    ['.zone-szczegoly', active, 'en', 'Details of the clean'],
-    ['.zone-szczegoly', idle, 'pl', 'Szczegóły sprzątania'],
+    ['.zone-details', active, 'en', 'Details of the clean'],
+    ['.zone-details', idle, 'pl', 'Szczegóły sprzątania'],
   ])('names %s as a region only while the stylesheet lets it scroll (case %#)', async (selector, live, language, name) => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(records[0].end!));
@@ -569,13 +569,13 @@ describe('now panel in a fixed card', () => {
     const empty = { ...active, events: [] };
     const root = await mount(fixedElement(empty, true));
     // The notice alone: no list, no name, so no floor of 10rem for it (arrange).
-    const box = root.querySelector<HTMLElement>('.zone-szczegoly > .steps .secondary')!.parentElement!;
+    const box = root.querySelector<HTMLElement>('.zone-details > .steps .secondary')!.parentElement!;
     expect(box.textContent).toBe(t('now.no_steps'));
     expect([box.className, box.getAttribute('data-scroll-name')]).toEqual(['steps-empty', null]);
     // Steps come: the same box (the steps follow it) becomes the list, a region where it scrolls.
     box.style.overflowY = 'auto';
     await mount(fixedElement(active, true), root);
-    expect(root.querySelector('.zone-szczegoly > .steps .timeline')!.parentElement).toBe(box);
+    expect(root.querySelector('.zone-details > .steps .timeline')!.parentElement).toBe(box);
     expect([box.className, region(root, '.steps-list')]).toEqual(['steps-list', ['0', 'region', 'Timeline']]);
     // Another clean without steps yet: the box is no region any longer.
     await mount(fixedElement({ ...empty, begin: begin + 3600 }, true), root);
@@ -599,7 +599,7 @@ describe('now panel in a fixed card', () => {
         delete (Element.prototype as { scrollTop?: number }).scrollTop;
       }
     });
-    // The timeline and Szczegoly, either of which may be what scrolls.
+    // The timeline and Details, either of which may be what scrolls.
     const root = await mount(fixedElement(active, false));
     expect(set.mock.calls).toEqual([[500], [500]]);
     // A new message of the integration with the same steps.
@@ -610,7 +610,7 @@ describe('now panel in a fixed card', () => {
     const added = { ...active.events.at(-1)!, time: active.events.at(-1)!.time + 30 };
     await mount(fixedElement({ ...active, events: [...active.events, added] }, true), root);
     expect(set).toHaveBeenCalledTimes(6);
-    // At rest Szczegoly follows nothing.
+    // At rest Details follows nothing.
     await mount(fixedElement(idle, true), root);
     expect(set).toHaveBeenCalledTimes(6);
   });
@@ -672,14 +672,14 @@ describe('what the zones tell the stylesheet', () => {
     Object.defineProperty(box, name, { value, configurable: true });
 
   /**
-   * The zones in a shell: Lista with or without warnings, and Szczegoly with a
+   * The zones in a shell: List with or without warnings, and Details with a
    * block whose steps start `head` px below its top, "Before that" `before` px high.
    */
   function build({
     fixed = true,
     full = false,
     zones = 1000,
-    lista = 1000,
+    list = 1000,
     warnings = null as number | null,
     head = 84 as number | null,
     before = 0,
@@ -688,9 +688,9 @@ describe('what the zones tell the stylesheet', () => {
     const shell = document.createElement('div');
     shell.className = ['shell', full ? 'wide full' : 'medium', fixed && 'fixed'].filter(Boolean).join(' ');
     shell.innerHTML = `<div class="zones" style="row-gap: 16px">
-      <div class="zone-lista" style="row-gap: 12px">${warnings === null ? '' : '<section class="now-warnings"></section>'}<section class="parts"></section></div>
-      <div class="zone-scena">${noMap ? '<p class="no-map"></p>' : ''}</div>
-      <div class="zone-szczegoly inner" style="row-gap: 12px"><section class="steps" style="padding-bottom: 16px">${
+      <div class="zone-list" style="row-gap: 12px">${warnings === null ? '' : '<section class="now-warnings"></section>'}<section class="parts"></section></div>
+      <div class="zone-stage">${noMap ? '<p class="no-map"></p>' : ''}</div>
+      <div class="zone-details inner" style="row-gap: 12px"><section class="steps" style="padding-bottom: 16px">${
         head === null
           ? '<div class="steps-empty"><p class="secondary"></p></div>'
           : '<div class="steps-list" data-scroll-name="Steps"><ol class="timeline"></ol></div>'
@@ -699,7 +699,7 @@ describe('what the zones tell the stylesheet', () => {
     document.body.append(shell);
     const element = shell.querySelector<HTMLElement>('.zones')!;
     height(element, zones);
-    height(shell.querySelector('.zone-lista')!, lista);
+    height(shell.querySelector('.zone-list')!, list);
     const warning = shell.querySelector('.now-warnings');
     if (warning) height(warning, warnings!, 'offsetHeight');
     const block = shell.querySelector<HTMLElement>('.steps')!;
@@ -712,8 +712,8 @@ describe('what the zones tell the stylesheet', () => {
     if (previous) height(previous, before, 'offsetHeight');
     return element;
   }
-  const lista = (zones: HTMLElement) => zones.querySelector<HTMLElement>('.zone-lista')!;
-  const szczegoly = (zones: HTMLElement) => zones.querySelector<HTMLElement>('.zone-szczegoly')!;
+  const list = (zones: HTMLElement) => zones.querySelector<HTMLElement>('.zone-list')!;
+  const details = (zones: HTMLElement) => zones.querySelector<HTMLElement>('.zone-details')!;
 
   it.each([
     [null, 100, '', false, ''],
@@ -722,15 +722,15 @@ describe('what the zones tell the stylesheet', () => {
     [100, 300, '', false, '112px'],
     [100, 300, '20px', true, ''],
   ])(
-    'warnings %spx in a Lista %spx high, root font %s: crowded %s, room for the warnings %s',
+    'warnings %spx in a List %spx high, root font %s: crowded %s, room for the warnings %s',
     (warnings, height, size, crowded, room) => {
       font(size);
-      const zones = build({ warnings, lista: height });
+      const zones = build({ warnings, list: height });
       arrange(zones);
-      expect(lista(zones).classList.contains('crowded')).toBe(crowded);
-      expect(lista(zones).style.getPropertyValue('--warnings-room')).toBe(room);
+      expect(list(zones).classList.contains('crowded')).toBe(crowded);
+      expect(list(zones).style.getPropertyValue('--warnings-room')).toBe(room);
       // Not the list's padding, which would also hold for the pins of the map.
-      expect(lista(zones).style.scrollPaddingTop).toBe('');
+      expect(list(zones).style.scrollPaddingTop).toBe('');
     },
   );
 
@@ -752,12 +752,12 @@ describe('what the zones tell the stylesheet', () => {
       const element = build({ full, zones, head, before });
       // The word of the log, of what it set.
       expect(arrange(element)).toBe(cramped ? 'cramped' : 'not cramped');
-      expect(szczegoly(element).classList.contains('cramped')).toBe(cramped);
+      expect(details(element).classList.contains('cramped')).toBe(cramped);
       expect(element.style.getPropertyValue('--details-floor')).toBe(floor);
     },
   );
 
-  it('without a map counts the line No map above Szczegoly, not 16rem', () => {
+  it('without a map counts the line No map above Details, not 16rem', () => {
     // 28 + 16 + 84 + 10rem + 16 = 304.
     for (const [zones, cramped] of [
       [304, false],
@@ -765,7 +765,7 @@ describe('what the zones tell the stylesheet', () => {
     ] as const) {
       const element = build({ zones, noMap: true });
       arrange(element);
-      expect(szczegoly(element).classList.contains('cramped')).toBe(cramped);
+      expect(details(element).classList.contains('cramped')).toBe(cramped);
     }
   });
 
@@ -786,10 +786,10 @@ describe('what the zones tell the stylesheet', () => {
     const element = build({ zones });
     arrange(element);
     expect(element.style.getPropertyValue('--map-floor')).toBe(floor);
-    // Szczegoly is cramped when its block does not get its floor below that map.
+    // Details is cramped when its block does not get its floor below that map.
     const map = floor ? Number.parseFloat(floor) : 16 * (Number.parseFloat(size) || 16);
     const least = 84 + 10 * (Number.parseFloat(size) || 16) + 16;
-    expect(szczegoly(element).classList.contains('cramped')).toBe(zones < map + 16 + least);
+    expect(details(element).classList.contains('cramped')).toBe(zones < map + 16 + least);
   });
 
   it('keeps the floor of the map in three columns, without a map and where the page scrolls', () => {
@@ -805,22 +805,22 @@ describe('what the zones tell the stylesheet', () => {
   it('un-cramps when the window grows', () => {
     const zones = build({ zones: 500 });
     arrange(zones);
-    expect(szczegoly(zones).classList.contains('cramped')).toBe(true);
+    expect(details(zones).classList.contains('cramped')).toBe(true);
     height(zones, 700);
     arrange(zones);
-    expect(szczegoly(zones).classList.contains('cramped')).toBe(false);
+    expect(details(zones).classList.contains('cramped')).toBe(false);
     expect(zones.style.getPropertyValue('--details-floor')).toBe('260px');
   });
 
   it('takes it all away in a view that is not fixed, where the page scrolls', () => {
-    const zones = build({ zones: 500, warnings: 290, lista: 300 });
+    const zones = build({ zones: 500, warnings: 290, list: 300 });
     arrange(zones);
-    expect([lista(zones).classList.contains('crowded'), szczegoly(zones).classList.contains('cramped')]).toEqual([true, true]);
+    expect([list(zones).classList.contains('crowded'), details(zones).classList.contains('cramped')]).toEqual([true, true]);
     zones.closest('.shell')!.classList.remove('fixed');
     // Nothing to say where the page scrolls.
     expect(arrange(zones)).toBeUndefined();
-    expect([lista(zones).classList.contains('crowded'), szczegoly(zones).classList.contains('cramped')]).toEqual([false, false]);
-    expect(lista(zones).style.getPropertyValue('--warnings-room')).toBe('');
+    expect([list(zones).classList.contains('crowded'), details(zones).classList.contains('cramped')]).toEqual([false, false]);
+    expect(list(zones).style.getPropertyValue('--warnings-room')).toBe('');
     expect(zones.style.getPropertyValue('--details-floor')).toBe('');
   });
 });

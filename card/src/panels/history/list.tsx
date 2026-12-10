@@ -94,10 +94,10 @@ function Cleans({
   const older = moreError !== undefined || records.length < total;
   const root = useRef<HTMLDivElement>(null);
   const rows = () => root.current!.querySelectorAll<HTMLButtonElement>('.record');
-  // The box that scrolls the list: the zone Lista around it, where the
+  // The box that scrolls the list: the zone List around it, where the
   // stylesheet lets it scroll; on a phone none, as the page scrolls it.
   const scroller = () => {
-    const zone = root.current?.closest<HTMLElement>('.zone-lista');
+    const zone = root.current?.closest<HTMLElement>('.zone-list');
     return zone && scrollsOnItsOwn(zone) ? zone : null;
   };
   useLayoutEffect(() => {

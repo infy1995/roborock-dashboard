@@ -137,33 +137,33 @@ export async function setNarrow(page: Page, card: Locator): Promise<void> {
 }
 
 /**
- * The zones of the open tab as the boards place them: `side`, Lista at the
- * left (280 to 340 px), Scena right of it and Szczegoly under Scena; `full`,
+ * The zones of the open tab as the boards place them: `side`, List at the
+ * left (280 to 340 px), Stage right of it and Details under Stage; `full`,
  * three columns of 340 px, the rest and 340 px, 20 px apart. Tried until it
  * holds, as the card learns its width only after it was drawn.
  */
 export async function expectColumns(card: Locator, zones: 'side' | 'full'): Promise<void> {
   await expect(async () => {
     const box = async (selector: string) => (await card.locator(`.zones > ${selector}`).boundingBox())!;
-    const lista = await box('.zone-lista');
-    const scena = await box('.zone-scena');
-    const szczegoly = await box('.zone-szczegoly');
+    const list = await box('.zone-list');
+    const stage = await box('.zone-stage');
+    const details = await box('.zone-details');
     const near = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
     if (zones === 'full') {
-      near(lista.width, 340);
-      near(szczegoly.width, 340);
-      near(scena.x, lista.x + lista.width + 20);
-      near(szczegoly.x, scena.x + scena.width + 20);
-      near(scena.y, lista.y);
-      near(szczegoly.y, lista.y);
+      near(list.width, 340);
+      near(details.width, 340);
+      near(stage.x, list.x + list.width + 20);
+      near(details.x, stage.x + stage.width + 20);
+      near(stage.y, list.y);
+      near(details.y, list.y);
     } else {
-      expect(lista.width).toBeGreaterThanOrEqual(280);
-      expect(lista.width).toBeLessThanOrEqual(340);
-      expect(scena.x).toBeGreaterThan(lista.x + lista.width);
-      near(scena.y, lista.y);
-      near(szczegoly.x, scena.x);
-      near(szczegoly.width, scena.width);
-      expect(szczegoly.y).toBeGreaterThan(scena.y + scena.height);
+      expect(list.width).toBeGreaterThanOrEqual(280);
+      expect(list.width).toBeLessThanOrEqual(340);
+      expect(stage.x).toBeGreaterThan(list.x + list.width);
+      near(stage.y, list.y);
+      near(details.x, stage.x);
+      near(details.width, stage.width);
+      expect(details.y).toBeGreaterThan(stage.y + stage.height);
     }
   }).toPass({ timeout: 5000 });
 }

@@ -1,4 +1,4 @@
-// The map of a past clean, in Scena: the map as it was kept, with the obstacles
+// The map of a past clean, in Stage: the map as it was kept, with the obstacles
 // the robot saw, or, where none is kept, today's map of the floor it was made
 // on, or just the reason there is none. It is not a section.
 import { useState } from 'preact/hooks';
@@ -63,7 +63,7 @@ export function PastMap({
   record: RecordPayload;
   /** Whether the integration may be asked for the map: the user opened the clean. */
   ask: boolean;
-  /** A fixed view, where the map fills Scena and the wheel over it zooms, as on Now. */
+  /** A fixed view, where the map fills Stage and the wheel over it zooms, as on Now. */
   fixed: boolean;
 }) {
   const shown = usePastMapShown(data, record, ask);
@@ -125,7 +125,7 @@ export function PastMap({
       </>
     );
   }
-  // Without a frame only its line stands, at the top of Scena (`no-frame`, which
+  // Without a frame only its line stands, at the top of Stage (`no-frame`, which
   // the stylesheet and `sceneLine` of ui/panel-layout read).
   return (
     <div class={shown.framed ? 'past-map' : 'past-map no-frame'}>

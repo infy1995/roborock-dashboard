@@ -95,6 +95,11 @@ state of a board says so (FRONTEND rule 10).
 
 ## Code
 
+- All code and comments are English, in the whole repository: identifiers
+  (variables, functions, props, types, CSS classes, data attributes, test
+  names), comments and docstrings. Polish stays only in user-facing translations
+  (`card/src/i18n/pl.json`), in test data that checks the Polish texts and in
+  the demo texts that stand for Polish users' data.
 - Fix what ruff reports; a `noqa` or a new ignored rule needs a written reason.
 - Code in `custom_components` and `scripts` passes mypy strict. A
   `type: ignore` names the error code and the reason; where Home Assistant moved

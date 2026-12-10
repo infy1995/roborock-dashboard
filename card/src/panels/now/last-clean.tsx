@@ -1,4 +1,4 @@
-// The newest clean of the history, shown in Szczegóły while the vacuum does not
+// The newest clean of the history, shown in Details while the vacuum does not
 // clean: when and how much, how it ended, and its steps.
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';

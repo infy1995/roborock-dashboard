@@ -20,15 +20,15 @@ afterEach(() => {
 type Props = Parameters<typeof PanelLayout>[0];
 
 function layout(props: Partial<Props> = {}) {
-  // Either the blocks of Scena and Szczegoly or a pair: the type holds one of them.
+  // Either the blocks of Stage and Details or a pair: the type holds one of them.
   const all = {
     name: 'now',
     form: 'wide',
     full: true,
-    lista: <p class="in-lista">list</p>,
-    scena: <p class="in-scena">scene</p>,
-    szczegoly: <p class="in-szczegoly">details</p>,
-    scroll: { lista: 'List', szczegoly: 'Details' },
+    list: <p class="in-list">list</p>,
+    stage: <p class="in-stage">scene</p>,
+    details: <p class="in-details">details</p>,
+    scroll: { list: 'List', details: 'Details' },
     memory,
     ...props,
   } as Props;
@@ -40,39 +40,39 @@ describe('PanelLayout', () => {
     const root = await mount(layout());
     const zones = root.querySelector('.zones')!;
     expect([...zones.children].map((zone) => zone.className.split(' ')[0])).toEqual([
-      'zone-lista',
-      'zone-scena',
-      'zone-szczegoly',
+      'zone-list',
+      'zone-stage',
+      'zone-details',
     ]);
-    expect(zones.querySelector('.zone-lista .in-lista')).not.toBeNull();
-    expect(zones.querySelector('.zone-scena .in-scena')).not.toBeNull();
-    expect(zones.querySelector('.zone-szczegoly .in-szczegoly')).not.toBeNull();
+    expect(zones.querySelector('.zone-list .in-list')).not.toBeNull();
+    expect(zones.querySelector('.zone-stage .in-stage')).not.toBeNull();
+    expect(zones.querySelector('.zone-details .in-details')).not.toBeNull();
     // Without blocks too: the wrappers are what the stylesheet places.
-    await mount(layout({ scena: undefined, szczegoly: undefined }), root);
+    await mount(layout({ stage: undefined, details: undefined }), root);
     expect(root.querySelectorAll('.zones > div')).toHaveLength(3);
   });
 
   it('a zone that scrolls is named, an inner one leaves the name to its block and takes its own when cramped', async () => {
-    const root = await mount(layout({ scroll: { lista: 'List', szczegoly: { inner: true, name: 'Details' } } }));
-    const [lista, scena, szczegoly] = [...root.querySelector('.zones')!.children];
-    expect(lista.getAttribute('data-scroll-name')).toBe('List');
-    expect(lista.classList.contains('inner')).toBe(false);
-    // Scena holds a map: no name.
-    expect(scena.hasAttribute('data-scroll-name')).toBe(false);
-    expect(szczegoly.getAttribute('data-scroll-name')).toBe('Details');
-    expect(szczegoly.classList.contains('inner')).toBe(true);
-    await mount(layout({ scroll: { lista: 'List', scena: 'Photos', szczegoly: 'Details' } }), root);
+    const root = await mount(layout({ scroll: { list: 'List', details: { inner: true, name: 'Details' } } }));
+    const [list, stage, details] = [...root.querySelector('.zones')!.children];
+    expect(list.getAttribute('data-scroll-name')).toBe('List');
+    expect(list.classList.contains('inner')).toBe(false);
+    // Stage holds a map: no name.
+    expect(stage.hasAttribute('data-scroll-name')).toBe(false);
+    expect(details.getAttribute('data-scroll-name')).toBe('Details');
+    expect(details.classList.contains('inner')).toBe(true);
+    await mount(layout({ scroll: { list: 'List', stage: 'Photos', details: 'Details' } }), root);
     expect([...root.querySelector('.zones')!.children].map((zone) => zone.getAttribute('data-scroll-name'))).toEqual([
       'List',
       'Photos',
       'Details',
     ]);
-    expect(root.querySelector('.zone-szczegoly')!.classList.contains('inner')).toBe(false);
+    expect(root.querySelector('.zone-details')!.classList.contains('inner')).toBe(false);
   });
 
   it('a zone without a name in scroll has none', async () => {
-    const root = await mount(layout({ scroll: { lista: 'List' } }));
-    expect(root.querySelector('.zone-szczegoly')!.hasAttribute('data-scroll-name')).toBe(false);
+    const root = await mount(layout({ scroll: { list: 'List' } }));
+    expect(root.querySelector('.zone-details')!.hasAttribute('data-scroll-name')).toBe(false);
   });
 
   it("the panel's arrange runs on the zones after each render and resize", async () => {
@@ -101,16 +101,16 @@ describe('PanelLayout', () => {
     const zones = root.querySelector('.zones')!;
     expect(arrange).toHaveBeenLastCalledWith(zones);
     arrange.mockClear();
-    await mount(layout({ arrange, lista: <p class="in-lista">longer</p> }), root);
+    await mount(layout({ arrange, list: <p class="in-list">longer</p> }), root);
     expect(arrange).toHaveBeenCalledWith(zones);
     // The zones and the blocks are watched, which the phone needs, where the
     // wrappers have no box; the stylesheet's `display: contents` is not there
     // in jsdom, so the wrappers stand for boxes too.
     expect(observed.has(zones)).toBe(true);
-    expect(observed.has(root.querySelector('.in-lista')!)).toBe(true);
-    expect(observed.has(root.querySelector('.in-szczegoly')!)).toBe(true);
+    expect(observed.has(root.querySelector('.in-list')!)).toBe(true);
+    expect(observed.has(root.querySelector('.in-details')!)).toBe(true);
     arrange.mockClear();
-    report([{ target: root.querySelector('.in-scena')! }]);
+    report([{ target: root.querySelector('.in-stage')! }]);
     frame!();
     expect(arrange).toHaveBeenCalledWith(zones);
   });
@@ -140,10 +140,10 @@ describe('PanelLayout', () => {
     expect(debug.mock.calls).toHaveLength(4);
   });
 
-  it('hands Szczegoly to the panel', async () => {
+  it('hands Details to the panel', async () => {
     const ref = { current: null as HTMLDivElement | null };
-    const root = await mount(layout({ szczegolyRef: ref }));
-    expect(ref.current).toBe(root.querySelector('.zone-szczegoly'));
+    const root = await mount(layout({ detailsRef: ref }));
+    expect(ref.current).toBe(root.querySelector('.zone-details'));
   });
 
   it.each<[Form, boolean | undefined, string]>([
@@ -158,32 +158,32 @@ describe('PanelLayout', () => {
     expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: now zones: %s', zones);
   });
 
-  it('a pair renders Scena and Szczegoly in their place with the names of the scroll', async () => {
+  it('a pair renders Stage and Details in their place with the names of the scroll', async () => {
     const pair = vi.fn((scroll: ZoneScroll) => (
       <>
-        <Zone which="scena" scroll={scroll.scena}>
-          <p class="in-scena">map</p>
+        <Zone which="stage" scroll={scroll.stage}>
+          <p class="in-stage">map</p>
         </Zone>
-        <Zone which="szczegoly" scroll={scroll.szczegoly}>
-          <p class="in-szczegoly">clean</p>
+        <Zone which="details" scroll={scroll.details}>
+          <p class="in-details">clean</p>
         </Zone>
       </>
     ));
-    const scroll = { lista: 'List', szczegoly: 'Clean' };
-    const root = await mount(layout({ scena: undefined, szczegoly: undefined, pair, scroll }));
+    const scroll = { list: 'List', details: 'Clean' };
+    const root = await mount(layout({ stage: undefined, details: undefined, pair, scroll }));
     expect(pair).toHaveBeenCalledWith(scroll);
     const zones = [...root.querySelector('.zones')!.children];
     expect(zones.map((zone) => [zone.className, zone.getAttribute('data-scroll-name'), zone.textContent])).toEqual([
-      ['zone-lista', 'List', 'list'],
-      ['zone-scena', null, 'map'],
-      ['zone-szczegoly', 'Clean', 'clean'],
+      ['zone-list', 'List', 'list'],
+      ['zone-stage', null, 'map'],
+      ['zone-details', 'Clean', 'clean'],
     ]);
-    // Lista stays the same element when the panel draws Scena and Szczegoly itself, or not.
-    const lista = zones[0];
+    // List stays the same element when the panel draws Stage and Details itself, or not.
+    const list = zones[0];
     await mount(layout({ scroll }), root);
-    expect(root.querySelector('.zone-lista')).toBe(lista);
-    await mount(layout({ scena: undefined, szczegoly: undefined, pair, scroll }), root);
-    expect(root.querySelector('.zone-lista')).toBe(lista);
+    expect(root.querySelector('.zone-list')).toBe(list);
+    await mount(layout({ stage: undefined, details: undefined, pair, scroll }), root);
+    expect(root.querySelector('.zone-list')).toBe(list);
   });
 
   it('the zones carry the name of the panel', async () => {
@@ -233,12 +233,12 @@ describe('PanelLayout', () => {
 });
 
 describe('fitMap', () => {
-  /** History's zones in a medium shell, `height` px high, with what Scena holds. */
-  function zones(scena: string, height = 420, fixed = true) {
+  /** History's zones in a medium shell, `height` px high, with what Stage holds. */
+  function zones(stage: string, height = 420, fixed = true) {
     const shell = document.createElement('div');
     shell.className = fixed ? 'shell medium fixed' : 'shell medium';
     shell.innerHTML = `<div class="zones zones-history" style="row-gap: 16px">
-      <div class="zone-lista"></div><div class="zone-scena">${scena}</div><div class="zone-szczegoly"></div>
+      <div class="zone-list"></div><div class="zone-stage">${stage}</div><div class="zone-details"></div>
     </div>`;
     document.body.append(shell);
     const element = shell.querySelector<HTMLElement>('.zones')!;
@@ -263,8 +263,8 @@ describe('fitMap', () => {
     ['a past map without a frame', '<div class="past-map no-frame"><p class="past-map-note"></p></div>'],
     ["the record's notice", '<p class="notice" role="status">Loading…</p>'],
     ['Now without a map', '<p class="no-map"></p>'],
-  ])('gives no floor with %s, only a line in Scena', (_name, scena) => {
-    const element = zones(scena);
+  ])('gives no floor with %s, only a line in Stage', (_name, stage) => {
+    const element = zones(stage);
     expect(fitMap(element)).toBeNull();
     expect(element.style.getPropertyValue('--map-floor')).toBe('');
   });

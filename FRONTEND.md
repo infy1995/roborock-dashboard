@@ -27,23 +27,23 @@ does today.
   width changes.
 - "Now" and History stand on three zones (`PanelLayout` of
   `card/src/ui/panel-layout.tsx`), which Photos takes over next. In History
-  Lista holds the list of cleans (on a phone, with a clean open, the way back
-  instead), Scena the map of the shown clean, or a line at its top (no map, or
-  the notice of a record that loads or failed), and Szczegoly its facts and its
+  List holds the list of cleans (on a phone, with a clean open, the way back
+  instead), Stage the map of the shown clean, or a line at its top (no map, or
+  the notice of a record that loads or failed), and Details its facts and its
   timeline; while no clean is shown and none is listed (the history loads,
   failed or is empty), the notice of the list stands alone across the panel,
-  without zones, and a clean opened meanwhile keeps its zones. In "Now" Lista holds what is to be read
+  without zones, and a clean opened meanwhile keeps its zones. In "Now" List holds what is to be read
   (the warnings first, then "This clean" or the Dock, the parts, the totals and
-  "Before that" below the three columns); Scena the map, or
-  the line "No map" where there is none; Szczegoly the timeline of the running
+  "Before that" below the three columns); Stage the map, or
+  the line "No map" where there is none; Details the timeline of the running
   clean or the last clean, and "Before that" in three columns. Their forms:
   - one column (`narrow`, `split`): no box of its own, the blocks in the order
     the boards give each state. Cleaning: the warnings, the map, "This clean", the
     timeline, "Before that", the parts, the totals. Docked: the warnings, the
     map, the last clean, the Dock, the parts, "Before that", the totals;
-  - the side column (`medium`, and `wide` below 1300px): Lista on the left (a
-    third of the width, 280 to 340px), the map above Szczegoly on the right;
-  - three columns (`wide` and `full`): Lista and Szczegoly 340px, the map in
+  - the side column (`medium`, and `wide` below 1300px): List on the left (a
+    third of the width, 280 to 340px), the map above Details on the right;
+  - three columns (`wide` and `full`): List and Details 340px, the map in
     the middle, 20px between them.
 - In a panel view that fills the window the page does not scroll; the zones
   do, in a window at least 650px high (`TALL` of `card/src/ui/form.ts`). In a
@@ -52,32 +52,32 @@ does today.
   screen). A box that scrolls on its own is a named region the keyboard reaches
   (`useScrollRegions` of `card/src/ui/region.ts` names exactly the boxes the
   stylesheet lets scroll).
-- What scrolls in that view today: in "Now" Lista (the region "Now"), with the
-  warnings fixed at its top and never over the focus; Scena never, the map fills
-  it and stays in view; in Szczegoly the list of steps of its block (the region
+- What scrolls in that view today: in "Now" List (the region "Now"), with the
+  warnings fixed at its top and never over the focus; Stage never, the map fills
+  it and stays in view; in Details the list of steps of its block (the region
   "Timeline", or the last clean's steps), below the block's head, which stays in
   place (the title and note, the last clean's headline), above "Before that". In the side column the map gives way
-  to Szczegoly last, down to 16rem for the map and 10rem of steps below the head
-  of the block (`--details-floor`); where 16rem would leave Szczegoly less than
+  to Details last, down to 16rem for the map and 10rem of steps below the head
+  of the block (`--details-floor`); where 16rem would leave Details less than
   10rem in all (a large text in a low window), the map gives way first, down to
-  55% of the column (`--map-floor`), so that both rows stay usable. Where Szczegoly cannot keep that (`cramped`,
+  55% of the column (`--map-floor`), so that both rows stay usable. Where Details cannot keep that (`cramped`,
   for example a window 700px high), it scrolls as a whole, its block with it, as the region "Details of the clean" (not "Details", the name of the button), and the panel itself does not scroll.
-  Where the warnings leave Lista less than 10rem below them (`crowded`), Lista
+  Where the warnings leave List less than 10rem below them (`crowded`), List
   scrolls as one, the warnings with them. A running clean's timeline follows its
   newest step; its title and note stay in view above the steps. A cramped
-  Szczegoly of three columns follows the end of the steps, and "Before that" below
+  Details of three columns follows the end of the steps, and "Before that" below
   them is there to scroll to. A timeline without steps yet shows its notice, which
   is no list that scrolls and needs no floor. A box of the zones that scrolls fades out at its bottom edge (24px, to what lies behind it, in a light and a dark theme; a mask, so it takes no click and adds no scrolling box) while more lies below it, and not at its end or where all fits (`data-more` of `ui/region.ts`).
-  "History": Lista, the list of cleans (the region "List of cleans"), which
+  "History": List, the list of cleans (the region "List of cleans"), which
   scrolls on its own beside the clean also in a card, at most as high as the
   window less 14rem (at least 28rem, never more than the window), the page
-  scrolling around it, and grows by 20 with every "Show older"; Scena never,
+  scrolling around it, and grows by 20 with every "Show older"; Stage never,
   the map fills it and stays in view, and the wheel over it zooms, as on "Now";
-  Szczegoly, the facts and the timeline of the clean, scrolls as a whole (the
+  Details, the facts and the timeline of the clean, scrolls as a whole (the
   region "Clean"; nothing inside it scrolls on its own). In the side column the
   map takes about 55% of the right column, at least 16rem, and gives way as
   "Now"'s does (`fitMap`); without a map frame its line stands at the top of
-  Scena and Szczegoly takes the rest. In a card that is not fixed the page
+  Stage and Details takes the rest. In a card that is not fixed the page
   scrolls the clean and the wheel over the map scrolls the page (Ctrl zooms);
   on a phone the map is at most half the window high. "Photos": the photos,
   below the tabs.
@@ -91,7 +91,7 @@ does today.
   view, it may reach over the padding of the panel (`.fixed > .panel:has(.map-pin)`
   only), so that its marker is not cut off; in the side column, which is at the
   right edge of the card, its map is 8px narrower for that (`padding-inline-end`
-  of Scena), as the picture lies a little beyond the whole map.
+  of Stage), as the picture lies a little beyond the whole map.
 - The three zoom buttons of the map are one pill inside the map, in the lower
   right corner of the full box the view fits the map in (not of the smaller map,
   nor of a view that is larger than that box), 8px from its edges, on every
@@ -198,8 +198,8 @@ Checking) and does not renumber this rule as 6. -->
    the app (a part's percent left and whole hours used, the total cleaning time
    in whole hours); otherwise as Home Assistant words them.
 7. **Warnings.** Warnings are visible without scrolling and take no space when
-   there are none. In "Now" they are the first block of Lista (on a phone, the
-   first of the page), and in a fixed view they stay at the top of Lista while
+   there are none. In "Now" they are the first block of List (on a phone, the
+   first of the page), and in a fixed view they stay at the top of List while
    the rest scrolls, never over the focus.
 
 - Texts live in the card's translations, in English and Polish, the same keys in
@@ -238,7 +238,7 @@ What the card does today, in every panel:
     says the card asks again by itself; it does, without timers.
 - **Missing picture:** an empty frame keeps the room of a map that comes back by
   itself; a photo that cannot be loaded says so in its frame.
-- **The map of a past clean (History):** in Scena, the map as it was
+- **The map of a past clean (History):** in Stage, the map as it was
   kept, with the pins of the obstacles the robot saw. Its zoom is kept in memory
   only, apart from the zoom of "Now", for as long as the page is open: a clean
   opened again in the same session returns as it was zoomed, and a reload
@@ -255,8 +255,8 @@ What the card does today, in every panel:
   opened, never for the newest clean it shows by itself and never after a push of
   the history. A pin in History asks the robot for nothing: it opens the photo
   the integration saved for it, or says "No photo". While the record itself
-  loads or failed, its notice stands at the top of Scena, as the line without a
-  map does, and Szczegoly is empty; the zones stay when the record comes.
+  loads or failed, its notice stands at the top of Stage, as the line without a
+  map does, and Details is empty; the zones stay when the record comes.
 
 ## Interaction
 
@@ -264,8 +264,8 @@ What the card does today, in every panel:
   filters (32px high) and the zoom buttons and pins of the map (at least 32px).
 - **Keyboard and focus:** everything that can be used is reached with Tab, in
   the order of reading; a box that scrolls on its own is a region with a name.
-  In "Now" and History Tab follows the zones in reading order, Lista, Scena,
-  Szczegoly, each block in the order it has in its zone; in History the list
+  In "Now" and History Tab follows the zones in reading order, List, Stage,
+  Details, each block in the order it has in its zone; in History the list
   (or, on a phone with a clean open, the way back, first), the map's pins and
   buttons, then the clean. On a phone, where the blocks are
   reordered by CSS `order` (the order of the boards), Tab can differ from the
@@ -288,11 +288,11 @@ What the card does today, in every panel:
   size then; a new clean starts at its newest step; the history list keeps its
   place when a newer clean arrives; a warning that comes or goes, a clean that
   starts or ends and a change of width remount nothing. The exceptions in
-  History: on a phone the list is not there while a clean is open; Scena and
-  Szczegoly are drawn anew when another clean is shown (never when its record
+  History: on a phone the list is not there while a clean is open; Stage and
+  Details are drawn anew when another clean is shown (never when its record
   goes from loading to ready); and the zones go while no clean is shown and none
   is listed, when the list shows only its notice anyway. "Before that" is in one
-  place at a time (under the timeline in three columns, otherwise in Lista,
+  place at a time (under the timeline in three columns, otherwise in List,
   above the parts while a clean runs and below them when docked); when it
   moves, a focus that was in it goes with it, to the same clean if it is listed
   there, else to the section; a focus on a clean that leaves it, as it became the
@@ -329,7 +329,7 @@ What the card does today, in every panel:
   scrolls, Polish labels in the narrowest zone), `card/e2e/now-layout.spec.ts`
   and `card/e2e/panel.spec.ts`
   (rules 2, 7 and 8), and `card/e2e/history-map.spec.ts` (rule 2 for the map of
-  a past clean: in a fixed view it fills Scena and stays in view while the clean
+  a past clean: in a fixed view it fills Stage and stays in view while the clean
   scrolls, the wheel zooms; in a narrow card the page scrolls and Ctrl zooms; a
   tap hits a pin). The width and look specs walk the tabs by their buttons,
   so a new panel is checked by them without editing them.

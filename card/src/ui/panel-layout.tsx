@@ -1,5 +1,5 @@
-// The three zones every panel is laid out in: Lista (the list), Scena (the scene,
-// a map) and Szczegoly (the details). One tree for every width; the stylesheet
+// The three zones every panel is laid out in: List (the list), Stage (the scene,
+// a map) and Details (the details). One tree for every width; the stylesheet
 // places the wrappers by the form of the card (see FRONTEND.md, Layout).
 import type { ComponentChildren, Ref, RefObject } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
@@ -10,20 +10,20 @@ import { sayOnChange } from './said';
 /** What scrolls in each zone, by its name as a region (see `useScrollRegions`). */
 export interface ZoneScroll {
   /** The name of the zone that scrolls on its own. */
-  lista: string;
+  list: string;
   /** Not named where the zone holds a map, which never scrolls. */
-  scena?: string;
+  stage?: string;
   /**
    * A string names a zone that scrolls on its own. `{ inner: true, name }` is a
    * zone whose own block (with a name of its own) scrolls; the zone takes `name`
    * for the time it scrolls as a whole, when its blocks do not fit.
    */
-  szczegoly?: string | { inner: true; name: string };
+  details?: string | { inner: true; name: string };
 }
 
-/** The least height of the map on the medium zones, in rem, before Szczegoly gives way. */
+/** The least height of the map on the medium zones, in rem, before Details gives way. */
 const MAP_FLOOR = 16;
-/** The least height, in rem, that Szczegoly keeps below the map on the medium zones. */
+/** The least height, in rem, that Details keeps below the map on the medium zones. */
 export const DETAILS_FLOOR = 10;
 
 export const px = (value: string) => Number.parseFloat(value) || 0;
@@ -47,7 +47,7 @@ function zone(which: string, scroll: string | { inner: true; name: string } | un
 }
 
 /**
- * The wrapper of Scena or Szczegoly, exactly as `PanelLayout` draws it, for a
+ * The wrapper of Stage or Details, exactly as `PanelLayout` draws it, for a
  * part of a panel that draws the two itself (`pair`), such as the clean that
  * History shows beside its list.
  */
@@ -57,7 +57,7 @@ export function Zone({
   zoneRef,
   children,
 }: {
-  which: 'scena' | 'szczegoly';
+  which: 'stage' | 'details';
   scroll?: string | { inner: true; name: string };
   zoneRef?: Ref<HTMLDivElement>;
   children?: ComponentChildren;
@@ -70,20 +70,20 @@ export function Zone({
 }
 
 /**
- * Scena when it holds only a line in place of a map: Now's "No map", a notice
+ * Stage when it holds only a line in place of a map: Now's "No map", a notice
  * of what is not there yet, or a map of a past clean without a frame.
  */
 export function sceneLine(zones: HTMLElement): HTMLElement | null {
   return zones.querySelector<HTMLElement>(
-    ['.no-map', '.notice', '.past-map.no-frame'].map((line) => `:scope > .zone-scena > ${line}`).join(', '),
+    ['.no-map', '.notice', '.past-map.no-frame'].map((line) => `:scope > .zone-stage > ${line}`).join(', '),
   );
 }
 
 /**
  * Lets the map give way on the medium zones of a fixed view, from the sizes
- * inside `zones`: `--map-floor` where 16rem would leave Szczegoly less than
+ * inside `zones`: `--map-floor` where 16rem would leave Details less than
  * 10rem (a large text in a low window; see `mapFloor`). None in three columns,
- * where the page scrolls, and with only a line in Scena (`sceneLine`). Returns
+ * where the page scrolls, and with only a line in Stage (`sceneLine`). Returns
  * the floor of the map, or null where it has none.
  */
 export function fitMap(zones: HTMLElement): number | null {
@@ -102,27 +102,27 @@ export function fitMap(zones: HTMLElement): number | null {
 
 /**
  * The least height of the map on the medium zones, in whole px, from the height
- * of the zones, the gap between the map and Szczegoly and the root font: 16rem,
- * unless that leaves Szczegoly less than 10rem (a large text in a low window,
+ * of the zones, the gap between the map and Details and the root font: 16rem,
+ * unless that leaves Details less than 10rem (a large text in a low window,
  * where 16rem alone may be more than the zones). Then the map gives way, down to
- * 55% of the room, its share: Szczegoly always keeps a usable height.
+ * 55% of the room, its share: Details always keeps a usable height.
  */
 export function mapFloor(zones: number, gap: number, rem: number): number {
   const room = zones - gap;
   return Math.floor(Math.min(MAP_FLOOR * rem, Math.max(0.55 * room, room - DETAILS_FLOOR * rem)));
 }
 
-/** Scena and Szczegoly, given as blocks, or drawn by the panel with `Zone`. */
+/** Stage and Details, given as blocks, or drawn by the panel with `Zone`. */
 type Pair =
-  | { scena: ComponentChildren; szczegoly: ComponentChildren; pair?: undefined }
+  | { stage: ComponentChildren; details: ComponentChildren; pair?: undefined }
   | {
       /**
-       * Draws the wrappers of Scena and Szczegoly with `Zone`, given the names
+       * Draws the wrappers of Stage and Details with `Zone`, given the names
        * of what scrolls (`scroll`), so that the names have one source.
        */
       pair: (scroll: ZoneScroll) => ComponentChildren;
-      scena?: undefined;
-      szczegoly?: undefined;
+      stage?: undefined;
+      details?: undefined;
     };
 
 export function PanelLayout(
@@ -131,7 +131,7 @@ export function PanelLayout(
     name: string;
     form: Form;
     full?: boolean;
-    lista: ComponentChildren;
+    list: ComponentChildren;
     scroll: ZoneScroll;
     /**
      * Tells the stylesheet what it cannot know, from the sizes inside `zones`;
@@ -140,13 +140,13 @@ export function PanelLayout(
     arrange?: (zones: HTMLElement) => string | void;
     /** What the card keeps of the vacuum, with which what was logged is kept. */
     memory: object;
-    /** Szczegoly itself, for a panel that follows what scrolls there. */
-    szczegolyRef?: Ref<HTMLDivElement>;
+    /** Details itself, for a panel that follows what scrolls there. */
+    detailsRef?: Ref<HTMLDivElement>;
     /** The zones themselves, for a panel that looks for the focus in them. */
     zonesRef?: RefObject<HTMLDivElement | null>;
   } & Pair,
 ) {
-  const { name, form, full, lista, scroll, memory, szczegolyRef, zonesRef } = props;
+  const { name, form, full, list, scroll, memory, detailsRef, zonesRef } = props;
   const zones = useRef<HTMLDivElement>(null);
   // Read by the observers of `useScrollRegions`, which keep what they got first.
   const current = useRef(props);
@@ -171,22 +171,22 @@ export function PanelLayout(
       zonesRef.current = element;
     }
   };
-  // Always the three wrappers, in this order: Tab follows them. Lista is the
+  // Always the three wrappers, in this order: Tab follows them. List is the
   // first child whatever comes after it, so that it is never drawn anew.
   return (
     <div ref={own} class={`zones zones-${name}`}>
-      <div key="lista" {...zone('lista', scroll.lista)}>
-        {lista}
+      <div key="list" {...zone('list', scroll.list)}>
+        {list}
       </div>
       {props.pair ? (
         props.pair(scroll)
       ) : (
         <>
-          <Zone which="scena" scroll={scroll.scena}>
-            {props.scena}
+          <Zone which="stage" scroll={scroll.stage}>
+            {props.stage}
           </Zone>
-          <Zone which="szczegoly" scroll={scroll.szczegoly} zoneRef={szczegolyRef}>
-            {props.szczegoly}
+          <Zone which="details" scroll={scroll.details} zoneRef={detailsRef}>
+            {props.details}
           </Zone>
         </>
       )}
