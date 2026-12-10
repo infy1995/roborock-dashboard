@@ -9,7 +9,6 @@ import type { Translate } from '../../i18n';
 import { RecordRow } from '../../ui/blocks';
 import { focusIfLost } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
-import { scrollRegion } from '../../ui/region';
 import { Section } from '../../ui/section';
 
 interface ListProps extends PanelProps {
@@ -86,7 +85,6 @@ function Cleans({
   language,
   returnTo,
   selected,
-  fixed,
   history,
   moreError,
 }: ListProps & { history: HistoryPayload; moreError: string | undefined }) {
@@ -95,6 +93,13 @@ function Cleans({
   const older = moreError !== undefined || records.length < total;
   const root = useRef<HTMLDivElement>(null);
   const rows = () => root.current!.querySelectorAll<HTMLButtonElement>('.record');
+  // The box that scrolls the list: the zone Lista around it, where the
+  // stylesheet lets it scroll; on a phone none, as the page scrolls it.
+  const scroller = () => {
+    const zone = root.current?.closest<HTMLElement>('.zone-lista');
+    const { overflowY } = zone ? getComputedStyle(zone) : { overflowY: '' };
+    return overflowY === 'auto' || overflowY === 'scroll' ? zone! : null;
+  };
   useLayoutEffect(() => {
     const row = root.current!.querySelector<HTMLElement>(`[data-record="${returnTo}"]`);
     if (row) {
@@ -104,9 +109,9 @@ function Cleans({
   // A list that comes with a clean beside it, as when the tab is opened again,
   // shows the row of that clean. Not `scrollIntoView`, which also moves the page.
   useLayoutEffect(() => {
-    const list = root.current!;
-    const row = list.querySelector(`[data-record="${selected}"]`);
-    if (row) {
+    const list = scroller();
+    const row = list?.querySelector(`[data-record="${selected}"]`);
+    if (list && row) {
       const below = row.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom;
       if (below > 0) {
         list.scrollTop += below;
@@ -118,7 +123,7 @@ function Cleans({
   // first row in sight and its distance from the top of the list are read here,
   // before this render changes the list.
   const sight = () => {
-    const list = root.current;
+    const list = scroller();
     if (!list || !(list.scrollTop > 0)) {
       return null;
     }
@@ -133,9 +138,9 @@ function Cleans({
   };
   const before = sight();
   useLayoutEffect(() => {
-    const list = root.current!;
-    const row = before && list.querySelector(`[data-record="${before.id}"]`);
-    if (row) {
+    const list = scroller();
+    const row = before && list?.querySelector(`[data-record="${before.id}"]`);
+    if (list && row) {
       const offset = row.getBoundingClientRect().top - list.getBoundingClientRect().top;
       list.scrollTop += offset - before.offset;
     }
@@ -163,7 +168,7 @@ function Cleans({
   const now = new Date();
 
   return (
-    <div class="history" ref={root} {...scrollRegion(fixed, t('region.list'))}>
+    <div class="history" ref={root}>
       {!complete && <Notice>{t('history.loading_older')}</Notice>}
       {complete && records.length === 0 && <Notice>{t('history.empty')}</Notice>}
       {byDay(sorted).map((day) => (

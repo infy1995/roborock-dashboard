@@ -54,16 +54,38 @@ test.describe('where a panel view is fixed', { tag: '@desktop' }, () => {
   });
 });
 
+/** The blocks of each zone of a panel, and its phone order as the boards draw it. */
+const BLOCKS = {
+  // "Now" while cleaning.
+  now: {
+    lista: '.this-clean',
+    scena: '.map-frame',
+    szczegoly: ['.steps'],
+    phone: ['section-warning', 'map-frame', 'this-clean', 'steps', 'previous-cleans', 'parts', 'totals'],
+  },
+  // History with a clean opened: on a phone the way back stands in Lista.
+  history: {
+    lista: '.history',
+    scena: '.past-map',
+    szczegoly: ['.clean-facts', '.past-steps'],
+    phone: ['back', 'past-map', 'clean-facts', 'past-steps'],
+  },
+} as const;
+
 /**
- * The zones of "Now" while cleaning, as the boards draw them: three columns (the
- * side ones 340 px, 20 px apart), or the side column (a third of the width
- * between 280 and 340 px, Scena above Szczegoly), or one column (the boards'
- * phone order). Each zone holds its blocks.
+ * The zones of a panel as the boards draw them: three columns (the side ones
+ * 340 px, 20 px apart), or the side column (a third of the width between 280
+ * and 340 px, Scena above Szczegoly), or one column (the boards' phone order).
+ * Each zone holds its blocks.
  */
-async function expectZones(card: Locator, columns: 'three' | 'side' | 'one', gap: number) {
+async function expectZones(card: Locator, columns: 'three' | 'side' | 'one', gap: number, panel: keyof typeof BLOCKS = 'now') {
+  const of = card.locator(`.zones-${panel}`);
   const [lista, scena, szczegoly, zones] = await Promise.all(
-    ['.zone-lista', '.zone-scena', '.zone-szczegoly', '.zones'].map((selector) => box(card.locator(selector))),
+    ['> .zone-lista', '> .zone-scena', '> .zone-szczegoly', ''].map((selector) =>
+      box(selector ? of.locator(`:scope ${selector}`) : of),
+    ),
   );
+  const blocks = BLOCKS[panel];
   if (columns === 'three') {
     expect([lista.width, szczegoly.width]).toEqual([340, 340]);
     expect(scena.x - (lista.x + lista.width)).toBeCloseTo(gap, 0);
@@ -77,19 +99,23 @@ async function expectZones(card: Locator, columns: 'three' | 'side' | 'one', gap
     expect(szczegoly.y - (scena.y + scena.height)).toBeCloseTo(gap, 0);
   } else {
     // No box of their own: the blocks are one column, in the order of the phone board.
-    const order = await card
-      .locator('.zones > * > *')
-      .evaluateAll((blocks) =>
-        blocks
+    const order = await of
+      .locator(':scope > * > *')
+      .evaluateAll((found) =>
+        found
           .map((block) => ({ y: block.getBoundingClientRect().y, name: block.classList[block.classList[0] === 'section' ? 1 : 0] }))
           .sort((a, b) => a.y - b.y)
           .map((block) => block.name),
       );
-    expect(order).toEqual(['section-warning', 'map-frame', 'this-clean', 'steps', 'previous-cleans', 'parts', 'totals']);
+    expect(order).toEqual(blocks.phone);
   }
-  await expect(card.locator('.zone-lista > .this-clean')).toHaveCount(1);
-  await expect(card.locator('.zone-scena > .map-frame')).toHaveCount(1);
-  await expect(card.locator('.zone-szczegoly > .steps')).toHaveCount(1);
+  if (columns !== 'one' || panel === 'now') {
+    await expect(of.locator(`:scope > .zone-lista > ${blocks.lista}`)).toHaveCount(1);
+  }
+  await expect(of.locator(`:scope > .zone-scena > ${blocks.scena}`)).toHaveCount(1);
+  for (const block of blocks.szczegoly) {
+    await expect(of.locator(`:scope > .zone-szczegoly > ${block}`)).toHaveCount(1);
+  }
 }
 
 test.describe('the zones stand as the boards draw them', { tag: '@desktop' }, () => {
@@ -159,6 +185,26 @@ test.describe('the zones stand as the boards draw them', { tag: '@desktop' }, ()
     await loadedMap(card);
     await expectZones(card, 'one', 12);
   });
+
+  // History on the same zones: the list, the map of the clean, its facts and steps.
+  for (const [size, view, shell, columns, gap] of [
+    [{ width: 1440, height: 900 }, 'panel', 'shell wide full fixed', 'three', 20],
+    [{ width: 900, height: 1000 }, 'panel', 'shell medium fixed', 'side', 16],
+    [{ width: 390, height: 844 }, 'card', 'shell narrow', 'one', 12],
+  ] as const) {
+    test(`History, ${view} of ${size.width} x ${size.height}: ${columns === 'one' ? 'one column' : columns === 'side' ? 'the side column' : 'three columns'}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      const card = await openDemo(page, { view, state: 'past-map' });
+      await card.getByRole('button', { name: 'History', exact: true }).click();
+      if (columns === 'one') {
+        await card.locator('.record').first().click();
+      }
+      await expect(card.locator('.shell')).toHaveClass(shell);
+      await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', 800);
+      await drawn(page);
+      await expectZones(card, columns, gap, 'history');
+    });
+  }
 });
 
 test.describe('what scrolls in a fixed view', { tag: '@desktop' }, () => {
@@ -275,6 +321,31 @@ test.describe('a large text in a low window', { tag: '@desktop' }, () => {
     const zones = await box(card.locator('.zones'));
     await expect.poll(async () => (await box(card.locator('.zone-szczegoly'))).height).toBeGreaterThan(0.4 * zones.height);
     expect((await box(card.locator('.zone-scena'))).height).toBeGreaterThan(0.5 * zones.height);
+    expect(await pageScrolls(page)).toBe(false);
+  });
+
+  test('History, the same: the clean scrolls as the region "Clean", nothing in a box that is not named; with 40px the map gives way', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 700 });
+    const card = await openDemo(page, { view: 'panel', state: 'past-map' });
+    await card.getByRole('button', { name: 'History', exact: true }).click();
+    await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', 800);
+    await page.addStyleTag({ content: 'html { font-size: 20px !important; }' });
+    await expect(card.locator('.shell')).toHaveClass('shell wide fixed');
+    await drawn(page);
+    const clean = card.getByRole('region', { name: 'Clean', exact: true });
+    await expect(clean).toHaveClass('zone-szczegoly');
+    const { nested, unnamed, boxes } = await scrolling(page);
+    expect(boxes).toContain('zone-szczegoly');
+    expect(nested).toBe(0);
+    expect(unnamed).toEqual([]);
+    expect(await pageScrolls(page)).toBe(false);
+    await page.setViewportSize({ width: 1280, height: 650 });
+    await page.addStyleTag({ content: 'html { font-size: 40px !important; }' });
+    await expect(card.locator('.shell')).toHaveClass('shell wide fixed');
+    await drawn(page);
+    const zones = await box(card.locator('.zones'));
+    await expect.poll(async () => (await box(card.locator('.zone-szczegoly'))).height).toBeGreaterThan(0.4 * zones.height);
+    await expect(card.locator('.zones')).toHaveAttribute('style', /--map-floor/);
     expect(await pageScrolls(page)).toBe(false);
   });
 });

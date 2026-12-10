@@ -2,11 +2,6 @@
 import type { RefObject } from 'preact';
 import { useLayoutEffect } from 'preact/hooks';
 
-/** The attributes of such a box; none while the page scrolls instead. */
-export function scrollRegion(scrolls: boolean | undefined, name: string) {
-  return scrolls ? ({ tabIndex: 0, role: 'region', 'aria-label': name } as const) : {};
-}
-
 /** Set on a box that scrolls while more lies below it: the stylesheet fades its bottom edge. */
 export const MORE = 'data-more';
 
