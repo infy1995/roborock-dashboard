@@ -1,6 +1,7 @@
 // The styles of the shadow root. Colours and fonts come from the theme of Home
-// Assistant only. Five text sizes: 24 (the running room), 16 (the name, a headline),
-// 14 (the body, a section's title), 13 (the small chrome) and 12 px (labels). Nothing moves.
+// Assistant only. Five text sizes: 24 (the running room; the heading is
+// 22 until PR 2b), 16 (the name, a headline), 14 (the body, a section's title),
+// 13 (the small chrome) and 12 px (labels). Nothing moves.
 import { TALL } from '../ui/form';
 import { INSET } from '../ui/zoom';
 
@@ -50,7 +51,7 @@ export const STYLES = `
   --rr-section: color-mix(in srgb, var(--rr-card) 95%, var(--primary-text-color));
   --rr-tile: color-mix(in srgb, var(--rr-card) 90%, var(--primary-text-color));
   /* The secondary text on a section or a tile, which are darker than the card:
-     Home Assistant's #727272 is 4.38:1 on the section of a light card. */
+     Home Assistant's #727272 is 4.34:1 on the section of a light card. */
   --rr-muted-on-tint: color-mix(in srgb, var(--secondary-text-color) 60%, var(--primary-text-color));
 }
 :host([dark]) {
@@ -102,6 +103,9 @@ header {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 12px;
+}
+:is(.narrow, .split) header {
+  column-gap: 10px;
 }
 .name {
   font-size: 16px;
@@ -221,7 +225,7 @@ nav {
 nav button {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   box-sizing: border-box;
   height: 44px;
   padding: 0 14px;
@@ -1106,7 +1110,7 @@ dt {
 .now-warnings li {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 10px;
   padding: 2px 0;
   line-height: 20px;
 }

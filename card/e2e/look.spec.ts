@@ -1,7 +1,8 @@
 // Every section of every tab is the card's one section: the same frame, padding
 // and title, no frame inside a frame; only the warnings have their own colour.
 // The tabs are walked by their buttons, so that one added later is checked too.
-import { drawn, expect, expectWarningInk, openDemo, tabNames, test } from './card';
+import type { RoborockDashboardCard } from '../src/card/element';
+import { drawn, expect, expectWarningInk, openDemo, setWidth, tabNames, test } from './card';
 
 /** What each section, each title and each frame of the tab shown looks like. */
 const look = (panel: Element) => {
@@ -60,6 +61,23 @@ const look = (panel: Element) => {
       probe.remove();
       return fill;
     })(),
+    // How far the section stands from the card's colour (WCAG's ratio, as 1:1 to 21:1).
+    apart: (() => {
+      const channels = (variable: string) => {
+        const probe = document.createElement('div');
+        probe.style.background = `var(${variable})`;
+        panel.append(probe);
+        const rgb = getComputedStyle(probe).backgroundColor.match(/[\d.]+/g)!.map(Number);
+        probe.remove();
+        return rgb.slice(0, 3).map((value) => {
+          const part = value / 255;
+          return part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+        });
+      };
+      const light = ([r, g, b]: number[]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const [high, low] = [light(channels('--rr-card')), light(channels('--rr-section'))].sort((a, b) => b - a);
+      return (high + 0.05) / (low + 0.05);
+    })(),
     nested: sections.filter((element) => element.parentElement!.closest('.section')).length,
     // Every small title is the title of a section, in its one style.
     titles: [
@@ -87,9 +105,14 @@ const look = (panel: Element) => {
   };
 };
 
-for (const state of ['photos', 'warnings', 'cleaning'] as const) {
-  test(`every section of every tab has the shared frame: ${state}`, async ({ page }) => {
-    const card = await openDemo(page, { view: 'panel', state });
+for (const [state, theme] of [
+  ['photos', 'light'],
+  ['warnings', 'light'],
+  ['cleaning', 'light'],
+  ['cleaning', 'dark'],
+] as const) {
+  test(`every section of every tab has the shared frame: ${state}, ${theme}`, async ({ page }) => {
+    const card = await openDemo(page, { view: 'panel', state, theme });
     const tabs = card.locator('nav button');
     const found = await tabNames(card);
     if (state === 'photos') {
@@ -113,6 +136,8 @@ for (const state of ['photos', 'warnings', 'cleaning'] as const) {
       expect(seen.framed, name).toEqual([]);
       // One fill: the card's colour mixed a little towards its text.
       expect(seen.fills, name).toEqual([seen.section]);
+      // ... and stands apart from the card, in light and dark: at least 1.1:1.
+      expect(seen.apart, name).toBeGreaterThanOrEqual(1.1);
       expect(seen.nested, name).toBe(0);
       expect(seen.titles, name).toHaveLength(1);
       // 14px, 500, in the primary text colour (not the old secondary).
@@ -289,7 +314,61 @@ for (const [theme, secondary] of [
   });
 }
 
-test('on a phone the tabs share the row and are 44px high', { tag: '@phone' }, async ({ page }) => {
+// The header in its two warning looks, which the demo has no state for: an error
+// state (the warning pill) and a battery of 20% or less (its text in the warning ink).
+for (const theme of ['light', 'dark'] as const) {
+  test(`the error pill and a low battery meet 4.5:1 in ${theme}`, async ({ page }) => {
+    const card = await openDemo(page, { view: 'panel', state: 'idle', theme });
+    await tabNames(card);
+    await card.evaluate((element: RoborockDashboardCard) => {
+      const { hass } = element;
+      const base = hass!.connection;
+      const vacuum = hass!.states['vacuum.demo_robot']!;
+      element.hass = {
+        ...hass!,
+        states: { ...hass!.states, 'vacuum.demo_robot': { ...vacuum, state: 'error' } },
+        connection: {
+          addEventListener: base.addEventListener.bind(base),
+          removeEventListener: base.removeEventListener.bind(base),
+          subscribeMessage: <T,>(callback: (message: T) => void, message: object, options?: { resubscribe?: boolean }) =>
+            base.subscribeMessage<T>(
+              (payload: T) => {
+                callback('battery' in (payload as object) ? ({ ...(payload as object), battery: 15 } as T) : payload);
+              },
+              message,
+              options,
+            ),
+        },
+      };
+    });
+    await expect(card.locator('header .state-pill.chip-warning')).toBeVisible();
+    await expect(card.locator('header .battery.low')).toContainText('15%');
+    expect(await card.locator('.shell > header').evaluate(faint)).toEqual([]);
+    await expectWarningInk(card.locator('header .battery.low'), theme);
+  });
+}
+
+// The Polish tab names at the narrowest widths a card gets: each stays on one line.
+for (const width of [280, 320]) {
+  test(`the tabs keep their names whole at ${width} px, in Polish`, async ({ page }) => {
+    const card = await openDemo(page, { lang: 'pl', state: 'photos' });
+    await tabNames(card);
+    await setWidth(page, width);
+    await expect(card.locator('.shell')).toHaveClass(/narrow/);
+    for (const label of await card.locator('nav .tab-label').all()) {
+      const lines = await label.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+      });
+      expect(lines, (await label.textContent()) ?? '').toBe(1);
+    }
+    // Nothing is wider than the row.
+    expect(await card.locator('nav').evaluate((nav) => nav.scrollWidth - nav.clientWidth)).toBeLessThanOrEqual(0);
+  });
+}
+
+test('on a phone the tabs share the row and are 44px high',{ tag: '@phone' }, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const card = await openDemo(page, { state: 'photos' });
   await tabNames(card);

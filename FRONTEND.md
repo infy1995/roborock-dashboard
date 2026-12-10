@@ -94,7 +94,7 @@ does today.
   a phone each takes an equal share of the row, from the medium form they have
   14px of padding and 4px between them; the current tab's icon and label are in
   the primary ink with a 2px line under it.
-- The type has five sizes: 24px (the running room), 16px (the name, a headline),
+- The type has five sizes: 24px (the running room: the target of PR 2b, the heading is 22px until then), 16px (the name, a headline),
   14px (the body, a section's title), 13px (the small chrome: the pill, the
   battery, an action link) and 12px (labels, times, notes, detail lines).
 4. **Theme.** Colours come from theme variables; the colours of marks on the
@@ -112,7 +112,7 @@ does today.
    `--rr-primary-ink-strong` on the primary pill, a lighter mix in a dark theme,
    where the raw colour is 4.25:1 on its tint). The secondary text on a section
    or a tile, which are darker than the card, is `--rr-muted-on-tint` (60% of it
-   mixed towards the primary text; Home Assistant's own #727272 is 4.3:1 on a
+   mixed towards the primary text; Home Assistant's own #727272 is 4.34:1 on a
    light section); inside a section `--secondary-text-color` is set to it. The
    surfaces `--rr-section` and `--rr-tile` are mixed from the card's colour
    (`--ha-card-background`, else `--card-background-color`), so the card matches

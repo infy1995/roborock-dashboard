@@ -212,6 +212,22 @@ describe('shell', () => {
     expect(root.querySelector('.battery .battery-level')).toBeNull();
   });
 
+  it('starts the state in the pill with a capital letter', async () => {
+    const { root } = await show(both, {}, { state: 'docked', stateText: 'zadokowany' });
+    expect(root.querySelector('header .state-pill')!.textContent).toBe('Zadokowany');
+  });
+
+  it.each([
+    [20, true],
+    [21, false],
+    [0, true],
+    [null, false],
+  ])('marks the battery as low at 20%% and below only (%s)', async (level, low) => {
+    const { root, fake } = await show(both);
+    await settle(() => fake.latest('live').send({ battery: level }));
+    expect(root.querySelector('header .battery')!.classList.contains('low')).toBe(low);
+  });
+
   it('has a bolt in the battery while core says it charges', async () => {
     const id = 'binary_sensor.robot_charging';
     const plain = fakeHass();

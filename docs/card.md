@@ -165,7 +165,7 @@ vacuum's device and on its dock device; nothing is asked of the robot for them.
 ### Map
 
 "Now" shows the map of the vacuum: below the summary line while it cleans, and
-below the headline between cleans. Between cleans it is the vacuum's current
+under the tabs between cleans. Between cleans it is the vacuum's current
 map, not the map of the last clean. The picture is the one the core Roborock
 integration draws in its image entity of that map, so the card shows what Home
 Assistant shows there, and it changes when the integration draws a new one.

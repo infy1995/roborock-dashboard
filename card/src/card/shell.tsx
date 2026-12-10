@@ -5,7 +5,7 @@ import { vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, usePastMap, usePhotos, useRecord } from '../data/hooks';
 import { PhotoChanges } from '../data/photo-changes';
-import { formatPercent } from '../format/values';
+import { capitalize, formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
 import { BatteryIcon, LOW_BATTERY } from '../ui/battery';
 import { Chip } from '../ui/blocks';
@@ -219,7 +219,7 @@ export function Shell(props: {
       <header>
         <div class="name">{props.name}</div>
         <Chip class="state-pill" tone={toneOf(props.state)} dot={props.state === 'docked' ? 'success' : true}>
-          {props.stateText}
+          {capitalize(props.stateText)}
         </Chip>
         {live.status === 'ready' && (
           <div
