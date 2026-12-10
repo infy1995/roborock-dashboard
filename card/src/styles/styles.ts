@@ -1195,7 +1195,7 @@ dt {
 }
 .wide.full .zones-history:has(> .zone-details.cramped > .clean-head):not(:has(> .zone-details > .past-steps)) {
   grid-template-areas: "list stage" "list details";
-  grid-template-rows: minmax(16rem, 55fr) minmax(0, 45fr);
+  grid-template-rows: minmax(var(--map-floor, 16rem), 55fr) minmax(0, 45fr);
 }
 /* Inside the row, as the list cuts off what stands out of it. */
 :is(.medium, .wide) .zones-history > .zone-list button:focus-visible {

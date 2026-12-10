@@ -868,7 +868,7 @@ need, and what scrolls below them keeps 10rem; where that does not fit
 (`crowded`) List scrolls as one, the warnings with it. Where 16rem would leave Details less than 10rem in all (a large text in a
 low window), the map gives way, down to 55% of the room (`--map-floor`,
 `fitMap` and `mapFloor` of `card/src/ui/panel-layout.tsx`, which History uses
-too). What the stylesheet
+too, also in its cramped two columns of a clean without a timeline). What the stylesheet
 cannot know (`crowded`, `cramped`, `--details-floor`, `--map-floor`, `--warnings-room`)
 `arrange` of `card/src/panels/now/index.tsx` measures in the same pass as the
 regions, also when the warnings or other parts change their size alone, in a

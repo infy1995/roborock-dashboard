@@ -50,6 +50,8 @@ export function arrange(zones: HTMLElement): string | undefined {
   const high = head.offsetHeight + inBox + facts.offsetHeight;
   const cramped = zones.clientHeight - least - high - 2 * gap < 0;
   details.classList.toggle('cramped', cramped);
+  // The floor of the map of the cramped two columns follows the class.
+  fitMap(zones);
   return cramped ? 'cramped' : 'not cramped';
 }
 

@@ -401,9 +401,27 @@ test.describe('a large text in a low window', { tag: '@desktop' }, () => {
     expect(unnamed).toEqual([]);
     expect(await pageScrolls(page)).toBe(false);
   });
+
+  test('History in three columns, a clean without a timeline, with 40px: the map gives way, Details keeps a usable height', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 700 });
+    const card = await openDemo(page, { view: 'panel' });
+    await page.addStyleTag({ content: 'html { font-size: 40px !important; }' });
+    await card.getByRole('button', { name: 'History', exact: true }).click();
+    // The sixth row of the demo is a clean whose record is there, with no past timeline.
+    await card.locator('.record').nth(5).click();
+    await expect(card.locator('.clean-head')).toBeVisible();
+    await expect(card.locator('.past-steps')).toHaveCount(0);
+    await expect(card.locator('.shell')).toHaveClass('shell wide full fixed');
+    await expect(card.locator('.zones-history > .zone-details')).toHaveClass('zone-details cramped');
+    await drawn(page);
+    await expect(card.locator('.zones')).toHaveAttribute('style', /--map-floor/);
+    const zones = await box(card.locator('.zones'));
+    await expect.poll(async () => (await box(card.locator('.zone-details'))).height).toBeGreaterThan(0.4 * zones.height);
+    expect(await pageScrolls(page)).toBe(false);
+  });
 });
 
-test.describe('the head of a block that scrolls', { tag: '@desktop' }, () => {
+test.describe('the head of a block that scrolls',{ tag: '@desktop' }, () => {
   // Its title and note stay in place at the top of the section; only the list
   // of steps scrolls below them, as the one region, while it follows the newest step.
   for (const size of [
