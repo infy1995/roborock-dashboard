@@ -1530,6 +1530,12 @@ dt {
   .shell.fixed > .panel > .zones {
     min-height: calc(26rem + 20px);
   }
+  /* Where Szczegoly scrolls as a whole (cramped) it needs no room for its steps
+     below the map, and the panel, which would scroll with the zones inside it, is
+     as high as they are: the floor is the map's alone. */
+  .shell.fixed > .panel > .zones:has(> .zone-szczegoly.cramped) {
+    min-height: calc(16rem + 20px);
+  }
   .shell.fixed .zones > * {
     min-height: 0;
   }

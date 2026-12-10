@@ -18,6 +18,10 @@ const scrolling = (page: Page) =>
     });
     return {
       boxes: all.map((element) => element.className),
+      // A box that scrolls and is not a named region the keyboard reaches.
+      unnamed: all
+        .filter((element) => element.getAttribute('role') !== 'region' || !element.getAttribute('aria-label'))
+        .map((element) => element.className),
       nested: all.filter((element) => all.some((other) => other !== element && other.contains(element))).length,
     };
   });
@@ -192,6 +196,23 @@ test.describe('what scrolls in a fixed view', { tag: '@desktop' }, () => {
       }
     });
   }
+});
+
+test.describe('a large text in a low window', { tag: '@desktop' }, () => {
+  test('1280 x 700 with a root font of 20px: the zones scroll, nothing in a box that is not named', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 700 });
+    const card = await openDemo(page, { view: 'panel' });
+    await page.addStyleTag({ content: 'html { font-size: 20px !important; }' });
+    await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
+    await expect(card.locator('.zone-szczegoly')).toHaveClass(/cramped/);
+    await drawn(page);
+    // The panel itself does not scroll (the zones are as high as it), so no
+    // scrolling box sits in another and every one is a named region.
+    const { nested, unnamed } = await scrolling(page);
+    expect(nested).toBe(0);
+    expect(unnamed).toEqual([]);
+    expect(await pageScrolls(page)).toBe(false);
+  });
 });
 
 test.describe('the head of a block that scrolls', { tag: '@desktop' }, () => {
