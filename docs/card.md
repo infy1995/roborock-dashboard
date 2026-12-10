@@ -52,11 +52,11 @@ cleans, and otherwise the last one.
 ### Where things stand
 
 "Now" has three zones, by the width of the card (not of the screen): the list
-on the left (the warnings first, then "This clean" and "Before that" while the
-vacuum cleans, or the Dock, the parts and "Before that" between cleans, and last
-the totals; in three columns "Before that" is not in the list but under the
-timeline), the map in the middle, and the timeline or the last clean (the
-details) on the right.
+on the left (the warnings first, then, while the vacuum cleans, "This clean",
+"Before that", the parts and the totals; between cleans the Dock, the parts,
+"Before that" and the totals; in three columns "Before that" is not in the list
+but under the timeline), the map in the middle, and the timeline or the last
+clean (the details) on the right.
 
 | Width inside the card | Layout |
 | --- | --- |
