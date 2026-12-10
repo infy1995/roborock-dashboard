@@ -1,11 +1,20 @@
 import { ICONS, type IconName } from './icons';
+import { glyphOf } from './kinds';
+
+type IconProps = { size?: number; label?: string } & (
+  | { name: IconName; kind?: never }
+  | { kind: string; name?: never }
+);
 
 /**
- * An icon of the card. Without a label it is only decoration, hidden from
- * assistive technology (the text beside it says what it means); with one it is
- * an image of that name.
+ * An icon of the card: a meaning (`name`) or an obstacle type (`kind`, drawn
+ * with the glyph of `kinds.ts`, so an obstacle looks the same wherever it
+ * appears). Without a label it is only decoration, hidden from assistive
+ * technology (the text beside it says what it means); with one it is an image
+ * of that name.
  */
-export function Icon({ name, size = 18, label }: { name: IconName; size?: number; label?: string }) {
+export function Icon({ name, kind, size = 18, label }: IconProps) {
+  const d = kind === undefined ? ICONS[name] : glyphOf(kind);
   return (
     <svg
       class="icon"
@@ -15,7 +24,7 @@ export function Icon({ name, size = 18, label }: { name: IconName; size?: number
       fill="currentColor"
       {...(label === undefined ? { 'aria-hidden': 'true' } : { role: 'img', 'aria-label': label })}
     >
-      <path d={ICONS[name]} />
+      <path d={d} />
     </svg>
   );
 }
