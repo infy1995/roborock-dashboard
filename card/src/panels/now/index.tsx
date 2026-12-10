@@ -167,9 +167,10 @@ function NowZones(
   const { data, t, live, atEnd, follow, overlay, onHidden, language } = props;
   const cleaning = live.active;
   // Szczegoly scrolls as a whole where its block does not fit (cramped): the
-  // steps are followed there too, with the same memory.
+  // steps are followed there too, with the same memory, to their own end, not
+  // to "Before that" below them in three columns, which the user scrolls to.
   const szczegoly = useRef<HTMLDivElement>(null);
-  useStickToEnd(szczegoly, follow, cleaning, atEnd);
+  useStickToEnd(szczegoly, follow, cleaning, atEnd, () => szczegoly.current!.querySelector(':scope > .steps'));
   // A picture that fails is added to `failedPictures`; "Now" draws again to say so.
   const [, setFailed] = useState(0);
   const earlier = earlierOf(props, cleaning ? live.begin : undefined);
