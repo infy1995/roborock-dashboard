@@ -82,7 +82,6 @@ function LastCleanSection({ last, data, nav, t, language, form }: PanelProps & {
       icon="finish"
       title={t('now.last_clean')}
       sectionRef={section}
-      data-scroll-name={t('now.last_clean')}
       action={
         linked
           ? { label: t('now.details'), onClick: () => nav.open('history', last.record_id), ref: details }
@@ -90,7 +89,7 @@ function LastCleanSection({ last, data, nav, t, language, form }: PanelProps & {
       }
     >
       {/* Without Details the focus may come to the headline, not by Tab: the
-          section's own tab stop is the one of a region that scrolls. */}
+          steps' own tab stop is the one of a region that scrolls. */}
       <p class="last-clean-headline" ref={headline} tabIndex={linked ? undefined : -1}>
         <span class="headline">{lastHeadline(last, t, language)}</span>
         <span class={`last-result ${result}`}>

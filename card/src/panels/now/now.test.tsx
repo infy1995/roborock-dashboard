@@ -502,10 +502,8 @@ describe('now panel in a fixed card', () => {
   it.each([
     ['.zone-lista', active, 'en', 'Now'],
     ['.zone-lista', idle, 'pl', 'Teraz'],
-    ['.steps', active, 'en', 'Steps'],
-    ['.steps', active, 'pl', 'Kroki'],
-    ['.last-clean', idle, 'en', 'Last clean'],
-    ['.last-clean', idle, 'pl', 'Ostatnie sprzątanie'],
+    ['.steps-list', active, 'en', 'Timeline'],
+    ['.steps-list', active, 'pl', 'Przebieg'],
     ['.zone-szczegoly', active, 'en', 'Details'],
     ['.zone-szczegoly', idle, 'pl', 'Szczegóły'],
   ])('names %s as a region only while the stylesheet lets it scroll (case %#)', async (selector, live, language, name) => {
@@ -578,13 +576,13 @@ describe('now panel in a fixed card', () => {
     // The timeline scrolls on its own, as in a fixed view that fits.
     const real = window.getComputedStyle;
     vi.spyOn(window, 'getComputedStyle').mockImplementation((found, pseudo) =>
-      found.matches('.steps') ? ({ overflowY: 'auto' } as CSSStyleDeclaration) : real.call(window, found, pseudo),
+      found.matches('.steps-list') ? ({ overflowY: 'auto' } as CSSStyleDeclaration) : real.call(window, found, pseudo),
     );
     const root = await mount(fixedElement(active, true));
     const scrollUp = async () => {
       top = 0;
       await act(() => {
-        root.querySelector('.steps')!.dispatchEvent(new Event('scroll'));
+        root.querySelector('.steps-list')!.dispatchEvent(new Event('scroll'));
       });
     };
     await scrollUp();
@@ -633,8 +631,8 @@ describe('what the zones tell the stylesheet', () => {
     shell.innerHTML = `<div class="zones" style="row-gap: 16px">
       <div class="zone-lista" style="row-gap: 12px">${warnings === null ? '' : '<section class="now-warnings"></section>'}<section class="parts"></section></div>
       <div class="zone-scena">${noMap ? '<p class="no-map"></p>' : ''}</div>
-      <div class="zone-szczegoly inner" style="row-gap: 12px"><section data-scroll-name="Steps" style="padding-bottom: 16px">${
-        head === null ? '<p class="secondary"></p>' : '<ol class="timeline"></ol>'
+      <div class="zone-szczegoly inner" style="row-gap: 12px"><section class="steps" style="padding-bottom: 16px">${
+        head === null ? '<p class="secondary"></p>' : '<div class="steps-list" data-scroll-name="Steps"><ol class="timeline"></ol></div>'
       }</section>${before ? '<section class="previous-cleans"></section>' : ''}</div>
     </div>`;
     document.body.append(shell);
@@ -643,9 +641,9 @@ describe('what the zones tell the stylesheet', () => {
     height(shell.querySelector('.zone-lista')!, lista);
     const warning = shell.querySelector('.now-warnings');
     if (warning) height(warning, warnings!, 'offsetHeight');
-    const block = shell.querySelector<HTMLElement>('[data-scroll-name]')!;
+    const block = shell.querySelector<HTMLElement>('.steps')!;
     block.getBoundingClientRect = () => ({ top: 100 }) as DOMRect;
-    const steps = shell.querySelector('.timeline');
+    const steps = shell.querySelector('.steps-list');
     if (steps) steps.getBoundingClientRect = () => ({ top: 100 + head! }) as DOMRect;
     const none = shell.querySelector('.no-map');
     if (none) height(none, 28, 'offsetHeight');

@@ -919,7 +919,7 @@ dt {
   border-radius: inherit;
   background: var(--secondary-background-color);
 }
-.steps > .secondary {
+.steps-list > .secondary {
   margin-top: 4px;
 }
 /* The panel is the container whose width decides the columns of "Now". */
@@ -1330,6 +1330,9 @@ dt {
   grid-template-columns: 340px minmax(0, 1fr) 340px;
   grid-template-areas: "lista scena szczegoly";
   grid-template-rows: auto;
+  /* In three columns the map of a card is as high as the window leaves it, as a
+     larger card's map always was; on the medium zones it is 30rem at most. */
+  --map-max-height: max(28rem, 100dvh - 14rem);
 }
 .medium .zones > *, .wide .zones > * {
   display: flex;
@@ -1358,11 +1361,6 @@ dt {
    content starts 12px under its head (the head's margin). */
 .zones .section + .section, .zones .map-frame, .zones .section-head + * {
   margin-top: 0;
-}
-/* In three columns the map of a card is as high as the window leaves it, as a
-   larger card's map always was; on the medium zones it is 30rem at most. */
-.wide.full .zones {
-  --map-max-height: max(28rem, 100dvh - 14rem);
 }
 /* On a phone the blocks are one column in the order the boards give each state:
    cleaning, the warnings, the map, This clean, the timeline, Before that, the
@@ -1561,16 +1559,24 @@ dt {
   .shell.fixed.medium .zones, .shell.fixed.wide:not(.full) .zones {
     grid-template-rows: minmax(16rem, 55fr) minmax(var(--details-floor, 0px), 45fr);
   }
-  .shell.fixed .zone-szczegoly.inner:not(.cramped) > [data-scroll-name] {
+  .shell.fixed .zone-szczegoly.inner:not(.cramped) > :is(.steps, .last-clean) {
     flex: 1 1 0;
     min-height: 0;
-    overflow: auto;
+    display: flex;
+    flex-direction: column;
   }
-  .shell.fixed .zone-szczegoly.inner > :not([data-scroll-name]) {
+  .shell.fixed .zone-szczegoly.inner > :not(:is(.steps, .last-clean)) {
     flex: none;
   }
-  .shell.fixed .zone-szczegoly.inner:not(.cramped) > [data-scroll-name] > :is(.timeline, .last-steps) {
+  /* The head of the block (its title and note, the last clean's headline) stays
+     in place; only the list of steps below it scrolls, and keeps 10rem. */
+  .shell.fixed .zone-szczegoly.inner:not(.cramped) > :is(.steps, .last-clean) > :not([data-scroll-name]) {
+    flex: none;
+  }
+  .shell.fixed .zone-szczegoly.inner:not(.cramped) > :is(.steps, .last-clean) > [data-scroll-name] {
+    flex: 1 1 0;
     min-height: 10rem;
+    overflow: auto;
   }
   /* Where that does not fit (cramped, set by panels/now), Szczegoly scrolls as a
      whole and its block neither scrolls nor keeps a floor. */

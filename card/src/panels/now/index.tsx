@@ -85,12 +85,13 @@ export function arrange(zones: HTMLElement): void {
  * it changes nothing.
  */
 function blockFloor(szczegoly: HTMLElement, floor: number): number | null {
-  const block = szczegoly.querySelector<HTMLElement>(':scope > [data-scroll-name]');
-  const steps = block?.querySelector<HTMLElement>(':scope > .timeline, :scope > .last-steps');
+  const block = szczegoly.querySelector<HTMLElement>(':scope > .steps, :scope > .last-clean');
+  const steps = block?.querySelector<HTMLElement>(':scope > .steps-list, :scope > .last-steps');
   if (!block || !steps) {
     return null;
   }
-  const head = steps.getBoundingClientRect().top - block.getBoundingClientRect().top + block.scrollTop;
+  // The head stays in place (only the list scrolls), so no scroll is added.
+  const head = steps.getBoundingClientRect().top - block.getBoundingClientRect().top;
   return head + floor + px(getComputedStyle(block).paddingBottom);
 }
 

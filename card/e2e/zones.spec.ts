@@ -168,14 +168,14 @@ test.describe('what scrolls in a fixed view', { tag: '@desktop' }, () => {
       await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
       const frame = await loadedMap(card);
       const lista = card.locator('.zone-lista');
-      const timeline = card.locator('.zone-szczegoly > .steps');
+      const timeline = card.locator('.zone-szczegoly .steps-list');
       // Each is a region the keyboard reaches; Szczegoly itself is not.
       await expect(lista).toHaveAttribute('role', 'region');
       await expect(timeline).toHaveAttribute('role', 'region');
       await expect(card.locator('.zone-szczegoly')).not.toHaveAttribute('role');
       const { boxes, nested } = await scrolling(page);
       expect(nested).toBe(0);
-      expect(boxes).toEqual(expect.arrayContaining(['zone-lista', 'section steps part-steps']));
+      expect(boxes).toEqual(expect.arrayContaining(['zone-lista', 'steps-list']));
       // The map fills Scena and stays while the others scroll.
       const map = await box(frame);
       const scena = await box(card.locator('.zone-scena'));
@@ -192,4 +192,130 @@ test.describe('what scrolls in a fixed view', { tag: '@desktop' }, () => {
       }
     });
   }
+});
+
+test.describe('the head of a block that scrolls', { tag: '@desktop' }, () => {
+  // Its title and note stay in place at the top of the section; only the list
+  // of steps scrolls below them, as the one region, while it follows the newest step.
+  for (const size of [
+    { width: 900, height: 1000 },
+    { width: 1440, height: 900 },
+  ]) {
+    test(`the title of the timeline stays in view while the steps follow the newest (${size.width} x ${size.height})`, async ({ page }) => {
+      await page.setViewportSize(size);
+      const card = await openDemo(page, { view: 'panel', state: 'more-steps' });
+      await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
+      await loadedMap(card);
+      const section = card.locator('.zone-szczegoly > .steps');
+      const list = section.locator('.steps-list');
+      const longer = await list.evaluate((element) => element.scrollHeight - element.clientHeight);
+      expect(longer, 'the steps are longer than their box').toBeGreaterThan(0);
+      // Following the newest step: the list is at its end.
+      await expect.poll(() => list.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(2);
+      // The title and its note in the section's own first lines, in view, above the list.
+      const title = await box(section.locator('h3'));
+      const note = await box(section.locator('.section-note'));
+      const frame = await box(section);
+      const steps = await box(list);
+      expect(title.y).toBeGreaterThanOrEqual(frame.y);
+      expect(title.y + title.height).toBeLessThanOrEqual(steps.y);
+      expect(note.y + note.height).toBeLessThanOrEqual(steps.y);
+      await expect(section.locator('h3')).toBeInViewport({ ratio: 1 });
+      // The section does not scroll; the list is the one region, with the title's name.
+      expect(await section.evaluate((element) => element.scrollTop)).toBe(0);
+      await expect(section).not.toHaveAttribute('role');
+      await expect(card.getByRole('region', { name: 'Timeline', exact: true })).toHaveCount(1);
+      await expect(list).toHaveAttribute('role', 'region');
+      expect((await scrolling(page)).nested).toBe(0);
+    });
+  }
+});
+
+/**
+ * Rows of a label and a value in the zones of "Now", each as the boxes that must
+ * not meet: a tile's label and value, a part's text and its share, a total's
+ * name and number, a clean's time, text and result.
+ */
+const ROWS: [row: string, parts: string[]][] = [
+  ['.stat', ['.stat-label', '.stat-value']],
+  ['.part', ['.part-text', '.part-left']],
+  ['.totals dl > div', ['dt', 'dd']],
+  ['.previous-clean', ['time', '.record-text', '.record-state']],
+];
+
+/** What overlaps or leaves its row, in every row of the zones, as sentences. */
+const crowded = (card: Locator) =>
+  card.locator('.zones').evaluate((zones, rows) => {
+    const found: string[] = [];
+    for (const [row, names] of rows) {
+      for (const element of zones.querySelectorAll(row)) {
+        const area = element.getBoundingClientRect();
+        // The box of what is written, not of its element: text that does not fit
+        // runs out of its box.
+        const written = (found: Element | null) => {
+          if (!found) {
+            return undefined;
+          }
+          const range = document.createRange();
+          range.selectNodeContents(found);
+          const own = found.getBoundingClientRect();
+          const text = range.getBoundingClientRect();
+          return text.width === 0 ? own : new DOMRect(Math.min(own.left, text.left), own.top, Math.max(own.right, text.right) - Math.min(own.left, text.left), own.height);
+        };
+        const boxes = names.map((name) => ({ name, box: written(element.querySelector(name)) }));
+        for (const [index, { name, box }] of boxes.entries()) {
+          if (!box) {
+            continue;
+          }
+          if (box.left < area.left - 1 || box.right > area.right + 1) {
+            found.push(`${row}: ${name} leaves its row`);
+          }
+          for (const other of boxes.slice(index + 1)) {
+            const apart =
+              box.right <= other.box!.left + 1 ||
+              other.box!.right <= box.left + 1 ||
+              box.bottom <= other.box!.top + 1 ||
+              other.box!.bottom <= box.top + 1;
+            if (other.box && !apart) {
+              found.push(`${row}: ${name} overlaps ${other.name}`);
+            }
+          }
+        }
+      }
+    }
+    return found;
+  }, ROWS);
+
+test.describe('labels and values in the narrowest zone', { tag: '@desktop' }, () => {
+  // 900 px is the side column at its narrowest (Lista 280 px), where the longest
+  // Polish labels ("Powierzchnia", "zużyte 118 h z 200 h", "Wczoraj 17:41") meet
+  // their values.
+  for (const state of ['cleaning', 'long-clean'] as const) {
+    test(`at 900 px in Polish no label overlaps its value (${state})`, async ({ page }) => {
+      await page.setViewportSize({ width: 900, height: 1000 });
+      const card = await openDemo(page, { view: 'panel', state, lang: 'pl' });
+      await loadedMap(card);
+      expect((await box(card.locator('.zone-lista'))).width).toBe(280);
+      await expect(card.locator('.part')).not.toHaveCount(0);
+      await expect(card.locator('.totals dt').first()).toBeVisible();
+      expect(await crowded(card)).toEqual([]);
+    });
+  }
+});
+
+test.describe('the phone order of a docked Now', { tag: '@desktop' }, () => {
+  test('a card 390 px wide, docked: warnings, map, last clean, station, parts, before that, totals', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const card = await openDemo(page, { state: 'idle' });
+    await expect(card.locator('.shell')).toHaveClass('shell narrow');
+    await loadedMap(card);
+    await expect(card.locator('.last-clean')).toBeVisible();
+    const order = await card.locator('.zones > * > *').evaluateAll((blocks) =>
+      blocks
+        .map((block) => ({ y: block.getBoundingClientRect().y, name: [...block.classList].find((c) => c.startsWith('part-')) ?? block.classList[0] }))
+        .sort((a, b) => a.y - b.y)
+        .map((block) => block.name),
+    );
+    expect(order).toEqual(['part-warnings', 'map-frame', 'part-last-clean', 'part-station', 'part-parts', 'part-earlier-b', 'part-totals']);
+  });
 });

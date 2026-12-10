@@ -82,7 +82,7 @@ test('a cramped Szczegoly scrolls as a whole', { tag: '@desktop' }, async ({ pag
   // A higher window gives the steps their room back, and the last clean scrolls again.
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(zone).not.toHaveClass(/ cramped/);
-  await expect(card.locator('.last-clean')).toHaveAttribute('role', 'region');
+  await expect(card.locator('.last-steps')).toHaveAttribute('role', 'region');
 });
 
 for (const state of ['idle', 'cleaning'] as const) {
@@ -152,7 +152,7 @@ test('in a fixed view many warnings stay at the top of Lista and cover no focus'
 test('a change of width keeps where the user left the steps', { tag: '@desktop' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 670 });
   const card = await open(page, { view: 'panel', state: 'more-steps' });
-  const steps = card.getByRole('region', { name: 'Steps', exact: true });
+  const steps = card.getByRole('region', { name: 'Timeline', exact: true });
   const details = card.getByRole('region', { name: 'Details', exact: true });
   /** How far the box is from its end, in px. */
   const below = (region: Locator) =>

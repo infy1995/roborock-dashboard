@@ -30,27 +30,28 @@ export function CleanSteps({
   /** Shared with Szczegóły, which scrolls instead where it does not fit. */
   atEnd: StickMemory;
 }) {
-  const sectionRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const groups = useMemo(() => groupSteps(live.events), [live.events]);
   const rooms = withAreaNames(live.rooms, live.events, t);
   const key = useMemo(() => stepsKey(fixed, live), [fixed, live.events]);
-  useStickToEnd(sectionRef, key, true, atEnd);
+  useStickToEnd(listRef, key, true, atEnd);
   return (
     <Section
       class="steps part-steps"
       icon="timeline"
       title={t('details.timeline')}
       note={live.begin === null ? undefined : t('now.timeline_note', { time: formatTime(live.begin) })}
-      sectionRef={sectionRef}
-      data-scroll-name={t('region.steps')}
     >
-      {!live.supports_live ? (
-        <p class="secondary">{t('now.no_live_timeline')}</p>
-      ) : groups.length === 0 ? (
-        <p class="secondary">{t('now.no_steps')}</p>
-      ) : (
-        <Timeline groups={groups} rooms={rooms} t={t} currentRoom={live.room_id} />
-      )}
+      {/* Its title and note stay in place; only the list scrolls, a region of its own. */}
+      <div class="steps-list" ref={listRef} data-scroll-name={t('details.timeline')}>
+        {!live.supports_live ? (
+          <p class="secondary">{t('now.no_live_timeline')}</p>
+        ) : groups.length === 0 ? (
+          <p class="secondary">{t('now.no_steps')}</p>
+        ) : (
+          <Timeline groups={groups} rooms={rooms} t={t} currentRoom={live.room_id} />
+        )}
+      </div>
     </Section>
   );
 }

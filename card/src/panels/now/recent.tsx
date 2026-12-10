@@ -89,7 +89,7 @@ export function LastSteps({
     return null;
   }
   return (
-    <div class="last-steps">
+    <div class="last-steps" data-scroll-name={t('now.last_clean')}>
       <Timeline
         groups={groups}
         rooms={withAreaNames(ready.rooms ?? {}, events!, t)}

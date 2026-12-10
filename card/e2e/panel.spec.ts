@@ -185,7 +185,7 @@ test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
     const card = await openDemo(page);
     await page.locator('#view').selectOption('panel');
     await expectStill(page, card);
-    const steps = card.locator('.steps');
+    const steps = card.locator('.steps-list');
     expect(await overflows(steps)).toBe(true);
     await expect.poll(() => fromEnd(steps)).toBeLessThan(4);
     expect(await scrolled(steps)).toBeGreaterThan(0);
@@ -211,7 +211,7 @@ test.describe('the steps of a running clean in the panel view', { tag: '@desktop
   async function openSteps(page: Page) {
     const card = await openPanel(page, { state: 'more-steps' });
     await loadedMap(card);
-    const steps = card.locator('.steps');
+    const steps = card.locator('.steps-list');
     expect(await overflows(steps)).toBe(true);
     // They start at their newest step.
     await expect.poll(() => fromEnd(steps)).toBeLessThan(1);
@@ -254,7 +254,7 @@ test.describe('the timeline under the map of the side column while a clean runs'
     await expect(card.locator('.shell')).toHaveClass('shell medium fixed');
     // Below the map, in its own scrolling box, with room for its steps.
     await expect(card.locator('.zone-szczegoly')).not.toHaveClass(/cramped/);
-    const timeline = card.getByRole('region', { name: 'Steps', exact: true });
+    const timeline = card.getByRole('region', { name: 'Timeline', exact: true });
     expect(await overflows(timeline)).toBe(true);
     const map = (await card.locator('.zone-scena').boundingBox())!;
     expect((await timeline.boundingBox())!.y).toBeGreaterThan(map.y + map.height);

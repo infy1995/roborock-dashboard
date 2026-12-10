@@ -156,13 +156,13 @@ describe('the last clean with its steps', () => {
     expect(earlier()!.getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('is named for where the stylesheet lets it scroll on its own, as a whole', async () => {
+  it('names its steps, not the section, for where the stylesheet lets them scroll on their own', async () => {
     const { root } = await show();
     const section = root.querySelector('section.last-clean')!;
-    expect(section.getAttribute('data-scroll-name')).toBe('Last clean');
+    // Its head stays in place; only the list of steps is the region.
+    expect(section.hasAttribute('data-scroll-name')).toBe(false);
     expect(section.getAttribute('role')).toBeNull();
-    // Its steps never scroll inside it.
-    expect(root.querySelector('.last-steps')!.hasAttribute('data-scroll-name')).toBe(false);
+    expect(root.querySelector('.last-steps')!.getAttribute('data-scroll-name')).toBe('Last clean');
   });
 
   it("the last clean's steps are folded only on the phone", async () => {

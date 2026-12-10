@@ -79,7 +79,38 @@ test('the card follows the vacuum to the end of its clean', async ({ page }) => 
     'Completed',
   ]);
   await expect(card.getByRole('button', { name: 'Details', exact: true })).toBeVisible();
+  await expectParts(card);
 });
+
+// What a unit test cannot hold: the rows of the parts sit as the Roborock app
+// draws them (the share level with the middle of the name and the hours, one
+// right edge for all), a due part is in the warning ink and its bar is empty.
+async function expectParts(card: Locator) {
+  const parts = card.locator('.parts .part');
+  await expect(parts.locator('.part-name')).toHaveText([
+    'Filter',
+    'Main brush',
+    'Side brush',
+    'Sensors',
+    'Dock brush',
+    'Dock strainer',
+  ]);
+  await expect(parts.locator('.part-left')).toHaveText(['88%', '94%', 'Replace', '58%', '70%', '31%']);
+  await expect(async () => {
+    const level = await parts.evaluateAll((rows) =>
+      rows.map((row) => {
+        const text = row.querySelector('.part-text')!.getBoundingClientRect();
+        const left = row.querySelector('.part-left')!.getBoundingClientRect();
+        return [Math.round(left.top + left.height / 2 - (text.top + text.height / 2)), Math.round(left.right)];
+      }),
+    );
+    expect(level.every(([middle]) => Math.abs(middle) <= 1)).toBe(true);
+    expect(new Set(level.map(([, right]) => right)).size).toBe(1);
+  }).toPass({ timeout: 5000 });
+  await expectWarningInk(parts.locator('.replace'));
+  await expect(parts.nth(2).locator('.part-bar')).toHaveAttribute('style', /--left: ?0;?$/);
+  await expect(parts.nth(4).locator('.part-bar')).toHaveAttribute('style', /--left: ?0\.7;?$/);
+}
 
 // The steps of the last clean are those of another record when a newer clean
 // arrives: the focus in them goes to Details, which stays. On a phone, where
