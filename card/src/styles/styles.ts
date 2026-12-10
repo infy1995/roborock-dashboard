@@ -1532,15 +1532,12 @@ dt {
     align-items: stretch;
   }
   /* Under a very long header they keep the map's 16rem and 10rem of details
-     below it, and the panel scrolls. */
+     below it, and the panel scrolls. The floor is in rem, so a large text would
+     raise it above what an ordinary header leaves (and the panel would scroll,
+     with the zones scrolling inside it): it never exceeds the window less its
+     chrome (the header of Home Assistant and the header and tabs of the card). */
   .shell.fixed > .panel > .zones {
-    min-height: calc(26rem + 20px);
-  }
-  /* Where Szczegoly scrolls as a whole (cramped) it needs no room for its steps
-     below the map, and the panel, which would scroll with the zones inside it, is
-     as high as they are: the floor is the map's alone. */
-  .shell.fixed > .panel > .zones:has(> .zone-szczegoly.cramped) {
-    min-height: calc(16rem + 20px);
+    min-height: min(calc(26rem + 20px), calc(100dvh - var(--header-height, 56px) - 150px));
   }
   .shell.fixed .zones > * {
     min-height: 0;
