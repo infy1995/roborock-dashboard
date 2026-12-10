@@ -198,6 +198,47 @@ test.describe('what scrolls in a fixed view', { tag: '@desktop' }, () => {
   }
 });
 
+test.describe('the fade at the bottom edge of a box that scrolls', { tag: '@desktop' }, () => {
+  const fade = (box: Locator) =>
+    box.evaluate((element) => ({
+      more: element.hasAttribute('data-more'),
+      mask: getComputedStyle(element).maskImage,
+      end: element.scrollTop + element.clientHeight >= element.scrollHeight - 1,
+    }));
+
+  test('Lista and the timeline fade while more lies below, not at their end, nor where all fits', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 1000 });
+    const card = await openDemo(page, { view: 'panel' });
+    await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
+    await loadedMap(card);
+    for (const selector of ['.zone-lista', '.zone-szczegoly .steps-list']) {
+      const box = card.locator(selector);
+      await box.evaluate((element) => element.scrollTo(0, 0));
+      await drawn(page);
+      const start = await fade(box);
+      expect(start.more, selector).toBe(true);
+      expect(start.mask, selector).toContain('linear-gradient');
+      // What lies in the faded strip still takes the click.
+      const bounds = await box.boundingBox();
+      const hit = await card.evaluate(
+        (host, at) => host.shadowRoot!.elementFromPoint(at.x, at.y)?.closest('.zones') !== null,
+        { x: bounds!.x + bounds!.width / 2, y: bounds!.y + bounds!.height - 6 },
+      );
+      expect(hit, selector).toBe(true);
+      await box.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+      await drawn(page);
+      expect(await fade(box), selector).toEqual({ more: false, mask: 'none', end: true });
+      await box.evaluate((element) => element.scrollTo(0, 0));
+      await drawn(page);
+      expect((await fade(box)).more, selector).toBe(true);
+    }
+    // Where everything fits nothing scrolls, so nothing fades.
+    await page.setViewportSize({ width: 2560, height: 1440 });
+    await drawn(page);
+    await expect(card.locator('[data-more]')).toHaveCount(0);
+  });
+});
+
 test.describe('a large text in a low window', { tag: '@desktop' }, () => {
   test('1280 x 700 with a root font of 20px: the zones scroll, nothing in a box that is not named', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 700 });

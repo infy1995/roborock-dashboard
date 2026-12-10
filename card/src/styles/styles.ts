@@ -1669,6 +1669,14 @@ dt {
     min-height: 0;
     overflow: auto;
   }
+  /* A box of the zones that scrolls fades out at its bottom edge while more lies
+     below it (ui/region.ts sets \`data-more\`): the last 24px go to what lies
+     behind the box, so in either theme to its own surface. A mask does not take
+     clicks away and is not a box of its own, so nothing scrolls in it. */
+  .zones [data-scroll-name][data-more] {
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  }
   /* Inside what scrolls, which would cut off an outline that stands out. */
   .fixed [role='region']:focus-visible {
     outline: 2px solid var(--primary-color);

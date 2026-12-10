@@ -67,6 +67,61 @@ describe('the boxes that may scroll', () => {
     expect(document.activeElement).toBe(steps);
   });
 
+  describe('fade at the bottom edge', () => {
+    /** jsdom has no layout: the sizes of the box are set by hand. */
+    const sized = (box: HTMLElement, sizes: { scrollHeight: number; clientHeight: number; scrollTop: number }) => {
+      for (const [name, value] of Object.entries(sizes)) {
+        Object.defineProperty(box, name, { configurable: true, writable: true, value });
+      }
+    };
+
+    it('is marked while more lies below, and not once the end or nothing to scroll', () => {
+      const root = document.body.appendChild(document.createElement('div'));
+      root.innerHTML = '<div data-scroll-name="List" style="overflow-y: auto"></div><div data-scroll-name="Map"></div>';
+      const [list, map] = [...root.children] as HTMLElement[];
+      sized(list, { scrollHeight: 500, clientHeight: 200, scrollTop: 0 });
+      sized(map, { scrollHeight: 500, clientHeight: 200, scrollTop: 0 });
+      markScrolling(root);
+      expect(list.hasAttribute('data-more')).toBe(true);
+      // Not a box that scrolls: nothing to fade.
+      expect(map.hasAttribute('data-more')).toBe(false);
+      sized(list, { scrollHeight: 500, clientHeight: 200, scrollTop: 298 });
+      markScrolling(root);
+      expect(list.hasAttribute('data-more')).toBe(true);
+      // A pixel from the end counts as the end (the sizes are rounded).
+      sized(list, { scrollHeight: 500, clientHeight: 200, scrollTop: 300 });
+      markScrolling(root);
+      expect(list.hasAttribute('data-more')).toBe(false);
+      sized(list, { scrollHeight: 200, clientHeight: 200, scrollTop: 0 });
+      markScrolling(root);
+      expect(list.hasAttribute('data-more')).toBe(false);
+    });
+
+    it('follows the scrolling of a box, and goes with the region', async () => {
+      function Zones({ scrolls }: { scrolls: boolean }) {
+        const ref = useRef<HTMLDivElement>(null);
+        useScrollRegions(ref);
+        return (
+          <div ref={ref}>
+            <div data-scroll-name="List" style={{ overflowY: scrolls ? 'auto' : 'visible' }} />
+          </div>
+        );
+      }
+      const root = await mount(<Zones scrolls />);
+      const list = root.querySelector<HTMLElement>('[data-scroll-name]')!;
+      sized(list, { scrollHeight: 500, clientHeight: 200, scrollTop: 0 });
+      list.dispatchEvent(new Event('scroll'));
+      expect(list.hasAttribute('data-more')).toBe(true);
+      sized(list, { scrollHeight: 500, clientHeight: 200, scrollTop: 300 });
+      list.dispatchEvent(new Event('scroll'));
+      expect(list.hasAttribute('data-more')).toBe(false);
+      sized(list, { scrollHeight: 500, clientHeight: 200, scrollTop: 0 });
+      list.dispatchEvent(new Event('scroll'));
+      await mount(<Zones scrolls={false} />, root);
+      expect(list.hasAttribute('data-more')).toBe(false);
+    });
+  });
+
   it('keep the focus of a box that is not one that stopped', () => {
     const root = document.body.appendChild(document.createElement('div'));
     root.innerHTML = '<div data-scroll-name="A" style="overflow-y: auto"></div><button></button>';

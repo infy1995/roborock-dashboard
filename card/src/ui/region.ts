@@ -7,6 +7,14 @@ export function scrollRegion(scrolls: boolean | undefined, name: string) {
   return scrolls ? ({ tabIndex: 0, role: 'region', 'aria-label': name } as const) : {};
 }
 
+/** Set on a box that scrolls while more lies below it: the stylesheet fades its bottom edge. */
+export const MORE = 'data-more';
+
+/** More content below what the box shows (a pixel is rounding). */
+function moreBelow(box: HTMLElement): boolean {
+  return box.scrollTop + box.clientHeight < box.scrollHeight - 1;
+}
+
 /** Where a box may scroll, its name as a region; the stylesheet decides whether it does. */
 export const SCROLL_NAME = 'data-scroll-name';
 
@@ -32,6 +40,21 @@ export function useScrollRegions(
       mark(ref.current);
     }
   });
+  // Scrolling does not bubble: heard on the way down to the box.
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) {
+      return;
+    }
+    const scrolled = (event: Event) => {
+      const box = event.target as HTMLElement;
+      if (box.getAttribute?.('role') === 'region' && box.hasAttribute(SCROLL_NAME)) {
+        box.toggleAttribute(MORE, moreBelow(box));
+      }
+    };
+    element.addEventListener('scroll', scrolled, true);
+    return () => element.removeEventListener('scroll', scrolled, true);
+  }, []);
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element || typeof ResizeObserver === 'undefined') {
@@ -109,7 +132,9 @@ export function markScrolling(root: HTMLElement): void {
       box.setAttribute('tabindex', '0');
       box.setAttribute('role', 'region');
       box.setAttribute('aria-label', name);
+      box.toggleAttribute(MORE, moreBelow(box));
     } else {
+      box.removeAttribute(MORE);
       if (box === focused) {
         lost = box;
       }
