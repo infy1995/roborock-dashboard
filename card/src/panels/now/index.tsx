@@ -34,7 +34,7 @@ const px = (value: string) => Number.parseFloat(value) || 0;
  *   is not hidden under them; and `crowded` where the warnings leave it less than
  *   its floor: then they scroll with it;
  * - on Szczegoly, `cramped` where its block (the timeline or the last clean) does
- *   not get the floor of its steps: on the medium zones below a map of 16rem, in
+ *   not get the floor of its steps: on the medium zones below a map of 16rem (or the line "No map"), in
  *   three columns above "Before that". Then the zone scrolls as a whole and the
  *   block does not; otherwise `.zones` gets the least height of that block as
  *   `--details-floor`, so that the map gives way to it first.
@@ -64,7 +64,9 @@ export function arrange(zones: HTMLElement): void {
       const below = before ? before.offsetHeight + px(getComputedStyle(szczegoly).rowGap) : 0;
       cramped = zones.clientHeight < least + below;
     } else {
-      const map = MAP_FLOOR * px(getComputedStyle(document.documentElement).fontSize);
+      // Above it the map of 16rem, or the line that says there is none.
+      const none = zones.querySelector<HTMLElement>(':scope > .zone-scena > .no-map');
+      const map = none ? none.offsetHeight : MAP_FLOOR * px(getComputedStyle(document.documentElement).fontSize);
       cramped = zones.clientHeight < map + px(getComputedStyle(zones).rowGap) + least;
     }
   }

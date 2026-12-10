@@ -626,12 +626,13 @@ describe('what the zones tell the stylesheet', () => {
     warnings = null as number | null,
     head = 84 as number | null,
     before = 0,
+    noMap = false,
   }) {
     const shell = document.createElement('div');
     shell.className = ['shell', full ? 'wide full' : 'medium', fixed && 'fixed'].filter(Boolean).join(' ');
     shell.innerHTML = `<div class="zones" style="row-gap: 16px">
       <div class="zone-lista" style="row-gap: 12px">${warnings === null ? '' : '<section class="now-warnings"></section>'}<section class="parts"></section></div>
-      <div class="zone-scena"></div>
+      <div class="zone-scena">${noMap ? '<p class="no-map"></p>' : ''}</div>
       <div class="zone-szczegoly inner" style="row-gap: 12px"><section data-scroll-name="Steps" style="padding-bottom: 16px">${
         head === null ? '<p class="secondary"></p>' : '<ol class="timeline"></ol>'
       }</section>${before ? '<section class="previous-cleans"></section>' : ''}</div>
@@ -646,6 +647,8 @@ describe('what the zones tell the stylesheet', () => {
     block.getBoundingClientRect = () => ({ top: 100 }) as DOMRect;
     const steps = shell.querySelector('.timeline');
     if (steps) steps.getBoundingClientRect = () => ({ top: 100 + head! }) as DOMRect;
+    const none = shell.querySelector('.no-map');
+    if (none) height(none, 28, 'offsetHeight');
     const previous = shell.querySelector('.previous-cleans');
     if (previous) height(previous, before, 'offsetHeight');
     return element;
@@ -693,6 +696,18 @@ describe('what the zones tell the stylesheet', () => {
       expect(element.style.getPropertyValue('--details-floor')).toBe(floor);
     },
   );
+
+  it('without a map counts the line No map above Szczegoly, not 16rem', () => {
+    // 28 + 16 + 84 + 10rem + 16 = 304.
+    for (const [zones, cramped] of [
+      [304, false],
+      [303, true],
+    ] as const) {
+      const element = build({ zones, noMap: true });
+      arrange(element);
+      expect(szczegoly(element).classList.contains('cramped')).toBe(cramped);
+    }
+  });
 
   it('un-cramps when the window grows', () => {
     const zones = build({ zones: 500 });
