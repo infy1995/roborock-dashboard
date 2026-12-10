@@ -234,7 +234,7 @@ test('the view of the map cannot be scrolled', async ({ page }) => {
 // buttons are side by side; they wrap inside the full box the map is fitted in (the
 // layer of the buttons), which is that narrow.
 test('all buttons stay usable on a very narrow map', { tag: '@desktop' }, async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 520 });
+  await page.setViewportSize({ width: 1440, height: 660 });
   const card = await openDemo(page, { view: 'panel' });
   await loadedMap(card);
   await showPicture(card, 200, 1000);

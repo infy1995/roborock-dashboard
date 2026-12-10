@@ -24,7 +24,10 @@ changes bump the minor version.
   tinted block with an icon for each, and the text is a little smaller. The three
   columns of "Now" start at about 1300 px of content (for example a laptop panel
   with the side bar of Home Assistant closed), and they hold at the edge so that
-  the card does not flicker between two layouts.
+  the card does not flicker between two layouts. In a panel view the columns
+  scroll on their own only in a window at least 650 px high; in a lower one (for
+  example at 150% display scaling on a 1080p screen) the page scrolls instead,
+  as it does for a card.
 
 ## [0.8.0] - 2026-12-09
 

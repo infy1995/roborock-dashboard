@@ -47,12 +47,14 @@ export function useScrollRegions(
       if (!frame) {
         frame = requestAnimationFrame(() => {
           frame = 0;
+          // A size change can be a wrapper that got or lost its box.
+          watch();
           mark(element);
         });
       }
     });
     const watch = () => {
-      for (const box of [element, ...element.children]) {
+      for (const box of [element, ...boxesIn(element)]) {
         observer.observe(box);
       }
     };
@@ -70,6 +72,20 @@ export function useScrollRegions(
       added.disconnect();
     };
   }, []);
+}
+
+/**
+ * The boxes right in `root` and the boxes right in them (the blocks of a zone).
+ * A wrapper with `display: contents` has no box, which would report its size
+ * once and never again: the blocks are watched instead, as they are right in
+ * `root` as far as its layout goes.
+ */
+function boxesIn(root: HTMLElement): HTMLElement[] {
+  return [...root.children].flatMap((child) => {
+    const box = child as HTMLElement;
+    const inside = [...box.children] as HTMLElement[];
+    return getComputedStyle(box).display === 'contents' ? inside : [box, ...inside];
+  });
 }
 
 /** Sets or takes away the attributes of a region on each box that may scroll. */

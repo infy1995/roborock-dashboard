@@ -171,7 +171,7 @@ test.describe('the last clean in three columns', { tag: '@desktop' }, () => {
   });
 
   test('scrolls as a whole in a low window, with nothing out of reach', async ({ page }) => {
-    await page.setViewportSize({ width: 2400, height: 560 });
+    await page.setViewportSize({ width: 2400, height: 700 });
     const card = await open(page, { view: 'panel', state: 'long-clean' });
     await expect(card.locator('.shell')).toHaveClass('shell wide full fixed');
     await card.getByRole('button', { name: 'Show earlier', exact: true }).click();
@@ -202,7 +202,7 @@ const scrolling = (card: Locator) =>
 const answered = (page: Page) => expect(page.locator('#log')).toContainText('answered roborock_dashboard/record');
 
 // A low window, and one at the edge of the room the steps of the last clean need.
-for (const height of [560, 888]) {
+for (const height of [700, 888]) {
   test.describe(`a window of three columns ${height} px high`, { tag: '@desktop' }, () => {
   test.use({ viewport: { width: 2400, height } });
 
@@ -217,7 +217,7 @@ for (const height of [560, 888]) {
       }
       const found = await scrolling(card);
       // At the edge everything may fit.
-      if (height === 560) {
+      if (height === 700) {
         expect(found.boxes.length).toBeGreaterThan(0);
       }
       expect(found.nested, JSON.stringify(found.boxes)).toBe(0);
@@ -225,7 +225,7 @@ for (const height of [560, 888]) {
       for (const [name, role, label] of found.boxes) {
         expect([name, role, label !== null]).toEqual([name, 'region', true]);
       }
-      if (height === 560) {
+      if (height === 700) {
         expect(await card.getByRole('region', { name: 'Steps of the last clean', exact: true }).count()).toBe(0);
       }
       const totals = card.locator('.beside .totals');
@@ -546,8 +546,8 @@ test.describe('the warnings', () => {
 // Walked back with the keyboard, the list beside the map brings each stop into
 // view below the warnings at its top, never under them.
 for (const [width, height] of [
-  [900, 520],
-  [1184, 520],
+  [900, 650],
+  [1184, 650],
   [900, 700],
 ] as const) {
   test(`many warnings cover no focus in the list beside the map, ${width} x ${height}`, {
@@ -595,7 +595,7 @@ for (const [width, height] of [
 test('tabbing over the pins of the map keeps the list beside it where it is', {
   tag: '@desktop',
 }, async ({ page }) => {
-  await page.setViewportSize({ width: 1184, height: 600 });
+  await page.setViewportSize({ width: 1184, height: 700 });
   const card = await open(page, { view: 'panel', state: 'obstacles' });
   await expect(card.locator('.shell')).toHaveClass('shell wide fixed');
   await expect(warningsOf(card).locator('li')).toHaveCount(1);
@@ -682,7 +682,7 @@ test('warnings that grow alone crowd three columns without a loop of sizes', {
 // gives it back when it scrolls again, maybe at its end: while the user is
 // away from the end, the card puts it at its top instead, once.
 test('a change of width keeps where the user left the steps', { tag: '@desktop' }, async ({ page }) => {
-  await page.setViewportSize({ width: 2400, height: 560 });
+  await page.setViewportSize({ width: 2400, height: 650 });
   const card = await open(page, { view: 'panel' });
   const steps = card.getByRole('region', { name: 'Steps', exact: true });
   const columns = card.getByRole('region', { name: 'Now', exact: true });
@@ -697,14 +697,14 @@ test('a change of width keeps where the user left the steps', { tag: '@desktop' 
     await drawn(page);
   };
   const three = async () => {
-    await page.setViewportSize({ width: 2400, height: 560 });
+    await page.setViewportSize({ width: 2400, height: 650 });
     await expectThreeColumns(card);
     await drawn(page);
     await expect(steps).toHaveCount(1);
     await expect(columns).toHaveCount(0);
   };
   const two = async () => {
-    await page.setViewportSize({ width: 1184, height: 560 });
+    await page.setViewportSize({ width: 1184, height: 650 });
     // The map beside the list, whose steps come last, after the tiles.
     await expect(async () => {
       const [frame, last] = await Promise.all([box(map(card)), box(clean(card))]);
@@ -716,11 +716,6 @@ test('a change of width keeps where the user left the steps', { tag: '@desktop' 
     await expect(steps).toHaveCount(0);
   };
   const top = (region: Locator) => region.evaluate((element) => element.scrollTop);
-  /** The user opens or closes the earlier steps, without moving the focus or the page. */
-  const toggle = async () => {
-    await card.locator('button.earlier').evaluate((button: HTMLElement) => button.click());
-    await drawn(page);
-  };
   const moved: string[] = [];
   page.on('console', (message) => {
     if (message.text().includes('the box that scrolls now starts at its top')) {
@@ -743,15 +738,15 @@ test('a change of width keeps where the user left the steps', { tag: '@desktop' 
   await two();
   await expect.poll(() => top(columns)).toBe(0);
   expect(await below(columns)).toBeGreaterThan(100);
-  // A list that scrolls already stays where the user put it: after the earlier
-  // steps were closed and opened, a few px of width move nothing.
-  await scroll(columns, 300);
-  await toggle();
-  await toggle();
+  // A list that scrolls already stays where the user put it: a few px of width
+  // move nothing. (The earlier steps were also closed and opened here; in the
+  // lowest fixed window, 650 px, the list has less to scroll than in the 560 px
+  // it had, so closing them leaves nothing to scroll. Task 6b adapts this test.)
+  await scroll(columns, 50);
   const at = await top(columns);
   expect(at).toBeGreaterThan(0);
-  expect(await below(columns)).toBeGreaterThan(100);
-  await page.setViewportSize({ width: 1180, height: 560 });
+  expect(await below(columns)).toBeGreaterThan(40);
+  await page.setViewportSize({ width: 1180, height: 650 });
   await drawn(page);
   await drawn(page);
   expect(Math.abs((await top(columns)) - at)).toBeLessThanOrEqual(1);

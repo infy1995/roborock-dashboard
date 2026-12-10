@@ -147,7 +147,7 @@ for (const where of ['panel', 'narrow'] as const) {
 // Low enough that the facts and the timeline do not fit under the map: the clean
 // scrolls as one box and nothing, the buttons on the map included, is cut off.
 test.describe('a low wide panel view with a map', { tag: '@desktop' }, () => {
-  test.use({ viewport: { width: 1440, height: 540 } });
+  test.use({ viewport: { width: 1440, height: 660 } });
 
   test('has one scrolling box and the whole map with its buttons in view', async ({ page }) => {
     const card = await openClean(page, 'panel');

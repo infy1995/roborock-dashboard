@@ -393,6 +393,7 @@ test('on a phone the tabs share the row and are 44px high', { tag: '@phone' }, a
 for (const [width, height] of [
   [2400, 1250],
   [900, 700],
+  [1440, 680],
 ]) {
   test(`what scrolls on every tab is one named region, none inside another, at ${width} x ${height}`, {
     tag: '@desktop',

@@ -134,7 +134,7 @@ for (const screen of [
 // Low enough that the facts of a clean do not fit either. The cleans here have no
 // map ('no-map'): under a map the whole clean scrolls as one (history-map.spec.ts).
 test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
-  test.use({ viewport: { width: 1440, height: 540 } });
+  test.use({ viewport: { width: 1440, height: 660 } });
 
   test('list, facts and timeline each scroll alone', async ({ page }) => {
     const card = await openPanel(page, { state: 'no-map' });
@@ -332,18 +332,19 @@ test('at 900 px the facts and timeline of a clean scroll as one', { tag: '@deskt
   expect(await card.locator('.history').boundingBox()).toEqual(list);
 });
 
-// The lowest window with columns. No state of the demo is long enough there to
-// leave the columns less than their floor, so the card is given a state that is.
+// A low window with columns (700 px: the fixed view needs 650). No state of the
+// demo is long enough there to leave the columns less than their floor, so the
+// card is given a state that is, long enough for this window's room.
 test('under a very long state the header wraps and the columns keep 12rem', { tag: '@desktop' }, async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 900, height: 500 });
+  await page.setViewportSize({ width: 900, height: 700 });
   const card = await openPanel(page, { state: 'idle' });
   await loadedMap(card);
   await card.evaluate((element: RoborockDashboardCard) => {
     element.hass = {
       ...element.hass!,
-      formatEntityState: () => 'a very long state '.repeat(60),
+      formatEntityState: () => 'a very long state '.repeat(200),
     };
   });
   const pill = card.locator('.state-pill');

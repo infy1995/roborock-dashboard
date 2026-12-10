@@ -153,4 +153,47 @@ describe('the boxes that may scroll', () => {
     expect(arrange).toHaveBeenCalledOnce();
     expect(arrange).toHaveBeenCalledWith(root.querySelector('[data-scroll-name]'));
   });
+
+  it('watch the blocks of a wrapper that has no box, and the wrapper where it has one', async () => {
+    const observed = new Set<Element>();
+    let report: (entries: { target: Element }[]) => void = () => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: typeof report) {
+          report = callback;
+        }
+        observe(element: Element) {
+          observed.add(element);
+        }
+        disconnect() {}
+      },
+    );
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    function Zones({ contents }: { contents: boolean }) {
+      const ref = useRef<HTMLDivElement>(null);
+      useScrollRegions(ref);
+      const display = contents ? 'contents' : 'block';
+      return (
+        <div ref={ref} class="zones">
+          <div class="zone" style={{ display }}>
+            <p class="block" />
+          </div>
+        </div>
+      );
+    }
+    const frame = frames();
+    const root = await mount(<Zones contents />);
+    const [zones, zone, block] = ['.zones', '.zone', '.block'].map((selector) => root.querySelector(selector)!);
+    // A wrapper with no box reports a size of 0 once and never again.
+    expect([observed.has(zones), observed.has(zone), observed.has(block)]).toEqual([true, false, true]);
+    observed.clear();
+    // Where the stylesheet gives it a box, it is read again at the next report.
+    (zone as HTMLElement).style.display = 'block';
+    report([{ target: zones }]);
+    frame.next();
+    expect([observed.has(zones), observed.has(zone), observed.has(block)]).toEqual([true, true, true]);
+  });
 });

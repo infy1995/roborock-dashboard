@@ -1471,6 +1471,63 @@ dt {
 .split .photo-facts, .medium .photo-facts, .wide .photo-facts {
   margin-top: 0;
 }
+/* The zones of a panel (ui/panel-layout.tsx): Lista, Scena and Szczegoly, always
+   the three wrappers in this order, placed by the form of the shell. Blocks are
+   12px apart, as on the boards.
+   - phone (narrow, split): the wrappers have no box (display: contents); the
+     blocks are one column and the page scrolls;
+   - medium, and wide below three columns: the list at the side (280 to 340px, a
+     third of the width at most), the scene above the details;
+   - full: Lista, Scena and Szczegoly side by side, the side ones 340px. */
+.zones {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.zones > * {
+  display: contents;
+}
+.medium .zones, .wide .zones {
+  display: grid;
+  grid-template-columns: clamp(280px, 30%, 340px) minmax(0, 1fr);
+  grid-template-areas: "lista scena" "lista szczegoly";
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  gap: 16px;
+  /* In a card the page scrolls: the map of the right column is 30rem high at most. */
+  --map-max-height: 30rem;
+}
+.wide .zones {
+  gap: 20px;
+}
+.wide.full .zones {
+  grid-template-columns: 340px minmax(0, 1fr) 340px;
+  grid-template-areas: "lista scena szczegoly";
+  grid-template-rows: auto;
+}
+.medium .zones > *, .wide .zones > * {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+/* The blocks of a zone keep their height; the zone scrolls, or the page. A zone
+   that is \`inner\` leaves that to its own scrolling block (task: Now). */
+.medium .zones > :not(.inner) > *, .wide .zones > :not(.inner) > * {
+  flex: none;
+}
+.medium .zones > .inner > *, .wide .zones > .inner > * {
+  min-height: 0;
+}
+.zone-lista {
+  grid-area: lista;
+}
+.zone-scena {
+  grid-area: scena;
+}
+.zone-szczegoly {
+  grid-area: szczegoly;
+}
 /* The panel view (card/shell.tsx sets \`fixed\`): the card is as high as the window
    below the header of Home Assistant, and what does not fit scrolls inside it,
    each column on its own. */
@@ -1513,6 +1570,28 @@ dt {
     flex: 1;
     min-height: 0;
     overflow: auto;
+  }
+  /* The zones of a panel are as high as the panel: Lista scrolls on its own, Scena
+     does not, and Szczegoly scrolls as a whole unless its own block does
+     (\`inner\`). On the medium zones the map takes about 55% of the right column,
+     at least 16rem, and gives way first. Nothing scrolls inside what scrolls. */
+  .shell.fixed .zones {
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .shell.fixed.medium .zones, .shell.fixed.wide:not(.full) .zones {
+    grid-template-rows: minmax(16rem, 55fr) minmax(0, 45fr);
+  }
+  .shell.fixed .zones > * {
+    min-height: 0;
+  }
+  .shell.fixed .zone-lista, .shell.fixed .zone-szczegoly:not(.inner) {
+    overflow: auto;
+  }
+  .shell.fixed .zone-scena {
+    justify-content: center;
+    overflow: visible;
   }
   /* Under a very long headline they keep a usable height and the panel scrolls. */
   .fixed > .panel > .now-columns, .fixed > .panel > .history-panel.columns {

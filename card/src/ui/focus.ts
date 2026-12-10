@@ -10,3 +10,8 @@ export function focusIfLost(target: HTMLElement): void {
     target.focus();
   }
 }
+
+/** Whether the focus is inside the element, also in a shadow root. */
+export function holdsFocus(element: Element | null): boolean {
+  return !!element && element.contains((element.getRootNode() as Document | ShadowRoot).activeElement);
+}

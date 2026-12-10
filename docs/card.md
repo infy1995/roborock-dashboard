@@ -495,7 +495,7 @@ Instead of photos the panel may say the first of these that applies:
 ## Panel view
 
 In a [panel view](https://www.home-assistant.io/dashboards/panel/) the card is
-the whole page. From 700 px inside the card, in a window at least 500 px high,
+the whole page. From 700 px inside the card, in a window at least 650 px high,
 it fills the window below the header of Home Assistant and the page does not
 scroll. What does not fit scrolls on its own:
 

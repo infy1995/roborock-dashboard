@@ -25,7 +25,10 @@ does today.
   1300px of content, in the wide form). The stylesheet places one tree
   (rule 8), so nothing loses its state when the width changes.
 - In a panel view that fills the window the page does not scroll; the columns
-  do. A box that scrolls on its own is a named region the keyboard reaches
+  do, in a window at least 650px high (`TALL` of `card/src/ui/form.ts`). In a
+  lower one the view is not fixed: the card grows with its content and the page
+  scrolls, as a card does (for example at 150% display scaling on a 1080p
+  screen). A box that scrolls on its own is a named region the keyboard reaches
   (`useScrollRegions` of `card/src/ui/region.ts` names exactly the boxes the
   stylesheet lets scroll).
 - What scrolls in that view today: in "Now" with three columns each column (the

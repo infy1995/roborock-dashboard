@@ -76,8 +76,14 @@ export function useForm(ref: RefObject<HTMLElement | null>): { form: Form; full:
   return state;
 }
 
-/** The window in which the columns of a panel view are high enough to use. */
-export const TALL = '(min-height: 500px)';
+/**
+ * The window in which the columns of a panel view are high enough to use: the
+ * zones of a panel have about 183 px of the window above and below them (the
+ * header of Home Assistant, the card's padding, the header, the tabs) and need
+ * a map and a list in what is left. Lower than this the view is not fixed; the
+ * card grows and the page scrolls.
+ */
+export const TALL = '(min-height: 650px)';
 
 /**
  * Whether the window is that high; true where the browser cannot say, as the

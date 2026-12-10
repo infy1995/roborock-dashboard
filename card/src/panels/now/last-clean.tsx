@@ -5,7 +5,7 @@ import type { PanelProps } from '../../card/panels';
 import type { RecordSummary } from '../../data/types';
 import { beganAt, dayLabel, formatTime } from '../../format/dates';
 import { formatArea, formatDuration } from '../../format/values';
-import { focusIfLost } from '../../ui/focus';
+import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { Section } from '../../ui/section';
 import { LastSteps, PreviousCleans, Totals } from './recent';
@@ -40,11 +40,6 @@ function Newest({ data, nav, t, language }: PanelProps) {
       <PreviousCleans records={newest} nav={nav} t={t} language={language} />
     </>
   );
-}
-
-/** Whether the focus is inside the element, also in a shadow root. */
-function holdsFocus(element: Element | null): boolean {
-  return !!element && element.contains((element.getRootNode() as Document | ShadowRoot).activeElement);
 }
 
 function LastCleanSection({

@@ -2,7 +2,7 @@ import { render, type RefObject } from 'preact';
 import { useRef } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 import { mount, stubWidth } from '../testing/fake-hass';
-import { formFor, isFull, useForm, type Form } from './form';
+import { formFor, isFull, TALL, useForm, type Form } from './form';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -135,5 +135,12 @@ describe('useForm', () => {
     vi.stubGlobal('ResizeObserver', undefined);
     const root = await mount(<Probe />);
     expect(root.textContent).toBe('narrow');
+  });
+});
+
+describe('TALL', () => {
+  it('is a window of 650px', () => {
+    // Below it a panel view is not fixed: the card grows and the page scrolls.
+    expect(TALL).toBe('(min-height: 650px)');
   });
 });
