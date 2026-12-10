@@ -16,7 +16,13 @@ into `FRONTEND.md`.
 
 A change in `card/` or of what the card shows reads
 [FRONTEND.md](FRONTEND.md) first and keeps it: its layout, look, content, states,
-interaction and checks.
+interaction and checks. A change of what the card shows starts on the boards of
+`docs/design/card/`, which the owner approves before the change is planned, and
+is compared with the boards of the tabs and widths it touches (the table of
+their README): the differences that it introduces or leaves in what it changes
+are fixed or named in the pull request. Where no board shows the changed state,
+one is drawn or the pull request says that none exists; a fix that changes no
+state of a board says so (FRONTEND rule 10).
 
 ## Scope and safety
 
@@ -220,7 +226,11 @@ what the card shows or does (otherwise the `no-e2e` label), debug logging, a
 changelog entry where users need one (otherwise the `no-changelog` label and no
 entry), documentation, and up-to-date `AGENTS.md`, `ARCHITECTURE.md` and
 `FRONTEND.md`. A change of what the card shows is checked against
-[FRONTEND.md](FRONTEND.md). A missing one is an important finding.
+[FRONTEND.md](FRONTEND.md) and compared with the boards of the tabs and widths
+it touches in `docs/design/card/` (FRONTEND rule 10). A missing one is an
+important finding, and so is a missing comparison with those boards, a
+difference that the change introduces or leaves in what it changes and does not
+name, or a board left unchanged where the card deliberately differs from it.
 
 Every reviewer, person or agent, reads
 the review checklist in `.claude/skills/review-checklist/SKILL.md` before

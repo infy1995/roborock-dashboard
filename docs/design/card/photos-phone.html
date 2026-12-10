@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Photos on a phone</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0a0a0a}
+button{font:inherit}
+</style>
+</head>
+<body>
+<!-- Mockup board of the card (docs/design/card/README.md). Invented data. -->
+<div style="width:860px;box-sizing:border-box;background:#0a0a0a;color:#e1e1e1;font-family:Roboto,system-ui,sans-serif;font-size:14px;line-height:1.45;display:flex;gap:80px;align-items:flex-start">
+
+<div style="width:390px;box-sizing:border-box;padding:16px;background:#111111;display:flex;flex-direction:column;gap:12px">
+<div style="font-size:12px;color:#a8a8a8">1. Grid</div>
+<div style="display:flex;align-items:center;gap:10px"><b style="font-size:16px;font-weight:500">Demo robot</b><span style="display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;background:#262626;color:#a8a8a8;font-size:13px"><span style="width:8px;height:8px;border-radius:50%;background:#43a047"></span>Docked</span><span style="flex:1"></span><span style="display:inline-flex;align-items:center;gap:4px;color:#a8a8a8;font-size:13px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.67,4H15V2H9V4H7.33A1.33,1.33 0 0,0 6,5.33V20.67C6,21.4 6.6,22 7.33,22H16.67A1.33,1.33 0 0,0 18,20.67V5.33C18,4.6 17.4,4 16.67,4Z"/></svg>100%</span></div>
+<nav style="display:flex;border-bottom:1px solid #2e2e2e">
+<a href="#" style="flex:1;display:inline-flex;gap:6px;justify-content:center;align-items:center;height:44px;color:#a8a8a8;text-decoration:none;border-bottom:2px solid transparent"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12,2C14.65,2 17.19,3.06 19.07,4.93L17.65,6.35C16.15,4.85 14.12,4 12,4C9.88,4 7.84,4.84 6.35,6.35L4.93,4.93C6.81,3.06 9.35,2 12,2M3.66,6.5L5.11,7.94C4.39,9.17 4,10.57 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12C20,10.57 19.61,9.17 18.88,7.94L20.34,6.5C21.42,8.12 22,10.04 22,12A10,10 0 0,1 12,22A10,10 0 0,1 2,12C2,10.04 2.58,8.12 3.66,6.5M12,6A6,6 0 0,1 18,12C18,13.59 17.37,15.12 16.24,16.24L14.83,14.83C14.08,15.58 13.06,16 12,16C10.94,16 9.92,15.58 9.17,14.83L7.76,16.24C6.63,15.12 6,13.59 6,12A6,6 0 0,1 12,6Z"/></svg>Now</a>
+<a href="#" style="flex:1;display:inline-flex;gap:6px;justify-content:center;align-items:center;height:44px;color:#a8a8a8;text-decoration:none;border-bottom:2px solid transparent"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13.5,8H12V13L16.28,15.54L17,14.33L13.5,12.25V8M13,3A9,9 0 0,0 4,12H1L4.96,16.03L9,12H6A7,7 0 0,1 13,5A7,7 0 0,1 20,12A7,7 0 0,1 13,19C11.07,19 9.32,18.21 8.06,16.94L6.64,18.36C8.27,20 10.5,21 13,21A9,9 0 0,0 22,12A9,9 0 0,0 13,3"/></svg>History</a>
+<a href="#" aria-current="page" style="flex:1;display:inline-flex;gap:6px;justify-content:center;align-items:center;height:44px;color:#03a9f4;text-decoration:none;border-bottom:2px solid #03a9f4"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21,17H7V3H21M21,1H7A2,2 0 0,0 5,3V17A2,2 0 0,0 7,19H21A2,2 0 0,0 23,17V3A2,2 0 0,0 21,1M3,5H1V21A2,2 0 0,0 3,23H19V21H3M15.96,10.29L13.21,13.83L11.25,11.47L8.5,15H19.5L15.96,10.29Z"/></svg>Photos</a>
+</nav>
+<div style="display:flex;gap:8px;overflow-x:auto;scrollbar-width:none">
+<span style="flex:none;height:36px;padding:0 14px;border-radius:999px;background:rgba(3,169,244,.16);color:#03a9f4;display:inline-flex;align-items:center;font-size:13px">All 24</span>
+<span style="flex:none;height:36px;padding:0 14px;border-radius:999px;border:1px solid #3a3a3a;display:inline-flex;align-items:center;gap:6px;font-size:13px"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="color:#fdd835"><path fill="currentColor" d="M12,17.27L18.18,21L16.54,13.97L22,9.24L14.81,8.62L12,2L9.19,8.62L2,9.24L7.45,13.97L5.82,21L12,17.27Z"/></svg>Favorites 3</span>
+<span style="flex:none;height:36px;padding:0 14px;border-radius:999px;border:1px solid #3a3a3a;display:inline-flex;align-items:center;font-size:13px">Wires 5</span>
+<span style="flex:none;height:36px;padding:0 14px;border-radius:999px;border:1px solid #3a3a3a;display:inline-flex;align-items:center;font-size:13px">Footwear 4</span>
+</div>
+<div style="font-size:12px;color:#a8a8a8;padding-top:4px">Today</div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px">
+<div style="position:relative;aspect-ratio:1 / 1;border-radius:8px;background:linear-gradient(160deg,#5c4b3b,#3a3027)"><svg width="18" height="18" viewBox="0 0 24 24" aria-label="Favorites" role="img" style="position:absolute;top:6px;right:6px;color:#fdd835"><path fill="currentColor" d="M12,17.27L18.18,21L16.54,13.97L22,9.24L14.81,8.62L12,2L9.19,8.62L2,9.24L7.45,13.97L5.82,21L12,17.27Z"/></svg><span style="position:absolute;left:6px;bottom:6px;font-size:12px;color:#fff">Wire</span></div>
+<div style="position:relative;aspect-ratio:1 / 1;border-radius:8px;background:linear-gradient(160deg,#4a4540,#2e2a26)"><span style="position:absolute;left:6px;bottom:6px;font-size:12px;color:#fff">Footwear</span></div>
+<div style="position:relative;aspect-ratio:1 / 1;border-radius:8px;background:linear-gradient(160deg,#5a5047,#362f29)"><span style="position:absolute;left:6px;bottom:6px;font-size:12px;color:#fff">Sock</span></div>
+<div style="position:relative;aspect-ratio:1 / 1;border-radius:8px;background:linear-gradient(160deg,#514538,#30281f)"><span style="position:absolute;left:6px;bottom:6px;font-size:12px;color:#fff">Wire</span></div>
+<div style="position:relative;aspect-ratio:1 / 1;border-radius:8px;background:linear-gradient(160deg,#3f3a35,#25211d)"><span style="position:absolute;left:6px;bottom:6px;font-size:12px;color:#fff">Pet waste</span></div>
+<div style="position:relative;aspect-ratio:1 / 1;border-radius:8px;background:linear-gradient(160deg,#5c5045,#352d26)"><span style="position:absolute;left:6px;bottom:6px;font-size:12px;color:#fff">Scale</span></div>
+</div>
+<div style="font-size:12px;color:#a8a8a8;padding-top:4px">Yesterday</div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px">
+<div style="position:relative;aspect-ratio:1 / 1;border-radius:8px;background:linear-gradient(160deg,#4d4339,#2d2620)"><svg width="18" height="18" viewBox="0 0 24 24" aria-label="Favorites" role="img" style="position:absolute;top:6px;right:6px;color:#fdd835"><path fill="currentColor" d="M12,17.27L18.18,21L16.54,13.97L22,9.24L14.81,8.62L12,2L9.19,8.62L2,9.24L7.45,13.97L5.82,21L12,17.27Z"/></svg><span style="position:absolute;left:6px;bottom:6px;font-size:12px;color:#fff">Footwear</span></div>
+<div style="position:relative;aspect-ratio:1 / 1;border-radius:8px;background:linear-gradient(160deg,#584c40,#332b24)"><span style="position:absolute;left:6px;bottom:6px;font-size:12px;color:#fff">Wire</span></div>
+<div style="position:relative;aspect-ratio:1 / 1;border-radius:8px;background:linear-gradient(160deg,#463f37,#29241f)"><span style="position:absolute;left:6px;bottom:6px;font-size:12px;color:#fff">Power strip</span></div>
+</div>
+<p style="margin:0;font-size:12px;color:#a8a8a8">The filters scroll sideways. Three columns on a phone, more on a wider card. A tap opens the viewer.</p>
+</div>
+
+<div style="width:390px;box-sizing:border-box;padding:16px;background:#111111;display:flex;flex-direction:column;gap:12px">
+<div style="font-size:12px;color:#a8a8a8">2. Viewer (from the grid or from a pin)</div>
+<div style="display:flex;align-items:center;gap:8px">
+<button type="button" aria-label="Back to photos" style="width:44px;height:44px;border-radius:50%;border:0;background:#1c1c1c;color:#e1e1e1;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z"/></svg></button>
+<div style="flex:1"><h1 style="margin:0;font-size:16px;font-weight:500">Wire</h1><div style="font-size:12px;color:#a8a8a8">Today 19:24, accuracy 92%</div></div>
+</div>
+<div style="position:relative;border-radius:12px;overflow:hidden;aspect-ratio:4 / 3;background:#000">
+<svg viewBox="0 0 800 600" width="100%" height="100%" role="img" aria-label="Obstacle photo: wire on the floor" style="display:block">
+<defs><linearGradient id="flp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3027"/><stop offset="1" stop-color="#6b5845"/></linearGradient></defs>
+<rect width="800" height="600" fill="url(#flp)"/>
+<g stroke="#2a221b" stroke-width="3" opacity=".6"><path d="M0 140 L800 110 M0 300 L800 260 M0 470 L800 420"/></g>
+<path d="M-20 470 C120 400 240 500 360 410 S560 250 660 340 S760 430 820 380" fill="none" stroke="#111" stroke-width="26" stroke-linecap="round"/>
+<rect x="190" y="230" width="520" height="290" fill="none" stroke="#03a9f4" stroke-width="4" rx="6"/>
+</svg>
+<button type="button" aria-label="Previous obstacle" style="position:absolute;left:8px;top:50%;margin-top:-22px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(20,20,20,.72);color:#fff;display:grid;place-items:center"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15.41,16.58L10.83,12L15.41,7.41L14,6L8,12L14,18L15.41,16.58Z"/></svg></button>
+<button type="button" aria-label="Next obstacle" style="position:absolute;right:8px;top:50%;margin-top:-22px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(20,20,20,.72);color:#fff;display:grid;place-items:center"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z"/></svg></button>
+<span style="position:absolute;left:50%;bottom:10px;transform:translateX(-50%);padding:4px 12px;border-radius:999px;background:rgba(20,20,20,.72);color:#fff;font-size:13px">2 of 5</span>
+</div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+<button type="button" aria-pressed="true" style="height:48px;border-radius:999px;border:0;background:rgba(253,216,53,.14);color:#fdd835;display:inline-flex;align-items:center;justify-content:center;gap:8px"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12,17.27L18.18,21L16.54,13.97L22,9.24L14.81,8.62L12,2L9.19,8.62L2,9.24L7.45,13.97L5.82,21L12,17.27Z"/></svg>In favorites</button>
+<button type="button" style="height:48px;border-radius:999px;border:1px solid #3a3a3a;background:none;color:#e1e1e1;display:inline-flex;align-items:center;justify-content:center;gap:8px"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19M8,9H16V19H8V9M15.5,4L14.5,3H9.5L8.5,4H5V6H19V4H15.5Z"/></svg>Delete</button>
+</div>
+<div style="display:flex;gap:6px">
+<span style="flex:1;aspect-ratio:4 / 3;border-radius:6px;background:#4a3d30"></span>
+<span style="flex:1;aspect-ratio:4 / 3;border-radius:6px;background:#5c4b3b;outline:2px solid #03a9f4;outline-offset:2px"></span>
+<span style="flex:1;aspect-ratio:4 / 3;border-radius:6px;background:#3f3a35"></span>
+<span style="flex:1;aspect-ratio:4 / 3;border-radius:6px;background:#514538"></span>
+<span style="flex:1;aspect-ratio:4 / 3;border-radius:6px;background:#463f37"></span>
+</div>
+<p style="margin:0;font-size:12px;color:#a8a8a8">Swiping sideways changes the photo. With saving off there is no row with the star and delete.</p>
+</div>
+
+</div>
+</body>
+</html>

@@ -13,7 +13,7 @@ NPM_CACHE="$HOME/.cache/wsl-builds/npm-e2e"
 mkdir -p "$BUILD"
 exec 9>"$BUILD/lock"
 if ! flock -n 9; then
-  echo "waiting for another run of the browser tests"
+  echo "waiting for another run of the browser tests or of the mockup guard"
   flock 9
 fi
 copy_card
