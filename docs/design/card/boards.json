@@ -39,9 +39,26 @@
       "file": "now-cleaning-section-wide.html",
       "title": "Now in a wide section of a dashboard, medium arrangement",
       "width": 1440,
-      "height": 1190,
+      "height": 1206,
       "stage": "redesign",
       "demo": [{ "state": "cleaning", "view": "card", "width": 1200, "window": 900 }]
+    },
+    {
+      "file": "now-no-map-medium.html",
+      "title": "Now without a map, medium layout",
+      "width": 900,
+      "height": 1000,
+      "stage": "redesign",
+      "demo": [{ "state": "no-map", "view": "panel" }]
+    },
+    {
+      "file": "now-no-map-phone.html",
+      "title": "Now without a map, phone",
+      "width": 390,
+      "height": null,
+      "stage": "redesign",
+      "later": "The action buttons under the notice (Pause, To the dock), with the controls (a later stage).",
+      "demo": [{ "state": "no-map", "view": "card" }]
     },
     {
       "file": "now-docked-wide.html",
@@ -57,6 +74,15 @@
       "title": "Now docked, medium layout",
       "width": 900,
       "height": 1000,
+      "stage": "redesign",
+      "later": "The controls section, the room choice on the map and the station buttons of the Dock section.",
+      "demo": [{ "state": "long-clean", "view": "panel" }]
+    },
+    {
+      "file": "now-docked-cramped-medium.html",
+      "title": "Now docked, medium layout in a low window",
+      "width": 1280,
+      "height": 644,
       "stage": "redesign",
       "later": "The controls section, the room choice on the map and the station buttons of the Dock section.",
       "demo": [{ "state": "long-clean", "view": "panel" }]
