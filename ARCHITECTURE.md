@@ -4,7 +4,9 @@ What each part does and how data moves. The rules are in
 [AGENTS.md](AGENTS.md). Keep this file up to date: a pull request that changes
 modules or data flow changes it too. `tests/repo/test_architecture.py` checks that
 every module of the integration is named here and that the named files exist.
-What users see is described in [docs/](docs/README.md).
+What users see is described in [docs/](docs/README.md). `docs/design/` is
+contributor material, the card's mockups
+([docs/design/card](docs/design/card/README.md)), not user documentation.
 
 ## The integration
 
@@ -1163,6 +1165,7 @@ type-checks and lints them.
 | `scripts/wsl_card.sh` | Lints, tests and builds the card in WSL, using `scripts/card_common.sh`. |
 | `scripts/wsl_demo.sh` | Serves the card demo in WSL, from a copy of its own. |
 | `scripts/wsl_e2e.sh` | Runs the browser tests of the card in WSL, in the Playwright container, from a copy of its own. |
+| `scripts/wsl_mockup_guard.sh` | Renders the boards of `docs/design/card/` and the demo in the matching state side by side in WSL, in the Playwright container, using `scripts/mockup_guard.mjs`. |
 | `scripts/bump_version.py` | Bumps the version and rolls the changelog. |
 | `scripts/check_versions.py` | Checks that manifest, changelog and tag agree. |
 | `scripts/check_changelog.py` | The pull request check for a changelog entry. |

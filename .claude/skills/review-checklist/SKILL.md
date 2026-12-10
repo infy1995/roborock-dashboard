@@ -10,7 +10,7 @@ First review the change as you normally would, for correctness and the rules in
 `card/` or of what the card shows is also checked against
 [FRONTEND.md](../../../FRONTEND.md), each of its numbered rules; a broken one is
 a finding. Then go through
-these six checks: the kinds of problems that reviews here have passed and that
+these seven checks: the kinds of problems that reviews here have passed and that
 were found later. They add to the review and do not limit what you look for.
 
 Passing tests and high coverage answer none of them. Answer each one by trying
@@ -97,9 +97,25 @@ accepts.
 Found before: the changelog named a rule the card did not follow; the demo
 listed a clean that could not be opened.
 
+### 7. The boards and what the PR shows
+
+When the change alters what the card shows, open the boards of the tabs and
+widths it changes (the table of docs/design/card/README.md) and the demo in the
+same state side by side, for example with `scripts/wsl_mockup_guard.sh`
+([FRONTEND.md](../../../FRONTEND.md), rule 10). Every difference that the change
+introduces or leaves in what it changes is fixed, or named in the pull request
+with its reason; where the difference is deliberate, the board is changed in the
+same pull request. Where no board shows the changed state, one is drawn or the
+pull request says that none exists; a fix that changes no state of a board says
+so. Until the redesign is released the card differs from the boards marked
+`redesign`: a difference that the change neither introduces nor touches is not
+a finding. Skip a region of a board that its README marks as a later stage. The
+six checks above did not cover this: none of them compares the look with an
+approved target.
+
 ## The report
 
-Every review report ends with this table, all six rows filled. "Does not apply"
+Every review report ends with this table, all seven rows filled. "Does not apply"
 needs its reason. A report without it is not a finished review.
 
 | Check | What I tried | Result |
@@ -110,6 +126,7 @@ needs its reason. A report without it is not a finished review.
 | 4 Tests that cannot fail | | |
 | 5 Extremes | | |
 | 6 Promises | | |
+| 7 Boards | | |
 
 Under the table, list under **Not checked** everything you did not try and why,
 such as a demo you did not open or a case you only read; write "nothing" if

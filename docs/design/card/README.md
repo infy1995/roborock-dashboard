@@ -1,0 +1,84 @@
+# Mockup boards of the card
+
+The boards in this folder show the approved target of the card: what each tab
+looks like at the widths the card is used at. Each board is one static HTML
+page at a fixed size, with invented data (no real robot, map or photo; the robot
+is the demo's "Demo robot"); open it in any browser. The boards are drawn in
+Home Assistant's dark theme; the light theme is compared with them for the
+layout only.
+
+The design (the spec of a change) wins over a board. A board that the built card
+deliberately leaves is changed in the same pull request
+([FRONTEND.md](../../../FRONTEND.md), rule 10).
+
+## Status
+
+The redesign of the card is being built. Until it is released, the card differs
+from the boards marked `redesign`. A change compares only the boards of the tabs
+and widths it touches (the table below), and names only the differences that it
+introduces or leaves in what it changes.
+
+## Stages
+
+Each board has a stage, in the table below and in [boards.json](boards.json):
+
+- `now`: the card shows it;
+- `redesign`: the approved target, being built; the card does not show it yet;
+- `later`: a later stage.
+
+## Later stages
+
+Some boards show regions that come in a later stage. They are the target, but
+the card does not have them yet, so a comparison skips them:
+
+- the controls section (Clean, Whole home, Rooms, Zones, the settings, To the
+  dock): `now-docked-wide`, `now-docked-medium`, `now-docked-zones-wide`;
+- the room choice on the map: `now-docked-wide`, `now-docked-medium`,
+  `now-docked-phone`;
+- the zones on the map with Add zone: `now-docked-zones-wide`,
+  `now-docked-zones-phone`;
+- the station buttons of the Dock section (Empty the bin, Wash the mop, Stop
+  drying): every `now-docked-*` board;
+- with the controls (a later stage): the action buttons under the map, first
+  on a phone (Pause and To the dock in `now-cleaning-phone`, the start row and
+  the Clean section in `now-docked-phone` and `now-docked-zones-phone`), and
+  `now-settings-sheet-phone` as a whole (the settings sheet How to clean).
+
+[boards.json](boards.json) names them per board (`later`).
+
+## The boards
+
+The demo state is a scenario of the card demo (`card/demo/fake-hass.ts`), shown
+in English. Wide boards are compared with the panel view at 1440×900, medium
+boards with the panel view at 900×1000, phone boards with the card view 390 px
+wide at its full height. [boards.json](boards.json) holds the same table for the
+guard.
+
+| Board | Title | Size | Demo state | Stage |
+| --- | --- | --- | --- | --- |
+| [now-cleaning-wide](now-cleaning-wide.html) | Now, cleaning | 1440×900 | `cleaning`, panel | redesign |
+| [now-cleaning-medium](now-cleaning-medium.html) | Now, medium layout | 900×1000 | `cleaning`, panel | redesign |
+| [now-cleaning-phone](now-cleaning-phone.html) | Now on a phone | 390 wide | `cleaning`, card | redesign |
+| [now-docked-wide](now-docked-wide.html) | Now, docked | 1440×900 | `long-clean`, panel | redesign |
+| [now-docked-medium](now-docked-medium.html) | Now docked, medium layout | 900×1000 | `long-clean`, panel | redesign |
+| [now-docked-phone](now-docked-phone.html) | Now docked, phone | 390 wide | `long-clean`, card | redesign |
+| [now-docked-zones-wide](now-docked-zones-wide.html) | Now docked, zones | 1440×900 | `long-clean`, panel | redesign |
+| [now-docked-zones-phone](now-docked-zones-phone.html) | Now docked, zones, phone | 390 wide | `long-clean`, card | redesign |
+| [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 390×844 | none | later |
+| [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | redesign |
+| [history-medium](history-medium.html) | History, medium layout | 900×1000 | `past-map`, panel, History tab | redesign |
+| [history-phone](history-phone.html) | History on a phone | 860 wide (two screens of 390) | `past-map`, card, History tab: the list, then the fourth row opened | redesign |
+| [photos-wide](photos-wide.html) | Photos, grid | 1440×900 | `photos`, panel, Photos tab | redesign |
+| [photos-medium](photos-medium.html) | Photos, medium layout | 900×1000 | `photos`, panel, Photos tab | redesign |
+| [photos-phone](photos-phone.html) | Photos on a phone | 860 wide (two screens of 390) | `photos`, card, Photos tab: the grid, then the first photo opened | redesign |
+| [photo-viewer-wide](photo-viewer-wide.html) | Obstacle photo | 1440×900 | `photos`, panel, Photos tab, the first photo opened | redesign |
+| [system](system.html) | Card system | 1440 wide | none | redesign |
+
+## Comparing the card with the boards
+
+`scripts/wsl_mockup_guard.sh` puts each board beside the demo in its state, in
+the light and the dark theme, as PNG files outside the repository; a board
+without a demo state is rendered alone. It does not fail on a difference:
+whoever runs it looks at the pictures. How to run it is in
+[CONTRIBUTING.md](../../../CONTRIBUTING.md#mockups); when to run it is rule 10 of
+[FRONTEND.md](../../../FRONTEND.md).

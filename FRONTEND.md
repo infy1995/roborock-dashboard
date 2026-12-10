@@ -176,6 +176,20 @@ What the card does today, in every panel:
    a browser without container units.
 9. **Owner sees it first.** A change of the card's look is shown to the owner in
    screenshots of the demo (synthetic data only) before its pull request.
+10. **Mockup first.** A change of what the card shows starts on the boards in
+    [docs/design/card](docs/design/card/README.md): they are changed or drawn
+    first and the owner approves them before the change is planned. The boards
+    show the approved target; their README marks each board `now` (the card
+    shows it), `redesign` (approved, being built) or `later`, and the regions
+    that come in a later stage. Before the owner sees the screenshots of rule 9,
+    the change is compared side by side (`scripts/wsl_mockup_guard.sh`) with the
+    boards of the tabs and widths it touches (the table of the README). Every
+    difference that the change introduces or leaves in what it changes is fixed
+    or named in the pull request with its reason. Where no board shows the
+    changed state, one is drawn, or the pull request says that none exists.
+    Where the built card deliberately differs from a board, the board is changed
+    in the same pull request. A fix that changes no state of a board (a wording,
+    an error notice that no board draws) says so in the pull request.
 
 - Light and dark themes are checked too (rule 4). The specs take away container
   units with `withoutContainerUnits` of `card/e2e/card.ts`.
@@ -186,3 +200,8 @@ What the card does today, in every panel:
   a past clean: in view, one scrolling box, the wheel scrolls and Ctrl zooms, a
   tap hits a pin). The width and look specs walk the tabs by their buttons,
   so a new panel is checked by them without editing them.
+- `scripts/wsl_mockup_guard.sh` (rule 10) puts each board beside the demo; it
+  does not fail on a difference, so whoever runs it looks at the pictures. Which demo
+  state, panel and width belong to each board is in the table of the boards'
+  README; how to run it is in
+  [CONTRIBUTING.md](CONTRIBUTING.md#mockups).

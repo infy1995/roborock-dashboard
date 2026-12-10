@@ -1,0 +1,156 @@
+{
+  "about": "The boards of this folder and the demo state each one is compared with; see README.md. Read by scripts/mockup_guard.mjs. stage: now (the card shows it), redesign (the approved target, being built; the card does not show it yet) or later (a later stage); later names the regions of a board that come in a later stage. width and height are the size of the board's root element; a height of null: as tall as its content. A demo shot: state (a scenario of card/demo/fake-hass.ts), view (card or panel), and optionally tab (the English name of a tab button), click (a Playwright selector clicked after the tab) and wait (a selector of the card that shows the shot is ready). demo is null for a board with no demo state; a phone board that shows two screens has two shots.",
+  "boards": [
+    {
+      "file": "now-cleaning-wide.html",
+      "title": "Now, cleaning",
+      "width": 1440,
+      "height": 900,
+      "stage": "redesign",
+      "demo": [{ "state": "cleaning", "view": "panel" }]
+    },
+    {
+      "file": "now-cleaning-medium.html",
+      "title": "Now, medium layout",
+      "width": 900,
+      "height": 1000,
+      "stage": "redesign",
+      "demo": [{ "state": "cleaning", "view": "panel" }]
+    },
+    {
+      "file": "now-cleaning-phone.html",
+      "title": "Now on a phone",
+      "width": 390,
+      "height": null,
+      "stage": "redesign",
+      "later": "The action buttons under the map (Pause, To the dock), with the controls (a later stage).",
+      "demo": [{ "state": "cleaning", "view": "card" }]
+    },
+    {
+      "file": "now-docked-wide.html",
+      "title": "Now, docked",
+      "width": 1440,
+      "height": 900,
+      "stage": "redesign",
+      "later": "The controls section (Clean, Whole home, Rooms, Zones, the settings and To the dock), the room choice on the map and the station buttons of the Dock section.",
+      "demo": [{ "state": "long-clean", "view": "panel" }]
+    },
+    {
+      "file": "now-docked-medium.html",
+      "title": "Now docked, medium layout",
+      "width": 900,
+      "height": 1000,
+      "stage": "redesign",
+      "later": "The controls section, the room choice on the map and the station buttons of the Dock section.",
+      "demo": [{ "state": "long-clean", "view": "panel" }]
+    },
+    {
+      "file": "now-docked-phone.html",
+      "title": "Now docked, phone",
+      "width": 390,
+      "height": null,
+      "stage": "redesign",
+      "later": "The room choice on the map, the action buttons under the map and the Clean section (Clean, Whole home, Rooms, Zones, Settings), with the controls (a later stage), and the station buttons of the Dock section.",
+      "demo": [{ "state": "long-clean", "view": "card" }]
+    },
+    {
+      "file": "now-docked-zones-wide.html",
+      "title": "Now docked, zones",
+      "width": 1440,
+      "height": 900,
+      "stage": "redesign",
+      "later": "The zones on the map with Add zone, the controls section and the station buttons of the Dock section.",
+      "demo": [{ "state": "long-clean", "view": "panel" }]
+    },
+    {
+      "file": "now-docked-zones-phone.html",
+      "title": "Now docked, zones, phone",
+      "width": 390,
+      "height": null,
+      "stage": "redesign",
+      "later": "The zones on the map with Add zone, the action buttons under the map and the Clean section, with the controls (a later stage), and the station buttons of the Dock section.",
+      "demo": [{ "state": "long-clean", "view": "card" }]
+    },
+    {
+      "file": "now-settings-sheet-phone.html",
+      "title": "Settings sheet on a phone",
+      "width": 390,
+      "height": 844,
+      "stage": "later",
+      "later": "The whole board: the settings sheet How to clean over the docked Now tab, with the controls (a later stage).",
+      "demo": null
+    },
+    {
+      "file": "history-wide.html",
+      "title": "History",
+      "width": 1440,
+      "height": 900,
+      "stage": "redesign",
+      "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
+    },
+    {
+      "file": "history-medium.html",
+      "title": "History, medium layout",
+      "width": 900,
+      "height": 1000,
+      "stage": "redesign",
+      "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
+    },
+    {
+      "file": "history-phone.html",
+      "title": "History on a phone",
+      "width": 860,
+      "height": null,
+      "screens": "Two phone screens of 390 px: the list, and a clean opened from it.",
+      "stage": "redesign",
+      "demo": [
+        { "state": "past-map", "view": "card", "tab": "History" },
+        { "state": "past-map", "view": "card", "tab": "History", "click": ".record >> nth=3", "wait": ".past-map img.map" }
+      ]
+    },
+    {
+      "file": "photos-wide.html",
+      "title": "Photos, grid",
+      "width": 1440,
+      "height": 900,
+      "stage": "redesign",
+      "demo": [{ "state": "photos", "view": "panel", "tab": "Photos" }]
+    },
+    {
+      "file": "photos-medium.html",
+      "title": "Photos, medium layout",
+      "width": 900,
+      "height": 1000,
+      "stage": "redesign",
+      "demo": [{ "state": "photos", "view": "panel", "tab": "Photos" }]
+    },
+    {
+      "file": "photos-phone.html",
+      "title": "Photos on a phone",
+      "width": 860,
+      "height": null,
+      "screens": "Two phone screens of 390 px: the grid, and the viewer opened from it.",
+      "stage": "redesign",
+      "demo": [
+        { "state": "photos", "view": "card", "tab": "Photos" },
+        { "state": "photos", "view": "card", "tab": "Photos", "click": ".photo-tile >> nth=0", "wait": ".photo-viewer" }
+      ]
+    },
+    {
+      "file": "photo-viewer-wide.html",
+      "title": "Obstacle photo",
+      "width": 1440,
+      "height": 900,
+      "stage": "redesign",
+      "demo": [{ "state": "photos", "view": "panel", "tab": "Photos", "click": ".photo-tile >> nth=0", "wait": ".photo-viewer" }]
+    },
+    {
+      "file": "system.html",
+      "title": "Card system",
+      "width": 1440,
+      "height": null,
+      "stage": "redesign",
+      "demo": null
+    }
+  ]
+}

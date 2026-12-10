@@ -201,6 +201,31 @@ add the `no-e2e` label instead (adding or removing it runs the check again). Pul
 requests of `dependabot[bot]` pass. The check takes its script from the base
 branch, so a change to `scripts/check_e2e.py` takes effect after it is merged.
 
+### Mockups
+
+The boards in `docs/design/card/` show the approved target of the card: static
+HTML pages with invented data, opened in any browser. Their
+[README](docs/design/card/README.md) says what each board shows and which
+regions show a later stage. A change of what the card shows starts on them
+([FRONTEND.md](FRONTEND.md), rule 10).
+
+`wsl -- bash -l scripts/wsl_mockup_guard.sh [board ...]` puts each board beside
+the demo in the board's state; it does not compare them, whoever runs it looks
+at the pictures. A board is named by its file name, with or without `.html` or a
+path; without arguments it takes every board. It renders each board and the
+demo at the same size, in the light and the dark theme, in the Playwright
+container of the browser tests, and writes the two side by side as PNG files
+outside the repository. A phone board that shows two screens is 860 wide and
+stands beside two shots of 390. It fails only when a board or its demo state
+cannot be rendered, also when boards.json names a state, view or theme that the
+demo does not have. At the end it prints the folder, a new one under
+`~/.cache/wsl-builds/roborock-dashboard-guard/` per run, which also holds
+`notes.txt` (what each board was compared with, and text that is cut off or
+wraps), `run.log` and `demo.log`. Old folders there are not pruned; remove them
+by hand. It shares the lock of `wsl_e2e.sh`, so it waits instead of running
+beside the browser tests. CI does not run it, and `scripts/mockup_guard.mjs` is
+a tool outside the card, so the card's lint does not check it.
+
 ## Coverage
 
 Coverage shows what no test runs; it does not show that a test would notice a
