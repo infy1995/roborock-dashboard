@@ -156,6 +156,52 @@ nav button[aria-current] {
 .section-warning {
   border-color: var(--warning-color);
 }
+/* Icon and title on the left, an optional action on the right. */
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--secondary-text-color);
+}
+.section-head > .section-title {
+  flex: 1;
+  min-width: 0;
+}
+.section-warning .section-head > .icon {
+  color: var(--warning-color);
+}
+.section-action {
+  min-height: 40px;
+  padding: 0 4px;
+  color: var(--primary-color);
+  font-size: 13px;
+}
+/* Number tiles: a tinted area without a border, as many in a row as are 120px wide. */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+.stat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--secondary-background-color);
+}
+.stat > .icon {
+  flex: none;
+  color: var(--secondary-text-color);
+}
+.stat-label {
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.stat-value {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
 .section dl {
   border-top: 0;
 }
@@ -281,14 +327,24 @@ ol, ul {
 }
 .record {
   display: grid;
-  grid-template-columns: 3em minmax(0, 1fr);
+  grid-template-columns: minmax(3em, auto) minmax(0, 1fr) auto;
   column-gap: 8px;
-  align-items: baseline;
+  align-items: center;
+  box-sizing: border-box;
   width: 100%;
+  min-height: 40px;
   padding: 8px 0;
   color: var(--primary-text-color);
   line-height: 21px;
   text-align: left;
+}
+/* How the clean ended: its icon, in the colour of what it means. */
+.record-state {
+  display: grid;
+  color: var(--success-color, #43a047);
+}
+.record-state.interrupted {
+  color: var(--warning-color);
 }
 .record time {
   color: var(--secondary-text-color);
@@ -298,22 +354,19 @@ ol, ul {
 .record-line {
   display: block;
 }
-/* An interrupted clean: the diamond of a problem, and the word. */
-.interrupted {
-  display: flex;
+/* The result of a clean beside its facts: its icon and the word. */
+.result-mark {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
   color: var(--primary-text-color);
   font-size: 13px;
 }
-.interrupted::before {
-  content: '';
-  flex: none;
-  width: 7px;
-  height: 7px;
-  margin-left: 1px;
-  background: var(--warning-color);
-  transform: rotate(45deg);
+.result-mark > .icon {
+  color: var(--success-color, #43a047);
+}
+.result-mark.interrupted > .icon {
+  color: var(--warning-color);
 }
 .history > .notice:first-child:not(:last-child) {
   margin-bottom: 12px;
@@ -911,33 +964,43 @@ dt {
 /* A part: its name and what is left, with a thin bar of its life below. */
 .part {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 12px;
-  align-items: baseline;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  column-gap: 10px;
+  row-gap: 6px;
+  align-items: center;
   padding: 6px 0;
   line-height: 21px;
 }
-/* The share left on the first line, at the right whatever the name does; the
-   hours used below, small and quiet. */
+.part > .icon {
+  color: var(--secondary-text-color);
+}
+/* A part that is due: its icon and the word in the warning colour. */
+.part.due > .icon {
+  color: var(--warning-color);
+}
+/* The name with the hours used of its life below, small and quiet; the share
+   left at the right whatever the name does. */
+.part-text {
+  display: flex;
+  flex-direction: column;
+}
 .part-left {
-  grid-column: 2;
-  grid-row: 1;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 .part-used {
-  grid-column: 1 / -1;
   color: var(--secondary-text-color);
   font-size: 13px;
   line-height: 18px;
   font-variant-numeric: tabular-nums;
 }
 .part-left.replace {
-  color: var(--error-color, #db4437);
+  color: var(--warning-color);
   font-weight: 500;
 }
 .part-bar {
-  grid-column: 1 / -1;
+  grid-column: 2 / -1;
   height: 4px;
   margin-top: 4px;
   border-radius: 2px;
@@ -953,20 +1016,6 @@ dt {
 .previous-cleans li + li {
   border-top: 1px solid var(--divider-color);
 }
-/* The day and time on the left, wrapping if long; area and time on the right. */
-.previous-clean {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 0 12px;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 40px;
-  padding: 8px 0;
-  color: var(--primary-text-color);
-  line-height: 21px;
-  text-align: left;
-}
 .totals dl {
   max-width: none;
   margin-top: 8px;
@@ -976,9 +1025,6 @@ dt {
 }
 .totals dd {
   font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-.previous-clean > .secondary {
   text-align: right;
 }
 /* A larger card may show a taller map: as high as the window leaves below the

@@ -9,13 +9,14 @@ import { formatError, typeName, withAreaNames } from '../../format/labels';
 import { groupSteps } from '../../format/steps';
 import { DASH, formatArea, formatDuration } from '../../format/values';
 import type { MessageKey, Translate } from '../../i18n';
+import { FactList } from '../../ui/blocks';
 import { focusIfLost } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { scrollRegion } from '../../ui/region';
 import { Section } from '../../ui/section';
 import { Timeline } from '../../ui/timeline';
 import { PastMap, usePastMapShown } from './past-map';
-import { Interrupted } from './result';
+import { Result } from './result';
 
 interface DetailsProps extends PanelProps {
   recordId: number;
@@ -135,16 +136,9 @@ function Clean({
               })}
         </h2>
         <p class="result secondary">
-          {record.result === 'interrupted' ? <Interrupted t={t} /> : t('clean.completed')}
+          <Result result={record.result} t={t} />
         </p>
-        <dl>
-          {facts.map(([label, value]) => (
-            <div key={label}>
-              <dt>{t(label)}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
+        <FactList rows={facts.map(([label, value]) => [t(label), value])} />
       </Section>
       <PastSteps record={record} t={t} apart={separately} />
     </div>

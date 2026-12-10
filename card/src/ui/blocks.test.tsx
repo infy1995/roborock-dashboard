@@ -1,0 +1,206 @@
+import type { Part } from '../data/facts';
+import type { RecordSummary } from '../data/types';
+import { createTranslator } from '../i18n';
+import { mount } from '../testing/fake-hass';
+import { FactList, PartRow, RecordRow, Stat, StatGrid } from './blocks';
+import { ICONS } from './icons';
+import { Section } from './section';
+
+afterEach(() => document.body.replaceChildren());
+
+const t = createTranslator('en');
+const pl = createTranslator('pl');
+const path = (el: Element) => el.querySelector('path')!.getAttribute('d');
+
+describe('a section with an icon and an action', () => {
+  it('shows both and calls the action', async () => {
+    const onClick = vi.fn();
+    const root = await mount(
+      <Section class="totals" icon="totals" title="In total" action={{ label: 'History', onClick }}>
+        <p>All</p>
+      </Section>,
+    );
+    const head = root.querySelector('.section-head')!;
+    expect(path(head.querySelector('svg')!)).toBe(ICONS.totals);
+    expect(head.querySelector('h3.section-title')!.textContent).toBe('In total');
+    const button = head.querySelector('button')!;
+    expect(button.textContent).toBe('History');
+    expect(button.hasAttribute('aria-label')).toBe(false);
+    button.click();
+    expect(onClick).toHaveBeenCalledTimes(1);
+    // The section's children stay after the head.
+    expect(root.querySelector('section > p')!.textContent).toBe('All');
+  });
+
+  it('is only a title without either', async () => {
+    const root = await mount(<Section title="Plain" />);
+    expect(root.querySelector('.section-head')).toBeNull();
+    expect(root.querySelector('section > h3.section-title')!.textContent).toBe('Plain');
+  });
+
+  it('keeps the head with an action alone, which may have a name of its own', async () => {
+    const root = await mount(
+      <Section action={{ label: 'More', name: 'More of everything', onClick: () => {} }} />,
+    );
+    expect(root.querySelector('.section-head h3')).toBeNull();
+    expect(root.querySelector('.section-head button')!.textContent).toBe('More');
+    expect(root.querySelector('.section-head button')!.getAttribute('aria-label')).toBe('More of everything');
+  });
+});
+
+describe('the tiles', () => {
+  it('Stat shows its icon, label and value, and StatGrid holds them', async () => {
+    const root = await mount(
+      <StatGrid>
+        <Stat icon="area" label="Area" value="42 m²" />
+        <Stat icon="time" label="Time" value="52 min" />
+      </StatGrid>,
+    );
+    const stats = [...root.querySelectorAll('.stat-grid > .stat')];
+    expect(stats.map((stat) => stat.textContent)).toEqual(['Area42 m²', 'Time52 min']);
+    expect(stats.map((stat) => path(stat))).toEqual([ICONS.area, ICONS.time]);
+    expect(stats[0].querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
+  });
+});
+
+describe('FactList', () => {
+  it('leaves out null rows and keeps dashes', async () => {
+    const root = await mount(
+      <FactList
+        rows={[
+          ['Area', '42 m²'],
+          ['Passes', null],
+          ['Error', '–'],
+        ]}
+      />,
+    );
+    expect([...root.querySelectorAll('dl > div')].map((row) => [...row.children].map((c) => c.tagName))).toEqual([
+      ['DT', 'DD'],
+      ['DT', 'DD'],
+    ]);
+    expect([...root.querySelectorAll('dt')].map((el) => el.textContent)).toEqual(['Area', 'Error']);
+    expect([...root.querySelectorAll('dd')].map((el) => el.textContent)).toEqual(['42 m²', '–']);
+  });
+});
+
+const part = (value: Partial<Part>): Part => ({
+  key: 'filter',
+  percent: 72,
+  used: 42,
+  life: 150,
+  left: 0.72,
+  text: null,
+  overdue: false,
+  ...value,
+});
+
+describe('PartRow', () => {
+  const show = (value: Partial<Part>, translate = t) =>
+    mount(
+      <ul>
+        <PartRow part={part(value)} t={translate} language="en" />
+      </ul>,
+    );
+
+  it('shows the hours used of the life under the name, and Replace with a warning icon when due', async () => {
+    const ok = await show({});
+    expect(ok.querySelector('.part-name')!.textContent).toBe('Filter');
+    expect(ok.querySelector('.part-used')!.textContent).toBe('used 42 h of 150 h');
+    expect(ok.querySelector('.part-left')!.textContent).toBe('72%');
+    expect(path(ok.querySelector('.part')!)).toBe(ICONS.filter);
+    expect(ok.querySelector('.part')!.classList.contains('due')).toBe(false);
+    const due = await show({ key: 'side_brush', percent: 0, used: 210, life: 200, left: 0, overdue: true });
+    expect(due.querySelector('.part-left')!.textContent).toBe('Replace');
+    expect(due.querySelector('.part-left')!.classList.contains('replace')).toBe(true);
+    expect(due.querySelector('.part')!.classList.contains('due')).toBe(true);
+    expect(path(due.querySelector('.part')!)).toBe(ICONS.sideBrush);
+    expect(due.querySelector('.part-used')!.textContent).toBe('used 210 h of 200 h');
+  });
+
+  it.each([
+    ['main_brush', 'mainBrush'],
+    ['sensor', 'sensor'],
+    ['dock_brush', 'dockBrush'],
+    ['strainer', 'strainer'],
+  ] as const)('draws %s with its own icon', async (key, icon) => {
+    const root = await show({ key });
+    expect(path(root.querySelector('.part')!)).toBe(ICONS[icon]);
+  });
+
+  it('keeps the words of a part without hours, and a part of uses without them', async () => {
+    const words = await show({ percent: null, used: null, left: null, text: '3 weeks' });
+    expect(words.querySelector('.part-used')!.textContent).toBe('3 weeks left');
+    expect(words.querySelector('.part-left')).toBeNull();
+    expect(words.querySelector('.part-bar')).toBeNull();
+    const uses = await show({ key: 'dock_brush', used: null, percent: 70, left: 0.7 });
+    expect(uses.querySelector('.part-used')).toBeNull();
+    expect(uses.querySelector('.part-bar')!.getAttribute('style')).toMatch(/--left: ?0\.7/);
+  });
+
+  it('speaks Polish', async () => {
+    const root = await show({}, pl);
+    expect(root.querySelector('.part-used')!.textContent).toBe('zużycie 42 h z 150 h');
+  });
+});
+
+const record = { record_id: 7, begin: '2026-12-01T10:00:00+00:00' } as RecordSummary;
+const row = (props: Partial<Parameters<typeof RecordRow>[0]> = {}) =>
+  mount(
+    <RecordRow
+      record={record}
+      t={t}
+      when="10:00"
+      title="11 m² in 11 min"
+      source="Routine"
+      state="completed"
+      {...props}
+    />,
+  );
+
+describe('RecordRow', () => {
+  it('shows the state as a labelled icon, never a dot', async () => {
+    const done = await row();
+    const icon = done.querySelector('.record-state svg')!;
+    expect(icon.getAttribute('role')).toBe('img');
+    expect(icon.getAttribute('aria-label')).toBe('Completed');
+    expect(path(icon.parentElement!)).toBe(ICONS.completed);
+    const stopped = await row({ state: 'interrupted' });
+    const warning = stopped.querySelector('.record-state svg')!;
+    expect(warning.getAttribute('aria-label')).toBe('Interrupted');
+    expect(path(warning.parentElement!)).toBe(ICONS.warning);
+    // No text tick or dot beside the icon: the state is the icon alone.
+    expect(stopped.querySelector('.record-state')!.textContent).toBe('');
+  });
+
+  it('keeps data-record, aria-current and the label', async () => {
+    const onOpen = vi.fn();
+    const root = await row({ current: true, onOpen, state: 'interrupted' });
+    const button = root.querySelector('button')!;
+    expect(button.dataset.record).toBe('7');
+    expect(button.getAttribute('aria-current')).toBe('true');
+    expect(button.getAttribute('aria-label')).toBe('10:00, 11 m² in 11 min, Routine, Interrupted');
+    expect(button.querySelector('time')!.getAttribute('datetime')).toBe(record.begin);
+    expect([...button.querySelectorAll('.record-line')].map((line) => line.textContent)).toEqual([
+      '11 m² in 11 min',
+      'Routine',
+    ]);
+    button.click();
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not the current one without saying so', async () => {
+    const root = await row({ onOpen: () => {}, record: { ...record, begin: null } });
+    expect(root.querySelector('button')!.hasAttribute('aria-current')).toBe(false);
+    expect(root.querySelector('time')!.hasAttribute('datetime')).toBe(false);
+  });
+
+  it('is a plain row without onOpen, with its data-record and no label', async () => {
+    const root = await row({ class: 'previous-clean' });
+    expect(root.querySelector('button')).toBeNull();
+    const plain = root.querySelector('.record')!;
+    expect(plain.tagName).toBe('DIV');
+    expect(plain.className).toBe('record previous-clean');
+    expect((plain as HTMLElement).dataset.record).toBe('7');
+    expect(plain.hasAttribute('aria-label')).toBe(false);
+  });
+});

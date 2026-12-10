@@ -142,12 +142,15 @@ describe('history list', () => {
     ]);
   });
 
-  it('marks only interrupted cleans, and names every result in the label', async () => {
+  it('shows the result of every clean as a labelled icon, and names it in the label', async () => {
     const { root } = await show();
-    expect(rows(root).map((row) => row.querySelector('.interrupted')?.textContent)).toEqual([
-      undefined,
-      'Interrupted',
-      'Interrupted',
+    expect(
+      rows(root).map((row) => row.querySelector('.record-state svg')?.getAttribute('aria-label')),
+    ).toEqual(['Completed', 'Interrupted', 'Interrupted']);
+    expect(rows(root).map((row) => row.querySelector('.record-state')?.className)).toEqual([
+      'record-state completed',
+      'record-state interrupted',
+      'record-state interrupted',
     ]);
     expect(root.textContent).not.toContain('Completed');
     expect(rows(root).map((row) => row.getAttribute('aria-label'))).toEqual([

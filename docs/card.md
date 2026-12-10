@@ -138,7 +138,7 @@ nothing on the vacuum; there are no buttons in them.
 - **Parts** read as in the maintenance screen of the Roborock app. The filter,
   the main brush, the side brush and the sensors show the share of their life
   left on the right (150, 300, 200 and 30 hours; rounded up, as the app does),
-  below it the whole hours used, for example "used 18 h", and a thin bar of what
+  below the name the hours used of its life, for example "used 18 h of 150 h", and a thin bar of what
   is left. The dock's brush and strainer count uses instead of hours: their
   share left and the bar. A part past its life reads "Replace", with an empty
   bar. A time in a unit the card does not know is shown as Home Assistant words
@@ -286,8 +286,8 @@ turned them on and they double the pins, turn them off there.
 
 The past cleans of the [clean history](entities.md#clean-history), grouped by
 day, the newest first. A row shows the time the clean began, the area including
-repeated passes and the duration, and below them how it was started. Interrupted
-cleans are marked; screen readers hear the result of every clean.
+repeated passes and the duration, and below them how it was started. At the right of the row an icon says how the clean ended: a check mark in a circle for a completed one, a
+warning triangle for an interrupted one. Screen readers hear the result of every clean.
 
 The list starts with the 20 newest cleans, and "Show older" adds 20 more. While
 the history is first being filled, "Loading older cleans" stands above it. If

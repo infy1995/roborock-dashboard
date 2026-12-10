@@ -744,7 +744,7 @@ test('three columns stay while a clean has nothing for the tiles yet', { tag: '@
   expect(beside.width).toBe(SIDE);
 });
 
-test('the cleans before the last one keep area and time on the right of a long day', async ({
+test('the cleans before the last one keep the result icon on the right of a long day', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 700 });
@@ -753,12 +753,17 @@ test('the cleans before the last one keep area and time on the right of a long d
   await expect(rows).toHaveCount(3);
   const place = await rows.evaluateAll((found) =>
     found.map((row) => {
-      const when = row.querySelector('.previous-when')!.getBoundingClientRect();
-      const what = row.querySelector('.secondary')!.getBoundingClientRect();
-      return [Math.round(what.right - row.getBoundingClientRect().right), what.left > when.left, Math.abs(what.top - when.top) < 6];
+      const when = row.querySelector('time')!.getBoundingClientRect();
+      const what = row.querySelector('.record-text')!.getBoundingClientRect();
+      const state = row.querySelector('.record-state')!.getBoundingClientRect();
+      return [
+        Math.round(state.right - row.getBoundingClientRect().right),
+        what.left >= when.right - 1,
+        state.left >= what.right - 1,
+      ];
     }),
   );
-  // Right, beside the day and time, on its first line, whatever wraps.
+  // The icon at the right edge, after the day and time and the text, whatever wraps.
   expect(place).toEqual(place.map(() => [0, true, true]));
 });
 
@@ -775,21 +780,21 @@ test('the tiles say what is due and what to look at', async ({ page }) => {
   ]);
   // As the Roborock app: the share left and the hours used.
   await expect(parts.locator('.part-left')).toHaveText(['88%', '94%', 'Replace', '58%', '70%', '31%']);
-  await expect(parts.locator('.part-used')).toHaveText(['used 18 h', 'used 19 h', 'used 200 h', 'used 13 h']);
-  // The share on the first line of each row, level with the name, all at the same right edge.
+  await expect(parts.locator('.part-used')).toHaveText(['used 18 h of 150 h', 'used 19 h of 300 h', 'used 200 h of 200 h', 'used 13 h of 30 h']);
+  // The share level with the middle of the name and the hours, all at the same right edge.
   await expect(async () => {
     const level = await parts.evaluateAll((rows) =>
       rows.map((row) => {
-        const name = row.querySelector('.part-name')!.getBoundingClientRect();
+        const text = row.querySelector('.part-text')!.getBoundingClientRect();
         const left = row.querySelector('.part-left')!.getBoundingClientRect();
-        return [Math.round(left.top - name.top), Math.round(left.right)];
+        return [Math.round(left.top + left.height / 2 - (text.top + text.height / 2)), Math.round(left.right)];
       }),
     );
-    expect(level.map(([top]) => top)).toEqual(level.map(() => 0));
+    expect(level.every(([middle]) => Math.abs(middle) <= 1)).toBe(true);
     expect(new Set(level.map(([, right]) => right)).size).toBe(1);
   }).toPass({ timeout: 5000 });
-  // "Replace" in the error colour, its bar empty; the others filled by what is left.
-  await expect(parts.locator('.replace')).toHaveCSS('color', 'rgb(219, 68, 55)');
+  // "Replace" in the warning colour, its bar empty; the others filled by what is left.
+  await expect(parts.locator('.replace')).toHaveCSS('color', 'rgb(255, 166, 0)');
   await expect(parts.nth(2).locator('.part-bar')).toHaveAttribute('style', /--left: ?0;?$/);
   await expect(parts.nth(4).locator('.part-bar')).toHaveAttribute('style', /--left: ?0\.7;?$/);
   // A warning has the frame and the mark of a warning.
@@ -807,7 +812,7 @@ test('while cleaning the tiles show how far the clean is, then the parts after i
   await expect(tiles(card).locator('h3')).toHaveText(['This clean']);
   await expect(tiles(card).locator('.progress dd')).toHaveText(['45 %', '14 m²', '18 min']);
   // The title above its rows, also in a wide card, whose clean in History is a grid.
-  const title = await box(tiles(card).locator('.progress h3'));
+  const title = await box(tiles(card).locator('.progress .section-head'));
   const rows = await box(tiles(card).locator('.progress dl'));
   expect(rows.y).toBeGreaterThanOrEqual(title.y + title.height);
   expect(rows.x).toBe(title.x);

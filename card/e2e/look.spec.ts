@@ -55,7 +55,7 @@ const look = (panel: Element) => {
     titles: [
       ...new Set(
         [...panel.querySelectorAll('h3')].map((title) =>
-          title.matches('.section > .section-title')
+          title.matches('.section > .section-title, .section > .section-head > .section-title')
             ? style(title, ['font-size', 'font-weight', 'line-height', 'color'])
             : `not a section title: ${title.textContent}`,
         ),

@@ -269,7 +269,8 @@ The critical modules are those where a bug costs most or shows least:
   configuration (`src/card/config.ts`), asking for an obstacle's photo
   (`src/ui/obstacles.tsx`), starring and deleting photos
   (`src/panels/photos/`), zoom and pan of the map (`src/ui/zoom*.ts`), and the
-  icon map, one glyph for each meaning (`src/ui/icons.ts`).
+  icon map, one glyph for each meaning (`src/ui/icons.ts`), and the blocks of
+  tiles, rows, parts and cleans that Now and History share (`src/ui/blocks.tsx`).
 
 The rest (entities, the config flow, the release helpers, layout and
 presentation of the card) only has the overall minimums. With today's suites

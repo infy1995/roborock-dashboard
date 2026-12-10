@@ -93,6 +93,7 @@
   "now.details": "Details",
   "now.previous_cleans": "Before that",
   "now.totals": "In total",
+  "now.all_cleans": "All cleans in History",
   "totals.count": "Cleans",
   "totals.area": "Area",
   "totals.time": "Time",
@@ -437,6 +438,6 @@
   "part.sensor": "Sensors",
   "part.dock_brush": "Dock brush",
   "part.strainer": "Dock strainer",
-  "part.used": "used {hours} h",
+  "part.used_of": "used {used} h of {life} h",
   "part.replace": "Replace"
 }

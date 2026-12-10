@@ -6,11 +6,11 @@ import { beganAt, dayLabel, formatTime } from '../../format/dates';
 import { typeName } from '../../format/labels';
 import { formatArea, formatDuration } from '../../format/values';
 import type { Translate } from '../../i18n';
+import { RecordRow } from '../../ui/blocks';
 import { focusIfLost } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { scrollRegion } from '../../ui/region';
 import { Section } from '../../ui/section';
-import { Interrupted } from './result';
 
 interface ListProps extends PanelProps {
   /** The clean whose row gets the focus back when the list returns. */
@@ -52,25 +52,17 @@ function Row({
     area: formatArea(record.cleaned_area_m2, language),
     duration: formatDuration(record.duration_s, t),
   });
-  const start = typeName('start_type', record.start_type, t);
-  const result = t(`clean.${record.result}`);
   return (
-    <button
-      type="button"
-      class="record"
-      data-record={record.record_id}
-      aria-current={current ? 'true' : undefined}
-      // Only interrupted cleans are marked; the label names every result.
-      aria-label={t('history.row', { time, clean, start, result })}
-      onClick={onOpen}
-    >
-      <time dateTime={record.begin ?? undefined}>{time}</time>
-      <span>
-        <span class="record-line">{clean}</span>
-        <span class="record-line secondary">{start}</span>
-        {record.result === 'interrupted' && <Interrupted t={t} />}
-      </span>
-    </button>
+    <RecordRow
+      record={record}
+      t={t}
+      when={time}
+      title={clean}
+      source={typeName('start_type', record.start_type, t)}
+      state={record.result}
+      current={current}
+      onOpen={onOpen}
+    />
   );
 }
 
