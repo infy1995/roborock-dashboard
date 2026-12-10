@@ -28,11 +28,16 @@ Home Assistant's dark theme has `#9b9b9b`.
 The map of "Now" is drawn straight on the card, with no panel of its own behind
 it (the boards of "Now" had a dark one; the History boards, which come with
 their own stage, still do). A box of the zones that scrolls fades out over its
-last 24 px, to what lies behind it, while more lies below it; the boards draw
-that (a mask on the scrolling region) where the demo's content overflows: the
-list of the medium and low boards, the docked wide boards and the steps of the
-timeline or the last clean. Where all fits (the list and timeline of
-`now-cleaning-wide`) the region is drawn without it.
+last 24 px, to what lies behind it, while more lies below it; a board draws
+that (a mask on the scrolling region) exactly where its own region holds more
+than it shows, as it stands: the list of `now-cleaning-medium`,
+`now-no-map-medium`, `now-docked-wide`, `now-docked-zones-wide`,
+`now-docked-medium` and `now-docked-cramped-medium`, the timeline of
+`now-cleaning-medium`, the last clean of `now-docked-wide`,
+`now-docked-zones-wide` and `now-docked-medium`, and Szczegoly of
+`now-docked-cramped-medium`. Where all fits (the timeline of
+`now-cleaning-wide`, `now-cleaning-rooms-wide` and `now-no-map-medium`) the
+region is drawn without it.
 
 The design (the spec of a change) wins over a board. A board that the built card
 deliberately leaves is changed in the same pull request
