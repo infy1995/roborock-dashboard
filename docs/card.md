@@ -3,10 +3,14 @@
 The card shows one vacuum: its name and battery level, a "Now" panel with the
 current clean or the last one, a "History" panel with the past cleans and, for a
 vacuum with obstacle photos, a "Photos" panel with the saved ones. It controls
-nothing on the vacuum. The only things it changes are the saved photos in your
-Home Assistant: you can [add them to favorites and delete them](#photos), and
-with saving on, a photo you open [on the map](#obstacles-on-the-map) is saved,
-except [one deleted before or one that cannot be written](photos.md#a-photo-from-the-map).
+nothing on the vacuum. The only things it changes are the saved photos and maps
+in your Home Assistant: you can [add photos to favorites and delete
+them](#photos), with saving on, a photo you open
+[on the map](#obstacles-on-the-map) is saved, except
+[one deleted before or one that cannot be written](photos.md#a-photo-from-the-map),
+and with "Keep maps of past cleans" on, opening a past clean whose map is not
+kept yet may make the integration read and keep it (see
+[Map of the clean](#map-of-the-clean)).
 
 ## Adding it
 
@@ -61,7 +65,7 @@ clean (the details) on the right.
 | Width inside the card | Layout |
 | --- | --- |
 | below 700 px (a phone, most columns of a dashboard) | One column: the warnings, the map, then, while cleaning, "This clean", the timeline, "Before that", the parts and the totals; between cleans the last clean, the Dock, the parts, "Before that" and the totals. |
-| 700 to 1299 px (for example a panel view on a laptop) | The list on the left (a third of the width, 280 to 340 px), on its right the map, and below the map (in this side column) the timeline or the last clean. "Before that" is in the list: above the parts while the vacuum cleans, between the parts and the totals between cleans. |
+| 700 to 1299 px (for example a panel view on a laptop) | The list on the left (30% of the width, 280 to 340 px), on its right the map, and below the map (in this side column) the timeline or the last clean. "Before that" is in the list: above the parts while the vacuum cleans, between the parts and the totals between cleans. |
 | from 1300 px (for example a panel view on a monitor, or on a laptop with the side bar of Home Assistant closed) | Three columns: the list (340 px) on the left, the map in the middle, the timeline or the last clean (340 px) on the right, with "Before that" under it. "Now" is then at most 100rem wide (1600 px at the default text size), in the middle of the card. |
 
 Without a map, the line "No map" stands where the map was and the timeline or
@@ -279,17 +283,16 @@ are larger on a larger map and keep their size when you zoom.
 Pins that would cover each other become one pin with their count (more than 99
 reads "99+"). Zooming in separates those that can be separated.
 
-Select a pin to see the obstacle: its name, how sure the robot was, if it said
-so, and its photo. On a phone (a window up to 600 px wide or up to 500 px high)
-the view fills the screen and "Back" closes it; on a larger screen it is a popup,
-closed with its button, the Escape key or a click beside it. For a pin of
-several obstacles, "Previous" and "Next" step through them. The view stays open
-when a clean starts or ends, and closes when its obstacle leaves the map.
+Select a pin to see the obstacle in the [photo viewer](#the-photo-viewer): its
+name, how sure the robot was, if it said so, and its photo. For a pin of several
+obstacles, "Previous photo" and "Next photo" and the strip of photos step
+through them. The viewer stays open when a clean starts or ends, and closes when
+its obstacle leaves the map.
 
 A photo that is [saved](photos.md) shows at once. Otherwise the integration asks
 the robot for that one photo, which can take a while ("Loading…"); with saving
 off it is [shown and not saved](photos.md#a-photo-from-the-map). Instead of the
-photo the view may say:
+photo the viewer may say:
 
 | Text | Meaning |
 | --- | --- |
@@ -308,11 +311,14 @@ turned them on and they double the pins, turn them off there.
 
 ## History
 
-The past cleans of the [clean history](entities.md#clean-history), grouped by
-day, the newest first. A row shows the time the clean began, the area including
+The past cleans of the [clean history](entities.md#clean-history), in one list
+grouped by day under a small label (Today, Yesterday, then the date), the newest
+first. A row shows the time the clean began, the area including
 repeated passes and the duration, and below them how it was started. At the
 right of the row an icon says how the clean ended: a check mark in a circle for a completed one, a warning triangle for an
-interrupted one. Screen readers hear the result of every clean.
+interrupted one; on a phone an arrow follows it, as the row opens the clean in
+place of the list. The clean shown beside the list has its row tinted. Screen
+readers hear the result of every clean, and the day as they enter its cleans.
 
 The list starts with the 20 newest cleans, and "Show older" adds 20 more. While
 the history is first being filled, "Loading older cleans" stands above it. If
@@ -327,16 +333,21 @@ side by side, on the same [three zones](#where-things-stand) as "Now":
 
 | Width inside the card | Layout |
 | --- | --- |
-| below 700 px | The list, or the clean you selected with "Back" to the list above its map, its details and its [timeline](#timeline). |
+| below 700 px | The list, or the clean you selected: "‹ History" back to the list, the day and time of the clean, its map, its details and its [timeline](#timeline). |
 | 700 to 1299 px | The list in a column on the left; on the right the [map of the clean](#map-of-the-clean), with the details and the timeline under it. |
-| from 1300 px | Three columns: the list, the map of the clean, and its details with the timeline. |
+| from 1300 px | Three columns: the list; the map of the clean with its day and time and its details under it; the timeline. A clean without a timeline takes the two right columns. |
 
 As with the [map](#map), the card returns to fewer columns only 24 px below
 those widths. The list scrolls by itself, also in a card, at most as high as
 the window less 14 rem (at least 28 rem, never higher than the window), and stays
 where you scrolled it when a new clean arrives; when you open the history again,
 it shows the row of the clean you opened. In a [panel view](#panel-view) the map
-stays in view while the details scroll.
+stays in view while the details scroll. In three columns of a panel view whose
+window is too low for the map with the details under it (16 rem of map), the
+day and time and the details move to the third column above the timeline and
+scroll with it. They come back under the map only when the window has grown
+well beyond that height (about 150 px more than where they moved, so that the
+card does not flip at the edge); opening another clean measures again.
 
 Until you select a clean, the newest one is shown, and its row is marked. A clean
 that arrives later does not take its place while the list holds the shown one. The
@@ -346,23 +357,26 @@ for it, which may show "Loading…" while the integration asks the robot. When t
 card is narrowed to one column, that clean is closed again, while a clean you selected
 stays open. While the history is loading, empty or cannot be loaded, its notice
 stands alone across the card; from 700 px a clean you opened meanwhile stays
-beside it, below that the clean replaces the list and the notice until "Back".
+beside it, below that the clean replaces the list and the notice until "‹ History".
 
 ### Details of a clean
 
-Select a clean to see its details:
+Select a clean to see its details, four tiles and then rows, with a dash for a
+value the robot did not report:
 
 | Detail | Meaning |
 | --- | --- |
 | Area | The cleaned area including repeated passes, as in the Roborock app. |
-| Duration, End | The cleaning time and the time of day the clean ended. |
-| Started from, Type, Finish reason | How it was started, what was cleaned and why it ended. |
-| Passes, Mop washes | The number of passes and of mop washes the robot recorded. |
+| Time | The cleaning time and the time of day the clean ended, for example "15 min, until 09:00". |
+| Mop washes | The number of mop washes the robot recorded. |
 | Dust emptying | The number of times the dock emptied the dust bin, if the vacuum reports a number; otherwise "Yes" or "No". |
+| Started from, Type, Finish reason | How it was started, what was cleaned and why it ended. |
+| Passes | The number of passes the robot recorded. |
 | Error | The robot error recorded for the clean by name, or "None". |
 
 Above them are the day and time the clean began and whether it was completed or
-interrupted. In one column "Back" returns to the list; the opened clean stays
+interrupted, as an icon and its word. In one column "‹ History" returns to the
+list (screen readers hear "Back to History"); the opened clean stays
 open while you look at "Now". Open details follow the history: if the record
 changes, as after its [second read](entities.md#clean-history), they show the new
 values. A clean that cannot be read right now says so; open it again later.
@@ -382,9 +396,12 @@ fills its place and stays in view while the details scroll, and the wheel alone
 zooms it, as on "Now"; elsewhere the wheel scrolls the page and Ctrl with the
 wheel zooms. On a phone it is at most half the window high.
 
-A pin opens the obstacle as on "Now", with the photo saved for it if the
-integration saved one ([photos](photos.md)), otherwise "No photo". The card never
-asks the robot for the photo of an obstacle of a past clean.
+A pin opens the obstacle in the [photo viewer](#the-photo-viewer) as on "Now",
+with the photo saved for it if the integration has it ([photos](photos.md)),
+otherwise "No photo": also a photo saved after the clean was read, and "No
+photo" for one deleted since. A saved photo can be added to favorites and
+deleted there. The card never asks the robot for the photo of an obstacle of a
+past clean.
 
 With the option "Keep maps of past cleans" on, the integration keeps the map of
 each clean that finishes while this Home Assistant runs. When you select a clean
@@ -404,9 +421,11 @@ map of the same floor as it is today, never the map of another floor:
 
 ### Timeline
 
-"Timeline", below the details or, in a wide card, beside them, shows the steps of
+"Timeline", below the details or, in three columns, beside them, shows the steps of
 the clean, chosen and worded as [while the vacuum cleans](#while-the-vacuum-cleans),
-but all of them at once and with no room marked as being cleaned. In place of the
+but all of them at once, from the first, and with no room marked as being
+cleaned. In three columns of a panel view its title stays in place and only the
+steps scroll; in a lower window it scrolls with the details above it. In place of the
 steps it may say:
 
 | Text | Meaning |
@@ -447,43 +466,52 @@ the card has the data of the vacuum, and is left out if that data cannot be
 loaded. A tab you have open is not taken away: after the last photo goes, it
 says why no more come (see below), and it is gone once you choose another.
 
-The photos are grouped by the day they were saved, the newest first. Each shows
-the name of the obstacle and the time, and a star if it is a favorite; screen
-readers also hear how sure the robot was, and "favorite". The buttons above
-choose which ones you see:
+The photos are grouped by the day they were saved, the newest first, as the
+cleans of History are. Each tile shows its photo with the name of the obstacle
+and the time on a dark band (on a phone the name only, three square tiles in a
+row), and a star if it is a favorite; screen readers also hear the time, how
+sure the robot was, and "favorite". The filters in the section "Show" (beside
+the photos on a wider screen, above them on a phone) choose which ones you see,
+each with how many photos it holds:
 
 | Filter | Shows |
 | --- | --- |
-| All | Every saved photo. |
-| Pets | The photos of pets. |
-| Obstacles | All the others. |
-| Favorites | The favorites. |
+| All | Every saved photo. Always there. |
+| Favorites | The favorites. Always there; while photos are saved, the one filter that can be empty (with none saved, All shows 0 too). |
+| A kind of obstacle ("Obstacle type": Footwear, Pet, Wire, …) | The photos of that kind. Only kinds with at least one photo have a filter, in the order of their names, "Other" last (obstacles the robot did not name, or whose code this version does not know). When the last photo of the kind you chose goes, its filter goes and the card shows All. |
 
-Select a photo to see it large, with its name, day, time and, if the robot gave
-one, the accuracy. It takes the place of the list, and "Back" returns to where
-you were.
+Under the filters one line says why no new photos come while photos are listed:
+"Saving is off. …" or "Obstacle photos are off in the Roborock app, so no new
+ones come."
 
-- "Add to favorites" keeps a photo from expiring; "Remove from favorites" lets it
-  expire again. If a photo would be
-  [deleted outside favorites](photos.md#favorites-and-delete), the card asks
-  "Outside favorites, this photo will be deleted. Remove it from favorites?"
-  first.
-- "Delete" asks "Delete this photo?" and then removes it for good.
-- While a change of a photo is being saved, these buttons wait for it, also
-  when you go back, open another tab, and open the photo again, so a double
-  click does not undo it.
-- If you go back while the change is being saved and the photo then leaves the
-  list (deleted, or out of Favorites), the focus moves to the photo next to it;
-  the page is not scrolled.
+On a wide screen (three columns, from about 1300 px of the card) the photo of
+the chosen filter that is shown stands beside the photos, its tile ringed: at
+first the newest, and the one you select after that. The arrow keys step
+through the filter while the focus is in it, and "Open full view" in the
+corner of the picture opens it in the [photo viewer](#the-photo-viewer) over
+the window; when that closes, the photo shown last stays beside the photos and
+the focus is back on "Open full view", as long as that photo is still in the
+filter. If it left it (you removed its star in Favorites), the next photo of
+the filter, else the one before, is shown beside the photos instead and the
+focus goes to its tile (with none left, to the first filter). In a card on such a screen the photos
+scroll on their own beside it, at most as high as the window less about 14rem,
+so that the photo stays in view. On a narrower screen there is no photo beside
+them: select a photo to see it in the viewer, over the list, with the photos of
+the chosen filter to step through. The list stays as it was under it; when the
+viewer closes, the photo shown last has the focus. If the card becomes narrower
+than three columns, the photo beside the list goes (an open question with it)
+and the focus, if it was there, moves to its tile; a viewer open over the
+window stays.
 
 Any user who can sign in to your Home Assistant can add photos to favorites,
-remove them and delete them. Other open cards show the change too, and an opened
-photo that is deleted elsewhere or expires closes.
+remove them and delete them. Other open cards show the change too, and a photo
+shown in the viewer that is deleted elsewhere or expires closes it.
 
 If a change cannot be saved, the card says so with a code:
 
-- With the photo: "The change could not be saved". It goes when you make
-  another change of the photo or leave it.
+- In the viewer: "The change could not be saved", or "This photo was already
+  deleted." when it was gone. It goes when you make another change of the photo
+  or close the viewer.
 - Over the list, when the answer comes after you left the photo, also on another
   tab: one notice for each such photo, which names it while it is listed, as in
   "The change to the photo "Pet, 11:00" could not be saved". These go when you
@@ -491,9 +519,9 @@ If a change cannot be saved, the card says so with a code:
 
 The links of the pictures stop working after a day and when Home Assistant
 restarts. When a picture does not load, the card asks for new links by itself,
-and its frame stays empty meanwhile. If the new link does not load either, the
-frame says "The picture could not be loaded", and screen readers hear "picture
-not loaded" with its tile.
+and its frame stays empty meanwhile, also in the viewer. If the new link does
+not load either, the frame says "The picture could not be loaded", and screen
+readers hear "picture not loaded" with its tile.
 
 Instead of photos the panel may say the first of these that applies:
 
@@ -505,6 +533,60 @@ Instead of photos the panel may say the first of these that applies:
 | No photos yet. They appear after a clean in which the vacuum saw an obstacle. | Everything is on and nothing is saved so far (see [what is saved](photos.md#what-is-saved-and-when)). |
 | The photos cannot be read. See the log of Home Assistant. | The list of saved photos cannot be used (see [Troubleshooting](troubleshooting.md#common-checks)). |
 | No photos in this filter. | There are photos, but none that the chosen filter shows. |
+
+### The photo viewer
+
+One viewer shows a photo wherever it is opened: from a pin of the map of "Now",
+from a pin of the [map of a past clean](#map-of-the-clean), and from
+[Photos](#photos). It shows the kind of the obstacle, its name, the day and time
+the photo was saved and how sure the robot was ("Today, 19:24, accuracy 92%"),
+the photo whole, and, for several, "Previous photo" and "Next photo" over it,
+where it is among them ("2 of 5") and a strip of the photos around it (at most
+seven, four on a full screen). The arrow keys step too while the viewer has the
+focus, and on a touch screen a swipe to the side does.
+
+On a phone (a window up to 600 px wide or up to 500 px high) it fills the screen
+and "Back to the map" or "Back to photos" closes it; on a larger screen it is a
+popup, closed with its button, the Escape key or a click beside it. In a low
+window the viewer scrolls as a whole; nothing inside it scrolls.
+
+A photo that Home Assistant [saved](photos.md) has two buttons, also with saving
+off:
+
+- "Add to favorites" keeps a photo from expiring; "Remove from favorites" lets it
+  expire again. If a photo would be
+  [deleted outside favorites](photos.md#favorites-and-delete), the card asks
+  "Outside favorites, this photo will be deleted. Remove it from favorites?"
+  first.
+- "Delete" asks "Delete this photo?" and then removes it for good. From Photos
+  the viewer then shows the next photo, else the one before, and closes after
+  the last one; beside the list the next photo is shown and its tile gets the
+  focus, and after the last one of Favorites nothing is shown there and the focus
+  goes to the first filter. The last photo of a kind takes its filter with it:
+  the card shows All, beside the list its newest photo, in the viewer the photo
+  after the deleted one. From a pin the obstacle stays and says "No photo" for the rest of that
+  view (opened again, a pin of the current map asks the robot again); the
+  integration does not save that photo again.
+- A photo that is deleted elsewhere while a pin shows it says "No photo" and
+  "This photo was already deleted."; the viewer of Photos closes instead, and
+  beside the list of Photos the next photo is shown.
+- A change that is refused is told under the picture, with its photo ("This
+  photo was already deleted." where the photo is gone), and goes when you close
+  the viewer, also after a step to another photo (beside the list: when another
+  photo is shown there, or it goes). One for a photo you were not
+  looking at, or that came after you closed the viewer, shows above the photos
+  instead.
+- While a change of a photo is being saved, these buttons wait for it, also
+  when you close the viewer, open another tab or open the photo again
+  elsewhere, so a double click does not undo it.
+- If you close the viewer while the change is being saved and the photo then
+  leaves the list (deleted, or out of Favorites), the focus moves to the photo
+  next to it; the page is not scrolled.
+
+A photo from a pin that is shown but not saved says "This photo is not saved" in
+their row, under the picture. A pin without a picture (on the map of a past
+clean, one whose photo is not saved) says only "No photo". While the card cannot tell (the list of saved photos loads, failed or
+cannot be read), it shows neither.
 
 ## Panel view
 
@@ -621,6 +703,6 @@ Settings > Dashboards > Resources.
 
 Features arrive in later versions. Planned, not available yet:
 
-- statistics and consumables with the reset buttons of the core integration;
+- reset buttons for the parts (from the core integration) and more statistics;
 - later, controls (cleaning modes, dock and other settings), each as its own
   reviewed step.

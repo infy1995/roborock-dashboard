@@ -79,7 +79,12 @@ describe('the payload examples', () => {
     );
     expect(kept.map(({ status }) => status)).toEqual(['ready', 'ready', 'pending', 'unavailable', 'unavailable']);
     // The pins of a past map never ask the robot for a photo, and give a link or none.
-    expect(record.past_map.obstacles.items.map((pin) => pin.id)).toEqual([null, null]);
+    expect(record.past_map.obstacles.items.map((pin) => pin.id)).toEqual([null, null, null]);
+    // Our own photo uid goes with every pin that has one; the link only with a saved photo.
+    const pins = record.past_map.obstacles.items;
+    expect(pins.map((pin) => pin.photo_uid)).toEqual(['00000000000000000001', null, '00000000000000000002']);
+    expect(pins[0].photo_url).toContain(`/${pins[0].photo_uid}?`);
+    expect(pins.map((pin) => pin.photo_url === null)).toEqual([false, true, true]);
     const live: Required<LivePayload>[] = [liveActive, liveIdle].map((payload) => ({
       ...payload,
       events: steps(payload.events),

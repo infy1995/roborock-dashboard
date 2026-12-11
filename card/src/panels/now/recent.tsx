@@ -5,7 +5,7 @@ import { useEffect, useMemo } from 'preact/hooks';
 import type { DashboardData, Nav } from '../../card/panels';
 import type { VacuumFacts } from '../../data/facts';
 import type { RecordSummary } from '../../data/types';
-import { beganAt, formatTime, shortDayLabel } from '../../format/dates';
+import { beganAt, dayAndTime } from '../../format/dates';
 import { typeName, withAreaNames } from '../../format/labels';
 import { groupSteps } from '../../format/steps';
 import { formatArea, formatDuration, formatWhole } from '../../format/values';
@@ -149,10 +149,7 @@ export function PreviousCleans({
               record={record}
               t={t}
               class="previous-clean"
-              when={t('details.headline', {
-                day: shortDayLabel(record.begin, now, t, language),
-                time: formatTime(record.begin),
-              })}
+              when={dayAndTime(record.begin, now, t, language, true)}
               title={t('clean.area_in_duration', {
                 area: formatArea(record.cleaned_area_m2, language),
                 duration: formatDuration(record.duration_s, t),

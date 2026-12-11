@@ -1,12 +1,12 @@
-// The past cleans by day, newest first.
+// The past cleans, newest first, in one section, grouped by the day they began on.
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { HistoryPayload, RecordSummary } from '../../data/types';
-import { beganAt, dayLabel, formatTime } from '../../format/dates';
+import { beganAt, dayLabel, formatTime, inDayOrder } from '../../format/dates';
 import { typeName } from '../../format/labels';
 import { formatArea, formatDuration } from '../../format/values';
 import type { Translate } from '../../i18n';
-import { RecordRow } from '../../ui/blocks';
+import { DayGroups, RecordRow } from '../../ui/blocks';
 import { focusIfLost } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { scrollsOnItsOwn } from '../../ui/region';
@@ -62,21 +62,10 @@ function Row({
       state={record.result}
       current={current}
       onOpen={onOpen}
+      // Shown only where the clean replaces the list (a phone).
+      chevron
     />
   );
-}
-
-/** The cleans, newest first, under the day each began on. */
-function byDay(records: RecordSummary[]) {
-  const days: { key: string; records: RecordSummary[] }[] = [];
-  for (const record of records) {
-    const key = new Date(beganAt(record)).toDateString();
-    if (days.at(-1)?.key !== key) {
-      days.push({ key, records: [] });
-    }
-    days.at(-1)!.records.push(record);
-  }
-  return days;
 }
 
 function Cleans({
@@ -90,7 +79,8 @@ function Cleans({
   moreError,
 }: ListProps & { history: HistoryPayload; moreError: string | undefined }) {
   const { records, total, complete } = history;
-  const sorted = newestFirst(records);
+  // In the order of the list on the screen, which `rows()` is indexed by.
+  const sorted = inDayOrder(newestFirst(records), (record) => record.begin);
   const older = moreError !== undefined || records.length < total;
   const root = useRef<HTMLDivElement>(null);
   const rows = () => root.current!.querySelectorAll<HTMLButtonElement>('.record');
@@ -171,23 +161,27 @@ function Cleans({
     <div class="history" ref={root}>
       {!complete && <Notice>{t('history.loading_older')}</Notice>}
       {complete && records.length === 0 && <Notice>{t('history.empty')}</Notice>}
-      {byDay(sorted).map((day) => (
-        <Section class="day" key={day.key} title={dayLabel(day.records[0].begin, now, t, language)}>
-          <ul>
-            {day.records.map((record) => (
-              <li key={record.record_id}>
-                <Row
-                  record={record}
-                  t={t}
-                  language={language}
-                  current={record.record_id === selected}
-                  onOpen={() => nav.open('history', record.record_id)}
-                />
-              </li>
-            ))}
-          </ul>
+      {sorted.length > 0 && (
+        // One section; each day a group named by its quiet label, not a heading.
+        <Section class="cleans">
+          <DayGroups
+            items={sorted}
+            timeOf={(record) => record.begin}
+            label={(first) => dayLabel(first.begin, now, t, language)}
+            itemKey={(record) => record.record_id}
+          >
+            {(record) => (
+              <Row
+                record={record}
+                t={t}
+                language={language}
+                current={record.record_id === selected}
+                onOpen={() => nav.open('history', record.record_id)}
+              />
+            )}
+          </DayGroups>
         </Section>
-      ))}
+      )}
       {moreError !== undefined && <Notice alert>{t('history.more_failed')}</Notice>}
       {older && (
         // One button for both, so that it keeps the focus when a request fails.

@@ -15,10 +15,12 @@ This is an early version. For every vacuum:
 - **Last clean event** sensor: the type of the latest step.
 - **Live timeline events** sensor: diagnostic count of the steps.
 
-Also included is a dashboard card that shows the current clean with its steps,
-or the last clean while the vacuum does not clean, the history of past cleans
-with the details and, if the robot reports them, the steps of each, and the saved
-obstacle photos. More features arrive in later versions.
+Also included is a dashboard card that shows the current clean with its steps
+and the map with the obstacles the vacuum saw, or the last clean while the
+vacuum does not clean, the history of past cleans with their details, their map
+as the vacuum drew it then, when it was kept, and, if the robot reports them,
+their steps, and the saved obstacle photos, each opened in a photo viewer. More
+features arrive in later versions.
 
 ## Requirements
 
@@ -92,7 +94,8 @@ pins, in your Home Assistant and its backups.
 - [Troubleshooting](https://github.com/infy1995/roborock-dashboard/blob/main/docs/troubleshooting.md):
   debug logging, log messages and common checks.
 - [Websocket API](https://github.com/infy1995/roborock-dashboard/blob/main/docs/websocket.md):
-  the live clean, clean history and photo commands for the card.
+  the live clean, clean history and photo commands for the card, and the map of
+  a past clean.
 
 ## Support
 

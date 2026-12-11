@@ -1,6 +1,6 @@
 import type { TimelineEvent } from '../data/types';
 import { createTranslator } from '../i18n';
-import { dayLabel, formatTime, shortDayLabel } from './dates';
+import { dayAndTime, dayLabel, formatTime, shortDayLabel } from './dates';
 import {
   errorName,
   eventLabel,
@@ -95,6 +95,13 @@ describe('dates', () => {
     expect(dayLabel(at(2025, 11, 30), newYear, pl, 'pl')).toBe('Wtorek, 30 grudnia 2025');
     // The same day and month, a year earlier.
     expect(dayLabel(at(2025, 1, 27), now, en, 'en')).toBe('Thursday, 27 February 2025');
+  });
+
+  it('says when a clean began, with the long or the short day', () => {
+    expect(dayAndTime(iso(1, 27), now, en, 'en')).toBe('Friday 27 February, 12:05');
+    expect(dayAndTime(iso(1, 27), now, en, 'en', true)).toBe('Fri 27.02, 12:05');
+    expect(dayAndTime(iso(2, 1), now, pl, 'pl')).toBe('Dzisiaj, 12:05');
+    expect(dayAndTime(null, now, en, 'en')).toBe(`${DASH}, ${DASH}`);
   });
 
   it('shortens other days to a weekday and a numeric date, to fit a narrow cell', () => {

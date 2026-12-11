@@ -1,9 +1,13 @@
 // The small blocks that sections hold: number tiles, rows of a label and a value,
-// the parts and the cleans of a list. Each is the same wherever it is used, so
-// that "Now" and "History" look alike. Nothing here changes anything on the vacuum.
-import type { ComponentChildren } from 'preact';
+// the parts and the cleans of a list, and the days of a list (DayGroups, shared
+// by the cleans of History and the photos of Photos). Each is the same wherever
+// it is used, so that the tabs look alike. Nothing here changes anything on the
+// vacuum.
+import type { ComponentChildren, Ref } from 'preact';
+import { useId } from 'preact/hooks';
 import type { Part, PartKey } from '../data/facts';
 import type { RecordSummary } from '../data/types';
+import { byDay } from '../format/dates';
 import { formatPercent, formatWhole } from '../format/values';
 import type { MessageKey, Translate } from '../i18n';
 import { Icon } from './icon';
@@ -47,6 +51,50 @@ export function Chip({
       {dot && <span class={dot === 'success' ? 'chip-dot success' : 'chip-dot'} aria-hidden="true" />}
       {children}
     </span>
+  );
+}
+
+/**
+ * How a clean ended, beside its headline: its icon (a check in a circle or a
+ * warning triangle, in the colour of what it means) and its word. The icon says
+ * it too, so it is not read twice.
+ */
+export function ResultMark({ result, t }: { result: 'completed' | 'interrupted'; t: Translate }) {
+  return (
+    <span class={`result-mark ${result}`}>
+      <Icon name={result === 'completed' ? 'completed' : 'warning'} />
+      {t(`clean.${result}`)}
+    </span>
+  );
+}
+
+/**
+ * The headline of one clean with how it ended (`ResultMark`) beside it, wrapping
+ * under it where the line is too narrow: the last clean of "Now" and the clean
+ * shown in History. The panel gives the headline itself and its size.
+ */
+export function CleanHeadline({
+  result,
+  t,
+  class: extra,
+  headRef,
+  tabIndex,
+  children,
+}: {
+  result: 'completed' | 'interrupted';
+  t: Translate;
+  /** What the headline is, for the stylesheet. */
+  class?: string;
+  headRef?: Ref<HTMLDivElement>;
+  /** -1 where the focus may come to it, not by Tab. */
+  tabIndex?: number;
+  children: ComponentChildren;
+}) {
+  return (
+    <div class={['clean-headline', extra].filter(Boolean).join(' ')} ref={headRef} tabIndex={tabIndex}>
+      {children}
+      <ResultMark result={result} t={t} />
+    </div>
   );
 }
 
@@ -140,6 +188,7 @@ export function RecordRow({
   onOpen,
   t,
   class: extra,
+  chevron = false,
 }: {
   record: RecordSummary;
   /** When it began: the time, with its day where the list does not give one. */
@@ -154,6 +203,11 @@ export function RecordRow({
   t: Translate;
   /** What the row is, for the stylesheet. */
   class?: string;
+  /**
+   * A chevron after the result, that the row opens a page of its own: the list
+   * of History, which shows it only where the clean replaces the list (a phone).
+   */
+  chevron?: boolean;
 }) {
   const result = t(`clean.${state}`);
   const classes = ['record', extra].filter(Boolean).join(' ');
@@ -167,6 +221,11 @@ export function RecordRow({
       <span class={`record-state ${state}`}>
         <Icon name={state === 'completed' ? 'completed' : 'warning'} label={result} />
       </span>
+      {chevron && (
+        <span class="record-chevron" aria-hidden="true">
+          <Icon name="next" size={20} />
+        </span>
+      )}
     </>
   );
   return onOpen === undefined ? (
@@ -184,6 +243,92 @@ export function RecordRow({
       onClick={onOpen}
     >
       {content}
+    </button>
+  );
+}
+
+/**
+ * Items grouped by the local day of each (`byDay`), newest first: the cleans of
+ * History and the photos of Photos. Each day is a group named by its quiet
+ * label (not a heading), so that a screen reader names the day as it enters its
+ * items, and holds them in a list. The caller gives the surface around it (a
+ * section in History, the zone in Photos) and what each item shows.
+ */
+export function DayGroups<T>({
+  items,
+  timeOf,
+  label,
+  itemKey,
+  children,
+}: {
+  /** In the order to show, newest first. */
+  items: readonly T[];
+  /** When the item was seen or began (ISO text or Unix seconds), null for none. */
+  timeOf(item: T): string | number | null;
+  /** The label of a day, from its first item. */
+  label(first: T): string;
+  itemKey(item: T): string | number;
+  /** What an item shows inside its row of the list. */
+  children(item: T): ComponentChildren;
+}) {
+  // The ids of the labels, apart from those of another card on the page.
+  const ids = useId();
+  return (
+    <>
+      {byDay(items, timeOf).map((day) => (
+        <div class="day" key={day.id} role="group" aria-labelledby={`${ids}-${day.id}`}>
+          <span class="day-label" id={`${ids}-${day.id}`}>
+            {label(day.items[0])}
+          </span>
+          <ul>
+            {day.items.map((item) => (
+              <li key={itemKey(item)}>{children(item)}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </>
+  );
+}
+
+/**
+ * A round button of only an icon, 40px, without a border: Close and Back of the
+ * photo viewer, and its Previous and Next, which are 48px over the picture (44px
+ * on a phone). Named by its label; the icon is decoration. `disabled` keeps it focusable (`aria-disabled`, so that the focus
+ * never falls to the page at the end of a list) and a press does nothing.
+ */
+export function IconButton({
+  icon,
+  label,
+  onClick,
+  disabled,
+  class: extra,
+  autofocus,
+  buttonRef,
+}: {
+  icon: IconName;
+  label: string;
+  onClick(): void;
+  disabled?: boolean;
+  class?: string;
+  autofocus?: boolean;
+  buttonRef?: Ref<HTMLButtonElement>;
+}) {
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      class={['icon-button', extra].filter(Boolean).join(' ')}
+      aria-label={label}
+      aria-disabled={disabled ? 'true' : undefined}
+      autofocus={autofocus}
+      onClick={() => {
+        if (!disabled) {
+          onClick();
+        }
+      }}
+    >
+      <Icon name={icon} size={20} />
     </button>
   );
 }

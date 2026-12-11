@@ -43,11 +43,40 @@ changes bump the minor version.
   vacuum cleans; the last clean shows when it began, its area and duration, and
   how it ended. Without a map "Now" says "No map" where the map was. The zoom
   buttons of a map sit on a small bar inside the map. History stands on the same
-  three zones: the list on the left, the map of the clean in the middle (or
-  above its details in the side column), its details and timeline on the right;
-  its three columns start at about 1300 px of content too. In a panel view the
-  map of a past clean stays in view while its details scroll, and the wheel over
-  it zooms, as on "Now"; the list keeps scrolling on its own also in a card.
+  three zones: the list on the left, the map of the clean in the middle with its
+  heading and details under it (above its details in the side column), its
+  timeline on the right; its three columns start at about 1300 px of content
+  too. In a panel view the map of a past clean stays in view while its details
+  scroll, and the wheel over it zooms, as on "Now"; the list keeps scrolling on its own also in a card.
+  History's list is one list with a small label per day and the shown clean
+  tinted; on a phone a row ends in an arrow and an opened clean leads back with
+  "‹ History". A clean shows its day and time in large type with how it ended
+  beside it, then four tiles (area, time with the end, mop washes, dust
+  emptying) and its other details as rows, then its timeline. In three columns
+  the day and time and the details stand under the map and the timeline alone
+  beside them, its title in place while its steps scroll; in a lower panel view
+  they move above the timeline and scroll with it. A clean without a timeline
+  takes the two right columns. The area is drawn as a floor plan everywhere.
+  One photo viewer opens every photo: from a pin on the map of "Now", from a pin
+  on the map of a past clean, and from Photos, where it opens over the list,
+  which keeps its place. It shows the kind of the obstacle, when the photo was
+  saved and how sure the robot was, and steps with "Previous photo" and "Next
+  photo", a strip of the photos around it, the arrow keys or a swipe. A saved
+  photo can be added to favorites and deleted also from a pin; a photo from a
+  pin of "Now" that is not saved says "This photo is not saved", and a pin of a
+  past clean without a saved photo says "No photo". A favorite's star is
+  yellow on a dark disc. Deleting from Photos shows the next photo, and a photo
+  that was already deleted says so. While the integration is not loaded, a
+  change of a photo says that it could not be saved, not that the photo was
+  already deleted. Photos stands on the same three zones: its filters at the
+  side (on a phone as chips above the photos), All and Favorites always and then
+  one filter per kind of obstacle that has photos, each with its count; the
+  photos by day in tiles with their name and time on a dark band (square, three
+  in a row, on a phone); and on a wide screen the photo shown beside them, its
+  tile ringed, the newest at first, with "Open full view" to see it over the
+  window. Where saving or the photos of the Roborock app are off, one line under
+  the filters says so. A photo seen at a time the browser cannot show (a store
+  changed by hand) keeps its tile, without its time.
 
 ## [0.8.0] - 2026-12-09
 

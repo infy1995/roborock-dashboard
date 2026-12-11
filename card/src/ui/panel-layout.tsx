@@ -22,7 +22,7 @@ export interface ZoneScroll {
 }
 
 /** The least height of the map on the medium zones, in rem, before Details gives way. */
-const MAP_FLOOR = 16;
+export const MAP_FLOOR = 16;
 /** The least height, in rem, that Details keeps below the map on the medium zones. */
 export const DETAILS_FLOOR = 10;
 
@@ -83,15 +83,21 @@ export function sceneLine(zones: HTMLElement): HTMLElement | null {
  * Lets the map give way on the medium zones of a fixed view, from the sizes
  * inside `zones`: `--map-floor` where 16rem would leave Details less than
  * 10rem (a large text in a low window; see `mapFloor`). None in three columns,
- * where the page scrolls, and with only a line in Stage (`sceneLine`). Returns
+ * where the page scrolls, except History's cramped two columns of a clean
+ * without a timeline, and with only a line in Stage (`sceneLine`). Returns
  * the floor of the map, or null where it has none.
  */
 export function fitMap(zones: HTMLElement): number | null {
   const fixed = zones.closest('.fixed') !== null;
-  const full = zones.closest('.full') !== null;
+  // Three columns have no map row of their own, except History's two columns of
+  // a clean without a timeline, cramped: Details has its box under the map.
+  const rows =
+    zones.closest('.full') === null ||
+    (zones.querySelector(':scope > .zone-details.cramped > .clean-head') !== null &&
+      zones.querySelector(':scope > .zone-details > .past-steps') === null);
   const rem = px(getComputedStyle(document.documentElement).fontSize);
   const gap = px(getComputedStyle(zones).rowGap);
-  const map = fixed && !full && !sceneLine(zones) ? mapFloor(zones.clientHeight, gap, rem) : null;
+  const map = fixed && rows && !sceneLine(zones) ? mapFloor(zones.clientHeight, gap, rem) : null;
   if (map !== null && map < MAP_FLOOR * rem) {
     zones.style.setProperty('--map-floor', `${map}px`);
   } else {

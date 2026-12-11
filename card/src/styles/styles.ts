@@ -13,6 +13,13 @@ import { INSET } from '../ui/zoom';
 const FIT_WIDTH = 'min(100cqw, 100cqh * var(--map-w, 4) / var(--map-h, 3))';
 const FIT_HEIGHT = 'min(100cqh, 100cqw * var(--map-h, 3) / var(--map-w, 4))';
 
+/**
+ * The fade of a box that scrolls: its last 24px go to what lies behind it. One
+ * source for the zones (in the panel view only) and for the viewer's dialog.
+ */
+const FADE = `-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);`;
+
 export const STYLES = `
 :host {
   display: block;
@@ -42,13 +49,29 @@ export const STYLES = `
   /* The secondary text on a section or a tile, which are darker than the card:
      Home Assistant's #727272 is 4.34:1 on the section of a light card. */
   --rr-muted-on-tint: color-mix(in srgb, var(--secondary-text-color) 60%, var(--primary-text-color));
+  /* The favorite yellow, not a theme colour: a named exception of FRONTEND rule 4,
+     as the map's marks. As text or an icon on a light surface it is mixed with
+     the text colour (40% of the yellow: 4.9:1 on a section, 4.7:1 on its tint). */
+  --rr-favorite: #fdd835;
+  --rr-favorite-ink: color-mix(in srgb, var(--rr-favorite) 40%, var(--primary-text-color));
+  /* The error colour as text (the answer of a delete or an unstar question). The
+     plain red is under 4.5:1 in both themes (4.3:1 on white, 4.0:1 on a dark
+     card), so it is mixed with the text colour in both: darker on a light card,
+     lighter on a dark one (6.4:1 and 5.2:1). */
+  --rr-error-ink: color-mix(in srgb, var(--error-color, #db4437) 75%, var(--primary-text-color));
+  /* The keyboard's focus on a photo tile: the outline's primary colour. On a
+     dark card that is the colour of the ring of the shown photo, so there it is
+     white (the owner's decision, a named exception of FRONTEND rule 4). */
+  --rr-photo-focus: var(--primary-color);
 }
 :host([dark]) {
+  --rr-favorite-ink: var(--rr-favorite);
   --rr-warning-ink: var(--warning-color);
   --rr-warning-ink-strong: var(--warning-color);
   --rr-primary-ink: var(--primary-color);
   --rr-primary-ink-strong: color-mix(in srgb, var(--primary-color) 70%, var(--primary-text-color));
   --rr-success-ink: var(--success-color, #43a047);
+  --rr-photo-focus: #fff;
 }
 ha-card {
   display: block;
@@ -241,7 +264,7 @@ nav button[aria-current] {
 .panel {
   padding-top: 12px;
 }
-.panel > .secondary, .clean-facts > .secondary {
+.panel > .secondary {
   margin-top: 4px;
 }
 .notice {
@@ -296,9 +319,15 @@ nav button[aria-current] {
   flex: 1;
   min-width: 0;
 }
-.section-note {
+/* The small text in the secondary colour: the note of a section head, the
+   label of a day and, in Photos, the label of the kinds and the line under the
+   filters. The head's note keeps the line height of the head. */
+.section-note, .day-label, .photo-filter-kinds, .photo-line {
   color: var(--secondary-text-color);
   font-size: 12px;
+}
+.day-label, .photo-filter-kinds, .photo-line {
+  line-height: 16px;
 }
 .section-action {
   min-height: 40px;
@@ -455,9 +484,55 @@ ol, ul {
 .current .node {
   box-shadow: 0 0 0 2px var(--rr-section), 0 0 0 4px var(--primary-color);
 }
-/* The history: days as headings, a clean per row. */
-.day li + li {
+/* The days of a list (DayGroups of ui/blocks.tsx: the cleans of History, the
+   photos of Photos): each under a quiet 12px label (a group label, not a
+   heading), a divider above every day but the first. In History's one section
+   the label lines up with the text of the rows, which have 8px of padding and a
+   radius of 8px and no divider between them; the shown one is tinted, its time
+   in the strong ink, as its 12px in the plain ink are just under 4.5:1 on the
+   tint. The pressed filter of Photos has the same tint and ink. */
+.day + .day {
+  margin-top: 4px;
   border-top: 1px solid var(--divider-color);
+}
+.day-label {
+  display: block;
+  padding: 6px 0;
+}
+.cleans .day-label {
+  padding-inline: 8px;
+}
+.day + .day > .day-label {
+  padding-top: 10px;
+}
+.cleans ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cleans .record {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  padding: 8px;
+  border-radius: 8px;
+}
+.cleans .record[aria-current], .photo-filter[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-section));
+}
+.cleans .record[aria-current] time, .photo-filter[aria-pressed='true'],
+.photo-filter[aria-pressed='true'] .photo-filter-count {
+  color: var(--rr-primary-ink-strong);
+}
+/* The chevron of a row that opens the clean in place of the list: only on a
+   phone, in the secondary colour (3:1 on the section). */
+.record-chevron {
+  display: none;
+  color: var(--secondary-text-color);
+}
+:is(.narrow, .split) .cleans .record {
+  grid-template-columns: 44px minmax(0, 1fr) auto auto;
+}
+:is(.narrow, .split) .cleans .record-chevron {
+  display: grid;
 }
 .record {
   display: grid;
@@ -488,27 +563,43 @@ ol, ul {
   grid-template-columns: 100px minmax(0, 1fr) auto;
 }
 .record.previous-clean time {
-  /* The boards' 12px: at 13px the widest day (Mon 15.06, 08:45) is 101px. */
-  font-size: 12px;
   white-space: nowrap;
 }
+/* The boards' 12px: at 13px the widest day of "Before that" (Mon 15.06, 08:45)
+   is 101px. */
 .record time {
   color: var(--secondary-text-color);
-  font-size: 13px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 .record-line {
   display: block;
 }
-/* The result of a clean beside its facts: its icon and the word. */
+/* What a clean did (the area in the time), 500 as the boards draw it in every
+   list of cleans; how it started below it, quiet. */
+.record-text > .record-line:first-child {
+  font-weight: 500;
+}
+/* How a clean ended (ui/blocks.tsx ResultMark): its icon, in the colour of what
+   it means, and its word, 13px, beside the headline of the clean
+   (CleanHeadline), which wraps it under itself where the line is too narrow. */
+.clean-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--primary-text-color);
+}
 .result-mark {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   color: var(--primary-text-color);
   font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
 }
-.result-mark > .icon {
+.result-mark.completed > .icon {
   color: var(--rr-success-ink);
 }
 .result-mark.interrupted > .icon {
@@ -520,8 +611,19 @@ ol, ul {
 .history > .notice:not(:first-child) {
   margin-top: 12px;
 }
+/* The way back of an opened clean on a phone: "‹ History", 44px high, in the
+   primary ink. */
 .back {
-  margin-top: -8px;
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  color: var(--rr-primary-ink);
+}
+.back > .icon {
+  flex: none;
 }
 dl {
   max-width: 40rem;
@@ -761,12 +863,15 @@ dt {
 .map-pin:focus-visible .pin-focus {
   display: inline;
 }
-/* The view of an obstacle (ui/obstacles.tsx), a modal dialog with
-   styles of its own: the forms of the card do not reach it. On a small screen it
-   fills it, as an opened photo fills the card, with "Back" on top; otherwise it
-   is a box in the middle over the dimmed page, closed with its X. Its content
-   fills it, so that a click beside it is one on the dialog itself. */
-.obstacle-dialog {
+/* The photo viewer (ui/media-viewer.tsx), over the card a modal dialog with
+   styles of its own: the forms of the card do not reach it. Where the window is
+   small (600px wide or 500px high) it fills it, with "Back" on top; otherwise
+   it is a box in the middle over the dimmed page, closed with its X. Its content
+   fills it, so that a click beside it is one on the dialog itself. In a low
+   window the dialog is the one box that scrolls; nothing inside it does. Inline
+   (beside the grid of Photos) it is the same viewer on the surface of its zone,
+   without a box of its own. */
+dialog.media-viewer {
   box-sizing: border-box;
   width: min(56rem, calc(100vw - 48px));
   max-width: none;
@@ -780,98 +885,254 @@ dt {
   overflow: auto;
   overscroll-behavior: contain;
 }
-.obstacle-dialog::backdrop {
+.media-viewer::backdrop {
   background: rgba(0, 0, 0, 0.55);
 }
-.obstacle-view {
+/* The fade of a box that scrolls (as the zones'), here for the dialog, which is
+   outside the zones. */
+.media-viewer[data-scroll-name][data-more] {
+  ${FADE}
+}
+.viewer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+dialog > .viewer {
   box-sizing: border-box;
   min-height: 100%;
-  padding: 8px 16px 20px;
-  container-type: inline-size;
+  padding: 16px;
 }
-.obstacle-bar {
-  display: flex;
-  justify-content: flex-end;
-}
-.obstacle-back {
-  display: none;
-}
-.obstacle-close {
+.viewer-head {
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 12px;
+}
+.viewer-title {
+  flex: 1;
+  min-width: 0;
+}
+.viewer-title h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 22px;
+}
+.viewer-line {
+  margin: 0;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+  line-height: 16px;
+}
+/* The row of the pills under the picture, as high as they are also without them:
+   where a photo is not saved it says so there. */
+.viewer-row {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+}
+.viewer-not-saved {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.viewer-not-saved > .icon {
+  flex: none;
+}
+/* The kind's glyph, white on a disc of its colour, as the pins of the map: those
+   colours keep 3:1 with white in every theme. */
+.viewer-kind {
+  display: grid;
+  flex: none;
+  place-items: center;
   width: 40px;
-  margin-right: -8px;
+  height: 40px;
   border-radius: 50%;
+  color: #fff;
+}
+.icon-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--rr-tile);
   color: var(--primary-text-color);
 }
-.obstacle-close svg {
-  width: 22px;
-  height: 22px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
+.icon-button[aria-disabled] {
+  cursor: default;
 }
-/* The picture whole in a frame of 4:3, as an opened photo is shown. */
-.obstacle-frame {
+.viewer-back {
+  display: none;
+  background: none;
+}
+/* The picture whole in its frame, 16:9, at most 60% of the window high, with
+   Previous and Next over it and where it is among the photos. */
+.viewer-frame {
+  position: relative;
+  touch-action: pan-y;
+}
+.viewer-picture {
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  aspect-ratio: 4 / 3;
-  border-radius: 8px;
-  background: var(--secondary-background-color);
+  aspect-ratio: 16 / 9;
+  max-height: 60vh;
+  max-height: 60dvh;
+  border-radius: 12px;
+  background: #000;
 }
-.obstacle-frame img {
-  display: block;
+/* The frame fills the box that holds it, whatever its own proportions. */
+.viewer-picture > .photo-frame,
+.viewer-strip-item > .photo-frame {
   width: 100%;
   height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+.viewer-picture > .photo-frame {
+  background: none;
+}
+.viewer-picture .photo-frame img {
   object-fit: contain;
 }
-.obstacle-message {
+.viewer-picture .photo-missing {
+  color: #fff;
+  font-size: 14px;
+  line-height: 20px;
+}
+/* What there is instead of a picture, on the black of the frame. */
+.viewer-message {
+  margin: 0;
   padding: 16px;
-  /* On the tint of the frame: the theme's grey mixed towards the text colour,
-     as Home Assistant's own #727272 is 3.8:1 on #e5e5e5. */
-  color: color-mix(in srgb, var(--secondary-text-color) 60%, var(--primary-text-color));
+  color: #fff;
   text-align: center;
 }
-.obstacle-facts {
-  margin-top: 16px;
+/* Over the picture, whatever it shows: white on a dark see-through disc. */
+.viewer-step, .viewer-open {
+  position: absolute;
+  background: rgba(20, 20, 20, 0.72);
+  color: #fff;
 }
-.obstacle-facts > .secondary {
-  margin-top: 4px;
+.viewer-step {
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  margin-top: -24px;
 }
-.obstacle-steps {
+/* "Open full view" of the photo beside the grid, in its lower right corner. */
+.viewer-open {
+  right: 8px;
+  bottom: 8px;
+}
+/* Beside the grid the picture fills the width of its zone, in 4:3. */
+.inline .viewer-picture {
+  aspect-ratio: 4 / 3;
+  max-height: none;
+  border-radius: 8px;
+}
+.viewer-step.previous {
+  left: 12px;
+}
+.viewer-step.next {
+  right: 12px;
+}
+.viewer-step[aria-disabled] {
+  color: #8a8a8a;
+}
+.viewer-position {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(20, 20, 20, 0.72);
+  color: #fff;
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  transform: translateX(-50%);
+}
+/* Star and delete: pills with the action's words. A starred photo's is in the
+   favorite colour on its tint. */
+.viewer-actions {
   display: flex;
   flex-wrap: wrap;
+  gap: 8px;
+}
+/* The filters of Photos on a phone are pills too, the small variant
+   (photos-phone): 13px, 14px at the sides, 6px between name and count. */
+.pill, :is(.narrow, .split) .photo-filter {
+  display: inline-flex;
   align-items: center;
-  gap: 0 16px;
-  margin-top: 8px;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 0 16px 0 12px;
+  border: 1px solid var(--divider-color);
+  border-radius: 999px;
+  font-size: 14px;
+  line-height: 20px;
 }
-.obstacle-steps span {
-  color: var(--secondary-text-color);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
+/* The filter has its colour of its own (pressed: the strong primary ink). */
+.pill {
+  color: var(--primary-text-color);
 }
-.obstacle-steps button[aria-disabled] {
+.pill.favorite {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--rr-favorite) 14%, var(--card-background-color));
+  color: var(--rr-favorite-ink);
+}
+.pill.danger {
+  color: var(--rr-error-ink);
+  font-weight: 500;
+}
+/* While a change is on its way. */
+.pill[aria-disabled] {
   opacity: 0.6;
   cursor: default;
 }
-/* The picture as wide as the box leaves it beside the facts. */
-@container (min-width: 36rem) {
-  .obstacle-body {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(12rem, 16rem);
-    gap: 20px;
-    align-items: start;
-  }
-  .obstacle-facts {
-    margin-top: 0;
-  }
+.viewer-question {
+  padding-top: 12px;
+  border-top: 1px solid var(--divider-color);
+}
+.viewer-question p {
+  margin: 0 0 8px;
+}
+/* The photos around the shown one, at most seven (four on a full screen), none
+   of them cut off: the strip moves with the shown one and never scrolls. */
+.viewer-strip {
+  display: flex;
+  gap: 8px;
+}
+.viewer-strip-item {
+  display: grid;
+  flex: 0 1 88px;
+  place-items: center;
+  min-width: 0;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--rr-tile);
+}
+.viewer-strip-item > .viewer-kind, .viewer-strip-item .photo-frame > .viewer-kind {
+  width: 32px;
+  height: 32px;
+}
+.viewer-strip-item .photo-frame {
+  display: grid;
+  place-items: center;
+}
+.viewer-strip-item[aria-current] {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
 }
 @media (max-width: 600px), (max-height: 500px) {
-  .obstacle-dialog {
+  dialog.media-viewer {
     width: 100%;
     height: 100%;
     height: 100dvh;
@@ -880,22 +1141,33 @@ dt {
     border-radius: 0;
     box-shadow: none;
   }
-  .obstacle-view {
+  dialog > .viewer {
     padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
       max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   }
-  .obstacle-bar {
-    justify-content: flex-start;
+  .viewer-back {
+    display: grid;
   }
-  .obstacle-back {
-    display: block;
-  }
-  .obstacle-close {
+  .viewer-close, .viewer-head > .viewer-kind {
     display: none;
   }
-  /* A low screen: the picture no higher than the screen leaves it. */
-  .obstacle-frame {
-    max-height: calc(100dvh - 72px);
+  dialog .viewer-picture {
+    aspect-ratio: 4 / 3;
+  }
+  /* Four equal places, also for fewer items. */
+  .viewer-strip-item {
+    flex: 0 1 calc((100% - 24px) / 4);
+  }
+  .viewer-step {
+    width: 44px;
+    height: 44px;
+    margin-top: -22px;
+  }
+  .viewer-step.previous {
+    left: 8px;
+  }
+  .viewer-step.next {
+    right: 8px;
   }
 }
 /* Drawn over the picture, which would cover an outline inside the view; one
@@ -903,13 +1175,17 @@ dt {
 .map-view:focus-visible {
   outline: none;
 }
-.map-view:focus-visible::after {
+/* A layer over a picture, for what the picture would cover: the focus of the
+   map's view and the ring of a photo tile (each draws its own line). */
+.map-view:focus-visible::after, .photo-tile[aria-current]::after {
   content: '';
   position: absolute;
   inset: 0;
-  border: 2px solid var(--primary-color);
   border-radius: inherit;
   pointer-events: none;
+}
+.map-view:focus-visible::after {
+  border: 2px solid var(--primary-color);
 }
 /* A picture that failed to load leaves the frame empty: it takes no room. */
 .map-frame:empty {
@@ -921,6 +1197,11 @@ dt {
 }
 .steps-empty > .secondary {
   margin-top: 4px;
+}
+/* The steps of the section "Timeline" (StepsSection: the clean in progress and
+   a past clean) start right under its head, as the boards draw them. */
+.steps-list > .timeline {
+  margin-top: 0;
 }
 /* The panel is the container whose width decides the columns of "Now". */
 .panel {
@@ -1044,100 +1325,224 @@ dt {
 .past-map-note:first-child {
   margin-top: 0;
 }
-/* The steps of a past clean, below its facts. */
-.past-steps .timeline {
-  margin-top: 4px;
-}
-.past-steps p {
-  margin-top: 4px;
-}
 /* History beside its list (the side column and three columns): the list
    scrolls on its own, also in a card, as high as the map may be but never
    higher than the window; the page scrolls around it. It keeps its place by
-   itself (panels/history/list.tsx). In a fixed view it fills its row. */
-:is(.medium, .wide) .zones-history > .zone-list {
+   itself (panels/history/list.tsx). The grid of Photos does the same in three
+   columns, so that the photo beside it stays in view. In a fixed view each
+   fills its row. */
+:is(.medium, .wide) .zones-history > .zone-list, .wide.full .zones-photos > .zone-stage {
   max-height: min(100dvh, max(28rem, 100dvh - 14rem));
   overflow: auto;
+}
+:is(.medium, .wide) .zones-history > .zone-list {
   overflow-anchor: none;
 }
-/* The facts fill their column; however wide it is, a value stays near its
+/* The heading of a past clean: 24px, how it ended beside it (CleanHeadline).
+   It is not a section. */
+.clean-head h2 {
+  font-size: 24px;
+  line-height: 1.2;
+}
+/* The facts of a past clean: one section without a title, the tiles 2×2, then
+   the rows, which fill their column; however wide it is, a value stays near its
    label. */
-:is(.medium, .wide) .zones-history dl {
+.clean-facts .stat-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.clean-facts dl {
   max-width: none;
+  margin-top: 12px;
 }
 :is(.medium, .wide) .zones-history dl > div {
   grid-template-columns: minmax(0, min(40%, 16rem)) minmax(0, 1fr);
 }
-/* The mark of the shown clean in the padding of its day, its text in line. */
-:is(.medium, .wide) .zones-history > .zone-list .record {
-  box-sizing: content-box;
-  width: calc(100% - 8px);
-  margin-left: -8px;
-  padding-left: 8px;
+/* History's three columns (the board history-wide): List; the map, then the
+   heading and the facts under it; the timeline alone in the third column, 12px
+   between the rows. Details has no box of its own there: its blocks are placed
+   in the grid (and the DOM keeps their order for Tab). Where they do not fit
+   under a map of its minimum in a fixed view (\`cramped\`, set by
+   panels/history), Details has its box again in the third column and scrolls
+   as a whole: the zones' own three columns, the map alone in the middle. In a
+   card the facts' row takes what the timeline leaves, so that the map keeps
+   its height. */
+.wide.full .zones-history {
+  row-gap: 12px;
 }
-:is(.medium, .wide) .zones-history > .zone-list .history > :is(.notice, .action) {
-  padding-left: 8px;
+.wide.full .zones-history:not(:has(> .zone-details.cramped)) {
+  grid-template-areas: "list stage steps" "list head steps" "list facts steps";
+  grid-template-rows: auto auto minmax(0, 1fr);
 }
-:is(.medium, .wide) .zones-history > .zone-list .record[aria-current] {
-  box-shadow: inset 3px 0 0 var(--primary-color);
+.wide.full .zones-history > .zone-details:not(.cramped) {
+  display: contents;
 }
-/* Inside the row, as the list cuts off what stands out of it. */
-:is(.medium, .wide) .zones-history > .zone-list button:focus-visible {
+.wide.full .zones-history > .zone-details:not(.cramped) > .clean-head {
+  grid-area: head;
+  align-self: start;
+}
+.wide.full .zones-history > .zone-details:not(.cramped) > .clean-facts {
+  grid-area: facts;
+  align-self: start;
+}
+.wide.full .zones-history > .zone-details:not(.cramped) > .past-steps {
+  grid-area: steps;
+}
+/* In the middle column the tiles stand in one row and the rows in two columns. */
+.wide.full .zones-history > .zone-details:not(.cramped) > .clean-facts .stat-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.wide.full .zones-history > .zone-details:not(.cramped) > .clean-facts dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 32px;
+}
+/* A clean without a past timeline: two columns, the clean in the right part.
+   Cramped, Details has its box under the map, as in the side column. Only for
+   a clean whose record is there, so that one that loads keeps three columns. */
+.wide.full .zones-history:has(> .zone-details > .clean-head):not(:has(> .zone-details > .past-steps)) {
+  grid-template-columns: 340px minmax(0, 1fr);
+  grid-template-areas: "list stage" "list head" "list facts";
+}
+.wide.full .zones-history:has(> .zone-details.cramped > .clean-head):not(:has(> .zone-details > .past-steps)) {
+  grid-template-areas: "list stage" "list details";
+  grid-template-rows: minmax(var(--map-floor, 16rem), 55fr) minmax(0, 45fr);
+}
+/* Inside the row, as the list cuts off what stands out of it; so too the tiles
+   of Photos' grid where it scrolls on its own in a card (three columns). */
+:is(.medium, .wide) .zones-history > .zone-list button:focus-visible,
+.wide.full .zones-photos > .zone-stage button:focus-visible {
   outline-offset: -2px;
 }
-/* Whatever a rule below sets as its display: the grid of photos under an
-   opened one stays in the page, hidden. */
-[hidden] {
-  display: none !important;
-}
-/* "Photos": the filters, then the photos of each day in tiles of 4:3, as many
-   side by side as the card has room for. */
-.photo-filters {
+/* "Photos" on the zones: List the section "Show" with the filters, Stage the
+   photos by day in tiles, and in three columns Details the photo shown beside
+   them. The filters are rows of 40px: the name (Favorites with its star) at the
+   left, the count at the right, the pressed one tinted as the shown clean of
+   History; on a phone they are chips that wrap, in the same section (rule 3). */
+.photo-filter-list {
   display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.photo-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--primary-text-color);
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+}
+.photo-filter-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+/* The mark of the starred photos: the favorite ink, 3:1 on the section. */
+.photo-filter-name > .icon {
+  flex: none;
+  color: var(--rr-favorite-ink);
+}
+.photo-filter-count {
+  flex: none;
+  color: var(--secondary-text-color);
+  font-variant-numeric: tabular-nums;
+}
+.photo-filter-kinds {
+  margin: 6px 0 0;
+  padding: 12px 10px 4px;
+  border-top: 1px solid var(--divider-color);
+}
+/* Why no new photos come, under the filters. */
+.photo-line {
+  margin: 12px 0 0;
+}
+:is(.narrow, .split) .photo-filter-list {
+  flex-direction: row;
   flex-wrap: wrap;
   gap: 8px;
 }
-.photo-filters button {
-  min-height: 32px;
-  padding: 4px 12px;
-  border: 1px solid var(--divider-color);
-  border-radius: 16px;
-  color: var(--primary-text-color);
+/* The small pill (with .pill above). In a card too narrow for a chip (160px) it
+   stays inside the section: its sides narrow with the list (14px from a list of
+   250px, a phone of 320px, on), the count goes under the name and a name of several
+   words wraps; a word longer than the chip breaks rather than overflow. */
+:is(.narrow, .split) .photo-filter {
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0 min(14px, 5.6%);
   font-size: 13px;
-  line-height: 22px;
 }
-.photo-filters button[aria-pressed='true'] {
-  /* A tint of the theme's blue with its border, as the boards: white on the blue is 3.3:1. */
-  border-color: var(--primary-color);
-  background: color-mix(in srgb, var(--primary-color) 18%, var(--card-background-color));
-  color: var(--primary-text-color);
+:is(.narrow, .split) .photo-filter-name {
+  overflow-wrap: anywhere;
 }
-.photo-filters + .notice, .photo-filters + .photo-day, .photo-day + .photo-day,
-.photo-notices + .notice, .photo-notices + .photo-day {
-  margin-top: 16px;
+:is(.narrow, .split) .photo-filter[aria-pressed='true'] {
+  border-color: transparent;
 }
-/* The notices over the list hold their gap above, so that their height is all
-   that they move the tiles by. */
-.photo-notices {
-  padding-top: 16px;
+:is(.narrow, .split) .photo-filter-kinds {
+  margin: 12px 0;
+  padding: 0;
+  border: 0;
 }
 .photo-notices .notice + .notice {
   margin-top: 8px;
 }
-.photo-day ul {
+/* The tiles of a day: 4:3, at least 9.5rem wide with 8px between them, one
+   column narrower than a tile where the card is narrower than one; on a phone
+   square, three in a row. */
+.photo-grid ul {
   display: grid;
-  /* One column narrower than a tile where the card is narrower than one. */
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
-  gap: 12px 8px;
-  margin-top: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  gap: 8px;
 }
+:is(.narrow, .split) .photo-grid ul {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+:is(.narrow, .split) .photo-tile .photo-frame {
+  aspect-ratio: 1;
+}
+/* Its caption on a dark band over the picture (white on 60% black, 5.7:1 over
+   a white photo); the shown one ringed inside, as what stands out of a region
+   that scrolls would be cut off. */
 .photo-tile {
   position: relative;
   display: block;
   width: 100%;
   padding: 0;
-  color: var(--primary-text-color);
+  overflow: hidden;
+  border-radius: 8px;
+  color: #fff;
   text-align: left;
+}
+/* The ring is a shadow inside the layer over the picture (an inset shadow of the
+   tile itself would lie under it), so that the outline stays the keyboard's
+   focus; on the ringed tile that is drawn inside the ring, with 2px of the
+   photo between them. */
+.photo-tile[aria-current]::after {
+  box-shadow: inset 0 0 0 3px var(--rr-primary-ink);
+}
+.photo-tile:focus-visible {
+  outline-color: var(--rr-photo-focus);
+}
+.wide.full .zones-photos > .zone-stage .photo-tile[aria-current]:focus-visible {
+  outline-offset: -7px;
+}
+/* The medium zones: Stage takes the whole right column, Details is empty and
+   has no room (one tree: its wrapper stays). */
+:is(.medium, .wide:not(.full)) .zones-photos {
+  grid-template-areas: "list stage";
+  grid-template-rows: auto;
+}
+:is(.medium, .wide:not(.full)) .zones-photos > .zone-details {
+  display: none;
 }
 /* Keeps its room before the picture loads, and when it failed. */
 .photo-frame {
@@ -1167,10 +1572,9 @@ dt {
   line-height: 16px;
   text-align: center;
 }
-.photo-view .photo-missing {
-  font-size: 14px;
-  line-height: 20px;
-}
+/* A starred photo's mark: the favorite yellow on a dark see-through disc, which
+   keeps 3:1 over a light photo and a dark one alike (the photo behind is not
+   known; 3.4:1 over white). */
 .photo-star {
   position: absolute;
   top: 6px;
@@ -1181,93 +1585,39 @@ dt {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: var(--card-background-color);
-  color: var(--primary-color);
-}
-.photo-star svg, .photo-actions svg {
-  width: 16px;
-  height: 16px;
-  fill: currentColor;
+  background: rgba(0, 0, 0, 0.55);
+  color: var(--rr-favorite);
 }
 .photo-caption {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 4px;
-  font-size: 13px;
-  line-height: 18px;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
 }
 .photo-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .photo-caption time {
   flex: none;
-  color: var(--secondary-text-color);
   font-variant-numeric: tabular-nums;
 }
-/* One photo, whole, as large as a map may be; its facts below it, or beside it
-   where the card has room. */
-.photo-view > .photo-frame {
-  width: min(100%, calc(var(--map-max-height, 28rem) * 4 / 3));
+.photo-caption time::before {
+  content: ', ';
+  white-space: pre;
 }
-.photo-view > .photo-frame img {
-  object-fit: contain;
-}
-.photo-facts {
-  margin-top: 16px;
-}
-.photo-facts > .secondary {
-  margin-top: 4px;
-}
-.photo-facts > .notice {
-  margin-top: 12px;
-}
-.photo-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 20px;
-  margin-top: 8px;
-}
-.photo-actions button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.photo-actions svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linejoin: round;
-}
-.photo-actions .starred svg {
-  fill: currentColor;
-}
-/* While a change is on its way. */
-.photo-actions button[aria-disabled] {
-  opacity: 0.6;
-  cursor: default;
-}
-.photo-question {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--divider-color);
-}
-.photo-question .danger {
-  color: var(--error-color, #db4437);
-  font-weight: 500;
-}
-/* The picture as wide as its cap allows, the facts right beside it in the rest. */
-.split .photo-view, .medium .photo-view, .wide .photo-view {
-  display: grid;
-  grid-template-columns: minmax(0, calc(var(--map-max-height, 28rem) * 4 / 3)) minmax(14rem, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-.split .photo-facts, .medium .photo-facts, .wide .photo-facts {
-  margin-top: 0;
+/* On a phone the name only; the time stays in the name of the tile. */
+:is(.narrow, .split) .photo-caption time {
+  display: none;
 }
 /* The zones of a panel (ui/panel-layout.tsx): List, Stage and Details, always
    the three wrappers in this order, placed by the form of the shell. Blocks are
@@ -1330,16 +1680,21 @@ dt {
   grid-area: details;
 }
 /* In the zones the gap between the blocks is the zones' own, and a section's
-   content starts 12px under its head (the head's margin). The list of History
-   is no block of a zone: its day sections keep the 12px between them. */
-.zones :not(.history) > .section + .section, .zones .map-frame, .zones .section-head + * {
+   content starts 12px under its head (the head's margin). */
+.zones .section + .section, .zones .map-frame, .zones .section-head + * {
   margin-top: 0;
 }
 /* On a phone the blocks are one column in the order the boards give each state:
    cleaning, the warnings, the map, This clean, the timeline, Before that, the
    parts and the totals; docked, the warnings, the map, the last clean, the
-   station, the parts, Before that and the totals. Tab still follows the zones. */
+   station, the parts, Before that and the totals. History: the way back and the
+   heading of the clean (one class stronger than Details' own order, so that it
+   wins wherever it stands), the map, the facts, the timeline. Tab still follows
+   the zones. */
 :is(.narrow, .split) .zones .part-warnings {
+  order: 0;
+}
+:is(.narrow, .split) .zones-history .zone-details > .clean-head {
   order: 0;
 }
 :is(.narrow, .split) .zones .zone-stage > * {
@@ -1399,31 +1754,12 @@ dt {
 }
 /* The last clean: a 16px headline with how it ended, its icon and word. */
 .last-clean-headline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  color: var(--primary-text-color);
   font-size: 16px;
   font-weight: 500;
   line-height: 22px;
 }
 .last-clean-headline:focus:not(:focus-visible) {
   outline: none;
-}
-.last-result {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 18px;
-}
-.last-result.completed > .icon {
-  color: var(--rr-success-ink);
-}
-.last-result.interrupted > .icon {
-  color: var(--rr-warning-ink);
 }
 .last-steps {
   margin-top: 12px;
@@ -1481,12 +1817,6 @@ dt {
   }
   .fixed > .panel > * {
     flex: none;
-  }
-  /* "Photos" scrolls in its own box, named as a region (ui/region.ts). */
-  .fixed > .panel > .photos-panel {
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
   }
   /* The zones of a panel are as high as the panel: List scrolls on its own, Stage
      does not, and Details scrolls as a whole unless its own block does
@@ -1552,7 +1882,10 @@ dt {
   .shell.fixed.medium .zones, .shell.fixed.wide:not(.full) .zones {
     grid-template-rows: minmax(var(--map-floor, 16rem), 55fr) minmax(var(--details-floor, 0px), 45fr);
   }
-  .shell.fixed .zone-details.inner:not(.cramped) > :is(.steps, .last-clean) {
+  /* The same for the timeline of History alone in the third column (not
+     cramped), whose Details has no box: no region there either. */
+  .shell.fixed .zone-details.inner:not(.cramped) > :is(.steps, .last-clean),
+  .shell.fixed.full .zones-history > .zone-details:not(.cramped) > .past-steps {
     flex: 1 1 0;
     min-height: 0;
     display: flex;
@@ -1561,15 +1894,30 @@ dt {
   .shell.fixed .zone-details.inner > :not(:is(.steps, .last-clean)) {
     flex: none;
   }
+  .shell.fixed.full .zones-history > .zone-details:not(.cramped) {
+    overflow: visible;
+  }
   /* The head of the block (its title and note, the last clean's headline) stays
      in place; only the list of steps below it scrolls, and keeps 10rem. */
-  .shell.fixed .zone-details.inner:not(.cramped) > :is(.steps, .last-clean) > :not([data-scroll-name]) {
+  .shell.fixed .zone-details.inner:not(.cramped) > :is(.steps, .last-clean) > :not([data-scroll-name]),
+  .shell.fixed.full .zones-history > .zone-details:not(.cramped) > .past-steps > :not([data-scroll-name]) {
     flex: none;
   }
-  .shell.fixed .zone-details.inner:not(.cramped) > :is(.steps, .last-clean) > [data-scroll-name] {
+  .shell.fixed .zone-details.inner:not(.cramped) > :is(.steps, .last-clean) > [data-scroll-name],
+  .shell.fixed.full .zones-history > .zone-details:not(.cramped) > .past-steps > [data-scroll-name] {
     flex: 1 1 0;
     min-height: 10rem;
     overflow: auto;
+  }
+  /* In a fixed view History's map takes what the heading and the facts leave in
+     the middle column; without a map frame the line stands on top, then the
+     heading and the facts, whose row takes the rest (the facts not stretched
+     over it). */
+  .shell.fixed.wide.full .zones-history:not(:has(> .zone-details.cramped)) {
+    grid-template-rows: minmax(0, 1fr) auto auto;
+  }
+  .shell.fixed.wide.full .zones-history:has(> .zone-stage > .past-map.no-frame):not(:has(> .zone-details.cramped)) {
+    grid-template-rows: auto auto minmax(0, 1fr);
   }
   /* Where that does not fit (cramped, set by panels/now), Details scrolls as a
      whole and its block neither scrolls nor keeps a floor. */
@@ -1604,17 +1952,26 @@ dt {
     aspect-ratio: auto;
     max-height: none;
   }
-  /* In a fixed view History's list fills its row, as List of "Now" does. */
-  .shell.fixed .zones-history > .zone-list {
+  /* In a fixed view History's list and Photos' grid fill their row, as List of
+     "Now" does. */
+  .shell.fixed .zones-history > .zone-list, .shell.fixed .zones-photos > .zone-stage {
     max-height: none;
+  }
+  /* The grid of Photos scrolls on its own from its top: there is no map in
+     Stage to keep in view. On the medium zones it has the whole column. */
+  .shell.fixed .zones-photos > .zone-stage {
+    justify-content: flex-start;
+    overflow: auto;
+  }
+  .shell.fixed:is(.medium, .wide:not(.full)) .zones-photos {
+    grid-template-rows: minmax(0, 1fr);
   }
   /* A box of the zones that scrolls fades out at its bottom edge while more lies
      below it (ui/region.ts sets \`data-more\`): the last 24px go to what lies
      behind the box, so in either theme to its own surface. A mask does not take
      clicks away and is not a box of its own, so nothing scrolls in it. */
   .zones [data-scroll-name][data-more] {
-    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+    ${FADE}
   }
   /* Inside what scrolls, which would cut off an outline that stands out. */
   .fixed [role='region']:focus-visible {

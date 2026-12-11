@@ -59,7 +59,8 @@ export function PastMap({
   fixed,
   preview,
   t,
-}: Pick<PanelProps, 'data' | 'preview' | 't'> & {
+  language,
+}: Pick<PanelProps, 'data' | 'preview' | 't' | 'language'> & {
   record: RecordPayload;
   /** Whether the integration may be asked for the map: the user opened the clean. */
   ask: boolean;
@@ -79,6 +80,7 @@ export function PastMap({
     data,
     preview: !!preview,
     t,
+    language,
   });
   // In a fixed view the wheel over it zooms; elsewhere it scrolls the page, and
   // Ctrl with the wheel zooms.

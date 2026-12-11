@@ -10,10 +10,15 @@ function moreBelow(box: HTMLElement): boolean {
   return box.scrollTop + box.clientHeight < box.scrollHeight - 1;
 }
 
-/** Whether the stylesheet lets the box scroll on its own (not whether it has more than it shows). */
+/**
+ * Whether the stylesheet lets the box scroll on its own (not whether it has
+ * more than it shows). A wrapper with `display: contents` has no box to scroll,
+ * whatever its overflow says (History's Details in three columns), and one that
+ * is not drawn (`display: none`, Photos' Details on the medium zones) neither.
+ */
 export function scrollsOnItsOwn(box: Element): boolean {
-  const { overflowY } = getComputedStyle(box);
-  return overflowY === 'auto' || overflowY === 'scroll';
+  const { overflowY, display } = getComputedStyle(box);
+  return display !== 'contents' && display !== 'none' && (overflowY === 'auto' || overflowY === 'scroll');
 }
 
 /** Where a box may scroll, its name as a region; the stylesheet decides whether it does. */
@@ -160,4 +165,13 @@ export function markScrolling(root: HTMLElement): void {
     const next = lost.parentElement?.closest<HTMLElement>(`${now}[${SCROLL_NAME}]`) ?? lost.querySelector<HTMLElement>(now);
     next?.focus({ preventScroll: true });
   }
+}
+
+/**
+ * Sets `data-more` on a box that scrolls while more lies below it, for a box that
+ * has a name and a role of its own (the dialog of the photo viewer), which
+ * `markScrolling` would make a region.
+ */
+export function markMore(box: HTMLElement): void {
+  box.toggleAttribute(MORE, moreBelow(box));
 }

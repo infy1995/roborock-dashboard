@@ -139,24 +139,38 @@ export async function setNarrow(page: Page, card: Locator): Promise<void> {
 /**
  * The zones of the open tab as the boards place them: `side`, List at the
  * left (280 to 340 px), Stage right of it and Details under Stage; `full`,
- * three columns of 340 px, the rest and 340 px, 20 px apart. Tried until it
- * holds, as the card learns its width only after it was drawn.
+ * three columns of 340 px, the rest and 340 px, 20 px apart. In History's three
+ * columns (the board history-wide) Details has no box: its timeline is the third
+ * column, and its heading and facts stand under the map in the middle one.
+ * Tried until it holds, as the card learns its width only after it was drawn.
  */
 export async function expectColumns(card: Locator, zones: 'side' | 'full'): Promise<void> {
   await expect(async () => {
     const box = async (selector: string) => (await card.locator(`.zones > ${selector}`).boundingBox())!;
     const list = await box('.zone-list');
     const stage = await box('.zone-stage');
-    const details = await box('.zone-details');
     const near = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
     if (zones === 'full') {
+      const own = await card.locator('.zones > .zone-details').boundingBox();
+      const details = own ?? (await box('.zone-details > .past-steps'));
       near(list.width, 340);
       near(details.width, 340);
       near(stage.x, list.x + list.width + 20);
       near(details.x, stage.x + stage.width + 20);
       near(stage.y, list.y);
       near(details.y, list.y);
+      if (own === null) {
+        let above = stage;
+        for (const part of ['.clean-head', '.clean-facts']) {
+          const under = await box(`.zone-details > ${part}`);
+          near(under.x, stage.x);
+          near(under.width, stage.width);
+          near(under.y, above.y + above.height + 12);
+          above = under;
+        }
+      }
     } else {
+      const details = await box('.zone-details');
       expect(list.width).toBeGreaterThanOrEqual(280);
       expect(list.width).toBeLessThanOrEqual(340);
       expect(stage.x).toBeGreaterThan(list.x + list.width);
@@ -184,7 +198,8 @@ export async function loadedMap(card: Locator): Promise<Locator> {
  * `tag.class` of every element of the card that ends right of the card itself,
  * looked for in its shadow roots and in those below them. What an ancestor cuts
  * off (`hidden` or `clip`, not what can be scrolled to) does not count: the
- * picture of the map is wider than the view that shows it.
+ * picture of the map is wider than the view that shows it. The photo viewer, a
+ * modal dialog over the window, is not in the card and does not count.
  */
 export function sticking(card: Locator): Promise<string[]> {
   return card.evaluate((host) => {
@@ -192,6 +207,10 @@ export function sticking(card: Locator): Promise<string[]> {
     const found: string[] = [];
     const look = (root: ShadowRoot) => {
       for (const element of root.querySelectorAll('*')) {
+        // The photo viewer over the card stands over the window, not in the card.
+        if (element.closest('dialog:modal')) {
+          continue;
+        }
         const { width, right } = element.getBoundingClientRect();
         let shown = right;
         for (let up = element.parentElement; up; up = up.parentElement) {

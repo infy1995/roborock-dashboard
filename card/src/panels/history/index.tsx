@@ -1,18 +1,58 @@
 // "History": the past cleans, and the one that was opened, on the three zones of
 // the card (ui/panel-layout.tsx): the list in List, the map of the shown clean in
-// Stage, its facts and its steps in Details. A medium or wide card shows the
-// newest clean beside the list until one is opened; on a phone an opened clean
-// takes the place of the list, with a way back in List.
+// Stage, its heading, its facts and its steps in Details. A medium or wide card
+// shows the newest clean beside the list until one is opened; on a phone an
+// opened clean takes the place of the list, with a way back in List.
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
-import { fitMap, PanelLayout } from '../../ui/panel-layout';
+import { Icon } from '../../ui/icon';
+import { fitMap, MAP_FLOOR, PanelLayout, px, sceneLine } from '../../ui/panel-layout';
 import { Details } from './details';
 import { List, newestFirst } from './list';
 
-/** Lets the map give way on the medium zones, as Now's does (see `fitMap`). */
-function arrange(zones: HTMLElement): void {
+/**
+ * Tells the stylesheet, from the sizes of the boxes, what it cannot know itself:
+ * - on the medium zones of a fixed view, `--map-floor` (`fitMap`, as on Now);
+ * - in three columns of a fixed view with a clean shown, `cramped` on Details
+ *   where the heading and the facts under the map would leave it less than its
+ *   minimum M (16rem, or the line without a map frame): then they move into the
+ *   third column above the timeline, which scrolls as a whole, and the map is
+ *   alone in the middle column. With Z the height of the zones, g the gap
+ *   between the rows of the middle column and H the heading and the facts as
+ *   high as they are now, it is cramped while Z − M − H − 2g < 0.
+ * What each branch measures does not depend on what that branch sets: not
+ * cramped, H is the heading and the facts in the middle column, whose width does
+ * not follow the map's row; cramped, H is the two in the third column (340px)
+ * with the gap of the zone between them, or in two columns (without a timeline)
+ * under the map, in its box; Z, M and g are the panel's and the root font's.
+ * The bound between the branches is one way: a narrower column wraps more, so H
+ * cramped is at least H not cramped (the boards measured 383–453 against
+ * 242–304), and a cramp or an un-cramp holds, never flipping at the edge.
+ * Returns whether Details is cramped, for the log, only where it can be (a fixed
+ * view in three columns with a clean whose record is there).
+ */
+export function arrange(zones: HTMLElement): string | undefined {
   fitMap(zones);
+  const details = zones.querySelector<HTMLElement>(':scope > .zone-details');
+  const head = details?.querySelector<HTMLElement>(':scope > .clean-head');
+  const facts = details?.querySelector<HTMLElement>(':scope > .clean-facts');
+  const fixed = zones.closest('.fixed') !== null;
+  const full = zones.closest('.full') !== null;
+  if (!details || !head || !facts || !fixed || !full) {
+    details?.classList.remove('cramped');
+    return undefined;
+  }
+  const line = sceneLine(zones);
+  const least = line ? line.offsetHeight : MAP_FLOOR * px(getComputedStyle(document.documentElement).fontSize);
+  const gap = px(getComputedStyle(zones).rowGap);
+  const inBox = details.classList.contains('cramped') ? px(getComputedStyle(details).rowGap) : 0;
+  const high = head.offsetHeight + inBox + facts.offsetHeight;
+  const cramped = zones.clientHeight - least - high - 2 * gap < 0;
+  details.classList.toggle('cramped', cramped);
+  // The floor of the map of the cramped two columns follows the class.
+  fitMap(zones);
+  return cramped ? 'cramped' : 'not cramped';
 }
 
 export function HistoryPanel(props: PanelProps) {
@@ -115,7 +155,9 @@ export function HistoryPanel(props: PanelProps) {
 /**
  * The way back to the list, where an opened clean took its place. Opening a
  * clean in one column removes the row that had the focus, and so does a card
- * that becomes too narrow for the list: the focus comes here.
+ * that becomes too narrow for the list: the focus comes here. It shows "‹ History"
+ * and is named "Back to History": a button named "History" alone would be the
+ * tab's.
  */
 function Back({ nav, t }: PanelProps) {
   const button = useRef<HTMLButtonElement>(null);
@@ -123,8 +165,15 @@ function Back({ nav, t }: PanelProps) {
     focusIfLost(button.current!);
   }, []);
   return (
-    <button ref={button} type="button" class="back" onClick={() => nav.open('history', null)}>
-      {t('details.back')}
+    <button
+      ref={button}
+      type="button"
+      class="back"
+      aria-label={t('details.back')}
+      onClick={() => nav.open('history', null)}
+    >
+      <Icon name="previous" size={22} />
+      {t('panel.history')}
     </button>
   );
 }

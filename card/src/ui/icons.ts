@@ -18,6 +18,8 @@ import {
   mdiFan,
   mdiFilterVariant,
   mdiFitToScreenOutline,
+  mdiFloorPlan,
+  mdiFullscreen,
   mdiFlagCheckered,
   mdiHistory,
   mdiHomeImportOutline,
@@ -28,8 +30,8 @@ import {
   mdiPlayCircleOutline,
   mdiPlus,
   mdiRobotVacuum,
-  mdiRulerSquare,
   mdiSigma,
+  mdiStar,
   mdiStarOutline,
   mdiTimelineClockOutline,
   mdiTimerOutline,
@@ -47,7 +49,7 @@ export const ICONS = {
   // What a clean has.
   currentClean: mdiPlayCircleOutline,
   start: mdiPlay,
-  area: mdiRulerSquare,
+  area: mdiFloorPlan,
   time: mdiTimerOutline,
   timeline: mdiTimelineClockOutline,
   mopWash: mdiWater,
@@ -75,11 +77,18 @@ export const ICONS = {
   zoomIn: mdiPlus,
   zoomOut: mdiMinus,
   zoomFit: mdiFitToScreenOutline,
+  // The action "Add to favorites"; `favorite`, filled, is the mark of a starred
+  // photo and of the Favorites filter (FRONTEND rule 11).
   star: mdiStarOutline,
+  favorite: mdiStar,
+  // Opens the photo shown beside the grid in the large viewer.
+  openLarge: mdiFullscreen,
   delete: mdiDeleteOutline,
+  close: mdiClose,
+  // Directions: back to the previous (the way back of an opened clean, the
+  // previous photo), on to the next (a row that opens, the next photo).
   previous: mdiChevronLeft,
   next: mdiChevronRight,
-  close: mdiClose,
 } as const satisfies Record<string, string>;
 
 /** What an icon can mean. */

@@ -1,9 +1,10 @@
 # Development Home Assistant. See dev/README.md.
 # The image tag matches the Home Assistant release pinned (through
-# pytest-homeassistant) in requirements_test.txt.
+# pytest-homeassistant) in requirements_test.txt; tests/repo/test_ha_pins.py
+# checks it.
 services:
   homeassistant:
-    image: ghcr.io/home-assistant/home-assistant:2026.12.0
+    image: ghcr.io/home-assistant/home-assistant:2026.12.2
     ports:
       - "127.0.0.1:8123:8123"
     volumes:

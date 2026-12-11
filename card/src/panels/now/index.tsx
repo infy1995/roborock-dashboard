@@ -109,6 +109,7 @@ export function NowPanel(props: PanelProps) {
     data,
     preview: !!props.preview,
     t,
+    language: props.language,
   });
   // Where the user left the steps, whichever box scrolled them: the height of
   // the window decides whether the timeline or Details scrolls. Above the

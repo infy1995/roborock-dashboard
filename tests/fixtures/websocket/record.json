@@ -83,7 +83,8 @@
           "accuracy": 86,
           "x": 0.25,
           "y": 0.5,
-          "photo_url": "/api/roborock_dashboard/photo/0123456789abcdef/00000000000000000001?authSig=example"
+          "photo_url": "/api/roborock_dashboard/photo/0123456789abcdef/00000000000000000001?authSig=example",
+          "photo_uid": "00000000000000000001"
         },
         {
           "key": "0123456789abcdef",
@@ -93,7 +94,19 @@
           "accuracy": null,
           "x": 0.75,
           "y": 0.25,
-          "photo_url": null
+          "photo_url": null,
+          "photo_uid": null
+        },
+        {
+          "key": "fedcba9876543210",
+          "id": null,
+          "type": "plastic_bag",
+          "code": 69,
+          "accuracy": 79,
+          "x": 0.5,
+          "y": 0.5,
+          "photo_url": null,
+          "photo_uid": "00000000000000000002"
         }
       ]
     }

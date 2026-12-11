@@ -1,5 +1,5 @@
 {
-  "about": "The boards of this folder and the demo state each one is compared with; see README.md. Read by scripts/mockup_guard.mjs. stage: now (the card shows it), redesign (the approved target, being built; the card does not show it yet) or later (a later stage); later names the regions of a board that come in a later stage. width and height are the size of the board's root element; a height of null: as tall as its content. A demo shot: state (a scenario of card/demo/fake-hass.ts), view (card or panel), for a card view optionally width (the card's own width in px, as a desktop window with that card alone; window is then the window's height, 900 unless given) and optionally tab (the English name of a tab button), click (a Playwright selector clicked after the tab) and wait (a selector of the card that shows the shot is ready). demo is null for a board with no demo state; a phone board that shows two screens has two shots.",
+  "about": "The boards of this folder and the demo state each one is compared with; see README.md. Read by scripts/mockup_guard.mjs. stage: now (the card shows it), redesign (the approved target, being built; the card does not show it yet) or later (a later stage); later names the regions of a board that come in a later stage. width and height are the size of the board's root element; a height of null: as tall as its content. A demo shot: state (a scenario of card/demo/fake-hass.ts), view (card or panel), for a card view optionally width (the card's own width in px, as a desktop window with that card alone; window is then the window's height, 900 unless given) and optionally tab (the English name of a tab button), click (a Playwright selector clicked after the tab, or a list of selectors clicked in order, each waited for, with 600 ms between two clicks, past the 500 ms in which the viewer ignores a click right after it opened) and wait (a selector of the card that shows the shot is ready). demo is null for a board with no demo state; a phone board that shows two screens has two shots.",
   "boards": [
     {
       "file": "now-cleaning-wide.html",
@@ -217,7 +217,13 @@
       "stage": "redesign",
       "demo": [
         { "state": "photos", "view": "card", "tab": "Photos" },
-        { "state": "photos", "view": "card", "tab": "Photos", "click": ".photo-tile >> nth=0", "wait": ".photo-viewer" }
+        {
+          "state": "photos",
+          "view": "card",
+          "tab": "Photos",
+          "click": ".photo-tile >> nth=1",
+          "wait": "dialog.media-viewer .viewer-picture img"
+        }
       ]
     },
     {
@@ -226,7 +232,38 @@
       "width": 1440,
       "height": 900,
       "stage": "redesign",
-      "demo": [{ "state": "photos", "view": "panel", "tab": "Photos", "click": ".photo-tile >> nth=0", "wait": ".photo-viewer" }]
+      "demo": [
+        {
+          "state": "photos",
+          "view": "panel",
+          "tab": "Photos",
+          "click": [".photo-tile >> nth=0", "button[aria-label=\"Open full view\"]"],
+          "wait": "dialog.media-viewer .viewer-picture img"
+        }
+      ]
+    },
+    {
+      "file": "photo-viewer-pin-phone.html",
+      "title": "Obstacle photos of a pin on a phone",
+      "width": 390,
+      "height": null,
+      "stage": "redesign",
+      "demo": [
+        {
+          "state": "obstacles",
+          "view": "card",
+          "click": [".map-pin.group", "button[aria-label=\"Next photo\"]"],
+          "wait": ".media-viewer .viewer-picture img"
+        }
+      ]
+    },
+    {
+      "file": "photos-wide-states.html",
+      "title": "Photos, the states of the viewer and of the tab",
+      "width": 1440,
+      "height": null,
+      "stage": "redesign",
+      "demo": null
     },
     {
       "file": "system.html",

@@ -128,6 +128,14 @@ for (const [state, theme] of [
       }
       const panel = card.locator('.panel');
       await expect(panel.locator('section').first()).toBeVisible();
+      if (name === 'History') {
+        // The list is one section without a title; the clean beside it (on a
+        // phone, opened in its place) has its facts and its timeline.
+        if (!(await panel.locator('.clean-head').isVisible())) {
+          await panel.locator('.record').first().click();
+        }
+        await expect(panel.locator('.past-steps')).toBeVisible();
+      }
       const seen = await panel.evaluate(look);
       expect(seen.count, name).toBeGreaterThan(0);
       expect(seen.unshared, name).toEqual([]);
@@ -205,6 +213,41 @@ const faint = (panel: Element) => {
       found.push(`${name} ${seen.toFixed(2)} < ${least}: ${getComputedStyle(element).color} on ${back.map(Math.round)}`);
     }
   };
+  // A mark over a photo, whose colours are not known: the disc it stands on
+  // composited over white and over black, the light and the dark extremes.
+  const onPhoto = (element: Element, least: number) => {
+    const disc = element.closest('.photo-star, .photo-caption, .viewer-step, .viewer-open, .viewer-position')!;
+    for (const base of [[255, 255, 255, 1], [0, 0, 0, 1]] as Rgba[]) {
+      const back = over(parse(getComputedStyle(disc).backgroundColor), base);
+      const seen = ratio(over(parse(getComputedStyle(element).color), back), back);
+      if (seen < least) {
+        found.push(`${disc.className} ${seen.toFixed(2)} < ${least} over ${base.slice(0, 3)}`);
+      }
+    }
+  };
+  // The photo viewer, over the card: its line, the pills (the favourite's ink
+  // on its tint), the kind's glyph on its colour and its round buttons; over
+  // the picture, Previous, Next (not those at the ends, which do nothing) and
+  // the position.
+  if (panel.matches('dialog.media-viewer')) {
+    for (const element of panel.querySelectorAll('.viewer-title h2, .viewer-line, .pill')) {
+      if (shown(element)) {
+        check(element, 4.5);
+      }
+    }
+    for (const element of panel.querySelectorAll(
+      '.pill svg.icon, .viewer-kind svg.icon, .viewer-close svg.icon, .viewer-back svg.icon',
+    )) {
+      if (shown(element)) {
+        check(element, 3);
+      }
+    }
+    for (const element of panel.querySelectorAll('.viewer-step:not([aria-disabled]) svg.icon')) {
+      onPhoto(element, 3);
+    }
+    onPhoto(panel.querySelector('.viewer-position')!, 4.5);
+    return found;
+  }
   // The header and the tabs are outside the panel and its sections: the pill,
   // the battery, the name and each tab's label at 4.5:1, a tab's icon at 3:1.
   if (panel.matches('header, nav')) {
@@ -223,16 +266,104 @@ const faint = (panel: Element) => {
   }
   const inside = '.section, .stat';
   for (const element of panel.querySelectorAll(
-    '.section-title, .section-note, .section-action, .step-label, .step-detail, .step time, .stat-label, .stat-value, .part-left, .now-warnings li',
+    '.section-title, .section-note, .section-action, .step-label, .step-detail, .step time, .stat-label, .stat-value, .part-left, .now-warnings li, .day-label, .cleans .record time, .cleans .record-line',
   )) {
     if (shown(element) && element.closest(inside)) {
       check(element, 4.5);
     }
   }
-  // The photo filters, the pressed one on its fill included.
-  for (const element of panel.querySelectorAll('.photo-filters button')) {
+  // Not in a section: the heading of a clean of History with its result (the
+  // word at 4.5:1, its icon at 3:1), and the way back to the list.
+  for (const element of panel.querySelectorAll('.clean-head .result-mark, .back')) {
     if (shown(element)) {
       check(element, 4.5);
+    }
+  }
+  for (const element of panel.querySelectorAll('.clean-head .result-mark svg.icon, .back svg.icon')) {
+    if (shown(element)) {
+      check(element, 3);
+    }
+  }
+  // The star of a starred photo on its disc.
+  for (const element of panel.querySelectorAll('.photo-star svg.icon')) {
+    if (shown(element)) {
+      onPhoto(element, 3);
+    }
+  }
+  // The photo filters and their counts, the pressed one on its tint included,
+  // and the star of Favorites in the favourite's ink.
+  for (const element of panel.querySelectorAll('.photo-filter, .photo-filter-count')) {
+    if (shown(element)) {
+      check(element, 4.5);
+    }
+  }
+  for (const element of panel.querySelectorAll('.photo-filter-name svg.icon')) {
+    if (shown(element)) {
+      check(element, 3);
+    }
+  }
+  // The caption of a tile on its dark band, over a photo whose colours are not known.
+  for (const element of panel.querySelectorAll('.photo-caption')) {
+    if (shown(element)) {
+      onPhoto(element, 4.5);
+    }
+  }
+  // The ring of the tile of the photo shown beside the grid, against the zone.
+  // It is the inset shadow of a layer over the picture, so that the outline
+  // stays the focus's; a tile without that shadow has no ring.
+  for (const element of panel.querySelectorAll('.photo-tile[aria-current]')) {
+    const back = behind(element.parentElement!);
+    const shadow = getComputedStyle(element, '::after').boxShadow;
+    // rgb() or, for a mixed colour, color().
+    const colour = /(?:rgba?|color)\([^)]*\)/.exec(shadow)?.[0];
+    if (colour === undefined || !shadow.includes('inset')) {
+      found.push(`photo-tile ring missing: ${shadow}`);
+      continue;
+    }
+    const ring = over(parse(colour), back);
+    if (ratio(ring, back) < 3) {
+      found.push(`photo-tile ring ${ratio(ring, back).toFixed(2)} < 3: ${colour}`);
+    }
+  }
+  // The keyboard's focus of a tile (its outline, inside or outside it): 3:1 on
+  // the zone; on a dark card also on the tile's empty frame, and told apart from
+  // the ring of the shown photo, whose colour the primary colour is there. (On a
+  // light card the primary colour is 2.6:1 on the empty frame: kept as it is,
+  // the owner's decision.)
+  for (const element of panel.querySelectorAll('.photo-tile')) {
+    if (!shown(element)) {
+      continue;
+    }
+    const zone = behind(element.parentElement!);
+    const focus = over(parse(getComputedStyle(element).getPropertyValue('--rr-photo-focus')), zone);
+    const frame = over(parse(getComputedStyle(element.querySelector('.photo-frame')!).backgroundColor), zone);
+    const ring = over(parse(getComputedStyle(element).getPropertyValue('--rr-primary-ink')), zone);
+    const dark = (element.getRootNode() as ShadowRoot).host.hasAttribute('dark');
+    for (const [what, back] of dark ? ([['zone', zone], ['frame', frame]] as const) : ([['zone', zone]] as const)) {
+      if (ratio(focus, back) < 3) {
+        found.push(`photo-tile focus ${ratio(focus, back).toFixed(2)} < 3 on the ${what}`);
+      }
+    }
+    if (dark && ratio(focus, ring) < 1.5) {
+      found.push(`photo-tile focus like the ring: ${ratio(focus, ring).toFixed(2)}`);
+    }
+    break;
+  }
+  // The photo beside the grid, on the zone's surface: its title, line and pills
+  // with their icons, and "Open full view" on its disc over the picture.
+  for (const element of panel.querySelectorAll('.inline .viewer-title h2, .inline .viewer-line, .inline .pill')) {
+    if (shown(element)) {
+      check(element, 4.5);
+    }
+  }
+  for (const element of panel.querySelectorAll('.inline .pill svg.icon')) {
+    if (shown(element)) {
+      check(element, 3);
+    }
+  }
+  for (const element of panel.querySelectorAll('.viewer-open svg.icon')) {
+    if (shown(element)) {
+      onPhoto(element, 3);
     }
   }
   // Icons beside a button's text, or a button of its own, are not those of a
@@ -242,7 +373,7 @@ const faint = (panel: Element) => {
     if (
       shown(element) &&
       element.closest(inside) &&
-      (!element.closest('button') || element.closest('.record-state'))
+      (!element.closest('button') || element.closest('.record-state, .record-chevron'))
     ) {
       check(element, 3);
     }
@@ -260,12 +391,40 @@ for (const [theme, secondary] of [
   const named = secondary === null ? theme : `${theme} with ${secondary} as the secondary text`;
   test(`sections, nodes, the warnings and the header meet 4.5:1 for text and 3:1 for icons in ${named}`, async ({
     page,
-  }) => {
+  }, testInfo) => {
     /**
      * What the walk saw of the parts that matter, so that it cannot pass on
      * nothing, the number tiles (`.stat`) of "This clean" among them.
      */
-    const seen = { nodes: 0, warnings: 0, actions: 0, states: 0, warningBlocks: 0, pills: 0, tabs: 0, stats: 0 };
+    const seen = {
+      nodes: 0,
+      warnings: 0,
+      actions: 0,
+      states: 0,
+      warningBlocks: 0,
+      pills: 0,
+      tabs: 0,
+      stats: 0,
+      // History's own: its tiles, the day labels, the shown row on its tint, the
+      // heading's result (three columns), the chevrons and the way back (a phone).
+      historyStats: 0,
+      dayLabels: 0,
+      shownRows: 0,
+      results: 0,
+      chevrons: 0,
+      back: 0,
+      // The photo viewer over the Photos tab, on a starred photo.
+      viewer: 0,
+      stars: 0,
+      questions: 0,
+      // Photos on the zones: the captions, the counts and the star of the
+      // filters, and in three columns the photo beside the grid with its ring.
+      captions: 0,
+      counts: 0,
+      filterStars: 0,
+      inline: 0,
+      rings: 0,
+    };
     for (const state of ['photos', 'warnings', 'cleaning'] as const) {
       const card = await openDemo(page, { view: 'panel', state, theme });
       if (secondary !== null) {
@@ -296,6 +455,54 @@ for (const [theme, secondary] of [
         seen.stats += await panel.locator('.stat').count();
         seen.actions += await panel.locator('.section-action').count();
         seen.states += await panel.locator('.record-state svg.icon').count();
+        seen.historyStats += await panel.locator('.zones-history .stat').count();
+        seen.dayLabels += await panel.locator('.day-label').count();
+        seen.shownRows += await panel.locator('.cleans .record[aria-current] time').count();
+        seen.results += await panel.locator('.clean-head .result-mark').count();
+        seen.chevrons += await panel.locator('.record-chevron svg.icon').filter({ visible: true }).count();
+        if (name === 'History' && (await panel.locator('.record-chevron').first().isVisible())) {
+          // On a phone: a clean opened in place of the list, with its way back.
+          await panel.locator('.record').first().click();
+          await expect(panel.locator('.back')).toBeVisible();
+          await expect(panel.locator('.clean-head')).toBeVisible();
+          expect(await panel.evaluate(faint), `${state} ${name}: a clean`).toEqual([]);
+          seen.back += await panel.locator('.back').count();
+          seen.results += await panel.locator('.clean-head .result-mark').count();
+          seen.historyStats += await panel.locator('.zones-history .stat').count();
+          await panel.locator('.back').click();
+        }
+        if (name === 'Photos') {
+          // Only those the walk measures: a hidden one is not.
+          seen.stars += await panel.locator('.photo-star svg.icon').filter({ visible: true }).count();
+          seen.captions += await panel.locator('.photo-caption').filter({ visible: true }).count();
+          seen.counts += await panel.locator('.photo-filter-count').filter({ visible: true }).count();
+          seen.filterStars += await panel.locator('.photo-filter-name svg.icon').filter({ visible: true }).count();
+          // A starred photo, so that "Remove from favorites" is in the favourite's ink.
+          await panel.locator('.photo-tile', { has: page.locator('.photo-star') }).first().click();
+          if ((await card.locator('.shell.full').count()) > 0) {
+            // In three columns it is shown beside the grid, its tile ringed:
+            // measured there, then opened over the card.
+            const inline = panel.locator('.media-viewer.inline');
+            await expect(inline.getByRole('button', { name: 'Remove from favorites' })).toBeVisible();
+            expect(await panel.evaluate(faint), `${state} ${name}: the photo beside the grid`).toEqual([]);
+            seen.inline += await inline.locator('.viewer-line').count();
+            seen.rings += await panel.locator('.photo-tile[aria-current]').count();
+            await inline.getByRole('button', { name: 'Open full view' }).click();
+          }
+          const dialog = card.locator('dialog.media-viewer');
+          await expect(dialog.getByRole('button', { name: 'Remove from favorites' })).toBeVisible();
+          await expect(dialog.locator('.viewer-picture img')).toHaveJSProperty('complete', true);
+          expect(await dialog.evaluate(faint), `${state} ${name}: the viewer`).toEqual([]);
+          seen.viewer += await dialog.locator('.viewer-line').filter({ visible: true }).count();
+          // The question of a delete, its answer in the error's ink. From the
+          // keyboard: a click right after the viewer opened is ignored.
+          await dialog.getByRole('button', { name: 'Delete', exact: true }).press('Enter');
+          await expect(dialog.locator('.viewer-question')).toBeVisible();
+          expect(await dialog.evaluate(faint), `${state} ${name}: the question`).toEqual([]);
+          seen.questions += await dialog.locator('.viewer-question .pill.danger').filter({ visible: true }).count();
+          await page.keyboard.press('Escape');
+          await expect(dialog).toBeHidden();
+        }
         const warnings = panel.locator('.step.warning');
         seen.warnings += await warnings.count();
         // A problem is told by its colour and icon, with no underline.
@@ -314,6 +521,24 @@ for (const [theme, secondary] of [
     expect(seen.pills, 'state pills seen').toBeGreaterThan(0);
     expect(seen.tabs, 'current tab icons seen').toBeGreaterThan(0);
     expect(seen.stats, 'number tiles seen').toBeGreaterThan(0);
+    // History's tiles on their own, not met by those of "Now" alone.
+    expect(seen.historyStats, "History's tiles seen").toBeGreaterThan(0);
+    expect(seen.dayLabels, 'day labels seen').toBeGreaterThan(0);
+    expect(seen.results, "the heading's result seen").toBeGreaterThan(0);
+    expect(seen.viewer, 'photo viewer seen').toBeGreaterThan(0);
+    expect(seen.stars, 'stars of the photos seen').toBeGreaterThan(0);
+    expect(seen.questions, 'the question of a delete seen').toBeGreaterThan(0);
+    expect(seen.captions, 'captions of the tiles seen').toBeGreaterThan(0);
+    expect(seen.counts, 'counts of the filters seen').toBeGreaterThan(0);
+    expect(seen.filterStars, 'the star of Favorites seen').toBeGreaterThan(0);
+    if (testInfo.project.name === 'phone') {
+      expect(seen.chevrons, 'chevrons of the rows seen').toBeGreaterThan(0);
+      expect(seen.back, 'way back seen').toBeGreaterThan(0);
+    } else {
+      expect(seen.shownRows, 'shown row seen').toBeGreaterThan(0);
+      expect(seen.inline, 'the photo beside the grid seen').toBeGreaterThan(0);
+      expect(seen.rings, 'the ring of its tile seen').toBeGreaterThan(0);
+    }
   });
 }
 
@@ -394,6 +619,7 @@ for (const [width, height] of [
   [2400, 1250],
   [900, 700],
   [1440, 680],
+  [1440, 900],
 ]) {
   test(`what scrolls on every tab is one named region, none inside another, at ${width} x ${height}`, {
     tag: '@desktop',
@@ -431,6 +657,10 @@ for (const [width, height] of [
                 .map((element) => element.className),
               nested: all.filter((element) => all.some((other) => other !== element && other.contains(element)))
                 .length,
+              // A region is a box: none without one (History's Details in three columns).
+              boxless: [...host.shadowRoot!.querySelectorAll('[role="region"]')]
+                .filter((element) => getComputedStyle(element).display === 'contents')
+                .map((element) => element.className),
             };
           });
         // Once what the tab reads has come and the boxes have settled: the same
@@ -440,15 +670,18 @@ for (const [width, height] of [
           const found = await scan();
           await drawn(page);
           expect(await scan(), `${state} ${name}: settled`).toEqual(found);
-          expect({ unnamed: found.unnamed, nested: found.nested }, `${state} ${name}`).toEqual({
+          expect({ unnamed: found.unnamed, nested: found.nested, boxless: found.boxless }, `${state} ${name}`).toEqual({
             unnamed: [],
             nested: 0,
+            boxless: [],
           });
           scrolling[`${state} ${name}`] = found.boxes.length;
         }).toPass({ timeout: 5000 });
       }
     }
     expect(Object.values(scrolling).some((count) => count > 0), JSON.stringify(scrolling)).toBe(true);
+    // The grid of Photos scrolls on its own in every fixed view.
+    expect(scrolling['photos Photos'], JSON.stringify(scrolling)).toBeGreaterThan(0);
   });
 }
 

@@ -2,7 +2,18 @@ import type { Part } from '../data/facts';
 import type { RecordSummary } from '../data/types';
 import { createTranslator } from '../i18n';
 import { mount } from '../testing/fake-hass';
-import { Chip, FactList, PartRow, RecordRow, Stat, StatGrid } from './blocks';
+import {
+  Chip,
+  CleanHeadline,
+  DayGroups,
+  FactList,
+  IconButton,
+  PartRow,
+  RecordRow,
+  ResultMark,
+  Stat,
+  StatGrid,
+} from './blocks';
 import { ICONS } from './icons';
 import { Section } from './section';
 
@@ -188,6 +199,21 @@ describe('RecordRow', () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
+  it('has a chevron after its result where asked, which is only decoration', async () => {
+    const root = await row({ onOpen: () => {}, chevron: true });
+    const chevron = root.querySelector('.record-chevron')!;
+    expect(chevron.previousElementSibling!.className).toBe('record-state completed');
+    expect(chevron.parentElement!.lastElementChild).toBe(chevron);
+    expect(chevron.getAttribute('aria-hidden')).toBe('true');
+    expect(path(chevron.parentElement!.querySelector('.record-chevron')!)).toBe(ICONS.next);
+    // The label is the same with or without it.
+    expect(root.querySelector('button')!.getAttribute('aria-label')).toBe(
+      '10:00, 11 m² in 11 min, Routine, Completed',
+    );
+    const without = await row({ onOpen: () => {} });
+    expect(without.querySelector('.record-chevron')).toBeNull();
+  });
+
   it('is not the current one without saying so', async () => {
     const root = await row({ onOpen: () => {}, record: { ...record, begin: null } });
     expect(root.querySelector('button')!.hasAttribute('aria-current')).toBe(false);
@@ -202,6 +228,49 @@ describe('RecordRow', () => {
     expect(plain.className).toBe('record previous-clean');
     expect((plain as HTMLElement).dataset.record).toBe('7');
     expect(plain.hasAttribute('aria-label')).toBe(false);
+  });
+});
+
+describe('how a clean ended', () => {
+  it('ResultMark is an icon in the colour of the result and its word, read once', async () => {
+    const root = await mount(
+      <>
+        <ResultMark result="completed" t={t} />
+        <ResultMark result="interrupted" t={pl} />
+      </>,
+    );
+    const [done, stopped] = root.querySelectorAll('.result-mark');
+    expect(done.className).toBe('result-mark completed');
+    expect(done.textContent).toBe('Completed');
+    expect(path(done)).toBe(ICONS.completed);
+    expect(done.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
+    expect(stopped.className).toBe('result-mark interrupted');
+    expect(stopped.textContent).toBe('Przerwane');
+    expect(path(stopped)).toBe(ICONS.warning);
+  });
+
+  it('CleanHeadline holds the headline it is given, then the result', async () => {
+    const ref = { current: null as HTMLDivElement | null };
+    const root = await mount(
+      <CleanHeadline class="last-clean-headline" result="completed" t={t} headRef={ref} tabIndex={-1}>
+        <span class="headline">Today, 08:45</span>
+      </CleanHeadline>,
+    );
+    const head = root.querySelector('.clean-headline')!;
+    expect(head.className).toBe('clean-headline last-clean-headline');
+    expect(ref.current).toBe(head);
+    expect(head.getAttribute('tabindex')).toBe('-1');
+    expect([...head.children].map((part) => part.className)).toEqual([
+      'headline',
+      'result-mark completed',
+    ]);
+    const plain = await mount(
+      <CleanHeadline result="interrupted" t={t}>
+        <h2>–</h2>
+      </CleanHeadline>,
+    );
+    expect(plain.querySelector('.clean-headline')!.className).toBe('clean-headline');
+    expect(plain.querySelector('.clean-headline')!.hasAttribute('tabindex')).toBe(false);
   });
 });
 
@@ -227,5 +296,105 @@ describe('the chip', () => {
     expect(two.querySelector('.chip-dot')).toBeNull();
     // The dot may have a colour of its own, apart from the tone.
     expect(three.querySelector('.chip-dot')!.className).toBe('chip-dot success');
+  });
+});
+
+describe('an icon button', () => {
+  it('names itself, hides its icon and calls its action', async () => {
+    const onClick = vi.fn();
+    const root = await mount(<IconButton icon="close" label="Close" onClick={onClick} class="extra" />);
+    const button = root.querySelector('button')!;
+    expect(button.getAttribute('aria-label')).toBe('Close');
+    expect(button.className).toBe('icon-button extra');
+    expect(button.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
+    expect(path(button)).toBe(ICONS.close);
+    expect(button.hasAttribute('aria-disabled')).toBe(false);
+    button.click();
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays focusable when disabled, and a press does nothing', async () => {
+    const onClick = vi.fn();
+    const root = await mount(<IconButton icon="next" label="Next photo" onClick={onClick} disabled />);
+    const button = root.querySelector('button')!;
+    expect(button.className).toBe('icon-button');
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.disabled).toBe(false);
+    // Still reached with Tab.
+    expect(button.tabIndex).toBe(0);
+    button.click();
+    expect(onClick).not.toHaveBeenCalled();
+  });
+});
+
+describe('the days of a list', () => {
+  /** Local noon of a day of 2027, in seconds, so that the days are the same in every time zone. */
+  const at = (day: number, hour = 12) => new Date(2027, 0, day, hour).getTime() / 1000;
+  const items = [
+    { id: 'a', seen: at(15, 13) },
+    { id: 'b', seen: at(15, 9) },
+    { id: 'c', seen: at(14) },
+    // Beyond the dates of the browser, and none: the day "none".
+    { id: 'd', seen: 9e12 },
+    { id: 'e', seen: null },
+  ];
+
+  it('groups by day under a label that names the group, each item in a row of its list', async () => {
+    const root = await mount(
+      <>
+        <DayGroups
+          items={items}
+          timeOf={(item) => item.seen}
+          label={(first) => `day of ${first.id}`}
+          itemKey={(item) => item.id}
+        >
+          {(item) => <span class="item">{item.id}</span>}
+        </DayGroups>
+        <DayGroups items={items.slice(0, 1)} timeOf={(item) => item.seen} label={() => 'again'} itemKey={(item) => item.id}>
+          {(item) => item.id}
+        </DayGroups>
+      </>,
+    );
+    const days = [...root.querySelectorAll<HTMLElement>('.day')];
+    expect(days.map((day) => day.getAttribute('role'))).toEqual(['group', 'group', 'group', 'group']);
+    expect(days.map((day) => day.querySelector('.day-label')!.textContent)).toEqual([
+      'day of a',
+      'day of c',
+      'day of d',
+      'again',
+    ]);
+    // Each named by its label; the ids of another list on the page are its own.
+    expect(days.map((day) => root.querySelector(`[id="${day.getAttribute('aria-labelledby')}"]`)!.textContent)).toEqual([
+      'day of a',
+      'day of c',
+      'day of d',
+      'again',
+    ]);
+    expect(new Set(days.map((day) => day.getAttribute('aria-labelledby'))).size).toBe(4);
+    expect(days[2].getAttribute('aria-labelledby')).toMatch(/-none$/);
+    expect(days.map((day) => [...day.querySelectorAll('ul > li')].map((li) => li.textContent))).toEqual([
+      ['a', 'b'],
+      ['c'],
+      ['d', 'e'],
+      ['a'],
+    ]);
+    // The label is no heading.
+    expect(root.querySelector('h3, h2')).toBeNull();
+  });
+
+  it('keeps one group for a day, also for items without a time apart in the list', async () => {
+    // Beyond the dates of the browser at both ends, the newest first.
+    const apart = [{ id: 'far', seen: 9e12 }, items[0], { id: 'old', seen: -9e12 }];
+    const root = await mount(
+      <DayGroups items={apart} timeOf={(item) => item.seen} label={(first) => first.id} itemKey={(item) => item.id}>
+        {(item) => item.id}
+      </DayGroups>,
+    );
+    const days = [...root.querySelectorAll<HTMLElement>('.day')];
+    expect(days.map((day) => [...day.querySelectorAll('li')].map((li) => li.textContent))).toEqual([
+      ['far', 'old'],
+      ['a'],
+    ]);
+    expect(new Set(days.map((day) => day.getAttribute('aria-labelledby'))).size).toBe(2);
   });
 });
