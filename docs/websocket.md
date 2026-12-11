@@ -292,8 +292,10 @@ photo here, and `photo_url` is a signed link to the photo this integration saved
 of that obstacle, or null when none is saved (the photo may have been deleted or
 may not have been saved). `photo_uid` is the uid of that saved photo, as in the
 [photos](#roborock_dashboardphotos) payload, and is null exactly when
-`photo_url` is (an older integration leaves it out). No id of the robot is in
-the payload. There is no floor
+`photo_url` is (an older integration leaves it out). "Saved" means listed in the
+photo store. A photo file removed from disk by hand is noticed only when the
+store loads again (at a restart), so until then it still counts as saved. No id
+of the robot is in the payload. There is no floor
 field: the map is that of the clean, and `map_entity` is the fallback when there
 is no kept map.
 
