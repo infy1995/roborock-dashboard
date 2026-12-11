@@ -65,7 +65,9 @@ changes bump the minor version.
   photo can be added to favorites and deleted also from a pin; a photo from a
   pin that is not saved says "This photo is not saved". A favorite's star is
   yellow on a dark disc. Deleting from Photos shows the next photo, and a photo
-  that was already deleted says so.
+  that was already deleted says so. While the integration is not loaded, a
+  change of a photo says that it could not be saved, not that the photo was
+  already deleted.
 
 ## [0.8.0] - 2026-12-09
 

@@ -397,9 +397,9 @@ export function MediaViewer({
     const sending = photo ? changes.sending.has(photo.uid) : false;
     const refused = photo ? (changes.refused.get(photo.uid) ?? null) : null;
     /**
-     * Runs a change. Any refusal is shown, `not_found` too: the vacuum is not
-     * loaded, or the photo was already gone (deleted elsewhere or by a cleanup
-     * while the change was on its way).
+     * Runs a change. Any refusal is shown, `not_found` too: the photo was
+     * already gone (deleted elsewhere or by a cleanup while the change was on
+     * its way); a vacuum that is not loaded is `unavailable`.
      */
     const run = async (
       target: Photo,
