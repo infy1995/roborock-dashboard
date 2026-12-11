@@ -376,7 +376,9 @@ What the card does today, in every panel:
   tried), or keeps an empty frame while new links are asked for
   and then says "The picture could not be loaded" (Photos). A refusal shows in
   the viewer with its photo ("This photo was already deleted." for `not_found`)
-  and goes with it when the viewer closes, also after a step to another photo;
+  and goes with it when the viewer closes, also after a step to another photo
+  (the photo beside the grid of Photos: when another photo is shown there or it
+  goes; under an open overlay it leaves that to the overlay);
   one that was never shown there (answered for a photo not shown, or after it
   closed) shows over the photos. A saved photo that is deleted elsewhere while a
   pin shows it says the same as one deleted here, "No photo", with "This photo

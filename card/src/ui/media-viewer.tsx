@@ -159,6 +159,7 @@ export function MediaViewer({
   actions,
   back,
   openLarge,
+  covered = false,
   t,
   language,
 }: {
@@ -186,6 +187,11 @@ export function MediaViewer({
   back: 'map' | 'photos';
   /** Inline: "Open full view", which shows the item over the card. */
   openLarge?: () => void;
+  /**
+   * Inline under an open overlay, which shows the refusals and takes them with
+   * it: this one neither counts them as seen nor clears them meanwhile.
+   */
+  covered?: boolean;
   t: Translate;
   language: string;
 }) {
@@ -343,12 +349,12 @@ export function MediaViewer({
     lastAsked.current = asked;
     const crossed = lastFull.current !== full;
     lastFull.current = full;
-    if (!overlay && was !== null && was !== (item?.key ?? null)) {
+    if (!overlay && !covered && was !== null && was !== (item?.key ?? null)) {
       forgetSeen('viewer: another photo shown inline');
     }
     // The refusal shown with the photo is one the user saw.
     const shownRefusal = item?.photo ? (changes.refused.get(item.photo.uid) ?? null) : null;
-    if (item?.photo && shownRefusal !== null && open()) {
+    if (item?.photo && shownRefusal !== null && open() && !covered) {
       seenRefusals.current.set(item.photo.uid, shownRefusal);
     }
     if (!open()) {

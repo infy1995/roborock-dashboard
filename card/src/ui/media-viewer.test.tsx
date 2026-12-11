@@ -128,6 +128,7 @@ async function show(
     payload?: PhotosPayload | null;
     back?: 'map' | 'photos';
     openLarge?: () => void;
+    covered?: boolean;
   } = {},
 ): Promise<Shown> {
   const onFail = vi.fn();
@@ -162,6 +163,7 @@ async function show(
           actions={actions}
           back={more.back ?? 'photos'}
           openLarge={more.openLarge}
+          covered={more.covered}
           t={t}
           language="en"
         />
@@ -673,6 +675,16 @@ describe('the viewer in its place on the page', () => {
     expect(lines()).toContain(
       'roborock-dashboard-card: %s; %s refusals it showed cleared viewer: the inline photo went 1',
     );
+  });
+
+  it('neither counts nor clears a refusal while an overlay covers it', async () => {
+    const { root, actions, update } = await show([itemOf(1), itemOf(2)], 0, { mode: 'inline', covered: true });
+    actions.changes.refuse('uid-1', 'unavailable');
+    await settle();
+    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved (unavailable).');
+    await update([itemOf(1), itemOf(2)], 1);
+    await act(() => render(null, root));
+    expect(actions.changes.refused.get('uid-1')).toBe('unavailable');
   });
 
   it('is empty without an item', async () => {

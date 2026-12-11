@@ -1531,6 +1531,24 @@ describe('Photos on the zones', () => {
     expect(inline(root)).toBe('Pet');
   });
 
+  it('keeps a refusal of the overlay of Open full view after a step away and back, as below three columns', async () => {
+    const card = changes('unavailable');
+    const { root } = await show(ready(fixture), card, 'en', THREE);
+    await settle(() => named(root, 'Open full view').click());
+    await settle(() => button(dialog(root), 'Add to favorites')!.click());
+    expect(dialog(root).querySelector('[role="alert"]')?.textContent).toBe(
+      'The change could not be saved (unavailable).',
+    );
+    await settle(() => named(dialog(root), 'Next photo').click());
+    await settle(() => named(dialog(root), 'Previous photo').click());
+    expect(dialog(root).querySelector('[role="alert"]')?.textContent).toBe(
+      'The change could not be saved (unavailable).',
+    );
+    // Closed, it goes with the overlay, and not over the grid.
+    await settle(() => dialog(root).close());
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('marks a starred tile with the favourite star, named in the name of the tile', async () => {
     const { root } = await show(ready(fixture), {}, 'en', THREE);
     const star = tiles(root)[1].querySelector('.photo-star')!;

@@ -502,6 +502,7 @@ export function PhotosPanel({ data, t, language, form, full }: PanelProps) {
               actions={actions}
               back="photos"
               openLarge={() => openOverlay(selected!, 'large')}
+              covered={opened !== null}
               t={t}
               language={language}
             />
