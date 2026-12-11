@@ -1,15 +1,17 @@
 """The pins of the test Home Assistant agree with the installed release.
 
 pytest-homeassistant installs the Home Assistant release the tests run on.
-Dependabot bumps only that plugin, so these tests name what has to follow by
-hand in the same pull request: python-roborock (the version core's roborock
-manifest requires) and the image tag of the development Home Assistant.
+Dependabot never bumps python-roborock, and bumps the image of the development
+Home Assistant in a pull request of its own, so these tests name what has to
+follow by hand in the pull request that bumps the plugin: python-roborock (the
+version core's roborock manifest requires) and the image tag in dev/compose.yaml.
 """
 
 import json
 from importlib.resources import files
 from pathlib import Path
 
+import pytest
 import yaml
 from homeassistant.const import __version__ as HA_VERSION
 from packaging.requirements import Requirement
@@ -23,8 +25,8 @@ HA_IMAGE = "ghcr.io/home-assistant/home-assistant"
 
 def pinned_version(text: str, name: str) -> str | None:
     """Return the `==` version that a requirements text pins for `name`."""
-    for line in text.splitlines():
-        line = line.split("#", 1)[0].strip()
+    for raw_line in text.splitlines():
+        line = raw_line.split("#", 1)[0].strip()
         if not line:
             continue
         requirement = Requirement(line)
@@ -42,17 +44,28 @@ def core_roborock_version() -> str | None:
     return pinned_version("\n".join(requirements), "python-roborock")
 
 
-def compose_image_tag(text: str) -> str | None:
+def compose_image_tag(text: str) -> str:
     """Return the tag of the Home Assistant image in a compose file."""
-    for service in (yaml.safe_load(text).get("services") or {}).values():
-        image, _, tag = str(service.get("image", "")).rpartition(":")
-        if image == HA_IMAGE:
-            return tag
-    return None
+    services = (yaml.safe_load(text) or {}).get("services") or {}
+    for service in services.values():
+        image = str((service or {}).get("image", ""))
+        rest = image.removeprefix(HA_IMAGE)
+        if rest == image or rest[:1] not in ("", ":", "@"):
+            continue
+        if "@" in rest:
+            raise ValueError(
+                f"dev/compose.yaml pins {image} by digest; use a plain tag, "
+                f"{HA_IMAGE}:<version>"
+            )
+        if not rest:
+            raise ValueError(f"dev/compose.yaml runs {HA_IMAGE} without a tag")
+        return rest[1:]
+    raise ValueError(f"dev/compose.yaml has no service with the image {HA_IMAGE}")
 
 
 def test_python_roborock_matches_core_manifest():
-    pinned = pinned_version(REQUIREMENTS.read_text(encoding="utf-8"), "python-roborock")
+    requirements = REQUIREMENTS.read_text(encoding="utf-8")
+    pinned = pinned_version(requirements, "python-roborock")
     required = core_roborock_version()
     assert required is not None, "core's roborock manifest names no python-roborock"
     assert pinned == required, (
@@ -79,7 +92,32 @@ def test_pinned_version_reads_the_named_pin():
     assert pinned_version(text, "ruff") is None
 
 
+def compose(*images: str | None) -> str:
+    """Return a compose file with one service per image (None: no body)."""
+    lines = ["services:"]
+    for number, image in enumerate(images):
+        lines.append(f"  s{number}:")
+        if image is not None:
+            lines.append(f"    image: {image}")
+    return "\n".join(lines) + "\n"
+
+
 def test_compose_image_tag_finds_the_home_assistant_service():
-    text = f"services:\n  db:\n    image: postgres:17\n  ha:\n    image: {HA_IMAGE}:2026.1.0\n"
+    text = compose(None, "postgres:17", f"{HA_IMAGE}-dev:1", f"{HA_IMAGE}:2026.1.0")
     assert compose_image_tag(text) == "2026.1.0"
-    assert compose_image_tag("services:\n  db:\n    image: postgres:17\n") is None
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("", "no service with the image"),
+        (compose(None, "postgres:17"), "no service with the image"),
+        (compose(f"{HA_IMAGE}-dev:2026.1.0"), "no service with the image"),
+        (compose(HA_IMAGE), "without a tag"),
+        (compose(f"{HA_IMAGE}@sha256:00"), "by digest"),
+        (compose(f"{HA_IMAGE}:2026.1.0@sha256:00"), "by digest"),
+    ],
+)
+def test_compose_image_tag_refuses_what_it_cannot_compare(text, message):
+    with pytest.raises(ValueError, match=message):
+        compose_image_tag(text)
