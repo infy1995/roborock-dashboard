@@ -18,9 +18,9 @@ This is an early version. For every vacuum:
 Also included is a dashboard card that shows the current clean with its steps
 and the map with the obstacles the vacuum saw, or the last clean while the
 vacuum does not clean, the history of past cleans with their details, their map
-as the vacuum drew it then and, if the robot reports them, their steps, and the
-saved obstacle photos, each opened in a photo viewer. More features arrive in
-later versions.
+as the vacuum drew it then, when it was kept, and, if the robot reports them,
+their steps, and the saved obstacle photos, each opened in a photo viewer. More
+features arrive in later versions.
 
 ## Requirements
 

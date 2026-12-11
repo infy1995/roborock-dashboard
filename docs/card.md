@@ -3,12 +3,13 @@
 The card shows one vacuum: its name and battery level, a "Now" panel with the
 current clean or the last one, a "History" panel with the past cleans and, for a
 vacuum with obstacle photos, a "Photos" panel with the saved ones. It controls
-nothing on the vacuum. The only things it changes are the saved photos in your
-Home Assistant: you can [add them to favorites and delete them](#photos), and
-with saving on, a photo you open [on the map](#obstacles-on-the-map) is saved,
-except [one deleted before or one that cannot be written](photos.md#a-photo-from-the-map).
-With "Keep maps of past cleans" on, opening a past clean whose map is not kept
-yet may make the integration read and keep it (see
+nothing on the vacuum. The only things it changes are the saved photos and maps
+in your Home Assistant: you can [add photos to favorites and delete
+them](#photos), with saving on, a photo you open
+[on the map](#obstacles-on-the-map) is saved, except
+[one deleted before or one that cannot be written](photos.md#a-photo-from-the-map),
+and with "Keep maps of past cleans" on, opening a past clean whose map is not
+kept yet may make the integration read and keep it (see
 [Map of the clean](#map-of-the-clean)).
 
 ## Adding it
