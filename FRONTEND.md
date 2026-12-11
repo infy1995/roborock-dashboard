@@ -113,8 +113,10 @@ does today.
   region "Show"), where the filters do not fit; Stage, the grid (the region
   "Photos"), which scrolls on its own in a fixed view from its top (it holds no
   map); Details (the region "Photo") as a whole, where the photo beside the grid
-  does not fit (it is 357 px high in 340 px, so no fixed view of today makes it
-  scroll). In a card in three columns the grid scrolls on its own beside its
+  does not fit (measured in 340 px: 357 px plain, up to about 398 px with a
+  refusal and a question, in English and Polish; the smallest Details of a fixed
+  view in three columns is about 470 px, so it still fits and no fixed view of
+  today makes it scroll). In a card in three columns the grid scrolls on its own beside its
   photo, capped as History's list (one rule), so that the photo stays in view;
   in a card on the side column and on a phone the grid is as tall as its tiles
   and the page scrolls.
@@ -173,6 +175,8 @@ does today.
 - The days of a list (`DayGroups` of `ui/blocks.tsx`, History's cleans and
   Photos' tiles) are groups under a quiet 12px label in the secondary colour (a
   group label, not a heading), with a divider above every day but the first.
+  A day is one group also when its items are apart in the list (the day
+  "none" of the times beyond the browser's dates, at both ends).
 - History's list is one section: the cleans grouped per day (`DayGroups`), none
   between the rows; a row has 8px of padding
   and a radius of 8px (in every list of cleans its first line, the area in the
@@ -223,7 +227,10 @@ does today.
   black, 5.7:1 over a white photo: the name and the time, on a phone the name
   only), the star as above; the tile of the photo shown beside the grid has a
   3px ring in `--rr-primary-ink` drawn inside it (what stands out of a region
-  that scrolls is cut off), and `aria-current`.
+  that scrolls is cut off), and `aria-current`. The ring is an inset shadow of
+  a layer over the picture, not the outline, so that the keyboard's focus
+  stays visible on that tile: its outline is drawn inside the ring, with 2px of
+  the photo between them.
 - The filters of Photos: in the section "Show", All and Favorites (its star in
   `--rr-favorite-ink`), then under the 12px label "Obstacle type" (a divider
   above it) one per kind that has a photo, by name in the card's language,
@@ -415,7 +422,8 @@ What the card does today, in every panel:
   order on the screen; it is the order of the zones, not of the screen (the
   owner's decision: the markup is the one tree of rule 8). The focus is shown with an outline
   in the primary colour, drawn inside where something scrolls so that it is not
-  cut off. When content goes, the focus moves to what took its place, not to
+  cut off (History's list, and Photos' grid where it scrolls on its own in a
+  card in three columns: one rule). When content goes, the focus moves to what took its place, not to
   the page; a box that stops scrolling while it has the focus (the window got
   lower and its zone scrolls instead, or the other way round) gives it to the
   box that scrolls now, not to the page; the steps of a last clean that a newer
@@ -436,7 +444,9 @@ What the card does today, in every panel:
   goes from loading to ready); and the zones go while no clean is shown and none
   is listed, when the list shows only its notice anyway. In Photos the photo
   beside the grid hides below three columns (an open question goes with it, a
-  focus in it goes to its tile) and comes back wider without the focus; a
+  focus in it goes to its tile); a question of it goes too when a tap or a
+  filter shows another photo there, so that coming back to the photo asks
+  nothing and leaves the focus where it is and comes back wider without the focus; a
   viewer open over the window stays, and the zones go while the photos load,
   failed or cannot be read. "Before that" is in one
   place at a time (under the timeline in three columns, otherwise in List,
