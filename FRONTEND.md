@@ -176,7 +176,10 @@ does today.
   Photos' tiles) are groups under a quiet 12px label in the secondary colour (a
   group label, not a heading), with a divider above every day but the first.
   A day is one group also when its items are apart in the list (the day
-  "none" of the times beyond the browser's dates, at both ends).
+  "none" of the times beyond the browser's dates, at both ends); what steps,
+  finds a neighbour or counts the rows goes in that order of the screen
+  (`inDayOrder`): Photos' steps beside the grid and in the overlay, History's
+  rows.
 - History's list is one section: the cleans grouped per day (`DayGroups`), none
   between the rows; a row has 8px of padding
   and a radius of 8px (in every list of cleans its first line, the area in the
@@ -444,10 +447,10 @@ What the card does today, in every panel:
   goes from loading to ready); and the zones go while no clean is shown and none
   is listed, when the list shows only its notice anyway. In Photos the photo
   beside the grid hides below three columns (an open question goes with it, a
-  focus in it goes to its tile); a question of it goes too when a tap or a
-  filter shows another photo there, so that coming back to the photo asks
-  nothing and leaves the focus where it is and comes back wider without the focus; a
-  viewer open over the window stays, and the zones go while the photos load,
+  focus in it goes to its tile) and comes back wider without the focus; a
+  question of it also goes when a tap, a filter or the overlay of "Open full
+  view" shows another photo there, so that coming back to the photo asks
+  nothing and leaves the focus where it is; a viewer open over the window stays, and the zones go while the photos load,
   failed or cannot be read. "Before that" is in one
   place at a time (under the timeline in three columns, otherwise in List,
   above the parts while a clean runs and below them when docked); when it
