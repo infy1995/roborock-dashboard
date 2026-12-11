@@ -290,7 +290,9 @@ An item of `obstacles` has the fields of the [live payload](#live-payload) with
 these differences: `id` is always null, since the card asks the robot for no
 photo here, and `photo_url` is a signed link to the photo this integration saved
 of that obstacle, or null when none is saved (the photo may have been deleted or
-may not have been saved). No id of the robot is in the payload. There is no floor
+may not have been saved). `photo_uid` is the uid of that saved photo, as in the
+[photos](#roborock_dashboardphotos) payload, and is null exactly when `photo_url`
+is (an older integration leaves it out). No id of the robot is in the payload. There is no floor
 field: the map is that of the clean, and `map_entity` is the fallback when there
 is no kept map.
 

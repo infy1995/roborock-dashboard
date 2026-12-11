@@ -66,6 +66,11 @@ export interface MapObstacles {
 export interface PastMapObstacle extends MapObstacle {
   /** A signed link to the saved photo of this obstacle; null when none is saved. */
   photo_url: string | null;
+  /**
+   * The uid of that saved photo (`Photo.uid`), null exactly when `photo_url` is.
+   * An older integration leaves it out; missing counts as null.
+   */
+  photo_uid?: string | null;
 }
 
 /** The map of a past clean, as the record and `record_map` answer. */

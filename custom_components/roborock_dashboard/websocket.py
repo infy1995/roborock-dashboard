@@ -180,17 +180,18 @@ def past_obstacles_payload(
     """Return the pins of a kept map, as the payload of the live map has them.
 
     A pin never asks the robot for its photo: its ``id`` is null, and the link of
-    our saved photo is ``photo_url``, null when none is saved. The index has only
-    our own photo ids, never the robot's.
+    our saved photo is ``photo_url``, null when none is saved. ``photo_uid`` is
+    the uid of that saved photo, null exactly when ``photo_url`` is. The index has
+    only our own photo ids, never the robot's.
     """
     if stored is None:
         return None
     store = manager.photos.store
     vacuum = manager.photos.vacuum
-    return {
-        "width": stored["width"],
-        "height": stored["height"],
-        "items": [
+    items: list[dict[str, Any]] = []
+    for item in stored["items"]:
+        saved = item["id"] is not None and store.path(item["id"]) is not None
+        items.append(
             {
                 "key": item["key"],
                 "id": None,
@@ -200,14 +201,12 @@ def past_obstacles_payload(
                 "x": item["x"],
                 "y": item["y"],
                 "photo_url": (
-                    links.url(photo_url(vacuum, item["id"]))
-                    if item["id"] is not None and store.path(item["id"]) is not None
-                    else None
+                    links.url(photo_url(vacuum, item["id"])) if saved else None
                 ),
+                "photo_uid": item["id"] if saved else None,
             }
-            for item in stored["items"]
-        ],
-    }
+        )
+    return {"width": stored["width"], "height": stored["height"], "items": items}
 
 
 def past_map_payload(
