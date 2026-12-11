@@ -1,5 +1,5 @@
-// The history in a medium or wide card: the list, the shown clean and its
-// timeline side by side.
+// The history in a medium or wide card, on the zones: the list in List, the
+// map of the shown clean in Stage, its facts and its timeline in Details.
 import type { Locator, Page } from '@playwright/test';
 import {
   expect,
@@ -18,8 +18,11 @@ const NOON = new Date('2026-06-15T12:00:00Z');
 /** Rows of the demo, newest first. */
 const ROW = { completed: 0, zones: 3, noTimeline: 5 };
 
-/** The primary colour of the demo's theme. */
-const PRIMARY = /rgb\(0, 154, 199\)/;
+/** The box that scrolls the list: the zone List. */
+const listOf = (card: Locator) => card.locator('.zones-history > .zone-list');
+
+/** No background: a row that is not the shown one, on its section. */
+const CLEAR = 'rgba(0, 0, 0, 0)';
 
 async function openHistory(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
   await page.clock.setFixedTime(NOON);
@@ -28,7 +31,9 @@ async function openHistory(page: Page, params: Parameters<typeof openDemo>[1] = 
   return card;
 }
 
-const back = (card: Locator) => card.getByRole('button', { name: 'Back', exact: true });
+const back = (card: Locator) => card.getByRole('button', { name: 'Back to History', exact: true });
+/** A way back, whatever its name: none beside the list. */
+const noWayBack = (card: Locator) => expect(card.locator('button.back')).toHaveCount(0);
 const marked = (card: Locator) => card.locator('.record[aria-current="true"]');
 const heading = (card: Locator) => card.getByRole('heading', { level: 2 });
 
@@ -38,13 +43,13 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     const card = await openHistory(page);
     await expect(heading(card)).toHaveText('Today, 08:45');
     await expect(card.locator('.past-steps .step')).toHaveCount(2);
-    await expectColumns(card, 'wide');
+    await expectColumns(card, 'full');
     await expect(card.locator('.record')).toHaveCount(20);
     await expect(marked(card)).toHaveCount(1);
     await expect(card.locator('.record').first()).toHaveAttribute('aria-current', 'true');
-    await expect(card.locator('.record').first()).toHaveCSS('box-shadow', PRIMARY);
-    await expect(card.locator('.record').nth(1)).toHaveCSS('box-shadow', 'none');
-    await expect(back(card)).toHaveCount(0);
+    await expect(card.locator('.record').first()).not.toHaveCSS('background-color', CLEAR);
+    await expect(card.locator('.record').nth(1)).toHaveCSS('background-color', CLEAR);
+    await noWayBack(card);
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, 'history-wide');
   });
@@ -57,10 +62,10 @@ test.describe('in columns', { tag: '@desktop' }, () => {
       'Zone cleaning started',
     );
     await expect(row).toHaveAttribute('aria-current', 'true');
-    await expect(row).toHaveCSS('box-shadow', PRIMARY);
+    await expect(row).not.toHaveCSS('background-color', CLEAR);
     await expect(marked(card)).toHaveCount(1);
-    await expect(back(card)).toHaveCount(0);
-    await expectColumns(card, 'wide');
+    await noWayBack(card);
+    await expectColumns(card, 'full');
   });
 
   test('a row opened with the keyboard keeps the focus', async ({ page }) => {
@@ -78,7 +83,7 @@ test.describe('in columns', { tag: '@desktop' }, () => {
 
   test('the list scrolls by itself, also with older cleans', async ({ page }) => {
     const card = await openHistory(page);
-    const list = card.locator('.history');
+    const list = listOf(card);
     await expect(heading(card)).toHaveText('Today, 08:45');
     await card.getByRole('button', { name: 'Show older', exact: true }).focus();
     await page.keyboard.press('Enter');
@@ -100,7 +105,7 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     const card = await openHistory(page);
     await expect(card.locator('.shell')).toHaveClass('shell medium');
     await expect(card.locator('.record')).toHaveCount(20);
-    const list = card.locator('.history');
+    const list = listOf(card);
     await expect.poll(async () => (await list.boundingBox())!.height).toBe(390);
     expect(await list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
       true,
@@ -109,7 +114,7 @@ test.describe('in columns', { tag: '@desktop' }, () => {
 
   test('a newer clean does not move a scrolled list', async ({ page }) => {
     const card = await openHistory(page, { state: 'new-clean' });
-    const list = card.locator('.history');
+    const list = listOf(card);
     await expect(heading(card)).toHaveText('Today, 08:45');
     await list.evaluate((element) => (element.scrollTop = 300));
     const row = card.locator('.record').nth(8);
@@ -127,40 +132,50 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     // The one that arrived can be opened.
     await card.locator('.record').first().click();
     await expect(heading(card)).toHaveText('Today, 09:45');
-    await expect(card.locator('dt')).toHaveCount(10);
+    await expect(card.locator('dt')).toHaveCount(5);
   });
 
-  test('a clean of a robot without past timelines has two columns', async ({ page }) => {
+  // A card of 800 px is medium: the side column, the clean under its map.
+  test('in the side column the clean is under its map', async ({ page }, testInfo) => {
+    const card = await openHistory(page);
+    await setWidth(page, 800);
+    await expect(card.locator('.shell')).toHaveClass('shell medium');
+    await expect(card.locator('.past-steps .step')).toHaveCount(2);
+    await expectColumns(card, 'side');
+    const facts = (await card.locator('.zone-details > .clean-facts').boundingBox())!;
+    const steps = (await card.locator('.zone-details > .past-steps').boundingBox())!;
+    expect(steps.y).toBeGreaterThanOrEqual(facts.y + facts.height);
+    await noWayBack(card);
+    expect(await sticking(card)).toEqual([]);
+    await shot(card, testInfo, 'history-side-800');
+  });
+
+  test('without a past timeline the clean takes the right part', async ({ page }, testInfo) => {
     const card = await openHistory(page);
     await card.locator('.record').nth(ROW.noTimeline).click();
+    await expect(card.locator('.clean-head')).toBeVisible();
     await expect(card.locator('.past-steps')).toHaveCount(0);
-    await expect(card.locator('dt')).toHaveCount(10);
-    const panel = (await card.locator('.history-panel').boundingBox())!;
-    const facts = (await card.locator('.clean-facts').boundingBox())!;
-    expect(facts.x).toBe(panel.x + 288 + 16);
-    // As wide as beside a timeline.
-    expect(Math.abs(facts.width - (panel.width - 288 - 32) / 2)).toBeLessThanOrEqual(1);
+    await expect(async () => {
+      const zones = (await card.locator('.zones').boundingBox())!;
+      const list = (await card.locator('.zone-list').boundingBox())!;
+      const stage = (await card.locator('.zone-stage').boundingBox())!;
+      // Two columns: the list, and the clean in all the rest, not an empty third.
+      expect(Math.abs(stage.x - (list.x + list.width + 20))).toBeLessThanOrEqual(1);
+      expect(Math.abs(stage.x + stage.width - (zones.x + zones.width))).toBeLessThanOrEqual(1);
+      let above = stage;
+      for (const part of ['.clean-head', '.clean-facts']) {
+        const under = (await card.locator(`.zone-details > ${part}`).boundingBox())!;
+        expect(Math.abs(under.x - stage.x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(under.width - stage.width)).toBeLessThanOrEqual(1);
+        expect(Math.abs(under.y - (above.y + above.height + 12))).toBeLessThanOrEqual(1);
+        above = under;
+      }
+    }).toPass({ timeout: 5000 });
+    expect(await sticking(card)).toEqual([]);
+    await shot(card, testInfo, 'history-no-timeline');
   });
 
-  // 976 px of content is the narrowest a wide card gets, on its way down.
-  test('three columns stand beside each other in a narrower wide card', async ({ page }) => {
-    const card = await openHistory(page);
-    await expect(card.locator('.past-steps .step')).toHaveCount(2);
-    for (const width of [1300, 1100, 1034, 1010]) {
-      await resize(page, width);
-      await expect(card.locator('.shell')).toHaveClass('shell wide');
-      const facts = (await card.locator('.clean-facts').boundingBox())!;
-      const steps = (await card.locator('.past-steps').boundingBox())!;
-      expect(Math.abs(steps.x - (facts.x + facts.width + 16))).toBeLessThanOrEqual(1);
-      expect(Math.abs(steps.y - facts.y)).toBeLessThanOrEqual(1);
-      expect(facts.width).toBeGreaterThanOrEqual(320);
-      expect(steps.width).toBeGreaterThanOrEqual(320);
-      expect(Math.abs(steps.width - facts.width)).toBeLessThanOrEqual(1);
-      expect(await sticking(card)).toEqual([]);
-    }
-  });
-
-  test('"Back" gets the focus when the list that had it leaves', async ({ page }) => {
+  test('"Back to History" gets the focus when the list that had it leaves', async ({ page }) => {
     const card = await openHistory(page);
     const row = card.locator('.record').nth(ROW.zones);
     await row.click();
@@ -174,7 +189,7 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     // Low, so that the list reaches below the window: the page must not move.
     await page.setViewportSize({ width: 1440, height: 400 });
     const card = await openHistory(page);
-    const list = card.locator('.history');
+    const list = listOf(card);
     const row = card.locator('.record').nth(15);
     await row.click();
     await expect(row).toHaveAttribute('aria-current', 'true');
@@ -189,17 +204,6 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     expect(box.y + box.height).toBeLessThanOrEqual(frame.y + frame.height + 1);
     expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
-  });
-
-  test('at 800 px the timeline is below the facts', async ({ page }, testInfo) => {
-    const card = await openHistory(page);
-    await setWidth(page, 800);
-    await expect(card.locator('.shell')).toHaveClass('shell medium');
-    await expect(card.locator('.past-steps .step')).toHaveCount(2);
-    await expectColumns(card, 'medium');
-    await expect(back(card)).toHaveCount(0);
-    expect(await sticking(card)).toEqual([]);
-    await shot(card, testInfo, 'history-medium');
   });
 
   // The content of the card is 34 px less than the width set here.
@@ -219,12 +223,12 @@ test.describe('in columns', { tag: '@desktop' }, () => {
       await resize(page, width);
       if (columns) {
         await expect(card.locator('.past-steps .step')).toHaveCount(2);
-        await expectColumns(card, 'medium');
+        await expectColumns(card, 'side');
       } else {
-        await expect(card.locator('.clean')).toHaveCount(0);
+        await expect(card.locator('.clean-facts')).toHaveCount(0);
         const row = (await card.locator('.record').first().boundingBox())!;
-        // In the frame of its day.
-        expect(row.width).toBe(width - 34 - 34);
+        // In the frame of its day: the card's 34 and the section's 32 (no border).
+        expect(row.width).toBe(width - 34 - 32);
       }
       expect(await sticking(card)).toEqual([]);
     }
@@ -241,11 +245,69 @@ test.describe('in columns', { tag: '@desktop' }, () => {
       // By its text: until the history answers, "Loading…" is there instead.
       const notice = card.getByRole(role).filter({ hasText: text });
       await expect(notice).toBeVisible();
-      await expect(card.locator('.shell')).toHaveClass('shell wide');
+      await expect(card.locator('.shell')).toHaveClass('shell wide full');
       const content = (await card.boundingBox())!.width - 34;
       expect((await notice.boundingBox())!.width).toBe(content);
-      await expect(card.locator('.history-panel')).not.toHaveClass(/columns/);
-      await expect(card.locator('.clean')).toHaveCount(0);
+      // The notice alone, without zones, while no clean is shown.
+      await expect(card.locator('.zones')).toHaveCount(0);
+      await expect(card.locator('.clean-facts')).toHaveCount(0);
     });
   }
+});
+
+// The panel view of three columns: the map with the heading and the facts under
+// it, the timeline alone beside them; in a lower window the heading and the
+// facts go above the timeline, which then scrolls with them.
+test.describe('in a panel view of three columns', { tag: '@desktop' }, () => {
+  /** The row of the demo, newest first, of a clean with a long timeline. */
+  const LONG = 6;
+  const box = async (part: Locator) => (await part.boundingBox())!;
+  const fromEnd = (region: Locator) =>
+    region.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop);
+
+  test("in three columns the timeline's head stays while only its steps scroll", async ({ page }) => {
+    const card = await openHistory(page, { view: 'panel' });
+    await card.locator('.record').nth(LONG).click();
+    await expect.poll(() => card.locator('.past-steps .step').count()).toBeGreaterThan(5);
+    await expectColumns(card, 'full');
+    // Only the list of steps is a region, and no "Clean" around it.
+    const steps = card.getByRole('region', { name: 'Timeline', exact: true });
+    await expect(steps).toHaveClass('steps-list');
+    await expect(card.getByRole('region', { name: 'Clean', exact: true })).toHaveCount(0);
+    expect(await steps.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+    const title = card.locator('.past-steps .section-title');
+    const still = [title, card.locator('.zone-stage'), card.locator('.clean-facts')];
+    const before = await Promise.all(still.map(box));
+    await steps.focus();
+    await page.keyboard.press('End');
+    await expect.poll(() => fromEnd(steps)).toBeLessThan(1);
+    await expect(title).toBeInViewport({ ratio: 1 });
+    expect(await Promise.all(still.map(box))).toEqual(before);
+  });
+
+  test('in a lower window the heading and the facts move beside the map, and come back', async ({ page }) => {
+    // The card area of a window 700 px high leaves the map less than 16rem
+    // with the heading and the facts under it.
+    await page.setViewportSize({ width: 1440, height: 700 });
+    const card = await openHistory(page, { view: 'panel' });
+    await expect(card.locator('.clean-head')).toBeVisible();
+    const details = card.locator('.zones-history > .zone-details');
+    await expect(details).toHaveClass('zone-details cramped');
+    await expect(card.getByRole('region', { name: 'Clean', exact: true })).toHaveCount(1);
+    await expect(card.getByRole('region', { name: 'Timeline', exact: true })).toHaveCount(0);
+    // The map alone in the middle column; the heading and the facts in the third.
+    const zones = await box(card.locator('.zones'));
+    const stage = await box(card.locator('.zone-stage'));
+    const third = await box(details);
+    expect(Math.abs(stage.height - zones.height)).toBeLessThanOrEqual(1);
+    expect(Math.abs(third.width - 340)).toBeLessThanOrEqual(1);
+    for (const part of ['.clean-head', '.clean-facts', '.past-steps']) {
+      expect(Math.abs((await box(details.locator(`> ${part}`))).x - third.x)).toBeLessThanOrEqual(1);
+    }
+    // A window that grows takes them back under the map.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(details).toHaveClass('zone-details');
+    await expectColumns(card, 'full');
+    await expect(card.getByRole('region', { name: 'Clean', exact: true })).toHaveCount(0);
+  });
 });

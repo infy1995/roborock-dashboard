@@ -33,6 +33,8 @@ export interface Hass {
   devices?: Record<string, { identifiers: [string, string][] } | undefined>;
   config: { components: string[] };
   language: string;
+  /** The theme in use; `darkMode` is what the user (or the system) chose. */
+  themes?: { darkMode?: boolean };
   formatEntityState(state: HassEntity): string;
   callWS<T>(message: object): Promise<T>;
   connection: HassConnection;
@@ -142,13 +144,14 @@ export function mapPicture(
 export function vacuumView(
   hass: Hass,
   entityId: string,
-): { name: string; stateText: string } | null {
+): { name: string; state: string; stateText: string } | null {
   const entity = hass.states[entityId];
   if (!entity) {
     return null;
   }
   return {
     name: entity.attributes.friendly_name || entityId,
+    state: entity.state,
     stateText: hass.formatEntityState(entity),
   };
 }

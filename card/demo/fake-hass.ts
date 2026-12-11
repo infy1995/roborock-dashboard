@@ -28,7 +28,7 @@ import type {
   RecordSummary,
   TimelineEvent,
 } from '../src/data/types';
-import { demoPhotos, drawnPhoto, photoLink } from './photos';
+import { demoPhotos, demoUid, drawnPhoto, photoLink, PIN_UIDS, pinPhotos } from './photos';
 
 export const SCENARIOS = {
   cleaning: 'Cleaning',
@@ -74,8 +74,12 @@ export const SCENARIOS = {
 };
 export type Scenario = keyof typeof SCENARIOS;
 
-/** Whether the vacuum of a scenario has photos, saved or to come. */
-const hasPhotos = (scenario: Scenario) => scenario.startsWith('photos');
+/**
+ * Whether the vacuum of a scenario has photos, saved or to come: also those of
+ * the maps, whose pins show saved photos.
+ */
+const hasPhotos = (scenario: Scenario) =>
+  scenario.startsWith('photos') || scenario === 'obstacles' || scenario === 'past-map';
 
 /** How long an answer takes, and how long a lost connection stays lost. */
 const ANSWER_MS = 150;
@@ -193,18 +197,19 @@ const blank: RecordSummary = {
  * Obstacles on the drawn map (`MAP_SVG`), at made-up places in its picture of
  * 520 x 480: in the rooms, three close together that one pin holds until the map
  * is zoomed in, one at its top and one at each side. Their ids say how the photo
- * command answers for them (`obstacleAnswer`).
+ * command answers for them (`obstacleAnswer`); those of the pet, the fabric and
+ * the hanger are the uids of saved photos (`pinPhotos`), the pet waste is not saved.
  */
 const OBSTACLE_ITEMS: MapObstacle[] = [
-  { key: 'k-pet', id: 'demo-pet', type: 'pet', code: 49, accuracy: 86, x: 154, y: 160 },
+  { key: 'k-pet', id: PIN_UIDS.pet, type: 'pet', code: 49, accuracy: 86, x: 154, y: 160 },
   { key: 'k-waste', id: 'demo-waste', type: 'pet_waste', code: 1, accuracy: 72, x: 166, y: 166 },
   { key: 'k-wire', id: null, type: 'wire', code: 0, accuracy: null, x: 354, y: 140 },
   { key: 'k-shoe', id: 'demo-busy', type: 'shoe', code: 2, accuracy: 91, x: 144, y: 300 },
   { key: 'k-strip', id: 'demo-gone', type: 'power_strip', code: 5, accuracy: 77, x: 314, y: 370 },
   { key: 'k-plant', id: 'demo-none', type: 'green_plant', code: 65, accuracy: 64, x: 364, y: 50 },
-  { key: 'k-fabric', id: 'demo-fabric', type: 'fabric', code: 10, accuracy: 69, x: 452, y: 250 },
+  { key: 'k-fabric', id: PIN_UIDS.fabric, type: 'fabric', code: 10, accuracy: 69, x: 452, y: 250 },
   { key: 'k-scale', id: 'demo-scale', type: 'scale', code: 9, accuracy: null, x: 264, y: 290 },
-  { key: 'k-hanger', id: 'demo-hanger', type: 'hanger', code: 67, accuracy: 61, x: 160, y: 150 },
+  { key: 'k-hanger', id: PIN_UIDS.hanger, type: 'hanger', code: 67, accuracy: 61, x: 160, y: 150 },
   {
     key: 'k-chair',
     id: 'demo-chair',
@@ -360,11 +365,11 @@ const PAST_SVG =
   '</svg>';
 const PAST_PICTURE = `data:image/svg+xml,${encodeURIComponent(PAST_SVG)}`;
 const PAST_ITEMS: PastMapObstacle[] = [
-  { key: 'p-pet', id: null, type: 'pet', code: 49, accuracy: 86, x: 0.27, y: 0.62, photo_url: drawnPhoto('pet', 0) },
-  { key: 'p-wire', id: null, type: 'wire', code: 0, accuracy: null, x: 0.72, y: 0.3, photo_url: null },
-  { key: 'p-shoe', id: null, type: 'shoe', code: 2, accuracy: 91, x: 0.5, y: 0.82, photo_url: drawnPhoto('shoe', 2) },
+  { key: 'p-pet', id: null, type: 'pet', code: 49, accuracy: 86, x: 0.27, y: 0.62, photo_url: drawnPhoto('pet', 0), photo_uid: demoUid(1) },
+  { key: 'p-wire', id: null, type: 'wire', code: 0, accuracy: null, x: 0.72, y: 0.3, photo_url: null, photo_uid: demoUid(99) },
+  { key: 'p-shoe', id: null, type: 'shoe', code: 2, accuracy: 91, x: 0.5, y: 0.82, photo_url: drawnPhoto('shoe', 2), photo_uid: demoUid(3) },
   // At the left edge of the map: its head stands out of the map by half a pin.
-  { key: 'p-edge', id: null, type: 'plastic_bag', code: 69, accuracy: 70, x: 0.01, y: 0.2, photo_url: null },
+  { key: 'p-edge', id: null, type: 'plastic_bag', code: 69, accuracy: 70, x: 0.01, y: 0.2, photo_url: null, photo_uid: null },
 ];
 const PAST_READY: PastMapPayload = {
   status: 'ready',
@@ -593,10 +598,12 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   let updates = 0;
   let refusedOlder = false;
   /** The saved photos, which the card can star and delete. */
-  let photos: Photo[] = ['photos', 'photos-refused', 'photos-expired', 'photos-broken'].includes(
+  let photos: Photo[] = ['photos', 'photos-refused', 'photos-expired', 'photos-broken', 'past-map'].includes(
     scenario,
   )
     ? demoPhotos(Math.round(now / 1000))
+    : scenario === 'obstacles'
+      ? pinPhotos(Math.round(now / 1000))
     : ['photos-unsupported', 'photos-off', 'photos-app-off'].includes(scenario)
       ? demoPhotos(Math.round(now / 1000)).slice(0, 1)
       : [];

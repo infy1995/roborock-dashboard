@@ -222,7 +222,7 @@ async def test_the_link_is_signed_anew_after_half_its_life(  # noqa: PLR0913, PL
     assert len(set(signed)) == 1
 
 
-async def test_obstacles_have_photo_url_only_for_saved_photos_and_no_robot_ids(
+async def test_obstacles_have_a_link_only_for_saved_photos_and_no_robot_ids(
     hass: HomeAssistant,
     make_roborock_entry,
     hass_storage: dict[str, Any],
@@ -241,11 +241,14 @@ async def test_obstacles_have_photo_url_only_for_saved_photos_and_no_robot_ids(
     items = past["obstacles"]["items"]
     assert [item["id"] for item in items] == [None, None, None]
     assert all(
-        set(item) == {"key", "id", "type", "code", "accuracy", "x", "y", "photo_url"}
+        set(item)
+        == {"key", "id", "type", "code", "accuracy", "x", "y", "photo_url", "photo_uid"}
         for item in items
     )
     # A link for the saved photo; none for one that is not saved, or none at all.
     assert [item["photo_url"] is not None for item in items] == [True, False, False]
+    # Our own photo uid goes with every pin that has one, saved or not.
+    assert [item["photo_uid"] for item in items] == [UIDS[0], UIDS[1], None]
     assert [item["type"] for item in items] == ["pet", "plastic_bag", "obstacle"]
     response = await (await hass_client_no_auth()).get(items[0]["photo_url"])
     assert response.status == HTTPStatus.OK
@@ -256,6 +259,56 @@ async def test_obstacles_have_photo_url_only_for_saved_photos_and_no_robot_ids(
     assert ROBOT_ID not in text
     assert "floor_entity" not in text
     assert "photo_id" not in text
+
+
+async def test_a_pin_with_a_saved_photo_carries_its_uid_and_link(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    hass_ws_client,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    env = await _setup(hass, make_roborock_entry, hass_storage)
+    assert await env.manager.past_maps.async_add(RECORD, MAP, _obstacles(), 1.0)
+
+    past = await _past_map(await hass_ws_client(hass), env)
+
+    pin = past["obstacles"]["items"][0]
+    assert pin["photo_uid"] == UIDS[0]
+    assert pin["photo_url"].startswith("/api/roborock_dashboard/photo/")
+    assert pin["photo_url"].split("?")[0].endswith(f"/{UIDS[0]}")
+    assert pin["id"] is None
+    # Home Assistant's own log of the answer holds the payload; ours never has it.
+    assert not [
+        record
+        for record in caplog.records
+        if record.name.startswith(PACKAGE) and UIDS[0] in record.getMessage()
+    ]
+
+
+async def test_a_pin_whose_photo_was_deleted_keeps_its_uid_but_has_no_link(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    hass_ws_client,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    env = await _setup(hass, make_roborock_entry, hass_storage)
+    assert await env.manager.past_maps.async_add(RECORD, MAP, _obstacles(), 1.0)
+    client = await hass_ws_client(hass)
+    before = (await _past_map(client, env))["obstacles"]["items"][0]
+    assert before["photo_uid"] == UIDS[0]
+
+    assert await env.manager.photos.store.async_delete(UIDS[0])
+    pin = (await _past_map(client, env))["obstacles"]["items"][0]
+
+    # The pin keeps its place and its uid, but the photo is gone: no link.
+    assert (pin["photo_url"], pin["photo_uid"], pin["id"]) == (None, UIDS[0], None)
+    assert not [
+        record
+        for record in caplog.records
+        if record.name.startswith(PACKAGE) and UIDS[0] in record.getMessage()
+    ]
 
 
 async def test_a_map_without_pins_is_ready_with_no_obstacles(
@@ -382,6 +435,7 @@ async def test_the_record_payload_of_the_fixture(
         (
             MapObstacle(ROBOT_ID, UIDS[0], UIDS[0], 49, 86, 0.25, 0.5),
             MapObstacle(None, None, "0123456789abcdef", None, None, 0.75, 0.25),
+            MapObstacle(ROBOT_ID + "2", UIDS[1], "fedcba9876543210", 69, 79, 0.5, 0.5),
         ),
     )
     assert await env.manager.past_maps.async_add(RECORD, MAP, stored, 1.0)
@@ -400,7 +454,8 @@ async def test_the_record_payload_of_the_fixture(
         past["obstacles"]["items"], expected["obstacles"]["items"], strict=True
     ):
         assert (item["photo_url"] is None) == (wanted["photo_url"] is None)
-        item.update({key: wanted[key] for key in ("key", "photo_url")})
+        assert (item["photo_uid"] is None) == (wanted["photo_uid"] is None)
+        item.update({key: wanted[key] for key in ("key", "photo_url", "photo_uid")})
     past["url"] = expected["url"]
     assert as_json(past) == as_json(expected)
 

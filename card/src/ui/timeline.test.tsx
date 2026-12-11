@@ -3,7 +3,8 @@ import { formatTime } from '../format/dates';
 import type { StepGroup } from '../format/steps';
 import { createTranslator } from '../i18n';
 import { button, mount, settle, texts } from '../testing/fake-hass';
-import { Timeline } from './timeline';
+import { ICONS } from './icons';
+import { StepsSection, Timeline } from './timeline';
 
 const t = createTranslator('en');
 const rooms = { '16': 'Kitchen', '17': 'Living room' };
@@ -75,6 +76,55 @@ describe('timeline', () => {
       'Check the clean water tank',
       'Room skipped: Living room',
     ]);
+  });
+
+  it('a room start has the start icon and a finish the finish icon', async () => {
+    const done: StepGroup = { head: event('task_end'), steps: [] };
+    const root = await mount(<Timeline groups={[living, done]} rooms={rooms} t={t} />);
+    const nodes = [...root.querySelectorAll('.step .node')];
+    expect(nodes.map((node) => node.className)).toEqual([
+      'node start',
+      'node other',
+      'node finish',
+    ]);
+    const drawn = (node: Element) => node.querySelector('path')!.getAttribute('d');
+    expect(drawn(nodes[0])).toBe(ICONS.start);
+    expect(drawn(nodes[1])).toBe(ICONS.dustEmpty);
+    expect(drawn(nodes[2])).toBe(ICONS.finish);
+    const svg = nodes[0].querySelector('svg')!;
+    expect(svg.getAttribute('width')).toBe('16');
+    // Decoration: the label beside it says what the step is.
+    expect(svg.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('a warning step is marked by colour, not underlined', async () => {
+    const root = await mount(<Timeline groups={[kitchen]} rooms={rooms} t={t} />);
+    const warnings = [...root.querySelectorAll('.step.warning')];
+    expect(warnings).toHaveLength(2);
+    for (const step of warnings) {
+      expect(step.querySelector('.node')!.className).toBe('node warning');
+      expect(step.querySelector('.node path')!.getAttribute('d')).toBe(ICONS.warning);
+    }
+    // That no underline is drawn is checked in a browser, in e2e/look.spec.ts.
+  });
+
+  it('a low-battery step keeps the warning tint with the battery icon', async () => {
+    const low: StepGroup = {
+      head: event('segment_clean_start', { '2': 16 }),
+      steps: [event('state_change', { '111': 5, '112': 6, '1': 12 })],
+    };
+    const root = await mount(<Timeline groups={[low]} rooms={rooms} t={t} />);
+    const step = root.querySelector('.step.warning')!;
+    expect(step.querySelector('.node')!.className).toBe('node warning');
+    expect(step.querySelector('.node path')!.getAttribute('d')).toBe(ICONS.lowBattery);
+  });
+
+  it('the low-battery error has the same battery icon and the warning tint', async () => {
+    const low: StepGroup = { head: null, steps: [event('error', { '311': 12 })] };
+    const root = await mount(<Timeline groups={[low]} rooms={rooms} t={t} />);
+    const node = root.querySelector('.step.warning .node')!;
+    expect(node.className).toBe('node warning');
+    expect(node.querySelector('path')!.getAttribute('d')).toBe(ICONS.lowBattery);
   });
 
   it('marks the latest start of the room being cleaned', async () => {
@@ -199,5 +249,41 @@ describe('timeline', () => {
     const root = await mount(<Timeline groups={[]} rooms={rooms} t={t} recent={4} />);
     expect(root.querySelectorAll('li')).toHaveLength(0);
     expect(button(root, 'Show earlier')).toBeUndefined();
+  });
+});
+
+describe('the section "Timeline"', () => {
+  const path = (el: Element) => el.querySelector('path')!.getAttribute('d');
+
+  it('holds the steps in a list with its own name below its head', async () => {
+    const ref = { current: null as HTMLDivElement | null };
+    const root = await mount(
+      <StepsSection class="steps" note="since 08:45" listed listRef={ref} t={t}>
+        <Timeline groups={groups} rooms={rooms} t={t} />
+      </StepsSection>,
+    );
+    const section = root.querySelector('section.steps')!;
+    expect(path(section.querySelector('.section-head')!)).toBe(ICONS.timeline);
+    expect(texts(section, '.section-title')).toEqual(['Timeline']);
+    expect(texts(section, '.section-note')).toEqual(['since 08:45']);
+    const list = section.querySelector(':scope > .steps-list')!;
+    expect(ref.current).toBe(list);
+    expect(list.getAttribute('data-scroll-name')).toBe('Timeline');
+    expect(list.querySelector('.timeline')).not.toBeNull();
+  });
+
+  it('holds a line in place of steps in no list, with no name', async () => {
+    const root = await mount(
+      <StepsSection class="past-steps" listed={false} t={createTranslator('pl')}>
+        <p class="secondary">Brak</p>
+      </StepsSection>,
+    );
+    const section = root.querySelector('section.past-steps')!;
+    expect(texts(section, '.section-title')).toEqual(['Przebieg']);
+    expect(section.querySelector('.section-note')).toBeNull();
+    const empty = section.querySelector(':scope > .steps-empty')!;
+    expect(empty.hasAttribute('data-scroll-name')).toBe(false);
+    expect(texts(empty, 'p')).toEqual(['Brak']);
+    expect(section.querySelector('.steps-list')).toBeNull();
   });
 });

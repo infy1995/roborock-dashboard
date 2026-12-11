@@ -96,8 +96,6 @@ for (const screen of [
     test('while cleaning, with all steps', async ({ page }) => {
       const card = await openPanel(page);
       await loadedMap(card);
-      await card.locator('button.earlier').click();
-      await expect(card.locator('button.earlier')).toHaveText('Hide earlier');
       await expectStill(page, card);
       await expectMapInside(page, card);
     });
@@ -105,7 +103,7 @@ for (const screen of [
     test('between cleans', async ({ page }) => {
       const card = await openPanel(page, { state: 'idle' });
       await loadedMap(card);
-      await expect(card.locator('.beside .last-clean')).toBeVisible();
+      await expect(card.locator('.zone-details > .last-clean')).toBeVisible();
       await expectStill(page, card);
       await expectMapInside(page, card);
     });
@@ -116,14 +114,16 @@ for (const screen of [
       await card.getByRole('button', { name: 'Show older', exact: true }).click();
       await expect(card.locator('.record')).toHaveCount(24);
       await expectStill(page, card);
-      const list = card.locator('.history');
+      // The zone List is the box that scrolls the list.
+      const list = card.locator('.zones-history > .zone-list');
       expect(await overflows(list)).toBe(true);
-      // "Show older" left the list at the first of the new cleans.
-      await wheel(page, list, -10000);
-      await expect.poll(() => scrolled(list)).toBe(0);
+      // The list scrolls with the wheel both ways; where its rows nearly fit,
+      // "Show older" may leave it at its top, so down first.
       await wheel(page, list, 10000);
       expect(await fromEnd(list)).toBeLessThan(1);
       await expect(card.locator('.record').last()).toBeInViewport({ ratio: 1 });
+      await wheel(page, list, -10000);
+      await expect.poll(() => scrolled(list)).toBe(0);
       await card.locator('.record').nth(LONG).click();
       await expect.poll(() => card.locator('.past-steps .step').count()).toBeGreaterThan(5);
       await expectStill(page, card);
@@ -131,18 +131,24 @@ for (const screen of [
   });
 }
 
-// Low enough that the facts of a clean do not fit either. The cleans here have no
-// map ('no-map'): under a map the whole clean scrolls as one (history-map.spec.ts).
+// Low enough that the steps of a long clean do not fit their column. The cleans
+// here have no map ('no-map'), so the heading and the facts fit under the line
+// "No map" and only the steps of the timeline scroll beside them; with a map
+// they would not fit under it (cramped, history-map.spec.ts).
 test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
-  test.use({ viewport: { width: 1440, height: 540 } });
+  test.use({ viewport: { width: 1440, height: 660 } });
 
-  test('list, facts and timeline each scroll alone', async ({ page }) => {
+  test('the list and the timeline each scroll alone', async ({ page }) => {
     const card = await openPanel(page, { state: 'no-map' });
     await tab(card, 'History').click();
     await card.locator('.record').nth(LONG).click();
     await expect.poll(() => card.locator('.past-steps .step').count()).toBeGreaterThan(5);
     await expectStill(page, card);
-    const regions = ['.history', '.clean-facts', '.past-steps'].map((name) => card.locator(name));
+    // The list, and the steps of the timeline below its head that stays.
+    const regions = [card.locator('.zones-history > .zone-list'), card.locator('.past-steps > .steps-list')];
+    for (const part of ['.clean-facts', '.past-steps']) {
+      expect(await overflows(card.locator(part))).toBe(false);
+    }
     for (const region of regions) {
       expect(await overflows(region)).toBe(true);
     }
@@ -159,82 +165,78 @@ test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
     }
   });
 
-  test('the regions are named and scroll with the keyboard', async ({ page }) => {
-    const card = await openPanel(page, { state: 'no-map' });
-    await tab(card, 'History').click();
-    await card.locator('.record').nth(LONG).click();
-    await expect.poll(() => card.locator('.past-steps .step').count()).toBeGreaterThan(5);
-    for (const name of ['List of cleans', 'Clean', 'Timeline']) {
-      const region = card.getByRole('region', { name, exact: true });
-      await region.focus();
-      await expect(region).toBeFocused();
-      await page.keyboard.press('End');
-      await expect.poll(() => fromEnd(region)).toBeLessThan(1);
-    }
-    // Reached with Tab, the outline is inside the region, which would cut it off.
-    const timeline = card.getByRole('region', { name: 'Timeline', exact: true });
-    await card.getByRole('region', { name: 'Clean', exact: true }).focus();
-    await page.keyboard.press('Tab');
-    await expect(timeline).toBeFocused();
-    await expect(timeline).toHaveCSS('outline-offset', '-2px');
-    await expect(timeline).toHaveCSS('outline-style', 'solid');
-  });
-
-  test('without a map the steps share the card with the tiles and scroll', async ({ page }) => {
-    const card = await openPanel(page, { state: 'no-map' });
-    await card.locator('button.earlier').click();
-    await expectStill(page, card);
-    const steps = card.locator('.steps');
-    expect(await overflows(steps)).toBe(true);
-    // Each half of the card, the tiles left of the steps, as from 1400 px.
-    const half = (1440 - 32 - 16) / 2;
-    expect((await steps.boundingBox())!.width).toBe(half);
-    const tiles = (await card.locator('.tiles').boundingBox())!;
-    expect(tiles.width).toBe(half);
-    expect(tiles.x + half + 16).toBe((await steps.boundingBox())!.x);
-    await wheel(page, steps, 10000);
-    await expect(card.locator('.step').last()).toBeInViewport({ ratio: 1 });
-  });
+  // At 1440 x 900 the steps of the timeline scroll below its head; at 1440 x 660
+  // with a map the heading and the facts do not fit under it, and the clean
+  // scrolls as a whole in the third column (cramped).
+  for (const [height, state, names] of [
+    [900, 'no-map', ['List of cleans', 'Timeline']],
+    [660, 'past-map', ['List of cleans', 'Clean']],
+  ] as const) {
+    test(`the regions are named and scroll with the keyboard (${height} high, ${state})`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height });
+      const card = await openPanel(page, { state });
+      await tab(card, 'History').click();
+      await card.locator('.record').nth(LONG).click();
+      await expect.poll(() => card.locator('.past-steps .step').count()).toBeGreaterThan(5);
+      // Two regions, and none inside another.
+      await expect(card.getByRole('region')).toHaveCount(2);
+      for (const name of names) {
+        const region = card.getByRole('region', { name, exact: true });
+        await region.focus();
+        await expect(region).toBeFocused();
+        await page.keyboard.press('End');
+        await expect.poll(() => fromEnd(region)).toBeLessThan(1);
+      }
+      if (state === 'no-map') {
+        // Tab from the last button of the list (Stage holds only the line "No
+        // map", the heading and the facts nothing to use) reaches the steps;
+        // the outline is inside them, which would cut it off.
+        const steps = card.getByRole('region', { name: 'Timeline', exact: true });
+        await card.locator('.zone-list button').last().focus();
+        await page.keyboard.press('Tab');
+        await expect(steps).toBeFocused();
+        await expect(steps).toHaveCSS('outline-offset', '-2px');
+        await expect(steps).toHaveCSS('outline-style', 'solid');
+      }
+    });
+  }
 
   test('a card that becomes fixed shows the newest step', async ({ page }) => {
+    // High enough for three columns to fit their timeline, which then scrolls.
+    await page.setViewportSize({ width: 1440, height: 700 });
     await page.clock.setFixedTime(NOON);
     const card = await openDemo(page);
-    await card.locator('button.earlier').click();
-    await expect(card.locator('button.earlier')).toHaveText('Hide earlier');
     await page.locator('#view').selectOption('panel');
     await expectStill(page, card);
-    const steps = card.locator('.steps');
+    const steps = card.locator('.steps-list');
     expect(await overflows(steps)).toBe(true);
     await expect.poll(() => fromEnd(steps)).toBeLessThan(4);
     expect(await scrolled(steps)).toBeGreaterThan(0);
   });
+});
 
-  test('"Show earlier" does not jump', async ({ page }) => {
-    const card = await openPanel(page);
-    await loadedMap(card);
-    const steps = card.locator('.steps');
-    // Where a click would bring it: the steps start at their newest one.
-    await card.locator('button.earlier').scrollIntoViewIfNeeded();
-    const before = [await scrolled(steps), (await card.locator('button.earlier').boundingBox())!.y];
-    await card.locator('button.earlier').click();
-    await expect(card.locator('button.earlier')).toHaveText('Hide earlier');
-    expect(await overflows(steps)).toBe(true);
-    // The earlier steps open below the button, which stays where it was.
-    expect([await scrolled(steps), (await card.locator('button.earlier').boundingBox())!.y]).toEqual(
-      before,
-    );
-    await expect(card.locator('button.earlier')).toBeInViewport({ ratio: 1 });
-  });
+// Folded on a phone only, where the page scrolls: the earlier steps of the last
+// clean open below the button, which stays where it was.
+test('"Show earlier" does not jump', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const card = await openPanel(page, { state: 'long-clean', view: 'card' });
+  await loadedMap(card);
+  const toggle = card.locator('.last-steps button.earlier');
+  await toggle.scrollIntoViewIfNeeded();
+  const before = [await page.evaluate(() => window.scrollY), (await toggle.boundingBox())!.y];
+  await toggle.click();
+  await expect(toggle).toHaveText('Hide earlier');
+  expect([await page.evaluate(() => window.scrollY), (await toggle.boundingBox())!.y]).toEqual(before);
+  await expect(toggle).toBeInViewport({ ratio: 1 });
 });
 
 test.describe('the steps of a running clean in the panel view', { tag: '@desktop' }, () => {
   async function openSteps(page: Page) {
     const card = await openPanel(page, { state: 'more-steps' });
     await loadedMap(card);
-    await card.locator('button.earlier').click();
-    const steps = card.locator('.steps');
+    const steps = card.locator('.steps-list');
     expect(await overflows(steps)).toBe(true);
-    await wheel(page, steps, 10000);
+    // They start at their newest step.
     await expect.poll(() => fromEnd(steps)).toBeLessThan(1);
     const count = await card.locator('.step').count();
     return { card, steps, count };
@@ -266,47 +268,36 @@ test.describe('the steps of a running clean in the panel view', { tag: '@desktop
   });
 });
 
-test.describe('the list beside the map of two columns while a clean runs', { tag: '@desktop' }, () => {
+test.describe('the timeline under the map of the side column while a clean runs', { tag: '@desktop' }, () => {
   test.use({ viewport: { width: 900, height: 700 } });
 
-  async function openList(page: Page) {
+  async function openTimeline(page: Page) {
     const card = await openPanel(page, { state: 'more-steps' });
     await loadedMap(card);
     await expect(card.locator('.shell')).toHaveClass('shell medium fixed');
-    await card.locator('button.earlier').click();
-    const list = card.getByRole('region', { name: 'Now', exact: true });
-    expect(await overflows(list)).toBe(true);
-    // The tiles above the steps, which end the list, under the warnings.
-    await list.evaluate((element) => element.scrollTo(0, 0));
-    const order = await card.locator('.now-columns > :is(.now-warnings, .tiles, .steps)').evaluateAll((found) =>
-      found
-        .map((element) => [element.className.split(' ').at(-1), element.getBoundingClientRect().top] as const)
-        .sort((a, b) => a[1] - b[1])
-        .map(([name]) => name),
-    );
-    expect(order.join(' ')).toBe('now-warnings tiles steps');
-    await wheel(page, list, 10000);
-    await expect.poll(() => fromEnd(list)).toBeLessThan(1);
-    return { card, list, count: await card.locator('.step').count() };
+    // Below the map, in its own scrolling box, with room for its steps.
+    await expect(card.locator('.zone-details')).not.toHaveClass(/cramped/);
+    const timeline = card.getByRole('region', { name: 'Timeline', exact: true });
+    expect(await overflows(timeline)).toBe(true);
+    const map = (await card.locator('.zone-stage').boundingBox())!;
+    expect((await timeline.boundingBox())!.y).toBeGreaterThan(map.y + map.height);
+    await expect.poll(() => fromEnd(timeline)).toBeLessThan(1);
+    return { card, timeline, count: await card.locator('.steps .step').count() };
   }
 
-  test('follows the newest step', async ({ page }) => {
-    const { card, list, count } = await openList(page);
+  test('the timeline under the map follows the newest step and stays after a scroll up', async ({ page }) => {
+    const { card, timeline, count } = await openTimeline(page);
     await page.getByRole('button', { name: 'Next update' }).click();
-    await expect(card.locator('.step')).toHaveCount(count + 1);
-    await expect(card.locator('.step').last()).toBeInViewport({ ratio: 1 });
-    await expect.poll(() => fromEnd(list)).toBeLessThan(4);
-    // The warnings stay in view at the top of the list.
-    await expect(card.locator('.now-warnings')).toBeInViewport({ ratio: 1 });
-  });
-
-  test('stays where the user is after a scroll up', async ({ page }) => {
-    const { card, list, count } = await openList(page);
-    await wheel(page, list, -100);
-    const before = await scrolled(list);
+    await expect(card.locator('.steps .step')).toHaveCount(count + 1);
+    await expect(card.locator('.steps .step').last()).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => fromEnd(timeline)).toBeLessThan(4);
+    // Away from the end, the step that arrives moves nothing (the demo has one).
+    const again = await openTimeline(page);
+    await wheel(page, again.timeline, -100);
+    const before = await scrolled(again.timeline);
     await page.getByRole('button', { name: 'Next update' }).click();
-    await expect(card.locator('.step')).toHaveCount(count + 1);
-    expect(await scrolled(list)).toBe(before);
+    await expect(again.card.locator('.steps .step')).toHaveCount(again.count + 1);
+    expect(await scrolled(again.timeline)).toBe(before);
   });
 });
 
@@ -321,41 +312,75 @@ test('at 900 px the facts and timeline of a clean scroll as one', { tag: '@deskt
   await expect(card.locator('.shell')).toHaveClass('shell medium fixed');
   await expectStill(page, card);
   const clean = card.getByRole('region', { name: 'Clean', exact: true });
-  await expect(clean).toHaveClass('clean');
+  await expect(clean).toHaveClass('zone-details');
   await expect(card.getByRole('region', { name: 'Timeline' })).toHaveCount(0);
   expect(await overflows(clean)).toBe(true);
   expect(await overflows(card.locator('.clean-facts'))).toBe(false);
   expect(await overflows(card.locator('.past-steps'))).toBe(false);
+  // The map above it keeps its row, at least 16rem, and does not move.
+  const map = card.locator('.zone-stage .map-frame');
+  const scene = (await map.boundingBox())!;
+  expect(scene.height).toBeGreaterThanOrEqual(256);
   const list = (await card.locator('.history').boundingBox())!;
   await wheel(page, clean, 10000);
   await expect(card.locator('.past-steps .step').last()).toBeInViewport({ ratio: 1 });
   expect(await card.locator('.history').boundingBox()).toEqual(list);
+  expect(await map.boundingBox()).toEqual(scene);
 });
 
-// The lowest window with columns. No headline of the demo is long enough there to
-// leave the columns less than their floor, so the card is given a state that is.
-test('under a very long headline the columns keep 12rem', { tag: '@desktop' }, async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 900, height: 500 });
+// A low window with the zones (700 px: the fixed view needs 650). No state of the
+// demo is long enough there to leave the zones less than their floor, so the
+// card is given a state that is, long enough for this window's room.
+test('under a very long state the header wraps and the map and the details keep their floors', {
+  tag: '@desktop',
+}, async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 700 });
   const card = await openPanel(page, { state: 'idle' });
   await loadedMap(card);
   await card.evaluate((element: RoborockDashboardCard) => {
     element.hass = {
       ...element.hass!,
-      formatEntityState: () => 'a very long state '.repeat(40),
+      formatEntityState: () => 'a very long state '.repeat(200),
     };
   });
-  await expect(card.locator('h2')).toContainText('a very long state');
+  const pill = card.locator('.state-pill');
+  await expect(pill).toContainText('a very long state');
+  // The header wraps: the pill takes lines of its own and is never cut, so it
+  // is as tall as its text and stays inside the card.
+  const [header, cut, name, battery] = await Promise.all([
+    card.locator('header').boundingBox(),
+    pill.evaluate((element) => element.scrollHeight - element.clientHeight),
+    card.locator('header .name').boundingBox(),
+    card.locator('header .battery').boundingBox(),
+  ]);
+  expect(cut).toBeLessThanOrEqual(0);
+  expect((await pill.boundingBox())!.height).toBeGreaterThan(26 * 2);
+  expect(header!.height).toBeGreaterThan(name!.height + 26);
+  expect(battery!.x + battery!.width).toBeLessThanOrEqual(header!.x + header!.width + 1);
   await expect(card.locator('.shell')).toHaveClass('shell medium fixed');
-  const columns = card.locator('.now-columns');
-  await expect.poll(async () => (await columns.boundingBox())!.height).toBe(12 * 16);
+  // The map keeps its 16rem and Details 10rem, which then scrolls as a whole.
+  const zones = card.locator('.zones');
+  await expect(card.locator('.zone-details')).toHaveClass(/cramped/);
+  await expect.poll(async () => (await card.locator('.zone-stage').boundingBox())!.height).toBeGreaterThanOrEqual(16 * 16);
+  expect((await card.locator('.zone-details').boundingBox())!.height).toBeGreaterThanOrEqual(10 * 16);
   const panel = card.locator('.panel');
   expect(await overflows(panel)).toBe(true);
   expect(await pageScrolls(page)).toBe(false);
-  await wheel(page, panel, 10000);
-  // Not 1: the headline above can end between two pixels.
-  await expect(columns).toBeInViewport({ ratio: 0.99 });
+  // The wheel in the 12px above the zones, which are not what scrolls there (a
+  // wheel over the map zooms it, over List scrolls that).
+  const before = await scrolled(panel);
+  const above = (await panel.boundingBox())!;
+  await page.mouse.move(above.x + above.width / 2, above.y + 6);
+  await page.mouse.wheel(0, 10000);
+  await expect.poll(() => scrolled(panel)).not.toBe(before);
+  // What the header leaves the panel is less than that here: it scrolls to the
+  // end of the zones, which keep their height.
+  await expect
+    .poll(async () => {
+      const [list, area] = await Promise.all([zones.boundingBox(), panel.boundingBox()]);
+      return Math.abs(list!.y + list!.height - (area!.y + area!.height));
+    })
+    .toBeLessThanOrEqual(1);
 });
 
 /** The page scrolls to the end of what it holds, and the card cuts nothing off. */
@@ -377,8 +402,6 @@ for (const { name, view, height } of [
     await page.setViewportSize({ width: 1440, height });
     const card = await openPanel(page, { view });
     await loadedMap(card);
-    await card.locator('button.earlier').click();
-    await expect(card.locator('button.earlier')).toHaveText('Hide earlier');
     await expectPageScrolls(page, card, card.locator('.step').last());
   });
 }
@@ -387,7 +410,6 @@ test('a narrow panel view scrolls the page', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const card = await openPanel(page);
   await loadedMap(card);
-  await card.locator('button.earlier').click();
   await expect(card.locator('.shell')).toHaveClass('shell narrow');
   await expectPageScrolls(page, card, card.locator('.step').last());
   await tab(card, 'History').click();

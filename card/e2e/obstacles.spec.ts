@@ -30,7 +30,7 @@ const box = async (found: Locator) => (await found.boundingBox())!;
 
 /**
  * Waits as long as a click right after the view opened is taken for one of the
- * double click or tap that opened it (`QUICK` of obstacles.tsx), and ignored.
+ * double click or tap that opened it (`QUICK` of media-viewer.tsx), and ignored.
  */
 const afterOpening = (page: Page) => page.waitForTimeout(500);
 
@@ -43,7 +43,7 @@ async function pause(page: Page) {
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
 }
 
-/** Longer than `QUICK` of obstacles.tsx, by the clock of the page. */
+/** Longer than `QUICK` of media-viewer.tsx, by the clock of the page. */
 const PAST_QUICK = 600;
 
 async function openObstacles(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
@@ -54,7 +54,7 @@ async function openObstacles(page: Page, params: Parameters<typeof openDemo>[1] 
 
 const pin = (card: Locator, name: keyof typeof NAMES) =>
   card.locator('.map-pin').and(card.getByRole('button', { name: NAMES[name], exact: true }));
-const view = (card: Locator) => card.locator('dialog.obstacle-dialog');
+const view = (card: Locator) => card.locator('dialog.media-viewer');
 const zoomIn = (card: Locator) =>
   card.getByRole('button', { name: 'Zoom in', exact: true }).click();
 const transformOf = (card: Locator) =>
@@ -72,12 +72,12 @@ async function spot(card: Locator, at: { x: number; y: number }) {
  */
 async function withoutTiles(page: Page, card: Locator) {
   await page.getByRole('button', { name: 'Next update' }).click();
-  await expect(card.getByRole('heading', { level: 2 })).toHaveText('Docked');
+  await expect(card.locator('.state-pill')).toHaveText('Docked');
   await card.evaluate((element: RoborockDashboardCard) => {
     const hass = element.hass!;
     element.hass = { ...hass, entities: { 'vacuum.demo_robot': hass.entities['vacuum.demo_robot'] } };
   });
-  await expect(card.locator('.tiles')).toHaveCount(0);
+  await expect(card.locator('.this-clean, .station, .parts')).toHaveCount(0);
   await loadedMap(card);
 }
 
@@ -146,7 +146,8 @@ test.describe('the size of a pin', { tag: '@desktop' }, () => {
     const card = await openObstacles(page, { view: 'panel' });
     await withoutTiles(page, card);
     const wanted = await pinWidth(card);
-    expect(wanted).toBeGreaterThan(48);
+    // Stage of three columns in at most 100rem: 880 px at the default text size.
+    expect(wanted).toBeGreaterThan(40);
     await expect
       .poll(async () => Math.abs((await box(pin(card, 'wire'))).width - wanted))
       .toBeLessThan(0.5);
@@ -155,9 +156,12 @@ test.describe('the size of a pin', { tag: '@desktop' }, () => {
       (await box(pin(card, 'wire').locator('.pin-glyph path'))).width /
       (await box(pin(card, 'wire'))).width;
     const part = await glyphPart();
+    // Larger text widens the 100rem of the zones, and so the map.
+    await page.evaluate(() => (document.documentElement.style.fontSize = '24px'));
     await page.setViewportSize({ width: 2560 * 2, height: 1300 * 2 });
     await expect.poll(async () => (await box(pin(card, 'wire'))).width).toBe(56);
     expect(Math.abs((await glyphPart()) - part)).toBeLessThan(0.01);
+    await page.evaluate(() => (document.documentElement.style.fontSize = ''));
     await page.setViewportSize({ width: 600, height: 1300 });
     await expect.poll(async () => (await box(pin(card, 'wire'))).width).toBe(32);
     expect(Math.abs((await glyphPart()) - part)).toBeLessThan(0.01);
@@ -189,32 +193,44 @@ test('the layer of the pins does not widen the page', async ({ page }) => {
   expect(widths.content).toBe(widths.page);
 });
 
-test('a pin at the left edge of a map as wide as its column is whole in the panel view', {
+test('a pin at the right edge of a map as wide as its column is whole in the panel view', {
   tag: '@desktop',
 }, async ({ page }) => {
-  // High enough that the map fills the width of its column, which scrolls and so
-  // cuts off what stands out of it.
-  await page.setViewportSize({ width: 1100, height: 1100 });
+  // High enough that the map fills the width of Stage, which is at the right
+  // edge of the card, whose scrolling panel cuts off what stands out of it.
+  await page.setViewportSize({ width: 900, height: 1300 });
   const card = await openObstacles(page, { view: 'panel' });
   await expect(card.locator('.shell')).toHaveClass(/fixed/);
-  const chair = await box(pin(card, 'chair'));
+  const stage = await card
+    .locator('.zone-stage')
+    .evaluate((element) => element.clientWidth - Number.parseFloat(getComputedStyle(element).paddingInlineEnd));
+  expect((await box(card.locator('.map-whole'))).width).toBeCloseTo(stage, 0);
+  // A pin at the very edge of the picture, which is a little beyond the whole map.
+  const fabric = pin(card, 'fabric');
+  await fabric.evaluate((element: HTMLElement) => element.style.setProperty('--x', '1'));
+  await drawn(page);
+  const edge = await box(fabric);
   const column = await box(card.locator('.panel'));
-  expect(chair.x).toBeGreaterThanOrEqual(column.x);
-  // Its left edge is there to be tapped.
-  const head = { x: chair.x + 2, y: chair.y + chair.width / 2 };
-  expect(await hit(card, head)).toBe(NAMES.chair);
-  // Only "Now" with its pins reaches over the padding of the card.
-  const reach = () =>
-    card.locator('.panel').evaluate((panel) => getComputedStyle(panel).marginLeft);
-  expect(await reach()).toBe('-16px');
-  await card.getByRole('button', { name: 'History', exact: true }).click();
-  await expect(card.locator('.history')).toBeVisible();
-  expect(await reach()).toBe('0px');
+  expect(edge.x + edge.width).toBeLessThanOrEqual(column.x + column.width);
+  // Its right edge is there to be tapped.
+  const head = { x: edge.x + edge.width - 2, y: edge.y + edge.width / 2 };
+  expect(await hit(card, head)).toBe(NAMES.fabric);
+  // A map with its pins reaches over the padding of the card: on "Now", and on
+  // History once the pins of the past map are drawn; without pins none does.
+  const reach = (of: Locator) =>
+    of.locator('.panel').evaluate((panel) => getComputedStyle(panel).marginLeft);
+  expect(await reach(card)).toBe('-16px');
+  const past = await openDemo(page, { state: 'past-map', view: 'panel' });
+  await past.getByRole('button', { name: 'History', exact: true }).click();
+  await expect(past.locator('.past-map .map-pin').first()).toBeVisible();
+  expect(await reach(past)).toBe('-16px');
+  const none = await openDemo(page, { state: 'no-map', view: 'panel' });
+  await none.getByRole('button', { name: 'History', exact: true }).click();
+  await expect(none.locator('.clean-facts')).toBeVisible();
+  expect(await reach(none)).toBe('0px');
   const plain = await openDemo(page, { view: 'panel' });
   await loadedMap(plain);
-  expect(await plain.locator('.panel').evaluate((panel) => getComputedStyle(panel).marginLeft)).toBe(
-    '0px',
-  );
+  expect(await reach(plain)).toBe('0px');
 });
 
 test('the buttons of the map stay over a pin with the focus', { tag: '@desktop' }, async ({
@@ -222,6 +238,8 @@ test('the buttons of the map stay over a pin with the focus', { tag: '@desktop' 
 }) => {
   const card = await openObstacles(page);
   const reset = card.getByRole('button', { name: 'Show the whole map', exact: true });
+  // The buttons are in the bottom corner of the map, which may be below the window.
+  await reset.scrollIntoViewIfNeeded();
   const button = await box(reset);
   const middle = { x: button.x + button.width / 2, y: button.y + button.height / 2 };
   // A pin moved under the button, as an obstacle there would have it.
@@ -277,8 +295,10 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     const dialog = view(card);
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('heading')).toHaveText('Fabric');
-    await expect(dialog).toContainText('Accuracy 69%');
-    const image = dialog.locator('.obstacle-frame img');
+    // Its photo is saved: when it was seen, and the pills.
+    await expect(dialog.locator('.viewer-line')).toHaveText(/, accuracy 69%$/);
+    await expect(dialog.getByRole('button', { name: 'Add to favorites' })).toBeVisible();
+    const image = dialog.locator('.viewer-picture img');
     await expect(image).toHaveJSProperty('complete', true);
     expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     // A box in the middle, not the whole screen.
@@ -286,7 +306,7 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     expect(shown.width).toBeLessThan(1440 - 40);
     expect(Math.abs(shown.x + shown.width / 2 - 720)).toBeLessThan(2);
     expect(await focused(card)).toBe('Close');
-    await expect(dialog.getByRole('button', { name: 'Back' })).toBeHidden();
+    await expect(dialog.getByRole('button', { name: 'Back to the map' })).toBeHidden();
     await afterOpening(page);
     await dialog.getByRole('button', { name: 'Close' }).click();
     await expect(dialog).toBeHidden();
@@ -302,39 +322,23 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     await expect(dialog).toBeHidden();
   });
 
-  test('says what there is instead of a photo', async ({ page }) => {
-    const card = await openObstacles(page);
-    const dialog = view(card);
-    for (const [name, text] of [
-      ['wire', 'No photo'],
-      ['plant', 'No photo'],
-      ['shoe', 'The vacuum is busy, try again'],
-      ['strip', 'The photo is not available now'],
-    ] as const) {
-      await pin(card, name).click();
-      await expect(dialog.locator('.obstacle-message')).toHaveText(text);
-      await page.keyboard.press('Escape');
-      await expect(dialog).toBeHidden();
-    }
-  });
-
   test('steps through the obstacles of a shared pin', async ({ page }) => {
     const card = await openObstacles(page);
     await pin(card, 'both').click();
     const dialog = view(card);
     await expect(dialog.getByRole('heading')).toHaveText('Pet');
-    await expect(dialog.locator('.obstacle-steps span')).toHaveText('1 of 3');
+    await expect(dialog.locator('.viewer-position')).toHaveText('1 of 3');
     await afterOpening(page);
-    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Next photo' }).click();
     await expect(dialog.getByRole('heading')).toHaveText('Pet waste');
-    await expect(dialog.locator('.obstacle-steps span')).toHaveText('2 of 3');
-    await expect(dialog.locator('.obstacle-frame img')).toHaveJSProperty('complete', true);
+    await expect(dialog.locator('.viewer-position')).toHaveText('2 of 3');
+    await expect(dialog.locator('.viewer-picture img')).toHaveJSProperty('complete', true);
     // Quick clicks one after another all count, also those the browser counts
     // as a double click.
-    await dialog.getByRole('button', { name: 'Previous' }).click();
-    await dialog.getByRole('button', { name: 'Next' }).dblclick();
+    await dialog.getByRole('button', { name: 'Previous photo' }).click();
+    await dialog.getByRole('button', { name: 'Next photo' }).dblclick();
     await expect(dialog.getByRole('heading')).toHaveText('Hanger');
-    await expect(dialog.locator('.obstacle-steps span')).toHaveText('3 of 3');
+    await expect(dialog.locator('.viewer-position')).toHaveText('3 of 3');
   });
 
   test('the second click of a double click that opened the view does nothing in it', async ({
@@ -346,19 +350,21 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     await pause(page);
     // The second click comes where the button is, before the view opened long.
     await pin(card, 'both').click();
-    const next = await box(dialog.getByRole('button', { name: 'Next' }));
+    const next = await box(dialog.getByRole('button', { name: 'Next photo' }));
     await page.mouse.click(next.x + next.width / 2, next.y + next.height / 2);
-    await expect(dialog.locator('.obstacle-steps span')).toHaveText('1 of 3');
+    await expect(dialog.locator('.viewer-position')).toHaveText('1 of 3');
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await pin(card, 'both').click();
     const close = await box(dialog.getByRole('button', { name: 'Close' }));
     await page.mouse.click(close.x + close.width / 2, close.y + close.height / 2);
     await expect(dialog).toBeVisible();
-    // A while later, a click counts.
+    // A while later, a click counts (where the button is then: the answers that
+    // came meanwhile may have moved it).
     await page.clock.runFor(PAST_QUICK);
-    await page.mouse.click(next.x + next.width / 2, next.y + next.height / 2);
-    await expect(dialog.locator('.obstacle-steps span')).toHaveText('2 of 3');
+    const later = await box(dialog.getByRole('button', { name: 'Next photo' }));
+    await page.mouse.click(later.x + later.width / 2, later.y + later.height / 2);
+    await expect(dialog.locator('.viewer-position')).toHaveText('2 of 3');
   });
 
   test('a pin with the focus keeps it when it moves above the others', async ({ page }) => {
@@ -367,7 +373,7 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
       page.locator('#next').evaluate((next: HTMLButtonElement) => next.click());
     // The clean ends; the one after has the wire further up, on the same map.
     await update();
-    await expect(card.locator('h2').first()).toHaveText('Docked');
+    await expect(card.locator('.state-pill')).toHaveText('Docked');
     await loadedMap(card);
     const wire = pin(card, 'wire');
     await wire.focus();
@@ -385,7 +391,7 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     // The switch of the demo, without taking the focus: the map of the clean
     // goes, and that of the last clean comes with its pins.
     await page.locator('#next').evaluate((next: HTMLButtonElement) => next.click());
-    await expect(card.locator('h2').first()).toHaveText('Docked');
+    await expect(card.locator('.state-pill')).toHaveText('Docked');
     await loadedMap(card);
     await expect.poll(() => focused(card)).toBe(NAMES.wire);
     expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
@@ -511,10 +517,10 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     const card = await openObstacles(page);
     await pin(card, 'both').click();
     const dialog = view(card);
-    await dialog.getByRole('button', { name: 'Next' }).focus();
+    await dialog.getByRole('button', { name: 'Next photo' }).focus();
     await page.keyboard.press('Enter');
     await expect(dialog.getByRole('heading')).toHaveText('Pet waste');
-    await dialog.getByRole('button', { name: 'Previous' }).focus();
+    await dialog.getByRole('button', { name: 'Previous photo' }).focus();
     await page.keyboard.press('Space');
     await expect(dialog.getByRole('heading')).toHaveText('Pet');
     await dialog.getByRole('button', { name: 'Close' }).focus();
@@ -555,18 +561,54 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     expect(await focused(card)).toBeNull();
   });
 
-  test('stays open when the clean ends', async ({ page }) => {
+  test('stays open, as the same dialog, when the clean ends', async ({ page }) => {
     const card = await openObstacles(page);
     await pin(card, 'wire').click();
     await expect(view(card)).toBeVisible();
+    // The element itself: a view that was mounted anew would pass every check of
+    // what it shows.
+    const dialog = await view(card).elementHandle();
     // The switch of the demo, behind the dialog.
     await page.locator('#next').evaluate((next: HTMLButtonElement) => next.click());
-    await expect(card.locator('h2').first()).toHaveText('Docked');
+    await expect(card.locator('.state-pill')).toHaveText('Docked');
     await expect(view(card)).toBeVisible();
     await expect(view(card).getByRole('heading')).toHaveText('Wire');
+    expect(await dialog!.evaluate((element) => element.isConnected)).toBe(true);
+    expect(await view(card).evaluate((element, was) => element === was, dialog)).toBe(true);
     // Still modal, with the focus kept in it.
-    expect(await view(card).evaluate((dialog) => dialog.matches(':modal'))).toBe(true);
+    expect(await view(card).evaluate((element) => element.matches(':modal'))).toBe(true);
     expect(await focused(card)).toBe('Close');
+  });
+
+  test('a view whose pin was drawn anew under it gives the focus to the pin that holds its obstacle', async ({
+    page,
+  }) => {
+    // The plan's case, a clean that ends under the view, keeps the demo's pins:
+    // the same map is shown and each pin keeps its element. A pin that another
+    // takes in does go: the pet waste, on a pin of its own while the map is
+    // zoomed in, joins the pet's when the whole map is shown again.
+    const card = await openObstacles(page);
+    for (let press = 0; press < 4; press += 1) {
+      await zoomIn(card);
+    }
+    await expect(pin(card, 'waste')).toHaveCount(1);
+    const opener = await pin(card, 'waste').elementHandle();
+    // Opened from the keyboard: on a zoomed map the pin may be partly cut off.
+    await pin(card, 'waste').focus();
+    await page.keyboard.press('Enter');
+    await expect(view(card)).toBeVisible();
+    await expect(view(card).getByRole('heading')).toHaveText('Pet waste');
+    // The whole map again, behind the dialog.
+    await card
+      .getByRole('button', { name: 'Show the whole map', exact: true })
+      .dispatchEvent('click');
+    await expect(pin(card, 'both')).toHaveCount(1);
+    // The pin that opened it is gone: the browser cannot give the focus back to it.
+    await expect.poll(() => opener!.evaluate((element) => element.isConnected)).toBe(false);
+    await expect(view(card)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(view(card)).toBeHidden();
+    await expect.poll(() => focused(card)).toBe(NAMES.both);
   });
 
   test('stays closed when new data comes before it says it closed', async ({ page }) => {
@@ -579,7 +621,7 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
       host.shadowRoot!.querySelector('dialog')!.close();
       document.querySelector<HTMLButtonElement>('#next')!.click();
     });
-    await expect(card.locator('h2').first()).toHaveText('Docked');
+    await expect(card.locator('.state-pill')).toHaveText('Docked');
     await drawn(page);
     await expect(view(card)).toBeHidden();
   });
@@ -598,7 +640,7 @@ test.describe('the view of an obstacle on a phone', { tag: '@phone' }, () => {
     expect(shown).toEqual({ x: 0, y: 0, width: 390, height: 844 });
     await expect(dialog.getByRole('button', { name: 'Close' })).toBeHidden();
     await afterOpening(page);
-    await dialog.getByRole('button', { name: 'Back' }).tap();
+    await dialog.getByRole('button', { name: 'Back to the map' }).tap();
     await expect(dialog).toBeHidden();
     expect(await transformOf(card)).toBe(zoomed);
     expect(await focused(card)).toBe(NAMES.wire);
@@ -614,27 +656,52 @@ test.describe('the view of an obstacle on a phone', { tag: '@phone' }, () => {
     await pin(card, 'both').tap();
     await expect(dialog).toBeVisible();
     // A finger counts it as a tap of its own, pressed in the view.
-    for (const name of ['Next', 'Back']) {
+    for (const name of ['Next photo', 'Back to the map']) {
       const button = await box(dialog.getByRole('button', { name }));
       await page.touchscreen.tap(button.x + button.width / 2, button.y + button.height / 2);
     }
     await expect(dialog).toBeVisible();
-    await expect(dialog.locator('.obstacle-steps span')).toHaveText('1 of 3');
+    await expect(dialog.locator('.viewer-position')).toHaveText('1 of 3');
     // A while later, a tap counts.
     await page.clock.runFor(PAST_QUICK);
-    await dialog.getByRole('button', { name: 'Next' }).tap();
-    await expect(dialog.locator('.obstacle-steps span')).toHaveText('2 of 3');
+    await dialog.getByRole('button', { name: 'Next photo' }).tap();
+    await expect(dialog.locator('.viewer-position')).toHaveText('2 of 3');
   });
 
-  test('fills a landscape screen too', async ({ page }) => {
+  test('fills a landscape screen too, and scrolls as one box', async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     const card = await openObstacles(page);
-    await pin(card, 'fabric').tap();
+    await pin(card, 'both').tap();
     const dialog = view(card);
     await expect(dialog).toBeVisible();
     expect(await box(dialog)).toEqual({ x: 0, y: 0, width: 844, height: 390 });
-    await expect(dialog.getByRole('button', { name: 'Back' })).toBeVisible();
-    expect(await focused(card)).toBe('Back');
+    await expect(dialog.getByRole('button', { name: 'Back to the map' })).toBeVisible();
+    expect(await focused(card)).toBe('Back to the map');
+    await expect(dialog.locator('.viewer-picture img')).toHaveJSProperty('complete', true);
+    // The picture takes at most 60% of the window's height.
+    expect((await box(dialog.locator('.viewer-picture'))).height).toBeLessThanOrEqual(390 * 0.6 + 0.5);
+    // The dialog is the one box that scrolls, named by its title; nothing in it scrolls.
+    const scrolling = await dialog.evaluate((element) =>
+      [element, ...element.querySelectorAll('*')]
+        .filter((one) => {
+          const { overflowX, overflowY } = getComputedStyle(one);
+          const scrolls = (overflow: string) => overflow === 'auto' || overflow === 'scroll';
+          return (
+            (scrolls(overflowY) && one.scrollHeight > one.clientHeight + 1) ||
+            (scrolls(overflowX) && one.scrollWidth > one.clientWidth + 1)
+          );
+        })
+        .map((one) => one.tagName),
+    );
+    expect(scrolling).toEqual(['DIALOG']);
+    await expect(dialog).toHaveAttribute('data-scroll-name', 'Pet');
+    // It fades while more lies below; the pills are reached by scrolling it.
+    await expect(dialog).toHaveAttribute('data-more', '');
+    const pill = dialog.getByRole('button', { name: 'Add to favorites' });
+    await pill.scrollIntoViewIfNeeded();
+    await expect(pill).toBeInViewport();
+    await dialog.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+    await expect(dialog).not.toHaveAttribute('data-more');
   });
 
   test('a finger taps a pin open, and a swipe from it moves the zoomed map', async ({ page }) => {
@@ -693,12 +760,14 @@ for (const theme of ['light', 'dark'] as const) {
     await page.screenshot({ path: name('pins-zoomed'), clip: around });
     await card.getByRole('button', { name: 'Show the whole map', exact: true }).click();
     await pin(card, 'both').click();
-    await expect(view(card).locator('.obstacle-frame img')).toHaveJSProperty('complete', true);
+    await expect(view(card).locator('.viewer-picture img')).toHaveJSProperty('complete', true);
+    // A saved photo, with its pills, and the strip of the three.
+    await expect(view(card).getByRole('button', { name: 'Add to favorites' })).toBeVisible();
     await drawn(page);
     await page.screenshot({ path: name('view') });
     await page.keyboard.press('Escape');
     await pin(card, 'shoe').click();
-    await expect(view(card).locator('.obstacle-message')).toHaveText(
+    await expect(view(card).locator('.viewer-message')).toHaveText(
       'The vacuum is busy, try again',
     );
     await page.screenshot({ path: name('view-busy') });
@@ -725,7 +794,7 @@ test.describe('pictures of the pins by the size of the map', { tag: '@desktop' }
       await withoutTiles(page, panel);
       await expect
         .poll(async () => (await box(pin(panel, 'wire'))).width)
-        .toBeGreaterThan(48);
+        .toBeGreaterThan(40);
       await page.screenshot({ path: name('panel-2560') });
     });
   }

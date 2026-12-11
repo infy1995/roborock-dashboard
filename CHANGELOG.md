@@ -9,6 +9,62 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-12
+
+### Added
+
+- **One photo viewer for every photo.** A pin on the map of "Now", a pin on the
+  map of a past clean and a photo in Photos open the same viewer. It shows the
+  kind of obstacle, when the photo was saved and how sure the robot was, and
+  steps with "Previous photo" and "Next photo", a strip of the photos around
+  it, the arrow keys or a swipe. A saved photo can be added to favorites and
+  deleted also from a pin. A photo from a pin of "Now" that is not saved says
+  "This photo is not saved", and a pin of a past clean without a saved photo
+  says "No photo"; a photo that was already deleted says so. A favorite's star
+  is yellow.
+- **Photos by kind of obstacle.** Photos has the filters All, Favorites and one
+  per kind of obstacle that has photos (Footwear, Pet, Wire, …), each with its
+  count; they replace "Pets" and "Other obstacles". On a phone the filters are
+  chips above the photos. When saving or the photos of the Roborock app are
+  off, one line under the filters says so.
+- **The photo beside the tiles on a wide screen.** There Photos shows the chosen
+  photo beside the tiles, with "Open full view" to see it over the window; on a
+  smaller screen a photo opens over the list, which keeps its place. Deleting a
+  photo shows the next one.
+
+### Changed
+
+- **New look.** The tabs, the section titles and the steps of a clean have
+  icons; sections are filled areas in a shade of your card's colour instead of
+  framed boxes, the warnings are one tinted block and the text is a little
+  smaller. The header shows the state of the vacuum in a pill and the battery
+  as a percent. In the lists, a check mark or a warning triangle shows how a
+  clean ended. A part reads "used 42 h of 150 h" and turns to the warning colour
+  when it is due. In a light theme the icons and warning colours are darker, so
+  that they stay readable.
+- **Three zones on every tab.** "Now" and History have the list on the left,
+  the map in the middle and the timeline or the last clean on the right; Photos
+  has its filters on the left, the photos in the middle and the chosen photo on
+  the right. Three columns now start at about 1300 px (was 1400 px), for
+  example on a laptop with the side bar of Home Assistant closed; below that
+  the timeline comes under the map.
+- **"Now".** "This clean" shows the room and the progress in large type; the
+  parts, the totals and the cleans before it stay while the vacuum cleans, and
+  the cleans before it have a link to History. The timeline keeps its title in
+  place while its steps scroll. Without a map "Now" says "No map", and the zoom
+  buttons sit on a small bar inside the map.
+- **History.** The cleans are one list with a small label per day; on a phone
+  an opened clean leads back with "‹ History". A clean shows its day and time in
+  large type with how it ended, four tiles (area, time, mop washes, dust
+  emptying), its other details and its timeline. In a panel view its map stays
+  in view while the details scroll, and the wheel over the map zooms it.
+
+### Fixed
+
+- A change of a photo while the integration is not loaded says that it could
+  not be saved, no longer that the photo was already deleted.
+- A photo whose time the browser cannot show keeps its tile, without the time.
+
 ## [0.8.0] - 2026-12-09
 
 ### Added

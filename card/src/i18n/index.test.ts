@@ -67,16 +67,18 @@ describe('i18n', () => {
   it('holds the wording of the design', () => {
     const t = createTranslator('pl');
     expect(
-      t('now.summary', { state: 'Sprzątanie', area: '14 m²', duration: '18 min', time: '17:31' }),
-    ).toBe('Sprzątanie, 14 m² w 18 min, start o 17:31');
+      t('now.last_clean_headline', { day: 'Dziś', time: '17:31', area: '14 m²', duration: '18 min' }),
+    ).toBe('Dziś 17:31, 14 m² w 18 min');
     expect(
-      createTranslator('en')('now.summary', {
-        state: 'Cleaning',
+      createTranslator('en')('now.last_clean_headline', {
+        day: 'Today',
+        time: '17:31',
         area: '14 m²',
         duration: '18 min',
-        time: '17:31',
       }),
-    ).toBe('Cleaning, 14 m² in 18 min, started at 17:31');
+    ).toBe('Today 17:31, 14 m² in 18 min');
+    expect(t('now.this_clean_since', { time: '18:22' })).toBe('To sprzątanie, od 18:22');
+    expect(createTranslator('en')('now.timeline_note', { time: '18:22' })).toBe('since 18:22, all steps');
     expect(t('now.room_in_progress', { room: 'Kuchnia' })).toBe('Kuchnia, w trakcie');
     expect(t('history.loading_older')).toBe('Wczytuję starsze sprzątania');
     expect(t('notice.choose_vacuum')).toBe('Wybierz robota w edytorze karty.');

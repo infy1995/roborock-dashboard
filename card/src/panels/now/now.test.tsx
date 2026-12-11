@@ -2,11 +2,11 @@ import { act } from 'preact/test-utils';
 import history from '../../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
-import type { DashboardData, Nav } from '../../card/panels';
+import type { DashboardData, Nav, PanelProps } from '../../card/panels';
 import type { VacuumFacts } from '../../data/facts';
 import { PhotoChanges } from '../../data/photo-changes';
 import type { HistoryPayload, LivePayload, RecordSummary, TimelineEvent } from '../../data/types';
-import { dayLabel, formatTime } from '../../format/dates';
+import { formatTime } from '../../format/dates';
 import { groupSteps } from '../../format/steps';
 import { createTranslator } from '../../i18n';
 import { button, mount, noFacts, settle, texts } from '../../testing/fake-hass';
@@ -15,12 +15,13 @@ import { arrange, NowPanel } from '.';
 // Watched, not replaced.
 vi.mock('../../format/steps', { spy: true });
 
-// What the tiles and the map log is tested with them.
+// What the blocks and the map log is tested with them.
 beforeEach(() => {
   vi.spyOn(console, 'debug').mockImplementation(() => {});
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  document.body.replaceChildren();
 });
 
 const t = createTranslator('en');
@@ -30,22 +31,31 @@ const active: LivePayload = { ...(liveActive as unknown as LivePayload), begin }
 const idle = liveIdle as unknown as LivePayload;
 
 const ready = <T,>(data: T) => ({ status: 'ready' as const, data });
-/** What the panels get of the photos, which this one does not use. */
-const noPhotos: Pick<
-  DashboardData,
-  'usePhotos' | 'starPhoto' | 'deletePhoto' | 'obstaclePhoto'
-> = {
-  usePhotos: () => ({ status: 'loading' }),
-  starPhoto: () => Promise.resolve(null),
-  deletePhoto: () => Promise.resolve(null),
-  obstaclePhoto: () => Promise.resolve({ code: 'not_found' }),
-};
 const list = (items: RecordSummary[], complete = true) =>
   ready<HistoryPayload>({ records: items, total: items.length, complete });
+const picture = { url: '/api/image_proxy/image.map?token=a&_=1', name: 'Downstairs' };
 
-async function show(data: Partial<DashboardData>, nav: Partial<Nav> = {}, language = 'en') {
-  const open = vi.fn();
-  const root = await mount(
+/** Something for every block of List. */
+const FULL_FACTS: VacuumFacts = {
+  ...noFacts(),
+  progress: '45 %',
+  progressValue: 45,
+  drying: '40 min',
+  warnings: [{ key: 'dirty_water_full' }],
+  parts: [{ key: 'filter', percent: 93, used: 12, life: 150, left: 0.92, text: null, overdue: false }],
+  totals: { count: '321', area: '4567 m²', time: '89 h', hours: 89 },
+};
+
+type Layout = Pick<PanelProps, 'form' | 'full' | 'fixed'>;
+
+function element(
+  data: Partial<DashboardData> = {},
+  nav: Partial<Nav> = {},
+  language = 'en',
+  layout: Partial<Layout> = {},
+  open: Nav['open'] = () => {},
+) {
+  return (
     <NowPanel
       data={{
         live: ready(active),
@@ -54,7 +64,10 @@ async function show(data: Partial<DashboardData>, nav: Partial<Nav> = {}, langua
         loadMore: () => {},
         retryMore: () => {},
         useRecord: () => ({ status: 'loading' }),
-        ...noPhotos,
+        usePhotos: () => ({ status: 'loading' }),
+        starPhoto: () => Promise.resolve(null),
+        deletePhoto: () => Promise.resolve(null),
+        obstaclePhoto: () => Promise.resolve({ code: 'not_found' }),
         mapPicture: () => null,
         failedPictures: new Set(),
         mapShape: {},
@@ -71,73 +84,34 @@ async function show(data: Partial<DashboardData>, nav: Partial<Nav> = {}, langua
       t={createTranslator(language)}
       form="narrow"
       language={language}
-    />,
+      {...layout}
+    />
   );
+}
+
+async function show(
+  data: Partial<DashboardData>,
+  nav: Partial<Nav> = {},
+  language = 'en',
+  layout: Partial<Layout> = {},
+) {
+  const open = vi.fn();
+  const root = await mount(element(data, nav, language, layout, open));
   return { root, open };
 }
 
-const headline = (root: ParentNode) => root.querySelector('h2')?.textContent;
+const headline = (root: ParentNode) => root.querySelector('.this-clean-room')?.textContent;
 const labels = (root: ParentNode) => texts(root, '.step-label');
+const BLOCKS = ['now-warnings', 'this-clean', 'station', 'previous-cleans', 'parts', 'totals', 'map-frame', 'no-map', 'steps', 'last-clean'];
+/** The classes that name the blocks of each zone, in the order of the page. */
+const zones = (root: ParentNode) =>
+  ['list', 'stage', 'details'].map((zone) =>
+    [...root.querySelector(`.zone-${zone}`)!.children].map((block) => BLOCKS.find((name) => block.classList.contains(name))),
+  );
+const lines = (): string[] => vi.mocked(console.debug).mock.calls.map((call: unknown[]) => call.join(' '));
 
 describe('now panel while cleaning', () => {
-  it('names the room and sums the clean up in one line', async () => {
-    const { root } = await show({});
-    expect(headline(root)).toBe('Kitchen');
-    expect(root.querySelector('.summary')?.textContent).toBe(
-      'Cleaning, 14 m² in 18 min, started at 17:31',
-    );
-    expect(labels(root)).toEqual(['Kitchen, in progress', 'Unknown step (99)']);
-  });
-
-  it('groups the steps only when they change', async () => {
-    const element = (live: LivePayload) => (
-      <NowPanel
-        data={{
-          live: ready(live),
-          history: list(records),
-          stateText: 'Cleaning',
-          loadMore: () => {},
-          retryMore: () => {},
-          useRecord: () => ({ status: 'loading' }),
-          ...noPhotos,
-          mapPicture: () => null,
-          failedPictures: new Set(),
-          mapShape: {},
-          mapZoom: { places: new Map() },
-          usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
-          pastMapShape: {},
-          pastMapZoom: { places: new Map(), volatile: true },
-          entityId: 'vacuum.robot',
-          photoChanges: new PhotoChanges(),
-          facts: noFacts(),
-        }}
-        nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
-        t={t}
-        form="narrow"
-        language="en"
-      />
-    );
-    vi.mocked(groupSteps).mockClear();
-    const root = await mount(element(active));
-    await mount(element({ ...active, area_m2: 15 }), root);
-    expect(groupSteps).toHaveBeenCalledTimes(1);
-    await mount(element({ ...active, events: [...active.events] }), root);
-    expect(groupSteps).toHaveBeenCalledTimes(2);
-  });
-
-  it.each([
-    ['en', 'Show earlier', 'Hide earlier'],
-    ['pl', 'Pokaż wcześniejsze', 'Ukryj wcześniejsze'],
-  ])('reveals the earlier steps and hides them again (%s)', async (language, more, less) => {
-    const { root } = await show({}, {}, language);
-    await settle(() => button(root, more)!.click());
-    expect(root.querySelectorAll('.step')).toHaveLength(3);
-    await settle(() => button(root, less)!.click());
-    expect(root.querySelectorAll('.step')).toHaveLength(2);
-    expect(button(root, more)).toBeDefined();
-  });
-
-  it('shows the four newest small steps of the current room, oldest of them first', async () => {
+  it('the running clean shows all its steps, titled Timeline with its note', async () => {
     const small: TimelineEvent[] = [1, 2, 3, 4, 5].map((n) => ({
       time: begin + 1000 + n,
       type: 'unknown',
@@ -145,13 +119,26 @@ describe('now panel while cleaning', () => {
       values: {},
     }));
     const { root } = await show({ live: ready({ ...active, events: [...active.events, ...small] }) });
+    const timeline = root.querySelector('.zone-details > .steps')!;
+    expect(timeline.querySelector('h3')?.textContent).toBe('Timeline');
+    expect(timeline.querySelector('.section-note')?.textContent).toBe(`since ${formatTime(begin)}, all steps`);
+    // Every step, oldest first, without a button for the earlier ones, also on a phone.
+    expect(button(root, 'Show earlier')).toBeUndefined();
     expect(labels(root)).toEqual([
+      'Start: Living room',
       'Kitchen, in progress',
-      'Unknown step (102)',
-      'Unknown step (103)',
-      'Unknown step (104)',
-      'Unknown step (105)',
+      'Unknown step (99)',
+      ...[1, 2, 3, 4, 5].map((n) => `Unknown step (${100 + n})`),
     ]);
+  });
+
+  it('groups the steps only when they change', async () => {
+    vi.mocked(groupSteps).mockClear();
+    const root = await mount(element());
+    await mount(element({ live: ready({ ...active, area_m2: 15 }) }), root);
+    expect(groupSteps).toHaveBeenCalledTimes(1);
+    await mount(element({ live: ready({ ...active, events: [...active.events] }) }), root);
+    expect(groupSteps).toHaveBeenCalledTimes(2);
   });
 
   it.each([
@@ -166,112 +153,20 @@ describe('now panel while cleaning', () => {
       raw_type: 0,
       values: { '2': id },
     }));
-    const { root } = await show(
-      { live: ready({ ...active, room_id: ids.at(-1)!, events }) },
-      {},
-      language,
-    );
+    const { root } = await show({ live: ready({ ...active, room_id: ids.at(-1)!, events }) }, {}, language);
     expect(headline(root)).toBe(title);
-    const all = button(root, createTranslator(language)('now.show_earlier'));
-    if (all) await settle(() => all.click());
     expect(labels(root)).toEqual(steps);
   });
 
-  it('heads a zone clean before any step of its area', async () => {
-    const { root } = await show({ live: ready({ ...active, room_id: 41, events: [] }) });
-    expect(headline(root)).toBe('Zone cleaning');
-  });
-
-  it('keeps the name of a room of the map as headline, whatever its id', async () => {
-    const { root } = await show({
-      live: ready({ ...active, room_id: 41, rooms: { '41': 'Hall' } }),
-    });
-    expect(headline(root)).toBe('Hall');
-  });
-
-  it('keeps the number of a room without a name as headline', async () => {
-    const { root } = await show({ live: ready({ ...active, room_id: 40 }) });
-    expect(headline(root)).toBe('Room 40');
-  });
-
-  it('takes the state as headline without a room', async () => {
-    const { root } = await show({ live: ready({ ...active, room_id: null }) });
-    expect(headline(root)).toBe('Cleaning');
-  });
-
-  it('starts the headline and the summary with a capital letter', async () => {
-    const { root } = await show(
-      { live: ready({ ...active, room_id: null, begin: null }), stateText: 'sprzątanie' },
-      {},
-      'pl',
-    );
-    expect(headline(root)).toBe('Sprzątanie');
-    expect(root.querySelector('.summary')?.textContent).toBe('Sprzątanie, 14 m² w 18 min');
-  });
-
-  it('starts the headline of an idle vacuum with a capital letter', async () => {
+  it('a docked Now has no state heading: the state is the header\'s pill', async () => {
     const { root } = await show({ live: ready(idle), stateText: 'zadokowany' }, {}, 'pl');
-    expect(headline(root)).toBe('Zadokowany');
-  });
-
-  it.each([
-    [{ area_m2: null }, '–, – in 18 min'],
-    [{ duration_s: null }, '–, 14 m² in –'],
-  ])('shows a dash for what the robot did not report (%j)', async (missing, summary) => {
-    const { root } = await show({
-      live: ready({ ...active, room_id: null, begin: null, ...missing }),
-      stateText: null,
-    });
-    expect(headline(root)).toBe('–');
-    expect(root.querySelector('.summary')?.textContent).toBe(summary);
-  });
-
-  it.each([
-    ['en', 'Cleaning'],
-    ['pl', 'Sprzątanie'],
-  ])('does not repeat the headline in the summary (%s)', async (language, stateText) => {
-    const live = { ...active, room_id: null, area_m2: null, duration_s: null, begin: null };
-    const { root } = await show({ live: ready(live), stateText }, {}, language);
-    expect(headline(root)).toBe(stateText);
-    expect(root.querySelector('.summary')).toBeNull();
-  });
-
-  it.each([
-    ['en', 'Cleaning', 'Cleaning, started at 17:31'],
-    ['pl', 'Sprzątanie', 'Sprzątanie, start o 17:31'],
-  ])('sums up under the same headline what it adds (%s)', async (language, stateText, text) => {
-    const live = { ...active, room_id: null, area_m2: null, duration_s: null };
-    const { root } = await show({ live: ready(live), stateText }, {}, language);
-    expect(headline(root)).toBe(stateText);
-    expect(root.querySelector('.summary')?.textContent).toBe(text);
-  });
-
-  it.each([
-    ['en', 'zone cleaning', begin, 'Zone cleaning, started at 17:31'],
-    ['pl', 'sprzątanie strefowe', begin, 'Sprzątanie strefowe, start o 17:31'],
-    ['en', 'zone cleaning', null, 'Zone cleaning'],
-    ['pl', 'sprzątanie strefowe', null, 'Sprzątanie strefowe'],
-  ])('leaves out numbers not there yet (%s, %s, %s)', async (language, stateText, start, text) => {
-    const { root } = await show(
-      { live: ready({ ...active, area_m2: null, duration_s: null, begin: start }), stateText },
-      {},
-      language,
-    );
-    expect(root.querySelector('.summary')?.textContent).toBe(text);
-  });
-
-  it.each([
-    ['en', 'Cleaning', 'Cleaning, 14 m² in 18 min'],
-    ['pl', 'Sprzątanie', 'Sprzątanie, 14 m² w 18 min'],
-  ])('leaves out an unknown start time (%s)', async (language, stateText, summary) => {
-    const { root } = await show({ live: ready({ ...active, begin: null }), stateText }, {}, language);
-    expect(root.querySelector('.summary')?.textContent).toBe(summary);
+    expect(root.querySelector('h2')).toBeNull();
+    expect(root.textContent).not.toContain('adokowany');
   });
 
   it('says that a model without a live timeline reports no steps', async () => {
     const { root } = await show({ live: ready({ ...active, supports_live: false, events: [] }) });
     expect(headline(root)).toBe('Kitchen');
-    expect(root.querySelector('.summary')).not.toBeNull();
     expect(root.textContent).toContain(t('now.no_live_timeline'));
     expect(root.querySelector('ol')).toBeNull();
   });
@@ -284,10 +179,35 @@ describe('now panel while cleaning', () => {
 
   it('speaks Polish', async () => {
     const { root } = await show({ stateText: 'Sprzątanie' }, {}, 'pl');
-    expect(root.querySelector('.summary')?.textContent).toBe(
-      'Sprzątanie, 14 m² w 18 min, start o 17:31',
-    );
-    expect(labels(root)[0]).toBe('Kitchen, w trakcie');
+    expect(root.querySelector('.this-clean h3')?.textContent).toBe(`To sprzątanie, od ${formatTime(begin)}`);
+    expect(root.querySelector('.steps h3')?.textContent).toBe('Przebieg');
+    expect(labels(root)).toContain('Kitchen, w trakcie');
+  });
+
+  it('while cleaning, totals, parts and earlier cleans stay', async () => {
+    const { root } = await show({ facts: FULL_FACTS }, {}, 'en', { form: 'medium' });
+    expect(texts(root, '.zone-list h3')).toEqual([
+      `This clean, since ${formatTime(begin)}`,
+      'Before that',
+      'Parts',
+      'In total',
+    ]);
+    // The station is the docked state's.
+    expect(root.querySelector('.station')).toBeNull();
+    // The cleans that began before this one, the newest finished one included.
+    expect(root.querySelectorAll('.previous-cleans li')).toHaveLength(3);
+  });
+
+  it.each([
+    ['loads', { status: 'loading' as const }],
+    ['failed', { status: 'error' as const, code: 'unavailable' }],
+    ['is empty', list([])],
+  ])('while cleaning, Earlier is left out while the history %s', async (_name, state) => {
+    const { root } = await show({ history: state, facts: FULL_FACTS });
+    expect(root.querySelector('.previous-cleans')).toBeNull();
+    // The History tab says why; Now has no notice of it while cleaning.
+    expect(root.querySelector('.notice')).toBeNull();
+    expect(root.querySelector('.totals')).not.toBeNull();
   });
 });
 
@@ -304,31 +224,19 @@ describe('now panel between cleans', () => {
     vi.useRealTimers();
   });
 
-  it('shows the state and the last clean', async () => {
+  it('shows the last clean in Details, with Details as the action of its head', async () => {
     const { root, open } = await show({ ...between, history: list(shuffled) });
-    expect(headline(root)).toBe('Charging');
-    expect(root.querySelector('h3')?.textContent).toBe('Last clean');
-    expect(texts(root, 'p')).toEqual([
-      '25 m² in 15 min',
-      `Today, ended at ${formatTime(records[0].end)}`,
+    expect(root.querySelector('h2')).toBeNull();
+    const clean = root.querySelector('.zone-details > .last-clean')!;
+    expect(clean.querySelector('h3')?.textContent).toBe('Last clean');
+    expect(texts(clean, '.last-clean-headline > span')).toEqual([
+      `Today ${formatTime(records[0].begin)}, 25 m² in 15 min`,
+      'Completed',
     ]);
-    expect(root.querySelector('ol')).toBeNull();
-    await settle(() => button(root, 'Details')!.click());
+    const details = clean.querySelector<HTMLButtonElement>('.section-head > button')!;
+    expect(details.textContent).toBe('Details');
+    await settle(() => details.click());
     expect(open).toHaveBeenCalledWith('history', records[0].record_id);
-  });
-
-  it('shows a dash as headline without a state', async () => {
-    const { root } = await show({ ...between, stateText: null });
-    expect(headline(root)).toBe('–');
-  });
-
-  it('takes the area with repeats, and the day of the begin without an end', async () => {
-    const record = { ...records[0], area_m2: 10, cleaned_area_m2: 31, end: null };
-    const { root } = await show({ ...between, history: list([record]) });
-    expect(texts(root, 'p')).toEqual([
-      '31 m² in 15 min',
-      `${dayLabel(record.begin, new Date(), t, 'en')}, ended at –`,
-    ]);
   });
 
   it('puts a clean without a begin behind the others', async () => {
@@ -343,11 +251,6 @@ describe('now panel between cleans', () => {
     }
   });
 
-  it('renders a record with nothing reported', async () => {
-    const { root } = await show({ ...between, history: list([{ ...records[2], begin: null }]) });
-    expect(texts(root, 'p')).toEqual(['– in –', '–, ended at –']);
-  });
-
   it('offers no details without a history panel', async () => {
     const { root } = await show(between, { available: (panel) => panel === 'now' });
     expect(root.textContent).toContain('Last clean');
@@ -359,16 +262,182 @@ describe('now panel between cleans', () => {
     ['unavailable', { status: 'error' as const, code: 'unavailable' }, t('notice.unavailable')],
     ['empty', list([]), t('history.empty')],
     ['still being filled', list([], false), t('history.loading_older')],
-  ])('says that the history is %s', async (_name, state, text) => {
+  ])('says in the place of the last clean that the history is %s', async (_name, state, text) => {
     const { root } = await show({ ...between, history: state });
-    expect(headline(root)).toBe('Charging');
-    expect(texts(root, '[role]')).toEqual([text]);
+    expect(root.querySelector('h2')).toBeNull();
+    expect(texts(root, '.zone-details [role]')).toEqual([text]);
     expect(button(root, 'Details')).toBeUndefined();
+    expect(root.querySelector('.previous-cleans')).toBeNull();
+  });
+});
+
+describe('the zones of Now', () => {
+  it('the blocks of each state are in their zones, in the DOM order of Tab', async () => {
+    const facts = FULL_FACTS;
+    const mapPicture = () => picture;
+    const root = await mount(element({ facts, mapPicture }, {}, 'en', { form: 'medium' }));
+    expect(zones(root)).toEqual([
+      ['now-warnings', 'this-clean', 'previous-cleans', 'parts', 'totals'],
+      ['map-frame'],
+      ['steps'],
+    ]);
+    await mount(element({ facts, mapPicture, live: ready(idle) }, {}, 'en', { form: 'medium' }), root);
+    expect(zones(root)).toEqual([
+      ['now-warnings', 'station', 'parts', 'previous-cleans', 'totals'],
+      ['map-frame'],
+      ['last-clean'],
+    ]);
+    // The phone has the same tree; the stylesheet orders its blocks.
+    await mount(element({ facts, mapPicture, live: ready(idle) }, {}, 'en', { form: 'narrow' }), root);
+    expect(zones(root)[0]).toEqual(['now-warnings', 'station', 'parts', 'previous-cleans', 'totals']);
+    expect([...root.querySelectorAll('.zones > * > [class*="part-"]')].map((block) => [...block.classList].find((name) => name.startsWith('part-')))).toEqual([
+      'part-warnings',
+      'part-station',
+      'part-parts',
+      'part-earlier-b',
+      'part-totals',
+      'part-last-clean',
+    ]);
+    // List and Details are named for when they scroll; Details leaves it to its block.
+    expect(root.querySelector('.zone-list')!.getAttribute('data-scroll-name')).toBe('Now');
+    expect(root.querySelector('.zone-details')!.getAttribute('data-scroll-name')).toBe('Details of the clean');
+    expect(root.querySelector('.zone-details')!.classList.contains('inner')).toBe(true);
+    expect(root.querySelector('.zone-stage')!.hasAttribute('data-scroll-name')).toBe(false);
+  });
+
+  it('Earlier is in Details on full, after This clean while cleaning and after the parts when docked', async () => {
+    const facts = FULL_FACTS;
+    const place = (root: ParentNode) => {
+      const earlier = root.querySelector('.previous-cleans')!;
+      return [earlier.parentElement!.classList[0], earlier.previousElementSibling?.classList[1]];
+    };
+    let root = await mount(element({ facts }, {}, 'en', { form: 'wide', full: true }));
+    expect(place(root)).toEqual(['zone-details', 'steps']);
+    root = await mount(element({ facts }, {}, 'en', { form: 'wide' }));
+    expect(place(root)).toEqual(['zone-list', 'this-clean']);
+    root = await mount(element({ facts, live: ready(idle) }, {}, 'en', { form: 'wide', full: true }));
+    expect(place(root)).toEqual(['zone-details', 'last-clean']);
+    root = await mount(element({ facts, live: ready(idle) }, {}, 'en', { form: 'medium' }));
+    expect(place(root)).toEqual(['zone-list', 'parts']);
+    // In one place only.
+    expect(root.querySelectorAll('.previous-cleans')).toHaveLength(1);
+  });
+
+  it('the focus in Earlier follows it to its new place when a clean starts and when the form crosses full', async () => {
+    const moved = () => lines().filter((line) => line.includes('Earlier moved'));
+    const root = await mount(element({ live: ready(idle) }, {}, 'en', { form: 'medium' }));
+    // The second clean of "Before that" (records[2], as records[0] is the last clean).
+    const row = () => root.querySelector<HTMLElement>(`.previous-cleans [data-record="${records[2].record_id}"]`);
+    row()!.focus();
+    // A clean starts: "Before that" moves after This clean and still lists it.
+    await mount(element({}, {}, 'en', { form: 'medium' }), root);
+    expect(document.activeElement).toBe(row());
+    // The form crosses full: to Details.
+    await mount(element({}, {}, 'en', { form: 'wide', full: true }), root);
+    expect(root.querySelector('.zone-details .previous-cleans')).not.toBeNull();
+    expect(document.activeElement).toBe(row());
+    expect(moved()).toEqual([
+      'roborock-dashboard-card: Earlier moved with the focus; focus to %s the same clean',
+      'roborock-dashboard-card: Earlier moved with the focus; focus to %s the same clean',
+    ]);
+    // A clean no longer listed: the section itself, which Tab does not stop at.
+    root.querySelector<HTMLElement>(`.previous-cleans [data-record="${records[0].record_id}"]`)!.focus();
+    await mount(element({ live: ready(idle) }, {}, 'en', { form: 'wide', full: false }), root);
+    const section = root.querySelector<HTMLElement>('.previous-cleans')!;
+    expect(document.activeElement).toBe(section);
+    expect(section.tabIndex).toBe(-1);
+    // Focus elsewhere stays there.
+    const details = button(root, 'Details')!;
+    details.focus();
+    await mount(element({ live: ready(idle) }, {}, 'en', { form: 'wide', full: true }), root);
+    expect(document.activeElement).toBe(details);
+    expect(moved()).toHaveLength(3);
+  });
+
+  it('the focus on a clean of Earlier that became the last clean goes to Earlier, or to its Details where Earlier went', async () => {
+    const went = () => lines().filter((line) => line.includes('Before that with the focus went'));
+    const full = { form: 'wide', full: true } as const;
+    const row = (root: ParentNode, id: number) =>
+      root.querySelector<HTMLElement>(`.previous-cleans [data-record="${id}"]`);
+    // A clean ends before the history has it: the newest of "Before that" is the
+    // last clean, and "Before that" stays in its place with the others.
+    let root = await mount(element({}, {}, 'en', full));
+    row(root, records[0].record_id)!.focus();
+    await mount(element({ live: ready(idle) }, {}, 'en', full), root);
+    expect(row(root, records[0].record_id)).toBeNull();
+    expect(document.activeElement).toBe(root.querySelector('.previous-cleans'));
+    // A row that stays keeps it.
+    row(root, records[2].record_id)!.focus();
+    await mount(element({ live: ready(idle), history: list(records.slice(1)) }, {}, 'en', full), root);
+    expect(document.activeElement).toBe(row(root, records[2].record_id));
+    expect(went()).toEqual(['roborock-dashboard-card: a clean of Before that with the focus went; focus to %s Before that']);
+    // It was the only one: "Before that" goes, and the focus to the Details of that clean.
+    for (const layout of [full, { form: 'medium' } as const]) {
+      document.body.replaceChildren();
+      root = await mount(element({ history: list(records.slice(0, 1)) }, {}, 'en', layout));
+      row(root, records[0].record_id)!.focus();
+      await mount(element({ live: ready(idle), history: list(records.slice(0, 1)) }, {}, 'en', layout), root);
+      expect(root.querySelector('.previous-cleans')).toBeNull();
+      expect(document.activeElement).toBe(button(root, 'Details'));
+    }
+    expect(went().slice(1)).toEqual([
+      'roborock-dashboard-card: a clean of Before that with the focus went; focus to %s Details',
+      'roborock-dashboard-card: a clean of Before that with the focus went; focus to %s Details',
+    ]);
+    // A clean that is not the last one either, and "Before that" itself, leave nothing to go to.
+    for (const focused of ['row', 'section'] as const) {
+      document.body.replaceChildren();
+      root = await mount(element({ history: list(records.slice(0, 1)) }, {}, 'en', full));
+      (focused === 'row' ? row(root, records[0].record_id)! : root.querySelector<HTMLElement>('.previous-cleans')!).focus();
+      await mount(element({ history: list([]) }, {}, 'en', full), root);
+      expect(document.activeElement).toBe(document.body);
+    }
+    expect(went()).toHaveLength(3);
+  });
+
+  it('keeps the warnings first and the rest when they come and go', async () => {
+    for (const live of [idle, active]) {
+      const quiet = { ...FULL_FACTS, warnings: [] };
+      const root = await mount(element({ facts: quiet, live: ready(live), mapPicture: () => picture }, {}, 'en', { form: 'wide' }));
+      const list = root.querySelector('.zone-list')!;
+      const before = [...list.children];
+      await mount(element({ facts: FULL_FACTS, live: ready(live), mapPicture: () => picture }, {}, 'en', { form: 'wide' }), root);
+      expect(list.firstElementChild!.classList.contains('now-warnings')).toBe(true);
+      expect(texts(list, '.now-warnings li')).toEqual(['Dirty water tank full']);
+      [...list.children].slice(1).forEach((child, index) => expect(child).toBe(before[index]));
+      await mount(element({ facts: quiet, live: ready(live), mapPicture: () => picture }, {}, 'en', { form: 'wide' }), root);
+      [...list.children].forEach((child, index) => expect(child).toBe(before[index]));
+    }
+  });
+
+  it('keeps the zones, the map, the parts and the totals as a clean starts and ends', async () => {
+    const data = { facts: FULL_FACTS, mapPicture: () => picture };
+    const root = await mount(element({ ...data, live: ready(idle) }, {}, 'en', { form: 'wide', fixed: true }));
+    const kept = () => ['.zones', '.zone-details', 'img.map', '.parts', '.totals'].map((selector) => root.querySelector(selector));
+    const before = kept();
+    expect(before).not.toContain(null);
+    await mount(element(data, {}, 'en', { form: 'wide', fixed: true }), root);
+    kept().forEach((found, index) => expect(found).toBe(before[index]));
+    await mount(element({ ...data, live: ready(idle) }, {}, 'en', { form: 'wide', fixed: true }), root);
+    kept().forEach((found, index) => expect(found).toBe(before[index]));
+  });
+
+  it('says what Now shows, once for each change', async () => {
+    const memory = new PhotoChanges();
+    const said = () => lines().filter((line) => line.includes('Now shows'));
+    const root = await mount(element({ facts: FULL_FACTS, photoChanges: memory, mapPicture: () => picture }));
+    await mount(element({ facts: FULL_FACTS, photoChanges: memory, mapPicture: () => picture }), root);
+    await mount(element({ facts: noFacts(), photoChanges: memory, live: ready(idle), history: list([]) }), root);
+    await mount(null, root);
+    await mount(element({ facts: noFacts(), photoChanges: memory, live: ready(idle), history: list([]) }), root);
+    expect(said()).toEqual([
+      'roborock-dashboard-card: Now shows: %s this clean, parts, before that, totals',
+      'roborock-dashboard-card: Now shows: %s no map',
+    ]);
   });
 });
 
 describe('now panel map', () => {
-  const picture = { url: '/api/image_proxy/image.map?token=a&_=1', name: 'Downstairs' };
   const mapPicture = () => vi.fn<DashboardData['mapPicture']>(() => picture);
   const image = (root: ParentNode) => root.querySelector<HTMLImageElement>('img.map');
 
@@ -378,284 +447,54 @@ describe('now panel map', () => {
     expect(asked).toHaveBeenCalledWith('image.map');
   });
 
-  it('shows the map while cleaning, below the summary and above the steps', async () => {
-    const { root } = await show({ mapPicture: mapPicture() });
+  it.each([
+    ['cleaning', active],
+    ['idle', idle],
+  ])('shows the map in Stage, %s', async (_, live) => {
+    const { root } = await show({ mapPicture: mapPicture(), live: ready(live) });
     expect(image(root)?.getAttribute('src')).toBe(picture.url);
     expect(image(root)?.alt).toBe('Map: Downstairs');
-    const wrapper = root.querySelector('.now-columns')!;
-    expect(wrapper.firstElementChild).toBe(root.querySelector('.map-frame'));
-    expect(wrapper.querySelector('.timeline')).not.toBeNull();
-    expect(root.querySelector('.summary')!.nextElementSibling).toBe(wrapper);
+    expect(root.querySelector('.zone-stage > .map-frame')).not.toBeNull();
+    expect(root.querySelector('.no-map')).toBeNull();
   });
 
-  it('keeps the map, the steps and the tiles as three items, also with the button for earlier steps', async () => {
-    const small: TimelineEvent[] = [1, 2, 3, 4, 5].map((n) => ({
-      time: begin + 1000 + n,
-      type: 'unknown',
-      raw_type: 100 + n,
-      values: {},
-    }));
-    const { root } = await show({
-      mapPicture: mapPicture(),
-      live: ready({ ...active, events: [...active.events, ...small] }),
-    });
-    expect(button(root, 'Show earlier')).toBeDefined();
-    const wrapper = root.querySelector('.now-columns')!;
-    expect([...wrapper.children].map((child) => child.className)).toEqual([
-      'map-frame',
-      'section steps',
-      'tiles',
-    ]);
-    expect(wrapper.children[1].querySelector('.earlier')).not.toBeNull();
-    expect(wrapper.children[1].querySelector('.timeline')).not.toBeNull();
-  });
-
-  it('keeps the line about missing steps as the second item beside the map', async () => {
-    const { root } = await show({
-      mapPicture: mapPicture(),
-      live: ready({ ...active, events: [] }),
-    });
-    const wrapper = root.querySelector('.now-columns')!;
-    expect(wrapper.children).toHaveLength(3);
-    expect(wrapper.children[1].className).toBe('section steps');
-    expect(wrapper.querySelector('p.secondary')?.textContent).toBe(t('now.no_steps'));
-  });
-
-  it('keeps the earlier steps open and the focus while the map goes and comes back', async () => {
-    const small: TimelineEvent[] = [1, 2, 3, 4, 5].map((n) => ({
-      time: begin + 1000 + n,
-      type: 'unknown',
-      raw_type: 100 + n,
-      values: {},
-    }));
-    const live = ready({ ...active, events: [...active.events, ...small] });
+  it('without a map, after a failed picture and for a temporary reason Stage shows No map, No map and the placeholder', async () => {
     const failedPictures = new Set<string>();
-    const element = (current: { url: string; name: string } | null) => (
-      <NowPanel
-        data={{
-          live,
-          history: list(records),
-          stateText: 'Cleaning',
-          loadMore: () => {},
-          retryMore: () => {},
-          useRecord: () => ({ status: 'loading' }),
-          ...noPhotos,
-          mapPicture: () => current,
-          failedPictures,
-          mapShape: {},
-          mapZoom: { places: new Map() },
-          usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
-          pastMapShape: {},
-          pastMapZoom: { places: new Map(), volatile: true },
-          entityId: 'vacuum.robot',
-          photoChanges: new PhotoChanges(),
-          facts: noFacts(),
-        }}
-        nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
-        t={t}
-        form="narrow"
-        language="en"
-      />
-    );
-    const root = await mount(element(picture));
-    await settle(() => button(root, 'Show earlier')!.click());
-    const toggle = button(root, 'Hide earlier')!;
-    toggle.focus();
-    await mount(element(null), root);
-    expect(image(root)).toBeNull();
-    await mount(element(picture), root);
-    expect(image(root)).not.toBeNull();
-    expect(button(root, 'Hide earlier')).toBe(toggle);
-    expect(document.activeElement).toBe(toggle);
-  });
-
-  it('shows the map while idle, above the last clean', async () => {
-    const { root } = await show({
-      live: ready(idle),
-      mapPicture: mapPicture(),
-      stateText: 'Charging',
+    const stage = (root: ParentNode) => root.querySelector('.zone-stage')!;
+    // No map entity, or a reason that does not pass.
+    let root = await mount(element({ live: ready({ ...active, map_entity: null }) }));
+    expect(texts(stage(root), '.no-map')).toEqual(['No map']);
+    expect(stage(root).querySelector('.no-map svg')).not.toBeNull();
+    expect(stage(root).querySelector('.map-frame')).toBeNull();
+    // A picture that fails: "Now" draws again and says so; the empty frame stays, taking no room.
+    root = await mount(element({ mapPicture: () => picture, failedPictures }));
+    expect(stage(root).querySelector('.no-map')).toBeNull();
+    await act(() => {
+      image(root)!.dispatchEvent(new Event('error'));
     });
-    expect(image(root)).not.toBeNull();
-    const columns = root.querySelector('.now-columns')!;
-    expect(root.querySelector('h2')!.nextElementSibling).toBe(columns);
-    expect(columns.children).toHaveLength(2);
-    expect(columns.firstElementChild).toBe(root.querySelector('.map-frame'));
-    expect(columns.lastElementChild!.className).toBe('beside');
-    expect(columns.lastElementChild!.firstElementChild).toBe(root.querySelector('section'));
-  });
-
-  it('puts the tiles after the last clean while idle', async () => {
-    const facts = { ...noFacts(), drying: '40 min' };
-    const { root } = await show({ live: ready(idle), mapPicture: mapPicture(), facts });
-    const columns = root.querySelector('.now-columns')!;
-    expect([...columns.children].map((child) => child.className)).toEqual([
-      'map-frame',
-      'beside',
-      'tiles',
-    ]);
-    expect(texts(columns, '.tiles h3')).toEqual(['Dock']);
-    // No tile repeats the battery or the state.
-    expect(columns.querySelector('.tiles')!.textContent).not.toMatch(/Battery|Charging/);
-  });
-
-  it('keeps the tiles where they are while a clean starts and ends', async () => {
-    const facts = { ...noFacts(), drying: '40 min', warnings: [{ key: 'dirty_water_full' as const }] };
-    const element = (live: LivePayload) => (
-      <NowPanel
-        data={{
-          live: ready(live),
-          history: list(records),
-          stateText: 'Cleaning',
-          loadMore: () => {},
-          retryMore: () => {},
-          useRecord: () => ({ status: 'loading' }),
-          ...noPhotos,
-          mapPicture: () => null,
-          failedPictures: new Set(),
-          mapShape: {},
-          mapZoom: { places: new Map() },
-          usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
-          pastMapShape: {},
-          pastMapZoom: { places: new Map(), volatile: true },
-          entityId: 'vacuum.robot',
-          photoChanges: new PhotoChanges(),
-          facts,
-        }}
-        nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
-        t={t}
-        form="wide"
-        language="en"
-      />
-    );
-    const root = await mount(element(idle));
-    expect(texts(root, '.tiles h3')).toEqual(['Dock']);
-    await mount(element(active), root);
-    expect(texts(root, '.tiles h3')).toEqual(['This clean', 'Dock']);
-    await mount(element(idle), root);
-    expect(texts(root, '.tiles h3')).toEqual(['Dock']);
-  });
-
-  it.each([
-    ['idle', idle],
-    ['cleaning', active],
-  ])('puts the warnings first and keeps the rest when they come and go, %s', async (_, live) => {
-    const warned = { ...noFacts(), drying: '40 min', warnings: [{ key: 'dirty_water_full' as const }] };
-    const element = (facts: VacuumFacts) => (
-      <NowPanel
-        data={{
-          live: ready(live),
-          history: list(records),
-          stateText: 'Docked',
-          loadMore: () => {},
-          retryMore: () => {},
-          useRecord: () => ({ status: 'loading' }),
-          ...noPhotos,
-          mapPicture: () => picture,
-          failedPictures: new Set(),
-          mapShape: {},
-          mapZoom: { places: new Map() },
-          usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
-          pastMapShape: {},
-          pastMapZoom: { places: new Map(), volatile: true },
-          entityId: 'vacuum.robot',
-          photoChanges: new PhotoChanges(),
-          facts,
-        }}
-        nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
-        t={t}
-        form="wide"
-        language="en"
-      />
-    );
-    const root = await mount(element({ ...warned, warnings: [] }));
-    const columns = root.querySelector('.now-columns')!;
-    const before = [...columns.children];
-    expect(before.map((child) => child.className)).toEqual([
-      'map-frame',
-      live.active ? 'section steps' : 'beside',
-      'tiles',
-    ]);
-    await mount(element(warned), root);
-    expect([...columns.children].map((child) => child.className)).toEqual([
-      'section section-warning now-warnings',
-      ...before.map((child) => child.className),
-    ]);
-    expect(texts(columns, '.now-warnings li')).toEqual(['Dirty water tank full']);
-    expect([...columns.children].slice(1)).toEqual(before);
-    for (const [index, child] of [...columns.children].slice(1).entries()) {
-      expect(child).toBe(before[index]);
-    }
-    await mount(element({ ...warned, warnings: [] }), root);
-    for (const [index, child] of [...columns.children].entries()) {
-      expect(child).toBe(before[index]);
-    }
+    expect(failedPictures.has(picture.url)).toBe(true);
+    expect(texts(stage(root), '.no-map')).toEqual(['No map']);
+    expect(stage(root).querySelector('.map-frame')!.childElementCount).toBe(0);
+    // Held for a while (not connected, or waiting for the picture): the placeholder keeps the room.
+    root = await mount(element({ mapPicture: () => 'held' }));
+    expect(stage(root).querySelector('.no-map')).toBeNull();
+    expect(stage(root).querySelector('.map-placeholder')).not.toBeNull();
+    // In Polish.
+    root = await mount(element({ live: ready({ ...idle, map_entity: null }) }, {}, 'pl'));
+    expect(texts(stage(root), '.no-map')).toEqual(['Brak mapy']);
   });
 
   it('keeps one tree while idle, with and without a picture', async () => {
-    const element = (current: { url: string; name: string } | null) => (
-      <NowPanel
-        data={{
-          live: ready(idle),
-          history: list(records),
-          stateText: 'Charging',
-          loadMore: () => {},
-          retryMore: () => {},
-          useRecord: () => ({ status: 'loading' }),
-          ...noPhotos,
-          mapPicture: () => current,
-          failedPictures: new Set(),
-          mapShape: {},
-          mapZoom: { places: new Map() },
-          usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
-          pastMapShape: {},
-          pastMapZoom: { places: new Map(), volatile: true },
-          entityId: 'vacuum.robot',
-          photoChanges: new PhotoChanges(),
-          facts: noFacts(),
-        }}
-        nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
-        t={t}
-        form="narrow"
-        language="en"
-      />
-    );
-    const root = await mount(element(null));
-    const beside = root.querySelector('.now-columns > .beside')!;
+    const root = await mount(element({ live: ready(idle), mapPicture: () => null }));
+    const clean = root.querySelector('.last-clean')!;
     const details = button(root, 'Details')!;
     details.focus();
-    expect(root.querySelector('.now-columns')!.children).toHaveLength(1);
     for (const current of [picture, null]) {
-      await mount(element(current), root);
-      expect(root.querySelector('.now-columns > .beside')).toBe(beside);
+      await mount(element({ live: ready(idle), mapPicture: () => current }), root);
+      expect(root.querySelector('.last-clean')).toBe(clean);
       expect(button(root, 'Details')).toBe(details);
       expect(document.activeElement).toBe(details);
     }
-  });
-
-  it('keeps the steps and the tiles in the columns when there is no picture', async () => {
-    const { root } = await show({});
-    expect(image(root)).toBeNull();
-    expect(root.querySelector('.map-frame')).toBeNull();
-    const columns = root.querySelector('.now-columns')!;
-    expect([...columns.children].map((child) => child.className)).toEqual(['section steps', 'tiles']);
-    expect(root.querySelector('.timeline')).not.toBeNull();
-    expect(root.querySelector('.timeline')!.parentElement?.className).toBe('section steps');
-  });
-
-  it('shows no map and no line when the live data names none', async () => {
-    const asked = vi.fn<DashboardData['mapPicture']>((id) => (id ? picture : null));
-    const { root } = await show({ mapPicture: asked, live: ready({ ...active, map_entity: null }) });
-    expect(asked).toHaveBeenCalledWith(null);
-    expect(image(root)).toBeNull();
-    expect(root.querySelector('.now-columns')!.children).toHaveLength(2);
-    expect(texts(root, 'p.secondary')).toEqual([]);
-  });
-
-  it('shows no map between cleans either when the live data names none', async () => {
-    const asked = vi.fn<DashboardData['mapPicture']>((id) => (id ? picture : null));
-    const { root } = await show({ mapPicture: asked, live: ready({ ...idle, map_entity: null }) });
-    expect(asked).toHaveBeenCalledWith(null);
-    expect(root.querySelector('.map-frame')).toBeNull();
   });
 
   it.each([
@@ -666,11 +505,6 @@ describe('now panel map', () => {
     const { root } = await show({
       mapPicture: mapPicture(),
       mapZoom: { places },
-      usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
-      pastMapShape: {},
-      pastMapZoom: { places: new Map(), volatile: true },
-      entityId: 'vacuum.robot',
-      photoChanges: new PhotoChanges(),
       live: ready({ ...live, map_entity: 'image.map' }),
     });
     expect(root.querySelector<HTMLElement>('.map-zoom')!.style.transform).toBe(
@@ -692,41 +526,14 @@ describe('now panel without live data', () => {
 });
 
 describe('now panel in a fixed card', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    document.body.replaceChildren();
-  });
-
   /** `live` null: while the live data loads. */
-  const element = (live: LivePayload | null, fixed: boolean | undefined, language = 'en') => (
-    <NowPanel
-      data={{
-        live: live === null ? { status: 'loading' } : ready(live),
-        history: list(records),
-        stateText: 'Cleaning',
-        loadMore: () => {},
-        retryMore: () => {},
-        useRecord: () => ({ status: 'loading' }),
-        ...noPhotos,
-        mapPicture: () => null,
-        failedPictures: new Set(),
-        mapShape: {},
-        mapZoom: { places: new Map() },
-        usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
-        pastMapShape: {},
-        pastMapZoom: { places: new Map(), volatile: true },
-        entityId: 'vacuum.robot',
-        photoChanges: new PhotoChanges(),
-        // Something for the tiles while idle too.
-        facts: { ...noFacts(), drying: '40 min' },
-      }}
-      nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
-      t={createTranslator(language)}
-      form="wide"
-      fixed={fixed}
-      language={language}
-    />
-  );
+  const fixedElement = (live: LivePayload | null, fixed: boolean | undefined, language = 'en') =>
+    element(
+      { live: live === null ? { status: 'loading' } : ready(live), facts: { ...noFacts(), drying: '40 min' } },
+      {},
+      language,
+      { form: 'wide', fixed },
+    );
 
   const region = (root: ParentNode, selector: string) => {
     const box = root.querySelector<HTMLElement>(selector)!;
@@ -734,39 +541,46 @@ describe('now panel in a fixed card', () => {
   };
 
   it.each([
-    ['.now-columns', active, 'en', 'Now'],
-    ['.now-columns', idle, 'pl', 'Teraz'],
-    ['.steps', active, 'en', 'Steps'],
-    ['.steps', active, 'pl', 'Kroki'],
-    ['.beside', idle, 'en', 'Last clean'],
-    ['.beside', idle, 'pl', 'Ostatnie sprzątanie'],
-    ['.tiles', active, 'en', 'Vacuum and dock'],
-    ['.tiles', idle, 'pl', 'Robot i stacja'],
+    ['.zone-list', active, 'en', 'Now'],
+    ['.zone-list', idle, 'pl', 'Teraz'],
+    ['.steps-list', active, 'en', 'Timeline'],
+    ['.steps-list', active, 'pl', 'Przebieg'],
+    ['.zone-details', active, 'en', 'Details of the clean'],
+    ['.zone-details', idle, 'pl', 'Szczegóły sprzątania'],
   ])('names %s as a region only while the stylesheet lets it scroll (case %#)', async (selector, live, language, name) => {
-    const root = await mount(element(live, true, language));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(records[0].end!));
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const root = await mount(fixedElement(live, true, language));
     expect(root.querySelector(selector)!.getAttribute('data-scroll-name')).toBe(name);
     expect(region(root, selector)).toEqual([null, null, null]);
     // Scrolling, it becomes one at the next render.
     root.querySelector<HTMLElement>(selector)!.style.overflowY = 'auto';
-    await mount(element(live, false, language), root);
+    await mount(fixedElement(live, false, language), root);
     expect(region(root, selector)).toEqual(['0', 'region', name]);
     root.querySelector<HTMLElement>(selector)!.style.overflowY = 'visible';
-    await mount(element(live, true, language), root);
+    await mount(fixedElement(live, true, language), root);
     expect(region(root, selector)).toEqual([null, null, null]);
   });
 
-  // The map: see the pin that keeps the focus in obstacles.test.tsx.
-  it('keeps the tiles and the columns as a clean starts and ends', async () => {
-    const root = await mount(element(idle, true));
-    const kept = () => ['.now-columns', '.tiles'].map((selector) => root.querySelector(selector));
-    const before = kept();
-    expect(before).not.toContain(null);
-    await mount(element(active, true), root);
-    expect(root.querySelector('.steps')).not.toBeNull();
-    expect(kept()).toEqual(before);
-    kept().forEach((found, index) => expect(found).toBe(before[index]));
-    await mount(element(idle, true), root);
-    kept().forEach((found, index) => expect(found).toBe(before[index]));
+  it('makes the box of the steps a list that scrolls only while it holds steps', async () => {
+    const empty = { ...active, events: [] };
+    const root = await mount(fixedElement(empty, true));
+    // The notice alone: no list, no name, so no floor of 10rem for it (arrange).
+    const box = root.querySelector<HTMLElement>('.zone-details > .steps .secondary')!.parentElement!;
+    expect(box.textContent).toBe(t('now.no_steps'));
+    expect([box.className, box.getAttribute('data-scroll-name')]).toEqual(['steps-empty', null]);
+    // Steps come: the same box (the steps follow it) becomes the list, a region where it scrolls.
+    box.style.overflowY = 'auto';
+    await mount(fixedElement(active, true), root);
+    expect(root.querySelector('.zone-details > .steps .timeline')!.parentElement).toBe(box);
+    expect([box.className, region(root, '.steps-list')]).toEqual(['steps-list', ['0', 'region', 'Timeline']]);
+    // Another clean without steps yet: the box is no region any longer.
+    await mount(fixedElement({ ...empty, begin: begin + 3600 }, true), root);
+    expect([box.className, box.getAttribute('data-scroll-name')]).toEqual(['steps-empty', null]);
+    expect(['tabindex', 'role', 'aria-label'].map((name) => box.getAttribute(name))).toEqual([null, null, null]);
   });
 
   it('follows new steps, and the card becoming fixed', async () => {
@@ -785,19 +599,19 @@ describe('now panel in a fixed card', () => {
         delete (Element.prototype as { scrollTop?: number }).scrollTop;
       }
     });
-    // The steps and the columns, either of which may be what scrolls.
-    const root = await mount(element(active, false));
+    // The timeline and Details, either of which may be what scrolls.
+    const root = await mount(fixedElement(active, false));
     expect(set.mock.calls).toEqual([[500], [500]]);
     // A new message of the integration with the same steps.
-    await mount(element({ ...active, events: [...active.events] }, false), root);
+    await mount(fixedElement({ ...active, events: [...active.events] }, false), root);
     expect(set).toHaveBeenCalledTimes(2);
-    await mount(element(active, true), root);
+    await mount(fixedElement(active, true), root);
     expect(set).toHaveBeenCalledTimes(4);
     const added = { ...active.events.at(-1)!, time: active.events.at(-1)!.time + 30 };
-    await mount(element({ ...active, events: [...active.events, added] }, true), root);
+    await mount(fixedElement({ ...active, events: [...active.events, added] }, true), root);
     expect(set).toHaveBeenCalledTimes(6);
-    // At rest the columns follow nothing.
-    await mount(element(idle, true), root);
+    // At rest Details follows nothing.
+    await mount(fixedElement(idle, true), root);
     expect(set).toHaveBeenCalledTimes(6);
   });
 
@@ -818,105 +632,195 @@ describe('now panel in a fixed card', () => {
         delete (Element.prototype as { scrollTop?: number }).scrollTop;
       }
     });
-    // The steps scroll on their own, as in three columns.
+    // The timeline scrolls on its own, as in a fixed view that fits.
     const real = window.getComputedStyle;
     vi.spyOn(window, 'getComputedStyle').mockImplementation((found, pseudo) =>
-      found.matches('.steps') ? ({ overflowY: 'auto' } as CSSStyleDeclaration) : real.call(window, found, pseudo),
+      found.matches('.steps-list') ? ({ overflowY: 'auto' } as CSSStyleDeclaration) : real.call(window, found, pseudo),
     );
-    const root = await mount(element(active, true));
+    const root = await mount(fixedElement(active, true));
     const scrollUp = async () => {
       top = 0;
       await act(() => {
-        root.querySelector('.steps')!.dispatchEvent(new Event('scroll'));
+        root.querySelector('.steps-list')!.dispatchEvent(new Event('scroll'));
       });
     };
     await scrollUp();
     set.mockClear();
     // The live data goes and comes back with the same clean: it stays where the user left it.
-    await mount(element(null, true), root);
+    await mount(fixedElement(null, true), root);
     expect(root.querySelector('.steps')).toBeNull();
-    await mount(element(active, true), root);
+    await mount(fixedElement(active, true), root);
     expect(set).not.toHaveBeenCalled();
     // Another clean began meanwhile: it starts at its newest step.
     await scrollUp();
-    await mount(element(null, true), root);
+    await mount(fixedElement(null, true), root);
     expect(console.debug).not.toHaveBeenCalledWith(NEW_CLEAN);
-    await mount(element({ ...active, begin: begin + 3600 }, true), root);
+    await mount(fixedElement({ ...active, begin: begin + 3600 }, true), root);
     expect(set).toHaveBeenCalledWith(500);
     expect(console.debug).toHaveBeenCalledWith(NEW_CLEAN);
   });
 });
 
-describe('what the columns tell the stylesheet', () => {
-  const columns = (warned: boolean, height: number, warnings: number) => {
-    const element = document.createElement('div');
-    element.innerHTML = warned ? '<section class="now-warnings"></section><div></div>' : '<div></div>';
-    Object.defineProperty(element, 'clientHeight', { value: height });
-    const first = element.firstElementChild!;
-    Object.defineProperty(first, 'offsetHeight', { value: warnings });
-    return element;
-  };
+describe('what the zones tell the stylesheet', () => {
   const font = (size: string) => {
     document.documentElement.style.fontSize = size;
     onTestFinished(() => {
       document.documentElement.style.fontSize = '';
     });
   };
+  const height = (box: Element, value: number, name = 'clientHeight') =>
+    Object.defineProperty(box, name, { value, configurable: true });
+
+  /**
+   * The zones in a shell: List with or without warnings, and Details with a
+   * block whose steps start `head` px below its top, "Before that" `before` px high.
+   */
+  function build({
+    fixed = true,
+    full = false,
+    zones = 1000,
+    list = 1000,
+    warnings = null as number | null,
+    head = 84 as number | null,
+    before = 0,
+    noMap = false,
+  }) {
+    const shell = document.createElement('div');
+    shell.className = ['shell', full ? 'wide full' : 'medium', fixed && 'fixed'].filter(Boolean).join(' ');
+    shell.innerHTML = `<div class="zones" style="row-gap: 16px">
+      <div class="zone-list" style="row-gap: 12px">${warnings === null ? '' : '<section class="now-warnings"></section>'}<section class="parts"></section></div>
+      <div class="zone-stage">${noMap ? '<p class="no-map"></p>' : ''}</div>
+      <div class="zone-details inner" style="row-gap: 12px"><section class="steps" style="padding-bottom: 16px">${
+        head === null
+          ? '<div class="steps-empty"><p class="secondary"></p></div>'
+          : '<div class="steps-list" data-scroll-name="Steps"><ol class="timeline"></ol></div>'
+      }</section>${before ? '<section class="previous-cleans"></section>' : ''}</div>
+    </div>`;
+    document.body.append(shell);
+    const element = shell.querySelector<HTMLElement>('.zones')!;
+    height(element, zones);
+    height(shell.querySelector('.zone-list')!, list);
+    const warning = shell.querySelector('.now-warnings');
+    if (warning) height(warning, warnings!, 'offsetHeight');
+    const block = shell.querySelector<HTMLElement>('.steps')!;
+    block.getBoundingClientRect = () => ({ top: 100 }) as DOMRect;
+    const steps = shell.querySelector('.steps-list');
+    if (steps) steps.getBoundingClientRect = () => ({ top: 100 + head! }) as DOMRect;
+    const none = shell.querySelector('.no-map');
+    if (none) height(none, 28, 'offsetHeight');
+    const previous = shell.querySelector('.previous-cleans');
+    if (previous) height(previous, before, 'offsetHeight');
+    return element;
+  }
+  const list = (zones: HTMLElement) => zones.querySelector<HTMLElement>('.zone-list')!;
+  const details = (zones: HTMLElement) => zones.querySelector<HTMLElement>('.zone-details')!;
 
   it.each([
-    [false, 100, 0, '', false, ''],
-    [true, 500, 100, '', false, '116px'],
-    [true, 300, 130, '', true, ''],
-    [true, 300, 100, '', false, '116px'],
-    [true, 300, 100, '20px', true, ''],
+    [null, 100, '', false, ''],
+    [100, 500, '', false, '112px'],
+    [130, 300, '', true, ''],
+    [100, 300, '', false, '112px'],
+    [100, 300, '20px', true, ''],
   ])(
-    'warned %s, %spx high, warnings %spx, root font %s: crowded %s, room for the warnings %s',
-    (warned, height, warnings, size, crowded, padding) => {
+    'warnings %spx in a List %spx high, root font %s: crowded %s, room for the warnings %s',
+    (warnings, height, size, crowded, room) => {
       font(size);
-      const element = columns(warned, height, warnings);
-      arrange(element);
-      expect(element.classList.contains('crowded')).toBe(crowded);
-      expect(element.style.getPropertyValue('--warnings-room')).toBe(padding);
+      const zones = build({ warnings, list: height });
+      arrange(zones);
+      expect(list(zones).classList.contains('crowded')).toBe(crowded);
+      expect(list(zones).style.getPropertyValue('--warnings-room')).toBe(room);
       // Not the list's padding, which would also hold for the pins of the map.
-      expect(element.style.scrollPaddingTop).toBe('');
+      expect(list(zones).style.scrollPaddingTop).toBe('');
     },
   );
 
-  /** A column of the last clean, its parts as high as given, its steps where given. */
-  const lastClean = (column: number, steps: boolean, warned = false) => {
-    const element = columns(warned, 1000, 900);
-    element.insertAdjacentHTML(
-      'beforeend',
-      '<div class="beside"><section class="last-clean"></section><section class="previous"></section><section class="totals"></section></div>',
-    );
-    const beside = element.querySelector<HTMLElement>('.beside')!;
-    Object.defineProperty(beside, 'clientHeight', { value: column });
-    const clean = beside.querySelector('.last-clean')!;
-    const rect = (box: Element, top: number, bottom: number) => {
-      box.getBoundingClientRect = () => ({ top, bottom, height: bottom - top }) as DOMRect;
-    };
-    rect(clean, 0, 300);
-    rect(beside.querySelector('.previous')!, 0, 100);
-    rect(beside.querySelector('.totals')!, 0, 50);
-    if (steps) {
-      const list = clean.appendChild(document.createElement('div'));
-      list.className = 'last-steps';
-      // 80 px of head above, 20 px below.
-      rect(list, 80, 280);
+  it.each([
+    // Medium: 16rem of map + 16 + 84 of head + 10rem of steps + 16 below them = 532.
+    [false, 532, 84, 0, '', false, '260px'],
+    [false, 531, 84, 0, '', true, ''],
+    [false, 600, 84, 0, '20px', true, ''],
+    // Three columns: 64 + 10rem + 16, then 12 and "Before that" of 222 = 474.
+    [true, 474, 64, 222, '', false, '240px'],
+    [true, 473, 64, 222, '', true, ''],
+    [true, 300, 64, 0, '', false, '240px'],
+    // A timeline without steps needs no floor.
+    [false, 100, null, 0, '', false, ''],
+  ])(
+    'three columns %s, zones %spx, head %s, before that %s, root font %s: cramped %s, floor %s',
+    (full, zones, head, before, size, cramped, floor) => {
+      font(size);
+      const element = build({ full, zones, head, before });
+      // The word of the log, of what it set.
+      expect(arrange(element)).toBe(cramped ? 'cramped' : 'not cramped');
+      expect(details(element).classList.contains('cramped')).toBe(cramped);
+      expect(element.style.getPropertyValue('--details-floor')).toBe(floor);
+    },
+  );
+
+  it('without a map counts the line No map above Details, not 16rem', () => {
+    // 28 + 16 + 84 + 10rem + 16 = 304.
+    for (const [zones, cramped] of [
+      [304, false],
+      [303, true],
+    ] as const) {
+      const element = build({ zones, noMap: true });
+      arrange(element);
+      expect(details(element).classList.contains('cramped')).toBe(cramped);
     }
-    return element;
-  };
+  });
 
   it.each([
-    // 100 + 16, 50 + 16, 80 and 20 around the steps leave 160 px of 442.
-    [442, true, false, true],
-    [441, true, false, false],
-    [2000, false, false, false],
-    // Crowded by the warnings, the columns scroll as one anyway.
-    [2000, true, true, false],
-  ])('a column of %spx, steps %s, warned %s: roomy %s', (column, steps, warned, roomy) => {
-    const element = lastClean(column, steps, warned);
+    // 16rem and 10rem below it fit: the map keeps its floor (no property).
+    [532, '', ''],
+    [600, '20px', ''],
+    // Lower than the zones of a fixed view get with an ordinary text: 420 - 16 - 10rem.
+    [420, '', '244px'],
+    // 40px: 16rem alone is more than the zones. The map gives way to 10rem of
+    // details, down to 55% of the room: of 428 px, 235.
+    [444, '40px', '235px'],
+    // 28px: 16rem is 448; 900 - 16 - 280 = 604 leaves it; 700 - 16 - 280 = 404, more than 55%.
+    [900, '28px', ''],
+    [700, '28px', '404px'],
+  ])('on the medium zones of %spx with a root font of %s the floor of the map is %s', (zones, size, floor) => {
+    font(size);
+    const element = build({ zones });
     arrange(element);
-    expect(element.classList.contains('roomy')).toBe(roomy);
+    expect(element.style.getPropertyValue('--map-floor')).toBe(floor);
+    // Details is cramped when its block does not get its floor below that map.
+    const map = floor ? Number.parseFloat(floor) : 16 * (Number.parseFloat(size) || 16);
+    const least = 84 + 10 * (Number.parseFloat(size) || 16) + 16;
+    expect(details(element).classList.contains('cramped')).toBe(zones < map + 16 + least);
+  });
+
+  it('keeps the floor of the map in three columns, without a map and where the page scrolls', () => {
+    font('40px');
+    for (const options of [{ full: true }, { noMap: true }, { fixed: false }]) {
+      const element = build({ zones: 444, ...options });
+      element.style.setProperty('--map-floor', '1px');
+      arrange(element);
+      expect(element.style.getPropertyValue('--map-floor')).toBe('');
+    }
+  });
+
+  it('un-cramps when the window grows', () => {
+    const zones = build({ zones: 500 });
+    arrange(zones);
+    expect(details(zones).classList.contains('cramped')).toBe(true);
+    height(zones, 700);
+    arrange(zones);
+    expect(details(zones).classList.contains('cramped')).toBe(false);
+    expect(zones.style.getPropertyValue('--details-floor')).toBe('260px');
+  });
+
+  it('takes it all away in a view that is not fixed, where the page scrolls', () => {
+    const zones = build({ zones: 500, warnings: 290, list: 300 });
+    arrange(zones);
+    expect([list(zones).classList.contains('crowded'), details(zones).classList.contains('cramped')]).toEqual([true, true]);
+    zones.closest('.shell')!.classList.remove('fixed');
+    // Nothing to say where the page scrolls.
+    expect(arrange(zones)).toBeUndefined();
+    expect([list(zones).classList.contains('crowded'), details(zones).classList.contains('cramped')]).toEqual([false, false]);
+    expect(list(zones).style.getPropertyValue('--warnings-room')).toBe('');
+    expect(zones.style.getPropertyValue('--details-floor')).toBe('');
   });
 });

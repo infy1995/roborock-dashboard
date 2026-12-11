@@ -1,6 +1,6 @@
-// What "Now" last said in the debug log, kept with what the card keeps of the
+// What a panel last said in the debug log, kept with what the card keeps of the
 // vacuum rather than in a component, so that a line is logged when it changes,
-// not each time "Now" is opened again or a part of it is drawn anew.
+// not each time a tab is opened again or a part of it is drawn anew.
 
 /** The last value of each line, by what the card keeps of the vacuum. */
 const said = new WeakMap<object, Map<string, string | null>>();

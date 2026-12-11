@@ -102,6 +102,7 @@ export function fakeHass(overrides: Partial<Hass> = {}): Hass {
 export function noFacts(): VacuumFacts {
   return {
     progress: null,
+    progressValue: null,
     charging: null,
     drying: null,
     warnings: [],

@@ -1,16 +1,16 @@
-// The past cleans by day, newest first.
+// The past cleans, newest first, in one section, grouped by the day they began on.
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { HistoryPayload, RecordSummary } from '../../data/types';
-import { beganAt, dayLabel, formatTime } from '../../format/dates';
+import { beganAt, dayLabel, formatTime, inDayOrder } from '../../format/dates';
 import { typeName } from '../../format/labels';
 import { formatArea, formatDuration } from '../../format/values';
 import type { Translate } from '../../i18n';
+import { DayGroups, RecordRow } from '../../ui/blocks';
 import { focusIfLost } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
-import { scrollRegion } from '../../ui/region';
+import { scrollsOnItsOwn } from '../../ui/region';
 import { Section } from '../../ui/section';
-import { Interrupted } from './result';
 
 interface ListProps extends PanelProps {
   /** The clean whose row gets the focus back when the list returns. */
@@ -52,39 +52,20 @@ function Row({
     area: formatArea(record.cleaned_area_m2, language),
     duration: formatDuration(record.duration_s, t),
   });
-  const start = typeName('start_type', record.start_type, t);
-  const result = t(`clean.${record.result}`);
   return (
-    <button
-      type="button"
-      class="record"
-      data-record={record.record_id}
-      aria-current={current ? 'true' : undefined}
-      // Only interrupted cleans are marked; the label names every result.
-      aria-label={t('history.row', { time, clean, start, result })}
-      onClick={onOpen}
-    >
-      <time dateTime={record.begin ?? undefined}>{time}</time>
-      <span>
-        <span class="record-line">{clean}</span>
-        <span class="record-line secondary">{start}</span>
-        {record.result === 'interrupted' && <Interrupted t={t} />}
-      </span>
-    </button>
+    <RecordRow
+      record={record}
+      t={t}
+      when={time}
+      title={clean}
+      source={typeName('start_type', record.start_type, t)}
+      state={record.result}
+      current={current}
+      onOpen={onOpen}
+      // Shown only where the clean replaces the list (a phone).
+      chevron
+    />
   );
-}
-
-/** The cleans, newest first, under the day each began on. */
-function byDay(records: RecordSummary[]) {
-  const days: { key: string; records: RecordSummary[] }[] = [];
-  for (const record of records) {
-    const key = new Date(beganAt(record)).toDateString();
-    if (days.at(-1)?.key !== key) {
-      days.push({ key, records: [] });
-    }
-    days.at(-1)!.records.push(record);
-  }
-  return days;
 }
 
 function Cleans({
@@ -94,15 +75,21 @@ function Cleans({
   language,
   returnTo,
   selected,
-  fixed,
   history,
   moreError,
 }: ListProps & { history: HistoryPayload; moreError: string | undefined }) {
   const { records, total, complete } = history;
-  const sorted = newestFirst(records);
+  // In the order of the list on the screen, which `rows()` is indexed by.
+  const sorted = inDayOrder(newestFirst(records), (record) => record.begin);
   const older = moreError !== undefined || records.length < total;
   const root = useRef<HTMLDivElement>(null);
   const rows = () => root.current!.querySelectorAll<HTMLButtonElement>('.record');
+  // The box that scrolls the list: the zone List around it, where the
+  // stylesheet lets it scroll; on a phone none, as the page scrolls it.
+  const scroller = () => {
+    const zone = root.current?.closest<HTMLElement>('.zone-list');
+    return zone && scrollsOnItsOwn(zone) ? zone : null;
+  };
   useLayoutEffect(() => {
     const row = root.current!.querySelector<HTMLElement>(`[data-record="${returnTo}"]`);
     if (row) {
@@ -112,9 +99,9 @@ function Cleans({
   // A list that comes with a clean beside it, as when the tab is opened again,
   // shows the row of that clean. Not `scrollIntoView`, which also moves the page.
   useLayoutEffect(() => {
-    const list = root.current!;
-    const row = list.querySelector(`[data-record="${selected}"]`);
-    if (row) {
+    const list = scroller();
+    const row = list?.querySelector(`[data-record="${selected}"]`);
+    if (list && row) {
       const below = row.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom;
       if (below > 0) {
         list.scrollTop += below;
@@ -126,7 +113,7 @@ function Cleans({
   // first row in sight and its distance from the top of the list are read here,
   // before this render changes the list.
   const sight = () => {
-    const list = root.current;
+    const list = scroller();
     if (!list || !(list.scrollTop > 0)) {
       return null;
     }
@@ -141,9 +128,9 @@ function Cleans({
   };
   const before = sight();
   useLayoutEffect(() => {
-    const list = root.current!;
-    const row = before && list.querySelector(`[data-record="${before.id}"]`);
-    if (row) {
+    const list = scroller();
+    const row = before && list?.querySelector(`[data-record="${before.id}"]`);
+    if (list && row) {
       const offset = row.getBoundingClientRect().top - list.getBoundingClientRect().top;
       list.scrollTop += offset - before.offset;
     }
@@ -171,26 +158,30 @@ function Cleans({
   const now = new Date();
 
   return (
-    <div class="history" ref={root} {...scrollRegion(fixed, t('region.list'))}>
+    <div class="history" ref={root}>
       {!complete && <Notice>{t('history.loading_older')}</Notice>}
       {complete && records.length === 0 && <Notice>{t('history.empty')}</Notice>}
-      {byDay(sorted).map((day) => (
-        <Section class="day" key={day.key} title={dayLabel(day.records[0].begin, now, t, language)}>
-          <ul>
-            {day.records.map((record) => (
-              <li key={record.record_id}>
-                <Row
-                  record={record}
-                  t={t}
-                  language={language}
-                  current={record.record_id === selected}
-                  onOpen={() => nav.open('history', record.record_id)}
-                />
-              </li>
-            ))}
-          </ul>
+      {sorted.length > 0 && (
+        // One section; each day a group named by its quiet label, not a heading.
+        <Section class="cleans">
+          <DayGroups
+            items={sorted}
+            timeOf={(record) => record.begin}
+            label={(first) => dayLabel(first.begin, now, t, language)}
+            itemKey={(record) => record.record_id}
+          >
+            {(record) => (
+              <Row
+                record={record}
+                t={t}
+                language={language}
+                current={record.record_id === selected}
+                onOpen={() => nav.open('history', record.record_id)}
+              />
+            )}
+          </DayGroups>
         </Section>
-      ))}
+      )}
       {moreError !== undefined && <Notice alert>{t('history.more_failed')}</Notice>}
       {older && (
         // One button for both, so that it keeps the focus when a request fails.

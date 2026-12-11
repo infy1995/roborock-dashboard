@@ -234,12 +234,12 @@ test('the view of the map cannot be scrolled', async ({ page }) => {
 // buttons are side by side; they wrap inside the full box the map is fitted in (the
 // layer of the buttons), which is that narrow.
 test('all buttons stay usable on a very narrow map', { tag: '@desktop' }, async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 520 });
+  await page.setViewportSize({ width: 1440, height: 660 });
   const card = await openDemo(page, { view: 'panel' });
   await loadedMap(card);
   await showPicture(card, 200, 1000);
   const frame = card.locator('.map-view');
-  // Narrow enough to matter: three buttons in a row take 120 px with the margin of
+  // Narrow enough to matter: three buttons in a row take 140 px on their pill with the margin of
   // their layer, which has the box the whole map would fill (the map is drawn
   // smaller in it, so still narrower).
   await expect.poll(async () => (await box(card.locator('.map-whole'))).width).toBeLessThan(120);
@@ -250,7 +250,7 @@ test('all buttons stay usable on a very narrow map', { tag: '@desktop' }, async 
   let bottom = 0;
   for (const name of ['Zoom in', 'Zoom out', 'Show the whole map'] as const) {
     const found = await box(button(card, name));
-    expect(found.width).toBe(32);
+    expect(found.width).toBe(36);
     expect(found.x).toBeGreaterThanOrEqual(view.x);
     expect(found.y).toBeGreaterThanOrEqual(view.y);
     expect(found.x + found.width).toBeLessThanOrEqual(view.x + view.width);
@@ -260,9 +260,9 @@ test('all buttons stay usable on a very narrow map', { tag: '@desktop' }, async 
   }
   // Wrapped inside the fit box (the layer of the buttons), at its lower right corner.
   expect(map.right - right).toBeGreaterThanOrEqual(-1);
-  expect(map.right - right).toBeLessThanOrEqual(9);
+  expect(map.right - right).toBeLessThanOrEqual(13);
   expect(map.bottom - bottom).toBeGreaterThanOrEqual(-1);
-  expect(map.bottom - bottom).toBeLessThanOrEqual(9);
+  expect(map.bottom - bottom).toBeLessThanOrEqual(13);
   const image = card.locator('img.map');
   const first = await box(image);
   await button(card, 'Zoom in').click();
@@ -287,7 +287,7 @@ for (const view of ['card', 'panel'] as const) {
     let right = 0;
     for (const name of ['Zoom in', 'Zoom out', 'Show the whole map'] as const) {
       const found = await box(button(card, name));
-      expect(found.height).toBe(32);
+      expect(found.height).toBe(36);
       expect(found.y).toBeGreaterThanOrEqual(seen.y);
       expect(found.y + found.height).toBeLessThanOrEqual(seen.y + seen.height);
       // The map is lower than the layer of the buttons, which has a minimum.
@@ -295,7 +295,7 @@ for (const view of ['card', 'panel'] as const) {
       right = Math.max(right, found.x + found.width);
     }
     expect(whole.right - right).toBeGreaterThanOrEqual(-1);
-    expect(whole.right - right).toBeLessThanOrEqual(9);
+    expect(whole.right - right).toBeLessThanOrEqual(13);
     const map = await box(card.locator('.map-zoom'));
     expect(Math.abs(map.width / map.height - 40)).toBeLessThan(1);
     expect(await misplaced(card)).toBeLessThan(1);
@@ -386,8 +386,8 @@ test('the buttons lie inside the map of a narrow card', async ({ page }, testInf
   const frame = await box(card.locator('.map-view'));
   for (const name of ['Zoom in', 'Zoom out', 'Show the whole map'] as const) {
     const found = await box(button(card, name));
-    expect(found.width).toBe(32);
-    expect(found.height).toBe(32);
+    expect(found.width).toBe(36);
+    expect(found.height).toBe(36);
     expect(found.x).toBeGreaterThanOrEqual(frame.x);
     expect(found.y).toBeGreaterThanOrEqual(frame.y);
     expect(found.x + found.width).toBeLessThanOrEqual(frame.x + frame.width);
@@ -470,22 +470,30 @@ test(
       const label = `${view} ${width}x${height} ${lang ?? 'en'} ${theme ?? 'light'}`;
       await expectDrawnInMargin(card, label);
       const full = await sides(card.locator('.map-whole'));
-      let right = 0;
-      let bottom = 0;
+      // The buttons, 36 px, 4 px apart, on one pill 8 px from the corner of the box.
+      const pill = await sides(card.locator('.map-controls'));
       await expect(card.locator('.map-controls button')).toHaveCount(3);
       for (const index of [0, 1, 2]) {
         const found = await sides(card.locator('.map-controls button').nth(index));
-        expect.soft(found.left, label).toBeGreaterThanOrEqual(full.left - 1);
-        expect.soft(found.top, label).toBeGreaterThanOrEqual(full.top - 1);
-        expect.soft(found.right, label).toBeLessThanOrEqual(full.right + 1);
-        expect.soft(found.bottom, label).toBeLessThanOrEqual(full.bottom + 1);
-        right = Math.max(right, found.right);
-        bottom = Math.max(bottom, found.bottom);
+        expect.soft([found.right - found.left, found.bottom - found.top], label).toEqual([36, 36]);
+        expect.soft(found.left, label).toBeGreaterThanOrEqual(pill.left + 3.5);
+        expect.soft(found.top, label).toBeGreaterThanOrEqual(pill.top + 3.5);
+        expect.soft(found.right, label).toBeLessThanOrEqual(pill.right - 3.5);
+        expect.soft(found.bottom, label).toBeLessThanOrEqual(pill.bottom - 3.5);
       }
-      expect.soft(full.right - right, label).toBeGreaterThanOrEqual(7);
-      expect.soft(full.right - right, label).toBeLessThanOrEqual(9);
-      expect.soft(full.bottom - bottom, label).toBeGreaterThanOrEqual(7);
-      expect.soft(full.bottom - bottom, label).toBeLessThanOrEqual(9);
+      expect.soft(pill.right - pill.left, label).toBeCloseTo(3 * 36 + 2 * 4 + 2 * 4, 0);
+      // The section's colour at 92%, so that the map shows faintly through, not faded buttons.
+      const look = await card.locator('.map-controls').evaluate((element) => [
+        getComputedStyle(element).backgroundColor,
+        getComputedStyle(element).opacity,
+        getComputedStyle(element.querySelector('button')!).borderTopWidth,
+      ]);
+      expect.soft(look[0], label).toMatch(/0\.92\)$/);
+      expect.soft(look.slice(1), label).toEqual(['1', '0px']);
+      expect.soft(full.right - pill.right, label).toBeGreaterThanOrEqual(7);
+      expect.soft(full.right - pill.right, label).toBeLessThanOrEqual(9);
+      expect.soft(full.bottom - pill.bottom, label).toBeGreaterThanOrEqual(7);
+      expect.soft(full.bottom - pill.bottom, label).toBeLessThanOrEqual(9);
     }
   },
 );
@@ -679,9 +687,10 @@ for (const view of ['card', 'panel'] as const) {
     test('moves only as far as the view lets it, and not where it is narrower', async ({
       page,
     }, testInfo) => {
-      // A desktop below the three columns of a large panel, whose middle one is narrower.
+      // A desktop below the three columns of a large panel, whose middle one is narrower;
+      // high enough that the map, 55% of the right column, is wider than its view at 5 times.
       if (testInfo.project.name === 'desktop') {
-        await page.setViewportSize({ width: 1300, height: 900 });
+        await page.setViewportSize({ width: 1300, height: 1300 });
       }
       const card = await open(page);
       const frame = card.locator('.map-view');

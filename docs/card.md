@@ -3,10 +3,14 @@
 The card shows one vacuum: its name and battery level, a "Now" panel with the
 current clean or the last one, a "History" panel with the past cleans and, for a
 vacuum with obstacle photos, a "Photos" panel with the saved ones. It controls
-nothing on the vacuum. The only things it changes are the saved photos in your
-Home Assistant: you can [add them to favorites and delete them](#photos), and
-with saving on, a photo you open [on the map](#obstacles-on-the-map) is saved,
-except [one deleted before or one that cannot be written](photos.md#a-photo-from-the-map).
+nothing on the vacuum. The only things it changes are the saved photos and maps
+in your Home Assistant: you can [add photos to favorites and delete
+them](#photos), with saving on, a photo you open
+[on the map](#obstacles-on-the-map) is saved, except
+[one deleted before or one that cannot be written](photos.md#a-photo-from-the-map),
+and with "Keep maps of past cleans" on, opening a past clean whose map is not
+kept yet may make the integration read and keep it (see
+[Map of the clean](#map-of-the-clean)).
 
 ## Adding it
 
@@ -25,28 +29,52 @@ asks you to choose a vacuum.
 
 ## Look
 
-The header names the vacuum and its battery level, with an icon that fills with
-it. At 20% and below the icon takes your theme's warning colour, and it shows a
-bolt while the core Roborock integration's "Charging" sensor says the vacuum
-charges. Without a level it shows "–" and an empty icon.
+The header names the vacuum, shows its state (Docked, Cleaning, …) in a pill and,
+at the right, its battery level as a percent with an icon that fills with it.
+The pill is in your theme's primary colour while the vacuum cleans or returns,
+in its warning colour for an error and quiet otherwise, with a green dot while it
+is docked; a long state takes a line of its own and is not cut. At 20% and below the battery takes your theme's
+warning colour, and it shows a bolt while the core Roborock integration's
+"Charging" sensor says the vacuum charges. Without a level it shows "–" and an
+empty icon. Each tab has an icon before its name; on a phone the tabs share the
+row equally.
 
-Every part of a panel stands in the same thin frame with a small title: the last
-clean, "Before that", "In total", the steps, the tiles, the days of the history
-and of the photos, and the details and timeline of a clean. The warnings have
-the same frame in your theme's warning colour. The header, the tabs and every
-panel share one width: at most 100rem, which is 1600 px at the browser's
-default text size and grows with larger text, in the middle of a wider screen.
+Every part of a panel is a filled area without a border (your card's colour a
+little darker or lighter), with corners as round as your theme's cards up to
+12 px, and a small title: the last clean, "Before that", "In total", the timeline,
+the parts, the days of the history and of the photos, and the details and
+timeline of a clean. The warnings are one tinted block in your theme's warning
+colour, without a title, each with its own icon. The header, the tabs and every panel share
+one width: at most 100rem, which is 1600 px at the browser's default text size
+and grows with larger text, in the middle of a wider screen.
 
 ## Now
 
 The "Now" panel is open at first. It shows the current clean while the vacuum
 cleans, and otherwise the last one.
 
+### Where things stand
+
+"Now" has three zones, by the width of the card (not of the screen): the list
+on the left (the warnings first, then, while the vacuum cleans, "This clean",
+"Before that", the parts and the totals; between cleans the Dock, the parts,
+"Before that" and the totals; in three columns "Before that" is not in the list
+but under the timeline), the map in the middle, and the timeline or the last
+clean (the details) on the right.
+
+| Width inside the card | Layout |
+| --- | --- |
+| below 700 px (a phone, most columns of a dashboard) | One column: the warnings, the map, then, while cleaning, "This clean", the timeline, "Before that", the parts and the totals; between cleans the last clean, the Dock, the parts, "Before that" and the totals. |
+| 700 to 1299 px (for example a panel view on a laptop) | The list on the left (30% of the width, 280 to 340 px), on its right the map, and below the map (in this side column) the timeline or the last clean. "Before that" is in the list: above the parts while the vacuum cleans, between the parts and the totals between cleans. |
+| from 1300 px (for example a panel view on a monitor, or on a laptop with the side bar of Home Assistant closed) | Three columns: the list (340 px) on the left, the map in the middle, the timeline or the last clean (340 px) on the right, with "Before that" under it. "Now" is then at most 100rem wide (1600 px at the default text size), in the middle of the card. |
+
+Without a map, the line "No map" stands where the map was and the timeline or
+the last clean takes the rest of that column.
+
 ### Warnings
 
-Warnings come first, before the map: under the headline in a narrow card, at
-the top of the column of the clean when the map stands beside it, and at the top
-of the tiles' column in [three columns](#tiles). They are: not enough clean
+Warnings come first: at the top of the list, and at the top of the page on a
+phone. They are: not enough clean
 water, the clean water tank empty, the dirty water tank full, an error of the
 vacuum and an error of the dock. When the dock's error says the same as a tank
 warning, it is shown once. Without a warning nothing takes their place, and a
@@ -55,31 +83,32 @@ steps stay open.
 
 ### While the vacuum cleans
 
-- The headline is the room being cleaned, or the state of the vacuum if the room
-  is not known. While the robot is in a zone of a zone clean, it reads "Zone
-  cleaning", as in the Roborock app.
-- One line sums the clean up: state, area, duration and, if the robot reports
-  it, the time it began. At the [start of a clean](entities.md#when-a-clean-starts)
-  the area and duration are not known yet; the line then holds only the state
-  and, if known, the start time. It is left out if it would only repeat the
-  headline.
-- Below it the steps of the clean, with their times, running down in time: the
-  oldest on top, the newest at the bottom. A step such as the start of a room
+- "This clean, since 11:41" is a section of its own: the room being cleaned, or
+  the state of the vacuum if the room is not known, in large type, and how far the
+  clean is on its right with a thin bar below, where the robot reports it. While
+  the robot is in a zone of a zone clean, the room reads "Zone cleaning", as in
+  the Roborock app. Under them the area and the duration of the clean, each only
+  once the robot reports it: at the [start of a clean](entities.md#when-a-clean-starts)
+  they are not known yet, and the section then holds only the room and the start
+  time, if known.
+- The "Timeline" section shows the steps of the clean, with their times, running
+  down in time: the oldest on top, the newest at the bottom, with the note
+  "since 11:41, all steps". A step such as the start of a room
   carries the smaller steps that followed it. The start of a clean says what
   kind it is (the whole home, a zone or chosen rooms), and a second line names
   the cleaning mode asked for, then its suction, mop, route and passes. The
   start of a room gets the same second line. A start in SmartPlan reads just
   "SmartPlan" and one with custom settings is named alone; a pass count of 0 is
   left out. The start of the room being cleaned reads "Kitchen, in progress".
-- You see the latest of these groups with its four newest small steps. "Show
-  earlier", above them, shows all steps, and the card grows to fit them. The
-  same button then reads "Hide earlier" and folds the steps again. It is there
-  only if the short view leaves steps out.
+- All steps are shown, without a button for earlier ones. Where the list scrolls
+  it follows the newest step, and its title stays in place.
+- "Before that" (the cleans before this one), the parts and the totals stay
+  while the vacuum cleans; see [Parts, Dock and totals](#parts-dock-and-totals).
 
 The robot reports far more steps than are worth reading, so the card follows
 what the Roborock app shows. It also points out problems, marked in your theme's
-warning colour: a robot error by name, a mop wash that did not finish with the
-reason, and a skipped room. Some steps carry a second line, such as the mop wash
+warning colour (darker in a light theme, so that it can be read): a robot error
+by name, a mop wash that did not finish with the reason, and a skipped room. Some steps carry a second line, such as the mop wash
 mode or the settings of a clean or a room. The mop water of a room shows as a
 level of the robot's slider with its range name, for example "level 15
 (medium)", as the app's settings panel names it; a value outside the slider
@@ -99,84 +128,83 @@ from that table); the app may word them differently for other models. The
 Polish texts are the card's own wording, not the app's: one name for each mode
 everywhere, for example "Odkurzanie i mopowanie".
 
-A vacuum without the live clean timeline shows the headline and the summary
-line, and says that it reports no steps (see
+A vacuum without the live clean timeline shows "This clean"
+and says that it reports no steps (see
 [Robot support](entities.md#robot-support)).
 
 ### Between cleans
 
-The headline is the state of the vacuum, followed by the [map](#map) and the
-last clean in the [clean history](entities.md#clean-history): the area including
-repeated passes, the duration, the day and the time it ended. "Details" opens
-that clean in the history. Below them are its steps as the history has them:
-its last room with the newest small steps, and "Show earlier" for the rest. They
-are read from what the integration stored, without asking the robot, so they are
-missing while the timeline of the clean has not been read yet or cannot be read,
-and for a robot without timelines of past cleans. While the history is still
-empty the card says so, or that older cleans are being loaded.
+The state of the vacuum is the pill of the header. The [map](#map) is in the
+middle, and the last clean in the [clean history](entities.md#clean-history) is
+a section of its own on the right: its title "Last clean", a headline with the
+day and time it began, the area including repeated passes and the duration (for
+example "Today 16:15, 25 m² in 15 min"), and how it ended, as an icon with its
+word. "Details" opens that clean in the history. Below the headline are its
+steps as the history has them: its last room with the newest small steps, and
+"Show earlier" for the rest on a phone, while a wider card shows all of them.
+They are read from what the integration stored, without asking the robot, so
+they are missing while the timeline of the clean has not been read yet or cannot
+be read, and for a robot without timelines of past cleans. While the history is
+still empty the card says so, or that older cleans are being loaded.
 
-Under the last clean, "Before that" lists the three cleans before it, with their
-day, start time, area and duration; select one to open it in the history. With
-no History tab they are not buttons. "In total" shows the number of cleans, the
-area and the time that the core Roborock integration counts over the life of
-the vacuum, each only if Home Assistant has it. The time is in whole hours, as
-in the Roborock app, from one hour on; below that, and in a unit the card does
-not know, it is worded as Home Assistant words it.
+"Before that" lists the three cleans before the last one, each with its day and
+start time (today, yesterday, or a short date such as "Sat 13.06, 10:00", with
+the year at the end for an older year), area and duration, how it was started,
+and an icon for how it ended (a check mark or a warning triangle); select one to
+open it in the history. A "History" link beside the title opens the tab. With no
+History tab the rows are not buttons and there is no link. "In total"
+shows the number of cleans, the area and the time that the core Roborock
+integration counts over the life of the vacuum, each only if Home Assistant has it.
+The time is in whole hours, as in the Roborock app, from one hour on; below that,
+and in a unit the card does not know, it is worded as Home Assistant words it.
 
-### Tiles
+### Parts, Dock and totals
 
-Next to the map, "Now" shows small tiles with what the core Roborock
-integration's own entities tell about the vacuum and its dock. They change
-nothing on the vacuum; there are no buttons in them.
+"Now" shows what the core Roborock integration's own entities tell about the
+vacuum and its dock in sections of their own: "This clean" while it cleans, the
+Dock, the parts and the totals. They change nothing on the vacuum; there are no
+buttons in them.
 
-| Tile | While the vacuum cleans | Between cleans |
+| Section | While the vacuum cleans | Between cleans |
 | --- | --- | --- |
-| This clean | Progress, area and duration of the clean | – |
-| Dock | Time left of drying the mop, while it dries | The same |
-| Parts | – | Time left of each part |
+| This clean | The room, how far the clean is, its area and duration | – |
+| Dock | – | Time left of drying the mop, while it dries |
+| Parts | Time left of each part | The same |
+| In total | The number of cleans, the area and the time | The same |
 
 - **Parts** read as in the maintenance screen of the Roborock app. The filter,
   the main brush, the side brush and the sensors show the share of their life
   left on the right (150, 300, 200 and 30 hours; rounded up, as the app does),
-  below it the whole hours used, for example "used 18 h", and a thin bar of what
-  is left. The dock's brush and strainer count uses instead of hours: their
+  below the name the hours used of its life, for example "used 18 h of
+  150 h", and a thin bar of what is left. The dock's brush and strainer count uses instead of hours: their
   share left and the bar. A part past its life reads "Replace", with an empty
   bar. A time in a unit the card does not know is shown as Home Assistant words
-  it, without a share.
+  it, without a share. Parts and the totals stay while the vacuum cleans.
 - A value that Home Assistant does not have (no such entity on your vacuum, or
-  one that is disabled, unavailable or unknown) is left out, and so is a tile
-  with nothing in it. The heading and the battery are not repeated in the
-  tiles; "This clean" shows the area and time of the summary line again, beside
-  how far the clean is.
+  one that is disabled, unavailable or unknown) is left out, and so is a section
+  with nothing in it. The state and the battery are not repeated: they are in
+  the header.
 
 The values come from the entities of the core Roborock integration on the
 vacuum's device and on its dock device; nothing is asked of the robot for them.
 
 ### Map
 
-"Now" shows the map of the vacuum: below the summary line while it cleans, and
-below the headline between cleans. Between cleans it is the vacuum's current
+"Now" shows the map of the vacuum: in the middle of its zones.
+Between cleans it is the vacuum's current
 map, not the map of the last clean. The picture is the one the core Roborock
 integration draws in its image entity of that map, so the card shows what Home
 Assistant shows there, and it changes when the integration draws a new one.
 
-Where the map stands goes by the width of the card, not of the screen:
-
-| Width inside the card | Layout |
-| --- | --- |
-| below 560 px (a phone, most columns of a dashboard) | The map, below it the steps or the last clean, then the [tiles](#tiles). |
-| 560 to 999 px | The map beside them, in two equal columns; the tiles below the steps or the last clean. |
-| 1000 to 1399 px (for example a panel view on a laptop) | A large map, with the steps or the last clean in a narrow column on its right and the tiles below them. |
-| from 1400 px (for example a panel view on a monitor) | Three columns: the tiles on the left, the map in the middle, the steps or the last clean on the right. "Now" is then at most 100rem wide (1600 px at the default text size), in the middle of the card. |
-
-The map is at most 448 px high; from 700 px inside the card it may use the
-height of the window less the room for what is above it, if that is more. So
-that a scrollbar cannot make the card jump to and fro, it returns to a narrower
-layout only 24 px below the width at which it took the wider one; the three
-columns from 1400 px have no such margin. Without a map the steps or the last
-clean and the tiles share the width, the tiles on the left from 1400 px, and
-either one alone takes all of it. In a
-[panel view](#panel-view) the map is as large as its column holds instead.
+Where the map stands goes by the width of the card, see
+[Where things stand](#where-things-stand). In a card the map is as high as its
+width gives it, up to a cap: 28 rem (448 px at the default text size) in one
+column, 30 rem in the side column (from 700 px inside the card; it does not grow
+with the window) and, in three columns (from 1300 px), the larger of 28 rem and
+the height of the window less 14 rem. So that a scrollbar cannot make the card jump to
+and fro, it returns to a narrower layout only 24 px below the width at which it
+took the wider one, also the three columns from 1300 px. In a
+[panel view](#panel-view) the map is as large as its place holds instead.
 
 If the picture has empty, transparent margins around the map, the card cuts them
 off, all but a small border, so the map is drawn as large as its room allows. A
@@ -187,7 +215,7 @@ The whole map is drawn a little smaller than its place on the card holds it
 (four fifths of it), in the middle, with a margin all round. Zooming starts from
 that size, and the map can be enlarged up to about 6 times (6.25 times the map
 as drawn, which is 5 times the place it has).
-The three buttons in the lower right corner of that whole place, which they do
+The three buttons, on a small rounded bar inside the map in the lower right corner of that whole place, which they do
 not leave when the map is zoomed, zoom in, zoom out and show the whole map
 again. The margin makes it less likely that they cover a corner of the map: it
 clears them where the place is about 400 px high or more; on a lower map the
@@ -255,17 +283,16 @@ are larger on a larger map and keep their size when you zoom.
 Pins that would cover each other become one pin with their count (more than 99
 reads "99+"). Zooming in separates those that can be separated.
 
-Select a pin to see the obstacle: its name, how sure the robot was, if it said
-so, and its photo. On a phone (a window up to 600 px wide or up to 500 px high)
-the view fills the screen and "Back" closes it; on a larger screen it is a popup,
-closed with its button, the Escape key or a click beside it. For a pin of
-several obstacles, "Previous" and "Next" step through them. The view stays open
-when a clean starts or ends, and closes when its obstacle leaves the map.
+Select a pin to see the obstacle in the [photo viewer](#the-photo-viewer): its
+name, how sure the robot was, if it said so, and its photo. For a pin of several
+obstacles, "Previous photo" and "Next photo" and the strip of photos step
+through them. The viewer stays open when a clean starts or ends, and closes when
+its obstacle leaves the map.
 
 A photo that is [saved](photos.md) shows at once. Otherwise the integration asks
 the robot for that one photo, which can take a while ("Loading…"); with saving
 off it is [shown and not saved](photos.md#a-photo-from-the-map). Instead of the
-photo the view may say:
+photo the viewer may say:
 
 | Text | Meaning |
 | --- | --- |
@@ -284,10 +311,14 @@ turned them on and they double the pins, turn them off there.
 
 ## History
 
-The past cleans of the [clean history](entities.md#clean-history), grouped by
-day, the newest first. A row shows the time the clean began, the area including
-repeated passes and the duration, and below them how it was started. Interrupted
-cleans are marked; screen readers hear the result of every clean.
+The past cleans of the [clean history](entities.md#clean-history), in one list
+grouped by day under a small label (Today, Yesterday, then the date), the newest
+first. A row shows the time the clean began, the area including
+repeated passes and the duration, and below them how it was started. At the
+right of the row an icon says how the clean ended: a check mark in a circle for a completed one, a warning triangle for an
+interrupted one; on a phone an arrow follows it, as the row opens the clean in
+place of the list. The clean shown beside the list has its row tinted. Screen
+readers hear the result of every clean, and the day as they enter its cleans.
 
 The list starts with the 20 newest cleans, and "Show older" adds 20 more. While
 the history is first being filled, "Loading older cleans" stands above it. If
@@ -298,19 +329,25 @@ and offers "Try again". How many cleans are kept is set in the
 ### Beside each other
 
 From 700 px inside the card, as in a panel view, the list and one clean stand
-side by side:
+side by side, on the same [three zones](#where-things-stand) as "Now":
 
 | Width inside the card | Layout |
 | --- | --- |
-| below 700 px | The list, or the clean you selected, with "Back" to the list. |
-| 700 to 999 px | The list in a column on the left, the clean beside it with its [timeline](#timeline) below the details. |
-| from 1000 px | Three columns: the list, then the details and the timeline in equal halves of the rest. |
+| below 700 px | The list, or the clean you selected: "‹ History" back to the list, the day and time of the clean, its map, its details and its [timeline](#timeline). |
+| 700 to 1299 px | The list in a column on the left; on the right the [map of the clean](#map-of-the-clean), with the details and the timeline under it. |
+| from 1300 px | Three columns: the list; the map of the clean with its day and time and its details under it; the timeline. A clean without a timeline takes the two right columns. |
 
-As with the [map](#map), the card returns to one column only 24 px below that
-width. The list scrolls by itself, at most as high as the [map](#map) may be and
-never higher than the window, and stays where you scrolled it when a new clean
-arrives; when you open the history again, it shows the row of the clean you
-opened.
+As with the [map](#map), the card returns to fewer columns only 24 px below
+those widths. The list scrolls by itself, also in a card, at most as high as
+the window less 14 rem (at least 28 rem, never higher than the window), and stays
+where you scrolled it when a new clean arrives; when you open the history again,
+it shows the row of the clean you opened. In a [panel view](#panel-view) the map
+stays in view while the details scroll. In three columns of a panel view whose
+window is too low for the map with the details under it (16 rem of map), the
+day and time and the details move to the third column above the timeline and
+scroll with it. They come back under the map only when the window has grown
+well beyond that height (about 150 px more than where they moved, so that the
+card does not flip at the edge); opening another clean measures again.
 
 Until you select a clean, the newest one is shown, and its row is marked. A clean
 that arrives later does not take its place while the list holds the shown one. The
@@ -318,31 +355,35 @@ card reads this clean from the history only and never makes the integration ask
 the robot for it: if its timeline has not been read yet, select its row to ask
 for it, which may show "Loading…" while the integration asks the robot. When the
 card is narrowed to one column, that clean is closed again, while a clean you selected
-stays open. While the history is loading, empty or cannot be loaded, there are no
-columns.
+stays open. While the history is loading, empty or cannot be loaded, its notice
+stands alone across the card; from 700 px a clean you opened meanwhile stays
+beside it, below that the clean replaces the list and the notice until "‹ History".
 
 ### Details of a clean
 
-Select a clean to see its details:
+Select a clean to see its details, four tiles and then rows, with a dash for a
+value the robot did not report:
 
 | Detail | Meaning |
 | --- | --- |
 | Area | The cleaned area including repeated passes, as in the Roborock app. |
-| Duration, End | The cleaning time and the time of day the clean ended. |
-| Started from, Type, Finish reason | How it was started, what was cleaned and why it ended. |
-| Passes, Mop washes | The number of passes and of mop washes the robot recorded. |
+| Time | The cleaning time and the time of day the clean ended, for example "15 min, until 09:00". |
+| Mop washes | The number of mop washes the robot recorded. |
 | Dust emptying | The number of times the dock emptied the dust bin, if the vacuum reports a number; otherwise "Yes" or "No". |
+| Started from, Type, Finish reason | How it was started, what was cleaned and why it ended. |
+| Passes | The number of passes the robot recorded. |
 | Error | The robot error recorded for the clean by name, or "None". |
 
 Above them are the day and time the clean began and whether it was completed or
-interrupted. In one column "Back" returns to the list; the opened clean stays
+interrupted, as an icon and its word. In one column "‹ History" returns to the
+list (screen readers hear "Back to History"); the opened clean stays
 open while you look at "Now". Open details follow the history: if the record
 changes, as after its [second read](entities.md#clean-history), they show the new
 values. A clean that cannot be read right now says so; open it again later.
 
 ### Map of the clean
 
-Above the details the clean shows its map: the floor plan as the robot drew it
+Beside or above the details the clean shows its map: the floor plan as the robot drew it
 then, with the path it cleaned, from the picture the integration
 [kept](entities.md#clean-history) when the clean finished, and a pin where the
 robot saw each obstacle. Zoom it as the [map](#map) of "Now" (buttons, Ctrl and
@@ -350,15 +391,17 @@ the wheel, a pinch, a double click). Its zoom is remembered only while the page
 stays open (a clean you open again shows it as you left it) and is lost when the
 page is loaded again; a clean you open for the first time starts with its whole
 map. Today's map of the floor, where it is shown instead, is the map of "Now" and
-keeps its remembered zoom as there. The wheel
-alone scrolls the clean, also in a [panel view](#panel-view), where the map is
-not a column of its own. In a wide card the map spans the width of the details
-and the timeline, which scroll together under it. It is at most as high as a map
-may be and never more than half the window.
+keeps its remembered zoom as there. In a [panel view](#panel-view) the map
+fills its place and stays in view while the details scroll, and the wheel alone
+zooms it, as on "Now"; elsewhere the wheel scrolls the page and Ctrl with the
+wheel zooms. On a phone it is at most half the window high.
 
-A pin opens the obstacle as on "Now", with the photo saved for it if the
-integration saved one ([photos](photos.md)), otherwise "No photo". The card never
-asks the robot for the photo of an obstacle of a past clean.
+A pin opens the obstacle in the [photo viewer](#the-photo-viewer) as on "Now",
+with the photo saved for it if the integration has it ([photos](photos.md)),
+otherwise "No photo": also a photo saved after the clean was read, and "No
+photo" for one deleted since. A saved photo can be added to favorites and
+deleted there. The card never asks the robot for the photo of an obstacle of a
+past clean.
 
 With the option "Keep maps of past cleans" on, the integration keeps the map of
 each clean that finishes while this Home Assistant runs. When you select a clean
@@ -378,9 +421,11 @@ map of the same floor as it is today, never the map of another floor:
 
 ### Timeline
 
-"Timeline", below the details or, in a wide card, beside them, shows the steps of
+"Timeline", below the details or, in three columns, beside them, shows the steps of
 the clean, chosen and worded as [while the vacuum cleans](#while-the-vacuum-cleans),
-but all of them at once and with no room marked as being cleaned. In place of the
+but all of them at once, from the first, and with no room marked as being
+cleaned. In three columns of a panel view its title stays in place and only the
+steps scroll; in a lower window it scrolls with the details above it. In place of the
 steps it may say:
 
 | Text | Meaning |
@@ -421,43 +466,52 @@ the card has the data of the vacuum, and is left out if that data cannot be
 loaded. A tab you have open is not taken away: after the last photo goes, it
 says why no more come (see below), and it is gone once you choose another.
 
-The photos are grouped by the day they were saved, the newest first. Each shows
-the name of the obstacle and the time, and a star if it is a favorite; screen
-readers also hear how sure the robot was, and "favorite". The buttons above
-choose which ones you see:
+The photos are grouped by the day they were saved, the newest first, as the
+cleans of History are. Each tile shows its photo with the name of the obstacle
+and the time on a dark band (on a phone the name only, three square tiles in a
+row), and a star if it is a favorite; screen readers also hear the time, how
+sure the robot was, and "favorite". The filters in the section "Show" (beside
+the photos on a wider screen, above them on a phone) choose which ones you see,
+each with how many photos it holds:
 
 | Filter | Shows |
 | --- | --- |
-| All | Every saved photo. |
-| Pets | The photos of pets. |
-| Obstacles | All the others. |
-| Favorites | The favorites. |
+| All | Every saved photo. Always there. |
+| Favorites | The favorites. Always there; while photos are saved, the one filter that can be empty (with none saved, All shows 0 too). |
+| A kind of obstacle ("Obstacle type": Footwear, Pet, Wire, …) | The photos of that kind. Only kinds with at least one photo have a filter, in the order of their names, "Other" last (obstacles the robot did not name, or whose code this version does not know). When the last photo of the kind you chose goes, its filter goes and the card shows All. |
 
-Select a photo to see it large, with its name, day, time and, if the robot gave
-one, the accuracy. It takes the place of the list, and "Back" returns to where
-you were.
+Under the filters one line says why no new photos come while photos are listed:
+"Saving is off. …" or "Obstacle photos are off in the Roborock app, so no new
+ones come."
 
-- "Add to favorites" keeps a photo from expiring; "Remove from favorites" lets it
-  expire again. If a photo would be
-  [deleted outside favorites](photos.md#favorites-and-delete), the card asks
-  "Outside favorites, this photo will be deleted. Remove it from favorites?"
-  first.
-- "Delete" asks "Delete this photo?" and then removes it for good.
-- While a change of a photo is being saved, these buttons wait for it, also
-  when you go back, open another tab, and open the photo again, so a double
-  click does not undo it.
-- If you go back while the change is being saved and the photo then leaves the
-  list (deleted, or out of Favorites), the focus moves to the photo next to it;
-  the page is not scrolled.
+On a wide screen (three columns, from about 1300 px of the card) the photo of
+the chosen filter that is shown stands beside the photos, its tile ringed: at
+first the newest, and the one you select after that. The arrow keys step
+through the filter while the focus is in it, and "Open full view" in the
+corner of the picture opens it in the [photo viewer](#the-photo-viewer) over
+the window; when that closes, the photo shown last stays beside the photos and
+the focus is back on "Open full view", as long as that photo is still in the
+filter. If it left it (you removed its star in Favorites), the next photo of
+the filter, else the one before, is shown beside the photos instead and the
+focus goes to its tile (with none left, to the first filter). In a card on such a screen the photos
+scroll on their own beside it, at most as high as the window less about 14rem,
+so that the photo stays in view. On a narrower screen there is no photo beside
+them: select a photo to see it in the viewer, over the list, with the photos of
+the chosen filter to step through. The list stays as it was under it; when the
+viewer closes, the photo shown last has the focus. If the card becomes narrower
+than three columns, the photo beside the list goes (an open question with it)
+and the focus, if it was there, moves to its tile; a viewer open over the
+window stays.
 
 Any user who can sign in to your Home Assistant can add photos to favorites,
-remove them and delete them. Other open cards show the change too, and an opened
-photo that is deleted elsewhere or expires closes.
+remove them and delete them. Other open cards show the change too, and a photo
+shown in the viewer that is deleted elsewhere or expires closes it.
 
 If a change cannot be saved, the card says so with a code:
 
-- With the photo: "The change could not be saved". It goes when you make
-  another change of the photo or leave it.
+- In the viewer: "The change could not be saved", or "This photo was already
+  deleted." when it was gone. It goes when you make another change of the photo
+  or close the viewer.
 - Over the list, when the answer comes after you left the photo, also on another
   tab: one notice for each such photo, which names it while it is listed, as in
   "The change to the photo "Pet, 11:00" could not be saved". These go when you
@@ -465,9 +519,9 @@ If a change cannot be saved, the card says so with a code:
 
 The links of the pictures stop working after a day and when Home Assistant
 restarts. When a picture does not load, the card asks for new links by itself,
-and its frame stays empty meanwhile. If the new link does not load either, the
-frame says "The picture could not be loaded", and screen readers hear "picture
-not loaded" with its tile.
+and its frame stays empty meanwhile, also in the viewer. If the new link does
+not load either, the frame says "The picture could not be loaded", and screen
+readers hear "picture not loaded" with its tile.
 
 Instead of photos the panel may say the first of these that applies:
 
@@ -480,48 +534,114 @@ Instead of photos the panel may say the first of these that applies:
 | The photos cannot be read. See the log of Home Assistant. | The list of saved photos cannot be used (see [Troubleshooting](troubleshooting.md#common-checks)). |
 | No photos in this filter. | There are photos, but none that the chosen filter shows. |
 
+### The photo viewer
+
+One viewer shows a photo wherever it is opened: from a pin of the map of "Now",
+from a pin of the [map of a past clean](#map-of-the-clean), and from
+[Photos](#photos). It shows the kind of the obstacle, its name, the day and time
+the photo was saved and how sure the robot was ("Today, 19:24, accuracy 92%"),
+the photo whole, and, for several, "Previous photo" and "Next photo" over it,
+where it is among them ("2 of 5") and a strip of the photos around it (at most
+seven, four on a full screen). The arrow keys step too while the viewer has the
+focus, and on a touch screen a swipe to the side does.
+
+On a phone (a window up to 600 px wide or up to 500 px high) it fills the screen
+and "Back to the map" or "Back to photos" closes it; on a larger screen it is a
+popup, closed with its button, the Escape key or a click beside it. In a low
+window the viewer scrolls as a whole; nothing inside it scrolls.
+
+A photo that Home Assistant [saved](photos.md) has two buttons, also with saving
+off:
+
+- "Add to favorites" keeps a photo from expiring; "Remove from favorites" lets it
+  expire again. If a photo would be
+  [deleted outside favorites](photos.md#favorites-and-delete), the card asks
+  "Outside favorites, this photo will be deleted. Remove it from favorites?"
+  first.
+- "Delete" asks "Delete this photo?" and then removes it for good. From Photos
+  the viewer then shows the next photo, else the one before, and closes after
+  the last one; beside the list the next photo is shown and its tile gets the
+  focus, and after the last one of Favorites nothing is shown there and the focus
+  goes to the first filter. The last photo of a kind takes its filter with it:
+  the card shows All, beside the list its newest photo, in the viewer the photo
+  after the deleted one. From a pin the obstacle stays and says "No photo" for the rest of that
+  view (opened again, a pin of the current map asks the robot again); the
+  integration does not save that photo again.
+- A photo that is deleted elsewhere while a pin shows it says "No photo" and
+  "This photo was already deleted."; the viewer of Photos closes instead, and
+  beside the list of Photos the next photo is shown.
+- A change that is refused is told under the picture, with its photo ("This
+  photo was already deleted." where the photo is gone), and goes when you close
+  the viewer, also after a step to another photo (beside the list: when another
+  photo is shown there, or it goes). One for a photo you were not
+  looking at, or that came after you closed the viewer, shows above the photos
+  instead.
+- While a change of a photo is being saved, these buttons wait for it, also
+  when you close the viewer, open another tab or open the photo again
+  elsewhere, so a double click does not undo it.
+- If you close the viewer while the change is being saved and the photo then
+  leaves the list (deleted, or out of Favorites), the focus moves to the photo
+  next to it; the page is not scrolled.
+
+A photo from a pin that is shown but not saved says "This photo is not saved" in
+their row, under the picture. A pin without a picture (on the map of a past
+clean, one whose photo is not saved) says only "No photo". While the card cannot tell (the list of saved photos loads, failed or
+cannot be read), it shows neither.
+
 ## Panel view
 
 In a [panel view](https://www.home-assistant.io/dashboards/panel/) the card is
-the whole page. From 700 px inside the card, in a window at least 500 px high,
+the whole page. From 700 px inside the card, in a window at least 650 px high,
 it fills the window below the header of Home Assistant and the page does not
 scroll. What does not fit scrolls on its own:
 
-- "Now", below 1400 px: the column beside the map scrolls as one list, with the
-  warnings first, which stay at its top. Between cleans the last clean comes
-  next, then the tiles. While the vacuum cleans the tiles come first and the
-  steps last, so that the list ends at the newest step and follows it like the
-  steps of three columns. "Show earlier" makes the list longer. The map stays
-  where it is: its frame fills its column, and the whole map in it is as large
-  as the column holds and stays wholly on the screen.
-- "Now", from 1400 px: the tiles and the clean each scroll in their column, the
-  warnings above the tiles stay in view. Between cleans "Before that" and "In
-  total" stay at the bottom of the column. Where the column has room for at
-  least 10rem of steps, a last clean with steps takes the height of its column:
-  its steps scroll between its head and "Before that", which stays where it is
-  also when you open the earlier steps. Otherwise the whole column scrolls.
-- "Now" without a map: the warnings above, then the clean and the tiles, each
-  scrolling in its column.
+- "Now": the [three zones](#where-things-stand) scroll as follows. The list on
+  the left (warnings, "This clean" or the Dock, the parts, the totals) scrolls
+  as one, the warnings staying at its top; what you reach with the Tab key
+  comes into view below them. The map stays where it is: its frame fills its
+  place, and the whole map in it is as large as the place holds and stays wholly
+  on the screen. The timeline of a running clean, or the last clean's steps,
+  scrolls below its title: the title and the note ("since 18:22, all steps") stay
+  where they are. In the narrow column on the right of the map (below 1300 px) the
+  map gives way last: it keeps at least 16 rem, and the timeline at least 10 rem
+  of steps under its title; where both do not fit, the whole right column scrolls
+  as one, its title with it. In three columns (from 1300 px) "Before that" stays
+  under the timeline or the last clean, which keeps the room that is left.
 - "Now" with many warnings in a low window: where what is below the warnings
-  would have less than 10rem, all of "Now" scrolls as one, the warnings with
-  it, so that nothing scrolls inside something else that scrolls. Where the
-  warnings stay at the top of the list beside the map, what you reach with the
-  Tab key comes into view below them.
-- "History": the list of cleans and, from 1000 px, the details and the timeline
-  apart; below that the details and the timeline of a clean together. Under the
-  [map of a clean](#map-of-the-clean) the whole clean scrolls as one, the map
-  staying at the top: the wheel over the map scrolls it, and Ctrl with the wheel
-  zooms.
+  would have less than 10 rem, the whole list scrolls as one, the warnings with
+  it, so that nothing scrolls inside something else that scrolls.
+- "Now" without a map: the line "No map" stands where the map was, and the
+  timeline or the last clean takes the rest of that column.
+- "History": the list of cleans scrolls on its own; the
+  [map of a clean](#map-of-the-clean) stays where it is and fills its place, and
+  the wheel over it zooms; the details and the timeline of the clean scroll
+  together, beside the map from 1300 px and under it below that, where the map
+  keeps at least 16 rem as on "Now". Without a map its line stands at the top and
+  the details take the rest of that column.
 - "Photos": the photos, below the tabs, which stay.
+
+A window lower than 650 px, for example a 1920×1080 screen at 150% display
+scaling, is not filled by the card: the page scrolls instead of the columns, as
+it does for a card. In the side column (below 1300 px) the right column, below the
+map, scrolls as a whole when the map's 16 rem and the title of the timeline or the
+last clean would leave its steps less than 10 rem; at the default text size that
+is a window up to about 720 px high, and a larger text makes it higher. Where
+a very large text in a low window would leave the right column less than
+10 rem under a map of 16 rem, the map gives way instead, down to a little over
+half of the column, so that both stay usable. The
+window of a 1920×1080 screen at 125% scaling (about 1536×730) is a panel view:
+three columns, which hold the steps without scrolling the column as a whole; with
+the side bar of Home Assistant open the content is about 1250 px, the side column,
+and a docked "Now" scrolls its right column as a whole only below about 721 px of
+window height.
 
 While the vacuum cleans, the steps stay at the newest one. Scroll up to read
 earlier steps and they stay where you left them; scroll back to the end to follow
-again. That holds also when the window gets narrower or wider and the list
-beside the map scrolls instead of the steps, or the other way round: that one
-then starts at its top, and a new step does not move it. A list that scrolls
-already stays where you put it when its size changes. A new clean starts at
-its newest step. "Show earlier" does not scroll; if you have not scrolled the steps
-yourself, the next new step shows the end again.
+again. That holds also when the window gets narrower or wider and the right
+column scrolls instead of the steps, or the other way round: that one then
+starts at its top, and a new step does not move it. A list that scrolls already
+stays where you put it when its size changes. A new clean starts at its newest
+step.
 
 Each part that scrolls can be reached with the Tab key and scrolled with the
 arrow keys.
@@ -583,6 +703,6 @@ Settings > Dashboards > Resources.
 
 Features arrive in later versions. Planned, not available yet:
 
-- statistics and consumables with the reset buttons of the core integration;
+- reset buttons for the parts (from the core integration) and more statistics;
 - later, controls (cleaning modes, dock and other settings), each as its own
   reviewed step.

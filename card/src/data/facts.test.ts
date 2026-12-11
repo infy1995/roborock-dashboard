@@ -93,6 +93,7 @@ describe('vacuum facts', () => {
   it('reads everything core knows about the vacuum and its dock', () => {
     expect(facts(ALL)).toEqual({
       progress: '45 %',
+      progressValue: 45,
       charging: null,
       drying: '1.5 h',
       warnings: [
@@ -103,12 +104,12 @@ describe('vacuum facts', () => {
         { error: 'dock', text: '<duct_blockage>' },
       ],
       parts: [
-        { key: 'filter', percent: 50, used: 75, left: 0.5, text: null, overdue: false },
-        { key: 'main_brush', percent: 50, used: 150, left: 0.5, text: null, overdue: false },
-        { key: 'side_brush', percent: 25, used: 150, left: 0.25, text: null, overdue: false },
-        { key: 'sensor', percent: 100, used: 0, left: 1, text: null, overdue: false },
-        { key: 'dock_brush', percent: 20, used: null, left: 0.2, text: null, overdue: false },
-        { key: 'strainer', percent: 100, used: null, left: 1, text: null, overdue: false },
+        { key: 'filter', percent: 50, used: 75, life: 150, left: 0.5, text: null, overdue: false },
+        { key: 'main_brush', percent: 50, used: 150, life: 300, left: 0.5, text: null, overdue: false },
+        { key: 'side_brush', percent: 25, used: 150, life: 200, left: 0.25, text: null, overdue: false },
+        { key: 'sensor', percent: 100, used: 0, life: 30, left: 1, text: null, overdue: false },
+        { key: 'dock_brush', percent: 20, used: null, life: 300, left: 0.2, text: null, overdue: false },
+        { key: 'strainer', percent: 100, used: null, life: 150, left: 1, text: null, overdue: false },
       ],
       totals: { count: '<321>', area: '4567 m²', time: '89 h', hours: 89 },
     });
@@ -233,6 +234,15 @@ describe('vacuum facts', () => {
     ).toContainEqual({ error: 'dock', text: '<water_empty>' });
   });
 
+  it('marks the error of a low battery, which has an icon of its own', () => {
+    expect(facts([['vacuum_error', 'low_battery']]).warnings).toEqual([
+      { error: 'vacuum', text: '<low_battery>', low: true },
+    ]);
+    expect(facts([['vacuum_error', 'wheels_jammed']]).warnings).toEqual([
+      { error: 'vacuum', text: '<wheels_jammed>' },
+    ]);
+  });
+
   it('writes an error Home Assistant has no words for as its key with spaces', () => {
     const values: Value[] = [['dock_error', 'auto_empty_dock_fan_error', undefined, 'dock']];
     expect(facts(values, { formatEntityState: ({ state }) => state }).warnings).toEqual([
@@ -248,9 +258,9 @@ describe('vacuum facts', () => {
     ]).parts;
     const over = Number(state);
     expect(parts).toEqual([
-      { key: 'filter', percent: 0, used: Math.round(150 - over), left: 0, text: null, overdue: true },
-      { key: 'sensor', percent: 0, used: Math.round(30 - over * 168), left: 0, text: null, overdue: true },
-      { key: 'strainer', percent: 0, used: null, left: 0, text: null, overdue: true },
+      { key: 'filter', percent: 0, used: Math.round(150 - over), life: 150, left: 0, text: null, overdue: true },
+      { key: 'sensor', percent: 0, used: Math.round(30 - over * 168), life: 30, left: 0, text: null, overdue: true },
+      { key: 'strainer', percent: 0, used: null, life: 150, left: 0, text: null, overdue: true },
     ]);
   });
 
@@ -282,7 +292,7 @@ describe('vacuum facts', () => {
     ['d', '3.125'],
   ])('measures the time left in %s', (unit, state) => {
     expect(facts([['filter_time_left', state, unit]]).parts).toEqual([
-      { key: 'filter', percent: 50, used: 75, left: 0.5, text: null, overdue: false },
+      { key: 'filter', percent: 50, used: 75, life: 150, left: 0.5, text: null, overdue: false },
     ]);
   });
 
@@ -298,14 +308,14 @@ describe('vacuum facts', () => {
 
   it('keeps the words of Home Assistant, without a share or hours, for another unit', () => {
     expect(facts([['filter_time_left', '2', 'y']]).parts).toEqual([
-      { key: 'filter', percent: null, used: null, left: null, text: '2 y', overdue: false },
+      { key: 'filter', percent: null, used: null, life: 150, left: null, text: '2 y', overdue: false },
     ]);
     expect(facts([['filter_time_left', '2']]).parts).toEqual([
-      { key: 'filter', percent: null, used: null, left: null, text: '<2>', overdue: false },
+      { key: 'filter', percent: null, used: null, life: 150, left: null, text: '<2>', overdue: false },
     ]);
     // The number of a dock part says nothing then.
     expect(facts([['strainer_time_left', '2', 'y', 'dock']]).parts).toEqual([
-      { key: 'strainer', percent: null, used: null, left: null, text: null, overdue: false },
+      { key: 'strainer', percent: null, used: null, life: 150, left: null, text: null, overdue: false },
     ]);
   });
 
@@ -350,6 +360,13 @@ describe('vacuum facts', () => {
         devices: { robot: {} as NonNullable<Hass['devices']>[string] },
       }).progress,
     ).toBe('45 %');
+  });
+
+  it("progressValue is the sensor's number", () => {
+    expect(facts([['clean_percent', '45', '%']]).progressValue).toBe(45);
+    expect(facts([['clean_percent', '7.5', '%']]).progressValue).toBe(7.5);
+    expect(facts([['clean_percent', 'many', '%']]).progressValue).toBeNull();
+    expect(facts([]).progressValue).toBeNull();
   });
 
   it('says nothing of drying once no time is left', () => {

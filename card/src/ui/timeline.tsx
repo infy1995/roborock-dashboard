@@ -1,11 +1,15 @@
 // The steps of a clean as a vertical time line that runs down in time: the oldest
 // on top, each big step with the small ones under it.
+import type { ComponentChildren, Ref } from 'preact';
 import { useState } from 'preact/hooks';
 import type { TimelineEvent } from '../data/types';
 import { formatTime } from '../format/dates';
 import { eventLabel, roomName, stepDetail } from '../format/labels';
-import { isWarning, type StepGroup } from '../format/steps';
+import { isWarning, stepIcon, type StepGroup } from '../format/steps';
 import type { Translate } from '../i18n';
+import { Icon } from './icon';
+import type { IconName } from './icons';
+import { Section } from './section';
 
 interface TimelineProps {
   /** Oldest first, as `groupSteps` returns them. */
@@ -19,6 +23,20 @@ interface TimelineProps {
    * list shows all of them and folds them again.
    */
   recent?: number;
+}
+
+/** How a node is tinted: a room start, a finish and a problem have a colour each. */
+function nodeKind(icon: IconName): 'start' | 'finish' | 'warning' | 'other' {
+  switch (icon) {
+    case 'start':
+    case 'finish':
+    case 'warning':
+      return icon;
+    case 'lowBattery':
+      return 'warning';
+    default:
+      return 'other';
+  }
 }
 
 function Step({
@@ -35,11 +53,16 @@ function Step({
   t: Translate;
 }) {
   const detail = stepDetail(event, t);
+  const icon = stepIcon(event);
   const classes = ['step', kind, isWarning(event) && 'warning', current && 'current'];
   return (
     <div class={classes.filter(Boolean).join(' ')} aria-current={current ? 'step' : undefined}>
       <time dateTime={new Date(event.time * 1000).toISOString()}>{formatTime(event.time)}</time>
-      <span class="marker" aria-hidden="true" />
+      <span class="marker" aria-hidden="true">
+        <span class={`node ${nodeKind(icon)}`}>
+          <Icon name={icon} size={16} />
+        </span>
+      </span>
       <span class="text">
         <span class="step-label">
           {current
@@ -105,5 +128,44 @@ export function Timeline({ groups, rooms, t, currentRoom = null, recent }: Timel
         })}
       </ol>
     </>
+  );
+}
+
+/**
+ * The section "Timeline" of a clean: its head (the title, and a note where it
+ * has one), then its steps (`listed`: a list with its own name, which the
+ * stylesheet lets scroll on its own where the head stays in place) or a line
+ * that says why there are none (no list, nothing to scroll). The clean in
+ * progress on "Now" and a past clean in History.
+ */
+export function StepsSection({
+  class: name,
+  note,
+  listed,
+  listRef,
+  t,
+  children,
+}: {
+  /** What the section is, for the stylesheet. */
+  class: string;
+  note?: string;
+  /** Whether it holds steps, or only a line in their place. */
+  listed: boolean;
+  /** The box of the steps, for a panel that follows the newest. */
+  listRef?: Ref<HTMLDivElement>;
+  t: Translate;
+  children: ComponentChildren;
+}) {
+  const title = t('details.timeline');
+  return (
+    <Section class={name} icon="timeline" title={title} note={note}>
+      <div
+        class={listed ? 'steps-list' : 'steps-empty'}
+        ref={listRef}
+        data-scroll-name={listed ? title : undefined}
+      >
+        {children}
+      </div>
+    </Section>
   );
 }

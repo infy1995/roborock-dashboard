@@ -53,8 +53,54 @@ export async function openDemo(page: Page, params: Partial<DemoParams> = {}): Pr
  * that tells whether the Photos tab is, which a name taken before would miss.
  */
 export async function tabNames(card: Locator): Promise<string[]> {
-  await expect(card.locator('.now-columns')).toBeVisible();
+  await expect(card.locator('.zones')).toBeVisible();
   return card.locator('nav button').allTextContents();
+}
+
+/**
+ * Says that the text colour of an element is the warning colour as the card
+ * uses it for text and icons, in the demo's theme: on a light card 55% of it
+ * mixed with the text colour (#ffa600 and #141414), on a dark card the theme's
+ * own #ffa600. Compared in sRGB, 0 to 1, whatever the form the browser reports.
+ */
+export async function expectWarningInk(
+  element: Locator,
+  theme: 'light' | 'dark' = 'light',
+): Promise<void> {
+  const seen = await element.evaluate((node) => {
+    const [first, ...rest] = getComputedStyle(node).color.match(/[\d.]+/g)!.map(Number);
+    const scale = getComputedStyle(node).color.startsWith('rgb') ? 255 : 1;
+    return [first, ...rest.slice(0, 2)].map((value) => value / scale);
+  });
+  const wanted =
+    theme === 'light'
+      ? [0.55 * 1 + 0.45 * (20 / 255), 0.55 * (166 / 255) + 0.45 * (20 / 255), 0.45 * (20 / 255)]
+      : [1, 166 / 255, 0];
+  seen.forEach((value, index) =>
+    expect(Math.abs(value - wanted[index]), `${theme} warning ink: ${seen.join(' ')}`).toBeLessThan(
+      0.01,
+    ),
+  );
+}
+
+/**
+ * Says that the text colour of an element is the given sRGB colour (0 to 255 per
+ * channel), whatever the form the browser reports it in (`rgb()`, or `color()`
+ * for a mixed one), to within a hundredth.
+ */
+export async function expectColour(
+  element: Locator,
+  wanted: readonly [number, number, number],
+  what = 'colour',
+): Promise<void> {
+  const seen = await element.evaluate((node) => {
+    const [first, ...rest] = getComputedStyle(node).color.match(/[\d.]+/g)!.map(Number);
+    const scale = getComputedStyle(node).color.startsWith('rgb') ? 255 : 1;
+    return [first, ...rest.slice(0, 2)].map((value) => value / scale);
+  });
+  seen.forEach((value, index) =>
+    expect(Math.abs(value - wanted[index] / 255), `${what}: ${seen.join(' ')}`).toBeLessThan(0.01),
+  );
 }
 
 /** Sets the width the page gives the card. */
@@ -91,26 +137,47 @@ export async function setNarrow(page: Page, card: Locator): Promise<void> {
 }
 
 /**
- * The history in columns: the list of 18rem and, 16 px right of it, the clean,
- * whose timeline is a column as wide as the facts, right of them, in a wide card
- * and below them otherwise. Tried until it holds, as the card learns its width only after
- * it was drawn.
+ * The zones of the open tab as the boards place them: `side`, List at the
+ * left (280 to 340 px), Stage right of it and Details under Stage; `full`,
+ * three columns of 340 px, the rest and 340 px, 20 px apart. In History's three
+ * columns (the board history-wide) Details has no box: its timeline is the third
+ * column, and its heading and facts stand under the map in the middle one.
+ * Tried until it holds, as the card learns its width only after it was drawn.
  */
-export async function expectColumns(card: Locator, form: 'medium' | 'wide'): Promise<void> {
+export async function expectColumns(card: Locator, zones: 'side' | 'full'): Promise<void> {
   await expect(async () => {
-    const box = async (selector: string) => (await card.locator(selector).boundingBox())!;
-    const list = await box('.history');
-    const facts = await box('.clean-facts');
-    const steps = await box('.past-steps');
-    expect(list.width).toBe(288);
-    expect(Math.abs(facts.x - (list.x + list.width + 16))).toBeLessThanOrEqual(1);
-    if (form === 'wide') {
-      expect(Math.abs(steps.x - (facts.x + facts.width + 16))).toBeLessThanOrEqual(1);
-      expect(Math.abs(steps.y - facts.y)).toBeLessThanOrEqual(1);
-      expect(Math.abs(steps.width - facts.width)).toBeLessThanOrEqual(1);
+    const box = async (selector: string) => (await card.locator(`.zones > ${selector}`).boundingBox())!;
+    const list = await box('.zone-list');
+    const stage = await box('.zone-stage');
+    const near = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
+    if (zones === 'full') {
+      const own = await card.locator('.zones > .zone-details').boundingBox();
+      const details = own ?? (await box('.zone-details > .past-steps'));
+      near(list.width, 340);
+      near(details.width, 340);
+      near(stage.x, list.x + list.width + 20);
+      near(details.x, stage.x + stage.width + 20);
+      near(stage.y, list.y);
+      near(details.y, list.y);
+      if (own === null) {
+        let above = stage;
+        for (const part of ['.clean-head', '.clean-facts']) {
+          const under = await box(`.zone-details > ${part}`);
+          near(under.x, stage.x);
+          near(under.width, stage.width);
+          near(under.y, above.y + above.height + 12);
+          above = under;
+        }
+      }
     } else {
-      expect(steps.x).toBe(facts.x);
-      expect(steps.y).toBeGreaterThanOrEqual(facts.y + facts.height);
+      const details = await box('.zone-details');
+      expect(list.width).toBeGreaterThanOrEqual(280);
+      expect(list.width).toBeLessThanOrEqual(340);
+      expect(stage.x).toBeGreaterThan(list.x + list.width);
+      near(stage.y, list.y);
+      near(details.x, stage.x);
+      near(details.width, stage.width);
+      expect(details.y).toBeGreaterThan(stage.y + stage.height);
     }
   }).toPass({ timeout: 5000 });
 }
@@ -131,7 +198,8 @@ export async function loadedMap(card: Locator): Promise<Locator> {
  * `tag.class` of every element of the card that ends right of the card itself,
  * looked for in its shadow roots and in those below them. What an ancestor cuts
  * off (`hidden` or `clip`, not what can be scrolled to) does not count: the
- * picture of the map is wider than the view that shows it.
+ * picture of the map is wider than the view that shows it. The photo viewer, a
+ * modal dialog over the window, is not in the card and does not count.
  */
 export function sticking(card: Locator): Promise<string[]> {
   return card.evaluate((host) => {
@@ -139,6 +207,10 @@ export function sticking(card: Locator): Promise<string[]> {
     const found: string[] = [];
     const look = (root: ShadowRoot) => {
       for (const element of root.querySelectorAll('*')) {
+        // The photo viewer over the card stands over the window, not in the card.
+        if (element.closest('dialog:modal')) {
+          continue;
+        }
         const { width, right } = element.getBoundingClientRect();
         let shown = right;
         for (let up = element.parentElement; up; up = up.parentElement) {

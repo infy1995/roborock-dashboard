@@ -1,18 +1,19 @@
-// The map of a past clean, above its facts: the map as it was kept, with the
-// obstacles the robot saw, or, where none is kept, today's map of the floor it
-// was made on, or just the reason there is none. It is not a section.
+// The map of a past clean, in Stage: the map as it was kept, with the obstacles
+// the robot saw, or, where none is kept, today's map of the floor it was made
+// on, or just the reason there is none. It is not a section.
 import { useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { PastMapFallback, PastMapView } from '../../data/hooks';
 import type { RecordPayload } from '../../data/types';
 import type { Translate } from '../../i18n';
 import { MapPicture, type Picture } from '../../ui/map-picture';
+import { NoMapLine } from '../../ui/no-map-line';
 import { useObstacleView } from '../../ui/use-obstacle-view';
 
 type Data = PanelProps['data'];
 
 /** What there is to show of the map of a clean. */
-export interface PastMapShown {
+interface PastMapShown {
   view: PastMapView;
   /** Today's map of the floor, where the kept one is not shown; null for none. */
   floor: Picture | 'held' | null;
@@ -26,7 +27,7 @@ export interface PastMapShown {
  * A hook: what there is to show of the map of the clean. Only with `ask`, which
  * the user's opening of the clean allows, may the integration be asked for it.
  */
-export function usePastMapShown(data: Data, record: RecordPayload, ask: boolean): PastMapShown {
+function usePastMapShown(data: Data, record: RecordPayload, ask: boolean): PastMapShown {
   const [, redraw] = useState(0);
   const asked = data.usePastMap(record.record_id, record.past_map, ask);
   // A picture that did not load counts as no map: the floor map or the reason shows in
@@ -53,14 +54,20 @@ function nothingBecause(reason: PastMapFallback, t: Translate): string {
 
 export function PastMap({
   record,
-  shown,
   data,
+  ask,
+  fixed,
   preview,
   t,
-}: Pick<PanelProps, 'data' | 'preview' | 't'> & {
+  language,
+}: Pick<PanelProps, 'data' | 'preview' | 't' | 'language'> & {
   record: RecordPayload;
-  shown: PastMapShown;
+  /** Whether the integration may be asked for the map: the user opened the clean. */
+  ask: boolean;
+  /** A fixed view, where the map fills Stage and the wheel over it zooms, as on Now. */
+  fixed: boolean;
 }) {
+  const shown = usePastMapShown(data, record, ask);
   const { view, floor } = shown;
   const kept = view.kind === 'ready' ? view.map : null;
   const {
@@ -73,10 +80,11 @@ export function PastMap({
     data,
     preview: !!preview,
     t,
+    language,
   });
-  // The wheel over it scrolls the clean, in a panel view too: it is not a column of
-  // its own. Ctrl with the wheel zooms.
-  const common = { failed: data.failedPictures, fixed: false, t };
+  // In a fixed view the wheel over it zooms; elsewhere it scrolls the page, and
+  // Ctrl with the wheel zooms.
+  const common = { failed: data.failedPictures, fixed, t };
   let body;
   if (view.kind === 'fallback') {
     body = floor ? (
@@ -91,7 +99,7 @@ export function PastMap({
         <p class="past-map-note secondary">{t('details.map_floor')}</p>
       </>
     ) : (
-      <p class="past-map-note secondary">{nothingBecause(view.reason, t)}</p>
+      <NoMapLine>{nothingBecause(view.reason, t)}</NoMapLine>
     );
   } else {
     // One element for the kept map and for the room that holds its place, so that
@@ -119,8 +127,10 @@ export function PastMap({
       </>
     );
   }
+  // Without a frame only its line stands, at the top of Stage (`no-frame`, which
+  // the stylesheet and `sceneLine` of ui/panel-layout read).
   return (
-    <div class="past-map">
+    <div class={shown.framed ? 'past-map' : 'past-map no-frame'}>
       {body}
       {obstacleView}
     </div>

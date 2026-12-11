@@ -1,35 +1,62 @@
-// Beside the last clean while the vacuum rests: its steps, the three cleans
-// before it and what core counts of all cleans.
+// The history in "Now": the steps of the last clean, the cleans before it ("Before
+// that") and what core counts of all cleans.
+import type { Ref } from 'preact';
 import { useEffect, useMemo } from 'preact/hooks';
 import type { DashboardData, Nav } from '../../card/panels';
 import type { VacuumFacts } from '../../data/facts';
 import type { RecordSummary } from '../../data/types';
-import { dayLabel, formatTime } from '../../format/dates';
-import { withAreaNames } from '../../format/labels';
+import { beganAt, dayAndTime } from '../../format/dates';
+import { typeName, withAreaNames } from '../../format/labels';
 import { groupSteps } from '../../format/steps';
 import { formatArea, formatDuration, formatWhole } from '../../format/values';
 import type { MessageKey, Translate } from '../../i18n';
+import { FactList, RecordRow } from '../../ui/blocks';
+import { sayOnChange } from '../../ui/said';
 import { Section } from '../../ui/section';
 import { Timeline } from '../../ui/timeline';
-import { sayOnChange } from './said';
 
-/** The small steps of the last room shown without asking, as while cleaning. */
+/** The small steps of the last room shown without asking, on a phone. */
 const RECENT_STEPS = 4;
-/** The cleans listed before the last one. */
+/** The cleans listed in "Before that". */
 const PREVIOUS = 3;
+
+/** The cleans of the history, newest first; of cleans that began together, the one listed first. */
+export const newestFirst = (records: readonly RecordSummary[]) =>
+  [...records].sort((a, b) => beganAt(b) - beganAt(a));
+
+/**
+ * The cleans of "Before that", newest first. At rest (`running` undefined) those
+ * after the last clean, which "Now" shows itself. While a clean runs those that
+ * began before it (`running`, in seconds; every clean without it), the newest
+ * finished one included, as the running one is not in the history yet.
+ */
+export function earlierCleans(
+  records: readonly RecordSummary[],
+  running?: number | null,
+): RecordSummary[] {
+  const newest = newestFirst(records);
+  if (running === undefined) {
+    return newest.slice(1, 1 + PREVIOUS);
+  }
+  const before = running === null ? newest : newest.filter((record) => beganAt(record) < running * 1000);
+  return before.slice(0, PREVIOUS);
+}
 
 /**
  * The steps of the last clean. The user did not open it, so it is read as the
  * newest clean of the history is: the robot is never asked (`ask` false). While
- * it loads nothing more is shown, and without steps nothing either.
+ * it loads nothing more is shown, and without steps nothing either. On a phone
+ * (`fold`) the steps of the last room only, the rest behind "Show earlier".
  */
 export function LastSteps({
   data,
   recordId,
+  fold,
   t,
 }: {
   data: DashboardData;
   recordId: number;
+  fold: boolean;
   t: Translate;
 }) {
   const record = data.useRecord(recordId, false);
@@ -62,71 +89,77 @@ export function LastSteps({
     return null;
   }
   return (
-    // Where the stylesheet lets them scroll between the head and the cleans before.
-    <div class="last-steps" data-scroll-name={t('region.last_steps')}>
+    <div class="last-steps" data-scroll-name={t('now.last_clean')}>
       <Timeline
         groups={groups}
         rooms={withAreaNames(ready.rooms ?? {}, events!, t)}
         t={t}
-        recent={RECENT_STEPS}
+        recent={fold ? RECENT_STEPS : undefined}
       />
     </div>
   );
 }
 
-/** The cleans before the last one, newest first; each opens its details in History. */
+/** "Before that": the cleans given, newest first; each opens its details in History. */
 export function PreviousCleans({
   records,
   nav,
   t,
   language,
+  sectionRef,
+  place,
 }: {
-  /** Newest first, the last clean included. */
-  records: RecordSummary[];
+  /** What `earlierCleans` chose; nothing is shown without one. */
+  records: readonly RecordSummary[];
   nav: Nav;
   t: Translate;
   language: string;
+  /** Where the focus that was in it goes when it moves (panels/now). */
+  sectionRef?: Ref<HTMLElement>;
+  /** Which of its places in "Now" it is in, for the order of a phone. */
+  place?: string;
 }) {
-  const previous = records.slice(1, 1 + PREVIOUS);
-  if (previous.length === 0) {
+  if (records.length === 0) {
     return null;
   }
   const now = new Date();
   const linked = nav.available('history');
   return (
-    <Section class="previous-cleans" title={t('now.previous_cleans')}>
+    <Section
+      class={place === undefined ? 'previous-cleans' : `previous-cleans part-earlier-${place}`}
+      icon="history"
+      title={t('now.previous_cleans')}
+      sectionRef={sectionRef}
+      // The focus may come to the section itself when it moves, not by Tab.
+      tabIndex={-1}
+      action={
+        linked
+          ? {
+              label: t('panel.history'),
+              name: t('now.all_cleans'),
+              onClick: () => nav.open('history', null),
+            }
+          : undefined
+      }
+    >
       <ul>
-        {previous.map((record) => {
-          const content = [
-            <span key="when" class="previous-when">
-              {t('details.headline', {
-                day: dayLabel(record.begin, now, t, language),
-                time: formatTime(record.begin),
-              })}
-            </span>,
-            <span key="what" class="secondary">
-              {t('clean.area_in_duration', {
+        {records.map((record) => (
+          <li key={record.record_id}>
+            <RecordRow
+              record={record}
+              t={t}
+              class="previous-clean"
+              when={dayAndTime(record.begin, now, t, language, true)}
+              title={t('clean.area_in_duration', {
                 area: formatArea(record.cleaned_area_m2, language),
                 duration: formatDuration(record.duration_s, t),
               })}
-            </span>,
-          ];
-          return (
-            <li key={record.record_id}>
-              {linked ? (
-                <button
-                  type="button"
-                  class="previous-clean"
-                  onClick={() => nav.open('history', record.record_id)}
-                >
-                  {content}
-                </button>
-              ) : (
-                <div class="previous-clean">{content}</div>
-              )}
-            </li>
-          );
-        })}
+              source={typeName('start_type', record.start_type, t)}
+              state={record.result}
+              onOpen={linked ? () => nav.open('history', record.record_id) : undefined}
+            />
+          </li>
+        ))}
       </ul>
     </Section>
   );
@@ -155,15 +188,8 @@ export function Totals({
     return null;
   }
   return (
-    <Section class="totals" title={t('now.totals')}>
-      <dl>
-        {shown.map(([label, value]) => (
-          <div key={label}>
-            <dt>{t(label)}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
+    <Section class="totals part-totals" icon="totals" title={t('now.totals')}>
+      <FactList rows={shown.map(([label, value]) => [t(label), value])} />
     </Section>
   );
 }

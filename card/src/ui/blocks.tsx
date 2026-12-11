@@ -1,0 +1,334 @@
+// The small blocks that sections hold: number tiles, rows of a label and a value,
+// the parts and the cleans of a list, and the days of a list (DayGroups, shared
+// by the cleans of History and the photos of Photos). Each is the same wherever
+// it is used, so that the tabs look alike. Nothing here changes anything on the
+// vacuum.
+import type { ComponentChildren, Ref } from 'preact';
+import { useId } from 'preact/hooks';
+import type { Part, PartKey } from '../data/facts';
+import type { RecordSummary } from '../data/types';
+import { byDay } from '../format/dates';
+import { formatPercent, formatWhole } from '../format/values';
+import type { MessageKey, Translate } from '../i18n';
+import { Icon } from './icon';
+import type { IconName } from './icons';
+
+/** One number with its label and icon: a tinted tile of a `StatGrid`. */
+export function Stat({ icon, label, value }: { icon: IconName; label: string; value: string }) {
+  return (
+    <div class="stat">
+      <Icon name={icon} size={20} />
+      <div>
+        <div class="stat-label">{label}</div>
+        <b class="stat-value">{value}</b>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A small pill with a word or two: the state of the vacuum in the header (26px
+ * high), or a result in a section (24px). The tone says what it is about: the
+ * primary colour while it works, the warning colour for a fault, quiet for the
+ * rest. Its tint is opaque, so the text on it is measured against it. A long text
+ * wraps inside it; it is never cut.
+ */
+export function Chip({
+  tone,
+  dot,
+  class: extra,
+  children,
+}: {
+  tone: 'primary' | 'warning' | 'neutral';
+  /** A dot before the text, in the colour of the tone, or in the colour of "fine". */
+  dot?: boolean | 'success';
+  class?: string;
+  children: ComponentChildren;
+}) {
+  const classes = ['chip', `chip-${tone}`, extra].filter(Boolean).join(' ');
+  return (
+    <span class={classes}>
+      {dot && <span class={dot === 'success' ? 'chip-dot success' : 'chip-dot'} aria-hidden="true" />}
+      {children}
+    </span>
+  );
+}
+
+/**
+ * How a clean ended, beside its headline: its icon (a check in a circle or a
+ * warning triangle, in the colour of what it means) and its word. The icon says
+ * it too, so it is not read twice.
+ */
+export function ResultMark({ result, t }: { result: 'completed' | 'interrupted'; t: Translate }) {
+  return (
+    <span class={`result-mark ${result}`}>
+      <Icon name={result === 'completed' ? 'completed' : 'warning'} />
+      {t(`clean.${result}`)}
+    </span>
+  );
+}
+
+/**
+ * The headline of one clean with how it ended (`ResultMark`) beside it, wrapping
+ * under it where the line is too narrow: the last clean of "Now" and the clean
+ * shown in History. The panel gives the headline itself and its size.
+ */
+export function CleanHeadline({
+  result,
+  t,
+  class: extra,
+  headRef,
+  tabIndex,
+  children,
+}: {
+  result: 'completed' | 'interrupted';
+  t: Translate;
+  /** What the headline is, for the stylesheet. */
+  class?: string;
+  headRef?: Ref<HTMLDivElement>;
+  /** -1 where the focus may come to it, not by Tab. */
+  tabIndex?: number;
+  children: ComponentChildren;
+}) {
+  return (
+    <div class={['clean-headline', extra].filter(Boolean).join(' ')} ref={headRef} tabIndex={tabIndex}>
+      {children}
+      <ResultMark result={result} t={t} />
+    </div>
+  );
+}
+
+/** The tiles side by side, wrapping where one would be narrower than 120px. */
+export function StatGrid({ children }: { children: ComponentChildren }) {
+  return <div class="stat-grid">{children}</div>;
+}
+
+/**
+ * Rows of a label and a value. A row without a value (`null`) is left out; a
+ * value that is not reported but should show is a dash string, not `null`.
+ */
+export function FactList({ rows }: { rows: [label: string, value: string | null][] }) {
+  return (
+    <dl class="facts">
+      {rows
+        .filter(([, value]) => value !== null)
+        .map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+    </dl>
+  );
+}
+
+const PART_NAMES: Record<PartKey, MessageKey> = {
+  filter: 'part.filter',
+  main_brush: 'part.main_brush',
+  side_brush: 'part.side_brush',
+  sensor: 'part.sensor',
+  dock_brush: 'part.dock_brush',
+  strainer: 'part.strainer',
+};
+
+const PART_ICONS: Record<PartKey, IconName> = {
+  filter: 'filter',
+  main_brush: 'mainBrush',
+  side_brush: 'sideBrush',
+  sensor: 'sensor',
+  dock_brush: 'dockBrush',
+  strainer: 'strainer',
+};
+
+/**
+ * A part as the maintenance screen of the Roborock app shows it: its icon, its
+ * name with the hours used of its life below, the share left (or that it is due)
+ * on the right, then the bar. In a unit that is not one of a time, Home
+ * Assistant's words of the time left instead.
+ */
+export function PartRow({ part, t, language }: { part: Part; t: Translate; language: string }) {
+  const left = part.overdue ? t('part.replace') : part.percent === null ? null : formatPercent(part.percent);
+  const detail =
+    part.used !== null
+      ? t('part.used_of', {
+          used: formatWhole(part.used, language),
+          life: formatWhole(part.life, language),
+        })
+      : part.text !== null
+        ? t('tiles.left', { value: part.text })
+        : null;
+  return (
+    <li class={part.overdue ? 'part due' : 'part'}>
+      <Icon name={PART_ICONS[part.key]} size={20} />
+      <span class="part-text">
+        <span class="part-name">{t(PART_NAMES[part.key])}</span>
+        {detail !== null && <span class="part-used">{detail}</span>}
+      </span>
+      {left !== null && <span class={part.overdue ? 'part-left replace' : 'part-left'}>{left}</span>}
+      {part.left !== null && (
+        <span class="part-bar" aria-hidden="true" style={{ '--left': String(part.left) }} />
+      )}
+    </li>
+  );
+}
+
+/**
+ * A clean of a list: when it began, how much it did and how it started, and how
+ * it ended as a labelled icon. With `onOpen` it is a button; without, a plain
+ * row. It keeps `data-record`, `aria-current` and the full label, on which the
+ * focus that returns to it and the list that keeps its place depend.
+ */
+export function RecordRow({
+  record,
+  when,
+  title,
+  source,
+  state,
+  current = false,
+  onOpen,
+  t,
+  class: extra,
+  chevron = false,
+}: {
+  record: RecordSummary;
+  /** When it began: the time, with its day where the list does not give one. */
+  when: string;
+  /** What it did: the area in the time. */
+  title: string;
+  /** How it started. */
+  source: string;
+  state: 'completed' | 'interrupted';
+  current?: boolean;
+  onOpen?: () => void;
+  t: Translate;
+  /** What the row is, for the stylesheet. */
+  class?: string;
+  /**
+   * A chevron after the result, that the row opens a page of its own: the list
+   * of History, which shows it only where the clean replaces the list (a phone).
+   */
+  chevron?: boolean;
+}) {
+  const result = t(`clean.${state}`);
+  const classes = ['record', extra].filter(Boolean).join(' ');
+  const content = (
+    <>
+      <time dateTime={record.begin ?? undefined}>{when}</time>
+      <span class="record-text">
+        <span class="record-line">{title}</span>
+        <span class="record-line secondary">{source}</span>
+      </span>
+      <span class={`record-state ${state}`}>
+        <Icon name={state === 'completed' ? 'completed' : 'warning'} label={result} />
+      </span>
+      {chevron && (
+        <span class="record-chevron" aria-hidden="true">
+          <Icon name="next" size={20} />
+        </span>
+      )}
+    </>
+  );
+  return onOpen === undefined ? (
+    <div class={classes} data-record={record.record_id}>
+      {content}
+    </div>
+  ) : (
+    <button
+      type="button"
+      class={classes}
+      data-record={record.record_id}
+      aria-current={current ? 'true' : undefined}
+      // The icon says the result too; the label names it with the rest.
+      aria-label={t('history.row', { time: when, clean: title, start: source, result })}
+      onClick={onOpen}
+    >
+      {content}
+    </button>
+  );
+}
+
+/**
+ * Items grouped by the local day of each (`byDay`), newest first: the cleans of
+ * History and the photos of Photos. Each day is a group named by its quiet
+ * label (not a heading), so that a screen reader names the day as it enters its
+ * items, and holds them in a list. The caller gives the surface around it (a
+ * section in History, the zone in Photos) and what each item shows.
+ */
+export function DayGroups<T>({
+  items,
+  timeOf,
+  label,
+  itemKey,
+  children,
+}: {
+  /** In the order to show, newest first. */
+  items: readonly T[];
+  /** When the item was seen or began (ISO text or Unix seconds), null for none. */
+  timeOf(item: T): string | number | null;
+  /** The label of a day, from its first item. */
+  label(first: T): string;
+  itemKey(item: T): string | number;
+  /** What an item shows inside its row of the list. */
+  children(item: T): ComponentChildren;
+}) {
+  // The ids of the labels, apart from those of another card on the page.
+  const ids = useId();
+  return (
+    <>
+      {byDay(items, timeOf).map((day) => (
+        <div class="day" key={day.id} role="group" aria-labelledby={`${ids}-${day.id}`}>
+          <span class="day-label" id={`${ids}-${day.id}`}>
+            {label(day.items[0])}
+          </span>
+          <ul>
+            {day.items.map((item) => (
+              <li key={itemKey(item)}>{children(item)}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </>
+  );
+}
+
+/**
+ * A round button of only an icon, 40px, without a border: Close and Back of the
+ * photo viewer, and its Previous and Next, which are 48px over the picture (44px
+ * on a phone). Named by its label; the icon is decoration. `disabled` keeps it focusable (`aria-disabled`, so that the focus
+ * never falls to the page at the end of a list) and a press does nothing.
+ */
+export function IconButton({
+  icon,
+  label,
+  onClick,
+  disabled,
+  class: extra,
+  autofocus,
+  buttonRef,
+}: {
+  icon: IconName;
+  label: string;
+  onClick(): void;
+  disabled?: boolean;
+  class?: string;
+  autofocus?: boolean;
+  buttonRef?: Ref<HTMLButtonElement>;
+}) {
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      class={['icon-button', extra].filter(Boolean).join(' ')}
+      aria-label={label}
+      aria-disabled={disabled ? 'true' : undefined}
+      autofocus={autofocus}
+      onClick={() => {
+        if (!disabled) {
+          onClick();
+        }
+      }}
+    >
+      <Icon name={icon} size={20} />
+    </button>
+  );
+}

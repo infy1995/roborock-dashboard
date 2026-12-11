@@ -125,8 +125,12 @@ async def _async_change(
     msg: dict[str, Any],
     change: Callable[[PhotoStore], Awaitable[bool]],
 ) -> None:
-    """Run a change of one photo and answer how it went."""
-    manager = require_manager(hass, connection, msg)
+    """Run a change of one photo and answer how it went.
+
+    A vacuum that is not loaded is ``unavailable``: ``not_found`` would say that
+    the photo is gone, which nothing checked.
+    """
+    manager = require_manager(hass, connection, msg, ERR_UNAVAILABLE)
     if manager is None:
         return
 

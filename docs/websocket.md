@@ -290,7 +290,18 @@ An item of `obstacles` has the fields of the [live payload](#live-payload) with
 these differences: `id` is always null, since the card asks the robot for no
 photo here, and `photo_url` is a signed link to the photo this integration saved
 of that obstacle, or null when none is saved (the photo may have been deleted or
-may not have been saved). No id of the robot is in the payload. There is no floor
+may not have been saved). `photo_uid` is our uid of the obstacle's photo, as in the
+[photos](#roborock_dashboardphotos) payload. It is set whenever a uid is stored
+for the pin, whether or not the photo is saved, and is null only when none is
+stored (an older integration leaves it out); `photo_url` is null unless the photo
+is saved. The card decides "saved" live from the photos list, so a photo saved
+after the record was read is found. "Saved" means listed in the photo store. A photo file removed from disk by hand is noticed only when the
+store loads again (at a restart or a reload of the integration, as any change
+of the options), so until then it still counts as saved. A starred photo whose file is
+missing stays in the store's index (an unstarred one is dropped), but it is left
+out of the [photos](#roborock_dashboardphotos) list and its `photo_url` here is
+null. No id
+of the robot is in the payload. There is no floor
 field: the map is that of the clean, and `map_entity` is the fallback when there
 is no kept map.
 
@@ -482,15 +493,16 @@ log lines.
 
 | Code | When |
 | --- | --- |
-| `not_found` ("Vacuum not found") | The entity does not exist, has no device, or its device is not a vacuum this integration currently manages (for example while the integration is not loaded). `obstacle_photo` and `record_map` answer `unavailable` instead, and have codes of their own ([`obstacle_photo`](#roborock_dashboardobstacle_photo), [`record_map`](#roborock_dashboardrecord_map)). |
+| `not_found` ("Vacuum not found") | The entity does not exist, has no device, or its device is not a vacuum this integration currently manages (for example while the integration is not loaded). `photo_update`, `photo_delete`, `obstacle_photo` and `record_map` answer `unavailable` instead (for a photo change `not_found` says only that the photo is gone), and the last two have codes of their own ([`obstacle_photo`](#roborock_dashboardobstacle_photo), [`record_map`](#roborock_dashboardrecord_map)). |
 | `not_found` ("Record not found") | `record` only: the id is neither stored nor in the robot's list of past cleans. |
 | `unavailable` ("Record not available now; try again later") | `record` only: the record is not stored and cannot be read now, or `fetch` is false (see above). |
 | `not_found` ("no such photo") | `photo_update` and `photo_delete` only: there is no saved photo with this `uid`. |
-| `unavailable` ("the index is unreadable" or "the index was not written") | `photo_update` and `photo_delete` only: the list of saved photos cannot be used or written. Nothing was changed. |
+| `unavailable` ("the index is unreadable", "the index was not written" or "Vacuum not found") | `photo_update` and `photo_delete` only: the list of saved photos cannot be used or written, or the vacuum is not loaded or `entity_id` matches none. Nothing was changed. |
 | `invalid_format` | The request is malformed, for example `entity_id` is missing or not an entity id (Home Assistant's standard check), `limit` is out of range, `record_id` is not an integer, `fetch` or `starred` is not a boolean or `uid` is not 20 lowercase hexadecimal digits. |
 
 `record_map` has its own [codes](#roborock_dashboardrecord_map): it answers
-`unavailable` for a vacuum that is not loaded, like `obstacle_photo`.
+`unavailable` for a vacuum that is not loaded, like `obstacle_photo`,
+`photo_update` and `photo_delete`.
 
 The [debug log](troubleshooting.md#log-messages-to-look-for) says why a record
 or its timeline was not read, and why a photo change was refused.

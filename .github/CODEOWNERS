@@ -1,6 +1,30 @@
-# Changes to these paths need the owner's review (and, together with branch
-# rules, keep releases in the owner's hands).
+# A pull request by someone else that changes these paths asks the owner for a
+# review. The rulesets do not require code owner review, so this blocks no
+# merge; releases stay in the owner's hands through the release workflow, whose
+# publishing job runs only when the owner triggers it.
 /custom_components/roborock_dashboard/manifest.json @infy1995
+/hacs.json @infy1995
 /CHANGELOG.md @infy1995
+/AGENTS.md @infy1995
+/CLAUDE.md @infy1995
+/ARCHITECTURE.md @infy1995
+/FRONTEND.md @infy1995
+/.claude/ @infy1995
 /.github/ @infy1995
 /scripts/ @infy1995
+/requirements_test.txt @infy1995
+/dev/ @infy1995
+/.gitattributes @infy1995
+/.gitignore @infy1995
+/card/.gitignore @infy1995
+/pyproject.toml @infy1995
+/.pre-commit-config.yaml @infy1995
+/.coderabbit.yaml @infy1995
+/card/check-licenses.mjs @infy1995
+/card/package.json @infy1995
+/card/package-lock.json @infy1995
+/card/tsconfig.json @infy1995
+/card/eslint.config.js @infy1995
+/card/vite.config.ts @infy1995
+/card/vite.demo.config.ts @infy1995
+/card/playwright.config.ts @infy1995

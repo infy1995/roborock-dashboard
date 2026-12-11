@@ -14,6 +14,8 @@ export interface Part {
   percent: number | null;
   /** Whole hours used; null for the dock's parts, which count uses, and without a unit of a time. */
   used: number | null;
+  /** The part's full life: hours, or uses for the dock's parts. */
+  life: number;
   /** 0..1 of the full life, for the bar; 0 when overdue; null if the unit is not one of a time. */
   left: number | null;
   /** The time left in Home Assistant's words, only for a part of the vacuum in another unit. */
@@ -21,9 +23,14 @@ export interface Part {
   overdue: boolean;
 }
 export type WarningKey = 'water_shortage' | 'clean_water_empty' | 'dirty_water_full';
-export type Warning = { key: WarningKey } | { error: 'vacuum' | 'dock'; text: string };
+export type Warning =
+  | { key: WarningKey }
+  /** `low`: the robot's own error of a low battery, which has an icon of its own. */
+  | { error: 'vacuum' | 'dock'; text: string; low?: true };
 export interface VacuumFacts {
   progress: string | null;
+  /** The share of the clean done as the same sensor's number, for a bar; null without one. */
+  progressValue: number | null;
   /** Whether the battery charges (or is full on the dock), as core's sensor of it says; null without one. */
   charging: boolean | null;
   /** The time left of drying the mop, only while there is some. */
@@ -212,6 +219,11 @@ export function vacuumFacts(hass: Hass, entityId: string): VacuumFacts {
     values.size,
   );
 
+  // The state of a sensor as a number; null without one, or where it is none.
+  const number = (key: CoreKey): number | null => {
+    const value = values.has(key) ? Number(values.get(key)!.state) : Number.NaN;
+    return Number.isFinite(value) ? value : null;
+  };
   const words = (key: CoreKey): string | null => {
     const entity = values.get(key);
     return entity ? hass.formatEntityState(entity) : null;
@@ -245,7 +257,7 @@ export function vacuumFacts(hass: Hass, entityId: string): VacuumFacts {
       unit || 'none',
     );
     const text = hours === undefined && !uses ? words(from) : null;
-    parts.push({ key, percent, used, left, text, overdue });
+    parts.push({ key, percent, used, life, left, text, overdue });
   }
 
   const warnings: Warning[] = WARNINGS.filter(({ from }) => values.get(from)?.state === 'on').map(
@@ -265,7 +277,11 @@ export function vacuumFacts(hass: Hass, entityId: string): VacuumFacts {
     if (entity && entity.state !== fine && !repeated) {
       const text = hass.formatEntityState(entity);
       // Core has no words for some errors, which then show as their keys.
-      warnings.push({ error, text: text === entity.state ? text.replace(/_/g, ' ') : text });
+      warnings.push({
+        error,
+        text: text === entity.state ? text.replace(/_/g, ' ') : text,
+        ...(entity.state === 'low_battery' ? { low: true as const } : {}),
+      });
     }
   }
 
@@ -277,6 +293,7 @@ export function vacuumFacts(hass: Hass, entityId: string): VacuumFacts {
   const charging = charger?.state === 'on' ? true : charger?.state === 'off' ? false : null;
   return {
     progress: words('clean_percent'),
+    progressValue: number('clean_percent'),
     charging,
     drying: drying ? words('mop_drying_remaining_time') : null,
     warnings,

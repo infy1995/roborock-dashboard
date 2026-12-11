@@ -1,104 +1,106 @@
-// "Now": the current clean while the vacuum cleans, otherwise the last one.
-import type { ComponentChildren } from 'preact';
-import { useMemo, useRef, useState } from 'preact/hooks';
+// "Now": the clean in progress while the vacuum cleans, otherwise the last one, on
+// the three zones of the card (ui/panel-layout.tsx). List holds the warnings,
+// "This clean" or the station, the parts, "Before that" below three columns and
+// the totals; Stage the map; Details the timeline or the last clean, and
+// "Before that" in three columns.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
-import { capitalize, DASH } from '../../format/values';
+import type { RecordSummary } from '../../data/types';
+import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { MapPicture } from '../../ui/map-picture';
+import { NoMapLine } from '../../ui/no-map-line';
 import { ErrorNotice, Notice } from '../../ui/notice';
-import { useScrollRegions } from '../../ui/region';
+import { DETAILS_FLOOR as FLOOR, fitMap, PanelLayout, px, sceneLine } from '../../ui/panel-layout';
+import { sayOnChange } from '../../ui/said';
 import { forClean, type StickMemory, useStickToEnd } from '../../ui/stick';
-import { CleanHeading, CleanSteps, stepsKey } from './current-clean';
-import { LastClean } from './last-clean';
-import { Tiles, Warnings } from './tiles';
 import { useObstacleView } from '../../ui/use-obstacle-view';
-
-/** The least height, in rem, of what scrolls below the warnings or in the last clean. */
-const FLOOR = 10;
-/** The gap between the sections of a column, in px. */
-const GAP = 16;
+import { CleanSteps, stepsKey } from './current-clean';
+import { LastClean } from './last-clean';
+import { earlierCleans, PreviousCleans, Totals } from './recent';
+import { Parts, partsToShow, Station, ThisClean, Warnings } from './tiles';
 
 /**
- * Tells the stylesheet, from the sizes of the boxes, what it cannot know itself:
- * - `crowded` where the warnings leave what scrolls below them less than its
- *   floor; there the columns scroll as one, so that no scrolling box sits in
- *   another, and the warnings scroll with them;
- * - `roomy` where the column of the last clean leaves its steps at least their
- *   floor, between the head of the clean and the cleans before it and the
- *   totals; only there do the steps scroll on their own;
- * - the room the warnings take at the top of a list that scrolls under them,
- *   as `--warnings-room`, which the stylesheet gives what the keyboard reaches
- *   in the list as its `scroll-margin-top`, so that it is not hidden under
- *   them. Not as the list's `scroll-padding-top`: that would also apply to the
- *   pins of the map, which stays where it is, and move the list to its top.
- * None of what it measures depends on what it sets: the height of the columns
- * and of the column of the last clean, the warnings, and the parts of the last
- * clean, laid out the same either way. (A scrollbar of the column while it is
- * not roomy can only make its parts taller, which keeps it so.)
+ * Tells the stylesheet, from the sizes of the boxes, what it cannot know itself,
+ * in a fixed view only (elsewhere the page scrolls and it takes it all away):
+ * - on List, the room the warnings take at its top (`--warnings-room`), which
+ *   what the keyboard reaches in it gets as its `scroll-margin-top`, so that it
+ *   is not hidden under them; and `crowded` where the warnings leave it less than
+ *   its floor: then they scroll with it;
+ * - on `.zones` of the medium zones, `--map-floor` where the map gives way below
+ *   16rem so that Details keeps a usable height (`fitMap` of ui/panel-layout);
+ * - on Details, `cramped` where its block (the timeline or the last clean) does
+ *   not get the floor of its steps: on the medium zones below the map's floor (or the line "No map"), in
+ *   three columns above "Before that". Then the zone scrolls as a whole and the
+ *   block does not; otherwise `.zones` gets the least height of that block as
+ *   `--details-floor`, so that the map gives way to it first.
+ * None of what it measures depends on what it sets: the height of the zones (the
+ * panel's), of List and of the warnings, the head of the block above its steps
+ * and its padding below them, "Before that" and the root font. Returns whether
+ * Details is cramped, for the log, in a fixed view only.
  */
-export function arrange(columns: HTMLElement): void {
-  const floor = FLOOR * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-  const warnings = columns.querySelector<HTMLElement>(':scope > .now-warnings');
-  const crowded = warnings !== null && columns.clientHeight - warnings.offsetHeight - GAP < floor;
-  columns.classList.toggle('crowded', crowded);
-  if (warnings && !crowded) {
-    columns.style.setProperty('--warnings-room', `${warnings.offsetHeight + GAP}px`);
+export function arrange(zones: HTMLElement): string | undefined {
+  const list = zones.querySelector<HTMLElement>(':scope > .zone-list');
+  const details = zones.querySelector<HTMLElement>(':scope > .zone-details');
+  const fixed = zones.closest('.fixed') !== null;
+  const floor = FLOOR * px(getComputedStyle(document.documentElement).fontSize);
+  const warnings = list?.querySelector<HTMLElement>(':scope > .now-warnings') ?? null;
+  const listGap = list ? px(getComputedStyle(list).rowGap) : 0;
+  const crowded = fixed && !!list && !!warnings && list.clientHeight - warnings.offsetHeight - listGap < floor;
+  list?.classList.toggle('crowded', crowded);
+  if (fixed && list && warnings && !crowded) {
+    list.style.setProperty('--warnings-room', `${warnings.offsetHeight + listGap}px`);
   } else {
-    columns.style.removeProperty('--warnings-room');
+    list?.style.removeProperty('--warnings-room');
   }
-  columns.classList.toggle('roomy', !crowded && roomForSteps(columns) >= floor);
-}
-
-/** What the column of the last clean leaves its steps; 0 without steps. */
-function roomForSteps(columns: HTMLElement): number {
-  const beside = columns.querySelector<HTMLElement>(':scope > .beside');
-  const clean = beside?.querySelector(':scope > .last-clean');
-  const steps = clean?.querySelector(':scope > .last-steps');
-  if (!beside || !clean || !steps) {
-    return 0;
+  const least = fixed && details ? blockFloor(details, floor) : null;
+  const full = zones.closest('.full') !== null;
+  const none = sceneLine(zones);
+  const gap = px(getComputedStyle(zones).rowGap);
+  // On the medium zones the map stands above Details: 16rem, or less where
+  // that would leave Details too little (see `fitMap`); or the line "No map".
+  const map = fitMap(zones);
+  let cramped = false;
+  if (least !== null && details) {
+    if (full) {
+      const before = details.querySelector<HTMLElement>(':scope > .previous-cleans');
+      const below = before ? before.offsetHeight + px(getComputedStyle(details).rowGap) : 0;
+      cramped = zones.clientHeight < least + below;
+    } else {
+      cramped = zones.clientHeight < (none ? none.offsetHeight : map!) + gap + least;
+    }
   }
-  const around = [...beside.children]
-    .filter((child) => child !== clean)
-    .reduce((sum, child) => sum + child.getBoundingClientRect().height + GAP, 0);
-  const outer = clean.getBoundingClientRect();
-  const inner = steps.getBoundingClientRect();
-  return beside.clientHeight - around - (inner.top - outer.top) - (outer.bottom - inner.bottom);
+  details?.classList.toggle('cramped', cramped);
+  if (least !== null && !cramped) {
+    zones.style.setProperty('--details-floor', `${Math.ceil(least)}px`);
+  } else {
+    zones.style.removeProperty('--details-floor');
+  }
+  return fixed ? (cramped ? 'cramped' : 'not cramped') : undefined;
 }
 
 /**
- * The columns of "Now": the warnings, the map, the clean and the tiles, one
- * element while a clean starts and ends, so that the map and the tiles stay.
- * Where the stylesheet lets them scroll as one list beside the map, they follow
- * the newest step of a clean, until the user scrolls away from it.
+ * The least height of the block of Details that scrolls on its own: its head
+ * above the steps, their floor and its padding below; null without steps, which
+ * then need no floor. Measured from the top of its content, so that a scroll of
+ * it changes nothing.
  */
-function NowColumns({
-  cleaning,
-  follow,
-  atEnd,
-  name,
-  children,
-}: {
-  cleaning: boolean;
-  follow: string;
-  /** Shared with the steps, which scroll instead in three columns. */
-  atEnd: StickMemory;
-  name: string;
-  children: ComponentChildren;
-}) {
-  const columns = useRef<HTMLDivElement>(null);
-  useStickToEnd(columns, follow, cleaning, atEnd);
-  useScrollRegions(columns, arrange);
-  return (
-    // While it cleans the columns stay as they are, also while nothing is there
-    // yet for the tiles.
-    <div ref={columns} class={cleaning ? 'now-columns cleaning' : 'now-columns'} data-scroll-name={name}>
-      {children}
-    </div>
-  );
+function blockFloor(details: HTMLElement, floor: number): number | null {
+  const block = details.querySelector<HTMLElement>(':scope > .steps, :scope > .last-clean');
+  const steps = block?.querySelector<HTMLElement>(':scope > .steps-list, :scope > .last-steps');
+  if (!block || !steps) {
+    return null;
+  }
+  // The head stays in place (only the list scrolls), so no scroll is added.
+  const head = steps.getBoundingClientRect().top - block.getBoundingClientRect().top;
+  return head + floor + px(getComputedStyle(block).paddingBottom);
 }
+
+/** Where "Before that" is: in Details in three columns, else in List after "This clean" or after the parts. */
+type Place = 'details' | 'a' | 'b';
 
 export function NowPanel(props: PanelProps) {
   const { data, t } = props;
-  const { live, stateText } = data;
+  const { live } = data;
   const obstacles = live.status === 'ready' ? live.data.obstacles : undefined;
   // Above the switch between a clean and the last one, so that a clean that
   // starts or ends keeps the view open, and a pin with the focus outlives its map.
@@ -107,10 +109,11 @@ export function NowPanel(props: PanelProps) {
     data,
     preview: !!props.preview,
     t,
+    language: props.language,
   });
-  // Where the user left the steps, whichever box scrolled them: the width of
-  // the card decides whether the steps or the columns scroll. Above the switch
-  // and the columns, which go while the live data loads or fails.
+  // Where the user left the steps, whichever box scrolled them: the height of
+  // the window decides whether the timeline or Details scrolls. Above the
+  // switch and the zones, which go while the live data loads or fails.
   const [atEnd] = useState<StickMemory>(() => ({ current: true }));
   const follow = useMemo(
     () => (live.status === 'ready' && live.data.active ? stepsKey(props.fixed, live.data) : ''),
@@ -132,55 +135,190 @@ export function NowPanel(props: PanelProps) {
       </>
     );
   }
-  // Last in the columns, wherever the stylesheet shows them.
-  const tiles = (
-    <Tiles facts={data.facts} live={live.data} t={t} language={props.language} memory={data.photoChanges} />
-  );
-  // First in the columns: above the map in a narrow card. Always there, so that
-  // a warning that comes or goes moves nothing after it in the tree.
-  const warnings = (
-    <Warnings warnings={data.facts.warnings} t={t} memory={data.photoChanges} />
-  );
   const cleaning = live.data.active;
   // Another clean than the one the user scrolled starts at its newest step,
-  // also one that began while the columns were not there. Before the steps
+  // also one that began while the zones were not there. Before the steps
   // follow, which they do as they come.
   if (cleaning) {
     forClean(atEnd, live.data.begin);
   }
   return (
     <>
-      {cleaning ? (
-        <CleanHeading {...props} live={live.data} />
-      ) : (
-        <h2>{capitalize(stateText ?? DASH)}</h2>
-      )}
-      {/* The same tree with and without a map, in every form and while a clean
-          starts and ends, so that the map, the steps and the tiles keep their
-          state; the stylesheet places it. */}
-      <NowColumns cleaning={cleaning} follow={follow} atEnd={atEnd} name={t('region.now')}>
-        {warnings}
-        <MapPicture
-          picture={data.mapPicture(live.data.map_entity)}
-          failed={data.failedPictures}
-          shape={data.mapShape}
-          entity={live.data.map_entity ?? ''}
-          zoom={data.mapZoom}
-          fixed={!!props.fixed}
-          overlay={overlay}
-          onHidden={onHidden}
-          t={t}
-        />
-        {cleaning ? (
-          <CleanSteps live={live.data} t={t} fixed={props.fixed} atEnd={atEnd} />
-        ) : (
-          <div class="beside" data-scroll-name={t('now.last_clean')}>
-            <LastClean {...props} />
-          </div>
-        )}
-        {tiles}
-      </NowColumns>
+      <NowZones {...props} live={live.data} atEnd={atEnd} follow={follow} overlay={overlay} onHidden={onHidden} />
       {view}
     </>
   );
+}
+
+/** The cleans of "Before that": none while the history loads, failed or is empty. */
+function earlierOf(props: PanelProps, running: number | null | undefined): RecordSummary[] {
+  const { history } = props.data;
+  return history.status === 'ready' ? earlierCleans(history.data.records, running) : [];
+}
+
+function NowZones(
+  props: PanelProps & {
+    live: Extract<PanelProps['data']['live'], { status: 'ready' }>['data'];
+    atEnd: StickMemory;
+    follow: string;
+    overlay: Parameters<typeof MapPicture>[0]['overlay'];
+    onHidden: () => void;
+  },
+) {
+  const { data, t, live, atEnd, follow, overlay, onHidden, language } = props;
+  const cleaning = live.active;
+  // Details scrolls as a whole where its block does not fit (cramped): the
+  // steps are followed there too, with the same memory, to their own end, not
+  // to "Before that" below them in three columns, which the user scrolls to.
+  const details = useRef<HTMLDivElement>(null);
+  useStickToEnd(details, follow, cleaning, atEnd, () => details.current!.querySelector(':scope > .steps'));
+  // A picture that fails is added to `failedPictures`; "Now" draws again to say so.
+  const [, setFailed] = useState(0);
+  const earlier = earlierOf(props, cleaning ? live.begin : undefined);
+  const place: Place = props.full && props.form === 'wide' ? 'details' : cleaning ? 'a' : 'b';
+  const earlierRef = useRef<HTMLElement>(null);
+  useEarlierFocus(earlierRef, place, details);
+  const before = (where: Place) =>
+    earlier.length > 0 && place === where ? (
+      <PreviousCleans
+        key={where}
+        records={earlier}
+        nav={props.nav}
+        t={t}
+        language={language}
+        sectionRef={earlierRef}
+        place={where === 'details' ? undefined : where}
+      />
+    ) : null;
+
+  const picture = data.mapPicture(live.map_entity);
+  const failed = picture !== null && picture !== 'held' && data.failedPictures.has(picture.url);
+  const noMap = picture === null || failed;
+
+  const shows = [
+    cleaning ? 'this clean' : data.facts.drying !== null && 'station',
+    partsToShow(data.facts.parts).length > 0 && 'parts',
+    earlier.length > 0 && 'before that',
+    Object.values(data.facts.totals).some((value) => value !== null) && 'totals',
+    noMap && 'no map',
+  ].filter((name): name is string => typeof name === 'string');
+  const said = shows.join(', ') || 'none';
+  useEffect(() => {
+    sayOnChange(data.photoChanges, 'roborock-dashboard-card: Now shows: %s', said);
+  }, [said, data.photoChanges]);
+
+  return (
+    <PanelLayout
+      name="now"
+      form={props.form}
+      full={props.full}
+      memory={data.photoChanges}
+      detailsRef={details}
+      arrange={arrange}
+      scroll={{ list: t('region.now'), details: { inner: true, name: t('region.details') } }}
+      list={
+        <>
+          {/* Always there, so that a warning that comes or goes moves nothing after it in the tree. */}
+          <Warnings warnings={data.facts.warnings} t={t} memory={data.photoChanges} />
+          {cleaning ? (
+            <ThisClean live={live} facts={data.facts} state={data.stateText} t={t} language={language} />
+          ) : (
+            <Station drying={data.facts.drying} t={t} />
+          )}
+          {before('a')}
+          <Parts parts={data.facts.parts} t={t} language={language} />
+          {before('b')}
+          <Totals totals={data.facts.totals} t={t} language={language} />
+        </>
+      }
+      stage={
+        <>
+          {noMap && <NoMapLine>{t('now.no_map')}</NoMapLine>}
+          <MapPicture
+            picture={picture}
+            failed={data.failedPictures}
+            shape={data.mapShape}
+            entity={live.map_entity ?? ''}
+            zoom={data.mapZoom}
+            fixed={!!props.fixed}
+            overlay={overlay}
+            onHidden={onHidden}
+            onFailed={() => setFailed((count) => count + 1)}
+            t={t}
+          />
+        </>
+      }
+      details={
+        <>
+          {cleaning ? (
+            <CleanSteps live={live} t={t} fixed={props.fixed} atEnd={atEnd} />
+          ) : (
+            <LastClean {...props} />
+          )}
+          {before('details')}
+        </>
+      }
+    />
+  );
+}
+
+/**
+ * Keeps the focus that was in "Before that" when it loses it. "Before that"
+ * moves between its places when the form crosses three columns or a clean
+ * starts or ends, and so is drawn anew; and a clean of it that became the last
+ * clean (a clean ended before the history had it) leaves it, with "Before that"
+ * itself where it was the only one. The focus goes to the same clean where it
+ * is still listed, else to the section itself, else to the Details of that
+ * clean as the last clean. Read while the old one
+ * is still on the page, at every render.
+ */
+function useEarlierFocus(ref: { current: HTMLElement | null }, place: Place, details: { current: HTMLElement | null }) {
+  const last = useRef(place);
+  const moved = last.current !== place;
+  last.current = place;
+  // The record of the row that had the focus, or null for the section itself.
+  let wanted: { record: string | null; moved: boolean } | null = null;
+  const old = ref.current;
+  if (old && holdsFocus(old)) {
+    const active = (old.getRootNode() as Document | ShadowRoot).activeElement;
+    wanted = { record: active?.closest('[data-record]')?.getAttribute('data-record') ?? null, moved };
+  }
+  const pending = useRef(wanted);
+  pending.current = wanted;
+  useLayoutEffect(() => {
+    const was = pending.current;
+    pending.current = null;
+    if (!was) {
+      return;
+    }
+    const section = ref.current;
+    const found = earlierTarget(section, details.current, was.record);
+    if (found && focusIfLost(found[0])) {
+      console.debug(
+        was.moved && section
+          ? 'roborock-dashboard-card: Earlier moved with the focus; focus to %s'
+          : 'roborock-dashboard-card: a clean of Before that with the focus went; focus to %s',
+        found[1],
+      );
+    }
+  });
+}
+
+/** Where the focus of "Before that" goes (see `useEarlierFocus`), with its name for the log. */
+function earlierTarget(
+  section: HTMLElement | null,
+  details: HTMLElement | null,
+  record: string | null,
+): [HTMLElement, string] | null {
+  const key = record === null ? null : `[data-record="${CSS.escape(record)}"]`;
+  const row = key === null ? null : section?.querySelector<HTMLElement>(key);
+  if (row) {
+    return [row, 'the same clean'];
+  }
+  if (section) {
+    return [section, 'Before that'];
+  }
+  // A row has the focus only where it opens History, as do the Details of the last clean.
+  const action = key === null ? null : details?.querySelector<HTMLElement>(`.last-clean${key} .section-action`);
+  return action ? [action, 'Details'] : null;
 }

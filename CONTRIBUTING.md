@@ -65,14 +65,33 @@ their coverage.
 release that the test plugin pins, because the integration runs on core's copy
 of the library.
 
+Dependabot bumps `pytest-homeassistant` (with the other Python packages; a new
+year's release, such as 2027.1.0, comes in a pull request of its own) and, in a
+separate pull request, the image tag in `dev/compose.yaml`. Sharing one pull
+request would mean moving the whole `pip` entry into a multi-ecosystem group, or
+adding a second `pip` entry for the same directory and branch, and entries of
+one ecosystem and branch may not overlap. It never bumps `python-roborock`.
+`tests/repo/test_ha_pins.py` fails until `python-roborock` equals the version
+that the installed Home Assistant's roborock manifest requires and the image tag
+equals the installed Home Assistant version, and the failing tests name the
+versions. So on a Home Assistant bump take the `pip` pull request and commit
+`python-roborock` and the image tag there by hand, set to the versions the tests
+name. After such a commit Dependabot no longer rebases that pull request, and
+`@dependabot recreate` would drop the hand edits. The image pull request usually
+closes itself once the `pip` one is merged; otherwise close it.
+
 The minimum Home Assistant version (`homeassistant` in `hacs.json`, repeated in
 the README) follows the version policy in [AGENTS.md](AGENTS.md#code).
 
-The tests run against Home Assistant 2026.12 with the `pytest-homeassistant`
-plugin that Home Assistant publishes itself; its version equals the Home
-Assistant version, so bump both together. It replaces
-`pytest-homeassistant-custom-component`, which has no release for Home
-Assistant 2026.11 or newer. Do not install both, as their fixtures overlap.
+The tests run against the Home Assistant release that `pytest-homeassistant`
+pins in `requirements_test.txt`: the plugin that Home Assistant publishes
+itself, whose version is the Home Assistant release it installs. The image in
+`dev/compose.yaml` and `python-roborock` follow that release, and
+`tests/repo/test_ha_pins.py` fails when they do not (see the Dependabot
+paragraph in [Development flow](#development-flow) for the workflow). The
+plugin replaces `pytest-homeassistant-custom-component`, which has no release
+for Home Assistant 2026.11 or newer. Do not install both, as their fixtures
+overlap.
 
 The card bundle is not committed; run `npm run verify` in `card/` (or
 `scripts/wsl_card.sh`) to lint, test (with the coverage minimums) and build it before
@@ -201,6 +220,31 @@ add the `no-e2e` label instead (adding or removing it runs the check again). Pul
 requests of `dependabot[bot]` pass. The check takes its script from the base
 branch, so a change to `scripts/check_e2e.py` takes effect after it is merged.
 
+### Mockups
+
+The boards in `docs/design/card/` show the approved target of the card: static
+HTML pages with invented data, opened in any browser. Their
+[README](docs/design/card/README.md) says what each board shows and which
+regions show a later stage. A change of what the card shows starts on them
+([FRONTEND.md](FRONTEND.md), rule 10).
+
+`wsl -- bash -l scripts/wsl_mockup_guard.sh [board ...]` puts each board beside
+the demo in the board's state; it does not compare them, whoever runs it looks
+at the pictures. A board is named by its file name, with or without `.html` or a
+path; without arguments it takes every board. It renders each board and the
+demo at the same size, in the light and the dark theme, in the Playwright
+container of the browser tests, and writes the two side by side as PNG files
+outside the repository. A phone board that shows two screens is 860 wide and
+stands beside two shots of 390. It fails only when a board or its demo state
+cannot be rendered, also when boards.json names a state, view or theme that the
+demo does not have. At the end it prints the folder, a new one under
+`~/.cache/wsl-builds/roborock-dashboard-guard/` per run, which also holds
+`notes.txt` (what each board was compared with, and text that is cut off or
+wraps), `run.log` and `demo.log`. Old folders there are not pruned; remove them
+by hand. It shares the lock of `wsl_e2e.sh`, so it waits instead of running
+beside the browser tests. CI does not run it, and `scripts/mockup_guard.mjs` is
+a tool outside the card, so the card's lint does not check it.
+
 ## Coverage
 
 Coverage shows what no test runs; it does not show that a test would notice a
@@ -241,9 +285,17 @@ The critical modules are those where a bug costs most or shows least:
   (`scripts/check_*.py`).
 - Card: the websocket client and the hooks that hold the card's state
   (`src/data/`), what turns payloads into text (`src/format/`), the card's
-  configuration (`src/card/config.ts`), asking for an obstacle's photo
-  (`src/ui/obstacles.tsx`), starring and deleting photos
-  (`src/panels/photos/`), and zoom and pan of the map (`src/ui/zoom*.ts`).
+  configuration (`src/card/config.ts`), the pins of a map
+  (`src/ui/obstacles.tsx`), asking for an obstacle's photo and starring and
+  deleting it from a pin (`src/ui/pin-viewer.tsx`), the one photo viewer with
+  its focus, star and delete (`src/ui/media-viewer.tsx`), starring and deleting
+  photos (`src/panels/photos/`), zoom and pan of the map (`src/ui/zoom*.ts`), and the
+  icon map, one glyph for each meaning (`src/ui/icons.ts`), and the blocks of
+  tiles, rows, parts and cleans that Now and History share (`src/ui/blocks.tsx`),
+  and the three zones every panel is laid out in and what scrolls in them
+  (`src/ui/panel-layout.tsx`), and the line "no map" of Now and History
+  (`src/ui/no-map-line.tsx`). Panels reuse these blocks and never copy them
+  ([FRONTEND.md](FRONTEND.md), rule 12).
 
 The rest (entities, the config flow, the release helpers, layout and
 presentation of the card) only has the overall minimums. With today's suites
@@ -343,8 +395,14 @@ is not compared. CI runs the check, and the release workflow runs it with
 `--tag`, which also requires a released changelog section equal to the tag.
 
 Only the repository owner can publish a release: the release job runs only when
-the workflow was triggered by the owner, and `.github/CODEOWNERS` assigns the
-version, changelog, workflow and script files to the owner.
+the workflow was triggered by the owner. The rulesets of `develop` and `main`
+require a pull request and green checks from everyone but repository admins,
+who may bypass them; `develop` also forbids deletion and force-push to
+everyone. Only the owner, the one collaborator, has write access and so can
+merge. `.github/CODEOWNERS` enforces nothing: it asks the
+owner to review a pull request by someone else that changes the version, the
+changelog, the rule files, the pins and configuration, the workflows or the
+scripts.
 
 Releasing is bumping the version and bringing `develop` into `main`; no tag is
 created by hand. To release, with the changes already on `develop` and listed
@@ -373,7 +431,8 @@ under `## [Unreleased]` in `CHANGELOG.md`:
 3. Commit as `chore(release): 0.2.0`, open a pull request into `develop` with
    that title and squash-merge it.
 4. Open a pull request from `develop` into `main`, titled
-   `chore(release): 0.2.0`, and merge it with **Create a merge commit** (never
+   `chore(release): publish 0.2.0` (not the title of step 3, so that `main` does
+   not show two identical lines), and merge it with **Create a merge commit** (never
    squash or rebase), keeping the pull request title as the title of the commit
    and leaving its body empty. The workflow does the rest.
 
@@ -435,7 +494,7 @@ trigger the path filter, so the first release had to be started manually.
 
 If something has to be fixed first, the fix takes the same way as the release:
 a pull request into `develop`, then another one from `develop` into `main`,
-titled `chore(release): X.Y.Z` and merged with a merge commit. The version is
+titled `chore(release): publish X.Y.Z` and merged with a merge commit. The version is
 not released yet, so keep it. If users need to know about the fix, put its entry
 into the `## [X.Y.Z]` section instead of `## [Unreleased]`; otherwise the pull
 request into `develop` gets the `no-changelog` label. The one into `main` needs

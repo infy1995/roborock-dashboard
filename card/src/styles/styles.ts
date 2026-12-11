@@ -1,5 +1,7 @@
 // The styles of the shadow root. Colours and fonts come from the theme of Home
-// Assistant only. Three text sizes: 22, 15 and 13 px. Nothing moves.
+// Assistant only. Five text sizes: 24 planned for the running room (its
+// heading is 22 now), 16 (the name, a headline), 14 (the body, a section's title),
+// 13 (the small chrome) and 12 px (labels). Nothing moves.
 import { TALL } from '../ui/form';
 import { INSET } from '../ui/zoom';
 
@@ -11,26 +13,71 @@ import { INSET } from '../ui/zoom';
 const FIT_WIDTH = 'min(100cqw, 100cqh * var(--map-w, 4) / var(--map-h, 3))';
 const FIT_HEIGHT = 'min(100cqh, 100cqw * var(--map-h, 3) / var(--map-w, 4))';
 
-/** "Now" with a map, and without one (none, or a picture that failed). */
-const MAP = ':has(> .map-frame:not(:empty))';
-const NO_MAP = ':not(:has(> .map-frame:not(:empty)))';
-/** "Now" with warnings. */
-const WARNED = ':has(> .now-warnings)';
 /**
- * "Now" with something for the column left of the map: tiles, warnings, or a
- * clean that runs, whose tiles may come at any time.
+ * The fade of a box that scrolls: its last 24px go to what lies behind it. One
+ * source for the zones (in the panel view only) and for the viewer's dialog.
  */
-const SIDE = ':is(:has(> .tiles), :has(> .now-warnings), .cleaning)';
+const FADE = `-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);`;
 
 export const STYLES = `
 :host {
   display: block;
+  /* The colour of a meaning as text or an icon. On a light card the theme's
+     colour is too faint (the warning orange is 2:1 on white), so it is mixed with
+     the text colour; on a dark card (the host has \`dark\`, from
+     \`hass.themes.darkMode\`) the theme's own colour is used, as on the boards. */
+  --rr-warning-ink: color-mix(in srgb, var(--warning-color) 55%, var(--primary-text-color));
+  --rr-primary-ink: color-mix(in srgb, var(--primary-color) 55%, var(--primary-text-color));
+  /* The primary colour as text on its own tint (a pill): where the ink is under
+     4.5:1 there, as the raw colour of a dark card is (4.25:1), a lighter mix. */
+  --rr-primary-ink-strong: var(--rr-primary-ink);
+  --rr-success-ink: color-mix(
+    in srgb,
+    var(--success-color, #43a047) 55%,
+    var(--primary-text-color)
+  );
+  /* The text of the warnings, on their tint: a stronger mix than the ink, which
+     is for the icon and the lines of a step (5.4:1 on the tint over white). */
+  --rr-warning-ink-strong: color-mix(in srgb, var(--warning-color) 45%, var(--primary-text-color));
+  /* The surfaces, all of the card's own colour (the one a dashboard gives
+     \`ha-card\`), a little towards the text: a section, and a tile or a neutral
+     pill on it, a little more. */
+  --rr-card: var(--ha-card-background, var(--card-background-color, #fff));
+  --rr-section: color-mix(in srgb, var(--rr-card) 95%, var(--primary-text-color));
+  --rr-tile: color-mix(in srgb, var(--rr-card) 90%, var(--primary-text-color));
+  /* The secondary text on a section or a tile, which are darker than the card:
+     Home Assistant's #727272 is 4.34:1 on the section of a light card. */
+  --rr-muted-on-tint: color-mix(in srgb, var(--secondary-text-color) 60%, var(--primary-text-color));
+  /* The favorite yellow, not a theme colour: a named exception of FRONTEND rule 4,
+     as the map's marks. As text or an icon on a light surface it is mixed with
+     the text colour (40% of the yellow: 4.9:1 on a section, 4.7:1 on its tint). */
+  --rr-favorite: #fdd835;
+  --rr-favorite-ink: color-mix(in srgb, var(--rr-favorite) 40%, var(--primary-text-color));
+  /* The error colour as text (the answer of a delete or an unstar question). The
+     plain red is under 4.5:1 in both themes (4.3:1 on white, 4.0:1 on a dark
+     card), so it is mixed with the text colour in both: darker on a light card,
+     lighter on a dark one (6.4:1 and 5.2:1). */
+  --rr-error-ink: color-mix(in srgb, var(--error-color, #db4437) 75%, var(--primary-text-color));
+  /* The keyboard's focus on a photo tile: the outline's primary colour. On a
+     dark card that is the colour of the ring of the shown photo, so there it is
+     white (the owner's decision, a named exception of FRONTEND rule 4). */
+  --rr-photo-focus: var(--primary-color);
+}
+:host([dark]) {
+  --rr-favorite-ink: var(--rr-favorite);
+  --rr-warning-ink: var(--warning-color);
+  --rr-warning-ink-strong: var(--warning-color);
+  --rr-primary-ink: var(--primary-color);
+  --rr-primary-ink-strong: color-mix(in srgb, var(--primary-color) 70%, var(--primary-text-color));
+  --rr-success-ink: var(--success-color, #43a047);
+  --rr-photo-focus: #fff;
 }
 ha-card {
   display: block;
   padding: 16px;
   color: var(--primary-text-color);
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -61,21 +108,92 @@ button:focus-visible {
   outline: 2px solid var(--primary-color);
   outline-offset: 2px;
 }
+/* The name, the state in a pill, and the battery at the right edge. The row wraps,
+   so a long state takes a line of its own and is not cut. */
 header {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 12px;
+  align-items: center;
+  gap: 6px 12px;
+}
+:is(.narrow, .split) header {
+  column-gap: 10px;
 }
 .name {
+  font-size: 16px;
   font-weight: 500;
 }
-/* The level with a battery that it fills, in the colour of a warning when low. */
+/* The word that only assistive technology reads. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* A small pill: a tint of its tone over the card's colour (over the section's,
+   inside one), opaque, so that the text on it is measured against it. */
+.chip {
+  --chip-base: var(--rr-card);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.section .chip {
+  --chip-base: var(--rr-section);
+}
+.chip-primary {
+  --tone: var(--primary-color);
+  background: color-mix(in srgb, var(--tone) 16%, var(--chip-base));
+  color: var(--rr-primary-ink-strong);
+}
+.chip-warning {
+  --tone: var(--warning-color);
+  background: color-mix(in srgb, var(--tone) 16%, var(--chip-base));
+  color: var(--rr-warning-ink-strong);
+}
+.chip-neutral {
+  --tone: var(--secondary-text-color);
+  background: var(--rr-tile);
+  color: var(--rr-muted-on-tint);
+}
+.chip-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+.chip-dot.success {
+  background: var(--success-color, #43a047);
+}
+/* In the header the pill is 26px high, or higher where its text wraps. */
+.state-pill {
+  height: auto;
+  min-height: 26px;
+  border-radius: 13px;
+  font-size: 13px;
+  line-height: 18px;
+}
+/* The level with a battery that it fills, at the right edge; the colour of a
+   warning when low (the icon raw, the text in the ink). */
 .battery {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 4px;
+  margin-left: auto;
+}
+.battery.low {
+  color: var(--rr-warning-ink);
 }
 .battery-icon {
   flex: none;
@@ -106,67 +224,149 @@ header {
   color: var(--secondary-text-color);
   font-size: 13px;
 }
+/* The tabs: 44px high, 4px apart and 14px of padding each; on a phone each takes an
+   equal share of the row. The icon of a tab before its label, both in the
+   colour of the tab; the current one in the primary ink with a 2px line (the
+   raw colour: a line is decoration). */
 nav {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 20px;
-  margin-top: 4px;
+  gap: 4px;
+  margin-top: 12px;
   border-bottom: 1px solid var(--divider-color);
 }
 nav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 14px;
   border-bottom: 2px solid transparent;
   color: var(--secondary-text-color);
 }
 nav button[aria-current] {
   border-bottom-color: var(--primary-color);
-  color: var(--primary-text-color);
+  color: var(--rr-primary-ink);
 }
+:is(.narrow, .split) nav {
+  gap: 0;
+}
+:is(.narrow, .split) nav button {
+  flex: 1;
+  min-width: 0;
+  justify-content: center;
+  padding: 0;
+}
+/* 12px between the tabs and the first block of every tab. A docked "Now" starts
+   with its columns, whose first block has no margin of its own, so that the gap
+   is the same whatever that block is (the warnings, the map, the clean or the
+   tiles). */
 .panel {
-  padding-top: 16px;
+  padding-top: 12px;
 }
-.summary, .panel > .secondary, .clean-facts > .secondary {
+.panel > .secondary {
   margin-top: 4px;
 }
 .notice {
   color: var(--secondary-text-color);
 }
-/* The one section of every panel (ui/section.tsx): a thin frame, the same
-   padding and a small quiet title; the sections of a group 16 px apart. Rows of
-   a list inside may have thin lines between them, never along the frame. */
+/* The one section of every panel (ui/section.tsx): a filled surface without a
+   border (the card's colour a little towards its text), 16px of padding, 12px
+   between its head and its content, and the sections of a group 12px apart.
+   Rows of a list inside may have thin lines between them. Inside it the
+   secondary text is the one that holds its contrast on the section. */
 .section {
+  --secondary-text-color: var(--rr-muted-on-tint);
   box-sizing: border-box;
-  padding: 8px 16px 12px;
-  border: 1px solid var(--divider-color);
-  /* The radius of the theme's cards, at most that of a small frame. A panel
-     view makes its card square and keeps the theme's radius aside. */
-  border-radius: min(var(--restore-card-border-radius, var(--ha-card-border-radius, 12px)), 8px);
+  padding: 16px;
+  border: 0;
+  background: var(--rr-section);
+  /* The radius of the theme's cards, at most 12px. A panel view makes its card
+     square and keeps the theme's radius aside. */
+  border-radius: min(var(--restore-card-border-radius, var(--ha-card-border-radius, 12px)), 12px);
 }
 .section + .section {
-  margin-top: 16px;
+  margin-top: 12px;
 }
+/* The title: 14px, in the primary text colour, its icon in the secondary one. */
 .section-title {
-  padding: 4px 0;
-  color: var(--secondary-text-color);
-  font-size: 13px;
+  padding: 0;
+  color: var(--primary-text-color);
+  font-size: 14px;
   font-weight: 500;
   /* Whole pixels, so that what scrolls below ends where its last line does. */
   line-height: 20px;
 }
-/* The warnings: the one variant, in the warning colour. */
+.section > .section-title + * {
+  margin-top: 12px;
+}
+/* The warnings: the one variant, a tinted block without a head. The tint is
+   opaque, so that a list that scrolls under it does not show through. */
 .section-warning {
-  border-color: var(--warning-color);
+  background: color-mix(in srgb, var(--warning-color) 12%, var(--rr-section));
+  color: var(--rr-warning-ink-strong);
+}
+/* Icon and title on the left, an optional note and action on the right; 12px
+   between the head and what follows. */
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--secondary-text-color);
+}
+.section-head > .section-title {
+  flex: 1;
+  min-width: 0;
+}
+/* The small text in the secondary colour: the note of a section head, the
+   label of a day and, in Photos, the label of the kinds and the line under the
+   filters. The head's note keeps the line height of the head. */
+.section-note, .day-label, .photo-filter-kinds, .photo-line {
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.day-label, .photo-filter-kinds, .photo-line {
+  line-height: 16px;
+}
+.section-action {
+  min-height: 40px;
+  margin-block: -10px;
+  padding: 0 4px;
+  color: var(--rr-primary-ink);
+  font-size: 13px;
+}
+/* Number tiles: a tinted area without a border, as many in a row as are 120px wide. */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+.stat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--rr-tile);
+}
+.stat > .icon {
+  flex: none;
+  color: var(--secondary-text-color);
+}
+.stat-label {
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.stat-value {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 .section dl {
   border-top: 0;
 }
 .section dl > div:last-child {
   border-bottom: 0;
-}
-.last-clean > p {
-  margin-top: 4px;
-}
-h2 + .notice, h2 + .now-columns > .beside:first-child > .notice {
-  margin-top: 8px;
 }
 ol, ul {
   list-style: none;
@@ -184,7 +384,7 @@ ol, ul {
 }
 .step {
   display: grid;
-  grid-template-columns: 3em 12px minmax(0, 1fr);
+  grid-template-columns: 3em 28px minmax(0, 1fr);
   column-gap: 8px;
 }
 .step time {
@@ -212,17 +412,22 @@ ol, ul {
   color: var(--secondary-text-color);
   font-size: 13px;
 }
-/* The line through the markers, from the first one to the last. */
+/* The column of the nodes, with the line through them from the first one to the
+   last: 2px, behind the nodes, which are opaque. */
 .marker {
   position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
 }
 .marker::before {
   content: '';
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 50%;
-  border-left: 1px solid var(--divider-color);
+  left: calc(50% - 1px);
+  width: 2px;
+  background: var(--divider-color);
 }
 .timeline > li:first-child > .step:first-child .marker::before,
 .timeline > li:first-child > ol:first-child > li:first-child .marker::before {
@@ -232,97 +437,193 @@ ol, ul {
 .timeline > li:last-child > ol:last-child > li:last-child .marker::before {
   bottom: calc(100% - 18px);
 }
-.marker::after {
-  content: '';
-  position: absolute;
-  top: 18px;
-  left: 50%;
+/* A round node with the icon of the step, tinted by its kind: a room start in the
+   primary colour, a problem in the warning colour, a finish in the colour of
+   completed, the others quiet. The tint is mixed over the section, so that it is
+   opaque and hides the line. The icon is a darker mix of the colour, so that it
+   reads in the light theme too. */
+.node {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
   box-sizing: border-box;
-  width: 7px;
-  height: 7px;
-  border: 1px solid var(--secondary-text-color);
+  width: 28px;
+  height: 28px;
+  margin-top: 4px;
   border-radius: 50%;
-  background: var(--card-background-color);
-  transform: translate(-50%, -50%);
+  background: color-mix(in srgb, var(--tone) 18%, var(--rr-section));
+  color: var(--ink);
 }
-.big .marker::after {
-  width: 10px;
-  height: 10px;
-  background: var(--secondary-text-color);
+.node.start {
+  --tone: var(--primary-color);
+  --ink: var(--rr-primary-ink);
 }
-/* A problem: a diamond in the warning colour; the text says what it is. */
-.warning .marker::after {
-  width: 9px;
-  height: 9px;
-  border: 0;
-  border-radius: 0;
-  background: var(--warning-color);
-  transform: translate(-50%, -50%) rotate(45deg);
+.node.finish {
+  --tone: var(--success-color, #43a047);
+  --ink: var(--rr-success-ink);
 }
+.node.warning {
+  --tone: var(--warning-color);
+  --ink: var(--rr-warning-ink);
+}
+.node.other {
+  background: var(--rr-tile);
+  color: var(--secondary-text-color);
+}
+/* A problem is told by the colour of its node and label and its icon; the label
+   is not underlined. */
 .warning .step-label {
-  text-decoration: underline 2px var(--warning-color);
-  text-underline-offset: 4px;
+  color: var(--rr-warning-ink);
 }
 /* The room being cleaned, the one thing that stands out. */
 .current .step-label {
-  color: var(--primary-color);
+  color: var(--rr-primary-ink);
   font-weight: 700;
 }
-.current .marker::after {
-  width: 12px;
-  height: 12px;
-  border: 0;
-  background: var(--primary-color);
-  box-shadow: 0 0 0 3px var(--card-background-color), 0 0 0 4px var(--primary-color);
+.current .node {
+  box-shadow: 0 0 0 2px var(--rr-section), 0 0 0 4px var(--primary-color);
 }
-/* The history: days as headings, a clean per row. */
-.day li + li {
+/* The days of a list (DayGroups of ui/blocks.tsx: the cleans of History, the
+   photos of Photos): each under a quiet 12px label (a group label, not a
+   heading), a divider above every day but the first. In History's one section
+   the label lines up with the text of the rows, which have 8px of padding and a
+   radius of 8px and no divider between them; the shown one is tinted, its time
+   in the strong ink, as its 12px in the plain ink are just under 4.5:1 on the
+   tint. The pressed filter of Photos has the same tint and ink. */
+.day + .day {
+  margin-top: 4px;
   border-top: 1px solid var(--divider-color);
+}
+.day-label {
+  display: block;
+  padding: 6px 0;
+}
+.cleans .day-label {
+  padding-inline: 8px;
+}
+.day + .day > .day-label {
+  padding-top: 10px;
+}
+.cleans ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cleans .record {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  padding: 8px;
+  border-radius: 8px;
+}
+.cleans .record[aria-current], .photo-filter[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-section));
+}
+.cleans .record[aria-current] time, .photo-filter[aria-pressed='true'],
+.photo-filter[aria-pressed='true'] .photo-filter-count {
+  color: var(--rr-primary-ink-strong);
+}
+/* The chevron of a row that opens the clean in place of the list: only on a
+   phone, in the secondary colour (3:1 on the section). */
+.record-chevron {
+  display: none;
+  color: var(--secondary-text-color);
+}
+:is(.narrow, .split) .cleans .record {
+  grid-template-columns: 44px minmax(0, 1fr) auto auto;
+}
+:is(.narrow, .split) .cleans .record-chevron {
+  display: grid;
 }
 .record {
   display: grid;
-  grid-template-columns: 3em minmax(0, 1fr);
+  grid-template-columns: 3em minmax(0, 1fr) auto;
   column-gap: 8px;
-  align-items: baseline;
+  align-items: center;
+  box-sizing: border-box;
   width: 100%;
+  min-height: 40px;
   padding: 8px 0;
   color: var(--primary-text-color);
   line-height: 21px;
   text-align: left;
 }
+/* How the clean ended: its icon, in the colour of what it means. */
+.record-state {
+  display: grid;
+  color: var(--rr-success-ink);
+}
+.record-state.interrupted {
+  color: var(--rr-warning-ink);
+}
+/* Beside the last clean the time comes with its day, in a track as wide for every
+   row so that the areas line up; the board's 92px plus 8px, as a short date with
+   a weekday (Wed 10.06, 10:00) is wider than the board's text, on one line as on
+   the board. */
+.previous-clean {
+  grid-template-columns: 100px minmax(0, 1fr) auto;
+}
+.record.previous-clean time {
+  white-space: nowrap;
+}
+/* The boards' 12px: at 13px the widest day of "Before that" (Mon 15.06, 08:45)
+   is 101px. */
 .record time {
   color: var(--secondary-text-color);
-  font-size: 13px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 .record-line {
   display: block;
 }
-/* An interrupted clean: the diamond of a problem, and the word. */
-.interrupted {
+/* What a clean did (the area in the time), 500 as the boards draw it in every
+   list of cleans; how it started below it, quiet. */
+.record-text > .record-line:first-child {
+  font-weight: 500;
+}
+/* How a clean ended (ui/blocks.tsx ResultMark): its icon, in the colour of what
+   it means, and its word, 13px, beside the headline of the clean
+   (CleanHeadline), which wraps it under itself where the line is too narrow. */
+.clean-headline {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--primary-text-color);
+}
+.result-mark {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
   color: var(--primary-text-color);
   font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
 }
-.interrupted::before {
-  content: '';
-  flex: none;
-  width: 7px;
-  height: 7px;
-  margin-left: 1px;
-  background: var(--warning-color);
-  transform: rotate(45deg);
+.result-mark.completed > .icon {
+  color: var(--rr-success-ink);
+}
+.result-mark.interrupted > .icon {
+  color: var(--rr-warning-ink);
 }
 .history > .notice:first-child:not(:last-child) {
   margin-bottom: 12px;
 }
-.history > .notice:not(:first-child), .back + .notice {
+.history > .notice:not(:first-child) {
   margin-top: 12px;
 }
+/* The way back of an opened clean on a phone: "‹ History", 44px high, in the
+   primary ink. */
 .back {
-  margin-top: -8px;
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  color: var(--rr-primary-ink);
+}
+.back > .icon {
+  flex: none;
 }
 dl {
   max-width: 40rem;
@@ -363,7 +664,7 @@ dt {
   max-height: var(--map-max-height, 28rem);
   /* High enough for the buttons on the map, also with a very low map, which
      then lies in its middle. */
-  min-height: calc(32px + 2 * 8px);
+  min-height: calc(44px + 2 * 8px);
   /* A drag and a double click are for the map, not for selecting. */
   -webkit-user-select: none;
   user-select: none;
@@ -446,8 +747,8 @@ dt {
   box-sizing: border-box;
   width: ${FIT_WIDTH};
   height: ${FIT_HEIGHT};
-  min-width: calc(32px + 2 * 8px);
-  min-height: calc(32px + 2 * 8px);
+  min-width: calc(44px + 2 * 8px);
+  min-height: calc(44px + 2 * 8px);
   padding: 8px;
   display: flex;
   justify-content: flex-end;
@@ -462,6 +763,12 @@ dt {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 4px;
+  box-sizing: border-box;
+  padding: 4px;
+  border-radius: 12px;
+  /* The section's colour mixed with transparency, so that the map shows faintly
+     through; not opacity, which would fade the buttons. */
+  background: color-mix(in srgb, var(--rr-section) 92%, transparent);
   max-width: 100%;
   pointer-events: auto;
   /* Not the one of a map to drag, between the buttons. */
@@ -472,16 +779,14 @@ dt {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   min-height: 0;
   padding: 0;
-  border: 1px solid var(--divider-color);
+  border: 0;
   border-radius: 8px;
-  background: var(--card-background-color);
+  background: none;
   color: var(--primary-text-color);
-  font-size: 22px;
-  line-height: 1;
 }
 .map-controls button[aria-disabled] {
   color: var(--disabled-text-color, var(--secondary-text-color));
@@ -489,11 +794,8 @@ dt {
   cursor: default;
 }
 .map-controls svg {
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
+  width: 20px;
+  height: 20px;
 }
 /* An obstacle on the map (ui/obstacles.tsx): a teardrop whose tip is
    where it lies. It is --pin wide, a twentieth of the shown map from 32 to 56 px,
@@ -561,12 +863,15 @@ dt {
 .map-pin:focus-visible .pin-focus {
   display: inline;
 }
-/* The view of an obstacle (ui/obstacles.tsx), a modal dialog with
-   styles of its own: the forms of the card do not reach it. On a small screen it
-   fills it, as an opened photo fills the card, with "Back" on top; otherwise it
-   is a box in the middle over the dimmed page, closed with its X. Its content
-   fills it, so that a click beside it is one on the dialog itself. */
-.obstacle-dialog {
+/* The photo viewer (ui/media-viewer.tsx), over the card a modal dialog with
+   styles of its own: the forms of the card do not reach it. Where the window is
+   small (600px wide or 500px high) it fills it, with "Back" on top; otherwise
+   it is a box in the middle over the dimmed page, closed with its X. Its content
+   fills it, so that a click beside it is one on the dialog itself. In a low
+   window the dialog is the one box that scrolls; nothing inside it does. Inline
+   (beside the grid of Photos) it is the same viewer on the surface of its zone,
+   without a box of its own. */
+dialog.media-viewer {
   box-sizing: border-box;
   width: min(56rem, calc(100vw - 48px));
   max-width: none;
@@ -580,96 +885,254 @@ dt {
   overflow: auto;
   overscroll-behavior: contain;
 }
-.obstacle-dialog::backdrop {
+.media-viewer::backdrop {
   background: rgba(0, 0, 0, 0.55);
 }
-.obstacle-view {
+/* The fade of a box that scrolls (as the zones'), here for the dialog, which is
+   outside the zones. */
+.media-viewer[data-scroll-name][data-more] {
+  ${FADE}
+}
+.viewer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+dialog > .viewer {
   box-sizing: border-box;
   min-height: 100%;
-  padding: 8px 16px 20px;
-  container-type: inline-size;
+  padding: 16px;
 }
-.obstacle-bar {
-  display: flex;
-  justify-content: flex-end;
-}
-.obstacle-back {
-  display: none;
-}
-.obstacle-close {
+.viewer-head {
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 12px;
+}
+.viewer-title {
+  flex: 1;
+  min-width: 0;
+}
+.viewer-title h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 22px;
+}
+.viewer-line {
+  margin: 0;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+  line-height: 16px;
+}
+/* The row of the pills under the picture, as high as they are also without them:
+   where a photo is not saved it says so there. */
+.viewer-row {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+}
+.viewer-not-saved {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.viewer-not-saved > .icon {
+  flex: none;
+}
+/* The kind's glyph, white on a disc of its colour, as the pins of the map: those
+   colours keep 3:1 with white in every theme. */
+.viewer-kind {
+  display: grid;
+  flex: none;
+  place-items: center;
   width: 40px;
-  margin-right: -8px;
+  height: 40px;
   border-radius: 50%;
+  color: #fff;
+}
+.icon-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--rr-tile);
   color: var(--primary-text-color);
 }
-.obstacle-close svg {
-  width: 22px;
-  height: 22px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
+.icon-button[aria-disabled] {
+  cursor: default;
 }
-/* The picture whole in a frame of 4:3, as an opened photo is shown. */
-.obstacle-frame {
+.viewer-back {
+  display: none;
+  background: none;
+}
+/* The picture whole in its frame, 16:9, at most 60% of the window high, with
+   Previous and Next over it and where it is among the photos. */
+.viewer-frame {
+  position: relative;
+  touch-action: pan-y;
+}
+.viewer-picture {
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  aspect-ratio: 4 / 3;
-  border-radius: 8px;
-  background: var(--secondary-background-color);
+  aspect-ratio: 16 / 9;
+  max-height: 60vh;
+  max-height: 60dvh;
+  border-radius: 12px;
+  background: #000;
 }
-.obstacle-frame img {
-  display: block;
+/* The frame fills the box that holds it, whatever its own proportions. */
+.viewer-picture > .photo-frame,
+.viewer-strip-item > .photo-frame {
   width: 100%;
   height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+.viewer-picture > .photo-frame {
+  background: none;
+}
+.viewer-picture .photo-frame img {
   object-fit: contain;
 }
-.obstacle-message {
+.viewer-picture .photo-missing {
+  color: #fff;
+  font-size: 14px;
+  line-height: 20px;
+}
+/* What there is instead of a picture, on the black of the frame. */
+.viewer-message {
+  margin: 0;
   padding: 16px;
-  color: var(--secondary-text-color);
+  color: #fff;
   text-align: center;
 }
-.obstacle-facts {
-  margin-top: 16px;
+/* Over the picture, whatever it shows: white on a dark see-through disc. */
+.viewer-step, .viewer-open {
+  position: absolute;
+  background: rgba(20, 20, 20, 0.72);
+  color: #fff;
 }
-.obstacle-facts > .secondary {
-  margin-top: 4px;
+.viewer-step {
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  margin-top: -24px;
 }
-.obstacle-steps {
+/* "Open full view" of the photo beside the grid, in its lower right corner. */
+.viewer-open {
+  right: 8px;
+  bottom: 8px;
+}
+/* Beside the grid the picture fills the width of its zone, in 4:3. */
+.inline .viewer-picture {
+  aspect-ratio: 4 / 3;
+  max-height: none;
+  border-radius: 8px;
+}
+.viewer-step.previous {
+  left: 12px;
+}
+.viewer-step.next {
+  right: 12px;
+}
+.viewer-step[aria-disabled] {
+  color: #8a8a8a;
+}
+.viewer-position {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(20, 20, 20, 0.72);
+  color: #fff;
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  transform: translateX(-50%);
+}
+/* Star and delete: pills with the action's words. A starred photo's is in the
+   favorite colour on its tint. */
+.viewer-actions {
   display: flex;
   flex-wrap: wrap;
+  gap: 8px;
+}
+/* The filters of Photos on a phone are pills too, the small variant
+   (photos-phone): 13px, 14px at the sides, 6px between name and count. */
+.pill, :is(.narrow, .split) .photo-filter {
+  display: inline-flex;
   align-items: center;
-  gap: 0 16px;
-  margin-top: 8px;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 0 16px 0 12px;
+  border: 1px solid var(--divider-color);
+  border-radius: 999px;
+  font-size: 14px;
+  line-height: 20px;
 }
-.obstacle-steps span {
-  color: var(--secondary-text-color);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
+/* The filter has its colour of its own (pressed: the strong primary ink). */
+.pill {
+  color: var(--primary-text-color);
 }
-.obstacle-steps button[aria-disabled] {
+.pill.favorite {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--rr-favorite) 14%, var(--card-background-color));
+  color: var(--rr-favorite-ink);
+}
+.pill.danger {
+  color: var(--rr-error-ink);
+  font-weight: 500;
+}
+/* While a change is on its way. */
+.pill[aria-disabled] {
   opacity: 0.6;
   cursor: default;
 }
-/* The picture as wide as the box leaves it beside the facts. */
-@container (min-width: 36rem) {
-  .obstacle-body {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(12rem, 16rem);
-    gap: 20px;
-    align-items: start;
-  }
-  .obstacle-facts {
-    margin-top: 0;
-  }
+.viewer-question {
+  padding-top: 12px;
+  border-top: 1px solid var(--divider-color);
+}
+.viewer-question p {
+  margin: 0 0 8px;
+}
+/* The photos around the shown one, at most seven (four on a full screen), none
+   of them cut off: the strip moves with the shown one and never scrolls. */
+.viewer-strip {
+  display: flex;
+  gap: 8px;
+}
+.viewer-strip-item {
+  display: grid;
+  flex: 0 1 88px;
+  place-items: center;
+  min-width: 0;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--rr-tile);
+}
+.viewer-strip-item > .viewer-kind, .viewer-strip-item .photo-frame > .viewer-kind {
+  width: 32px;
+  height: 32px;
+}
+.viewer-strip-item .photo-frame {
+  display: grid;
+  place-items: center;
+}
+.viewer-strip-item[aria-current] {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
 }
 @media (max-width: 600px), (max-height: 500px) {
-  .obstacle-dialog {
+  dialog.media-viewer {
     width: 100%;
     height: 100%;
     height: 100dvh;
@@ -678,22 +1141,33 @@ dt {
     border-radius: 0;
     box-shadow: none;
   }
-  .obstacle-view {
+  dialog > .viewer {
     padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
       max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   }
-  .obstacle-bar {
-    justify-content: flex-start;
+  .viewer-back {
+    display: grid;
   }
-  .obstacle-back {
-    display: block;
-  }
-  .obstacle-close {
+  .viewer-close, .viewer-head > .viewer-kind {
     display: none;
   }
-  /* A low screen: the picture no higher than the screen leaves it. */
-  .obstacle-frame {
-    max-height: calc(100dvh - 72px);
+  dialog .viewer-picture {
+    aspect-ratio: 4 / 3;
+  }
+  /* Four equal places, also for fewer items. */
+  .viewer-strip-item {
+    flex: 0 1 calc((100% - 24px) / 4);
+  }
+  .viewer-step {
+    width: 44px;
+    height: 44px;
+    margin-top: -22px;
+  }
+  .viewer-step.previous {
+    left: 8px;
+  }
+  .viewer-step.next {
+    right: 8px;
   }
 }
 /* Drawn over the picture, which would cover an outline inside the view; one
@@ -701,13 +1175,17 @@ dt {
 .map-view:focus-visible {
   outline: none;
 }
-.map-view:focus-visible::after {
+/* A layer over a picture, for what the picture would cover: the focus of the
+   map's view and the ring of a photo tile (each draws its own line). */
+.map-view:focus-visible::after, .photo-tile[aria-current]::after {
   content: '';
   position: absolute;
   inset: 0;
-  border: 2px solid var(--primary-color);
   border-radius: inherit;
   pointer-events: none;
+}
+.map-view:focus-visible::after {
+  border: 2px solid var(--primary-color);
 }
 /* A picture that failed to load leaves the frame empty: it takes no room. */
 .map-frame:empty {
@@ -717,8 +1195,13 @@ dt {
   border-radius: inherit;
   background: var(--secondary-background-color);
 }
-.steps > .secondary {
+.steps-empty > .secondary {
   margin-top: 4px;
+}
+/* The steps of the section "Timeline" (StepsSection: the clean in progress and
+   a past clean) start right under its head, as the boards draw them. */
+.steps-list > .timeline {
+  margin-top: 0;
 }
 /* The panel is the container whose width decides the columns of "Now". */
 .panel {
@@ -733,216 +1216,72 @@ dt {
   max-width: 100rem;
   margin-inline: auto;
 }
-/* "Now": the map, the clean (its steps, or the last clean) and the tiles, in
-   this order in the page. Stacked in a narrow card. Otherwise the map has the
-   first column and spans both rows, and the clean and the tiles below it share
-   the second; in a wide card that one has a fixed width and the map gets the
-   rest. Without a map (none, or a picture that failed) the clean and the tiles
-   share the width, and one alone is not left in half of it. The form is a class
-   of the shell, which measures the card (ui/form.ts). From 1400 px of panel the
-   tiles stand left of the map (below). */
-.split .now-columns:has(> .map-frame:not(:empty)),
-.medium .now-columns:has(> .map-frame:not(:empty)),
-.wide .now-columns:has(> .map-frame:not(:empty)),
-.split .now-columns:has(> .tiles),
-.medium .now-columns:has(> .tiles),
-.wide .now-columns:has(> .tiles) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-.wide .now-columns:has(> .map-frame:not(:empty)) {
-  grid-template-columns: minmax(0, 1fr) 22rem;
-}
-/* In columns all start at the same top, 16 px below the heading. */
-:is(.split, .medium, .wide) .now-columns:is(${MAP}, :has(> .tiles)) {
-  margin-top: 16px;
-}
-:is(.split, .medium, .wide) .now-columns:is(${MAP}, :has(> .tiles)) > * {
-  margin-top: 0;
-}
-/* The second row takes what the map is higher than the clean. */
-.now-columns:has(> .map-frame:not(:empty)):has(> .tiles) {
-  grid-template-rows: auto 1fr;
-}
-.now-columns:has(> .map-frame:not(:empty)):has(> .tiles) > .map-frame {
-  grid-column: 1;
-  grid-row: 1 / span 2;
-}
-.now-columns:has(> .map-frame:not(:empty)):has(> .tiles) > :is(.steps, .beside) {
-  grid-column: 2;
-  grid-row: 1;
-}
-.now-columns:has(> .map-frame:not(:empty)):has(> .tiles) > .tiles {
-  grid-column: 2;
-  grid-row: 2;
-}
-/* Below the clean the gap of the grid is enough; stacked they keep their margin. */
-:is(.split, .medium, .wide) .now-columns:has(> .map-frame:not(:empty)):has(> .tiles) > .tiles {
-  margin-top: 0;
-}
-/* The warnings come first: under the heading, above the map. Beside a map at the
-   top of the column of the clean, so that the map keeps its size; without a map
-   above the rest, as wide as it. */
-.now-warnings {
-  margin-top: 16px;
-}
-.now-columns${NO_MAP} > .now-warnings ~ :is(.steps, .beside) {
-  margin-top: 16px;
-}
-.now-columns${MAP}${WARNED} {
-  grid-template-rows: auto 1fr;
-}
-.now-columns${MAP}${WARNED}:has(> .tiles) {
-  grid-template-rows: auto auto 1fr;
-}
-:is(.split, .medium, .wide) .now-columns${MAP}${WARNED} > .map-frame {
-  grid-column: 1;
-  grid-row: 1 / -1;
-}
-:is(.split, .medium, .wide) .now-columns${MAP}${WARNED} > .now-warnings {
-  grid-column: 2;
-  grid-row: 1;
-  margin-top: 0;
-}
-:is(.split, .medium, .wide) .now-columns${MAP}${WARNED} > :is(.steps, .beside) {
-  grid-column: 2;
-  grid-row: 2;
-}
-:is(.split, .medium, .wide) .now-columns${MAP}${WARNED} > .tiles {
-  grid-column: 2;
-  grid-row: 3;
-}
-.now-columns${NO_MAP} > .now-warnings {
-  grid-column: 1 / -1;
-}
-/* There the gap of the grid is enough. */
-:is(.split, .medium, .wide) .now-columns${NO_MAP}:has(> .tiles) > .now-warnings ~ :is(.steps, .beside) {
-  margin-top: 0;
-}
-/* Three columns: the warnings and the tiles, the map and the clean. Also while a
-   clean runs without anything for the left column yet, so that the columns do
-   not change when something comes. Without a map the tiles are left of the
-   clean, which share the width. */
-@container panel (min-width: 1400px) {
-  .wide .now-columns${MAP}${SIDE} {
-    grid-template-columns: 18rem minmax(0, 1fr) 22rem;
-    grid-template-rows: auto;
-  }
-  .wide .now-columns${MAP}${SIDE} > .tiles {
-    grid-column: 1;
-    grid-row: 1;
-    margin-top: 0;
-  }
-  .wide .now-columns${MAP}${SIDE} > .map-frame {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .wide .now-columns${MAP}${SIDE} > :is(.steps, .beside) {
-    grid-column: 3;
-  }
-  .wide .now-columns${MAP}${SIDE}${WARNED} {
-    grid-template-rows: auto 1fr;
-  }
-  .wide .now-columns${MAP}${SIDE}${WARNED} > .now-warnings {
-    grid-column: 1;
-    grid-row: 1;
-    margin-top: 0;
-  }
-  .wide .now-columns${MAP}${SIDE}${WARNED} > .tiles {
-    grid-row: 2;
-    margin-top: 0;
-  }
-  .wide .now-columns${MAP}${SIDE}${WARNED} > :is(.map-frame, .steps, .beside) {
-    grid-row: 1 / -1;
-  }
-  .wide .now-columns${NO_MAP}${WARNED}:has(> .tiles) > :is(.tiles, .steps, .beside) {
-    grid-row: 2;
-  }
-  .wide .now-columns:not(:has(> .map-frame:not(:empty))):has(> .tiles) > .tiles {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  .wide .now-columns:not(:has(> .map-frame:not(:empty))):has(> .tiles) > :is(.steps, .beside) {
-    grid-column: 2;
-    grid-row: 1;
-  }
-}
-/* The tiles: each with a short title, its rows quiet and aligned. */
-.tiles {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin-top: 16px;
-}
-.tiles > .section + .section {
-  margin-top: 0;
-}
-.tile dl {
-  max-width: none;
-  margin-top: 0;
-}
-.tile dl > div {
-  grid-template-columns: minmax(0, 1fr) auto;
-  padding: 4px 0;
-  border-bottom: 0;
-}
-.tile dd {
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-/* A warning: a diamond in the warning colour. */
+/* A warning: its icon (the ink of the warning) and its text, in the strong ink. */
 .now-warnings li {
-  position: relative;
-  padding: 4px 0 4px 18px;
-  line-height: 21px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 20px;
 }
-.now-warnings li::before {
-  content: '';
-  position: absolute;
-  top: 11px;
-  left: 1px;
-  width: 8px;
-  height: 8px;
-  background: var(--warning-color);
-  transform: rotate(45deg);
+.now-warnings li + li {
+  margin-top: 4px;
+}
+.now-warnings li > .icon {
+  flex: none;
+  color: var(--rr-warning-ink);
 }
 /* A part: its name and what is left, with a thin bar of its life below. */
 .part {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 12px;
-  align-items: baseline;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  column-gap: 10px;
+  row-gap: 6px;
+  align-items: center;
   padding: 6px 0;
   line-height: 21px;
 }
-/* The share left on the first line, at the right whatever the name does; the
-   hours used below, small and quiet. */
+.part > .icon {
+  color: var(--secondary-text-color);
+}
+/* A part that is due: its icon and the word in the warning colour. */
+.part.due > .icon {
+  color: var(--rr-warning-ink);
+}
+/* The name with the hours used of its life below, small and quiet; the share
+   left at the right whatever the name does. */
+.part-text {
+  display: flex;
+  flex-direction: column;
+}
 .part-left {
-  grid-column: 2;
-  grid-row: 1;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 .part-used {
-  grid-column: 1 / -1;
   color: var(--secondary-text-color);
   font-size: 13px;
   line-height: 18px;
   font-variant-numeric: tabular-nums;
 }
 .part-left.replace {
-  color: var(--error-color, #db4437);
+  color: var(--rr-warning-ink);
   font-weight: 500;
 }
 .part-bar {
-  grid-column: 1 / -1;
+  grid-column: 2 / -1;
   height: 4px;
   margin-top: 4px;
   border-radius: 2px;
   background:
     linear-gradient(var(--primary-color), var(--primary-color)) 0 0 / calc(var(--left) * 100%) 100%
+      no-repeat,
+    var(--divider-color);
+}
+/* A part that is due: its bar in the warning colour. */
+.part.due .part-bar {
+  background:
+    linear-gradient(var(--warning-color), var(--warning-color)) 0 0 / calc(var(--left) * 100%) 100%
       no-repeat,
     var(--divider-color);
 }
@@ -953,32 +1292,15 @@ dt {
 .previous-cleans li + li {
   border-top: 1px solid var(--divider-color);
 }
-/* The day and time on the left, wrapping if long; area and time on the right. */
-.previous-clean {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 0 12px;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 40px;
-  padding: 8px 0;
-  color: var(--primary-text-color);
-  line-height: 21px;
-  text-align: left;
-}
-.totals dl {
+:is(.totals, .station) dl {
   max-width: none;
   margin-top: 8px;
 }
-.totals dl > div {
+:is(.totals, .station) dl > div {
   grid-template-columns: minmax(0, 1fr) auto;
 }
-.totals dd {
+:is(.totals, .station) dd {
   font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-.previous-clean > .secondary {
   text-align: right;
 }
 /* A larger card may show a taller map: as high as the window leaves below the
@@ -986,19 +1308,16 @@ dt {
 .medium, .wide {
   --map-max-height: max(28rem, 100dvh - 14rem);
 }
-/* The map of a past clean, above its facts. It is not a section: no frame. As high
-   as a map may be but never more than half the window, so that it is in view with
-   the facts below it. The wheel over it scrolls the clean (it is not told it is in
-   a panel view), and Ctrl with the wheel zooms. */
+/* The map of a past clean, in Stage. It is not a section: no frame. */
 .past-map {
-  --map-max-height: min(28rem, 50dvh);
-  margin-bottom: 16px;
   /* The pins move when the map is zoomed: scroll anchoring would take that for a
-     change above what is in view and scroll the clean under the user's hand. */
+     change above what is in view and scroll the page under the user's hand. */
   overflow-anchor: none;
 }
-.past-map .map-frame {
-  margin-top: 0;
+/* On a phone, where the page scrolls, as high as a map may be but never more
+   than half the window, so that it is in view with the facts below it. */
+:is(.narrow, .split) .past-map {
+  --map-max-height: min(28rem, 50dvh);
 }
 .past-map-note {
   margin-top: 8px;
@@ -1006,124 +1325,224 @@ dt {
 .past-map-note:first-child {
   margin-top: 0;
 }
-/* The steps of a past clean, below its facts. */
-.past-steps {
-  margin-top: 16px;
-}
-.past-steps .timeline {
-  margin-top: 4px;
-}
-.past-steps p {
-  margin-top: 4px;
-}
-/* The history in columns, in a medium or wide card: the list, which scrolls by
-   itself, beside the shown clean, whose row is marked. */
-.history-panel.columns {
-  display: grid;
-  grid-template-columns: 18rem minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-/* The facts fill their column; however wide it is, a value stays near its
-   label. */
-.columns dl {
-  max-width: none;
-}
-.columns dl > div {
-  grid-template-columns: minmax(0, min(40%, 16rem)) minmax(0, 1fr);
-}
-.columns > .history {
-  /* As high as the map may be, but never higher than the window. */
+/* History beside its list (the side column and three columns): the list
+   scrolls on its own, also in a card, as high as the map may be but never
+   higher than the window; the page scrolls around it. It keeps its place by
+   itself (panels/history/list.tsx). The grid of Photos does the same in three
+   columns, so that the photo beside it stays in view. In a fixed view each
+   fills its row. */
+:is(.medium, .wide) .zones-history > .zone-list, .wide.full .zones-photos > .zone-stage {
   max-height: min(100dvh, max(28rem, 100dvh - 14rem));
   overflow: auto;
-  /* The list keeps its place by itself (panels/history/list.tsx). */
+}
+:is(.medium, .wide) .zones-history > .zone-list {
   overflow-anchor: none;
 }
-/* The mark of the shown clean in the padding of its day, its text in line. */
-.columns .record {
-  box-sizing: content-box;
-  width: calc(100% - 8px);
-  margin-left: -8px;
-  padding-left: 8px;
+/* The heading of a past clean: 24px, how it ended beside it (CleanHeadline).
+   It is not a section. */
+.clean-head h2 {
+  font-size: 24px;
+  line-height: 1.2;
 }
-.columns > .history > .notice, .columns > .history > .action {
-  padding-left: 8px;
+/* The facts of a past clean: one section without a title, the tiles 2×2, then
+   the rows, which fill their column; however wide it is, a value stays near its
+   label. */
+.clean-facts .stat-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.columns .record[aria-current] {
-  box-shadow: inset 3px 0 0 var(--primary-color);
+.clean-facts dl {
+  max-width: none;
+  margin-top: 12px;
 }
-/* Inside the row, as the list cuts off what stands out of it. */
-.columns > .history button:focus-visible {
+:is(.medium, .wide) .zones-history dl > div {
+  grid-template-columns: minmax(0, min(40%, 16rem)) minmax(0, 1fr);
+}
+/* History's three columns (the board history-wide): List; the map, then the
+   heading and the facts under it; the timeline alone in the third column, 12px
+   between the rows. Details has no box of its own there: its blocks are placed
+   in the grid (and the DOM keeps their order for Tab). Where they do not fit
+   under a map of its minimum in a fixed view (\`cramped\`, set by
+   panels/history), Details has its box again in the third column and scrolls
+   as a whole: the zones' own three columns, the map alone in the middle. In a
+   card the facts' row takes what the timeline leaves, so that the map keeps
+   its height. */
+.wide.full .zones-history {
+  row-gap: 12px;
+}
+.wide.full .zones-history:not(:has(> .zone-details.cramped)) {
+  grid-template-areas: "list stage steps" "list head steps" "list facts steps";
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.wide.full .zones-history > .zone-details:not(.cramped) {
+  display: contents;
+}
+.wide.full .zones-history > .zone-details:not(.cramped) > .clean-head {
+  grid-area: head;
+  align-self: start;
+}
+.wide.full .zones-history > .zone-details:not(.cramped) > .clean-facts {
+  grid-area: facts;
+  align-self: start;
+}
+.wide.full .zones-history > .zone-details:not(.cramped) > .past-steps {
+  grid-area: steps;
+}
+/* In the middle column the tiles stand in one row and the rows in two columns. */
+.wide.full .zones-history > .zone-details:not(.cramped) > .clean-facts .stat-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.wide.full .zones-history > .zone-details:not(.cramped) > .clean-facts dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 32px;
+}
+/* A clean without a past timeline: two columns, the clean in the right part.
+   Cramped, Details has its box under the map, as in the side column. Only for
+   a clean whose record is there, so that one that loads keeps three columns. */
+.wide.full .zones-history:has(> .zone-details > .clean-head):not(:has(> .zone-details > .past-steps)) {
+  grid-template-columns: 340px minmax(0, 1fr);
+  grid-template-areas: "list stage" "list head" "list facts";
+}
+.wide.full .zones-history:has(> .zone-details.cramped > .clean-head):not(:has(> .zone-details > .past-steps)) {
+  grid-template-areas: "list stage" "list details";
+  grid-template-rows: minmax(var(--map-floor, 16rem), 55fr) minmax(0, 45fr);
+}
+/* Inside the row, as the list cuts off what stands out of it; so too the tiles
+   of Photos' grid where it scrolls on its own in a card (three columns). */
+:is(.medium, .wide) .zones-history > .zone-list button:focus-visible,
+.wide.full .zones-photos > .zone-stage button:focus-visible {
   outline-offset: -2px;
 }
-/* A wide card: the facts of the clean and its steps in two columns of equal
-   width, which the facts keep also without steps. */
-.wide .clean {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-.wide .clean > .past-steps {
-  margin-top: 0;
-}
-/* The map, or what is said of it, above both columns. */
-.wide .clean > .past-map {
-  grid-column: 1 / -1;
-  margin-bottom: 0;
-}
-/* Whatever a rule below sets as its display: the grid of photos under an
-   opened one stays in the page, hidden. */
-[hidden] {
-  display: none !important;
-}
-/* "Photos": the filters, then the photos of each day in tiles of 4:3, as many
-   side by side as the card has room for. */
-.photo-filters {
+/* "Photos" on the zones: List the section "Show" with the filters, Stage the
+   photos by day in tiles, and in three columns Details the photo shown beside
+   them. The filters are rows of 40px: the name (Favorites with its star) at the
+   left, the count at the right, the pressed one tinted as the shown clean of
+   History; on a phone they are chips that wrap, in the same section (rule 3). */
+.photo-filter-list {
   display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.photo-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--primary-text-color);
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+}
+.photo-filter-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+/* The mark of the starred photos: the favorite ink, 3:1 on the section. */
+.photo-filter-name > .icon {
+  flex: none;
+  color: var(--rr-favorite-ink);
+}
+.photo-filter-count {
+  flex: none;
+  color: var(--secondary-text-color);
+  font-variant-numeric: tabular-nums;
+}
+.photo-filter-kinds {
+  margin: 6px 0 0;
+  padding: 12px 10px 4px;
+  border-top: 1px solid var(--divider-color);
+}
+/* Why no new photos come, under the filters. */
+.photo-line {
+  margin: 12px 0 0;
+}
+:is(.narrow, .split) .photo-filter-list {
+  flex-direction: row;
   flex-wrap: wrap;
   gap: 8px;
 }
-.photo-filters button {
-  min-height: 32px;
-  padding: 4px 12px;
-  border: 1px solid var(--divider-color);
-  border-radius: 16px;
-  color: var(--primary-text-color);
+/* The small pill (with .pill above). In a card too narrow for a chip (160px) it
+   stays inside the section: its sides narrow with the list (14px from a list of
+   250px, a phone of 320px, on), the count goes under the name and a name of several
+   words wraps; a word longer than the chip breaks rather than overflow. */
+:is(.narrow, .split) .photo-filter {
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0 min(14px, 5.6%);
   font-size: 13px;
-  line-height: 22px;
 }
-.photo-filters button[aria-pressed='true'] {
-  border-color: var(--primary-color);
-  background: var(--primary-color);
-  color: var(--text-primary-color, #fff);
+:is(.narrow, .split) .photo-filter-name {
+  overflow-wrap: anywhere;
 }
-.photo-filters + .notice, .photo-filters + .photo-day, .photo-day + .photo-day,
-.photo-notices + .notice, .photo-notices + .photo-day {
-  margin-top: 16px;
+:is(.narrow, .split) .photo-filter[aria-pressed='true'] {
+  border-color: transparent;
 }
-/* The notices over the list hold their gap above, so that their height is all
-   that they move the tiles by. */
-.photo-notices {
-  padding-top: 16px;
+:is(.narrow, .split) .photo-filter-kinds {
+  margin: 12px 0;
+  padding: 0;
+  border: 0;
 }
 .photo-notices .notice + .notice {
   margin-top: 8px;
 }
-.photo-day ul {
+/* The tiles of a day: 4:3, at least 9.5rem wide with 8px between them, one
+   column narrower than a tile where the card is narrower than one; on a phone
+   square, three in a row. */
+.photo-grid ul {
   display: grid;
-  /* One column narrower than a tile where the card is narrower than one. */
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
-  gap: 12px 8px;
-  margin-top: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  gap: 8px;
 }
+:is(.narrow, .split) .photo-grid ul {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+:is(.narrow, .split) .photo-tile .photo-frame {
+  aspect-ratio: 1;
+}
+/* Its caption on a dark band over the picture (white on 60% black, 5.7:1 over
+   a white photo); the shown one ringed inside, as what stands out of a region
+   that scrolls would be cut off. */
 .photo-tile {
   position: relative;
   display: block;
   width: 100%;
   padding: 0;
-  color: var(--primary-text-color);
+  overflow: hidden;
+  border-radius: 8px;
+  color: #fff;
   text-align: left;
+}
+/* The ring is a shadow inside the layer over the picture (an inset shadow of the
+   tile itself would lie under it), so that the outline stays the keyboard's
+   focus; on the ringed tile that is drawn inside the ring, with 2px of the
+   photo between them. */
+.photo-tile[aria-current]::after {
+  box-shadow: inset 0 0 0 3px var(--rr-primary-ink);
+}
+.photo-tile:focus-visible {
+  outline-color: var(--rr-photo-focus);
+}
+.wide.full .zones-photos > .zone-stage .photo-tile[aria-current]:focus-visible {
+  outline-offset: -7px;
+}
+/* The medium zones: Stage takes the whole right column, Details is empty and
+   has no room (one tree: its wrapper stays). */
+:is(.medium, .wide:not(.full)) .zones-photos {
+  grid-template-areas: "list stage";
+  grid-template-rows: auto;
+}
+:is(.medium, .wide:not(.full)) .zones-photos > .zone-details {
+  display: none;
 }
 /* Keeps its room before the picture loads, and when it failed. */
 .photo-frame {
@@ -1148,15 +1567,14 @@ dt {
   padding: 4px;
   box-sizing: border-box;
   overflow: hidden;
-  color: var(--secondary-text-color);
+  color: color-mix(in srgb, var(--secondary-text-color) 60%, var(--primary-text-color));
   font-size: 12px;
   line-height: 16px;
   text-align: center;
 }
-.photo-view .photo-missing {
-  font-size: 14px;
-  line-height: 20px;
-}
+/* A starred photo's mark: the favorite yellow on a dark see-through disc, which
+   keeps 3:1 over a light photo and a dark one alike (the photo behind is not
+   known; 3.4:1 over white). */
 .photo-star {
   position: absolute;
   top: 6px;
@@ -1167,93 +1585,195 @@ dt {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: var(--card-background-color);
-  color: var(--primary-color);
-}
-.photo-star svg, .photo-actions svg {
-  width: 16px;
-  height: 16px;
-  fill: currentColor;
+  background: rgba(0, 0, 0, 0.55);
+  color: var(--rr-favorite);
 }
 .photo-caption {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 4px;
-  font-size: 13px;
-  line-height: 18px;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
 }
 .photo-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .photo-caption time {
   flex: none;
-  color: var(--secondary-text-color);
   font-variant-numeric: tabular-nums;
 }
-/* One photo, whole, as large as a map may be; its facts below it, or beside it
-   where the card has room. */
-.photo-view > .photo-frame {
-  width: min(100%, calc(var(--map-max-height, 28rem) * 4 / 3));
+.photo-caption time::before {
+  content: ', ';
+  white-space: pre;
 }
-.photo-view > .photo-frame img {
-  object-fit: contain;
+/* On a phone the name only; the time stays in the name of the tile. */
+:is(.narrow, .split) .photo-caption time {
+  display: none;
 }
-.photo-facts {
-  margin-top: 16px;
-}
-.photo-facts > .secondary {
-  margin-top: 4px;
-}
-.photo-facts > .notice {
-  margin-top: 12px;
-}
-.photo-actions {
+/* The zones of a panel (ui/panel-layout.tsx): List, Stage and Details, always
+   the three wrappers in this order, placed by the form of the shell. Blocks are
+   12px apart, as on the boards.
+   - phone (narrow, split): the wrappers have no box (display: contents); the
+     blocks are one column and the page scrolls;
+   - medium, and wide below three columns: the list at the side (280 to 340px, a
+     third of the width at most), the scene above the details;
+   - full: List, Stage and Details side by side, the side ones 340px. */
+.zones {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 20px;
-  margin-top: 8px;
+  flex-direction: column;
+  gap: 12px;
 }
-.photo-actions button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.zones > * {
+  display: contents;
 }
-.photo-actions svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linejoin: round;
-}
-.photo-actions .starred svg {
-  fill: currentColor;
-}
-/* While a change is on its way. */
-.photo-actions button[aria-disabled] {
-  opacity: 0.6;
-  cursor: default;
-}
-.photo-question {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--divider-color);
-}
-.photo-question .danger {
-  color: var(--error-color, #db4437);
-  font-weight: 500;
-}
-/* The picture as wide as its cap allows, the facts right beside it in the rest. */
-.split .photo-view, .medium .photo-view, .wide .photo-view {
+.medium .zones, .wide .zones {
   display: grid;
-  grid-template-columns: minmax(0, calc(var(--map-max-height, 28rem) * 4 / 3)) minmax(14rem, 1fr);
-  gap: 16px;
+  grid-template-columns: clamp(280px, 30%, 340px) minmax(0, 1fr);
+  grid-template-areas: "list stage" "list details";
+  grid-template-rows: auto 1fr;
   align-items: start;
+  gap: 16px;
+  /* In a card the page scrolls: the map of the right column is 30rem high at most. */
+  --map-max-height: 30rem;
 }
-.split .photo-facts, .medium .photo-facts, .wide .photo-facts {
+.wide .zones {
+  gap: 20px;
+}
+.wide.full .zones {
+  grid-template-columns: 340px minmax(0, 1fr) 340px;
+  grid-template-areas: "list stage details";
+  grid-template-rows: auto;
+  /* In three columns the map of a card is as high as the window leaves it, as a
+     larger card's map always was; on the medium zones it is 30rem at most. */
+  --map-max-height: max(28rem, 100dvh - 14rem);
+}
+.medium .zones > *, .wide .zones > * {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+/* The blocks of a zone keep their height; the zone scrolls, or the page. A zone
+   that is \`inner\` leaves that to its own scrolling block (task: Now). */
+.medium .zones > :not(.inner) > *, .wide .zones > :not(.inner) > * {
+  flex: none;
+}
+.medium .zones > .inner > *, .wide .zones > .inner > * {
+  min-height: 0;
+}
+.zone-list {
+  grid-area: list;
+}
+.zone-stage {
+  grid-area: stage;
+}
+.zone-details {
+  grid-area: details;
+}
+/* In the zones the gap between the blocks is the zones' own, and a section's
+   content starts 12px under its head (the head's margin). */
+.zones .section + .section, .zones .map-frame, .zones .section-head + * {
   margin-top: 0;
+}
+/* On a phone the blocks are one column in the order the boards give each state:
+   cleaning, the warnings, the map, This clean, the timeline, Before that, the
+   parts and the totals; docked, the warnings, the map, the last clean, the
+   station, the parts, Before that and the totals. History: the way back and the
+   heading of the clean (one class stronger than Details' own order, so that it
+   wins wherever it stands), the map, the facts, the timeline. Tab still follows
+   the zones. */
+:is(.narrow, .split) .zones .part-warnings {
+  order: 0;
+}
+:is(.narrow, .split) .zones-history .zone-details > .clean-head {
+  order: 0;
+}
+:is(.narrow, .split) .zones .zone-stage > * {
+  order: 1;
+}
+:is(.narrow, .split) .zones .part-this-clean {
+  order: 2;
+}
+:is(.narrow, .split) .zones .zone-details > * {
+  order: 3;
+}
+:is(.narrow, .split) .zones .part-station {
+  order: 4;
+}
+:is(.narrow, .split) .zones .part-earlier-a {
+  order: 5;
+}
+:is(.narrow, .split) .zones .part-parts {
+  order: 6;
+}
+:is(.narrow, .split) .zones .part-earlier-b {
+  order: 7;
+}
+:is(.narrow, .split) .zones .part-totals {
+  order: 8;
+}
+/* "This clean": the room and the share, 24px, a bar of the share, the tiles. */
+.this-clean-headline {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--primary-text-color);
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 32px;
+}
+.this-clean-room {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.this-clean-share {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.progress-bar {
+  height: 6px;
+  margin-top: 12px;
+  border-radius: 3px;
+  background:
+    linear-gradient(var(--primary-color), var(--primary-color)) 0 0 / calc(var(--done) * 100%) 100%
+      no-repeat,
+    var(--divider-color);
+}
+.this-clean .stat-grid {
+  margin-top: 12px;
+}
+/* The last clean: a 16px headline with how it ended, its icon and word. */
+.last-clean-headline {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 22px;
+}
+.last-clean-headline:focus:not(:focus-visible) {
+  outline: none;
+}
+.last-steps {
+  margin-top: 12px;
+}
+/* Stage without a map: a plain line in its place. */
+.no-map {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  color: var(--secondary-text-color);
+}
+.no-map > .icon {
+  flex: none;
 }
 /* The panel view (card/shell.tsx sets \`fixed\`): the card is as high as the window
    below the header of Home Assistant, and what does not fit scrolls inside it,
@@ -1289,218 +1809,137 @@ dt {
     margin-inline: -16px;
     padding-inline: 16px;
   }
+  /* The side column is at the right edge of the card, where the 16px of the
+     padding are not all a pin needs (half its width and the edge of the picture,
+     which lies beyond the whole map): its map is that much narrower. */
+  .shell.fixed:is(.medium, .wide:not(.full)) .zone-stage:has(.map-pin) {
+    padding-inline-end: 8px;
+  }
   .fixed > .panel > * {
     flex: none;
   }
-  /* "Photos" scrolls in its own box, named as a region (ui/region.ts). */
-  .fixed > .panel > .photos-panel {
+  /* The zones of a panel are as high as the panel: List scrolls on its own, Stage
+     does not, and Details scrolls as a whole unless its own block does
+     (\`inner\`). On the medium zones the map takes about 55% of the right column,
+     at least 16rem, and gives way first. Nothing scrolls inside what scrolls. */
+  .shell.fixed .zones {
     flex: 1;
     min-height: 0;
-    overflow: auto;
-  }
-  /* Under a very long headline they keep a usable height and the panel scrolls. */
-  .fixed > .panel > .now-columns, .fixed > .panel > .history-panel.columns {
-    flex: 1;
-    min-height: 12rem;
-  }
-  /* "Now": without a map the steps or the last clean fill the height alone. */
-  .fixed .now-columns {
-    display: flex;
-    flex-direction: column;
-  }
-  .fixed .now-columns > .steps, .fixed .now-columns > .beside {
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
-  }
-  /* Without a map the clean and the tiles each as high as the columns. */
-  .shell.fixed .now-columns:has(> .tiles) {
     grid-template-rows: minmax(0, 1fr);
+    /* Each zone as high as its row, not as its content, so that it can scroll. */
     align-items: stretch;
   }
-  .fixed .now-columns > .tiles {
+  /* Under a very long header they keep the map's 16rem and 10rem of details
+     below it, and the panel scrolls. The floor is in rem, so a large text would
+     raise it above what an ordinary header leaves (and the panel would scroll,
+     with the zones scrolling inside it): it never exceeds the window less its
+     chrome (the header of Home Assistant and the header and tabs of the card). */
+  .shell.fixed > .panel > .zones {
+    min-height: min(calc(26rem + 20px), calc(100dvh - var(--header-height, 56px) - 150px));
+  }
+  .shell.fixed .zones > * {
     min-height: 0;
+  }
+  .shell.fixed .zone-list, .shell.fixed .zone-details:not(.inner) {
     overflow: auto;
   }
-  /* The warnings in view: above the rest, whole, never scrolling on their own,
-     so that a column has one scrolling area. What scrolls below keeps 10rem;
-     where that does not fit (crowded, set by panels/now from the sizes), all
-     of the columns scroll as one instead. */
-  .fixed .now-columns > .now-warnings {
-    flex: none;
-  }
-  .fixed .now-columns${WARNED} > :is(.steps, .beside) {
-    min-height: 10rem;
-  }
-  .shell.fixed .now-columns${NO_MAP}${WARNED}:has(> .tiles) {
-    grid-template-rows: max-content minmax(10rem, 1fr);
-  }
-  .shell.fixed .now-columns${NO_MAP}${WARNED}.crowded {
-    overflow: auto;
-    grid-template-rows: max-content max-content;
-    align-items: start;
-  }
-  .shell.fixed .now-columns${NO_MAP}${WARNED}.crowded > * {
-    flex: none;
-    min-height: auto;
+  .shell.fixed .zone-stage {
+    justify-content: center;
     overflow: visible;
   }
-  /* With a map in two columns, and in a low window with warnings: one list beside
-     the map, which stays where it is. The warnings stay at its top; while a clean
-     runs the tiles come before the steps, so that the list ends at the newest
-     step and can follow it. "Show earlier" only makes the list longer. */
-  .shell.fixed .now-columns${MAP} {
-    container-type: size;
+  /* The map fills Stage, also the map of a past clean (History), whose line
+     under it keeps its height; without a map only a line stands at its top (the
+     line "No map", the notice of a record that loads or failed, or a past map
+     without a frame: \`no-frame\`), and the details take the rest of the column. */
+  .shell.fixed .zone-stage > .past-map {
+    flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    overflow: auto;
+    min-height: 0;
   }
-  .shell.fixed .now-columns${MAP} > * {
+  .shell.fixed .zone-stage > .past-map > * {
     flex: none;
-    box-sizing: border-box;
-    min-height: auto;
-    max-height: none;
-    margin-left: calc(50% + 8px);
+  }
+  .shell.fixed .zone-stage > .map-frame, .shell.fixed .zone-stage > .past-map > .map-frame {
+    flex: 1;
+  }
+  .shell.fixed .zone-stage:has(> :is(.no-map, .notice, .past-map.no-frame)) {
+    justify-content: flex-start;
+  }
+  .shell.fixed .zone-stage > .past-map.no-frame {
+    flex: none;
+  }
+  .shell.fixed.medium .zones:has(> .zone-stage > :is(.no-map, .notice, .past-map.no-frame)),
+  .shell.fixed.wide:not(.full) .zones:has(> .zone-stage > :is(.no-map, .notice, .past-map.no-frame)) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  /* The block of Details that scrolls on its own (the timeline, the last
+     clean) takes the room "Before that" leaves under it; its steps keep 10rem,
+     which panels/now measures with its head (\`--details-floor\`), so that on the
+     medium zones the map gives way to it first. The map keeps 16rem, less
+     (\`--map-floor\`, from panels/now) where a large text in a low window would
+     leave Details less than 10rem: then the map gives way, down to its 55%. */
+  .shell.fixed.medium .zones, .shell.fixed.wide:not(.full) .zones {
+    grid-template-rows: minmax(var(--map-floor, 16rem), 55fr) minmax(var(--details-floor, 0px), 45fr);
+  }
+  /* The same for the timeline of History alone in the third column (not
+     cramped), whose Details has no box: no region there either. */
+  .shell.fixed .zone-details.inner:not(.cramped) > :is(.steps, .last-clean),
+  .shell.fixed.full .zones-history > .zone-details:not(.cramped) > .past-steps {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .shell.fixed .zone-details.inner > :not(:is(.steps, .last-clean)) {
+    flex: none;
+  }
+  .shell.fixed.full .zones-history > .zone-details:not(.cramped) {
     overflow: visible;
   }
-  .wide.fixed .now-columns${MAP} > * {
-    margin-left: calc(100% - 22rem);
+  /* The head of the block (its title and note, the last clean's headline) stays
+     in place; only the list of steps below it scrolls, and keeps 10rem. */
+  .shell.fixed .zone-details.inner:not(.cramped) > :is(.steps, .last-clean) > :not([data-scroll-name]),
+  .shell.fixed.full .zones-history > .zone-details:not(.cramped) > .past-steps > :not([data-scroll-name]) {
+    flex: none;
   }
-  .shell.fixed .now-columns${MAP} > .map-frame {
-    order: -1;
-    position: sticky;
-    top: 0;
-    width: calc(50% - 8px);
-    margin-left: 0;
-    /* As high as the columns, and overlapping what follows, which starts at the
-       top beside it; by the window where there are no container units. */
-    height: calc(100dvh - 14rem);
-    height: 100cqh;
-    margin-bottom: calc(14rem - 100dvh - 16px);
-    margin-bottom: calc(-100cqh - 16px);
+  .shell.fixed .zone-details.inner:not(.cramped) > :is(.steps, .last-clean) > [data-scroll-name],
+  .shell.fixed.full .zones-history > .zone-details:not(.cramped) > .past-steps > [data-scroll-name] {
+    flex: 1 1 0;
+    min-height: 10rem;
+    overflow: auto;
   }
-  .wide.fixed .now-columns${MAP} > .map-frame {
-    width: calc(100% - 22rem - 16px);
+  /* In a fixed view History's map takes what the heading and the facts leave in
+     the middle column; without a map frame the line stands on top, then the
+     heading and the facts, whose row takes the rest (the facts not stretched
+     over it). */
+  .shell.fixed.wide.full .zones-history:not(:has(> .zone-details.cramped)) {
+    grid-template-rows: minmax(0, 1fr) auto auto;
   }
-  /* What the keyboard reaches in the list scrolls into view below them (the room
-     is set by panels/now from their height); not the map, which stays, so that
-     its pins do not move the list. Where they would leave the list too little
-     room (crowded), they scroll with it. */
-  .shell.fixed .now-columns${MAP}:not(.crowded) > .now-warnings {
+  .shell.fixed.wide.full .zones-history:has(> .zone-stage > .past-map.no-frame):not(:has(> .zone-details.cramped)) {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  /* Where that does not fit (cramped, set by panels/now), Details scrolls as a
+     whole and its block neither scrolls nor keeps a floor. */
+  .shell.fixed .zone-details.cramped {
+    overflow: auto;
+  }
+  .shell.fixed .zone-details.cramped > * {
+    flex: none;
+    overflow: visible;
+  }
+  /* The warnings stay at the top of List, opaque, while it scrolls under them,
+     and what the keyboard reaches in it comes into view below them (the room is
+     set by panels/now). Where they would leave it too little (crowded), they
+     scroll with it. */
+  .shell.fixed .zone-list:not(.crowded) > .now-warnings {
     position: sticky;
     top: 0;
     z-index: 2;
-    background: var(--ha-card-background, var(--card-background-color, #fff));
   }
-  .shell.fixed .now-columns${MAP}:not(.crowded) > :not(.map-frame, .now-warnings),
-  .shell.fixed .now-columns${MAP}:not(.crowded) > :not(.map-frame, .now-warnings) * {
+  .shell.fixed .zone-list:not(.crowded) > :not(.now-warnings),
+  .shell.fixed .zone-list:not(.crowded) > :not(.now-warnings) * {
     scroll-margin-top: var(--warnings-room, 0px);
-  }
-  .shell.fixed .now-columns${MAP}.cleaning > .steps {
-    order: 1;
-  }
-  /* As the panel, it reaches over the padding for the pins at the side of the
-     map, its content where it was. */
-  .shell.fixed .now-columns${MAP}:has(.map-pin) {
-    width: calc(min(100%, 100rem) + 32px);
-    max-width: none;
-    margin-inline: calc((100% - min(100%, 100rem)) / 2 - 16px);
-    padding-inline: 16px;
-  }
-  /* Three columns: each scrolls on its own, as high as the columns. */
-  @container panel (min-width: 1400px) {
-    .shell.fixed .now-columns${MAP}${SIDE} {
-      display: grid;
-      overflow: visible;
-      grid-template-rows: minmax(0, 1fr);
-      align-items: stretch;
-      gap: 16px;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE}:has(.map-pin) {
-      width: 100%;
-      max-width: 100rem;
-      margin-inline: auto;
-      padding-inline: 0;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE}${WARNED} {
-      grid-template-rows: max-content minmax(10rem, 1fr);
-    }
-    .shell.fixed .now-columns${MAP}${SIDE} > * {
-      margin: 0;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE} > .map-frame {
-      position: static;
-      width: auto;
-      height: auto;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE}:not(.crowded) > .now-warnings {
-      position: static;
-      background: none;
-    }
-    /* Nothing scrolls under them: each column scrolls on its own. */
-    .shell.fixed .now-columns${MAP}${SIDE}:not(.crowded) > :not(.map-frame, .now-warnings),
-    .shell.fixed .now-columns${MAP}${SIDE}:not(.crowded) > :not(.map-frame, .now-warnings) * {
-      scroll-margin-top: 0;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE} > :is(.steps, .beside, .tiles) {
-      min-height: 0;
-      overflow: auto;
-    }
-    /* Beside the last clean the cleans before it and the totals at the bottom. */
-    .shell.fixed .now-columns${MAP}${SIDE} > .beside {
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE} > .beside > * {
-      flex: none;
-      margin-top: 0;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE} > .beside > .last-clean + * {
-      margin-top: auto;
-    }
-    /* The last clean with steps is a flex column in either case, so that what
-       is measured of it (arrange in panels/now) is the same in both. */
-    .shell.fixed .now-columns${MAP}${SIDE} > .beside > .last-clean:has(> .last-steps) {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE} > .beside > .last-clean > .last-steps {
-      align-self: stretch;
-    }
-    /* Where the column leaves its steps at least 10rem (roomy, measured), the
-       last clean takes the room of the column, its steps scrolling in it, so
-       that the cleans before it and the totals stay where they are when the
-       steps open. Otherwise the column scrolls as a whole. */
-    .shell.fixed .now-columns${MAP}${SIDE}.roomy:not(.crowded) > .beside:has(> .last-clean > .last-steps) {
-      overflow: visible;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE}.roomy:not(.crowded) > .beside > .last-clean:has(> .last-steps) {
-      flex: 1 0 auto;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE}.roomy:not(.crowded) > .beside > .last-clean > .last-steps {
-      flex: 1 1 0;
-      min-height: 10rem;
-      overflow: auto;
-    }
-    /* Crowded by the warnings, the columns scroll as one, the map with them in
-       view. */
-    .shell.fixed .now-columns${MAP}${SIDE}${WARNED}.crowded {
-      overflow: auto;
-      grid-template-rows: max-content 1fr;
-      align-items: start;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE}${WARNED}.crowded > :is(.steps, .beside, .tiles) {
-      overflow: visible;
-    }
-    .shell.fixed .now-columns${MAP}${SIDE}${WARNED}.crowded > .map-frame {
-      position: sticky;
-      top: 0;
-      height: calc(100dvh - 14rem);
-      height: 100cqh;
-    }
   }
   /* The view fills its column, and the map in it is as large as that holds, by
      the width or by the height. */
@@ -1513,51 +1952,26 @@ dt {
     aspect-ratio: auto;
     max-height: none;
   }
-  /* The map of a past clean is not a column: it keeps its proportions and its cap,
-     and the clean scrolls under it. */
-  .fixed .past-map .map-frame {
-    container-type: normal;
-  }
-  .fixed .past-map .map-view {
-    height: auto;
-    aspect-ratio: var(--map-w, 4) / var(--map-h, 3);
-    max-height: var(--map-max-height, 28rem);
-  }
-  .fixed .history-panel.columns {
-    grid-template-rows: minmax(0, 1fr);
-    align-items: stretch;
-  }
-  .fixed .columns > .history {
+  /* In a fixed view History's list and Photos' grid fill their row, as List of
+     "Now" does. */
+  .shell.fixed .zones-history > .zone-list, .shell.fixed .zones-photos > .zone-stage {
     max-height: none;
-    min-height: 0;
   }
-  .medium.fixed .clean {
-    min-height: 0;
+  /* The grid of Photos scrolls on its own from its top: there is no map in
+     Stage to keep in view. On the medium zones it has the whole column. */
+  .shell.fixed .zones-photos > .zone-stage {
+    justify-content: flex-start;
     overflow: auto;
   }
-  .wide.fixed .clean {
+  .shell.fixed:is(.medium, .wide:not(.full)) .zones-photos {
     grid-template-rows: minmax(0, 1fr);
-    align-items: stretch;
-    min-height: 0;
   }
-  .wide.fixed .clean:has(> .past-map) {
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  /* With a map in the page the whole clean scrolls under it, as one box (the clean is
-     the region then, details.tsx): the map stays in view at the top, and the wheel
-     over it scrolls the facts and the steps. */
-  .wide.fixed .clean:has(> .past-map > .map-frame) {
-    grid-template-rows: none;
-    align-items: start;
-    overflow: auto;
-  }
-  .wide.fixed .clean:has(> .past-map > .map-frame) > :is(.clean-facts, .past-steps) {
-    min-height: auto;
-    overflow: visible;
-  }
-  .wide.fixed .clean-facts, .wide.fixed .past-steps {
-    min-height: 0;
-    overflow: auto;
+  /* A box of the zones that scrolls fades out at its bottom edge while more lies
+     below it (ui/region.ts sets \`data-more\`): the last 24px go to what lies
+     behind the box, so in either theme to its own surface. A mask does not take
+     clicks away and is not a box of its own, so nothing scrolls in it. */
+  .zones [data-scroll-name][data-more] {
+    ${FADE}
   }
   /* Inside what scrolls, which would cut off an outline that stands out. */
   .fixed [role='region']:focus-visible {
@@ -1579,8 +1993,14 @@ dt {
     width: min(100%, calc(var(--map-max-height, 28rem) * var(--map-w, 4) / var(--map-h, 3)));
     margin: 0 auto;
   }
+  /* In a fixed view the frame is as high as its zone: the view takes that height
+     and its width follows from its proportions, so that the map stays inside the
+     frame (the width of the rule above only caps it). */
   .fixed .map-view {
     aspect-ratio: var(--map-w, 4) / var(--map-h, 3);
+    width: auto;
+    max-width: min(100%, calc(var(--map-max-height, 28rem) * var(--map-w, 4) / var(--map-h, 3)));
+    height: 100%;
   }
   .map-zoom, .map-placeholder {
     width: calc(100% * ${INSET});
