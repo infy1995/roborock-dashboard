@@ -1170,13 +1170,17 @@ dialog > .viewer {
 .map-view:focus-visible {
   outline: none;
 }
-.map-view:focus-visible::after {
+/* A layer over a picture, for what the picture would cover: the focus of the
+   map's view and the ring of a photo tile (each draws its own line). */
+.map-view:focus-visible::after, .photo-tile[aria-current]::after {
   content: '';
   position: absolute;
   inset: 0;
-  border: 2px solid var(--primary-color);
   border-radius: inherit;
   pointer-events: none;
+}
+.map-view:focus-visible::after {
+  border: 2px solid var(--primary-color);
 }
 /* A picture that failed to load leaves the frame empty: it takes no room. */
 .map-frame:empty {
@@ -1504,17 +1508,12 @@ dialog > .viewer {
   color: #fff;
   text-align: left;
 }
-/* The ring is a shadow inside a layer over the picture (an inset shadow of the
+/* The ring is a shadow inside the layer over the picture (an inset shadow of the
    tile itself would lie under it), so that the outline stays the keyboard's
    focus; on the ringed tile that is drawn inside the ring, with 2px of the
    photo between them. */
 .photo-tile[aria-current]::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
   box-shadow: inset 0 0 0 3px var(--rr-primary-ink);
-  pointer-events: none;
 }
 .wide.full .zones-photos > .zone-stage .photo-tile[aria-current]:focus-visible {
   outline-offset: -7px;
