@@ -117,6 +117,8 @@ interface Shown {
   };
   /** Draws it again with other items or another index. */
   update(items: MediaItem[], index: number): Promise<HTMLElement>;
+  /** Draws it again, covered by an overlay or not. */
+  cover(covered: boolean): Promise<void>;
 }
 
 /** The viewer over a panel, its index moved by its own steps. */
@@ -144,9 +146,12 @@ async function show(
     payload: more.payload === undefined ? payloadOf(items.flatMap((one) => one.photo ?? [])) : more.payload,
   };
   let setShown: (shown: { items: MediaItem[]; index: number }) => void = () => {};
+  let setCovered: (covered: boolean | undefined) => void = () => {};
   function Holder({ first }: { first: { items: MediaItem[]; index: number } }) {
     const [shown, set] = useState(first);
+    const [covered, cover] = useState(more.covered);
     setShown = set;
+    setCovered = cover;
     return (
       <div class="panel">
         <MediaViewer
@@ -163,7 +168,7 @@ async function show(
           actions={actions}
           back={more.back ?? 'photos'}
           openLarge={more.openLarge}
-          covered={more.covered}
+          covered={covered}
           t={t}
           language="en"
         />
@@ -181,6 +186,9 @@ async function show(
     update: async (next, at) => {
       await act(() => setShown({ items: next, index: at }));
       return root;
+    },
+    cover: async (covered) => {
+      await act(() => setCovered(covered));
     },
   };
 }
@@ -685,6 +693,21 @@ describe('the viewer in its place on the page', () => {
     await update([itemOf(1), itemOf(2)], 1);
     await act(() => render(null, root));
     expect(actions.changes.refused.get('uid-1')).toBe('unavailable');
+  });
+
+  it('leaves a refusal it showed to the overlay that covered it since, when it goes', async () => {
+    const { root, actions, cover } = await show([itemOf(1), itemOf(2)], 0, { mode: 'inline' });
+    actions.star.mockResolvedValueOnce('unavailable');
+    await settle(() => byText(root, 'Add to favorites')!.click());
+    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved (unavailable).');
+    // "Open full view" covers it, then the card narrows and the inline viewer
+    // goes: the overlay still shows the refusal and takes it with it.
+    await cover(true);
+    await act(() => render(null, root));
+    expect(actions.changes.refused.get('uid-1')).toBe('unavailable');
+    expect(lines()).not.toContain(
+      'roborock-dashboard-card: %s; %s refusals it showed cleared viewer: the inline photo went 1',
+    );
   });
 
   it('is empty without an item', async () => {

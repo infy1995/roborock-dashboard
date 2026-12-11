@@ -214,10 +214,12 @@ export function MediaViewer({
   // The refusals the user saw in the open view, by photo, with their codes: they
   // go with it, so that they do not come back over the page it was opened from.
   const seenRefusals = useRef(new Map<string, string>());
-  // For the listener of `close`, which is added once.
-  const latest = useRef({ onClose, changes });
+  // For the listener of `close`, which is added once, and the cleanup when the
+  // inline viewer goes, which reads whether an overlay covers it by then.
+  const latest = useRef({ onClose, changes, covered });
   latest.current.onClose = onClose;
   latest.current.changes = changes;
+  latest.current.covered = covered;
   /**
    * The refusals the user saw go: when the overlay closes, and inline when it
    * shows another item or goes. Those refused anew since, which nobody saw, stay.
@@ -236,10 +238,11 @@ export function MediaViewer({
       console.debug('roborock-dashboard-card: %s; %s refusals it showed cleared', why, cleared);
     }
   };
-  // Inline, the item it showed goes with it.
+  // Inline, the item it showed goes with it; covered by an overlay, the overlay
+  // shows its refusals and takes them with it.
   useLayoutEffect(
     () => () => {
-      if (!overlay) {
+      if (!overlay && !latest.current.covered) {
         forgetSeen('viewer: the inline photo went');
       }
     },
