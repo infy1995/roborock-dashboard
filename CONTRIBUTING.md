@@ -65,14 +65,33 @@ their coverage.
 release that the test plugin pins, because the integration runs on core's copy
 of the library.
 
+Dependabot bumps `pytest-homeassistant` (with the other Python packages; a new
+year's release, such as 2027.1.0, comes in a pull request of its own) and, in a
+separate pull request, the image tag in `dev/compose.yaml`. Sharing one pull
+request would mean moving the whole `pip` entry into a multi-ecosystem group, or
+adding a second `pip` entry for the same directory and branch, and entries of
+one ecosystem and branch may not overlap. It never bumps `python-roborock`.
+`tests/repo/test_ha_pins.py` fails until `python-roborock` equals the version
+that the installed Home Assistant's roborock manifest requires and the image tag
+equals the installed Home Assistant version, and the failing tests name the
+versions. So on a Home Assistant bump take the `pip` pull request and commit
+`python-roborock` and the image tag there by hand, set to the versions the tests
+name. After such a commit Dependabot no longer rebases that pull request, and
+`@dependabot recreate` would drop the hand edits. The image pull request usually
+closes itself once the `pip` one is merged; otherwise close it.
+
 The minimum Home Assistant version (`homeassistant` in `hacs.json`, repeated in
 the README) follows the version policy in [AGENTS.md](AGENTS.md#code).
 
-The tests run against Home Assistant 2026.12 with the `pytest-homeassistant`
-plugin that Home Assistant publishes itself; its version equals the Home
-Assistant version, so bump both together. It replaces
-`pytest-homeassistant-custom-component`, which has no release for Home
-Assistant 2026.11 or newer. Do not install both, as their fixtures overlap.
+The tests run against the Home Assistant release that `pytest-homeassistant`
+pins in `requirements_test.txt`: the plugin that Home Assistant publishes
+itself, whose version is the Home Assistant release it installs. The image in
+`dev/compose.yaml` and `python-roborock` follow that release, and
+`tests/repo/test_ha_pins.py` fails when they do not (see the Dependabot
+paragraph in [Development flow](#development-flow) for the workflow). The
+plugin replaces `pytest-homeassistant-custom-component`, which has no release
+for Home Assistant 2026.11 or newer. Do not install both, as their fixtures
+overlap.
 
 The card bundle is not committed; run `npm run verify` in `card/` (or
 `scripts/wsl_card.sh`) to lint, test (with the coverage minimums) and build it before
