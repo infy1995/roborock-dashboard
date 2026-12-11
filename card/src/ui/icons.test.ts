@@ -1,4 +1,4 @@
-import { mdiFloorPlan, mdiFullscreen, mdiStar, mdiStarOutline } from '@mdi/js';
+import { mdiFloorPlan, mdiStar, mdiStarOutline } from '@mdi/js';
 import { ICONS, type IconName } from './icons';
 import { glyphOf, GLYPHS } from './kinds';
 
@@ -27,11 +27,8 @@ describe('the icons of the card', () => {
 });
 
 describe('the marks of a favorite', () => {
-  it('draw a starred photo filled and the action as an outline, and open large with a glyph of its own', () => {
+  it('draw a starred photo filled and the action as an outline', () => {
     expect(ICONS.favorite).toBe(mdiStar);
     expect(ICONS.star).toBe(mdiStarOutline);
-    expect(ICONS.openLarge).toBe(mdiFullscreen);
-    // Not the map's "Show the whole map" (rule 11).
-    expect(ICONS.openLarge).not.toBe(ICONS.zoomFit);
   });
 });

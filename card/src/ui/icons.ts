@@ -19,7 +19,6 @@ import {
   mdiFilterVariant,
   mdiFitToScreenOutline,
   mdiFloorPlan,
-  mdiFullscreen,
   mdiFlagCheckered,
   mdiHistory,
   mdiHomeImportOutline,
@@ -81,8 +80,6 @@ export const ICONS = {
   // photo and of the Favorites filter (FRONTEND rule 11).
   star: mdiStarOutline,
   favorite: mdiStar,
-  // Opens the photo shown beside the grid in the large viewer.
-  openLarge: mdiFullscreen,
   delete: mdiDeleteOutline,
   close: mdiClose,
   // Directions: back to the previous (the way back of an opened clean, the

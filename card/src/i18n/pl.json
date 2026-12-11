@@ -81,7 +81,6 @@
   "viewer.no_photo": "Brak zdjęcia",
   "viewer.busy": "Robot jest zajęty, spróbuj ponownie",
   "viewer.unavailable": "Zdjęcie jest teraz niedostępne",
-  "viewer.open_large": "Otwórz w pełnym widoku",
   "viewer.strip": "Zdjęcia obok",
   "viewer.strip_item": "{title}, {index} z {count}",
   "viewer.gone": "To zdjęcie zostało już usunięte.",

@@ -81,7 +81,6 @@
   "viewer.no_photo": "No photo",
   "viewer.busy": "The vacuum is busy, try again",
   "viewer.unavailable": "The photo is not available now",
-  "viewer.open_large": "Open full view",
   "viewer.strip": "Photos nearby",
   "viewer.strip_item": "{title}, {index} of {count}",
   "viewer.gone": "This photo was already deleted.",
