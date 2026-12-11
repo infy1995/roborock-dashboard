@@ -115,6 +115,9 @@ function drawing(type: string, n: number): string {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
+/** The uid of the nth demo photo (from 1), twenty hex digits like ours. */
+export const demoUid = (n: number): string => n.toString(16).padStart(20, '0');
+
 /**
  * The saved photos, newest first: forty over the last six days, and two older
  * ones with a star, which the next cleanup would delete without it.
@@ -123,7 +126,7 @@ export function demoPhotos(now: number): Photo[] {
   const recent = Array.from({ length: 40 }, (_, index): Photo => {
     const kind = KINDS[index % KINDS.length];
     return {
-      uid: (index + 1).toString(16).padStart(20, '0'),
+      uid: demoUid(index + 1),
       ...kind,
       seen: now - 3600 * (1 + index * 3.5),
       accuracy: index % 7 === 3 ? null : 62 + ((index * 13) % 37),
