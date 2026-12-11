@@ -63,7 +63,8 @@ changes bump the minor version.
   saved and how sure the robot was, and steps with "Previous photo" and "Next
   photo", a strip of the photos around it, the arrow keys or a swipe. A saved
   photo can be added to favorites and deleted also from a pin; a photo from a
-  pin that is not saved says "This photo is not saved". A favorite's star is
+  pin of "Now" that is not saved says "This photo is not saved", and a pin of a
+  past clean without a saved photo says "No photo". A favorite's star is
   yellow on a dark disc. Deleting from Photos shows the next photo, and a photo
   that was already deleted says so. While the integration is not loaded, a
   change of a photo says that it could not be saved, not that the photo was

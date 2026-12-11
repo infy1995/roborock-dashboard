@@ -552,8 +552,9 @@ off:
   leaves the list (deleted, or out of Favorites), the focus moves to the photo
   next to it; the page is not scrolled.
 
-A photo from a pin that is not saved says "This photo is not saved" in their
-row, under the picture. While the card cannot tell (the list of saved photos loads, failed or
+A photo from a pin that is shown but not saved says "This photo is not saved" in
+their row, under the picture. A pin without a picture (on the map of a past
+clean, one whose photo is not saved) says only "No photo". While the card cannot tell (the list of saved photos loads, failed or
 cannot be read), it shows neither.
 
 ## Panel view
