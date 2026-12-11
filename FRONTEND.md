@@ -233,7 +233,11 @@ does today.
   that scrolls is cut off), and `aria-current`. The ring is an inset shadow of
   a layer over the picture, not the outline, so that the keyboard's focus
   stays visible on that tile: its outline is drawn inside the ring, with 2px of
-  the photo between them.
+  the photo between them. The focus of a tile (plain and ringed) is
+  `--rr-photo-focus`: the primary colour in a light theme, white in a dark one,
+  where the primary colour is the ring's (the owner's decision); 3:1 on the
+  zone, and in a dark theme on the tile's empty frame too (the look spec
+  measures it; the light primary is 2.6:1 on the empty frame, kept as it is).
 - The filters of Photos: in the section "Show", All and Favorites (its star in
   `--rr-favorite-ink`), then under the 12px label "Obstacle type" (a divider
   above it) one per kind that has a photo, by name in the card's language,
@@ -245,8 +249,9 @@ does today.
   photos come while some are listed (saving off, or the photos off in the
   Roborock app).
 4. **Theme.** Colours come from theme variables; the colours of marks on the
-   map and the favorite yellow (`--rr-favorite`, `#fdd835`, the owner's
-   decision) are the exceptions. The type takes the theme's family in fixed sizes. The
+   map, the favorite yellow (`--rr-favorite`, `#fdd835`, the owner's
+   decision) and the white focus of a photo tile in a dark theme
+   (`--rr-photo-focus`, the owner's decision) are the exceptions. The type takes the theme's family in fixed sizes. The
    radius is the theme's card radius, at most 12px; in a panel view, which makes
    its card square, the radius the theme keeps aside. Light and dark both work,
    with text at 4.5:1 and icons and nodes at 3:1 against their background (the
@@ -426,7 +431,8 @@ What the card does today, in every panel:
   owner's decision: the markup is the one tree of rule 8). The focus is shown with an outline
   in the primary colour, drawn inside where something scrolls so that it is not
   cut off (History's list, and Photos' grid where it scrolls on its own in a
-  card in three columns: one rule). When content goes, the focus moves to what took its place, not to
+  card in three columns: one rule); on a photo tile in a dark theme it is white,
+  apart from the ring of the shown photo (`--rr-photo-focus`). When content goes, the focus moves to what took its place, not to
   the page; a box that stops scrolling while it has the focus (the window got
   lower and its zone scrolls instead, or the other way round) gives it to the
   box that scrolls now, not to the page; the steps of a last clean that a newer
