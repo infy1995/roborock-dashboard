@@ -346,6 +346,7 @@ for (const [theme, secondary] of [
       // The photo viewer over the Photos tab, on a starred photo.
       viewer: 0,
       stars: 0,
+      questions: 0,
     };
     for (const state of ['photos', 'warnings', 'cleaning'] as const) {
       const card = await openDemo(page, { view: 'panel', state, theme });
@@ -394,14 +395,21 @@ for (const [theme, secondary] of [
           await panel.locator('.back').click();
         }
         if (name === 'Photos') {
-          seen.stars += await panel.locator('.photo-star svg.icon').count();
+          // Only those the walk measures: a hidden one is not.
+          seen.stars += await panel.locator('.photo-star svg.icon').filter({ visible: true }).count();
           // A starred photo, so that "Remove from favorites" is in the favourite's ink.
           await panel.locator('.photo-tile', { has: page.locator('.photo-star') }).first().click();
           const dialog = card.locator('dialog.media-viewer');
           await expect(dialog.getByRole('button', { name: 'Remove from favorites' })).toBeVisible();
           await expect(dialog.locator('.viewer-picture img')).toHaveJSProperty('complete', true);
           expect(await dialog.evaluate(faint), `${state} ${name}: the viewer`).toEqual([]);
-          seen.viewer += await dialog.locator('.viewer-line').count();
+          seen.viewer += await dialog.locator('.viewer-line').filter({ visible: true }).count();
+          // The question of a delete, its answer in the error's ink. From the
+          // keyboard: a click right after the viewer opened is ignored.
+          await dialog.getByRole('button', { name: 'Delete', exact: true }).press('Enter');
+          await expect(dialog.locator('.viewer-question')).toBeVisible();
+          expect(await dialog.evaluate(faint), `${state} ${name}: the question`).toEqual([]);
+          seen.questions += await dialog.locator('.viewer-question .pill.danger').filter({ visible: true }).count();
           await page.keyboard.press('Escape');
           await expect(dialog).toBeHidden();
         }
@@ -429,6 +437,7 @@ for (const [theme, secondary] of [
     expect(seen.results, "the heading's result seen").toBeGreaterThan(0);
     expect(seen.viewer, 'photo viewer seen').toBeGreaterThan(0);
     expect(seen.stars, 'stars of the photos seen').toBeGreaterThan(0);
+    expect(seen.questions, 'the question of a delete seen').toBeGreaterThan(0);
     if (testInfo.project.name === 'phone') {
       expect(seen.chevrons, 'chevrons of the rows seen').toBeGreaterThan(0);
       expect(seen.back, 'way back seen').toBeGreaterThan(0);

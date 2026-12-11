@@ -206,7 +206,10 @@ does today.
    the text in a light theme, 4.9:1 on a section and 4.7:1 on its tint): in a light theme the theme's colour mixed with the text
    colour, because the plain warning orange is only 2:1 on white; in a dark theme
    (`hass.themes.darkMode`) the theme's own colour, as on the boards (the owner's
-   decision: darkened in light only). Text on a tint of its own colour uses a
+   decision: darkened in light only). The one exception is `--rr-error-ink`
+   (the answer of a delete or an unstar question): the error red 75% mixed with
+   the text colour in both themes, as the plain red is under 4.5:1 in both
+   (darker on a light card, lighter on a dark one). Text on a tint of its own colour uses a
    stronger ink (`--rr-warning-ink-strong` on the warnings and the error pill;
    `--rr-primary-ink-strong` on the primary pill, a lighter mix in a dark theme,
    where the raw colour is 4.25:1 on its tint). The secondary text on a section

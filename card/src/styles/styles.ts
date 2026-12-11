@@ -54,6 +54,11 @@ export const STYLES = `
      the text colour (40% of the yellow: 4.9:1 on a section, 4.7:1 on its tint). */
   --rr-favorite: #fdd835;
   --rr-favorite-ink: color-mix(in srgb, var(--rr-favorite) 40%, var(--primary-text-color));
+  /* The error colour as text (the answer of a delete or an unstar question). The
+     plain red is under 4.5:1 in both themes (4.3:1 on white, 4.0:1 on a dark
+     card), so it is mixed with the text colour in both: darker on a light card,
+     lighter on a dark one (6.4:1 and 5.2:1). */
+  --rr-error-ink: color-mix(in srgb, var(--error-color, #db4437) 75%, var(--primary-text-color));
 }
 :host([dark]) {
   --rr-favorite-ink: var(--rr-favorite);
@@ -1046,7 +1051,7 @@ dt {
   color: var(--rr-favorite-ink);
 }
 .pill.danger {
-  color: var(--error-color, #db4437);
+  color: var(--rr-error-ink);
   font-weight: 500;
 }
 /* While a change is on its way. */
