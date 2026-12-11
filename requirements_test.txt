@@ -4,7 +4,7 @@
 # against. It needs Python 3.14.2 or newer. python-roborock is the version that release's core
 # roborock manifest requires, because the integration runs on core's library.
 # When bumping the plugin, update python-roborock to match.
-pytest-homeassistant==2026.12.0
+pytest-homeassistant==2026.12.2
 mypy==2.4.1
 pre-commit==4.7.0
 pytest-cov==7.1.0
