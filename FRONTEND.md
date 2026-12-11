@@ -190,8 +190,8 @@ does today.
   with the action's words at every width, or the line "This photo is not
   saved"; a strip of at most seven photos around the shown one (four on a full
   screen), 88px of 4:3 wider and an equal quarter on a full screen, the shown one
-  ringed. Close, Back, Previous, Next and "Open full view" are `IconButton`s
-  (round, 40px, without a border). The star of a starred photo on a tile is the
+  ringed. Close and Back are `IconButton`s (round, 40px, without a border);
+  Previous and Next are too, 48px over the picture (44px on a phone). The star of a starred photo on a tile is the
   favorite yellow on a dark see-through disc (55% black, 24px, 6px from the
   corner), which keeps 3:1 over a light photo and a dark one.
 4. **Theme.** Colours come from theme variables; the colours of marks on the
@@ -240,8 +240,7 @@ Checking) and does not renumber this rule as 6. -->
    has a small neutral dot, and the zoom buttons of a map are a plus and a minus.
    The outline star (`star`) is the action "Add to favorites"; the filled star
    (`favorite`) marks a starred photo, the pill "Remove from favorites" and the
-   Favorites filter. "Open full view" (`openLarge`) is not the map's "Show the
-   whole map".
+   Favorites filter.
    Where a board draws another glyph for a meaning, the board changes (the main
    brush is a brush, as the broom is an obstacle kind; the Timeline title is a
    timeline, as the clock is the time).
@@ -249,7 +248,8 @@ Checking) and does not renumber this rule as 6. -->
     blocks: `ui/blocks.tsx` (tiles, rows, parts, cleans, `IconButton`),
     `Section`, `PanelLayout`, `Icon`, `Timeline`, `MapPicture`, the one photo
     viewer `MediaViewer` with the one `Picture` of the card
-    (`ui/media-viewer.tsx`: no other `<img>` component in `ui/` or the panels)
+    (`ui/media-viewer.tsx`: no other `<img>` of a photo in `ui/` or the panels; the
+    map's own `MapPicture` has the only other)
     and the focus and scroll helpers (`ui/focus.ts`, `ui/stick.ts`). When a panel needs something that
     another panel already shows, it is extracted into one shared component that
     both use, never copied. A panel has no CSS of its own that repeats the
@@ -328,8 +328,12 @@ What the card does today, in every panel:
   "Loading…", "No photo", "The vacuum is busy, try again" or "The photo is not
   available now" (a pin), or keeps an empty frame while new links are asked for
   and then says "The picture could not be loaded" (Photos). A refusal shows in
-  the viewer ("This photo was already deleted." for `not_found`) and goes with
-  it when it closes; one answered after it closed shows over the photos. A
+  the viewer with its photo ("This photo was already deleted." for `not_found`)
+  and goes with it when the viewer closes, also after a step to another photo;
+  one that was never shown there (answered for a photo not shown, or after it
+  closed) shows over the photos. A saved photo that is deleted elsewhere while a
+  pin shows it says the same as one deleted here, "No photo", with "This photo
+  was already deleted.", as the board "Already deleted" draws it. A
   delete is applied when it is answered or the list drops the photo, never on
   the click: from a pin the obstacle then says "No photo" for the rest of that
   view, from Photos the next photo is shown, else the one before, else it
@@ -383,14 +387,16 @@ What the card does today, in every panel:
   the focus on Close (Back on a full screen). It fills the window up to 600px
   wide or 500px high (the one window-based rule besides `TALL`: a modal covers
   the window, not the card); otherwise it is a box in the middle. In a low
-  window (844×390, or a large text) the dialog is the one box that scrolls,
+  window (844×390, or a browser zoom, as the card's text is in pixels and a
+  larger root font alone does not make it higher) the dialog is the one box that scrolls,
   named by its title and faded at its bottom while more lies below; nothing
   inside it scrolls, the strip included. ← and → step while the focus is in it
   (never the map's keys), a swipe of at least 48px to the side on the picture
   steps, a vertical one does nothing; a click right after it opened (the second
   of the double click that opened it) is ignored. A step keeps the focus on the
-  button that stepped; the question of a delete or an unstar takes the focus on
-  Cancel and gives it back to its pill; after a delete the focus goes to Close
+  button that stepped and drops an open question of a delete or an unstar; that
+  question takes the focus on Cancel and gives it back to its pill; a window
+  that crosses the full-screen edge moves a focus on Close to Back, and back; after a delete the focus goes to Close
   (Back). When it closes the browser gives the focus back to what opened it;
   the card moves it only where the browser cannot be right: to the pin that
   now holds the obstacle shown last (its own pin was drawn anew), or in Photos

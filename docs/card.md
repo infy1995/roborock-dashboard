@@ -535,8 +535,16 @@ off:
   first.
 - "Delete" asks "Delete this photo?" and then removes it for good. From Photos
   the viewer then shows the next photo, else the one before, and closes after
-  the last one. From a pin the obstacle stays and says "No photo"; the
+  the last one. From a pin the obstacle stays and says "No photo" for the rest of that
+  view (opened again, a pin of the current map asks the robot again); the
   integration does not save that photo again.
+- A photo that is deleted elsewhere while a pin shows it says "No photo" and
+  "This photo was already deleted."; the viewer of Photos closes instead.
+- A change that is refused is told under the picture, with its photo ("This
+  photo was already deleted." where the photo is gone), and goes when you close
+  the viewer, also after a step to another photo. One for a photo you were not
+  looking at, or that came after you closed the viewer, shows above the photos
+  instead.
 - While a change of a photo is being saved, these buttons wait for it, also
   when you close the viewer, open another tab or open the photo again
   elsewhere, so a double click does not undo it.
@@ -545,7 +553,7 @@ off:
   next to it; the page is not scrolled.
 
 A photo from a pin that is not saved says "This photo is not saved" in their
-place. While the card cannot tell (the list of saved photos loads, failed or
+row, under the picture. While the card cannot tell (the list of saved photos loads, failed or
 cannot be read), it shows neither.
 
 ## Panel view
