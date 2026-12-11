@@ -462,21 +462,42 @@ the card has the data of the vacuum, and is left out if that data cannot be
 loaded. A tab you have open is not taken away: after the last photo goes, it
 says why no more come (see below), and it is gone once you choose another.
 
-The photos are grouped by the day they were saved, the newest first. Each shows
-the name of the obstacle and the time, and a star if it is a favorite; screen
-readers also hear how sure the robot was, and "favorite". The buttons above
-choose which ones you see:
+The photos are grouped by the day they were saved, the newest first, as the
+cleans of History are. Each tile shows its photo with the name of the obstacle
+and the time on a dark band (on a phone the name only, three square tiles in a
+row), and a star if it is a favorite; screen readers also hear the time, how
+sure the robot was, and "favorite". The filters in the section "Show" (beside
+the photos on a wider screen, above them on a phone) choose which ones you see,
+each with how many photos it holds:
 
 | Filter | Shows |
 | --- | --- |
-| All | Every saved photo. |
-| Pets | The photos of pets. |
-| Obstacles | All the others. |
-| Favorites | The favorites. |
+| All | Every saved photo. Always there. |
+| Favorites | The favorites. Always there; while photos are saved, the one filter that can be empty (with none saved, All shows 0 too). |
+| A kind of obstacle ("Obstacle type": Footwear, Pet, Wire, …) | The photos of that kind. Only kinds with at least one photo have a filter, in the order of their names, "Other" last (obstacles the robot did not name). When the last photo of the kind you chose goes, its filter goes and the card shows All. |
 
-Select a photo to see it in the [photo viewer](#the-photo-viewer), over the
-list, with the photos of the chosen filter to step through. The list stays as it
-was under it; when the viewer closes, the photo shown last has the focus.
+Under the filters one line says why no new photos come while photos are listed:
+"Saving is off. …" or "Obstacle photos are off in the Roborock app, so no new
+ones come."
+
+On a wide screen (three columns, from about 1300 px of the card) the photo of
+the chosen filter that is shown stands beside the photos, its tile ringed: at
+first the newest, and the one you select after that. The arrow keys step
+through the filter while the focus is in it, and "Open full view" in the
+corner of the picture opens it in the [photo viewer](#the-photo-viewer) over
+the window; when that closes, the photo shown last stays beside the photos and
+the focus is back on "Open full view", as long as that photo is still in the
+filter. If it left it (you removed its star in Favorites), the next photo of
+the filter, else the one before, is shown beside the photos instead and the
+focus goes to its tile (with none left, to the first filter). In a card on such a screen the photos
+scroll on their own beside it, at most as high as the window less about 14rem,
+so that the photo stays in view. On a narrower screen there is no photo beside
+them: select a photo to see it in the viewer, over the list, with the photos of
+the chosen filter to step through. The list stays as it was under it; when the
+viewer closes, the photo shown last has the focus. If the card becomes narrower
+than three columns, the photo beside the list goes (an open question with it)
+and the focus, if it was there, moves to its tile; a viewer open over the
+window stays.
 
 Any user who can sign in to your Home Assistant can add photos to favorites,
 remove them and delete them. Other open cards show the change too, and a photo
@@ -535,14 +556,20 @@ off:
   first.
 - "Delete" asks "Delete this photo?" and then removes it for good. From Photos
   the viewer then shows the next photo, else the one before, and closes after
-  the last one. From a pin the obstacle stays and says "No photo" for the rest of that
+  the last one; beside the list the next photo is shown and its tile gets the
+  focus, and after the last one of Favorites nothing is shown there and the focus
+  goes to the first filter. The last photo of a kind takes its filter with it:
+  the card shows All, beside the list its newest photo, in the viewer the photo
+  after the deleted one. From a pin the obstacle stays and says "No photo" for the rest of that
   view (opened again, a pin of the current map asks the robot again); the
   integration does not save that photo again.
 - A photo that is deleted elsewhere while a pin shows it says "No photo" and
-  "This photo was already deleted."; the viewer of Photos closes instead.
+  "This photo was already deleted."; the viewer of Photos closes instead, and
+  beside the list of Photos the next photo is shown.
 - A change that is refused is told under the picture, with its photo ("This
   photo was already deleted." where the photo is gone), and goes when you close
-  the viewer, also after a step to another photo. One for a photo you were not
+  the viewer, also after a step to another photo (beside the list: when another
+  photo is shown there, or it goes). One for a photo you were not
   looking at, or that came after you closed the viewer, shows above the photos
   instead.
 - While a change of a photo is being saved, these buttons wait for it, also

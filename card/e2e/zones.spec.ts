@@ -71,6 +71,13 @@ const BLOCKS = {
     details: ['.clean-head', '.clean-facts', '.past-steps'],
     phone: ['back', 'clean-headline', 'past-map', 'clean-facts', 'past-steps'],
   },
+  // Photos: the filters, the grid, and in three columns only the photo beside it.
+  photos: {
+    list: '.photo-filters',
+    stage: '.photo-grid',
+    details: ['.media-viewer.inline'],
+    phone: ['photo-filters', 'photo-grid'],
+  },
 } as const;
 
 /**
@@ -107,6 +114,14 @@ async function expectZones(card: Locator, columns: 'three' | 'side' | 'one', gap
     expect(details.x - (stage.x + stage.width)).toBeCloseTo(gap, 0);
     expect([stage.y, details.y]).toEqual([list.y, list.y]);
     expect(details.x + details.width).toBeCloseTo(zones.x + zones.width, 0);
+  } else if (columns === 'side' && panel === 'photos') {
+    // Stage has the whole right column; Details is there but has no room.
+    expect(own).toBeNull();
+    expect(list.width).toBeCloseTo(Math.min(340, Math.max(280, (zones.width - gap) * 0.3)), 0);
+    expect(stage.x - (list.x + list.width)).toBeCloseTo(gap, 0);
+    expect(stage.y).toBe(list.y);
+    expect(stage.x + stage.width).toBeCloseTo(zones.x + zones.width, 0);
+    expect(stage.height).toBeCloseTo(zones.height, 0);
   } else if (columns === 'side') {
     expect(list.width).toBeCloseTo(Math.min(340, Math.max(280, (zones.width - gap) * 0.3)), 0);
     expect(stage.x - (list.x + list.width)).toBeCloseTo(gap, 0);
@@ -124,11 +139,11 @@ async function expectZones(card: Locator, columns: 'three' | 'side' | 'one', gap
       );
     expect(order).toEqual(blocks.phone);
   }
-  if (columns !== 'one' || panel === 'now') {
+  if (columns !== 'one' || panel !== 'history') {
     await expect(of.locator(`:scope > .zone-list > ${blocks.list}`)).toHaveCount(1);
   }
   await expect(of.locator(`:scope > .zone-stage > ${blocks.stage}`)).toHaveCount(1);
-  for (const block of blocks.details) {
+  for (const block of panel === 'photos' && columns !== 'three' ? [] : blocks.details) {
     await expect(of.locator(`:scope > .zone-details > ${block}`)).toHaveCount(1);
   }
 }
@@ -233,6 +248,24 @@ test.describe('the zones stand as the boards draw them', { tag: '@desktop' }, ()
       await expectZones(card, columns, gap, 'history');
     });
   }
+
+  // Photos: the filters, the grid and the photo beside it; Stage takes the whole
+  // right column of the side column.
+  for (const [size, view, shell, columns, gap] of [
+    [{ width: 1440, height: 900 }, 'panel', 'shell wide full fixed', 'three', 20],
+    [{ width: 900, height: 1000 }, 'panel', 'shell medium fixed', 'side', 16],
+    [{ width: 390, height: 844 }, 'card', 'shell narrow', 'one', 12],
+  ] as const) {
+    test(`Photos, ${view} of ${size.width} x ${size.height}: ${columns === 'one' ? 'one column' : columns === 'side' ? 'the side column' : 'three columns'}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      const card = await openDemo(page, { view, state: 'photos' });
+      await card.getByRole('button', { name: 'Photos', exact: true }).click();
+      await expect(card.locator('.shell')).toHaveClass(shell);
+      await expect(card.locator('.photo-tile').first()).toBeVisible();
+      await drawn(page);
+      await expectZones(card, columns, gap, 'photos');
+    });
+  }
 });
 
 test.describe('what scrolls in a fixed view', { tag: '@desktop' }, () => {
@@ -327,6 +360,27 @@ test.describe('the fade at the bottom edge of a box that scrolls', { tag: '@desk
 });
 
 test.describe('a large text in a low window', { tag: '@desktop' }, () => {
+  for (const [width, shell] of [
+    [1280, 'shell wide fixed'],
+    [1440, 'shell wide full fixed'],
+  ] as const) {
+    test(`Photos, ${width} x 700 with a root font of 20px: every box that scrolls is named, none inside another`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 700 });
+      const card = await openDemo(page, { view: 'panel', state: 'photos' });
+      await page.addStyleTag({ content: 'html { font-size: 20px !important; }' });
+      await card.getByRole('button', { name: 'Photos', exact: true }).click();
+      await expect(card.locator('.shell')).toHaveClass(shell);
+      await expect(card.locator('.photo-tile').first()).toBeVisible();
+      await drawn(page);
+      const { boxes, nested, unnamed } = await scrolling(page);
+      // The grid and the filters scroll on their own, each a named region.
+      expect(boxes).toEqual(expect.arrayContaining(['zone-list', 'zone-stage']));
+      expect(nested).toBe(0);
+      expect(unnamed).toEqual([]);
+      expect(await pageScrolls(page)).toBe(false);
+    });
+  }
+
   test('1280 x 700 with a root font of 20px: the zones scroll, nothing in a box that is not named; with 40px the map gives way', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 700 });
     const card = await openDemo(page, { view: 'panel' });

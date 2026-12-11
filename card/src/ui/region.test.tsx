@@ -43,6 +43,12 @@ describe('scrollsOnItsOwn', () => {
     box.setAttribute('style', 'display: contents; overflow-y: auto');
     expect(scrollsOnItsOwn(box)).toBe(false);
   });
+
+  it('a box that is not drawn does not, whatever its overflow (Photos’ Details beside a list)', () => {
+    const box = document.body.appendChild(document.createElement('div'));
+    box.setAttribute('style', 'display: none; overflow-y: auto');
+    expect(scrollsOnItsOwn(box)).toBe(false);
+  });
 });
 
 describe('the boxes that may scroll', () => {

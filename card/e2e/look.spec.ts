@@ -216,7 +216,7 @@ const faint = (panel: Element) => {
   // A mark over a photo, whose colours are not known: the disc it stands on
   // composited over white and over black, the light and the dark extremes.
   const onPhoto = (element: Element, least: number) => {
-    const disc = element.closest('.photo-star, .viewer-step, .viewer-position')!;
+    const disc = element.closest('.photo-star, .photo-caption, .viewer-step, .viewer-open, .viewer-position')!;
     for (const base of [[255, 255, 255, 1], [0, 0, 0, 1]] as Rgba[]) {
       const back = over(parse(getComputedStyle(disc).backgroundColor), base);
       const seen = ratio(over(parse(getComputedStyle(element).color), back), back);
@@ -290,10 +290,80 @@ const faint = (panel: Element) => {
       onPhoto(element, 3);
     }
   }
-  // The photo filters, the pressed one on its fill included.
-  for (const element of panel.querySelectorAll('.photo-filters button')) {
+  // The photo filters and their counts, the pressed one on its tint included,
+  // and the star of Favorites in the favourite's ink.
+  for (const element of panel.querySelectorAll('.photo-filter, .photo-filter-count')) {
     if (shown(element)) {
       check(element, 4.5);
+    }
+  }
+  for (const element of panel.querySelectorAll('.photo-filter-name svg.icon')) {
+    if (shown(element)) {
+      check(element, 3);
+    }
+  }
+  // The caption of a tile on its dark band, over a photo whose colours are not known.
+  for (const element of panel.querySelectorAll('.photo-caption')) {
+    if (shown(element)) {
+      onPhoto(element, 4.5);
+    }
+  }
+  // The ring of the tile of the photo shown beside the grid, against the zone.
+  // It is the inset shadow of a layer over the picture, so that the outline
+  // stays the focus's; a tile without that shadow has no ring.
+  for (const element of panel.querySelectorAll('.photo-tile[aria-current]')) {
+    const back = behind(element.parentElement!);
+    const shadow = getComputedStyle(element, '::after').boxShadow;
+    // rgb() or, for a mixed colour, color().
+    const colour = /(?:rgba?|color)\([^)]*\)/.exec(shadow)?.[0];
+    if (colour === undefined || !shadow.includes('inset')) {
+      found.push(`photo-tile ring missing: ${shadow}`);
+      continue;
+    }
+    const ring = over(parse(colour), back);
+    if (ratio(ring, back) < 3) {
+      found.push(`photo-tile ring ${ratio(ring, back).toFixed(2)} < 3: ${colour}`);
+    }
+  }
+  // The keyboard's focus of a tile (its outline, inside or outside it): 3:1 on
+  // the zone; on a dark card also on the tile's empty frame, and told apart from
+  // the ring of the shown photo, whose colour the primary colour is there. (On a
+  // light card the primary colour is 2.6:1 on the empty frame: kept as it is,
+  // the owner's decision.)
+  for (const element of panel.querySelectorAll('.photo-tile')) {
+    if (!shown(element)) {
+      continue;
+    }
+    const zone = behind(element.parentElement!);
+    const focus = over(parse(getComputedStyle(element).getPropertyValue('--rr-photo-focus')), zone);
+    const frame = over(parse(getComputedStyle(element.querySelector('.photo-frame')!).backgroundColor), zone);
+    const ring = over(parse(getComputedStyle(element).getPropertyValue('--rr-primary-ink')), zone);
+    const dark = (element.getRootNode() as ShadowRoot).host.hasAttribute('dark');
+    for (const [what, back] of dark ? ([['zone', zone], ['frame', frame]] as const) : ([['zone', zone]] as const)) {
+      if (ratio(focus, back) < 3) {
+        found.push(`photo-tile focus ${ratio(focus, back).toFixed(2)} < 3 on the ${what}`);
+      }
+    }
+    if (dark && ratio(focus, ring) < 1.5) {
+      found.push(`photo-tile focus like the ring: ${ratio(focus, ring).toFixed(2)}`);
+    }
+    break;
+  }
+  // The photo beside the grid, on the zone's surface: its title, line and pills
+  // with their icons, and "Open full view" on its disc over the picture.
+  for (const element of panel.querySelectorAll('.inline .viewer-title h2, .inline .viewer-line, .inline .pill')) {
+    if (shown(element)) {
+      check(element, 4.5);
+    }
+  }
+  for (const element of panel.querySelectorAll('.inline .pill svg.icon')) {
+    if (shown(element)) {
+      check(element, 3);
+    }
+  }
+  for (const element of panel.querySelectorAll('.viewer-open svg.icon')) {
+    if (shown(element)) {
+      onPhoto(element, 3);
     }
   }
   // Icons beside a button's text, or a button of its own, are not those of a
@@ -347,6 +417,13 @@ for (const [theme, secondary] of [
       viewer: 0,
       stars: 0,
       questions: 0,
+      // Photos on the zones: the captions, the counts and the star of the
+      // filters, and in three columns the photo beside the grid with its ring.
+      captions: 0,
+      counts: 0,
+      filterStars: 0,
+      inline: 0,
+      rings: 0,
     };
     for (const state of ['photos', 'warnings', 'cleaning'] as const) {
       const card = await openDemo(page, { view: 'panel', state, theme });
@@ -397,8 +474,21 @@ for (const [theme, secondary] of [
         if (name === 'Photos') {
           // Only those the walk measures: a hidden one is not.
           seen.stars += await panel.locator('.photo-star svg.icon').filter({ visible: true }).count();
+          seen.captions += await panel.locator('.photo-caption').filter({ visible: true }).count();
+          seen.counts += await panel.locator('.photo-filter-count').filter({ visible: true }).count();
+          seen.filterStars += await panel.locator('.photo-filter-name svg.icon').filter({ visible: true }).count();
           // A starred photo, so that "Remove from favorites" is in the favourite's ink.
           await panel.locator('.photo-tile', { has: page.locator('.photo-star') }).first().click();
+          if ((await card.locator('.shell.full').count()) > 0) {
+            // In three columns it is shown beside the grid, its tile ringed:
+            // measured there, then opened over the card.
+            const inline = panel.locator('.media-viewer.inline');
+            await expect(inline.getByRole('button', { name: 'Remove from favorites' })).toBeVisible();
+            expect(await panel.evaluate(faint), `${state} ${name}: the photo beside the grid`).toEqual([]);
+            seen.inline += await inline.locator('.viewer-line').count();
+            seen.rings += await panel.locator('.photo-tile[aria-current]').count();
+            await inline.getByRole('button', { name: 'Open full view' }).click();
+          }
           const dialog = card.locator('dialog.media-viewer');
           await expect(dialog.getByRole('button', { name: 'Remove from favorites' })).toBeVisible();
           await expect(dialog.locator('.viewer-picture img')).toHaveJSProperty('complete', true);
@@ -438,11 +528,16 @@ for (const [theme, secondary] of [
     expect(seen.viewer, 'photo viewer seen').toBeGreaterThan(0);
     expect(seen.stars, 'stars of the photos seen').toBeGreaterThan(0);
     expect(seen.questions, 'the question of a delete seen').toBeGreaterThan(0);
+    expect(seen.captions, 'captions of the tiles seen').toBeGreaterThan(0);
+    expect(seen.counts, 'counts of the filters seen').toBeGreaterThan(0);
+    expect(seen.filterStars, 'the star of Favorites seen').toBeGreaterThan(0);
     if (testInfo.project.name === 'phone') {
       expect(seen.chevrons, 'chevrons of the rows seen').toBeGreaterThan(0);
       expect(seen.back, 'way back seen').toBeGreaterThan(0);
     } else {
       expect(seen.shownRows, 'shown row seen').toBeGreaterThan(0);
+      expect(seen.inline, 'the photo beside the grid seen').toBeGreaterThan(0);
+      expect(seen.rings, 'the ring of its tile seen').toBeGreaterThan(0);
     }
   });
 }
@@ -585,6 +680,8 @@ for (const [width, height] of [
       }
     }
     expect(Object.values(scrolling).some((count) => count > 0), JSON.stringify(scrolling)).toBe(true);
+    // The grid of Photos scrolls on its own in every fixed view.
+    expect(scrolling['photos Photos'], JSON.stringify(scrolling)).toBeGreaterThan(0);
   });
 }
 

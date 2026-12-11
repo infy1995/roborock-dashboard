@@ -176,7 +176,7 @@ side, as on Now and History. Where the filters are more than the window is high
 
 Stage is the region "Photos": the photos by day in tiles of 4:3 at least 9.5 rem
 wide with 8 px between them (four across at 1440, three on the side column),
-the day a quiet group label as in History. It holds more than it shows and fades
+the day a quiet group label with a divider above every day but the first, as in History. It holds more than it shows and fades
 at its bottom edge. On a phone the tiles are square, three across, with the name
 only. A tile has its caption on a dark band (white 12 px text on 60% black, 5.7:1
 over a white photo) and, if it is a favorite, the favorite yellow on a dark

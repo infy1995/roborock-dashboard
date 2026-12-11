@@ -675,6 +675,22 @@ describe('history focus', () => {
     expect(focused()).toBe(rows(root).at(-1));
   });
 
+  it('goes to the first older clean in the order of the list, also with cleans without a time apart in it', async () => {
+    // A begin the browser cannot read and none: both under the day without a
+    // time, which stands where the first of them is.
+    const unread = { ...completed, record_id: 21, begin: 'not a time' };
+    const dated = at(22, 2026, 10, 1, 12, 0);
+    const none = { ...completed, record_id: 23, begin: null };
+    const root = await mount(element(some(4, [unread, dated, none])));
+    expect(rows(root).map((row) => row.dataset.record)).toEqual(['21', '23', '22']);
+    const more = button(root, 'Show older')!;
+    more.focus();
+    await settle(() => more.click());
+    await mount(element(some(4, [unread, dated, none, older])), root);
+    expect(rows(root).map((row) => row.dataset.record)).toEqual(['21', '23', '22', '9']);
+    expect(focused()).toBe(rows(root).at(-1));
+  });
+
   it('stays on "Show older" while there is still more', async () => {
     const root = await mount(element(some(40)));
     const more = button(root, 'Show older')!;

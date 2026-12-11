@@ -18,6 +18,7 @@ import {
   VACUUM,
 } from '../../testing/fake-hass';
 import type { Form } from '../../ui/form';
+import { ICONS } from '../../ui/icons';
 import { PhotosPanel } from '.';
 
 const t = createTranslator('en');
@@ -63,11 +64,20 @@ function changes(answer: string | null = null): Changes {
   };
 }
 
+/** The columns of the card: one on a phone, three (`full`) on a wide screen. */
+interface Layout {
+  form: Form;
+  full?: boolean;
+}
+const PHONE: Layout = { form: 'narrow' };
+const THREE: Layout = { form: 'wide', full: true };
+const SIDE: Layout = { form: 'wide', full: false };
+
 function element(
   photos: Loadable<PhotosPayload>,
   more: Partial<DashboardData> = {},
   language = 'en',
-  form: Form = 'narrow',
+  { form, full }: Layout = PHONE,
 ) {
   const nav: Nav = {
     panel: 'photos',
@@ -103,6 +113,7 @@ function element(
       nav={nav}
       t={createTranslator(language)}
       form={form}
+      full={full}
       language={language}
     />
   );
@@ -112,23 +123,37 @@ async function show(
   photos: Loadable<PhotosPayload> = ready(fixture),
   more: Partial<DashboardData> = {},
   language = 'en',
+  layout: Layout = PHONE,
 ) {
   // One for the card, which outlives the panel.
   const kept = { photoChanges: new PhotoChanges(), ...more };
-  const root = await mount(element(photos, kept, language));
+  let now = { photos, layout };
+  const root = await mount(element(photos, kept, language, layout));
   /** Shows another answer of the subscription in the same panel. */
-  const update = (next: Loadable<PhotosPayload>) => mount(element(next, kept, language), root);
+  const update = (next: Loadable<PhotosPayload>) => {
+    now = { ...now, photos: next };
+    return mount(element(next, kept, language, now.layout), root);
+  };
+  /** The card gets another width. */
+  const resize = (next: Layout) => {
+    now = { ...now, layout: next };
+    return mount(element(now.photos, kept, language, next), root);
+  };
   /** Another tab is chosen, and then Photos again. */
   const leave = () => mount(<p>Now</p>, root);
-  return { root, update, leave };
+  return { root, update, resize, leave };
 }
 
 const tiles = (root: ParentNode) => [...root.querySelectorAll<HTMLButtonElement>('.photo-tile')];
 const labels = (root: ParentNode) => tiles(root).map((tile) => tile.getAttribute('aria-label'));
+/** A filter by the name it shows; its count follows in its accessible name ("Wire, 5"). */
 const filter = (root: ParentNode, name: string) =>
-  [...root.querySelectorAll<HTMLButtonElement>('.photo-filters button')].find(
-    (node) => node.textContent === name,
+  [...root.querySelectorAll<HTMLButtonElement>('.photo-filter')].find(
+    (node) => node.querySelector('.photo-filter-name')!.textContent === name,
   )!;
+/** The filters as their names say them: the shown name and the count. */
+const filterNames = (root: ParentNode) =>
+  [...root.querySelectorAll('.photo-filter')].map((node) => node.getAttribute('aria-label'));
 const grid = (root: ParentNode) => root.querySelector<HTMLElement>('.photo-grid')!;
 const viewer = (root: ParentNode) => root.querySelector<HTMLElement>('dialog[open] .viewer');
 /** The way back of the viewer, an icon button. */
@@ -171,7 +196,7 @@ const logged = () =>
 describe('photo grid', () => {
   it('shows the photos by day, newest first, named with accuracy and time', async () => {
     const { root } = await show();
-    expect(texts(root, '.photo-day h3')).toEqual(['Today', 'Yesterday']);
+    expect(texts(root, '.day-label')).toEqual(['Today', 'Yesterday']);
     expect(labels(root)).toEqual([
       `Pet, 86%, ${formatTime(pet.seen)}`,
       `Plastic bag, 79%, ${formatTime(bag.seen)}, favorite`,
@@ -211,43 +236,125 @@ describe('photo grid', () => {
     expect(texts(root, '.photo-name')).toEqual(['Obstacle (code 99)', 'Obstacle (code –)', 'Robot arm']);
   });
 
+  it('keeps the tile of a photo seen beyond the dates of the browser, without its time', async () => {
+    // A store changed by hand: no date can hold it.
+    const { root } = await show(payload([pet, photo(1, { seen: 9e12 })]));
+    expect(tiles(root)).toHaveLength(2);
+    expect(labels(root)[0]).toBe('Obstacle, –');
+    expect(tiles(root)[0].querySelector('time')).toBeNull();
+    expect(tiles(root)[1].querySelector('time')).not.toBeNull();
+    expect(texts(root, '.day-label')).toEqual(['–', 'Today']);
+  });
+
   it('names the photos in Polish', async () => {
     const { root } = await show(ready(fixture), {}, 'pl');
-    expect(texts(root, '.photo-filters button')).toEqual([
-      'Wszystkie',
-      'Zwierzęta',
-      'Przeszkody',
-      'Ulubione',
+    expect(filterNames(root)).toEqual([
+      'Wszystkie, 3',
+      'Ulubione, 1',
+      'Plastikowa torba, 1',
+      'Zwierzę, 1',
+      'Inne, 1',
     ]);
+    expect(texts(root, '.photo-filter-kinds')).toEqual(['Rodzaj przeszkody']);
     expect(labels(root)[0]).toBe(`Zwierzę, 86%, ${formatTime(pet.seen)}`);
     expect(labels(root)[1]).toBe(`Plastikowa torba, 79%, ${formatTime(bag.seen)}, ulubione`);
   });
 
-  it('filters by pets, other obstacles and stars', async () => {
+  it('has All and Favorites always, then a filter per kind with photos, by name, Other last, each with its count', async () => {
+    const { root, update } = await show(
+      payload([
+        photo(1, { type: 'wire' }),
+        photo(2, { type: 'unknown', code: 99 }),
+        photo(3, { type: 'shoe', starred: true }),
+        photo(4, { type: 'cords' }),
+        photo(5, { type: 'obstacle' }),
+        photo(6, { type: 'wire' }),
+        // A type the card has no name for: a filter of its own, by its name.
+        photo(7, { type: 'robot_arm' }),
+      ]),
+    );
+    expect(filterNames(root)).toEqual([
+      'All, 7',
+      'Favorites, 1',
+      'Cords/wires, 1',
+      'Footwear, 1',
+      'Robot arm, 1',
+      'Wire, 2',
+      'Other, 2',
+    ]);
+    expect(texts(root, '.photo-filter-kinds')).toEqual(['Obstacle type']);
+    // The name and the count apart; Favorites with its star.
+    expect(texts(root, '.photo-filter-name')[0]).toBe('All');
+    expect(texts(root, '.photo-filter-count')[0]).toBe('7');
+    expect(filter(root, 'Favorites').querySelector('path')!.getAttribute('d')).toBe(ICONS.favorite);
+    expect(filter(root, 'Wire').querySelector('svg')).toBeNull();
+    // A name may break after its slash in a narrow chip, and reads the same.
+    expect(filter(root, 'Cords/wires').querySelector('.photo-filter-name')!.innerHTML).toBe('Cords/<wbr>wires');
+    // Without photos only All and Favorites, and no label of the kinds.
+    await update(payload([]));
+    expect(filterNames(root)).toEqual(['All, 0', 'Favorites, 0']);
+    expect(root.querySelector('.photo-filter-kinds')).toBeNull();
+  });
+
+  it('filters by a kind and by the stars', async () => {
     const { root } = await show();
     const pressed = () =>
-      [...root.querySelectorAll('.photo-filters button')].map((node) =>
-        node.getAttribute('aria-pressed'),
-      );
-    expect(texts(root, '.photo-filters button')).toEqual(['All', 'Pets', 'Obstacles', 'Favorites']);
-    expect(pressed()).toEqual(['true', 'false', 'false', 'false']);
-    await settle(() => filter(root, 'Pets').click());
-    expect(pressed()).toEqual(['false', 'true', 'false', 'false']);
+      [...root.querySelectorAll('.photo-filter')].map((node) => node.getAttribute('aria-pressed'));
+    expect(pressed()).toEqual(['true', 'false', 'false', 'false', 'false']);
+    await settle(() => filter(root, 'Pet').click());
+    expect(pressed()).toEqual(['false', 'false', 'true', 'false', 'false']);
     expect(tiles(root).map((tile) => tile.dataset.photo)).toEqual([pet.uid]);
-    expect(texts(root, '.photo-day h3')).toEqual(['Today']);
-    await settle(() => filter(root, 'Obstacles').click());
-    expect(tiles(root).map((tile) => tile.dataset.photo)).toEqual([bag.uid, plain.uid]);
+    expect(texts(root, '.day-label')).toEqual(['Today']);
+    await settle(() => filter(root, 'Other').click());
+    expect(tiles(root).map((tile) => tile.dataset.photo)).toEqual([plain.uid]);
     await settle(() => filter(root, 'Favorites').click());
     expect(tiles(root).map((tile) => tile.dataset.photo)).toEqual([bag.uid]);
     await settle(() => filter(root, 'All').click());
     expect(tiles(root)).toHaveLength(3);
   });
 
-  it('says when a filter has nothing', async () => {
+  it('groups the days under labels that name them', async () => {
+    const { root } = await show();
+    const days = [...root.querySelectorAll<HTMLElement>('.photo-grid .day')];
+    expect(days.map((day) => day.getAttribute('role'))).toEqual(['group', 'group']);
+    expect(days.map((day) => document.getElementById(day.getAttribute('aria-labelledby')!)!.textContent)).toEqual([
+      'Today',
+      'Yesterday',
+    ]);
+    expect(days.map((day) => day.querySelectorAll('li > .photo-tile').length)).toEqual([2, 1]);
+  });
+
+  it('says when Favorites has nothing', async () => {
     const { root } = await show(payload([plain]));
-    await settle(() => filter(root, 'Pets').click());
+    await settle(() => filter(root, 'Favorites').click());
     expect(tiles(root)).toHaveLength(0);
     expect(root.querySelector('[role="status"]')?.textContent).toBe('No photos in this filter.');
+  });
+
+  it('falls back to All when a chosen kind loses its last photo, with the focus', async () => {
+    const { root, update } = await show();
+    await settle(() => filter(root, 'Pet').click());
+    filter(root, 'Pet').focus();
+    await update(payload([bag, plain]));
+    await settle();
+    expect(filterNames(root)).toEqual(['All, 2', 'Favorites, 1', 'Plastic bag, 1', 'Other, 1']);
+    expect(filter(root, 'All').getAttribute('aria-pressed')).toBe('true');
+    expect(tiles(root)).toHaveLength(2);
+    expect(active()).toBe(filter(root, 'All'));
+    expect(logged()).toContain(
+      "roborock-dashboard-card: photos: the filter's kind has no photo left; showing all",
+    );
+    // A pet that comes back has its filter again, not chosen.
+    await update(payload([pet, bag, plain]));
+    expect(filter(root, 'Pet').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('keeps a chosen kind while the photos load again', async () => {
+    const { root, update } = await show();
+    await settle(() => filter(root, 'Pet').click());
+    await update({ status: 'loading' });
+    await update(ready(fixture));
+    expect(filter(root, 'Pet').getAttribute('aria-pressed')).toBe('true');
   });
 });
 
@@ -271,7 +378,7 @@ describe('photo panel states', () => {
         'Dashboard integration.',
     );
     // The filters stay, so that the focus has a place.
-    expect(texts(root, '.photo-filters button')).toHaveLength(4);
+    expect(filterNames(root)).toEqual(['All, 0', 'Favorites, 0']);
   });
 
   it('shows what is saved, also with saving off', async () => {
@@ -475,7 +582,7 @@ describe('photo viewer', () => {
     // Not that of the photo shown.
     expect(root.querySelector('[role="alert"]')).toBeNull();
     await settle(() => back(root)!.click());
-    expect(grid(root).querySelector('[role="alert"]')?.textContent).toBe(
+    expect(root.querySelector('.photo-notices [role="alert"]')?.textContent).toBe(
       'The change could not be saved (unavailable).',
     );
     await open(root, 0);
@@ -490,10 +597,10 @@ describe('photo viewer', () => {
     await settle(() => button(root, 'Add to favorites')!.click());
     await settle(() => back(root)!.click());
     await settle(() => answer('unavailable'));
-    expect(grid(root).querySelector('[role="alert"]')?.textContent).toBe(
+    expect(root.querySelector('.photo-notices [role="alert"]')?.textContent).toBe(
       refusalOf('Pet', pet, 'unavailable'),
     );
-    await settle(() => filter(root, 'Pets').click());
+    await settle(() => filter(root, 'Pet').click());
     expect(root.querySelector('[role="alert"]')).toBeNull();
   });
 
@@ -583,7 +690,7 @@ describe('photo viewer', () => {
     // A filter the user chose takes it out of view, which is not the change.
     await update(payload([pet, plain]));
     await leaveDeleting(0);
-    await settle(() => filter(root, 'Obstacles').click());
+    await settle(() => filter(root, 'Other').click());
     expect(logged()).not.toContain(LEFT);
   });
 
@@ -657,7 +764,7 @@ describe('photo viewer', () => {
     }
     await settle(() => answers.get(pet.uid)!('busy'));
     await settle(() => answers.get(plain.uid)!('unavailable'));
-    expect(texts(root, '.photo-grid [role="alert"]')).toEqual([
+    expect(texts(root, '.photo-notices [role="alert"]')).toEqual([
       refusalOf('Pet', pet, 'busy'),
       refusalOf('Obstacle', plain, 'unavailable'),
     ]);
@@ -677,7 +784,7 @@ describe('photo viewer', () => {
     await leave();
     await settle(() => answer('unavailable'));
     await update(ready(fixture));
-    expect(texts(root, '.photo-grid [role="alert"]')).toEqual([
+    expect(texts(root, '.photo-notices [role="alert"]')).toEqual([
       refusalOf('Pet', pet, 'unavailable'),
     ]);
   });
@@ -954,8 +1061,10 @@ describe('star and delete', () => {
     expect(viewer(root)!.querySelector('h2')!.textContent).toBe('Obstacle');
     expect(texts(root, '.viewer-position')).toEqual(['2 of 2']);
     expect(active()).toBe(named(root, 'Close'));
+    // Answered, it left the grid too, also before the list without it comes.
+    expect(tiles(root).map((tile) => tile.dataset.photo)).toEqual([pet.uid, plain.uid]);
     await settle(() => back(root)!.click());
-    expect(active()).toBe(tiles(root)[2]);
+    expect(active()).toBe(tiles(root)[1]);
   });
 
   it('says that a photo was already deleted when it was not found, and stays usable', async () => {
@@ -1156,5 +1265,393 @@ describe('photos that do not load', () => {
     expect(texts(viewer(root)!, '.viewer-picture .photo-frame')).toEqual([
       'The picture could not be loaded',
     ]);
+  });
+});
+
+describe('Photos on the zones', () => {
+  const zone = (root: ParentNode, which: 'list' | 'stage' | 'details') =>
+    root.querySelector<HTMLElement>(`.zones-photos > .zone-${which}`)!;
+  /** The photo shown beside the grid: its title, or null for none. */
+  const inline = (root: ParentNode) =>
+    zone(root, 'details').querySelector('.media-viewer.inline h2')?.textContent ?? null;
+  const ringed = (root: ParentNode) =>
+    tiles(root)
+      .filter((tile) => tile.getAttribute('aria-current') === 'true')
+      .map((tile) => tile.dataset.photo);
+  /** A button of the photo beside the grid, by its text. */
+  const besides = (root: ParentNode, text: string) => button(zone(root, 'details'), text)!;
+  const dialog = (root: ParentNode) => root.querySelector('dialog')!;
+  const key = (target: Element, name: string) =>
+    settle(() => target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
+
+  it('stands the filters, the grid and the photo in List, Stage and Details', async () => {
+    const { root, resize } = await show(ready(fixture), {}, 'en', THREE);
+    expect(zone(root, 'list').querySelector('.photo-filters')).not.toBeNull();
+    expect(zone(root, 'stage').querySelectorAll('.photo-tile')).toHaveLength(3);
+    // The newest photo of the filter, by itself, its tile ringed.
+    expect(inline(root)).toBe('Pet');
+    expect(ringed(root)).toEqual([pet.uid]);
+    // Each zone named for the time it scrolls.
+    expect(['list', 'stage', 'details'].map((which) => zone(root, which as 'list').dataset.scrollName)).toEqual([
+      'Show',
+      'Photos',
+      'Photo',
+    ]);
+    expect(logged()).toContain('roborock-dashboard-card: photos zones: three columns');
+    expect(logged()).toContain(
+      'roborock-dashboard-card: photos: the newest photo of the filter shown beside the grid',
+    );
+    // The side column: no photo beside the grid, and no ring.
+    await resize(SIDE);
+    expect(zone(root, 'details').childElementCount).toBe(0);
+    expect(ringed(root)).toEqual([]);
+    expect(logged()).toContain('roborock-dashboard-card: photos zones: side column');
+  });
+
+  it('stands the notice alone while the photos load, failed or cannot be read; with none saved the filters stay', async () => {
+    for (const photos of [
+      { status: 'loading' } as const,
+      { status: 'error', code: 'unavailable' } as const,
+      payload([pet], { readable: false }),
+    ]) {
+      const { root } = await show(photos, {}, 'en', THREE);
+      expect(root.querySelector('.zones')).toBeNull();
+      expect(root.querySelector('.notice')).not.toBeNull();
+    }
+    const { root } = await show(payload([]), {}, 'en', THREE);
+    expect(filterNames(zone(root, 'list'))).toEqual(['All, 0', 'Favorites, 0']);
+    expect(zone(root, 'stage').querySelector('[role="status"]')?.textContent).toBe(
+      'No photos yet. They appear after a clean in which the vacuum saw an obstacle.',
+    );
+    expect(inline(root)).toBeNull();
+  });
+
+  it('says under the filters why no new photos come, while photos are listed', async () => {
+    const line = async (more: Partial<PhotosPayload>) =>
+      texts((await show(payload([pet], more), {}, 'en', THREE)).root, '.photo-filters .photo-line');
+    expect(await line({ saving: false })).toEqual([
+      'Saving is off. Turn on “Save obstacle photos” in the options of the Roborock Dashboard integration.',
+    ]);
+    expect(await line({ capture_off: true })).toEqual([
+      'Obstacle photos are off in the Roborock app, so no new ones come.',
+    ]);
+    expect(await line({})).toEqual([]);
+    // With none listed, Stage says why; the line does not say it twice.
+    const empty = await show(payload([], { saving: false }), {}, 'en', THREE);
+    expect(texts(empty.root, '.photo-line')).toEqual([]);
+  });
+
+  it('shows another photo beside the grid on a tap, without moving the focus, and keeps it as newer ones come', async () => {
+    const { root, update } = await show(ready(fixture), {}, 'en', THREE);
+    tiles(root)[2].focus();
+    await settle(() => tiles(root)[2].click());
+    expect(inline(root)).toBe('Obstacle');
+    expect(ringed(root)).toEqual([plain.uid]);
+    expect(dialog(root).open).toBe(false);
+    expect(active()).toBe(tiles(root)[2]);
+    await update(payload([photo(-1), pet, bag, plain]));
+    expect(inline(root)).toBe('Obstacle');
+    // Another filter shows its newest.
+    await settle(() => filter(root, 'Favorites').click());
+    expect(inline(root)).toBe('Plastic bag');
+  });
+
+  it('opens the photo over the card on a tap below three columns', async () => {
+    const { root } = await show(ready(fixture), {}, 'en', SIDE);
+    await open(root, 1);
+    expect(viewer(root)!.querySelector('h2')!.textContent).toBe('Plastic bag');
+    expect(inline(root)).toBeNull();
+  });
+
+  it('steps beside the grid with the arrow keys only from inside Details', async () => {
+    const { root } = await show(ready(fixture), {}, 'en', THREE);
+    await key(tiles(root)[0], 'ArrowRight');
+    expect(inline(root)).toBe('Pet');
+    await key(besides(root, 'Delete'), 'ArrowRight');
+    expect(inline(root)).toBe('Plastic bag');
+    expect(ringed(root)).toEqual([bag.uid]);
+    await key(besides(root, 'Delete'), 'ArrowLeft');
+    expect(inline(root)).toBe('Pet');
+  });
+
+  it('hides the photo below three columns, drops its question and gives its tile the focus', async () => {
+    const { root, resize } = await show(ready(fixture), {}, 'en', THREE);
+    await settle(() => tiles(root)[1].click());
+    await settle(() => besides(root, 'Delete').click());
+    expect(active()).toBe(besides(root, 'Cancel'));
+    await resize(SIDE);
+    expect(inline(root)).toBeNull();
+    expect(dialog(root).open).toBe(false);
+    expect(active()).toBe(tiles(root)[1]);
+    expect(logged()).toContain('roborock-dashboard-card: photos: the inline photo hides below three columns');
+    // Wider again: the same photo, without its question, and the focus stays.
+    await resize(THREE);
+    expect(inline(root)).toBe('Plastic bag');
+    expect(zone(root, 'details').querySelector('.viewer-question')).toBeNull();
+    expect(active()).toBe(tiles(root)[1]);
+  });
+
+  it('keeps a focus elsewhere when the photo hides below three columns', async () => {
+    const { root, resize } = await show(ready(fixture), {}, 'en', THREE);
+    filter(root, 'Favorites').focus();
+    await resize(SIDE);
+    expect(active()).toBe(filter(root, 'Favorites'));
+  });
+
+  it('shows the next photo after a delete beside the grid and focuses its tile; the last of Favorites leaves Details empty', async () => {
+    const card = changes();
+    const { root } = await show(ready(fixture), card, 'en', THREE);
+    await settle(() => besides(root, 'Delete').click());
+    await settle(() => zone(root, 'details').querySelector<HTMLButtonElement>('.viewer-question .danger')!.click());
+    expect(card.deletePhoto).toHaveBeenCalledWith(pet.uid);
+    expect(inline(root)).toBe('Plastic bag');
+    expect(active()).toBe(tiles(root)[0]);
+    expect(tiles(root)[0].dataset.photo).toBe(bag.uid);
+    expect(logged()).toContain(
+      'roborock-dashboard-card: photos: the photo shown beside the grid left; another one shown',
+    );
+    // The one starred photo, deleted in Favorites.
+    await settle(() => filter(root, 'Favorites').click());
+    expect(inline(root)).toBe('Plastic bag');
+    await settle(() => besides(root, 'Delete').click());
+    await settle(() => zone(root, 'details').querySelector<HTMLButtonElement>('.viewer-question .danger')!.click());
+    expect(inline(root)).toBeNull();
+    expect(root.querySelector('[role="status"]')?.textContent).toBe('No photos in this filter.');
+    expect(active()).toBe(filter(root, 'All'));
+    expect(logged()).toContain('roborock-dashboard-card: photos: the photo shown beside the grid left; none left');
+  });
+
+  it('shows the next photo of the filter after a delete beside the grid, not the newest, else the one before', async () => {
+    const card = changes();
+    const { root } = await show(ready(fixture), card, 'en', THREE);
+    const remove = async () => {
+      await settle(() => besides(root, 'Delete').click());
+      await settle(() => zone(root, 'details').querySelector<HTMLButtonElement>('.viewer-question .danger')!.click());
+    };
+    await settle(() => tiles(root)[1].click());
+    await remove();
+    expect(inline(root)).toBe('Obstacle');
+    // The last one: the one before it.
+    await remove();
+    expect(inline(root)).toBe('Pet');
+  });
+
+  it('shows the newest of All when the last photo of a kind is deleted beside the grid, its tile focused', async () => {
+    let answer!: (code: string | null) => void;
+    const deletePhoto = vi.fn(() => new Promise<string | null>((resolve) => (answer = resolve)));
+    const { root, update } = await show(ready(fixture), { deletePhoto }, 'en', THREE);
+    await settle(() => filter(root, 'Pet').click());
+    await settle(() => besides(root, 'Delete').click());
+    await settle(() => zone(root, 'details').querySelector<HTMLButtonElement>('.viewer-question .danger')!.click());
+    // Home Assistant tells the list without it before it answers.
+    await update(payload([bag, plain]));
+    await settle();
+    expect(filter(root, 'All').getAttribute('aria-pressed')).toBe('true');
+    expect(inline(root)).toBe('Plastic bag');
+    expect(active()).toBe(tiles(root)[0]);
+    await settle(() => answer(null));
+    expect(inline(root)).toBe('Plastic bag');
+  });
+
+  it('shows the next photo of All in the overlay when the last of a kind is deleted there, or closes when none is left', async () => {
+    const card = changes();
+    const { root, update } = await show(ready(fixture), card, 'en', SIDE);
+    await settle(() => filter(root, 'Pet').click());
+    await open(root, 0);
+    await settle(() => button(dialog(root), 'Delete')!.click());
+    await settle(() => dialog(root).querySelector<HTMLButtonElement>('.viewer-question .danger')!.click());
+    await update(payload([bag, plain]));
+    await settle();
+    expect(viewer(root)!.querySelector('h2')!.textContent).toBe('Plastic bag');
+    expect(texts(root, '.viewer-position')).toEqual(['1 of 2']);
+    expect(filter(root, 'All').getAttribute('aria-pressed')).toBe('true');
+    // The only photo, of its own kind.
+    const last = await show(payload([pet]), changes(), 'en', SIDE);
+    await settle(() => filter(last.root, 'Pet').click());
+    await open(last.root, 0);
+    await settle(() => button(dialog(last.root), 'Delete')!.click());
+    await settle(() => dialog(last.root).querySelector<HTMLButtonElement>('.viewer-question .danger')!.click());
+    await last.update(payload([]));
+    await settle();
+    expect(viewer(last.root)).toBeNull();
+    expect(active()).toBe(filter(last.root, 'All'));
+  });
+
+  it('leaves the last photo of Open full view selected and gives the focus back to Open full view', async () => {
+    const { root } = await show(ready(fixture), {}, 'en', THREE);
+    await settle(() => named(root, 'Open full view').click());
+    expect(viewer(root)!.querySelector('h2')!.textContent).toBe('Pet');
+    await settle(() => named(dialog(root), 'Next photo').click());
+    // One selection: the photo beside the grid follows under it.
+    expect(inline(root)).toBe('Plastic bag');
+    await settle(() => dialog(root).close());
+    expect(viewer(root)).toBeNull();
+    expect(inline(root)).toBe('Plastic bag');
+    expect(ringed(root)).toEqual([bag.uid]);
+    expect(active()).toBe(named(root, 'Open full view'));
+    expect(logged()).toContain('roborock-dashboard-card: viewer closed; focus to Open full view');
+  });
+
+  it('keeps the overlay of Open full view open when the card narrows, and closing it focuses the tile', async () => {
+    const { root, resize } = await show(ready(fixture), {}, 'en', THREE);
+    await settle(() => named(root, 'Open full view').click());
+    await resize(SIDE);
+    expect(viewer(root)!.querySelector('h2')!.textContent).toBe('Pet');
+    expect(inline(root)).toBeNull();
+    await settle(() => dialog(root).close());
+    expect(active()).toBe(tiles(root)[0]);
+  });
+
+  it('keeps an overlay opened by a tap when the card widens, and shows its photo beside the grid without the focus', async () => {
+    const { root, resize } = await show(ready(fixture), {}, 'en', SIDE);
+    await open(root, 1);
+    const focused = active();
+    await resize(THREE);
+    expect(viewer(root)!.querySelector('h2')!.textContent).toBe('Plastic bag');
+    expect(inline(root)).toBe('Plastic bag');
+    expect(active()).toBe(focused);
+    await settle(() => dialog(root).close());
+    expect(active()).toBe(tiles(root)[1]);
+  });
+
+  it('shows a refusal of the photo beside the grid there, not over the grid, and takes it away with another photo', async () => {
+    const card = changes('unavailable');
+    const { root } = await show(ready(fixture), card, 'en', THREE);
+    await settle(() => besides(root, 'Add to favorites').click());
+    expect(zone(root, 'details').querySelector('[role="alert"]')?.textContent).toBe(
+      'The change could not be saved (unavailable).',
+    );
+    expect(root.querySelector('.photo-notices')).toBeNull();
+    await settle(() => tiles(root)[1].click());
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('asks for new links when the picture beside the grid fails, and keeps its frame', async () => {
+    const { root } = await show(ready(fixture), {}, 'en', THREE);
+    await settle(() =>
+      zone(root, 'details').querySelector('.viewer-picture img')!.dispatchEvent(new Event('error')),
+    );
+    expect(logged()).toContain('roborock-dashboard-card: a photo did not load: asking for new links');
+    expect(zone(root, 'details').querySelector('.viewer-picture img')).toBeNull();
+    expect(inline(root)).toBe('Pet');
+  });
+
+  it('keeps a refusal of the overlay of Open full view after a step away and back, as below three columns', async () => {
+    const card = changes('unavailable');
+    const { root } = await show(ready(fixture), card, 'en', THREE);
+    await settle(() => named(root, 'Open full view').click());
+    await settle(() => button(dialog(root), 'Add to favorites')!.click());
+    expect(dialog(root).querySelector('[role="alert"]')?.textContent).toBe(
+      'The change could not be saved (unavailable).',
+    );
+    await settle(() => named(dialog(root), 'Next photo').click());
+    await settle(() => named(dialog(root), 'Previous photo').click());
+    expect(dialog(root).querySelector('[role="alert"]')?.textContent).toBe(
+      'The change could not be saved (unavailable).',
+    );
+    // Closed, it goes with the overlay, and not over the grid.
+    await settle(() => dialog(root).close());
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('drops a question beside the grid when a tap shows another photo, so that coming back asks nothing', async () => {
+    const { root } = await show(ready(fixture), {}, 'en', THREE);
+    await settle(() => besides(root, 'Delete').click());
+    expect(active()).toBe(besides(root, 'Cancel'));
+    tiles(root)[1].focus();
+    await settle(() => tiles(root)[1].click());
+    tiles(root)[0].focus();
+    await settle(() => tiles(root)[0].click());
+    expect(inline(root)).toBe('Pet');
+    expect(zone(root, 'details').querySelector('.viewer-question')).toBeNull();
+    expect(active()).toBe(tiles(root)[0]);
+  });
+
+  it('drops a question beside the grid when a filter shows another photo, so that coming back asks nothing', async () => {
+    const { root } = await show(ready(fixture), {}, 'en', THREE);
+    await settle(() => besides(root, 'Delete').click());
+    filter(root, 'Favorites').focus();
+    await settle(() => filter(root, 'Favorites').click());
+    expect(inline(root)).toBe('Plastic bag');
+    filter(root, 'All').focus();
+    await settle(() => filter(root, 'All').click());
+    expect(inline(root)).toBe('Pet');
+    expect(zone(root, 'details').querySelector('.viewer-question')).toBeNull();
+    expect(active()).toBe(filter(root, 'All'));
+  });
+
+  it('shows the newest photo of another filter, not the one chosen before that it holds too', async () => {
+    const list = [photo(1, { starred: true }), photo(2, { starred: true }), photo(3, { starred: true }), photo(4)];
+    const { root } = await show(payload(list), {}, 'en', THREE);
+    await settle(() => tiles(root)[2].click());
+    expect(ringed(root)).toEqual([list[2].uid]);
+    await settle(() => filter(root, 'Favorites').click());
+    expect(ringed(root)).toEqual([list[0].uid]);
+  });
+
+  it('after Open full view, a star removed in Favorites gives the ring, the photo and the focus to the next photo', async () => {
+    const list = [photo(1, { starred: true }), photo(2, { starred: true }), photo(3, { starred: true })];
+    const { root, update } = await show(payload(list), changes(), 'en', THREE);
+    /** The photo beside the grid, by the link of its picture. */
+    const picture = () => zone(root, 'details').querySelector('.viewer-picture img')?.getAttribute('src') ?? null;
+    await settle(() => filter(root, 'Favorites').click());
+    await settle(() => tiles(root)[1].click());
+    await settle(() => named(root, 'Open full view').click());
+    await settle(() => button(dialog(root), 'Remove from favorites')!.click());
+    const confirm = dialog(root).querySelector<HTMLButtonElement>('.viewer-question .danger');
+    if (confirm) {
+      await settle(() => confirm.click());
+    }
+    await update(payload([list[0], { ...list[1], starred: false }, list[2]]));
+    await settle();
+    // The overlay keeps it until a step, and so does the photo beside the grid under it.
+    expect(viewer(root)!.querySelector('.viewer-picture img')!.getAttribute('src')).toBe(list[1].url);
+    expect(picture()).toBe(list[1].url);
+    await settle(() => dialog(root).close());
+    expect(ringed(root)).toEqual([list[2].uid]);
+    expect(picture()).toBe(list[2].url);
+    expect(active()).toBe(tiles(root)[1]);
+    expect(tiles(root)[1].dataset.photo).toBe(list[2].uid);
+    // Straight to the tile: "Open full view" acts on another photo now.
+    expect(logged()).toContain('roborock-dashboard-card: viewer closed; focus to a tile');
+    expect(logged()).not.toContain('roborock-dashboard-card: viewer closed; focus to Open full view');
+  });
+
+  it('drops a question beside the grid when the overlay of Open full view steps away and back', async () => {
+    const { root } = await show(ready(fixture), {}, 'en', THREE);
+    await settle(() => besides(root, 'Delete').click());
+    await settle(() => named(root, 'Open full view').click());
+    await settle(() => named(dialog(root), 'Next photo').click());
+    await settle(() => named(dialog(root), 'Previous photo').click());
+    await settle(() => dialog(root).close());
+    expect(inline(root)).toBe('Pet');
+    expect(zone(root, 'details').querySelector('.viewer-question')).toBeNull();
+  });
+
+  it('steps through the photos in the order of the grid, also for times beyond the dates at both ends', async () => {
+    const far = photo(1, { seen: 1e15, type: 'wire' });
+    const old = photo(2, { seen: -1e15, type: 'scale' });
+    const { root } = await show(payload([far, pet, old]), {}, 'en', THREE);
+    const screen = tiles(root).map((tile) => tile.dataset.photo);
+    expect(screen).toEqual([far.uid, old.uid, pet.uid]);
+    /** The photo beside the grid, by the link of its picture. */
+    const picture = () => zone(root, 'details').querySelector('.viewer-picture img')!.getAttribute('src');
+    const stepped = [picture()];
+    for (let step = 0; step < 2; step += 1) {
+      await key(besides(root, 'Delete'), 'ArrowRight');
+      stepped.push(picture());
+    }
+    expect(stepped).toEqual([far.url, old.url, pet.url]);
+    // And the overlay of Open full view.
+    await settle(() => named(root, 'Open full view').click());
+    await settle(() => named(dialog(root), 'Previous photo').click());
+    expect(viewer(root)!.querySelector('.viewer-picture img')!.getAttribute('src')).toBe(old.url);
+  });
+
+  it('marks a starred tile with the favourite star, named in the name of the tile', async () => {
+    const { root } = await show(ready(fixture), {}, 'en', THREE);
+    const star = tiles(root)[1].querySelector('.photo-star')!;
+    expect(star.querySelector('path')!.getAttribute('d')).toBe(ICONS.favorite);
+    expect(labels(root)[1]).toMatch(/, favorite$/);
   });
 });

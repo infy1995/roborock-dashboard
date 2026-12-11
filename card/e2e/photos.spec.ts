@@ -1,6 +1,7 @@
-// The obstacle photos: the grid by day with its filters, a photo opened in the
-// viewer over it, the delete, and coming back to the same place. The demo's
-// pictures are drawings.
+// The obstacle photos on the zones: the filters in List, the grid by day in
+// Stage and, in three columns, the photo beside it in Details; a photo opened
+// in the viewer over the card, the delete, and coming back to the same place.
+// The demo's pictures are drawings.
 import type { Locator, Page } from '@playwright/test';
 import { drawn, expect, openDemo, setWidth, shot, sticking, test } from './card';
 
@@ -9,18 +10,43 @@ const NOON = new Date('2026-06-15T12:00:00Z');
 /** Forty over the last six days and two older ones with a star. */
 const ALL = 42;
 
-async function openPhotos(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
+/**
+ * Opens the Photos tab. A card of the desktop window is made 1100 px wide (the
+ * side column), where a tap opens the viewer over the card, unless `three`
+ * keeps the three columns, where a tap shows the photo beside the grid.
+ */
+async function openPhotos(page: Page, params: Parameters<typeof openDemo>[1] = {}, three = false) {
   await page.clock.setFixedTime(NOON);
   const card = await openDemo(page, { state: 'photos', ...params });
+  if (!three && (params.view ?? 'card') === 'card' && page.viewportSize()!.width > 1100) {
+    await setWidth(page, 1100);
+  }
   await card.getByRole('button', { name: params.lang === 'pl' ? 'Zdjęcia' : 'Photos' }).click();
   return card;
 }
 
 const tiles = (card: Locator) => card.locator('.photo-tile');
+/** A text as it reads inside a regular expression: each special character escaped. */
+const literal = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&');
+/** A filter by its name; its count follows in its accessible name ("Wire, 5"). */
 const filter = (card: Locator, name: string) =>
-  card.locator('.photo-filters').getByRole('button', { name, exact: true });
+  card.locator('.photo-filters').getByRole('button', {
+    name: new RegExp(`^${literal(name)}, \\d+$`),
+  });
 const pageY = (page: Page) => page.evaluate(() => scrollY);
 const viewer = (card: Locator) => card.locator('dialog.media-viewer');
+/** The photo beside the grid, in three columns. */
+const inline = (card: Locator) => card.locator('.zone-details .media-viewer.inline');
+/** The value a custom property of the card gives a colour, as the browser computes it. */
+const colourOf = (element: Locator, variable: string) =>
+  element.evaluate((node, name) => {
+    const probe = document.createElement('span');
+    probe.style.color = `var(${name})`;
+    node.append(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }, variable);
 
 /**
  * Longer than a click right after the viewer opened is taken for one of the
@@ -52,19 +78,25 @@ const whole = (image: Locator) =>
     return inside && (fit === 'contain' || fit === 'scale-down' || same);
   });
 
-test('the photos are by day, newest first, with filters', async ({ page }, testInfo) => {
+test('the photos are by day, newest first, with their filters', async ({ page }, testInfo) => {
   const card = await openPhotos(page);
   await expect(tiles(card)).toHaveCount(ALL);
-  await expect(card.locator('.photo-day h3').nth(0)).toHaveText('Today');
-  await expect(card.locator('.photo-day h3').nth(1)).toHaveText('Yesterday');
+  const days = card.locator('.photo-grid .day-label');
+  await expect(days.nth(0)).toHaveText('Today');
+  await expect(days.nth(1)).toHaveText('Yesterday');
+  // The quiet label of History, on the zone: the secondary text colour.
+  await expect(days.nth(0)).toHaveCSS('color', await colourOf(days.nth(0), '--secondary-text-color'));
   await expect(tiles(card).nth(0)).toHaveAccessibleName('Pet, 62%, 11:00');
   await expect(tiles(card).nth(1)).toHaveAccessibleName('Cords/wires, 75%, 07:30, favorite');
   // No accuracy reported.
   await expect(tiles(card).nth(3)).toHaveAccessibleName('Plastic bag, 00:30');
+  // The star on its dark disc.
   await expect(card.locator('.photo-tile .photo-star')).toHaveCount(5);
-  // Tiles of 4:3, side by side.
+  await expect(card.locator('.photo-star').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0.55)');
+  // Tiles side by side: 4:3 wider, square on a phone.
   const frame = (await tiles(card).nth(0).locator('.photo-frame').boundingBox())!;
-  expect(Math.abs(frame.width / frame.height - 4 / 3)).toBeLessThan(0.02);
+  const proportions = testInfo.project.name === 'phone' ? 1 : 4 / 3;
+  expect(Math.abs(frame.width / frame.height - proportions)).toBeLessThan(0.02);
   const second = (await tiles(card).nth(1).boundingBox())!;
   expect(second.y).toBe((await tiles(card).nth(0).boundingBox())!.y);
   await expect(tiles(card).nth(0).locator('img')).toHaveAttribute('loading', 'lazy');
@@ -72,13 +104,28 @@ test('the photos are by day, newest first, with filters', async ({ page }, testI
   expect(await sticking(card)).toEqual([]);
   await shot(card, testInfo, 'photos-grid');
 
+  // All and Favorites, then the kinds of the demo by name, Other last.
+  expect(await card.locator('.photo-filters button').evaluateAll((all) => all.map((one) => one.getAttribute('aria-label')))).toEqual([
+    `All, ${ALL}`,
+    'Favorites, 5',
+    'Cords/wires, 4',
+    'Fabric, 3',
+    'Footwear, 7',
+    'Pet, 9',
+    'Plastic bag, 4',
+    'Power strip, 3',
+    'Scale, 3',
+    'Wire, 3',
+    'Other, 6',
+  ]);
   await expect(filter(card, 'All')).toHaveAttribute('aria-pressed', 'true');
-  await filter(card, 'Pets').click();
-  await expect(filter(card, 'Pets')).toHaveAttribute('aria-pressed', 'true');
+  await filter(card, 'Footwear').click();
+  await expect(filter(card, 'Footwear')).toHaveAttribute('aria-pressed', 'true');
   await expect(filter(card, 'All')).toHaveAttribute('aria-pressed', 'false');
-  await expect(tiles(card)).toHaveCount(9);
-  await filter(card, 'Obstacles').click();
-  await expect(tiles(card)).toHaveCount(ALL - 9);
+  // A kind's filter holds as many tiles as it counts.
+  await expect(tiles(card)).toHaveCount(7);
+  await filter(card, 'Other').click();
+  await expect(tiles(card)).toHaveCount(6);
   await filter(card, 'Favorites').click();
   await expect(tiles(card)).toHaveCount(5);
   await expect(card.locator('.photo-tile:not(:has(.photo-star))')).toHaveCount(0);
@@ -135,38 +182,73 @@ test('a photo opens over the grid, steps, and closing it focuses the tile of the
   expect(await image!.evaluate((element) => element.isConnected)).toBe(true);
 });
 
-test('in a card narrower than a tile the tiles fit it', async ({ page }) => {
-  const card = await openPhotos(page);
-  // Less than the 9.5rem (152 px) of a tile is left inside the card.
-  await setWidth(page, 160);
-  await drawn(page);
-  const list = card.locator('.photo-day ul').first();
-  const room = (await list.boundingBox())!;
-  expect(room.width).toBeLessThan(152);
-  const tile = (await tiles(card).nth(0).boundingBox())!;
-  expect(tile.x).toBeGreaterThanOrEqual(room.x - 0.5);
-  expect(tile.x + tile.width).toBeLessThanOrEqual(room.x + room.width + 0.5);
-});
+for (const lang of ['en', 'pl'] as const) {
+  test(`in a card narrower than a tile the tiles and the filters fit it, ${lang}`, async ({ page }) => {
+    const card = await openPhotos(page, { lang });
+    // Less than the 9.5rem (152 px) of a tile is left inside the card.
+    await setWidth(page, 160);
+    await drawn(page);
+    const list = card.locator('.photo-grid ul').first();
+    const room = (await list.boundingBox())!;
+    expect(room.width).toBeLessThan(152);
+    const tile = (await tiles(card).nth(0).boundingBox())!;
+    expect(tile.x).toBeGreaterThanOrEqual(room.x - 0.5);
+    expect(tile.x + tile.width).toBeLessThanOrEqual(room.x + room.width + 0.5);
+    // Every filter stays inside the content of the section "Show", its name and
+    // its count shown whole, no word of the name broken over two lines.
+    const misfits = await card.locator('.photo-filters').evaluate((section) => {
+      const style = getComputedStyle(section);
+      const box = section.getBoundingClientRect();
+      const left = box.left + parseFloat(style.paddingLeft);
+      const right = box.right - parseFloat(style.paddingRight);
+      return [...section.querySelectorAll<HTMLElement>('.photo-filter')].flatMap((chip) => {
+        const name = chip.querySelector<HTMLElement>('.photo-filter-name')!;
+        const count = chip.querySelector<HTMLElement>('.photo-filter-count')!;
+        const outer = chip.getBoundingClientRect();
+        const inner = [name, count].map((part) => part.getBoundingClientRect());
+        const texts = [...name.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE);
+        const whole = texts.every((text) =>
+          [...text.textContent!.matchAll(/[^\s/]+/g)].every((word) => {
+            const range = document.createRange();
+            range.setStart(text, word.index);
+            range.setEnd(text, word.index + word[0].length);
+            return range.getClientRects().length === 1;
+          }),
+        );
+        const fits =
+          outer.left >= left - 0.5 &&
+          outer.right <= right + 0.5 &&
+          inner.every((part) => part.left >= outer.left - 0.5 && part.right <= outer.right + 0.5) &&
+          name.scrollWidth <= name.clientWidth + 0.5 &&
+          count.scrollWidth <= count.clientWidth + 0.5 &&
+          whole;
+        return fits ? [] : [chip.getAttribute('aria-label')];
+      });
+    });
+    expect(misfits).toEqual([]);
+  });
+}
 
-test('in the panel view the grid keeps its scroll under the viewer', { tag: '@desktop' }, async ({ page }) => {
+test('in a panel of the side column the grid is the region "Photos" and keeps its scroll under the viewer', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 1000 });
   const card = await openPhotos(page, { view: 'panel' });
-  await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
-  // The photos scroll in their own region, under the tabs.
-  const panel = card.getByRole('region', { name: 'Photos', exact: true });
-  await expect(panel).toHaveClass('photos-panel');
+  await expect(card.locator('.shell')).toHaveClass('shell medium fixed');
+  // The photos scroll in Stage, which has the whole right column.
+  const stage = card.getByRole('region', { name: 'Photos', exact: true });
+  await expect(stage).toHaveClass('zone-stage');
   const opened = tiles(card).nth(34);
   await opened.scrollIntoViewIfNeeded();
-  const before = await panel.evaluate((element) => element.scrollTop);
+  const before = await stage.evaluate((element) => element.scrollTop);
   expect(before).toBeGreaterThan(0);
   const image = await opened.locator('img').elementHandle();
   await opened.click();
   await expect(viewer(card).getByRole('button', { name: 'Close', exact: true })).toBeFocused();
-  expect(await panel.evaluate((element) => element.scrollTop)).toBe(before);
+  expect(await stage.evaluate((element) => element.scrollTop)).toBe(before);
   expect(await sticking(card)).toEqual([]);
   await page.keyboard.press('Escape');
   await expect(opened).toBeFocused();
   expect(
-    Math.abs((await panel.evaluate((element) => element.scrollTop)) - before),
+    Math.abs((await stage.evaluate((element) => element.scrollTop)) - before),
   ).toBeLessThanOrEqual(1);
   expect(await image!.evaluate((element) => element.isConnected)).toBe(true);
 });
@@ -207,16 +289,16 @@ test('a refusal that comes after the viewer closed is shown over the photos', as
     dialog.querySelector<HTMLButtonElement>('.viewer-close')!.click();
   });
   await expect(viewer(card)).toBeHidden();
-  const notice = card.locator('.photo-grid').getByRole('alert');
+  const notice = card.locator('.photo-notices').getByRole('alert');
   // It names the photo it is about.
   await expect(notice).toHaveText(
     /^The change to the photo “.+, \d\d:\d\d” could not be saved \(unavailable\)\.$/,
   );
   // With a gap to the first day.
   const below = (await notice.boundingBox())!;
-  const heading = (await card.locator('.photo-day h3').first().boundingBox())!;
+  const heading = (await card.locator('.photo-grid .day-label').first().boundingBox())!;
   expect(heading.y - (below.y + below.height)).toBeGreaterThanOrEqual(12);
-  await card.locator('.photo-filters button').nth(1).click();
+  await filter(card, 'Favorites').click();
   await expect(card.getByRole('alert')).toHaveCount(0);
 });
 
@@ -246,7 +328,7 @@ test('closing while a delete is on its way returns to the photo’s own tile', a
     dialog.querySelector<HTMLButtonElement>('.viewer-close')!.click();
   });
   await expect(tiles(card).nth(2)).toBeFocused();
-  await expect(card.locator('.photo-grid').getByRole('alert')).toContainText(
+  await expect(card.locator('.photo-notices').getByRole('alert')).toContainText(
     'could not be saved (unavailable)',
   );
   await expect(tiles(card).nth(2)).toBeFocused();
@@ -314,12 +396,16 @@ test('the photos say why there are none', async ({ page }) => {
 
 test('the photos in Polish and the dark theme', async ({ page }, testInfo) => {
   const card = await openPhotos(page, { lang: 'pl', theme: 'dark' });
-  await expect(card.locator('.photo-day h3').nth(0)).toHaveText('Dzisiaj');
+  await expect(card.locator('.day-label').nth(0)).toHaveText('Dzisiaj');
   await expect(tiles(card).nth(0)).toHaveAccessibleName('Zwierzę, 62%, 11:00');
-  // The pressed one: the text colour on a tint, with the theme's blue as its border.
-  await expect(filter(card, 'Wszystkie')).toHaveCSS('border-top-color', 'rgb(0, 154, 199)');
-  await expect(filter(card, 'Wszystkie')).toHaveCSS('color', 'rgb(225, 225, 225)');
-  await expect(filter(card, 'Zwierzęta')).toHaveCSS('color', 'rgb(225, 225, 225)');
+  // The pressed one: a tinted row in the strong primary ink, as the shown clean
+  // of History; the others in the text colour on the section.
+  const pressed = filter(card, 'Wszystkie');
+  await expect(pressed).toHaveCSS('color', await colourOf(pressed, '--rr-primary-ink-strong'));
+  await expect(pressed.locator('.photo-filter-count')).toHaveCSS('color', await colourOf(pressed, '--rr-primary-ink-strong'));
+  await expect(pressed).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(filter(card, 'Zwierzę')).toHaveCSS('color', 'rgb(225, 225, 225)');
+  await expect(filter(card, 'Zwierzę')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect.poll(() => loaded(tiles(card).nth(0).locator('img'))).toBe(true);
   await shot(card, testInfo, 'photos-pl-dark');
   await expect(tiles(card).nth(1)).toHaveAccessibleName('Przewody/kable, 75%, 07:30, ulubione');
@@ -332,4 +418,139 @@ test('the photos in Polish and the dark theme', async ({ page }, testInfo) => {
   await expect(viewer(card).locator('.viewer-line')).toHaveText('Dzisiaj, 07:30, pewność 75%');
   await expect.poll(() => loaded(viewer(card).locator('.viewer-picture img'))).toBe(true);
   await shot(card, testInfo, 'photo-viewer-pl-dark');
+});
+
+test('on full a tile shows its photo beside the grid, Open full view opens it over the window, and narrowing closes it and focuses its tile', { tag: '@desktop' }, async ({ page }) => {
+  const card = await openPhotos(page, { view: 'panel' }, true);
+  await expect(card.locator('.shell')).toHaveClass('shell wide full fixed');
+  // The newest photo by itself.
+  await expect(inline(card).getByRole('heading', { level: 2 })).toHaveText('Pet');
+  const tile = tiles(card).nth(3);
+  await tile.click();
+  await expect(inline(card).getByRole('heading', { level: 2 })).toHaveText('Plastic bag');
+  await expect(tile).toHaveAttribute('aria-current', 'true');
+  await expect(tile).toBeFocused();
+  await expect(viewer(card)).toBeHidden();
+  // The picture fills the width of Details, in 4:3, with its button in a corner.
+  const frame = (await inline(card).locator('.viewer-picture').boundingBox())!;
+  expect(frame.width).toBe(340);
+  expect(Math.abs(frame.width / frame.height - 4 / 3)).toBeLessThan(0.02);
+  const large = inline(card).getByRole('button', { name: 'Open full view' });
+  const corner = (await large.boundingBox())!;
+  expect(frame.x + frame.width - (corner.x + corner.width)).toBeCloseTo(8, 0);
+  expect(frame.y + frame.height - (corner.y + corner.height)).toBeCloseTo(8, 0);
+  await large.click();
+  await expect(viewer(card).getByRole('heading', { level: 2 })).toHaveText('Plastic bag');
+  await page.keyboard.press('Escape');
+  await expect(viewer(card)).toBeHidden();
+  await expect(large).toBeFocused();
+  // Narrower than three columns: the photo beside the grid goes, and the
+  // focus that was in it goes to its tile.
+  await inline(card).getByRole('button', { name: 'Delete', exact: true }).focus();
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await expect(card.locator('.shell')).toHaveClass('shell wide fixed');
+  await expect(inline(card)).toHaveCount(0);
+  await expect(tile).toBeFocused();
+});
+
+test('in a card the grid scrolls on its own beside its photo only in three columns', { tag: '@desktop' }, async ({ page }) => {
+  const card = await openPhotos(page, {}, true);
+  await expect(card.locator('.shell')).toHaveClass('shell wide full');
+  // Capped as History's list, at the window less 14rem, and a named region.
+  const stage = card.getByRole('region', { name: 'Photos', exact: true });
+  await expect(stage).toHaveClass('zone-stage');
+  expect((await stage.boundingBox())!.height).toBeCloseTo(900 - 14 * 16, 0);
+  await stage.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+  await drawn(page);
+  // The photo beside it stays in view.
+  await expect(inline(card).locator('.viewer-picture')).toBeInViewport({ ratio: 1 });
+  expect(await pageY(page)).toBe(0);
+  // The side column: the grid as tall as its tiles, the page scrolls.
+  await setWidth(page, 1200);
+  await expect(card.locator('.shell')).toHaveClass('shell wide');
+  await drawn(page);
+  await expect(card.getByRole('region', { name: 'Photos', exact: true })).toHaveCount(0);
+  const grid = card.locator('.zone-stage');
+  expect(await grid.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(() => document.scrollingElement!.scrollHeight > innerHeight)).toBe(true);
+});
+
+test('in a card of three columns the keyboard focus of a tile is drawn inside it, on the ringed one inside its ring', { tag: '@desktop' }, async ({ page }) => {
+  const card = await openPhotos(page, {}, true);
+  await expect(card.locator('.shell')).toHaveClass('shell wide full');
+  const stage = card.getByRole('region', { name: 'Photos', exact: true });
+  // The first tile stands at the left edge of the grid that scrolls, ringed.
+  const ringed = tiles(card).first();
+  await expect(ringed).toHaveAttribute('aria-current', 'true');
+  const plain = tiles(card).nth(4);
+  /** How far the focus outline lies inside the tile (from its edge to the outline's outer edge). */
+  const inside = (tile: Locator) =>
+    tile.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        visible: element.matches(':focus-visible') && style.outlineStyle !== 'none',
+        inset: -(parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth)),
+      };
+    });
+  // The keyboard's focus: Tab, then on the tiles.
+  await page.keyboard.press('Tab');
+  for (const tile of [plain, ringed]) {
+    await tile.focus();
+    const { visible, inset } = await inside(tile);
+    expect(visible).toBe(true);
+    // Not cut off by the edge of the grid that scrolls.
+    expect(inset).toBeGreaterThanOrEqual(0);
+    const box = (await tile.boundingBox())!;
+    const edge = (await stage.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(edge.x - 0.5);
+  }
+  // On the ringed tile it is inside the 3px ring, with the photo between them,
+  // and the tile looks other than without the focus.
+  expect((await inside(ringed)).inset).toBeGreaterThanOrEqual(5);
+  await expect.poll(() => loaded(ringed.locator('img'))).toBe(true);
+  await drawn(page);
+  const focused = await ringed.screenshot();
+  await ringed.evaluate((element) => (element as HTMLElement).blur());
+  expect(focused.equals(await ringed.screenshot())).toBe(false);
+});
+
+test('on a dark card the keyboard focus of a tile is white, apart from the ring', { tag: '@desktop' }, async ({ page }) => {
+  const card = await openPhotos(page, { theme: 'dark' }, true);
+  const ringed = tiles(card).first();
+  await expect(ringed).toHaveAttribute('aria-current', 'true');
+  await page.keyboard.press('Tab');
+  for (const tile of [ringed, tiles(card).nth(4)]) {
+    await tile.focus();
+    await expect(tile).toHaveCSS('outline-color', 'rgb(255, 255, 255)');
+  }
+});
+
+test('on a phone the tiles are square, three in a row, and the filters wrap without scrolling', { tag: '@phone' }, async ({ page }) => {
+  const card = await openPhotos(page);
+  await expect(card.locator('.shell')).toHaveClass('shell narrow');
+  await expect(tiles(card)).toHaveCount(ALL);
+  const row = await tiles(card).evaluateAll((all) =>
+    all.slice(0, 4).map((tile) => {
+      const { x, y, width, height } = tile.getBoundingClientRect();
+      return { x, y, width, height };
+    }),
+  );
+  expect(Math.abs(row[0].width - row[0].height)).toBeLessThanOrEqual(1);
+  expect([row[1].y, row[2].y]).toEqual([row[0].y, row[0].y]);
+  expect(row[3].y).toBeGreaterThan(row[0].y);
+  // The chips wrap onto lines of their own, inside the card, and nothing scrolls.
+  const filters = card.locator('.photo-filters');
+  const box = (await filters.boundingBox())!;
+  for (const chip of await filters.locator('button').all()) {
+    const one = (await chip.boundingBox())!;
+    expect(one.height).toBeGreaterThanOrEqual(40);
+    expect(one.x + one.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
+  }
+  expect(await filters.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+  const lines = new Set(
+    await filters.locator('.photo-filter-list').last().locator('button').evaluateAll((all) =>
+      all.map((chip) => Math.round(chip.getBoundingClientRect().top)),
+    ),
+  );
+  expect(lines.size).toBeGreaterThan(1);
 });

@@ -25,8 +25,15 @@ does today.
   content, in the wide form; History's own 1000px columns are gone). The
   stylesheet places one tree (rule 8), so nothing loses its state when the
   width changes.
-- "Now" and History stand on three zones (`PanelLayout` of
-  `card/src/ui/panel-layout.tsx`), which Photos takes over next. In History
+- "Now", History and Photos stand on three zones (`PanelLayout` of
+  `card/src/ui/panel-layout.tsx`). In Photos List holds the section "Show" with
+  the filters (on a phone above the photos), Stage the photos by day in tiles
+  (the refusals that no viewer shows above them), and Details, in three columns
+  only, the photo shown beside them (`MediaViewer` inline); on the side column
+  Stage takes the whole right column and Details is empty and has no room (its
+  wrapper stays, one tree). While the photos load, failed or cannot be read, the
+  notice stands alone across the panel, without zones; with none saved the
+  filters stay and Stage says why. In History
   List holds the list of cleans (on a phone, with a clean open, the way back
   instead), Stage the map of the shown clean, or a line at its top (no map, or
   the notice of a record that loads or failed), and Details its heading, its
@@ -102,8 +109,17 @@ does today.
   is not fixed the same arrangement stands, never cramped, the timeline as high
   as its steps; the page scrolls the clean and the wheel over the map scrolls
   the page (Ctrl zooms);
-  on a phone the map is at most half the window high. "Photos": the photos,
-  below the tabs.
+  on a phone the map is at most half the window high. "Photos": List (the
+  region "Show"), where the filters do not fit; Stage, the grid (the region
+  "Photos"), which scrolls on its own in a fixed view from its top (it holds no
+  map); Details (the region "Photo") as a whole, where the photo beside the grid
+  does not fit (measured in 340 px: 357 px plain, up to about 398 px with a
+  refusal and a question, in English and Polish; the smallest Details of a fixed
+  view in three columns is about 470 px, so it still fits and no fixed view of
+  today makes it scroll). In a card in three columns the grid scrolls on its own beside its
+  photo, capped as History's list (one rule), so that the photo stays in view;
+  in a card on the side column and on a phone the grid is as tall as its tiles
+  and the page scrolls.
 - The whole map is drawn at 0.8 of the size its view fits it in, in the middle,
   with a margin (a tenth of that box) on every side; zooming in goes on from
   there, and the largest magnification on screen is what it was (5 times that
@@ -156,9 +172,16 @@ does today.
   where not reported) and then the rows (Started from, Type, Finish reason,
   Passes, Error), the tiles in one row and the rows in two columns under the map
   of three columns, 2×2 and one column elsewhere.
-- History's list is one section: the cleans grouped per day under a quiet 12px
-  label in the secondary colour (a group label, not a heading), a divider above
-  every day but the first and none between the rows; a row has 8px of padding
+- The days of a list (`DayGroups` of `ui/blocks.tsx`, History's cleans and
+  Photos' tiles) are groups under a quiet 12px label in the secondary colour (a
+  group label, not a heading), with a divider above every day but the first.
+  A day is one group also when its items are apart in the list (the day
+  "none" of the times beyond the browser's dates, at both ends); what steps,
+  finds a neighbour or counts the rows goes in that order of the screen
+  (`inDayOrder`): Photos' steps beside the grid and in the overlay, History's
+  rows.
+- History's list is one section: the cleans grouped per day (`DayGroups`), none
+  between the rows; a row has 8px of padding
   and a radius of 8px (in every list of cleans its first line, the area in the
   time, is 500), the shown one a tint of the primary colour (16%) with its
   time in the strong primary ink. On a phone a row ends in a chevron in the
@@ -191,12 +214,47 @@ does today.
   saved"; a strip of at most seven photos around the shown one (four on a full
   screen), 88px of 4:3 wider and an equal quarter on a full screen, the shown one
   ringed. Close and Back are `IconButton`s (round, 40px, without a border);
-  Previous and Next are too, 48px over the picture (44px on a phone). The star of a starred photo on a tile is the
+  Previous and Next are too, 48px over the picture (44px on a phone), and so is
+  "Open full view" (`openLarge`, the fullscreen glyph) of the photo beside the
+  grid of Photos. Inline, beside the grid in three columns, the viewer stands on
+  the surface of Details without a box (not a section): the picture first, 4:3
+  as wide as the zone, radius 8px, with "Open full view" in its lower right
+  corner (8px), white on the dark disc of Previous and Next; then the name and
+  the line, and the row of the pills; no glyph of the kind, no Previous, Next,
+  position or strip (the arrow keys step through the filter). The star of a starred photo on a tile is the
   favorite yellow on a dark see-through disc (55% black, 24px, 6px from the
   corner), which keeps 3:1 over a light photo and a dark one.
+- The tiles of Photos: the picture in 4:3 (on a phone square, three in a row
+  with 4px between them; wider as many of at least 9.5rem as fit, 8px apart),
+  radius 8px, the caption on a dark band at its bottom (white 12px on 60%
+  black, 5.7:1 over a white photo: the name and the time, on a phone the name
+  only), the star as above; the tile of the photo shown beside the grid has a
+  3px ring in `--rr-primary-ink` drawn inside it (what stands out of a region
+  that scrolls is cut off), and `aria-current`. The ring is an inset shadow of
+  a layer over the picture, not the outline, so that the keyboard's focus
+  stays visible on that tile: its outline is drawn inside the ring, with 2px of
+  the photo between them. The focus of a tile (plain and ringed) is
+  `--rr-photo-focus`: the primary colour in a light theme, white in a dark one,
+  where the primary colour is the ring's (the owner's decision); 3:1 on the
+  zone, and in a dark theme on the tile's empty frame too (the look spec
+  measures it; the light primary is 2.6:1 on the empty frame, kept as it is).
+- The filters of Photos: in the section "Show", All and Favorites (its star in
+  `--rr-favorite-ink`), then under the 12px label "Obstacle type" (a divider
+  above it) one per kind that has a photo, by name in the card's language,
+  "Other" last (the types `obstacle` and `unknown`); each a 40px row with its
+  name at the left and its count at the right (`--rr-muted-on-tint`), named
+  "Wire, 5"; the pressed one tinted and in `--rr-primary-ink-strong`, one rule
+  with the shown clean of History. On a phone the same buttons are 40px chips
+  that wrap, in the same section. In a card too narrow for a chip (160px) each
+  stays inside the section: its sides narrow from 14px (below a list of 250px),
+  the count goes under the name, and the name wraps between words and after a
+  slash ("Cords/wires"); a phone of 320px and wider looks as before. One 12px line under them says why no new
+  photos come while some are listed (saving off, or the photos off in the
+  Roborock app).
 4. **Theme.** Colours come from theme variables; the colours of marks on the
-   map and the favorite yellow (`--rr-favorite`, `#fdd835`, the owner's
-   decision) are the exceptions. The type takes the theme's family in fixed sizes. The
+   map, the favorite yellow (`--rr-favorite`, `#fdd835`, the owner's
+   decision) and the white focus of a photo tile in a dark theme
+   (`--rr-photo-focus`, the owner's decision) are the exceptions. The type takes the theme's family in fixed sizes. The
    radius is the theme's card radius, at most 12px; in a panel view, which makes
    its card square, the radius the theme keeps aside. Light and dark both work,
    with text at 4.5:1 and icons and nodes at 3:1 against their background (the
@@ -248,7 +306,8 @@ Checking) and does not renumber this rule as 6. -->
    brush is a brush, as the broom is an obstacle kind; the Timeline title is a
    timeline, as the clock is the time).
 12. **Reuse the components.** Every part of the card is built from the shared
-    blocks: `ui/blocks.tsx` (tiles, rows, parts, cleans, `IconButton`),
+    blocks: `ui/blocks.tsx` (tiles, rows, parts, cleans, the days of a list
+    `DayGroups`, `IconButton`),
     `Section`, `PanelLayout`, `Icon`, `Timeline`, `MapPicture`, the one photo
     viewer `MediaViewer` with the one `Picture` of the card
     (`ui/media-viewer.tsx`: no other `<img>` of a photo in `ui/` or the panels; the
@@ -335,7 +394,9 @@ What the card does today, in every panel:
   tried), or keeps an empty frame while new links are asked for
   and then says "The picture could not be loaded" (Photos). A refusal shows in
   the viewer with its photo ("This photo was already deleted." for `not_found`)
-  and goes with it when the viewer closes, also after a step to another photo;
+  and goes with it when the viewer closes, also after a step to another photo
+  (the photo beside the grid of Photos: when another photo is shown there or it
+  goes; under an open overlay it leaves that to the overlay);
   one that was never shown there (answered for a photo not shown, or after it
   closed) shows over the photos. A saved photo that is deleted elsewhere while a
   pin shows it says the same as one deleted here, "No photo", with "This photo
@@ -349,15 +410,22 @@ What the card does today, in every panel:
 
 ## Interaction
 
-- **Tap targets:** buttons are at least 40px high. Exceptions today: the photo
-  filters (32px high) and the zoom buttons and pins of the map (at least 32px).
+- **Tap targets:** buttons are at least 40px high. Exceptions today: the zoom
+  buttons and pins of the map (at least 32px).
 - **Keyboard and focus:** everything that can be used is reached with Tab, in
   the order of reading; a box that scrolls on its own is a region with a name.
   In "Now" and History Tab follows the zones in reading order, List, Stage,
   Details, each block in the order it has in its zone; in History the list
   (or, on a phone with a clean open, the way back, first), the map's pins and
   buttons, then the clean (its heading, facts and timeline), also in three
-  columns, where the stylesheet places them. The way back shows "‹ History"
+  columns, where the stylesheet places them. In Photos the filters, the tiles,
+  then the photo beside them (its picture's "Open full view", its pills); a tap
+  or Enter on a tile in three columns shows its photo there without moving the
+  focus, and ← → step only while the focus is in it. A delete there shows the
+  next photo of the filter, else the one before, and gives the focus to its
+  tile; after the last of Favorites Details is empty and the focus goes to the
+  first filter. A kind's filter that loses its last photo goes; All is shown,
+  and a focus on it goes to All. The way back shows "‹ History"
   and is named "Back to History" ("Wróć do listy: Historia"): a button named
   "History" alone would be the tab's. The days of the list are groups named by
   their labels, so a screen reader names the day as it enters its rows. On a phone, where the blocks are
@@ -365,7 +433,9 @@ What the card does today, in every panel:
   order on the screen; it is the order of the zones, not of the screen (the
   owner's decision: the markup is the one tree of rule 8). The focus is shown with an outline
   in the primary colour, drawn inside where something scrolls so that it is not
-  cut off. When content goes, the focus moves to what took its place, not to
+  cut off (History's list, and Photos' grid where it scrolls on its own in a
+  card in three columns: one rule); on a photo tile in a dark theme it is white,
+  apart from the ring of the shown photo (`--rr-photo-focus`). When content goes, the focus moves to what took its place, not to
   the page; a box that stops scrolling while it has the focus (the window got
   lower and its zone scrolls instead, or the other way round) gives it to the
   box that scrolls now, not to the page; the steps of a last clean that a newer
@@ -384,7 +454,13 @@ What the card does today, in every panel:
   History: on a phone the list is not there while a clean is open; Stage and
   Details are drawn anew when another clean is shown (never when its record
   goes from loading to ready); and the zones go while no clean is shown and none
-  is listed, when the list shows only its notice anyway. "Before that" is in one
+  is listed, when the list shows only its notice anyway. In Photos the photo
+  beside the grid hides below three columns (an open question goes with it, a
+  focus in it goes to its tile) and comes back wider without the focus; a
+  question of it also goes when a tap, a filter or the overlay of "Open full
+  view" shows another photo there, so that coming back to the photo asks
+  nothing and leaves the focus where it is; a viewer open over the window stays, and the zones go while the photos load,
+  failed or cannot be read. "Before that" is in one
   place at a time (under the timeline in three columns, otherwise in List,
   above the parts while a clean runs and below them when docked); when it
   moves, a focus that was in it goes with it, to the same clean if it is listed
@@ -409,7 +485,12 @@ What the card does today, in every panel:
   the card moves it only where the browser cannot be right: to the pin that
   now holds the obstacle shown last (its own pin was drawn anew), or in Photos
   to the tile of the photo shown last, else its neighbour, else the first
-  filter.
+  filter; opened by "Open full view" in three columns it leaves its last photo
+  shown beside the grid and the focus on "Open full view", while that photo is
+  still in the filter; where it left the filter (its star removed in
+  Favorites) the next photo of the filter, else the one before, is shown there
+  and the focus goes to its tile, and where the card became narrower meanwhile
+  the focus goes to the tile of the photo shown last.
 
 ## Checking
 

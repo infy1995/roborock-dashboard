@@ -222,7 +222,7 @@
           "view": "card",
           "tab": "Photos",
           "click": ".photo-tile >> nth=1",
-          "wait": ".media-viewer .viewer-picture img"
+          "wait": "dialog.media-viewer .viewer-picture img"
         }
       ]
     },
@@ -237,8 +237,8 @@
           "state": "photos",
           "view": "panel",
           "tab": "Photos",
-          "click": ".photo-tile >> nth=0",
-          "wait": ".media-viewer .viewer-picture img"
+          "click": [".photo-tile >> nth=0", "button[aria-label=\"Open full view\"]"],
+          "wait": "dialog.media-viewer .viewer-picture img"
         }
       ]
     },

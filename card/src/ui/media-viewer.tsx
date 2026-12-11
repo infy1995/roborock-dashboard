@@ -9,7 +9,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Change, PhotoChanges } from '../data/photo-changes';
 import { deletedWithoutStar } from '../data/photos';
 import type { Photo, PhotosPayload } from '../data/types';
-import { dayLabel, formatTime } from '../format/dates';
+import { dayLabel, formatTime, isoOf } from '../format/dates';
 import type { Translate } from '../i18n';
 import { IconButton } from './blocks';
 import { focusIfLost } from './focus';
@@ -131,11 +131,11 @@ function KindMark({ kind }: { kind: string }) {
 /** When the item was seen and how sure the robot was, or the accuracy alone; null for neither. */
 function seenLine(item: MediaItem, t: Translate, language: string): string | null {
   // A time beyond the dates of the browser (a store changed by hand) is none.
-  const date = item.seen === null ? null : new Date(item.seen * 1000);
-  if (date === null || Number.isNaN(date.getTime())) {
+  const iso = isoOf(item.seen);
+  if (iso === null) {
     return item.accuracy === null ? null : t('viewer.accuracy', { accuracy: item.accuracy });
   }
-  const day = dayLabel(date.toISOString(), new Date(), t, language);
+  const day = dayLabel(iso, new Date(), t, language);
   const time = formatTime(item.seen);
   return item.accuracy === null
     ? t('viewer.seen_without_accuracy', { day, time })
@@ -158,6 +158,8 @@ export function MediaViewer({
   onFail,
   actions,
   back,
+  openLarge,
+  covered = false,
   t,
   language,
 }: {
@@ -183,6 +185,13 @@ export function MediaViewer({
   actions: MediaActions;
   /** Where Back leads on a full screen. */
   back: 'map' | 'photos';
+  /** Inline: "Open full view", which shows the item over the card. */
+  openLarge?: () => void;
+  /**
+   * Inline under an open overlay, which shows the refusals and takes them with
+   * it: this one neither counts them as seen nor clears them meanwhile.
+   */
+  covered?: boolean;
   t: Translate;
   language: string;
 }) {
@@ -205,10 +214,40 @@ export function MediaViewer({
   // The refusals the user saw in the open view, by photo, with their codes: they
   // go with it, so that they do not come back over the page it was opened from.
   const seenRefusals = useRef(new Map<string, string>());
-  // For the listener of `close`, which is added once.
-  const latest = useRef({ onClose, changes });
+  // For the listener of `close`, which is added once, and the cleanup when the
+  // inline viewer goes, which reads whether an overlay covers it by then.
+  const latest = useRef({ onClose, changes, covered });
   latest.current.onClose = onClose;
   latest.current.changes = changes;
+  latest.current.covered = covered;
+  /**
+   * The refusals the user saw go: when the overlay closes, and inline when it
+   * shows another item or goes. Those refused anew since, which nobody saw, stay.
+   */
+  const forgetSeen = (why: string) => {
+    const { changes: kept } = latest.current;
+    let cleared = 0;
+    for (const [uid, code] of seenRefusals.current) {
+      if (kept.refused.get(uid) === code) {
+        kept.refuse(uid, null);
+        cleared += 1;
+      }
+    }
+    seenRefusals.current.clear();
+    if (cleared > 0) {
+      console.debug('roborock-dashboard-card: %s; %s refusals it showed cleared', why, cleared);
+    }
+  };
+  // Inline, the item it showed goes with it; covered by an overlay, the overlay
+  // shows its refusals and takes them with it.
+  useLayoutEffect(
+    () => () => {
+      if (!overlay && !latest.current.covered) {
+        forgetSeen('viewer: the inline photo went');
+      }
+    },
+    [],
+  );
   // A click on the dimmed page closes it: one that began there too, and not a
   // second one of a double click.
   const pressed = useRef(false);
@@ -273,19 +312,7 @@ export function MediaViewer({
       closedFor.current = null;
       // A question not answered goes with it: opened again, nothing is asked.
       setQuestion(null);
-      // Those refused anew since, which nobody saw, stay.
-      const { changes: kept } = latest.current;
-      let cleared = 0;
-      for (const [uid, code] of seenRefusals.current) {
-        if (kept.refused.get(uid) === code) {
-          kept.refuse(uid, null);
-          cleared += 1;
-        }
-      }
-      seenRefusals.current.clear();
-      if (cleared > 0) {
-        console.debug('roborock-dashboard-card: viewer closed; %s refusals it showed cleared', cleared);
-      }
+      forgetSeen('viewer closed');
       latest.current.onClose?.(was, element);
     };
     // The dialog is the one box that scrolls, in a low window: its bottom edge
@@ -325,9 +352,19 @@ export function MediaViewer({
     lastAsked.current = asked;
     const crossed = lastFull.current !== full;
     lastFull.current = full;
+    if (!overlay && was !== null && was !== (item?.key ?? null)) {
+      // Another photo shown from outside (a tap on a tile, a filter): a question
+      // open for the one before goes, so that coming back to it asks nothing.
+      if (question !== null) {
+        setQuestion(null);
+      }
+      if (!covered) {
+        forgetSeen('viewer: another photo shown inline');
+      }
+    }
     // The refusal shown with the photo is one the user saw.
     const shownRefusal = item?.photo ? (changes.refused.get(item.photo.uid) ?? null) : null;
-    if (item?.photo && shownRefusal !== null && open()) {
+    if (item?.photo && shownRefusal !== null && open() && !covered) {
       seenRefusals.current.set(item.photo.uid, shownRefusal);
     }
     if (!open()) {
@@ -512,8 +549,16 @@ export function MediaViewer({
       );
     }
     const line = seenLine(item, t, language);
-    const several = items.length > 1;
+    // Inline, beside the grid that it steps through, it has no buttons to step,
+    // no position and no strip (the board photos-wide); the arrow keys step.
+    const several = overlay && items.length > 1;
     const [from, to] = stripWindow(items.length, index, full ? STRIP_FULL_SCREEN : STRIP_WIDE);
+    const title = (
+      <div class="viewer-title">
+        <h2 id={titleId}>{item.title}</h2>
+        {line !== null && <p class="viewer-line">{line}</p>}
+      </div>
+    );
 
     /** A thumbnail of the strip: the saved photo's picture, else the kind's glyph. */
     const thumb = (one: MediaItem) => {
@@ -557,8 +602,8 @@ export function MediaViewer({
           }
         }}
       >
-        <div class="viewer-head">
-          {overlay && (
+        {overlay && (
+          <div class="viewer-head">
             <IconButton
               icon="previous"
               label={t(back === 'map' ? 'viewer.back_to_map' : 'viewer.back_to_photos')}
@@ -567,13 +612,8 @@ export function MediaViewer({
               autofocus
               buttonRef={backButton}
             />
-          )}
-          <KindMark kind={item.kind} />
-          <div class="viewer-title">
-            <h2 id={titleId}>{item.title}</h2>
-            {line !== null && <p class="viewer-line">{line}</p>}
-          </div>
-          {overlay && (
+            <KindMark kind={item.kind} />
+            {title}
             <IconButton
               icon="close"
               label={t('viewer.close')}
@@ -582,8 +622,8 @@ export function MediaViewer({
               autofocus
               buttonRef={closeButton}
             />
-          )}
-        </div>
+          </div>
+        )}
         <div
           class="viewer-frame"
           onPointerDown={(event) => {
@@ -629,7 +669,12 @@ export function MediaViewer({
               </span>
             </>
           )}
+          {openLarge && (
+            <IconButton icon="openLarge" label={t('viewer.open_large')} onClick={openLarge} class="viewer-open" />
+          )}
         </div>
+        {/* Inline the title stands under the picture, as the board draws it. */}
+        {!overlay && title}
         {(refused !== null || item.gone) && (
           <Notice alert>
             {refused === null || refused === 'not_found'
