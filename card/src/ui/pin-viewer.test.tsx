@@ -634,10 +634,10 @@ describe('obstacle view', () => {
 
 describe('the focus after the obstacle view', () => {
   /** A panel of these elements, with the dialog in it. */
-  function panel(html: string) {
+  function panel(html: string, tab = 'Now') {
     const shell = document.body.appendChild(document.createElement('div'));
     shell.className = 'shell';
-    shell.innerHTML = `<nav><button aria-current="page">Now</button></nav><div class="panel">${html}<dialog></dialog></div>`;
+    shell.innerHTML = `<nav><button aria-current="page">${tab}</button></nav><div class="panel">${html}<dialog></dialog></div>`;
     return shell;
   }
 
@@ -658,10 +658,12 @@ describe('the focus after the obstacle view', () => {
     expect(document.activeElement).toBe(shell.querySelector('.map-reset'));
   });
 
-  it('goes to the tab where the map cannot take it', () => {
-    const shell = panel('<div class="map-view"></div>');
+  it('goes to the current tab where the map cannot take it', () => {
+    // A pin of a past clean: the current tab is History, not "Now".
+    const shell = panel('<div class="map-view"></div>', 'History');
     focusBack(shell.querySelector('dialog')!, null);
     expect(document.activeElement).toBe(shell.querySelector('nav button'));
+    expect(lines()).toContain('roborock-dashboard-card: viewer closed; focus to %s the current tab');
   });
 
   it('goes nowhere without a tab', () => {
