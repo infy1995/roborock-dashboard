@@ -1,7 +1,7 @@
 # A pull request by someone else that changes these paths asks the owner for a
 # review. The rulesets do not require code owner review, so this blocks no
-# merge; releases stay in the owner's hands through the release workflow, which
-# runs only when the owner triggers it.
+# merge; releases stay in the owner's hands through the release workflow, whose
+# publishing job runs only when the owner triggers it.
 /custom_components/roborock_dashboard/manifest.json @infy1995
 /hacs.json @infy1995
 /CHANGELOG.md @infy1995
@@ -15,5 +15,12 @@
 /requirements_test.txt @infy1995
 /dev/compose.yaml @infy1995
 /pyproject.toml @infy1995
-/card/vite.config.ts @infy1995
+/.pre-commit-config.yaml @infy1995
+/.coderabbit.yaml @infy1995
 /card/package.json @infy1995
+/card/package-lock.json @infy1995
+/card/tsconfig.json @infy1995
+/card/eslint.config.js @infy1995
+/card/vite.config.ts @infy1995
+/card/vite.demo.config.ts @infy1995
+/card/playwright.config.ts @infy1995
