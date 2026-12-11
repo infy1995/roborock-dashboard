@@ -25,11 +25,28 @@ updates:
       python:
         update-types: [minor, patch]
     ignore:
-      # python-roborock is pinned together with pytest-homeassistant:
-      # it must match the version the pinned Home Assistant release requires in its
-      # roborock manifest, because the integration runs on core's copy of the
-      # library. Bump both by hand when moving to a new Home Assistant release.
+      # python-roborock must be the version that the Home Assistant release of
+      # pytest-homeassistant requires in its roborock manifest, because the
+      # integration runs on core's copy of the library. Dependabot bumps only
+      # pytest-homeassistant; tests/repo/test_ha_pins.py then fails until
+      # python-roborock (and the image tag in dev/compose.yaml) is set by hand
+      # in the same pull request to the version the test names.
       - dependency-name: python-roborock
+
+  # The image of the development Home Assistant in dev/compose.yaml. It opens a
+  # pull request of its own: the test Home Assistant (pytest-homeassistant, in
+  # the pip entry above) cannot join it in one, because a multi-ecosystem group
+  # would need a second pip entry for / on develop, which Dependabot does not
+  # allow. Prefer the pip pull request: set the image tag there by hand (the
+  # test names it) and close this one.
+  - package-ecosystem: docker-compose
+    target-branch: develop
+    directory: /dev
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
 
   - package-ecosystem: npm
     target-branch: develop

@@ -61,6 +61,11 @@ def test_a_release_started_elsewhere_fails_before_the_checkout() -> None:
 
 def test_every_dependabot_update_targets_develop() -> None:
     blocks = _read("dependabot.yml").split("\n  - package-ecosystem: ")[1:]
-    assert len(blocks) == 3
+    assert [block.split("\n", 1)[0] for block in blocks] == [
+        "github-actions",
+        "pip",
+        "docker-compose",
+        "npm",
+    ]
     for block in blocks:
         assert "\n    target-branch: develop\n" in block, block.splitlines()[0]
