@@ -279,17 +279,16 @@ are larger on a larger map and keep their size when you zoom.
 Pins that would cover each other become one pin with their count (more than 99
 reads "99+"). Zooming in separates those that can be separated.
 
-Select a pin to see the obstacle: its name, how sure the robot was, if it said
-so, and its photo. On a phone (a window up to 600 px wide or up to 500 px high)
-the view fills the screen and "Back" closes it; on a larger screen it is a popup,
-closed with its button, the Escape key or a click beside it. For a pin of
-several obstacles, "Previous" and "Next" step through them. The view stays open
-when a clean starts or ends, and closes when its obstacle leaves the map.
+Select a pin to see the obstacle in the [photo viewer](#the-photo-viewer): its
+name, how sure the robot was, if it said so, and its photo. For a pin of several
+obstacles, "Previous photo" and "Next photo" and the strip of photos step
+through them. The viewer stays open when a clean starts or ends, and closes when
+its obstacle leaves the map.
 
 A photo that is [saved](photos.md) shows at once. Otherwise the integration asks
 the robot for that one photo, which can take a while ("Loading…"); with saving
 off it is [shown and not saved](photos.md#a-photo-from-the-map). Instead of the
-photo the view may say:
+photo the viewer may say:
 
 | Text | Meaning |
 | --- | --- |
@@ -393,9 +392,12 @@ fills its place and stays in view while the details scroll, and the wheel alone
 zooms it, as on "Now"; elsewhere the wheel scrolls the page and Ctrl with the
 wheel zooms. On a phone it is at most half the window high.
 
-A pin opens the obstacle as on "Now", with the photo saved for it if the
-integration saved one ([photos](photos.md)), otherwise "No photo". The card never
-asks the robot for the photo of an obstacle of a past clean.
+A pin opens the obstacle in the [photo viewer](#the-photo-viewer) as on "Now",
+with the photo saved for it if the integration has it ([photos](photos.md)),
+otherwise "No photo": also a photo saved after the clean was read, and "No
+photo" for one deleted since. A saved photo can be added to favorites and
+deleted there. The card never asks the robot for the photo of an obstacle of a
+past clean.
 
 With the option "Keep maps of past cleans" on, the integration keeps the map of
 each clean that finishes while this Home Assistant runs. When you select a clean
@@ -472,31 +474,19 @@ choose which ones you see:
 | Obstacles | All the others. |
 | Favorites | The favorites. |
 
-Select a photo to see it large, with its name, day, time and, if the robot gave
-one, the accuracy. It takes the place of the list, and "Back" returns to where
-you were.
-
-- "Add to favorites" keeps a photo from expiring; "Remove from favorites" lets it
-  expire again. If a photo would be
-  [deleted outside favorites](photos.md#favorites-and-delete), the card asks
-  "Outside favorites, this photo will be deleted. Remove it from favorites?"
-  first.
-- "Delete" asks "Delete this photo?" and then removes it for good.
-- While a change of a photo is being saved, these buttons wait for it, also
-  when you go back, open another tab, and open the photo again, so a double
-  click does not undo it.
-- If you go back while the change is being saved and the photo then leaves the
-  list (deleted, or out of Favorites), the focus moves to the photo next to it;
-  the page is not scrolled.
+Select a photo to see it in the [photo viewer](#the-photo-viewer), over the
+list, with the photos of the chosen filter to step through. The list stays as it
+was under it; when the viewer closes, the photo shown last has the focus.
 
 Any user who can sign in to your Home Assistant can add photos to favorites,
-remove them and delete them. Other open cards show the change too, and an opened
-photo that is deleted elsewhere or expires closes.
+remove them and delete them. Other open cards show the change too, and a photo
+shown in the viewer that is deleted elsewhere or expires closes it.
 
 If a change cannot be saved, the card says so with a code:
 
-- With the photo: "The change could not be saved". It goes when you make
-  another change of the photo or leave it.
+- In the viewer: "The change could not be saved", or "This photo was already
+  deleted." when it was gone. It goes when you make another change of the photo
+  or close the viewer.
 - Over the list, when the answer comes after you left the photo, also on another
   tab: one notice for each such photo, which names it while it is listed, as in
   "The change to the photo "Pet, 11:00" could not be saved". These go when you
@@ -504,9 +494,9 @@ If a change cannot be saved, the card says so with a code:
 
 The links of the pictures stop working after a day and when Home Assistant
 restarts. When a picture does not load, the card asks for new links by itself,
-and its frame stays empty meanwhile. If the new link does not load either, the
-frame says "The picture could not be loaded", and screen readers hear "picture
-not loaded" with its tile.
+and its frame stays empty meanwhile, also in the viewer. If the new link does
+not load either, the frame says "The picture could not be loaded", and screen
+readers hear "picture not loaded" with its tile.
 
 Instead of photos the panel may say the first of these that applies:
 
@@ -518,6 +508,45 @@ Instead of photos the panel may say the first of these that applies:
 | No photos yet. They appear after a clean in which the vacuum saw an obstacle. | Everything is on and nothing is saved so far (see [what is saved](photos.md#what-is-saved-and-when)). |
 | The photos cannot be read. See the log of Home Assistant. | The list of saved photos cannot be used (see [Troubleshooting](troubleshooting.md#common-checks)). |
 | No photos in this filter. | There are photos, but none that the chosen filter shows. |
+
+### The photo viewer
+
+One viewer shows a photo wherever it is opened: from a pin of the map of "Now",
+from a pin of the [map of a past clean](#map-of-the-clean), and from
+[Photos](#photos). It shows the kind of the obstacle, its name, the day and time
+the photo was saved and how sure the robot was ("Today, 19:24, accuracy 92%"),
+the photo whole, and, for several, "Previous photo" and "Next photo" over it,
+where it is among them ("2 of 5") and a strip of the photos around it (at most
+seven, four on a full screen). The arrow keys step too while the viewer has the
+focus, and on a touch screen a swipe to the side does.
+
+On a phone (a window up to 600 px wide or up to 500 px high) it fills the screen
+and "Back to the map" or "Back to photos" closes it; on a larger screen it is a
+popup, closed with its button, the Escape key or a click beside it. In a low
+window the viewer scrolls as a whole; nothing inside it scrolls.
+
+A photo that Home Assistant [saved](photos.md) has two buttons, also with saving
+off:
+
+- "Add to favorites" keeps a photo from expiring; "Remove from favorites" lets it
+  expire again. If a photo would be
+  [deleted outside favorites](photos.md#favorites-and-delete), the card asks
+  "Outside favorites, this photo will be deleted. Remove it from favorites?"
+  first.
+- "Delete" asks "Delete this photo?" and then removes it for good. From Photos
+  the viewer then shows the next photo, else the one before, and closes after
+  the last one. From a pin the obstacle stays and says "No photo"; the
+  integration does not save that photo again.
+- While a change of a photo is being saved, these buttons wait for it, also
+  when you close the viewer, open another tab or open the photo again
+  elsewhere, so a double click does not undo it.
+- If you close the viewer while the change is being saved and the photo then
+  leaves the list (deleted, or out of Favorites), the focus moves to the photo
+  next to it; the page is not scrolled.
+
+A photo from a pin that is not saved says "This photo is not saved" in their
+place. While the card cannot tell (the list of saved photos loads, failed or
+cannot be read), it shows neither.
 
 ## Panel view
 

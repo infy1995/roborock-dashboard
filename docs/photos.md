@@ -60,7 +60,9 @@ selecting one shows its photo.
 
 The [dashboard card](card.md#photos) has a "Photos" tab with the saved photos of
 its vacuum, by day, with filters. There you can open a photo, add it to your
-favorites and delete it. While no photo is saved, the tab is there only if
+favorites and delete it. The same [photo viewer](card.md#the-photo-viewer) opens
+from a pin on the map of "Now" or of a past clean, where a saved photo can be
+added to favorites and deleted too; a photo that is not saved says so there. While no photo is saved, the tab is there only if
 photos can come: the vacuum supports them, "Save obstacle photos" is on, and
 obstacle photos are not known to be off in the Roborock app. To know that, the
 integration asks the robot about this setting while saving is on, no photo is

@@ -57,6 +57,15 @@ changes bump the minor version.
   beside them, its title in place while its steps scroll; in a lower panel view
   they move above the timeline and scroll with it. A clean without a timeline
   takes the two right columns. The area is drawn as a floor plan everywhere.
+  One photo viewer opens every photo: from a pin on the map of "Now", from a pin
+  on the map of a past clean, and from Photos, where it opens over the list,
+  which keeps its place. It shows the kind of the obstacle, when the photo was
+  saved and how sure the robot was, and steps with "Previous photo" and "Next
+  photo", a strip of the photos around it, the arrow keys or a swipe. A saved
+  photo can be added to favorites and deleted also from a pin; a photo from a
+  pin that is not saved says "This photo is not saved". A favorite's star is
+  yellow on a dark disc. Deleting from Photos shows the next photo, and a photo
+  that was already deleted says so.
 
 ## [0.8.0] - 2026-12-09
 
