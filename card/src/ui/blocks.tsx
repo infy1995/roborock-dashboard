@@ -244,9 +244,9 @@ export function RecordRow({
 }
 
 /**
- * A round button of only an icon, 40px, without a border: Close, Back, Previous,
- * Next and "Open full view" of the photo viewer. Named by its label; the icon is
- * decoration. `disabled` keeps it focusable (`aria-disabled`, so that the focus
+ * A round button of only an icon, 40px, without a border: Close and Back of the
+ * photo viewer, and its Previous and Next, which are 48px over the picture (44px
+ * on a phone). Named by its label; the icon is decoration. `disabled` keeps it focusable (`aria-disabled`, so that the focus
  * never falls to the page at the end of a list) and a press does nothing.
  */
 export function IconButton({

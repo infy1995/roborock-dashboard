@@ -122,6 +122,11 @@ test('a low window scrolls the dialog as one, in a box in the middle', { tag: '@
   // Named by its title, and fading while more lies below.
   await expect(dialog).toHaveAttribute('aria-labelledby', /.+/);
   await expect(dialog).toHaveAttribute('data-scroll-name', 'Cords/wires');
+  // The frame of the picture fills the box that holds it.
+  const holder = (await dialog.locator('.viewer-picture').boundingBox())!;
+  const frame = (await dialog.locator('.viewer-picture > .photo-frame').boundingBox())!;
+  expect(frame.width).toBeCloseTo(holder.width, 0);
+  expect(frame.height).toBeCloseTo(holder.height, 0);
   await expect(dialog).toHaveAttribute('data-more', '');
   const strip = dialog.locator('.viewer-strip');
   await strip.scrollIntoViewIfNeeded();
@@ -129,6 +134,7 @@ test('a low window scrolls the dialog as one, in a box in the middle', { tag: '@
   await dialog.evaluate((element) => element.scrollTo(0, element.scrollHeight));
   await expect(dialog).not.toHaveAttribute('data-more');
 });
+
 test('keeps the focus in the viewer when the window crosses the full-screen edge', { tag: '@desktop' }, async ({
   page,
 }) => {
@@ -150,7 +156,6 @@ test('keeps the focus in the viewer when the window crosses the full-screen edge
   await expect(dialog.getByRole('button', { name: 'Close' })).toBeVisible();
   await expect.poll(focused).toBe('Close');
 });
-
 
 for (const theme of ['light', 'dark'] as const) {
   test(`pictures of the viewer and its questions, ${theme}`, { tag: '@desktop' }, async ({

@@ -964,6 +964,12 @@ dt {
 }
 /* The frame fills the box that holds it, whatever its own proportions. */
 .viewer-picture > .photo-frame,
+.viewer-strip-item > .photo-frame {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
 .viewer-picture > .photo-frame {
   background: none;
 }
@@ -1071,12 +1077,6 @@ dt {
   overflow: hidden;
   border-radius: 6px;
   background: var(--rr-tile);
-}
-.viewer-strip-item > .photo-frame {
-  width: 100%;
-  height: 100%;
-  aspect-ratio: auto;
-  border-radius: 0;
 }
 .viewer-strip-item > .viewer-kind, .viewer-strip-item .photo-frame > .viewer-kind {
   width: 32px;
