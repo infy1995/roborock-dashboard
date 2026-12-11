@@ -561,17 +561,22 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     expect(await focused(card)).toBeNull();
   });
 
-  test('stays open when the clean ends', async ({ page }) => {
+  test('stays open, as the same dialog, when the clean ends', async ({ page }) => {
     const card = await openObstacles(page);
     await pin(card, 'wire').click();
     await expect(view(card)).toBeVisible();
+    // The element itself: a view that was mounted anew would pass every check of
+    // what it shows.
+    const dialog = await view(card).elementHandle();
     // The switch of the demo, behind the dialog.
     await page.locator('#next').evaluate((next: HTMLButtonElement) => next.click());
     await expect(card.locator('.state-pill')).toHaveText('Docked');
     await expect(view(card)).toBeVisible();
     await expect(view(card).getByRole('heading')).toHaveText('Wire');
+    expect(await dialog!.evaluate((element) => element.isConnected)).toBe(true);
+    expect(await view(card).evaluate((element, was) => element === was, dialog)).toBe(true);
     // Still modal, with the focus kept in it.
-    expect(await view(card).evaluate((dialog) => dialog.matches(':modal'))).toBe(true);
+    expect(await view(card).evaluate((element) => element.matches(':modal'))).toBe(true);
     expect(await focused(card)).toBe('Close');
   });
 

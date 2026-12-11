@@ -107,16 +107,13 @@ for (const [project, most] of [
   });
 }
 
-test('a large text in a low window scrolls the dialog as one', { tag: '@desktop' }, async ({
+test('a low window scrolls the dialog as one, in a box in the middle', { tag: '@desktop' }, async ({
   page,
 }) => {
-  // Lower than the plan's 700: the card's text is in pixels, so a large root font
-  // alone does not make the viewer higher than a 700 px window.
+  // Lower than the viewer is high (the card's text is in pixels, so the root font
+  // does not make it higher; a low window or a browser zoom does).
   await page.setViewportSize({ width: 1280, height: 560 });
   const card = await openPhotos(page);
-  await page.evaluate(() => {
-    document.documentElement.style.fontSize = '24px';
-  });
   const dialog = await open(card, 1);
   // The box in the middle, not the full screen, and higher than the window leaves it.
   const box = (await dialog.boundingBox())!;
@@ -132,6 +129,28 @@ test('a large text in a low window scrolls the dialog as one', { tag: '@desktop'
   await dialog.evaluate((element) => element.scrollTo(0, element.scrollHeight));
   await expect(dialog).not.toHaveAttribute('data-more');
 });
+test('keeps the focus in the viewer when the window crosses the full-screen edge', { tag: '@desktop' }, async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const card = await openPhotos(page);
+  const dialog = await open(card, 1);
+  const focused = () =>
+    card.evaluate(
+      (host) => host.shadowRoot!.activeElement?.getAttribute('aria-label') ?? null,
+    );
+  await dialog.getByRole('button', { name: 'Close' }).focus();
+  expect(await focused()).toBe('Close');
+  // Close is hidden on a full screen, and Back takes its place: the browser would
+  // drop the focus on the page, as it does for any element that is hidden.
+  await page.setViewportSize({ width: 500, height: 800 });
+  await expect(dialog.getByRole('button', { name: 'Back to photos' })).toBeVisible();
+  await expect.poll(focused).toBe('Back to photos');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(dialog.getByRole('button', { name: 'Close' })).toBeVisible();
+  await expect.poll(focused).toBe('Close');
+});
+
 
 for (const theme of ['light', 'dark'] as const) {
   test(`pictures of the viewer and its questions, ${theme}`, { tag: '@desktop' }, async ({
