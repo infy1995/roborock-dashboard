@@ -316,7 +316,11 @@ cleans listed when the history was first created never), a short time after the
 record was read. A restart or a reload of the integration (any change of the
 options) between a clean and its map leaves that clean without one until a
 [`record_map` request](websocket.md#roborock_dashboardrecord_map) asks for it:
-open that clean in History, and the card asks for its map once. Look for the `Past map` lines above: `given up` says why
+open that clean in History, and the card asks for its map once, but only when
+its first read of the clean says `pending`. A read that says `unavailable`
+(for instance because the robot's list of cleans cannot be read, so the clean
+is "not listed by the robot", or because of the option, or a robot without past
+maps) sends no request, and the card shows today's map. Look for the `Past map` lines above: `given up` says why
 a map is not asked again, and `maps stopped for this run` means the robot did
 not answer. If the `Past map index` is unreadable, see its line.
 
