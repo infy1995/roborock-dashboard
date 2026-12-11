@@ -13,6 +13,13 @@ import { INSET } from '../ui/zoom';
 const FIT_WIDTH = 'min(100cqw, 100cqh * var(--map-w, 4) / var(--map-h, 3))';
 const FIT_HEIGHT = 'min(100cqh, 100cqw * var(--map-h, 3) / var(--map-w, 4))';
 
+/**
+ * The fade of a box that scrolls: its last 24px go to what lies behind it. One
+ * source for the zones (in the panel view only) and for the viewer's dialog.
+ */
+const FADE = `-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);`;
+
 export const STYLES = `
 :host {
   display: block;
@@ -863,8 +870,7 @@ dt {
 /* The fade of a box that scrolls (as the zones'), here for the dialog, which is
    outside the zones. */
 .media-viewer[data-scroll-name][data-more] {
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  ${FADE}
 }
 .viewer {
   box-sizing: border-box;
@@ -956,11 +962,9 @@ dt {
   border-radius: 12px;
   background: #000;
 }
+/* The frame fills the box that holds it, whatever its own proportions. */
+.viewer-picture > .photo-frame,
 .viewer-picture > .photo-frame {
-  width: 100%;
-  height: 100%;
-  aspect-ratio: auto;
-  border-radius: 0;
   background: none;
 }
 .viewer-picture .photo-frame img {
@@ -1357,10 +1361,6 @@ dt {
 /* Inside the row, as the list cuts off what stands out of it. */
 :is(.medium, .wide) .zones-history > .zone-list button:focus-visible {
   outline-offset: -2px;
-}
-/* Whatever a rule below sets as its display, an element with \`hidden\` is not shown. */
-[hidden] {
-  display: none !important;
 }
 /* "Photos": the filters, then the photos of each day in tiles of 4:3, as many
    side by side as the card has room for. */
@@ -1822,8 +1822,7 @@ dt {
      behind the box, so in either theme to its own surface. A mask does not take
      clicks away and is not a box of its own, so nothing scrolls in it. */
   .zones [data-scroll-name][data-more] {
-    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+    ${FADE}
   }
   /* Inside what scrolls, which would cut off an outline that stands out. */
   .fixed [role='region']:focus-visible {
