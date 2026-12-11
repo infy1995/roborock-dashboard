@@ -1,9 +1,11 @@
 // The small blocks that sections hold: number tiles, rows of a label and a value,
-// the parts and the cleans of a list. Each is the same wherever it is used, so
+// the parts and the cleans of a list, the days of a list. Each is the same wherever it is used, so
 // that "Now" and "History" look alike. Nothing here changes anything on the vacuum.
 import type { ComponentChildren, Ref } from 'preact';
+import { useId } from 'preact/hooks';
 import type { Part, PartKey } from '../data/facts';
 import type { RecordSummary } from '../data/types';
+import { byDay } from '../format/dates';
 import { formatPercent, formatWhole } from '../format/values';
 import type { MessageKey, Translate } from '../i18n';
 import { Icon } from './icon';
@@ -240,6 +242,50 @@ export function RecordRow({
     >
       {content}
     </button>
+  );
+}
+
+/**
+ * Items grouped by the local day of each (`byDay`), newest first: the cleans of
+ * History and the photos of Photos. Each day is a group named by its quiet
+ * label (not a heading), so that a screen reader names the day as it enters its
+ * items, and holds them in a list. The caller gives the surface around it (a
+ * section in History, the zone in Photos) and what each item shows.
+ */
+export function DayGroups<T>({
+  items,
+  timeOf,
+  label,
+  itemKey,
+  children,
+}: {
+  /** In the order to show, newest first. */
+  items: readonly T[];
+  /** When the item was seen or began (ISO text or Unix seconds), null for none. */
+  timeOf(item: T): string | number | null;
+  /** The label of a day, from its first item. */
+  label(first: T): string;
+  itemKey(item: T): string | number;
+  /** What an item shows inside its row of the list. */
+  children(item: T): ComponentChildren;
+}) {
+  // The ids of the labels, apart from those of another card on the page.
+  const ids = useId();
+  return (
+    <>
+      {byDay(items, timeOf).map((day) => (
+        <div class="day" key={day.id} role="group" aria-labelledby={`${ids}-${day.id}`}>
+          <span class="day-label" id={`${ids}-${day.id}`}>
+            {label(day.items[0])}
+          </span>
+          <ul>
+            {day.items.map((item) => (
+              <li key={itemKey(item)}>{children(item)}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </>
   );
 }
 

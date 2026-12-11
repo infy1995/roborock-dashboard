@@ -5,6 +5,7 @@ import { mount } from '../testing/fake-hass';
 import {
   Chip,
   CleanHeadline,
+  DayGroups,
   FactList,
   IconButton,
   PartRow,
@@ -323,5 +324,61 @@ describe('an icon button', () => {
     expect(button.tabIndex).toBe(0);
     button.click();
     expect(onClick).not.toHaveBeenCalled();
+  });
+});
+
+describe('the days of a list', () => {
+  /** Local noon of a day of 2027, in seconds, so that the days are the same in every time zone. */
+  const at = (day: number, hour = 12) => new Date(2027, 0, day, hour).getTime() / 1000;
+  const items = [
+    { id: 'a', seen: at(15, 13) },
+    { id: 'b', seen: at(15, 9) },
+    { id: 'c', seen: at(14) },
+    // Beyond the dates of the browser, and none: the day "none".
+    { id: 'd', seen: 9e12 },
+    { id: 'e', seen: null },
+  ];
+
+  it('groups by day under a label that names the group, each item in a row of its list', async () => {
+    const root = await mount(
+      <>
+        <DayGroups
+          items={items}
+          timeOf={(item) => item.seen}
+          label={(first) => `day of ${first.id}`}
+          itemKey={(item) => item.id}
+        >
+          {(item) => <span class="item">{item.id}</span>}
+        </DayGroups>
+        <DayGroups items={items.slice(0, 1)} timeOf={(item) => item.seen} label={() => 'again'} itemKey={(item) => item.id}>
+          {(item) => item.id}
+        </DayGroups>
+      </>,
+    );
+    const days = [...root.querySelectorAll<HTMLElement>('.day')];
+    expect(days.map((day) => day.getAttribute('role'))).toEqual(['group', 'group', 'group', 'group']);
+    expect(days.map((day) => day.querySelector('.day-label')!.textContent)).toEqual([
+      'day of a',
+      'day of c',
+      'day of d',
+      'again',
+    ]);
+    // Each named by its label; the ids of another list on the page are its own.
+    expect(days.map((day) => root.querySelector(`[id="${day.getAttribute('aria-labelledby')}"]`)!.textContent)).toEqual([
+      'day of a',
+      'day of c',
+      'day of d',
+      'again',
+    ]);
+    expect(new Set(days.map((day) => day.getAttribute('aria-labelledby'))).size).toBe(4);
+    expect(days[2].getAttribute('aria-labelledby')).toMatch(/-none$/);
+    expect(days.map((day) => [...day.querySelectorAll('ul > li')].map((li) => li.textContent))).toEqual([
+      ['a', 'b'],
+      ['c'],
+      ['d', 'e'],
+      ['a'],
+    ]);
+    // The label is no heading.
+    expect(root.querySelector('h3, h2')).toBeNull();
   });
 });

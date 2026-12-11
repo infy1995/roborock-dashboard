@@ -216,7 +216,7 @@ const faint = (panel: Element) => {
   // A mark over a photo, whose colours are not known: the disc it stands on
   // composited over white and over black, the light and the dark extremes.
   const onPhoto = (element: Element, least: number) => {
-    const disc = element.closest('.photo-star, .viewer-step, .viewer-position')!;
+    const disc = element.closest('.photo-star, .photo-caption, .viewer-step, .viewer-open, .viewer-position')!;
     for (const base of [[255, 255, 255, 1], [0, 0, 0, 1]] as Rgba[]) {
       const back = over(parse(getComputedStyle(disc).backgroundColor), base);
       const seen = ratio(over(parse(getComputedStyle(element).color), back), back);
@@ -290,10 +290,47 @@ const faint = (panel: Element) => {
       onPhoto(element, 3);
     }
   }
-  // The photo filters, the pressed one on its fill included.
-  for (const element of panel.querySelectorAll('.photo-filters button')) {
+  // The photo filters and their counts, the pressed one on its tint included,
+  // and the star of Favorites in the favourite's ink.
+  for (const element of panel.querySelectorAll('.photo-filter, .photo-filter-count')) {
     if (shown(element)) {
       check(element, 4.5);
+    }
+  }
+  for (const element of panel.querySelectorAll('.photo-filter-name svg.icon')) {
+    if (shown(element)) {
+      check(element, 3);
+    }
+  }
+  // The caption of a tile on its dark band, over a photo whose colours are not known.
+  for (const element of panel.querySelectorAll('.photo-caption')) {
+    if (shown(element)) {
+      onPhoto(element, 4.5);
+    }
+  }
+  // The ring of the tile of the photo shown beside the grid, against the zone.
+  for (const element of panel.querySelectorAll('.photo-tile[aria-current]')) {
+    const back = behind(element.parentElement!);
+    const ring = over(parse(getComputedStyle(element).outlineColor), back);
+    if (ratio(ring, back) < 3) {
+      found.push(`photo-tile ring ${ratio(ring, back).toFixed(2)} < 3: ${getComputedStyle(element).outlineColor}`);
+    }
+  }
+  // The photo beside the grid, on the zone's surface: its title, line and pills
+  // with their icons, and "Open full view" on its disc over the picture.
+  for (const element of panel.querySelectorAll('.inline .viewer-title h2, .inline .viewer-line, .inline .pill')) {
+    if (shown(element)) {
+      check(element, 4.5);
+    }
+  }
+  for (const element of panel.querySelectorAll('.inline .pill svg.icon')) {
+    if (shown(element)) {
+      check(element, 3);
+    }
+  }
+  for (const element of panel.querySelectorAll('.viewer-open svg.icon')) {
+    if (shown(element)) {
+      onPhoto(element, 3);
     }
   }
   // Icons beside a button's text, or a button of its own, are not those of a
@@ -347,6 +384,13 @@ for (const [theme, secondary] of [
       viewer: 0,
       stars: 0,
       questions: 0,
+      // Photos on the zones: the captions, the counts and the star of the
+      // filters, and in three columns the photo beside the grid with its ring.
+      captions: 0,
+      counts: 0,
+      filterStars: 0,
+      inline: 0,
+      rings: 0,
     };
     for (const state of ['photos', 'warnings', 'cleaning'] as const) {
       const card = await openDemo(page, { view: 'panel', state, theme });
@@ -397,8 +441,21 @@ for (const [theme, secondary] of [
         if (name === 'Photos') {
           // Only those the walk measures: a hidden one is not.
           seen.stars += await panel.locator('.photo-star svg.icon').filter({ visible: true }).count();
+          seen.captions += await panel.locator('.photo-caption').filter({ visible: true }).count();
+          seen.counts += await panel.locator('.photo-filter-count').filter({ visible: true }).count();
+          seen.filterStars += await panel.locator('.photo-filter-name svg.icon').filter({ visible: true }).count();
           // A starred photo, so that "Remove from favorites" is in the favourite's ink.
           await panel.locator('.photo-tile', { has: page.locator('.photo-star') }).first().click();
+          if ((await card.locator('.shell.full').count()) > 0) {
+            // In three columns it is shown beside the grid, its tile ringed:
+            // measured there, then opened over the card.
+            const inline = panel.locator('.media-viewer.inline');
+            await expect(inline.getByRole('button', { name: 'Remove from favorites' })).toBeVisible();
+            expect(await panel.evaluate(faint), `${state} ${name}: the photo beside the grid`).toEqual([]);
+            seen.inline += await inline.locator('.viewer-line').count();
+            seen.rings += await panel.locator('.photo-tile[aria-current]').count();
+            await inline.getByRole('button', { name: 'Open full view' }).click();
+          }
           const dialog = card.locator('dialog.media-viewer');
           await expect(dialog.getByRole('button', { name: 'Remove from favorites' })).toBeVisible();
           await expect(dialog.locator('.viewer-picture img')).toHaveJSProperty('complete', true);
@@ -438,11 +495,16 @@ for (const [theme, secondary] of [
     expect(seen.viewer, 'photo viewer seen').toBeGreaterThan(0);
     expect(seen.stars, 'stars of the photos seen').toBeGreaterThan(0);
     expect(seen.questions, 'the question of a delete seen').toBeGreaterThan(0);
+    expect(seen.captions, 'captions of the tiles seen').toBeGreaterThan(0);
+    expect(seen.counts, 'counts of the filters seen').toBeGreaterThan(0);
+    expect(seen.filterStars, 'the star of Favorites seen').toBeGreaterThan(0);
     if (testInfo.project.name === 'phone') {
       expect(seen.chevrons, 'chevrons of the rows seen').toBeGreaterThan(0);
       expect(seen.back, 'way back seen').toBeGreaterThan(0);
     } else {
       expect(seen.shownRows, 'shown row seen').toBeGreaterThan(0);
+      expect(seen.inline, 'the photo beside the grid seen').toBeGreaterThan(0);
+      expect(seen.rings, 'the ring of its tile seen').toBeGreaterThan(0);
     }
   });
 }
@@ -585,6 +647,8 @@ for (const [width, height] of [
       }
     }
     expect(Object.values(scrolling).some((count) => count > 0), JSON.stringify(scrolling)).toBe(true);
+    // The grid of Photos scrolls on its own in every fixed view.
+    expect(scrolling['photos Photos'], JSON.stringify(scrolling)).toBeGreaterThan(0);
   });
 }
 

@@ -1,12 +1,12 @@
 // The past cleans, newest first, in one section, grouped by the day they began on.
-import { useId, useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { HistoryPayload, RecordSummary } from '../../data/types';
-import { beganAt, byDay, dayLabel, formatTime } from '../../format/dates';
+import { beganAt, dayLabel, formatTime } from '../../format/dates';
 import { typeName } from '../../format/labels';
 import { formatArea, formatDuration } from '../../format/values';
 import type { Translate } from '../../i18n';
-import { RecordRow } from '../../ui/blocks';
+import { DayGroups, RecordRow } from '../../ui/blocks';
 import { focusIfLost } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { scrollsOnItsOwn } from '../../ui/region';
@@ -68,22 +68,6 @@ function Row({
   );
 }
 
-/**
- * The cleans, newest first, under the day each began on, with an id of the day
- * that is one word (`aria-labelledby` reads a list of ids): its local date, or
- * `none` for the cleans without a begin.
- */
-function cleansByDay(records: RecordSummary[]) {
-  return byDay(records, (record) => new Date(beganAt(record))).map(({ key, date, items }) => ({
-    key,
-    id:
-      items[0].begin === null
-        ? 'none'
-        : `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`,
-    records: items,
-  }));
-}
-
 function Cleans({
   data,
   nav,
@@ -98,8 +82,6 @@ function Cleans({
   const sorted = newestFirst(records);
   const older = moreError !== undefined || records.length < total;
   const root = useRef<HTMLDivElement>(null);
-  // The ids of the day labels, apart from those of another card on the page.
-  const ids = useId();
   const rows = () => root.current!.querySelectorAll<HTMLButtonElement>('.record');
   // The box that scrolls the list: the zone List around it, where the
   // stylesheet lets it scroll; on a phone none, as the page scrolls it.
@@ -181,26 +163,22 @@ function Cleans({
       {sorted.length > 0 && (
         // One section; each day a group named by its quiet label, not a heading.
         <Section class="cleans">
-          {cleansByDay(sorted).map((day) => (
-            <div class="day" key={day.key} role="group" aria-labelledby={`${ids}-${day.id}`}>
-              <span class="day-label" id={`${ids}-${day.id}`}>
-                {dayLabel(day.records[0].begin, now, t, language)}
-              </span>
-              <ul>
-                {day.records.map((record) => (
-                  <li key={record.record_id}>
-                    <Row
-                      record={record}
-                      t={t}
-                      language={language}
-                      current={record.record_id === selected}
-                      onOpen={() => nav.open('history', record.record_id)}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+          <DayGroups
+            items={sorted}
+            timeOf={(record) => record.begin}
+            label={(first) => dayLabel(first.begin, now, t, language)}
+            itemKey={(record) => record.record_id}
+          >
+            {(record) => (
+              <Row
+                record={record}
+                t={t}
+                language={language}
+                current={record.record_id === selected}
+                onOpen={() => nav.open('history', record.record_id)}
+              />
+            )}
+          </DayGroups>
         </Section>
       )}
       {moreError !== undefined && <Notice alert>{t('history.more_failed')}</Notice>}

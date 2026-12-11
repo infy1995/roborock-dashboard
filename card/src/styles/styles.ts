@@ -473,21 +473,26 @@ ol, ul {
 .current .node {
   box-shadow: 0 0 0 2px var(--rr-section), 0 0 0 4px var(--primary-color);
 }
-/* The list of History: one section, the cleans grouped per day under a quiet
-   12px label (a group label, not a heading), a divider above every day but the
-   first and none between the rows. A row has 8px of padding and a radius of
-   8px; the shown one is tinted, its time in the strong ink, as its 12px in the
-   plain ink are just under 4.5:1 on the tint. */
+/* The days of a list (DayGroups of ui/blocks.tsx: the cleans of History, the
+   photos of Photos): each under a quiet 12px label (a group label, not a
+   heading), a divider above every day but the first. In History's one section
+   the label lines up with the text of the rows, which have 8px of padding and a
+   radius of 8px and no divider between them; the shown one is tinted, its time
+   in the strong ink, as its 12px in the plain ink are just under 4.5:1 on the
+   tint. The pressed filter of Photos has the same tint and ink. */
 .day + .day {
   margin-top: 4px;
   border-top: 1px solid var(--divider-color);
 }
 .day-label {
   display: block;
-  padding: 6px 8px;
+  padding: 6px 0;
   color: var(--secondary-text-color);
   font-size: 12px;
   line-height: 16px;
+}
+.cleans .day-label {
+  padding-inline: 8px;
 }
 .day + .day > .day-label {
   padding-top: 10px;
@@ -502,10 +507,11 @@ ol, ul {
   padding: 8px;
   border-radius: 8px;
 }
-.cleans .record[aria-current] {
+.cleans .record[aria-current], .photo-filter[aria-pressed='true'] {
   background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-section));
 }
-.cleans .record[aria-current] time {
+.cleans .record[aria-current] time, .photo-filter[aria-pressed='true'],
+.photo-filter[aria-pressed='true'] .photo-filter-count {
   color: var(--rr-primary-ink-strong);
 }
 /* The chevron of a row that opens the clean in place of the list: only on a
@@ -854,8 +860,10 @@ dt {
    small (600px wide or 500px high) it fills it, with "Back" on top; otherwise
    it is a box in the middle over the dimmed page, closed with its X. Its content
    fills it, so that a click beside it is one on the dialog itself. In a low
-   window the dialog is the one box that scrolls; nothing inside it does. */
-.media-viewer {
+   window the dialog is the one box that scrolls; nothing inside it does. Inline
+   (beside the grid of Photos) it is the same viewer on the surface of its zone,
+   without a box of its own. */
+dialog.media-viewer {
   box-sizing: border-box;
   width: min(56rem, calc(100vw - 48px));
   max-width: none;
@@ -878,10 +886,12 @@ dt {
   ${FADE}
 }
 .viewer {
-  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+dialog > .viewer {
+  box-sizing: border-box;
   min-height: 100%;
   padding: 16px;
 }
@@ -994,14 +1004,27 @@ dt {
   text-align: center;
 }
 /* Over the picture, whatever it shows: white on a dark see-through disc. */
-.viewer-step {
+.viewer-step, .viewer-open {
   position: absolute;
+  background: rgba(20, 20, 20, 0.72);
+  color: #fff;
+}
+.viewer-step {
   top: 50%;
   width: 48px;
   height: 48px;
   margin-top: -24px;
-  background: rgba(20, 20, 20, 0.72);
-  color: #fff;
+}
+/* "Open full view" of the photo beside the grid, in its lower right corner. */
+.viewer-open {
+  right: 8px;
+  bottom: 8px;
+}
+/* Beside the grid the picture fills the width of its zone, in 4:3. */
+.inline .viewer-picture {
+  aspect-ratio: 4 / 3;
+  max-height: none;
+  border-radius: 8px;
 }
 .viewer-step.previous {
   left: 12px;
@@ -1096,7 +1119,7 @@ dt {
   outline-offset: 2px;
 }
 @media (max-width: 600px), (max-height: 500px) {
-  .media-viewer {
+  dialog.media-viewer {
     width: 100%;
     height: 100%;
     height: 100dvh;
@@ -1105,7 +1128,7 @@ dt {
     border-radius: 0;
     box-shadow: none;
   }
-  .viewer {
+  dialog > .viewer {
     padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
       max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   }
@@ -1115,7 +1138,7 @@ dt {
   .viewer-close, .viewer-head > .viewer-kind {
     display: none;
   }
-  .viewer-picture {
+  dialog .viewer-picture {
     aspect-ratio: 4 / 3;
   }
   /* Four equal places, also for fewer items. */
@@ -1288,10 +1311,14 @@ dt {
 /* History beside its list (the side column and three columns): the list
    scrolls on its own, also in a card, as high as the map may be but never
    higher than the window; the page scrolls around it. It keeps its place by
-   itself (panels/history/list.tsx). In a fixed view it fills its row. */
-:is(.medium, .wide) .zones-history > .zone-list {
+   itself (panels/history/list.tsx). The grid of Photos does the same in three
+   columns, so that the photo beside it stays in view. In a fixed view each
+   fills its row. */
+:is(.medium, .wide) .zones-history > .zone-list, .wide.full .zones-photos > .zone-stage {
   max-height: min(100dvh, max(28rem, 100dvh - 14rem));
   overflow: auto;
+}
+:is(.medium, .wide) .zones-history > .zone-list {
   overflow-anchor: none;
 }
 /* The heading of a past clean: 24px, how it ended beside it (CleanHeadline).
@@ -1367,54 +1394,125 @@ dt {
 :is(.medium, .wide) .zones-history > .zone-list button:focus-visible {
   outline-offset: -2px;
 }
-/* "Photos": the filters, then the photos of each day in tiles of 4:3, as many
-   side by side as the card has room for. */
-.photo-filters {
+/* "Photos" on the zones: List the section "Show" with the filters, Stage the
+   photos by day in tiles, and in three columns Details the photo shown beside
+   them. The filters are rows of 40px: the name (Favorites with its star) at the
+   left, the count at the right, the pressed one tinted as the shown clean of
+   History; on a phone they are chips that wrap, in the same section (rule 3). */
+.photo-filter-list {
   display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.photo-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--primary-text-color);
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+}
+.photo-filter-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+/* The mark of the starred photos: the favorite ink, 3:1 on the section. */
+.photo-filter-name > .icon {
+  flex: none;
+  color: var(--rr-favorite-ink);
+}
+.photo-filter-count {
+  flex: none;
+  color: var(--secondary-text-color);
+  font-variant-numeric: tabular-nums;
+}
+.photo-filter-kinds {
+  margin: 6px 0 0;
+  padding: 12px 10px 4px;
+  border-top: 1px solid var(--divider-color);
+  color: var(--secondary-text-color);
+  font-size: 12px;
+  line-height: 16px;
+}
+/* Why no new photos come, under the filters. */
+.photo-line {
+  margin: 12px 0 0;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+  line-height: 16px;
+}
+:is(.narrow, .split) .photo-filter-list {
+  flex-direction: row;
   flex-wrap: wrap;
   gap: 8px;
 }
-.photo-filters button {
-  min-height: 32px;
-  padding: 4px 12px;
+:is(.narrow, .split) .photo-filter {
+  flex: none;
+  gap: 6px;
+  padding: 0 14px;
   border: 1px solid var(--divider-color);
-  border-radius: 16px;
-  color: var(--primary-text-color);
+  border-radius: 999px;
   font-size: 13px;
-  line-height: 22px;
 }
-.photo-filters button[aria-pressed='true'] {
-  /* A tint of the theme's blue with its border, as the boards: white on the blue is 3.3:1. */
-  border-color: var(--primary-color);
-  background: color-mix(in srgb, var(--primary-color) 18%, var(--card-background-color));
-  color: var(--primary-text-color);
+:is(.narrow, .split) .photo-filter[aria-pressed='true'] {
+  border-color: transparent;
 }
-.photo-filters + .notice, .photo-filters + .photo-day, .photo-day + .photo-day,
-.photo-notices + .notice, .photo-notices + .photo-day {
-  margin-top: 16px;
-}
-/* The notices over the list hold their gap above, so that their height is all
-   that they move the tiles by. */
-.photo-notices {
-  padding-top: 16px;
+:is(.narrow, .split) .photo-filter-kinds {
+  margin: 12px 0;
+  padding: 0;
+  border: 0;
 }
 .photo-notices .notice + .notice {
   margin-top: 8px;
 }
-.photo-day ul {
+/* The tiles of a day: 4:3, at least 9.5rem wide with 8px between them, one
+   column narrower than a tile where the card is narrower than one; on a phone
+   square, three in a row. */
+.photo-grid ul {
   display: grid;
-  /* One column narrower than a tile where the card is narrower than one. */
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
-  gap: 12px 8px;
-  margin-top: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  gap: 8px;
 }
+:is(.narrow, .split) .photo-grid ul {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+:is(.narrow, .split) .photo-tile .photo-frame {
+  aspect-ratio: 1;
+}
+/* Its caption on a dark band over the picture (white on 60% black, 5.7:1 over
+   a white photo); the shown one ringed inside, as what stands out of a region
+   that scrolls would be cut off. */
 .photo-tile {
   position: relative;
   display: block;
   width: 100%;
   padding: 0;
-  color: var(--primary-text-color);
+  overflow: hidden;
+  border-radius: 8px;
+  color: #fff;
   text-align: left;
+}
+.photo-tile[aria-current] {
+  outline: 3px solid var(--rr-primary-ink);
+  outline-offset: -3px;
+}
+/* The medium zones: Stage takes the whole right column, Details is empty and
+   has no room (one tree: its wrapper stays). */
+:is(.medium, .wide:not(.full)) .zones-photos {
+  grid-template-areas: "list stage";
+  grid-template-rows: auto;
+}
+:is(.medium, .wide:not(.full)) .zones-photos > .zone-details {
+  display: none;
 }
 /* Keeps its room before the picture loads, and when it failed. */
 .photo-frame {
@@ -1461,23 +1559,35 @@ dt {
   color: var(--rr-favorite);
 }
 .photo-caption {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 4px;
-  font-size: 13px;
-  line-height: 18px;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
 }
 .photo-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .photo-caption time {
   flex: none;
-  color: var(--secondary-text-color);
   font-variant-numeric: tabular-nums;
+}
+.photo-caption time::before {
+  content: ', ';
+  white-space: pre;
+}
+/* On a phone the name only; the time stays in the name of the tile. */
+:is(.narrow, .split) .photo-caption time {
+  display: none;
 }
 /* The zones of a panel (ui/panel-layout.tsx): List, Stage and Details, always
    the three wrappers in this order, placed by the form of the shell. Blocks are
@@ -1678,12 +1788,6 @@ dt {
   .fixed > .panel > * {
     flex: none;
   }
-  /* "Photos" scrolls in its own box, named as a region (ui/region.ts). */
-  .fixed > .panel > .photos-panel {
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
-  }
   /* The zones of a panel are as high as the panel: List scrolls on its own, Stage
      does not, and Details scrolls as a whole unless its own block does
      (\`inner\`). On the medium zones the map takes about 55% of the right column,
@@ -1818,9 +1922,19 @@ dt {
     aspect-ratio: auto;
     max-height: none;
   }
-  /* In a fixed view History's list fills its row, as List of "Now" does. */
-  .shell.fixed .zones-history > .zone-list {
+  /* In a fixed view History's list and Photos' grid fill their row, as List of
+     "Now" does. */
+  .shell.fixed .zones-history > .zone-list, .shell.fixed .zones-photos > .zone-stage {
     max-height: none;
+  }
+  /* The grid of Photos scrolls on its own from its top: there is no map in
+     Stage to keep in view. On the medium zones it has the whole column. */
+  .shell.fixed .zones-photos > .zone-stage {
+    justify-content: flex-start;
+    overflow: auto;
+  }
+  .shell.fixed:is(.medium, .wide:not(.full)) .zones-photos {
+    grid-template-rows: minmax(0, 1fr);
   }
   /* A box of the zones that scrolls fades out at its bottom edge while more lies
      below it (ui/region.ts sets \`data-more\`): the last 24px go to what lies

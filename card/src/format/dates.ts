@@ -11,6 +11,14 @@ function toDate(value: string | number | null): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+/**
+ * A time as ISO text: null for none, and for one beyond the dates of the browser
+ * (a store changed by hand), which `toISOString` would throw for.
+ */
+export function isoOf(value: string | number | null): string | null {
+  return toDate(value)?.toISOString() ?? null;
+}
+
 /** The time of day on the 24-hour clock, such as 17:31. */
 export function formatTime(value: string | number | null): string {
   const date = toDate(value);
@@ -105,17 +113,26 @@ export function dayLabel(iso: string | null, now: Date, t: Translate, language: 
   return capitalize(text);
 }
 
+/** The items of one local day, with an id of the day that is one word. */
+export interface Day<T> {
+  /** Its local date (`2026-6-15`), or `none` for the items without a time. */
+  id: string;
+  items: T[];
+}
+
 /**
  * The items, in the order given (newest first), under the local day of each:
- * the cleans of History and the photos of Photos.
+ * the cleans of History and the photos of Photos. Those without a time (none, or
+ * one beyond the dates of the browser) stand under the day `none`.
  */
-export function byDay<T>(items: readonly T[], dateOf: (item: T) => Date): { key: string; date: Date; items: T[] }[] {
-  const days: { key: string; date: Date; items: T[] }[] = [];
+export function byDay<T>(items: readonly T[], timeOf: (item: T) => string | number | null): Day<T>[] {
+  const days: Day<T>[] = [];
   for (const item of items) {
-    const date = dateOf(item);
-    const key = date.toDateString();
-    if (days.at(-1)?.key !== key) {
-      days.push({ key, date, items: [] });
+    const date = toDate(timeOf(item));
+    const id =
+      date === null ? 'none' : `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+    if (days.at(-1)?.id !== id) {
+      days.push({ id, items: [] });
     }
     days.at(-1)!.items.push(item);
   }

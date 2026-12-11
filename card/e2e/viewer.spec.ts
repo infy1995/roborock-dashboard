@@ -26,6 +26,11 @@ const viewer = (card: Locator) => card.locator('dialog.media-viewer');
  */
 async function open(card: Locator, index: number) {
   await tiles(card).nth(index).click();
+  // In three columns a tap shows the photo beside the grid; "Open full view"
+  // opens it over the window.
+  if ((await card.locator('.shell.full').count()) > 0) {
+    await card.locator('.zone-details').getByRole('button', { name: 'Open full view' }).click();
+  }
   const dialog = viewer(card);
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('.viewer-picture img')).toHaveJSProperty('complete', true);

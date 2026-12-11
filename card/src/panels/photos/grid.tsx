@@ -1,29 +1,66 @@
-// The saved photos by day, newest first, and the filters above them.
+// The saved photos by day, newest first, and the filters that choose them.
+import type { Ref } from 'preact';
 import type { Photo } from '../../data/types';
-import { byDay, dayLabel, formatTime } from '../../format/dates';
+import { dayLabel, formatTime, isoOf } from '../../format/dates';
 import { obstacleName } from '../../format/labels';
-import type { Translate } from '../../i18n';
+import { localeFor, type Translate } from '../../i18n';
+import { DayGroups } from '../../ui/blocks';
 import { Icon } from '../../ui/icon';
 import { Picture, type PictureState } from '../../ui/media-viewer';
 import { Notice } from '../../ui/notice';
 import { Section } from '../../ui/section';
 
-export type PhotoFilter = 'all' | 'pets' | 'obstacles' | 'starred';
+/** All photos, the starred ones, or those of one kind (`kindOf`). */
+export type PhotoFilter = 'all' | 'starred' | { kind: string };
 
-/** Which photos each filter keeps, in the order of the buttons. */
-export const FILTERS: Record<PhotoFilter, (photo: Photo) => boolean> = {
-  all: () => true,
-  pets: (photo) => photo.type === 'pet',
-  obstacles: (photo) => photo.type !== 'pet',
-  starred: (photo) => photo.starred,
-};
+/** The kind of the filter that holds the obstacles the robot did not name. */
+export const OTHER = 'other';
+
+/** The kind of a photo for its filter: an obstacle that the robot did not name is Other. */
+export const kindOf = (photo: Photo): string =>
+  photo.type === 'obstacle' || photo.type === 'unknown' ? OTHER : photo.type;
+
+/** Whether the filter keeps the photo. */
+export function keeps(filter: PhotoFilter, photo: Photo): boolean {
+  if (filter === 'all') {
+    return true;
+  }
+  return filter === 'starred' ? photo.starred : kindOf(photo) === filter.kind;
+}
+
+/** Whether two filters are the same. */
+export const sameFilter = (a: PhotoFilter, b: PhotoFilter): boolean =>
+  typeof a === 'object' && typeof b === 'object' ? a.kind === b.kind : a === b;
+
+/** The filter of a kind: its name and how many photos it holds. */
+export interface Kind {
+  kind: string;
+  name: string;
+  count: number;
+}
+
+/**
+ * The kinds of the photos, each once with its count, by name in the language of
+ * the card, Other last: a button never moves as photos come.
+ */
+export function kindsOf(photos: Photo[], t: Translate, language: string): Kind[] {
+  const counts = new Map<string, number>();
+  for (const photo of photos) {
+    counts.set(kindOf(photo), (counts.get(kindOf(photo)) ?? 0) + 1);
+  }
+  const collator = new Intl.Collator(localeFor(language));
+  return [...counts]
+    .map(([kind, count]) => ({
+      kind,
+      name: kind === OTHER ? t('photos.filter_other') : obstacleName({ type: kind, code: null }, t),
+      count,
+    }))
+    .sort((a, b) => Number(a.kind === OTHER) - Number(b.kind === OTHER) || collator.compare(a.name, b.name));
+}
 
 export function newestFirst(photos: Photo[]): Photo[] {
   return [...photos].sort((a, b) => b.seen - a.seen);
 }
-
-/** The time a photo was saved, as ISO text. */
-export const seenAt = (photo: Photo) => new Date(photo.seen * 1000).toISOString();
 
 /**
  * What the picture of a photo shows: an empty frame after it failed, until its
@@ -40,33 +77,96 @@ export function pictureState(
   return gaveUp.has(photo.url) ? 'failed' : 'retrying';
 }
 
-export function Filters({
-  filter,
-  onFilter,
+/** One filter: a row of List, on a phone a chip; its count in its name ("Wire, 5"). */
+function FilterButton({
+  name,
+  count,
+  pressed,
+  star,
+  onClick,
   t,
 }: {
-  filter: PhotoFilter;
-  onFilter(filter: PhotoFilter): void;
+  name: string;
+  count: number;
+  pressed: boolean;
+  star?: boolean;
+  onClick(): void;
   t: Translate;
 }) {
   return (
-    <div class="photo-filters">
-      {(Object.keys(FILTERS) as PhotoFilter[]).map((name) => (
-        <button
-          key={name}
-          type="button"
-          aria-pressed={name === filter ? 'true' : 'false'}
-          onClick={() => onFilter(name)}
-        >
-          {t(`photos.filter_${name}`)}
-        </button>
-      ))}
-    </div>
+    <button
+      type="button"
+      class="photo-filter"
+      aria-pressed={pressed ? 'true' : 'false'}
+      aria-label={t('photos.filter_count', { filter: name, count })}
+      onClick={onClick}
+    >
+      <span class="photo-filter-name">
+        {star && <Icon name="favorite" size={16} />}
+        {name}
+      </span>
+      <span class="photo-filter-count">{count}</span>
+    </button>
+  );
+}
+
+/**
+ * The section "Show" of List: All and Favorites, then a filter per kind that
+ * has a photo, under the label "Obstacle type"; under them, while photos are
+ * listed, the one line that says why no new ones come.
+ */
+export function Filters({
+  filter,
+  onFilter,
+  photos,
+  kinds,
+  line,
+  t,
+  filtersRef,
+}: {
+  filter: PhotoFilter;
+  onFilter(filter: PhotoFilter): void;
+  /** All the photos listed. */
+  photos: Photo[];
+  kinds: Kind[];
+  /** Why no new photos come, while photos are listed; null for nothing to say. */
+  line: string | null;
+  t: Translate;
+  filtersRef?: Ref<HTMLElement>;
+}) {
+  const button = (one: PhotoFilter, name: string, count: number, star = false) => (
+    <FilterButton
+      key={typeof one === 'object' ? `kind:${one.kind}` : one}
+      name={name}
+      count={count}
+      pressed={sameFilter(one, filter)}
+      star={star}
+      onClick={() => onFilter(one)}
+      t={t}
+    />
+  );
+  return (
+    <Section class="photo-filters" icon="photos" title={t('region.filters')} sectionRef={filtersRef}>
+      <div class="photo-filter-list">
+        {button('all', t('photos.filter_all'), photos.length)}
+        {button('starred', t('photos.filter_starred'), photos.filter((photo) => photo.starred).length, true)}
+      </div>
+      {kinds.length > 0 && (
+        <>
+          <p class="photo-filter-kinds">{t('photos.filter_kinds')}</p>
+          <div class="photo-filter-list">
+            {kinds.map((one) => button({ kind: one.kind }, one.name, one.count))}
+          </div>
+        </>
+      )}
+      {line !== null && <p class="photo-line">{line}</p>}
+    </Section>
   );
 }
 
 export function Grid({
   photos,
+  shown,
   failed,
   gaveUp,
   onFail,
@@ -76,10 +176,12 @@ export function Grid({
 }: {
   /** The photos of the filter, newest first. */
   photos: Photo[];
+  /** The photo shown beside the grid, ringed; null where none is. */
+  shown: string | null;
   failed: ReadonlySet<string>;
   gaveUp: ReadonlySet<string>;
   onFail(photo: Photo): void;
-  onOpen(photo: Photo, tile: HTMLElement): void;
+  onOpen(photo: Photo): void;
   t: Translate;
   language: string;
 }) {
@@ -88,55 +190,53 @@ export function Grid({
   }
   const now = new Date();
   return (
-    <>
-      {byDay(photos, (photo) => new Date(photo.seen * 1000)).map((day) => (
-        <Section class="photo-day" key={day.key} title={dayLabel(seenAt(day.items[0]), now, t, language)}>
-          <ul>
-            {day.items.map((photo) => {
-              const name = obstacleName(photo, t);
-              const time = formatTime(photo.seen);
-              const tile =
-                photo.accuracy === null
-                  ? t('photos.tile_without_accuracy', { name, time })
-                  : t('photos.tile', { name, accuracy: photo.accuracy, time });
-              // The star is drawn; the name says it.
-              const named = photo.starred ? t('photos.tile_favorite', { tile }) : tile;
-              const label = gaveUp.has(photo.url)
-                ? t('photos.tile_failed', { tile: named })
-                : named;
-              return (
-                <li key={photo.uid}>
-                  <button
-                    type="button"
-                    class="photo-tile"
-                    data-photo={photo.uid}
-                    aria-label={label}
-                    onClick={(event) => onOpen(photo, event.currentTarget)}
-                  >
-                    <Picture
-                      url={photo.url}
-                      alt=""
-                      lazy
-                      state={pictureState(photo, failed, gaveUp)}
-                      onFail={() => onFail(photo)}
-                      fallback={<span class="photo-missing">{t('photos.picture_failed')}</span>}
-                    />
-                    {photo.starred && (
-                      <span class="photo-star">
-                        <Icon name="favorite" size={16} />
-                      </span>
-                    )}
-                    <span class="photo-caption">
-                      <span class="photo-name">{name}</span>
-                      <time dateTime={seenAt(photo)}>{time}</time>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </Section>
-      ))}
-    </>
+    <DayGroups
+      items={photos}
+      timeOf={(photo) => photo.seen}
+      label={(first) => dayLabel(isoOf(first.seen), now, t, language)}
+      itemKey={(photo) => photo.uid}
+    >
+      {(photo) => {
+        const name = obstacleName(photo, t);
+        const time = formatTime(photo.seen);
+        // A time beyond the dates of the browser has none to show.
+        const seen = isoOf(photo.seen);
+        const tile =
+          photo.accuracy === null
+            ? t('photos.tile_without_accuracy', { name, time })
+            : t('photos.tile', { name, accuracy: photo.accuracy, time });
+        // The star is drawn; the name says it.
+        const named = photo.starred ? t('photos.tile_favorite', { tile }) : tile;
+        const label = gaveUp.has(photo.url) ? t('photos.tile_failed', { tile: named }) : named;
+        return (
+          <button
+            type="button"
+            class="photo-tile"
+            data-photo={photo.uid}
+            aria-label={label}
+            aria-current={photo.uid === shown ? 'true' : undefined}
+            onClick={() => onOpen(photo)}
+          >
+            <Picture
+              url={photo.url}
+              alt=""
+              lazy
+              state={pictureState(photo, failed, gaveUp)}
+              onFail={() => onFail(photo)}
+              fallback={<span class="photo-missing">{t('photos.picture_failed')}</span>}
+            />
+            {photo.starred && (
+              <span class="photo-star">
+                <Icon name="favorite" size={16} />
+              </span>
+            )}
+            <span class="photo-caption">
+              <span class="photo-name">{name}</span>
+              {seen !== null && <time dateTime={seen}>{time}</time>}
+            </span>
+          </button>
+        );
+      }}
+    </DayGroups>
   );
 }
