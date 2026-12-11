@@ -322,11 +322,14 @@ What the card does today, in every panel:
   loads or failed, its notice stands at the top of Stage, as the line without a
   map does, and Details is empty; the zones stay when the record comes.
 - **The photo viewer:** a saved photo (in the list of saved photos) has star and
-  delete, also with saving off; a photo from a pin that is not saved says "This
-  photo is not saved" in their row; while the card cannot tell (the list loads,
-  failed or cannot be read) it shows neither. In place of a picture it says
+  delete, also with saving off; a picture from a pin that is not saved says "This
+  photo is not saved" in their row, and a pin without a picture ("No photo", as
+  one of a past clean whose photo is not saved) says nothing there; while the
+  card cannot tell (the list loads, failed or cannot be read) it shows neither.
+  In place of a picture it says
   "Loading…", "No photo", "The vacuum is busy, try again" or "The photo is not
-  available now" (a pin), or keeps an empty frame while new links are asked for
+  available now" (a pin; a new link of the same photo, from the list, is still
+  tried), or keeps an empty frame while new links are asked for
   and then says "The picture could not be loaded" (Photos). A refusal shows in
   the viewer with its photo ("This photo was already deleted." for `not_found`)
   and goes with it when the viewer closes, also after a step to another photo;
@@ -336,8 +339,10 @@ What the card does today, in every panel:
   was already deleted.", as the board "Already deleted" draws it. A
   delete is applied when it is answered or the list drops the photo, never on
   the click: from a pin the obstacle then says "No photo" for the rest of that
-  view, from Photos the next photo is shown, else the one before, else it
-  closes.
+  view (one that the list dropped comes back if the delete is then refused and
+  the list has it again), from Photos the next photo is shown, else the one
+  before, else it closes. A question of a delete or an unstar goes when the
+  viewer closes.
 
 ## Interaction
 

@@ -387,6 +387,19 @@ describe('photo viewer', () => {
     expect(texts(root, '.viewer-position')).toEqual(['2 of 2']);
   });
 
+  it('gives the focus to the next tile when the photo shown left Favorites with its star', async () => {
+    const list = [1, 2, 3].map((n) => photo(n, { starred: true }));
+    const { root, update } = await show(payload(list));
+    await settle(() => filter(root, 'Favorites').click());
+    await open(root, 1);
+    await update(payload([list[0], { ...list[1], starred: false }, list[2]]));
+    await settle(() => back(root)!.click());
+    expect(viewer(root)).toBeNull();
+    // Its tile went: the next one of the grid as it was with it, not the first.
+    expect(tiles(root)).toHaveLength(2);
+    expect(active()).toBe(tiles(root)[1]);
+  });
+
   it('adds no photo that comes while it is open, and drops one that leaves', async () => {
     const { root, update } = await show(payload([photo(1), photo(2), photo(3)]));
     await open(root, 0);

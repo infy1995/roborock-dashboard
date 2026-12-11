@@ -93,15 +93,41 @@ export function PinViewer({
     latest.current = obstacle.key;
   }
 
-  // Deleted in this view, by key: they show no photo until it closes, and
-  // stepping back to one asks nothing. The pictures of a kept map that did not
-  // load, by key.
+  // Deleted in this view (the integration answered), by key: they show no photo
+  // until it closes, and stepping back to one asks nothing. The link of a
+  // picture of a kept map that did not load, by key: a new link is tried.
   const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
-  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
+  const [failed, setFailed] = useState<ReadonlyMap<string, string>>(new Map());
   const [answer, setAnswer] = useState<{ showing: number; state: PhotoState; url?: string }>({
     showing: 0,
     state: 'loading',
   });
+
+  // The saved photos, while the view is open; unknown while they load, failed
+  // or cannot be read, as their absence then proves nothing.
+  const [photos, setPhotos] = useState<Loadable<PhotosPayload> | null>(null);
+  const known = photos?.status === 'ready' && photos.data.readable ? photos.data : null;
+  const changes = data.photoChanges;
+  const [, heard] = useState(0);
+  useLayoutEffect(() => changes.listen(() => heard((count) => count + 1)), [changes]);
+  /**
+   * Whether the obstacle's photo is deleted: answered in this view, or on its
+   * way while the list no longer has it. Not for good until it is answered: a
+   * delete that is refused gives the photo back with the list.
+   */
+  const removed = (one: MapObstacle): boolean => {
+    if (deleted.has(one.key)) {
+      return true;
+    }
+    const uid = uidOf(one);
+    return (
+      known !== null &&
+      uid !== null &&
+      changes.sending.get(uid) === 'delete' &&
+      !known.photos.some((photo) => photo.uid === uid)
+    );
+  };
+
   const id = obstacle && !isPast(obstacle) ? obstacle.id : null;
   const asks = obstacle !== null && !isPast(obstacle);
   useEffect(() => {
@@ -113,7 +139,7 @@ export function PinViewer({
       console.debug('roborock-dashboard-card: obstacle photo: of a kept map, nothing is asked');
       return undefined;
     }
-    if (deleted.has(obstacle!.key)) {
+    if (removed(obstacle!)) {
       console.debug('roborock-dashboard-card: obstacle photo: deleted in this view, nothing is asked');
       return undefined;
     }
@@ -145,38 +171,12 @@ export function PinViewer({
     };
   }, [showing, wanted]);
 
-  // The saved photos, while the view is open; unknown while they load, failed
-  // or cannot be read, as their absence then proves nothing.
-  const [photos, setPhotos] = useState<Loadable<PhotosPayload> | null>(null);
-  const known = photos?.status === 'ready' && photos.data.readable ? photos.data : null;
-  const changes = data.photoChanges;
-  const [, heard] = useState(0);
-  useLayoutEffect(() => changes.listen(() => heard((count) => count + 1)), [changes]);
-  // A delete on its way whose photo the list no longer has is done.
-  useLayoutEffect(() => {
-    if (!known) {
-      return;
-    }
-    const done = obstacles.filter((one) => {
-      const uid = uidOf(one);
-      return (
-        uid !== null &&
-        !deleted.has(one.key) &&
-        changes.sending.get(uid) === 'delete' &&
-        !known.photos.some((photo) => photo.uid === uid)
-      );
-    });
-    if (done.length > 0) {
-      setDeleted((old) => new Set([...old, ...done.map((one) => one.key)]));
-    }
-  });
-
   // The pins whose photo the list has had in this view, to tell a photo deleted
   // elsewhere from one that was never saved.
   const listed = useRef(new Set<string>());
   const itemOf = (one: MapObstacle): MediaItem => {
     const uid = uidOf(one);
-    let gone = deleted.has(one.key);
+    let gone = removed(one);
     let vanished = false;
     let photo: Photo | null | undefined;
     if (gone) {
@@ -188,9 +188,9 @@ export function PinViewer({
       photo = known.photos.find((saved) => saved.uid === uid) ?? null;
       if (photo) {
         listed.current.add(one.key);
-      } else if (listed.current.has(one.key) && changes.sending.get(uid!) !== 'delete') {
+      } else if (listed.current.has(one.key)) {
         // Deleted elsewhere (or by a cleanup) while it was shown: like one deleted
-        // here, it has no photo; a delete of ours on its way is answered soon.
+        // here, it has no photo (one of ours on its way is `removed`).
         vanished = true;
         gone = true;
       }
@@ -199,17 +199,11 @@ export function PinViewer({
     if (gone) {
       picture = 'none';
     } else if (isPast(one)) {
-      if (failed.has(one.key)) {
-        picture = 'unavailable';
-      } else if (photo) {
-        // Also a photo saved after the record was read, which has no link of its own.
-        picture = { url: photo.url };
-      } else if (photo === null) {
-        // Never saved, or deleted: its old link is not shown.
-        picture = 'none';
-      } else {
-        picture = one.photo_url === null ? 'none' : { url: one.photo_url };
-      }
+      // The saved photo's link, also of a photo saved after the record was read,
+      // which has no link of its own; else the stored one while the list does
+      // not tell. Never saved, or deleted: its old link is not shown.
+      const link = photo ? photo.url : photo === null ? null : one.photo_url;
+      picture = link === null ? 'none' : failed.get(one.key) === link ? 'unavailable' : { url: link };
     } else if (one.key !== shown) {
       picture = one.id === null ? 'none' : 'loading';
     } else {
@@ -267,15 +261,10 @@ export function PinViewer({
         onIndex={(next) => onStep(obstacles[next].key)}
         mode="overlay"
         onClose={(closed, dialog) => {
-          // Its refusals go with it, so that they do not show over the photos.
-          for (const one of obstacles) {
-            const uid = uidOf(one);
-            if (uid !== null && changes.refused.has(uid)) {
-              changes.refuse(uid, null);
-            }
-          }
+          // The viewer took the refusals it showed with it; one that nobody saw
+          // shows over the photos.
           setDeleted(new Set());
-          setFailed(new Set());
+          setFailed(new Map());
           listed.current.clear();
           said.current = null;
           onClosed(closed);
@@ -286,7 +275,9 @@ export function PinViewer({
           console.debug('roborock-dashboard-card: obstacle photo: the picture did not load');
           const one = obstacles.find((other) => other.key === item.key)!;
           if (isPast(one)) {
-            setFailed((old) => new Set(old).add(one.key));
+            // Only a picture that is shown fails: it has a link.
+            const link = (item.picture as { url: string }).url;
+            setFailed((old) => new Map(old).set(one.key, link));
           } else {
             setAnswer({ showing, state: 'unavailable' });
           }

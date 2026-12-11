@@ -143,9 +143,11 @@ export function PhotosPanel({ data, t, language }: PanelProps) {
   const index = items.findIndex((photo) => photo.uid === current);
   const root = useRef<HTMLDivElement>(null);
   useScrollRegions(root);
-  // The photo shown last and the grid's order then, for the focus when it closes.
+  // The photo shown last and the grid's order then, for the focus when it closes:
+  // the last order that holds it, also once it left the filter (a star removed
+  // in Favorites), so that its neighbour is found.
   const place = useRef<Place | null>(null);
-  if (index >= 0) {
+  if (index >= 0 && (inFilter.has(current!) || place.current?.uid !== current)) {
     place.current = { uid: current!, order: shown.map((photo) => photo.uid) };
   }
   // The shown photo left the list: deleted here, the next one is shown (kept

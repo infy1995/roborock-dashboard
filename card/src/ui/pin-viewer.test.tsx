@@ -789,6 +789,30 @@ describe('the saved photo of a pin of "Now"', () => {
       expect(message(root)).toBe('No photo');
     });
 
+    it('shows the photo again when the list drops it before a delete that is then refused', async () => {
+      const { root, update, answer } = await deleting();
+      saved = list([]);
+      await update(ready({ ...withItems([PET, near]), battery: 10 }));
+      expect(message(root)).toBe('No photo');
+      // The integration could not write its index: the photo is back, then the refusal.
+      saved = list([savedOf(PET)]);
+      await update(ready({ ...withItems([PET, near]), battery: 20 }));
+      await answer('unavailable');
+      expect(root.querySelector('.viewer-picture img')).not.toBeNull();
+      expect(pills(root)).toEqual(['Add to favorites', 'Delete']);
+      expect(root.querySelector('dialog .notice')!.textContent).toBe(
+        'The change could not be saved (unavailable).',
+      );
+    });
+
+    it('keeps for the photos a refusal that came after a step to another obstacle', async () => {
+      const { root, answer } = await deleting();
+      await tap(named(root, 'Next photo')!);
+      await answer('unavailable');
+      await settle(() => dialog(root).close());
+      expect(changes.refused.get(PET.id!)).toBe('unavailable');
+    });
+
     it('says that the photo was already deleted when the list drops a saved photo deleted elsewhere', async () => {
       const { root, update } = await shown(withItems([PET]));
       await tap(pin(root, 'Pet, accuracy 86%'));
@@ -943,6 +967,19 @@ describe('the photo of a pin of a kept map', () => {
     const root = await open([PAST]);
     await settle(() => root.querySelector('.viewer-picture img')!.dispatchEvent(new Event('error')));
     expect(message(root)).toBe('The photo is not available now');
+    expect(photo).not.toHaveBeenCalled();
+  });
+
+  it('tries the link of the list once the stored one failed, and asks nothing', async () => {
+    saved = { status: 'loading' };
+    const root = await open([PAST]);
+    expect(src(root)).toBe('/old?authSig=o');
+    await settle(() => root.querySelector('.viewer-picture img')!.dispatchEvent(new Event('error')));
+    expect(message(root)).toBe('The photo is not available now');
+    // The list comes, with a fresh link of the same photo.
+    saved = list([kept()]);
+    await act(() => changes.refuse('another', null));
+    expect(src(root)).toBe('/saved?authSig=s');
     expect(photo).not.toHaveBeenCalled();
   });
 

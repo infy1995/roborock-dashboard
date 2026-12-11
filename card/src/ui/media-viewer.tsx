@@ -130,10 +130,12 @@ function KindMark({ kind }: { kind: string }) {
 
 /** When the item was seen and how sure the robot was, or the accuracy alone; null for neither. */
 function seenLine(item: MediaItem, t: Translate, language: string): string | null {
-  if (item.seen === null) {
+  // A time beyond the dates of the browser (a store changed by hand) is none.
+  const date = item.seen === null ? null : new Date(item.seen * 1000);
+  if (date === null || Number.isNaN(date.getTime())) {
     return item.accuracy === null ? null : t('viewer.accuracy', { accuracy: item.accuracy });
   }
-  const day = dayLabel(new Date(item.seen * 1000).toISOString(), new Date(), t, language);
+  const day = dayLabel(date.toISOString(), new Date(), t, language);
   const time = formatTime(item.seen);
   return item.accuracy === null
     ? t('viewer.seen_without_accuracy', { day, time })
@@ -269,6 +271,8 @@ export function MediaViewer({
       const was = shownFor.current;
       shownFor.current = null;
       closedFor.current = null;
+      // A question not answered goes with it: opened again, nothing is asked.
+      setQuestion(null);
       // Those refused anew since, which nobody saw, stay.
       const { changes: kept } = latest.current;
       let cleared = 0;
@@ -388,8 +392,9 @@ export function MediaViewer({
   // A swipe on the picture with a finger.
   const swipe = useRef<{ id: number; x: number; y: number } | null>(null);
 
-  // A thumbnail of the strip whose own link failed, by item: it shows the kind's glyph.
-  const [thumbFailed, setThumbFailed] = useState<ReadonlySet<string>>(new Set());
+  // The link of a thumbnail of the strip that failed, by item: it shows the
+  // kind's glyph, and a new link of the item is tried.
+  const [thumbFailed, setThumbFailed] = useState<ReadonlyMap<string, string>>(new Map());
 
   let content: ComponentChildren = null;
   if (item) {
@@ -421,6 +426,9 @@ export function MediaViewer({
         done();
       } else {
         console.debug('roborock-dashboard-card: viewer: refused %s', code);
+        // A new refusal, also with the code of one seen before: seen only once
+        // it is shown.
+        seenRefusals.current.delete(target.uid);
         changes.refuse(target.uid, code);
       }
     };
@@ -522,14 +530,15 @@ export function MediaViewer({
         // One failure, one ask for new links.
         return <Picture url={one.thumb} alt="" lazy state="shown" onFail={() => onFail(one)} />;
       }
-      // Another link than its picture (a pin): its glyph once it failed.
+      // Another link than its picture (a pin): its glyph once that link failed.
+      const link = one.thumb;
       return (
         <Picture
-          url={one.thumb}
+          url={link}
           alt=""
           lazy
-          state={thumbFailed.has(one.key) ? 'failed' : 'shown'}
-          onFail={() => setThumbFailed((old) => new Set(old).add(one.key))}
+          state={thumbFailed.get(one.key) === link ? 'failed' : 'shown'}
+          onFail={() => setThumbFailed((old) => new Map(old).set(one.key, link))}
           fallback={glyph}
         />
       );

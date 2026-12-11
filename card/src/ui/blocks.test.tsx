@@ -319,6 +319,8 @@ describe('an icon button', () => {
     expect(button.className).toBe('icon-button');
     expect(button.getAttribute('aria-disabled')).toBe('true');
     expect(button.disabled).toBe(false);
+    // Still reached with Tab.
+    expect(button.tabIndex).toBe(0);
     button.click();
     expect(onClick).not.toHaveBeenCalled();
   });

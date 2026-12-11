@@ -215,9 +215,12 @@ describe('the photo viewer', () => {
     ['without accuracy', { accuracy: null }, ['Today, 11:00']],
     ['without a time, the accuracy alone', { seen: null }, ['Accuracy 80%']],
     ['with neither, nothing', { seen: null, accuracy: null }, []],
+    // Beyond the dates a browser can give (a store that was changed by hand).
+    ['with a time out of range, the accuracy alone', { seen: 8_640_000_000_001 }, ['Accuracy 80%']],
   ])('says when it was seen %s', async (_name, more, line) => {
     const { root } = await show([itemOf(1, more)]);
     expect(texts(root, '.viewer-line')).toEqual(line);
+    expect(root.querySelector('.viewer-picture img')).not.toBeNull();
   });
 
   it.each<[MediaItem['picture'], string]>([
@@ -382,6 +385,39 @@ describe('star and delete in the viewer', () => {
     await settle(() => byText(root, 'Add to favorites')!.click());
     expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved (unknown).');
     expect(JSON.stringify(debug.mock.calls)).not.toContain('uid-1');
+  });
+
+  it('keeps a refusal that came again after a step from its photo, which nobody saw', async () => {
+    const { root, actions, dialog } = await show([itemOf(1), itemOf(2)]);
+    actions.star.mockResolvedValueOnce('unavailable');
+    await settle(() => byText(root, 'Add to favorites')!.click());
+    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved (unavailable).');
+    // Tried again, and refused the same way once another photo is shown.
+    let answer: (code: string | null) => void = () => {};
+    actions.star.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    await settle(() => byText(root, 'Add to favorites')!.click());
+    await settle(() => named(root, 'Next photo').click());
+    await settle(() => answer('unavailable'));
+    await settle(() => dialog().close());
+    // It shows over the photos.
+    expect(actions.changes.refused.get('uid-1')).toBe('unavailable');
+  });
+
+  it('drops an open question when it closes', async () => {
+    const { root, dialog, update } = await show([itemOf(1)]);
+    await settle(() => byText(root, 'Delete')!.click());
+    expect(root.querySelector('.viewer-question')).not.toBeNull();
+    await settle(() => dialog().close());
+    // Opened again.
+    await update([itemOf(1)], 0);
+    expect(dialog().open).toBe(true);
+    expect(root.querySelector('.viewer-question')).toBeNull();
+    expect(texts(root, '.viewer-actions button')).toEqual(['Add to favorites', 'Delete']);
   });
 
   it('takes no change while one of the same photo is on its way, also from another source', async () => {
@@ -552,6 +588,17 @@ describe('the strip of the viewer', () => {
     expect(onFail).toHaveBeenCalledTimes(1);
     expect(strip(root)[2].querySelector('img')).toBeNull();
     expect(strip(root)[2].querySelector('.viewer-kind')).not.toBeNull();
+  });
+
+  it('tries a new link of a thumbnail whose old one failed', async () => {
+    const pin = itemOf(3, { picture: 'loading' });
+    const { root, update } = await show([itemOf(1), pin]);
+    await settle(() => strip(root)[1].querySelector('img')!.dispatchEvent(new Event('error')));
+    expect(strip(root)[1].querySelector('img')).toBeNull();
+    await update([itemOf(1), pin], 0);
+    expect(strip(root)[1].querySelector('img')).toBeNull();
+    await update([itemOf(1), { ...pin, thumb: '/photo/3?authSig=new' }], 0);
+    expect(strip(root)[1].querySelector('img')!.getAttribute('src')).toBe('/photo/3?authSig=new');
   });
 
   it('shows what the picture says for a shared link that is retried or failed', async () => {
