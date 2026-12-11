@@ -291,15 +291,24 @@ async def test_a_pin_whose_photo_was_deleted_carries_neither(
     make_roborock_entry,
     hass_storage: dict[str, Any],
     hass_ws_client,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     env = await _setup(hass, make_roborock_entry, hass_storage)
     assert await env.manager.past_maps.async_add(RECORD, MAP, _obstacles(), 1.0)
+    client = await hass_ws_client(hass)
+    before = (await _past_map(client, env))["obstacles"]["items"][0]
+    assert before["photo_uid"] == UIDS[0]
 
-    past = await _past_map(await hass_ws_client(hass), env)
+    assert await env.manager.photos.store.async_delete(UIDS[0])
+    pin = (await _past_map(client, env))["obstacles"]["items"][0]
 
-    # The second pin kept its photo id, but that photo is not saved any more.
-    pin = past["obstacles"]["items"][1]
+    # The pin keeps its place, but the photo is gone: no link and no uid.
     assert (pin["photo_url"], pin["photo_uid"], pin["id"]) == (None, None, None)
+    assert not [
+        record
+        for record in caplog.records
+        if record.name.startswith(PACKAGE) and UIDS[0] in record.getMessage()
+    ]
 
 
 async def test_a_map_without_pins_is_ready_with_no_obstacles(
