@@ -315,4 +315,3 @@ export function focusBack(dialog: HTMLElement, key: string | null): void {
     console.debug('roborock-dashboard-card: viewer closed; nothing to focus');
   }
 }
-

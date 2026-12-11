@@ -618,4 +618,3 @@ describe('obstacle pins', () => {
     });
   });
 });
-
