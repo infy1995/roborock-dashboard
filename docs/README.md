@@ -16,7 +16,7 @@ For what the integration is and how to install it, see the
   checks and how to report a problem.
 - [Websocket API](websocket.md): the commands that serve the live clean, the
   clean history and the saved photos to the card, those that add a photo to
-  favorites, remove it from them or delete it, and the one for the photo of an
-  obstacle on the map.
+  favorites, remove it from them or delete it, the one for the photo of an
+  obstacle on the map, and the one that reads the map of a past clean.
 
 To work on the project, see [CONTRIBUTING.md](../CONTRIBUTING.md).

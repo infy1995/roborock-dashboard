@@ -283,7 +283,7 @@ function Pin({ glyph, count }: { glyph: string | null; count: number }) {
 /**
  * Focuses, without scrolling, the pin in `scope` that holds one of these
  * obstacles, if it is in the tab order (not cut off by a zoomed map), else the
- * button that shows the whole map, else the map, else the tab of "Now". Says
+ * button that shows the whole map, else the map, else the current tab. Says
  * which, or null if none.
  */
 function focusNear(scope: HTMLElement, keys: readonly string[]): string | null {
@@ -297,7 +297,7 @@ function focusNear(scope: HTMLElement, keys: readonly string[]): string | null {
     ['the button that shows the whole map', scope.querySelector<HTMLElement>('.map-reset')],
     ['the map', view && view.tabIndex >= 0 ? view : null],
     [
-      'the tab of Now',
+      'the current tab',
       scope.closest('.shell')?.querySelector<HTMLElement>('nav button[aria-current]'),
     ],
   ];

@@ -296,7 +296,11 @@ for the pin, whether or not the photo is saved, and is null only when none is
 stored (an older integration leaves it out); `photo_url` is null unless the photo
 is saved. The card decides "saved" live from the photos list, so a photo saved
 after the record was read is found. "Saved" means listed in the photo store. A photo file removed from disk by hand is noticed only when the
-store loads again (at a restart), so until then it still counts as saved. No id
+store loads again (at a restart or a reload of the integration, as any change
+of the options), so until then it still counts as saved. A starred photo whose file is
+missing stays in the store's index (an unstarred one is dropped), but it is left
+out of the [photos](#roborock_dashboardphotos) list and its `photo_url` here is
+null. No id
 of the robot is in the payload. There is no floor
 field: the map is that of the clean, and `map_entity` is the fallback when there
 is no kept map.

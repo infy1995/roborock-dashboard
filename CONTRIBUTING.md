@@ -376,8 +376,14 @@ is not compared. CI runs the check, and the release workflow runs it with
 `--tag`, which also requires a released changelog section equal to the tag.
 
 Only the repository owner can publish a release: the release job runs only when
-the workflow was triggered by the owner, and `.github/CODEOWNERS` assigns the
-version, changelog, workflow and script files to the owner.
+the workflow was triggered by the owner. The rulesets of `develop` and `main`
+require a pull request and green checks from everyone but repository admins,
+who may bypass them; `develop` also forbids deletion and force-push to
+everyone. Only the owner, the one collaborator, has write access and so can
+merge. `.github/CODEOWNERS` enforces nothing: it asks the
+owner to review a pull request by someone else that changes the version, the
+changelog, the rule files, the pins and configuration, the workflows or the
+scripts.
 
 Releasing is bumping the version and bringing `develop` into `main`; no tag is
 created by hand. To release, with the changes already on `develop` and listed

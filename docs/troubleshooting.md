@@ -239,7 +239,7 @@ tools). The messages marked as debug appear only if the console shows the
 | `roborock-dashboard-card: obstacle photo: answer dropped, another one is shown` (debug) | The answer came after the view was closed or stepped on. |
 | `roborock-dashboard-card: obstacle photo: the picture did not load` (debug) | The browser could not load the picture; the view says that the photo is not available now. |
 | `roborock-dashboard-card: viewer closed by a click beside it` (debug) | A click on the dimmed page closed the viewer. |
-| `roborock-dashboard-card: viewer closed; focus to <target>` (or `viewer closed; nothing to focus`) (debug) | The viewer closed. From a pin the focus went to `its marker` (the pin that holds the obstacle shown last, unless a zoomed map cuts it off), `the button that shows the whole map`, `the map` or `the tab of Now`; from Photos to `a tile` (the photo shown last, else its neighbour), `Open full view` (it was opened from there, in three columns, and its photo is still in the filter), `the first filter` or `nothing` (the list failed). |
+| `roborock-dashboard-card: viewer closed; focus to <target>` (or `viewer closed; nothing to focus`) (debug) | The viewer closed. From a pin the focus went to `its marker` (the pin that holds the obstacle shown last, unless a zoomed map cuts it off), `the button that shows the whole map`, `the map` or `the current tab` (Now, or History for a pin of a past clean); from Photos to `a tile` (the photo shown last, else its neighbour), `Open full view` (it was opened from there, in three columns, and its photo is still in the filter), `the first filter` or `nothing` (the list failed). |
 | `roborock-dashboard-card: viewer: a click right after it opened ignored` (or `a click that did not begin in it ignored`) (debug) | A click or tap on a button of the viewer that belonged to the one that opened it, or was pressed before it opened. |
 | `roborock-dashboard-card: viewer was not modal; shown again` (debug) | The browser showed the viewer without blocking the page; the card opened it anew. |
 | `roborock-dashboard-card: viewer was closed; not shown again before it says so` (debug) | The viewer was closed (Escape, a button or a click beside it), and the card was drawn again before the browser told it so; it stays closed. |
@@ -247,7 +247,7 @@ tools). The messages marked as debug appear only if the console shows the
 | `roborock-dashboard-card: viewer: star <on/off>`, `viewer: delete`, `viewer: refused <code>` (debug) | A star was added or removed, or a delete sent, from the viewer of a pin or of Photos; a refusal names its code (`not_found` says "This photo was already deleted."). |
 | `roborock-dashboard-card: viewer: the shown photo left; focus to the way out` (debug) | The photo shown in the viewer left it (deleted here) and another is shown: the focus went to Close (Back on a full screen). |
 | `roborock-dashboard-card: viewer: the window crossed the full-screen edge; focus to <Back or Close>` (debug) | The window became narrow or low enough for a full screen (or wide again) while the focus was on Close (Back), which the new layout hides; the focus moved to what took its place. |
-| `roborock-dashboard-card: viewer closed; <n> refusals it showed cleared` (debug) | The viewer closed, and the refusals of changes that it had shown (under the picture) went with it, so that they do not show again over the photos. |
+| `roborock-dashboard-card: <why>; <n> refusals it showed cleared` (debug) | The refusals of changes that the viewer had shown (under the picture) went with what showed them, so that they do not show again over the photos; logged only when there were any. `<why>` is `viewer closed` (the viewer closed), `viewer: the inline photo went` (the photo shown beside the list of Photos went) or `viewer: another photo shown inline` (a tap on a tile or a filter showed another photo beside the list). |
 | `roborock-dashboard-card: the obstacle of the view left the map; closing it` (debug) | A new map no longer holds the shown obstacle, or the live data is loading again or failed, so no map is shown. |
 | `roborock-dashboard-card: the obstacle marker with the focus went; focus to <target>` (debug) | A pin with the keyboard focus went (a new map, a zoom or hidden pins), or all pins went with their map (a clean started or ended, or the picture changed its size) and came back; the focus moved to one of the targets above, or `null` if there was none. It moves only if nothing else took the focus meanwhile. |
 | `roborock-dashboard-card: the obstacle marker with the focus is forgotten: <reason>` (debug) | The pin with the keyboard focus went and will not get the focus back when the pins return: `the map is not shown` (the card was scrolled out of view, the browser tab hidden or the picture held, as while the connection is lost) or `the user went elsewhere` (a click, tap or focus elsewhere meanwhile). |
@@ -315,8 +315,12 @@ one that finished while it was stopped, when the history existed already; the
 cleans listed when the history was first created never), a short time after the
 record was read. A restart or a reload of the integration (any change of the
 options) between a clean and its map leaves that clean without one until a
-[`record_map` request](websocket.md#roborock_dashboardrecord_map) asks for it;
-the card does not send it yet. Look for the `Past map` lines above: `given up` says why
+[`record_map` request](websocket.md#roborock_dashboardrecord_map) asks for it:
+open that clean in History, and the card asks for its map once, but only when
+its first read of the clean says `pending`. A read that says `unavailable`
+(for instance because the robot's list of cleans cannot be read, so the clean
+is "not listed by the robot", or because of the option, or a robot without past
+maps) sends no request, and the card shows today's map. Look for the `Past map` lines above: `given up` says why
 a map is not asked again, and `maps stopped for this run` means the robot did
 not answer. If the `Past map index` is unreadable, see its line.
 
@@ -329,8 +333,10 @@ photo channel`) counts as one without photo support. After an update
 of the integration, reload the browser page. The line `the photos tab is` in the
 browser console says what the card decided.
 
-**The map has no obstacle pins.** Only "Now" shows them, over the
-[map](card.md#map), and not in the card editor. Look for the `Obstacles of` line
+**The map has no obstacle pins.** The [map](card.md#map) of "Now" and the
+[map of a past clean](card.md#map-of-the-clean) in History show them, not the
+card editor. A past clean's pins come only from its kept map; today's map shown
+in its place has none. Look for the `Obstacles of` line
 of the integration, which says how many there are and why others were left out,
 and the `obstacle markers` line in the browser console. After an update of the
 integration, reload the browser page.
@@ -339,8 +345,10 @@ integration, reload the browser page.
 photo of it is saved, and none while its `Obstacle photo index` is unreadable;
 see the check above. Photos [expire](photos.md#how-long-they-stay).
 
-**The card is missing or reports an unknown card type.** Restart Home Assistant
-after installing, then reload the browser page. Check that the resource exists
+**The card is missing or reports an unknown card type.** After a first
+download, set up the integration (no restart is needed) and reload the browser
+page. After an update, restart Home Assistant (it shows a repair that asks for
+one), then reload the browser page. Check that the resource exists
 (see [Dashboard card](card.md#how-it-is-registered)) and look for the card
 bundle warning in the log.
 
