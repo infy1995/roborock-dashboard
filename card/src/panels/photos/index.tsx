@@ -180,7 +180,22 @@ export function PhotosPanel({ data, t, language, form, full }: PanelProps) {
   // the filter, else the one before; otherwise, as when the tab opens or the
   // filter changes, the newest of the filter.
   const [pick, setPick] = useState<string | null>(null);
-  const fallback = pick !== null && !lost ? nearest(pick, orders.current.shown, present) : undefined;
+  // The photo shown last in the overlay and the grid's order then, for the focus
+  // when it closes: the last order that holds it, also once it left the filter
+  // (a star removed in Favorites), so that its neighbour is found.
+  const place = useRef<Place | null>(null);
+  if (index >= 0 && (inFilter.has(current!) || place.current?.uid !== current)) {
+    place.current = { uid: current!, order: shown.map((photo) => photo.uid) };
+  }
+  // The last order of the filter that held the photo chosen: that of the last
+  // draw, or the overlay's while it showed the photo after it left (a star
+  // removed there), so that the ring, the photo beside the grid and the focus
+  // all go to the same neighbour.
+  const held =
+    pick !== null && !orders.current.shown.includes(pick) && place.current?.uid === pick
+      ? place.current.order
+      : orders.current.shown;
+  const fallback = pick !== null && !lost ? nearest(pick, held, present) : undefined;
   const selected: string | null =
     opened && index >= 0
       ? current!
@@ -242,13 +257,6 @@ export function PhotosPanel({ data, t, language, form, full }: PanelProps) {
     }
   });
 
-  // The photo shown last and the grid's order then, for the focus when it closes:
-  // the last order that holds it, also once it left the filter (a star removed
-  // in Favorites), so that its neighbour is found.
-  const place = useRef<Place | null>(null);
-  if (index >= 0 && (inFilter.has(current!) || place.current?.uid !== current)) {
-    place.current = { uid: current!, order: shown.map((photo) => photo.uid) };
-  }
   // The shown photo left the list: deleted here, the next one is shown (kept
   // here), else it closes; otherwise (deleted elsewhere or by a cleanup, the
   // list failed or cannot be read) it closes.

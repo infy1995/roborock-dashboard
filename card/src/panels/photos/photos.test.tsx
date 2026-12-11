@@ -1334,6 +1334,9 @@ describe('Photos on the zones', () => {
       'Obstacle photos are off in the Roborock app, so no new ones come.',
     ]);
     expect(await line({})).toEqual([]);
+    // With none listed, Stage says why; the line does not say it twice.
+    const empty = await show(payload([], { saving: false }), {}, 'en', THREE);
+    expect(texts(empty.root, '.photo-line')).toEqual([]);
   });
 
   it('shows another photo beside the grid on a tap, without moving the focus, and keeps it as newer ones come', async () => {
@@ -1547,6 +1550,69 @@ describe('Photos on the zones', () => {
     // Closed, it goes with the overlay, and not over the grid.
     await settle(() => dialog(root).close());
     expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('drops a question beside the grid when a tap shows another photo, so that coming back asks nothing', async () => {
+    const { root } = await show(ready(fixture), {}, 'en', THREE);
+    await settle(() => besides(root, 'Delete').click());
+    expect(active()).toBe(besides(root, 'Cancel'));
+    tiles(root)[1].focus();
+    await settle(() => tiles(root)[1].click());
+    tiles(root)[0].focus();
+    await settle(() => tiles(root)[0].click());
+    expect(inline(root)).toBe('Pet');
+    expect(zone(root, 'details').querySelector('.viewer-question')).toBeNull();
+    expect(active()).toBe(tiles(root)[0]);
+  });
+
+  it('drops a question beside the grid when a filter shows another photo, so that coming back asks nothing', async () => {
+    const { root } = await show(ready(fixture), {}, 'en', THREE);
+    await settle(() => besides(root, 'Delete').click());
+    filter(root, 'Favorites').focus();
+    await settle(() => filter(root, 'Favorites').click());
+    expect(inline(root)).toBe('Plastic bag');
+    filter(root, 'All').focus();
+    await settle(() => filter(root, 'All').click());
+    expect(inline(root)).toBe('Pet');
+    expect(zone(root, 'details').querySelector('.viewer-question')).toBeNull();
+    expect(active()).toBe(filter(root, 'All'));
+  });
+
+  it('shows the newest photo of another filter, not the one chosen before that it holds too', async () => {
+    const list = [photo(1, { starred: true }), photo(2, { starred: true }), photo(3, { starred: true }), photo(4)];
+    const { root } = await show(payload(list), {}, 'en', THREE);
+    await settle(() => tiles(root)[2].click());
+    expect(ringed(root)).toEqual([list[2].uid]);
+    await settle(() => filter(root, 'Favorites').click());
+    expect(ringed(root)).toEqual([list[0].uid]);
+  });
+
+  it('after Open full view, a star removed in Favorites gives the ring, the photo and the focus to the next photo', async () => {
+    const list = [photo(1, { starred: true }), photo(2, { starred: true }), photo(3, { starred: true })];
+    const { root, update } = await show(payload(list), changes(), 'en', THREE);
+    /** The photo beside the grid, by the link of its picture. */
+    const picture = () => zone(root, 'details').querySelector('.viewer-picture img')?.getAttribute('src') ?? null;
+    await settle(() => filter(root, 'Favorites').click());
+    await settle(() => tiles(root)[1].click());
+    await settle(() => named(root, 'Open full view').click());
+    await settle(() => button(dialog(root), 'Remove from favorites')!.click());
+    const confirm = dialog(root).querySelector<HTMLButtonElement>('.viewer-question .danger');
+    if (confirm) {
+      await settle(() => confirm.click());
+    }
+    await update(payload([list[0], { ...list[1], starred: false }, list[2]]));
+    await settle();
+    // The overlay keeps it until a step, and so does the photo beside the grid under it.
+    expect(viewer(root)!.querySelector('.viewer-picture img')!.getAttribute('src')).toBe(list[1].url);
+    expect(picture()).toBe(list[1].url);
+    await settle(() => dialog(root).close());
+    expect(ringed(root)).toEqual([list[2].uid]);
+    expect(picture()).toBe(list[2].url);
+    expect(active()).toBe(tiles(root)[1]);
+    expect(tiles(root)[1].dataset.photo).toBe(list[2].uid);
+    // Straight to the tile: "Open full view" acts on another photo now.
+    expect(logged()).toContain('roborock-dashboard-card: viewer closed; focus to a tile');
+    expect(logged()).not.toContain('roborock-dashboard-card: viewer closed; focus to Open full view');
   });
 
   it('marks a starred tile with the favourite star, named in the name of the tile', async () => {

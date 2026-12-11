@@ -349,8 +349,15 @@ export function MediaViewer({
     lastAsked.current = asked;
     const crossed = lastFull.current !== full;
     lastFull.current = full;
-    if (!overlay && !covered && was !== null && was !== (item?.key ?? null)) {
-      forgetSeen('viewer: another photo shown inline');
+    if (!overlay && was !== null && was !== (item?.key ?? null)) {
+      // Another photo shown from outside (a tap on a tile, a filter): a question
+      // open for the one before goes, so that coming back to it asks nothing.
+      if (question !== null) {
+        setQuestion(null);
+      }
+      if (!covered) {
+        forgetSeen('viewer: another photo shown inline');
+      }
     }
     // The refusal shown with the photo is one the user saw.
     const shownRefusal = item?.photo ? (changes.refused.get(item.photo.uid) ?? null) : null;
