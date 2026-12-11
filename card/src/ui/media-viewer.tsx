@@ -96,6 +96,8 @@ export interface MediaItem {
   photo: Photo | null | undefined;
   /** A link for the strip (a saved photo's), or null for the kind's glyph. */
   thumb: string | null;
+  /** The saved photo was deleted elsewhere while it was shown: it says so. */
+  gone?: boolean;
 }
 
 /** What the viewer changes of a saved photo, and how the caller hears of it. */
@@ -196,9 +198,15 @@ export function MediaViewer({
   const removeButton = useRef<HTMLButtonElement>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
 
+  // The changes on their way and the refused ones: drawn anew as they change.
+  const { changes } = actions;
+  // The refusals the user saw in the open view, by photo, with their codes: they
+  // go with it, so that they do not come back over the page it was opened from.
+  const seenRefusals = useRef(new Map<string, string>());
   // For the listener of `close`, which is added once.
-  const latest = useRef({ onClose });
+  const latest = useRef({ onClose, changes });
   latest.current.onClose = onClose;
+  latest.current.changes = changes;
   // A click on the dimmed page closes it: one that began there too, and not a
   // second one of a double click.
   const pressed = useRef(false);
@@ -261,6 +269,19 @@ export function MediaViewer({
       const was = shownFor.current;
       shownFor.current = null;
       closedFor.current = null;
+      // Those refused anew since, which nobody saw, stay.
+      const { changes: kept } = latest.current;
+      let cleared = 0;
+      for (const [uid, code] of seenRefusals.current) {
+        if (kept.refused.get(uid) === code) {
+          kept.refuse(uid, null);
+          cleared += 1;
+        }
+      }
+      seenRefusals.current.clear();
+      if (cleared > 0) {
+        console.debug('roborock-dashboard-card: viewer closed; %s refusals it showed cleared', cleared);
+      }
       latest.current.onClose?.(was, element);
     };
     // The dialog is the one box that scrolls, in a low window: its bottom edge
@@ -276,8 +297,6 @@ export function MediaViewer({
     };
   }, []);
 
-  // The changes on their way and the refused ones: drawn anew as they change.
-  const { changes } = actions;
   const [, heard] = useState(0);
   useLayoutEffect(() => changes.listen(() => heard((count) => count + 1)), [changes]);
 
@@ -290,6 +309,8 @@ export function MediaViewer({
   // The item shown last, to hear that it left the items.
   const lastKey = useRef<string | null>(null);
   const open = () => (overlay ? dialog.current!.open : wanted);
+  // Whether it was a full screen at the last draw.
+  const lastFull = useRef(full);
   useLayoutEffect(() => {
     if (overlay && dialog.current!.open) {
       markMore(dialog.current!);
@@ -298,11 +319,35 @@ export function MediaViewer({
     lastKey.current = item?.key ?? null;
     const before = lastAsked.current;
     lastAsked.current = asked;
+    const crossed = lastFull.current !== full;
+    lastFull.current = full;
+    // The refusal shown with the photo is one the user saw.
+    const shownRefusal = item?.photo ? (changes.refused.get(item.photo.uid) ?? null) : null;
+    if (item?.photo && shownRefusal !== null && open()) {
+      seenRefusals.current.set(item.photo.uid, shownRefusal);
+    }
     if (!open()) {
       return;
     }
     // What closes the view: Back on a full screen, else Close.
     const exit = (full ? backButton : closeButton).current;
+    // The window crossed the edge of the full screen: the button the focus was
+    // on is hidden now, and the browser would drop the focus on the page once it
+    // is; it moves to what took its place.
+    const hidden = (full ? closeButton : backButton).current;
+    if (
+      crossed &&
+      exit &&
+      hidden &&
+      (hidden.getRootNode() as Document | ShadowRoot).activeElement === hidden
+    ) {
+      console.debug(
+        'roborock-dashboard-card: viewer: the window crossed the full-screen edge; focus to %s',
+        full ? 'Back' : 'Close',
+      );
+      exit.focus();
+      return;
+    }
     if (asked !== null && asked !== before) {
       // The question gets the focus, also where a click does not focus the
       // button (Safari).
@@ -317,8 +362,9 @@ export function MediaViewer({
       return;
     }
     const pill = (before === 'delete' ? removeButton : starButton).current;
-    if (asked === null && before !== null && pill) {
-      // Answered: the pill that asked it gets the focus back.
+    if (asked === null && before !== null && pill && was === item!.key) {
+      // Answered: the pill that asked it gets the focus back (not after a step,
+      // which drops the question: the focus stays where the user put it).
       pill.focus();
     } else if (exit) {
       // A pill that went with what it changed (a delete from a pin).
@@ -326,10 +372,15 @@ export function MediaViewer({
     }
   });
 
+  /** Shows another item; a question open for the one shown is dropped. */
+  const go = (next: number) => {
+    setQuestion(null);
+    onIndex(next);
+  };
   const step = (by: 1 | -1) => {
     const next = index + by;
     if (next >= 0 && next < items.length) {
-      onIndex(next);
+      go(next);
     }
   };
   const close = () => dialog.current?.close();
@@ -570,15 +621,17 @@ export function MediaViewer({
             </>
           )}
         </div>
-        {refused !== null && (
+        {(refused !== null || item.gone) && (
           <Notice alert>
-            {refused === 'not_found' ? t('viewer.gone') : t('photos.change_failed', { code: refused })}
+            {refused === null || refused === 'not_found'
+              ? t('viewer.gone')
+              : t('photos.change_failed', { code: refused })}
           </Notice>
         )}
         {asked === null || !photo ? (
           // Always as high as the pills, so that the picture and its buttons stay
           // where they are from one photo to the next (nothing jumps).
-          <div class="viewer-row">
+          <div key="row" class="viewer-row">
             {photo ? (
               <div class="viewer-actions">
                 <button
@@ -614,7 +667,7 @@ export function MediaViewer({
           </div>
         ) : (
           // Named by its text, which a screen reader says as the focus enters it.
-          <div class="viewer-question" role="group" aria-labelledby={questionId}>
+          <div key="question" class="viewer-question" role="group" aria-labelledby={questionId}>
             <p id={questionId}>
               {t(asked === 'delete' ? 'photos.delete_question' : 'photos.unstar_question')}
             </p>
@@ -645,7 +698,7 @@ export function MediaViewer({
                   aria-current={place === index ? 'true' : undefined}
                   onClick={() => {
                     if (place !== index) {
-                      onIndex(place);
+                      go(place);
                     }
                   }}
                 >

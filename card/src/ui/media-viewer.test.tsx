@@ -63,15 +63,26 @@ const payloadOf = (photos: Photo[], more: Partial<PhotosPayload> = {}): PhotosPa
 
 let debug: ReturnType<typeof vi.spyOn>;
 let fullScreen: boolean;
+/** Those that follow the full-screen media query. */
+let followers: Set<() => void>;
+/** The window crosses the edge of the full screen. */
+const crossTo = (full: boolean) =>
+  act(() => {
+    fullScreen = full;
+    followers.forEach((follow) => follow());
+  });
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(NOON * 1000));
   debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
   fullScreen = false;
+  followers = new Set();
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: query === FULL_SCREEN && fullScreen,
-    addEventListener: () => {},
-    removeEventListener: () => {},
+    get matches() {
+      return query === FULL_SCREEN && fullScreen;
+    },
+    addEventListener: (_type: string, follow: () => void) => followers.add(follow),
+    removeEventListener: (_type: string, follow: () => void) => followers.delete(follow),
   }));
 });
 
@@ -322,6 +333,32 @@ describe('star and delete in the viewer', () => {
     expect(lines()).toContain('roborock-dashboard-card: viewer: delete');
   });
 
+  it('drops an open question on a step, also when stepping back to its photo', async () => {
+    const { root } = await show([itemOf(1), itemOf(2)]);
+    await settle(() => byText(root, 'Delete')!.click());
+    const cancel = byText(root, 'Cancel')!;
+    expect(document.activeElement).toBe(cancel);
+    const key = (init: KeyboardEventInit) =>
+      settle(() => cancel.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init })));
+    await key({ key: 'ArrowRight' });
+    expect(root.querySelector('h2')!.textContent).toBe('Photo 2');
+    expect(root.querySelector('.viewer-question')).toBeNull();
+    // The step is not an answer: the focus does not go to a pill of the next photo.
+    expect(document.activeElement).toBe(named(root, 'Close'));
+    await settle(() => named(root, 'Previous photo').click());
+    expect(root.querySelector('h2')!.textContent).toBe('Photo 1');
+    expect(root.querySelector('.viewer-question')).toBeNull();
+  });
+
+  it('drops an open question on a step of the strip', async () => {
+    const { root } = await show([itemOf(1), itemOf(2)]);
+    await settle(() => byText(root, 'Delete')!.click());
+    await settle(() => strip(root)[1].click());
+    await settle(() => strip(root)[0].click());
+    expect(root.querySelector('h2')!.textContent).toBe('Photo 1');
+    expect(root.querySelector('.viewer-question')).toBeNull();
+  });
+
   it('says that a change was refused, and that a photo was already deleted', async () => {
     const { root, actions } = await show([itemOf(1)]);
     actions.star.mockResolvedValueOnce('unavailable');
@@ -373,6 +410,20 @@ describe('star and delete in the viewer', () => {
     byText(root, 'Delete')!.focus();
     await update([itemOf(1, { photo: null, picture: 'none', thumb: null })], 0);
     expect(document.activeElement).toBe(named(root, 'Back to photos'));
+  });
+
+  it('moves the focus to what takes the place of the button it was on when the window crosses the full-screen edge', async () => {
+    const { root } = await show([itemOf(1)]);
+    named(root, 'Close').focus();
+    await crossTo(true);
+    expect(document.activeElement).toBe(named(root, 'Back to photos'));
+    await crossTo(false);
+    expect(document.activeElement).toBe(named(root, 'Close'));
+    // A focus on something else stays.
+    byText(root, 'Delete')!.focus();
+    await crossTo(true);
+    expect(document.activeElement).toBe(byText(root, 'Delete'));
+    expect(lines()).toContain('roborock-dashboard-card: viewer: the window crossed the full-screen edge; focus to %s Back');
   });
 
   it('gives the focus to Close when the shown photo left and another is shown', async () => {

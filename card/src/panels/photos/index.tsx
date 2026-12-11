@@ -163,9 +163,11 @@ export function PhotosPanel({ data, t, language }: PanelProps) {
     console.debug(
       photos.status === 'error'
         ? 'roborock-dashboard-card: the photo list failed; back to the photos'
-        : own
-          ? 'roborock-dashboard-card: the deleted photo is no longer listed; back to the photos'
-          : 'roborock-dashboard-card: the open photo is no longer listed; back to the photos',
+        : payload !== null && !payload.readable
+          ? 'roborock-dashboard-card: the photo list cannot be read; back to the photos'
+          : own
+            ? 'roborock-dashboard-card: the deleted photo is no longer listed; back to the photos'
+            : 'roborock-dashboard-card: the open photo is no longer listed; back to the photos',
     );
     setOpened(null);
   });
@@ -209,9 +211,8 @@ export function PhotosPanel({ data, t, language }: PanelProps) {
     const was = place.current!;
     // A viewer opened since then stays.
     setOpened((now) => (now && now.showing !== closed ? now : null));
-    // The refusal shown with the photo goes with it; one of a photo stepped from
-    // shows over the photos.
-    changes.refuse(was.uid, null);
+    // The viewer took the refusals it showed with it; one that came for a photo
+    // that was not shown shows over the photos.
     if (changes.sending.has(was.uid)) {
       left.current = was;
     }

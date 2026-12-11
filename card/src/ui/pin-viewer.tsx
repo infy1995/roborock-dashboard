@@ -171,9 +171,13 @@ export function PinViewer({
     }
   });
 
+  // The pins whose photo the list has had in this view, to tell a photo deleted
+  // elsewhere from one that was never saved.
+  const listed = useRef(new Set<string>());
   const itemOf = (one: MapObstacle): MediaItem => {
     const uid = uidOf(one);
-    const gone = deleted.has(one.key);
+    let gone = deleted.has(one.key);
+    let vanished = false;
     let photo: Photo | null | undefined;
     if (gone) {
       photo = null;
@@ -182,6 +186,14 @@ export function PinViewer({
       photo = undefined;
     } else {
       photo = known.photos.find((saved) => saved.uid === uid) ?? null;
+      if (photo) {
+        listed.current.add(one.key);
+      } else if (listed.current.has(one.key) && changes.sending.get(uid!) !== 'delete') {
+        // Deleted elsewhere (or by a cleanup) while it was shown: like one deleted
+        // here, it has no photo; a delete of ours on its way is answered soon.
+        vanished = true;
+        gone = true;
+      }
     }
     let picture: MediaItem['picture'];
     if (gone) {
@@ -219,6 +231,7 @@ export function PinViewer({
       picture,
       photo,
       thumb: photo ? photo.url : null,
+      gone: vanished,
     };
   };
   const items = obstacles.map(itemOf);
@@ -227,7 +240,16 @@ export function PinViewer({
   // Whether the photo shown is saved, once per change in a view.
   const said = useRef<string | null>(null);
   const saved = index < 0 ? null : items[index].photo;
-  const state = index < 0 ? null : saved === undefined ? 'unknown' : saved === null ? 'not saved' : 'saved';
+  const state =
+    index < 0
+      ? null
+      : saved === undefined
+        ? 'unknown'
+        : saved === null
+          ? items[index].gone
+            ? 'deleted elsewhere'
+            : 'not saved'
+          : 'saved';
   useEffect(() => {
     if (state !== null && state !== said.current) {
       said.current = state;
@@ -254,6 +276,7 @@ export function PinViewer({
           }
           setDeleted(new Set());
           setFailed(new Set());
+          listed.current.clear();
           said.current = null;
           onClosed(closed);
           focusBack(dialog, latest.current);

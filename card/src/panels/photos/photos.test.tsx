@@ -596,6 +596,23 @@ describe('photo viewer', () => {
     expect(button(root, 'Add to favorites')!.getAttribute('aria-disabled')).toBeNull();
   });
 
+  it('does not show over the photos a refusal the viewer already showed, also after a step', async () => {
+    const starPhoto = vi.fn(() => Promise.resolve('unavailable'));
+    const { root } = await show(ready(fixture), { starPhoto });
+    await open(root, 0);
+    await settle(() => button(root, 'Add to favorites')!.click());
+    expect(root.querySelector('[role="alert"]')?.textContent).toBe(
+      'The change could not be saved (unavailable).',
+    );
+    await settle(() => named(root, 'Next photo').click());
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    await settle(() => back(root)!.click());
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    // Opened again, it is clean too.
+    await open(root, 0);
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('shows a refusal for another photo over the list once the open one closes', async () => {
     let answer!: (code: string | null) => void;
     const deletePhoto = vi.fn(() => new Promise<string | null>((resolve) => (answer = resolve)));
@@ -722,6 +739,16 @@ describe('photo viewer', () => {
     await update(payload([photo(1)]));
     await settle();
     expect(active()).toBe(tiles(root)[0]);
+  });
+
+  it('says that the list cannot be read when it closes the viewer', async () => {
+    const { root, update } = await show();
+    await open(root, 0);
+    await update(ready({ ...fixture, readable: false, photos: [] }));
+    await settle();
+    expect(viewer(root)).toBeNull();
+    expect(logged()).toContain('roborock-dashboard-card: the photo list cannot be read; back to the photos');
+    expect(logged()).not.toContain(GONE);
   });
 
   it('closes when the list cannot be had any more', async () => {

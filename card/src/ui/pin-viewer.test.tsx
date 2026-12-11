@@ -789,6 +789,31 @@ describe('the saved photo of a pin of "Now"', () => {
       expect(message(root)).toBe('No photo');
     });
 
+    it('says that the photo was already deleted when the list drops a saved photo deleted elsewhere', async () => {
+      const { root, update } = await shown(withItems([PET]));
+      await tap(pin(root, 'Pet, accuracy 86%'));
+      await asked[0].answer({ url: '/api/roborock_dashboard/photos/pet?authSig=1' });
+      expect(root.querySelector('.viewer-picture img')).not.toBeNull();
+      expect(pills(root)).toEqual(['Add to favorites', 'Delete']);
+      saved = list([]);
+      await update(ready({ ...withItems([PET]), battery: 10 }));
+      expect(message(root)).toBe('No photo');
+      expect(root.querySelector('dialog .notice')!.textContent).toBe('This photo was already deleted.');
+      expect(pills(root)).toEqual([]);
+      expect(notSaved(root)).toBeUndefined();
+      expect(photo).toHaveBeenCalledTimes(1);
+      expect(lines()).toContain("roborock-dashboard-card: viewer: a pin's photo is %s deleted elsewhere");
+    });
+
+    it('says nothing of a deletion for a photo that was never saved', async () => {
+      saved = list([]);
+      const { root } = await shown(withItems([PET]));
+      await tap(pin(root, 'Pet, accuracy 86%'));
+      await asked[0].answer({ url: '/api/roborock_dashboard/photos/pet?authSig=1' });
+      expect(root.querySelector('dialog .notice')).toBeNull();
+      expect(notSaved(root)).toBeDefined();
+    });
+
     it.each([
       ['unavailable', 'The change could not be saved (unavailable).'],
       ['unknown', 'The change could not be saved (unknown).'],
