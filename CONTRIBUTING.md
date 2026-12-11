@@ -80,11 +80,15 @@ names, and close the image pull request.
 The minimum Home Assistant version (`homeassistant` in `hacs.json`, repeated in
 the README) follows the version policy in [AGENTS.md](AGENTS.md#code).
 
-The tests run against Home Assistant 2026.12 with the `pytest-homeassistant`
-plugin that Home Assistant publishes itself; its version equals the Home
-Assistant version, so bump both together (see Dependabot above). It replaces
-`pytest-homeassistant-custom-component`, which has no release for Home
-Assistant 2026.11 or newer. Do not install both, as their fixtures overlap.
+The tests run against the Home Assistant release that `pytest-homeassistant`
+pins in `requirements_test.txt`: the plugin that Home Assistant publishes
+itself, whose version is the Home Assistant release it installs. The image in
+`dev/compose.yaml` and `python-roborock` follow that release, and
+`tests/repo/test_ha_pins.py` fails when they do not (see the Dependabot
+paragraph in [Development flow](#development-flow) for the workflow). The
+plugin replaces `pytest-homeassistant-custom-component`, which has no release
+for Home Assistant 2026.11 or newer. Do not install both, as their fixtures
+overlap.
 
 The card bundle is not committed; run `npm run verify` in `card/` (or
 `scripts/wsl_card.sh`) to lint, test (with the coverage minimums) and build it before
