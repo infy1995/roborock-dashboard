@@ -26,10 +26,12 @@ async function openPhotos(page: Page, params: Parameters<typeof openDemo>[1] = {
 }
 
 const tiles = (card: Locator) => card.locator('.photo-tile');
+/** A text as it reads inside a regular expression: each special character escaped. */
+const literal = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&');
 /** A filter by its name; its count follows in its accessible name ("Wire, 5"). */
 const filter = (card: Locator, name: string) =>
   card.locator('.photo-filters').getByRole('button', {
-    name: new RegExp(`^${name.replace(/[/()]/g, '\\$&')}, \\d+$`),
+    name: new RegExp(`^${literal(name)}, \\d+$`),
   });
 const pageY = (page: Page) => page.evaluate(() => scrollY);
 const viewer = (card: Locator) => card.locator('dialog.media-viewer');
