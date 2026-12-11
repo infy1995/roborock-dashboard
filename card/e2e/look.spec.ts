@@ -325,6 +325,30 @@ const faint = (panel: Element) => {
       found.push(`photo-tile ring ${ratio(ring, back).toFixed(2)} < 3: ${colour}`);
     }
   }
+  // The keyboard's focus of a tile (its outline, inside or outside it): 3:1 on
+  // the zone; on a dark card also on the tile's empty frame, and told apart from
+  // the ring of the shown photo, whose colour the primary colour is there. (On a
+  // light card the primary colour is 2.6:1 on the empty frame: kept as it is,
+  // the owner's decision.)
+  for (const element of panel.querySelectorAll('.photo-tile')) {
+    if (!shown(element)) {
+      continue;
+    }
+    const zone = behind(element.parentElement!);
+    const focus = over(parse(getComputedStyle(element).getPropertyValue('--rr-photo-focus')), zone);
+    const frame = over(parse(getComputedStyle(element.querySelector('.photo-frame')!).backgroundColor), zone);
+    const ring = over(parse(getComputedStyle(element).getPropertyValue('--rr-primary-ink')), zone);
+    const dark = (element.getRootNode() as ShadowRoot).host.hasAttribute('dark');
+    for (const [what, back] of dark ? ([['zone', zone], ['frame', frame]] as const) : ([['zone', zone]] as const)) {
+      if (ratio(focus, back) < 3) {
+        found.push(`photo-tile focus ${ratio(focus, back).toFixed(2)} < 3 on the ${what}`);
+      }
+    }
+    if (dark && ratio(focus, ring) < 1.5) {
+      found.push(`photo-tile focus like the ring: ${ratio(focus, ring).toFixed(2)}`);
+    }
+    break;
+  }
   // The photo beside the grid, on the zone's surface: its title, line and pills
   // with their icons, and "Open full view" on its disc over the picture.
   for (const element of panel.querySelectorAll('.inline .viewer-title h2, .inline .viewer-line, .inline .pill')) {

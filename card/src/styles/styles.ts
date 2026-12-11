@@ -59,6 +59,10 @@ export const STYLES = `
      card), so it is mixed with the text colour in both: darker on a light card,
      lighter on a dark one (6.4:1 and 5.2:1). */
   --rr-error-ink: color-mix(in srgb, var(--error-color, #db4437) 75%, var(--primary-text-color));
+  /* The keyboard's focus on a photo tile: the outline's primary colour. On a
+     dark card that is the colour of the ring of the shown photo, so there it is
+     white (the owner's decision, a named exception of FRONTEND rule 4). */
+  --rr-photo-focus: var(--primary-color);
 }
 :host([dark]) {
   --rr-favorite-ink: var(--rr-favorite);
@@ -67,6 +71,7 @@ export const STYLES = `
   --rr-primary-ink: var(--primary-color);
   --rr-primary-ink-strong: color-mix(in srgb, var(--primary-color) 70%, var(--primary-text-color));
   --rr-success-ink: var(--success-color, #43a047);
+  --rr-photo-focus: #fff;
 }
 ha-card {
   display: block;
@@ -1514,6 +1519,9 @@ dialog > .viewer {
    photo between them. */
 .photo-tile[aria-current]::after {
   box-shadow: inset 0 0 0 3px var(--rr-primary-ink);
+}
+.photo-tile:focus-visible {
+  outline-color: var(--rr-photo-focus);
 }
 .wide.full .zones-photos > .zone-stage .photo-tile[aria-current]:focus-visible {
   outline-offset: -7px;

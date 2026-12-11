@@ -478,6 +478,17 @@ test('in a card of three columns the keyboard focus of a tile is drawn inside it
   expect(focused.equals(await ringed.screenshot())).toBe(false);
 });
 
+test('on a dark card the keyboard focus of a tile is white, apart from the ring', { tag: '@desktop' }, async ({ page }) => {
+  const card = await openPhotos(page, { theme: 'dark' }, true);
+  const ringed = tiles(card).first();
+  await expect(ringed).toHaveAttribute('aria-current', 'true');
+  await page.keyboard.press('Tab');
+  for (const tile of [ringed, tiles(card).nth(4)]) {
+    await tile.focus();
+    await expect(tile).toHaveCSS('outline-color', 'rgb(255, 255, 255)');
+  }
+});
+
 test('on a phone the tiles are square, three in a row, and the filters wrap without scrolling', { tag: '@phone' }, async ({ page }) => {
   const card = await openPhotos(page);
   await expect(card.locator('.shell')).toHaveClass('shell narrow');
