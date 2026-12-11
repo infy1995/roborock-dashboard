@@ -10,13 +10,13 @@ button{font:inherit}
 </style>
 </head>
 <body>
-<!-- Mockup board of the card (docs/design/card/README.md). Invented data. The viewer over the card, opened from the first tile of Photos (the same viewer opens from a pin on the map): the box as wide as the dialog is today, min(56rem, 100vw - 48px), the header with the kind's glyph in the kind's colour on a neutral disc, then the picture in 16:9 with Previous (dimmed here: the first photo; still focusable, aria-disabled) and Next and the position, the pills, and the strip of at most seven photos of the shown filter around the shown one. A photo that is not saved has no star and no delete, and under the title a short line "This photo is not saved" (the states sheet); a saved photo has both, also with saving off. -->
+<!-- Mockup board of the card (docs/design/card/README.md). Invented data. The viewer over the card, opened from the first tile of Photos (the same viewer opens from a pin on the map): the box as wide as the dialog is today, min(56rem, 100vw - 48px), the header with the kind's glyph in white on a disc in the kind's colour, as the map's pins draw it, then the picture in 16:9 with Previous (dimmed here: the first photo; still focusable, aria-disabled) and Next and the position, the pills, and the strip of at most seven photos of the shown filter around the shown one. A photo that is not saved has no star and no delete, and under the title a short line "This photo is not saved" (the states sheet); a saved photo has both, also with saving off. -->
 <div style="position:relative;width:1440px;height:900px;box-sizing:border-box;background:#0a0a0a;color:#e1e1e1;font-family:Roboto,system-ui,sans-serif;font-size:14px;line-height:1.45;display:grid;place-items:center">
 
 <div role="dialog" aria-modal="true" aria-labelledby="ph-title" style="width:896px;box-sizing:border-box;background:#1c1c1c;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:0 24px 64px rgba(0,0,0,.5)">
 
 <div style="display:flex;align-items:center;gap:12px">
-<span style="width:40px;height:40px;border-radius:50%;background:#303030;color:#1971c2;display:grid;place-items:center;flex:none"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16,7V3H14V7H10V3H8V7H8C7,7 6,8 6,9V14.5L9.5,18V21H14.5V18L18,14.5V9C18,8 17,7 16,7Z"/></svg></span>
+<span style="width:40px;height:40px;border-radius:50%;background:#1971c2;color:#fff;display:grid;place-items:center;flex:none"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16,7V3H14V7H10V3H8V7H8C7,7 6,8 6,9V14.5L9.5,18V21H14.5V18L18,14.5V9C18,8 17,7 16,7Z"/></svg></span>
 <div style="flex:1;min-width:0">
 <h1 id="ph-title" style="margin:0;font-size:16px;font-weight:500">Wire</h1>
 <div style="font-size:12px;color:#a8a8a8">Today, 19:24, accuracy 92%</div>

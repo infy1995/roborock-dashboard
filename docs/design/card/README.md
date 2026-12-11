@@ -193,7 +193,10 @@ one that a pin of the map opens too. Star and delete are pills with the action's
 words and their icons ("Add to favorites", "Remove from favorites", "Delete") at
 every width; Close, Back, Previous, Next and "Open full view" are round icon
 buttons, Previous and Next dimmed (`aria-disabled`, still focusable) at the
-ends. A photo that is not saved has no pills and says "This photo is not saved";
+ends. The viewer's header, and the strip where a photo has no picture, draw
+the kind's glyph as the map's pins do: white on a disc in the kind's colour
+(those colours keep 3:1 with white; the kind's colour on a neutral disc did
+not in the dark theme, 1.7:1 to 2.6:1). A photo that is not saved has no pills and says "This photo is not saved";
 where saving is off a saved photo keeps both. The strip shows at most seven
 photos of the shown filter around the shown one (four on a phone), without a
 label or a hint for keys. The full screen of the viewer follows the window (up
