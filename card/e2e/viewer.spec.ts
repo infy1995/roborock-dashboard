@@ -18,15 +18,17 @@ async function openPhotos(page: Page, params: Parameters<typeof openDemo>[1] = {
 const tiles = (card: Locator) => card.locator('.photo-tile');
 const viewer = (card: Locator) => card.locator('dialog.media-viewer');
 
-/** Opens the viewer from a tile and waits for its picture. */
+/**
+ * Opens the viewer from a tile and waits for its picture. A click on a button
+ * right after it opened is taken for one of the double click that opened it
+ * (`QUICK` of media-viewer.tsx) and ignored: its buttons are used from the
+ * keyboard here.
+ */
 async function open(card: Locator, index: number) {
   await tiles(card).nth(index).click();
   const dialog = viewer(card);
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('.viewer-picture img')).toHaveJSProperty('complete', true);
-  // A click right after it opened is taken for one of the double click that
-  // opened it (`QUICK` of media-viewer.tsx), and ignored.
-  await dialog.page().waitForTimeout(600);
   return dialog;
 }
 
@@ -118,6 +120,7 @@ test('a low window scrolls the dialog as one, in a box in the middle', { tag: '@
   // The box in the middle, not the full screen, and higher than the window leaves it.
   const box = (await dialog.boundingBox())!;
   expect(box.width).toBeLessThan(1280);
+  expect(box.x + box.width / 2).toBeCloseTo(1280 / 2, 0);
   expect(await scrolling(dialog)).toEqual(['dialog.media-viewer']);
   // Named by its title, and fading while more lies below.
   await expect(dialog).toHaveAttribute('aria-labelledby', /.+/);
@@ -167,14 +170,14 @@ for (const theme of ['light', 'dark'] as const) {
     let dialog = await open(card, 1);
     await drawn(page);
     await page.screenshot({ path: name('saved') });
-    await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Delete', exact: true }).press('Enter');
     await expect(dialog.locator('.viewer-question')).toBeVisible();
     await page.screenshot({ path: name('delete-question') });
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     // Twelve days old, beyond the keeping time of a week: removing its star asks.
     dialog = await open(card, 41);
-    await dialog.getByRole('button', { name: 'Remove from favorites', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Remove from favorites', exact: true }).press('Enter');
     await expect(dialog.locator('.viewer-question p')).toHaveText(
       'Outside favorites, this photo will be deleted. Remove it from favorites?',
     );
