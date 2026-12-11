@@ -10,49 +10,31 @@ button{font:inherit}
 </style>
 </head>
 <body>
-<!-- Mockup board of the card (docs/design/card/README.md). Invented data. -->
+<!-- Mockup board of the card (docs/design/card/README.md). Invented data. The viewer over the card, opened from the first tile of Photos (the same viewer opens from a pin on the map): the box as wide as the dialog is today, min(56rem, 100vw - 48px), the header with the kind's glyph in the kind's colour on a neutral disc, then the picture in 16:9 with Previous (dimmed here: the first photo; still focusable, aria-disabled) and Next and the position, the pills, and the strip of at most seven photos of the shown filter around the shown one. A photo that is not saved has no star and no delete, and under the title a short line "This photo is not saved" (the states sheet); a saved photo has both, also with saving off. -->
 <div style="position:relative;width:1440px;height:900px;box-sizing:border-box;background:#0a0a0a;color:#e1e1e1;font-family:Roboto,system-ui,sans-serif;font-size:14px;line-height:1.45;display:grid;place-items:center">
 
-<div role="dialog" aria-modal="true" aria-labelledby="ph-title" style="width:1040px;background:#1c1c1c;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:0 24px 64px rgba(0,0,0,.5)">
+<div role="dialog" aria-modal="true" aria-labelledby="ph-title" style="width:896px;box-sizing:border-box;background:#1c1c1c;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:0 24px 64px rgba(0,0,0,.5)">
 
 <div style="display:flex;align-items:center;gap:12px">
-<span style="width:40px;height:40px;border-radius:50%;background:rgba(3,169,244,.16);color:#03a9f4;display:grid;place-items:center;flex:none"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20,4H16.83L15,2H9L7.17,4H4A2,2 0 0,0 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V6A2,2 0 0,0 20,4M20,18H4V6H8.05L9.88,4H14.12L15.95,6H20V18M12,7A5,5 0 0,0 7,12A5,5 0 0,0 12,17A5,5 0 0,0 17,12A5,5 0 0,0 12,7M12,15A3,3 0 0,1 9,12A3,3 0 0,1 12,9A3,3 0 0,1 15,12A3,3 0 0,1 12,15Z"/></svg></span>
-<div style="flex:1">
+<span style="width:40px;height:40px;border-radius:50%;background:#303030;color:#1971c2;display:grid;place-items:center;flex:none"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16,7V3H14V7H10V3H8V7H8C7,7 6,8 6,9V14.5L9.5,18V21H14.5V18L18,14.5V9C18,8 17,7 16,7Z"/></svg></span>
+<div style="flex:1;min-width:0">
 <h1 id="ph-title" style="margin:0;font-size:16px;font-weight:500">Wire</h1>
-<div style="font-size:12px;color:#a8a8a8">Today 19:24, accuracy 92%</div>
+<div style="font-size:12px;color:#a8a8a8">Today, 19:24, accuracy 92%</div>
 </div>
-<button type="button" aria-pressed="true" style="height:40px;padding:0 14px 0 10px;border-radius:999px;border:0;background:rgba(253,216,53,.14);color:#fdd835;display:inline-flex;align-items:center;gap:6px"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12,17.27L18.18,21L16.54,13.97L22,9.24L14.81,8.62L12,2L9.19,8.62L2,9.24L7.45,13.97L5.82,21L12,17.27Z"/></svg>In favorites</button>
-<button type="button" aria-label="Delete photo" style="width:40px;height:40px;border-radius:50%;border:0;background:#303030;color:#e1e1e1;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19M8,9H16V19H8V9M15.5,4L14.5,3H9.5L8.5,4H5V6H19V4H15.5Z"/></svg></button>
-<button type="button" aria-label="Close" style="width:40px;height:40px;border-radius:50%;border:0;background:#303030;color:#e1e1e1;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"/></svg></button>
+<button type="button" aria-label="Close" style="flex:none;width:40px;height:40px;border-radius:50%;border:0;padding:0;background:#303030;color:#e1e1e1;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"/></svg></button>
 </div>
 
 <div style="position:relative;border-radius:12px;overflow:hidden;aspect-ratio:16 / 9;background:#000">
-<svg viewBox="0 0 1600 900" width="100%" height="100%" role="img" aria-label="Obstacle photo: wire on the floor">
-<defs><linearGradient id="fl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3027"/><stop offset="1" stop-color="#6b5845"/></linearGradient></defs>
-<rect width="1600" height="900" fill="url(#fl)"/>
-<g stroke="#2a221b" stroke-width="3" opacity=".6"><path d="M0 200 L1600 160 M0 380 L1600 330 M0 600 L1600 540 M0 860 L1600 790"/><path d="M300 200 L280 380 M900 175 L920 350 M520 380 L500 600 M1200 335 L1230 550 M200 600 L170 860 M800 570 L830 830 M1400 540 L1440 800"/></g>
-<path d="M-20 700 C200 600 420 760 640 620 S1000 380 1180 520 S1480 700 1640 560" fill="none" stroke="#111" stroke-width="34" stroke-linecap="round"/>
-<path d="M-20 692 C200 592 420 752 640 612 S1000 372 1180 512 S1480 692 1640 552" fill="none" stroke="#555" stroke-width="6" stroke-linecap="round" opacity=".5"/>
-<rect x="420" y="330" width="900" height="460" fill="none" stroke="#03a9f4" stroke-width="4" rx="6"/>
-</svg>
-<button type="button" aria-label="Previous obstacle" style="position:absolute;left:12px;top:50%;margin-top:-24px;width:48px;height:48px;border-radius:50%;border:0;background:rgba(20,20,20,.72);color:#fff;display:grid;place-items:center"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15.41,16.58L10.83,12L15.41,7.41L14,6L8,12L14,18L15.41,16.58Z"/></svg></button>
-<button type="button" aria-label="Next obstacle" style="position:absolute;right:12px;top:50%;margin-top:-24px;width:48px;height:48px;border-radius:50%;border:0;background:rgba(20,20,20,.72);color:#fff;display:grid;place-items:center"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z"/></svg></button>
-<span style="position:absolute;left:50%;bottom:12px;transform:translateX(-50%);padding:4px 12px;border-radius:999px;background:rgba(20,20,20,.72);color:#fff;font-size:13px">2 of 5</span>
+<svg viewBox="0 0 800 600" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Obstacle photo: wire" style="display:block"><rect width="800" height="600" fill="#4a3d30"/><rect y="330" width="800" height="270" fill="#6b5845"/><g stroke="#2a221b" stroke-width="3" opacity=".6"><path d="M0 140 L800 110 M0 300 L800 260 M0 470 L800 420"/></g><path d="M-20 470 C120 400 240 500 360 410 S560 250 660 340 S760 430 820 380" fill="none" stroke="#111" stroke-width="26" stroke-linecap="round"/><path d="M-20 463 C120 393 240 493 360 403 S560 243 660 333 S760 423 820 373" fill="none" stroke="#555" stroke-width="5" stroke-linecap="round" opacity=".5"/><rect x="190" y="230" width="520" height="290" fill="none" stroke="#03a9f4" stroke-width="4" rx="6"/></svg>
+<button type="button" aria-label="Previous photo" aria-disabled="true" style="flex:none;width:48px;height:48px;border-radius:50%;border:0;padding:0;background:rgba(20,20,20,.72);color:#5f5f5f;display:grid;place-items:center;position:absolute;left:12px;top:50%;margin-top:-24px"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15.41,16.58L10.83,12L15.41,7.41L14,6L8,12L14,18L15.41,16.58Z"/></svg></button>
+<button type="button" aria-label="Next photo" style="flex:none;width:48px;height:48px;border-radius:50%;border:0;padding:0;background:rgba(20,20,20,.72);color:#fff;display:grid;place-items:center;position:absolute;right:12px;top:50%;margin-top:-24px"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z"/></svg></button>
+<span style="position:absolute;left:50%;bottom:12px;transform:translateX(-50%);padding:4px 12px;border-radius:999px;background:rgba(20,20,20,.72);color:#fff;font-size:13px">1 of 24</span>
 </div>
 
-<div style="display:flex;gap:8px;align-items:center">
-<span style="font-size:12px;color:#a8a8a8;margin-right:4px">In this group</span>
-<span style="width:72px;height:44px;border-radius:8px;background:#4a3d30;display:block"></span>
-<span style="width:72px;height:44px;border-radius:8px;background:#5c4b3b;display:block;outline:2px solid #03a9f4;outline-offset:2px"></span>
-<span style="width:72px;height:44px;border-radius:8px;background:#3f3a35;display:block"></span>
-<span style="width:72px;height:44px;border-radius:8px;background:#514538;display:block"></span>
-<span style="width:72px;height:44px;border-radius:8px;background:#463f37;display:block"></span>
-<span style="flex:1"></span>
-<span style="font-size:12px;color:#a8a8a8">Arrows ← → switch, Esc closes</span>
-</div>
-</div>
+<div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" aria-pressed="true" style="height:40px;box-sizing:border-box;padding:0 16px 0 12px;border-radius:999px;display:inline-flex;align-items:center;gap:8px;font-size:14px;line-height:20px;white-space:nowrap;border:1px solid transparent;background:rgba(253,216,53,.14);color:#fdd835"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12,17.27L18.18,21L16.54,13.97L22,9.24L14.81,8.62L12,2L9.19,8.62L2,9.24L7.45,13.97L5.82,21L12,17.27Z"/></svg>Remove from favorites</button><button type="button" style="height:40px;box-sizing:border-box;padding:0 16px 0 12px;border-radius:999px;display:inline-flex;align-items:center;gap:8px;font-size:14px;line-height:20px;white-space:nowrap;border:1px solid #3a3a3a;background:none;color:#e1e1e1"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19M8,9H16V19H8V9M15.5,4L14.5,3H9.5L8.5,4H5V6H19V4H15.5Z"/></svg>Delete</button></div>
 
-<div style="position:absolute;left:24px;right:24px;top:16px;padding:16px;border-radius:12px;background:#262626;color:#a8a8a8;font-size:12px">The same viewer opens from a pin on the map and from the Photos tab. A photo that is not saved has no star and no delete: only the arrows and close stay, and under the title a short line “The photo is not saved”. A saved photo has both buttons, also with saving off.</div>
+<div style="display:flex;gap:8px"><span style="flex:none;width:88px;aspect-ratio:4 / 3;border-radius:6px;background:linear-gradient(160deg,#5c4b3b,#3a3027);outline:2px solid #03a9f4;outline-offset:2px"></span><span style="flex:none;width:88px;aspect-ratio:4 / 3;border-radius:6px;background:linear-gradient(160deg,#4a4540,#2e2a26)"></span><span style="flex:none;width:88px;aspect-ratio:4 / 3;border-radius:6px;background:linear-gradient(160deg,#5a5047,#362f29)"></span><span style="flex:none;width:88px;aspect-ratio:4 / 3;border-radius:6px;background:linear-gradient(160deg,#3f3a35,#25211d)"></span><span style="flex:none;width:88px;aspect-ratio:4 / 3;border-radius:6px;background:linear-gradient(160deg,#5c5045,#352d26)"></span><span style="flex:none;width:88px;aspect-ratio:4 / 3;border-radius:6px;background:linear-gradient(160deg,#514538,#30281f)"></span><span style="flex:none;width:88px;aspect-ratio:4 / 3;border-radius:6px;background:linear-gradient(160deg,#4d4339,#2d2620)"></span></div>
+</div>
 
 </div>
 </body>

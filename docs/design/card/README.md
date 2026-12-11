@@ -153,10 +153,58 @@ guard.
 | [history-phone](history-phone.html) | History on a phone | 860 wide (two screens of 390) | `past-map`, card, History tab: the list, then the fourth row opened | redesign |
 | [photos-wide](photos-wide.html) | Photos, grid | 1440×900 | `photos`, panel, Photos tab | redesign |
 | [photos-medium](photos-medium.html) | Photos, medium layout | 900×1000 | `photos`, panel, Photos tab | redesign |
-| [photos-phone](photos-phone.html) | Photos on a phone | 860 wide (two screens of 390) | `photos`, card, Photos tab: the grid, then the first photo opened | redesign |
+| [photos-phone](photos-phone.html) | Photos on a phone | 860 wide (two screens of 390) | `photos`, card, Photos tab: the grid, then the second photo opened | redesign |
 | [photo-viewer-wide](photo-viewer-wide.html) | Obstacle photo | 1440×900 | `photos`, panel, Photos tab, the first photo opened | redesign |
+| [photo-viewer-pin-phone](photo-viewer-pin-phone.html) | Obstacle photos of a pin on a phone | 390 wide | `obstacles`, card, the grouped pin opened, then Next | redesign |
+| [photos-wide-states](photos-wide-states.html) | Photos, the states of the viewer and of the tab | 1440 wide | none | redesign |
 | [system](system.html) | Card system | 1440 wide | none | redesign |
 | [system-light](system-light.html) | Card system, light theme only | 1440 wide | none | redesign |
+
+## The photo boards
+
+The photos stand on the same three zones. List is one section, "Show": All and
+Favorites (with the star) always, then one filter per kind of obstacle that has
+at least one photo, each with its count, under the label "Obstacle type", the
+kinds by name (the names the tiles use) and "Other" last, so that a button never
+moves as photos come; 40 px rows, on a phone 40 px chips that wrap onto as many
+lines as the kinds need (a row that scrolls sideways would be a scrolling box
+in the page). The note that saving is on is gone; where saving is off, or the
+Roborock app's photos are off while photos are listed, one 12 px line stands
+under the filters. List is 340 px in three columns and 280 to 340 px at the
+side, as on Now and History. Where the filters are more than the window is high
+(11 rows at 1440×644), List scrolls as the region "Show" and fades.
+
+Stage is the region "Photos": the photos by day in tiles of 4:3 at least 9.5 rem
+wide with 8 px between them (four across at 1440, three on the side column),
+the day a quiet group label as in History. It holds more than it shows and fades
+at its bottom edge. On a phone the tiles are square, three across, with the name
+only. A tile has its caption on a dark band (white 12 px text on 60% black, 5.7:1
+over a white photo) and, if it is a favorite, the favorite yellow on a dark
+see-through disc (55% black, 24 px, 6 px from the corner; the yellow keeps 3.4:1
+on it over a white photo). The tile of the photo shown has a 3 px primary ring
+drawn inside it, because the region scrolls and nothing may stand out of it.
+
+In three columns Details is the photo shown, on the card's own surface with no
+section (rule 3 of [FRONTEND.md](../../../FRONTEND.md)): the picture, the button
+"Open full view" in its corner, the heading, the line "Today, 19:22, accuracy
+88%" and the pills. On the side column there is no Details: Stage takes the
+whole right column and a tap opens the viewer. The viewer over the card is the
+one that a pin of the map opens too. Star and delete are pills with the action's
+words and their icons ("Add to favorites", "Remove from favorites", "Delete") at
+every width; Close, Back, Previous, Next and "Open full view" are round icon
+buttons, Previous and Next dimmed (`aria-disabled`, still focusable) at the
+ends. A photo that is not saved has no pills and says "This photo is not saved";
+where saving is off a saved photo keeps both. The strip shows at most seven
+photos of the shown filter around the shown one (four on a phone), without a
+label or a hint for keys. The full screen of the viewer follows the window (up
+to 600 px wide or 500 px high), not the card. `photos-wide-states` draws every
+state of the viewer and of the tab, and the overlay in a low window, where the
+dialog is the one box that scrolls and fades.
+
+The favorite yellow (`#fdd835`) is not a theme color, a named exception of rule
+4 like the map's marks; on a light surface, as text or an icon, it takes
+`--rr-favorite-ink` (the yellow 40% mixed with the text color: 4.9:1 on a light
+section, 4.7:1 on the favorite tint; 55%, as the warning ink, would be only 3.3:1).
 
 ## Comparing the card with the boards
 
