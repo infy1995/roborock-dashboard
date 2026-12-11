@@ -182,18 +182,52 @@ test('a photo opens over the grid, steps, and closing it focuses the tile of the
   expect(await image!.evaluate((element) => element.isConnected)).toBe(true);
 });
 
-test('in a card narrower than a tile the tiles fit it', async ({ page }) => {
-  const card = await openPhotos(page);
-  // Less than the 9.5rem (152 px) of a tile is left inside the card.
-  await setWidth(page, 160);
-  await drawn(page);
-  const list = card.locator('.photo-grid ul').first();
-  const room = (await list.boundingBox())!;
-  expect(room.width).toBeLessThan(152);
-  const tile = (await tiles(card).nth(0).boundingBox())!;
-  expect(tile.x).toBeGreaterThanOrEqual(room.x - 0.5);
-  expect(tile.x + tile.width).toBeLessThanOrEqual(room.x + room.width + 0.5);
-});
+for (const lang of ['en', 'pl'] as const) {
+  test(`in a card narrower than a tile the tiles and the filters fit it, ${lang}`, async ({ page }) => {
+    const card = await openPhotos(page, { lang });
+    // Less than the 9.5rem (152 px) of a tile is left inside the card.
+    await setWidth(page, 160);
+    await drawn(page);
+    const list = card.locator('.photo-grid ul').first();
+    const room = (await list.boundingBox())!;
+    expect(room.width).toBeLessThan(152);
+    const tile = (await tiles(card).nth(0).boundingBox())!;
+    expect(tile.x).toBeGreaterThanOrEqual(room.x - 0.5);
+    expect(tile.x + tile.width).toBeLessThanOrEqual(room.x + room.width + 0.5);
+    // Every filter stays inside the content of the section "Show", its name and
+    // its count shown whole, no word of the name broken over two lines.
+    const misfits = await card.locator('.photo-filters').evaluate((section) => {
+      const style = getComputedStyle(section);
+      const box = section.getBoundingClientRect();
+      const left = box.left + parseFloat(style.paddingLeft);
+      const right = box.right - parseFloat(style.paddingRight);
+      return [...section.querySelectorAll<HTMLElement>('.photo-filter')].flatMap((chip) => {
+        const name = chip.querySelector<HTMLElement>('.photo-filter-name')!;
+        const count = chip.querySelector<HTMLElement>('.photo-filter-count')!;
+        const outer = chip.getBoundingClientRect();
+        const inner = [name, count].map((part) => part.getBoundingClientRect());
+        const texts = [...name.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE);
+        const whole = texts.every((text) =>
+          [...text.textContent!.matchAll(/[^\s/]+/g)].every((word) => {
+            const range = document.createRange();
+            range.setStart(text, word.index);
+            range.setEnd(text, word.index + word[0].length);
+            return range.getClientRects().length === 1;
+          }),
+        );
+        const fits =
+          outer.left >= left - 0.5 &&
+          outer.right <= right + 0.5 &&
+          inner.every((part) => part.left >= outer.left - 0.5 && part.right <= outer.right + 0.5) &&
+          name.scrollWidth <= name.clientWidth + 0.5 &&
+          count.scrollWidth <= count.clientWidth + 0.5 &&
+          whole;
+        return fits ? [] : [chip.getAttribute('aria-label')];
+      });
+    });
+    expect(misfits).toEqual([]);
+  });
+}
 
 test('in a panel of the side column the grid is the region "Photos" and keeps its scroll under the viewer', { tag: '@desktop' }, async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 1000 });

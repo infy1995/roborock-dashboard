@@ -102,7 +102,8 @@ function FilterButton({
     >
       <span class="photo-filter-name">
         {star && <Icon name="favorite" size={16} />}
-        {name}
+        {/* A chip too narrow for "Cords/wires" breaks it after its slash. */}
+        {name.split('/').flatMap((part, at) => (at === 0 ? [part] : ['/', <wbr />, part]))}
       </span>
       <span class="photo-filter-count">{count}</span>
     </button>

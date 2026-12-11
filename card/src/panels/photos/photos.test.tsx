@@ -288,6 +288,8 @@ describe('photo grid', () => {
     expect(texts(root, '.photo-filter-count')[0]).toBe('7');
     expect(filter(root, 'Favorites').querySelector('path')!.getAttribute('d')).toBe(ICONS.favorite);
     expect(filter(root, 'Wire').querySelector('svg')).toBeNull();
+    // A name may break after its slash in a narrow chip, and reads the same.
+    expect(filter(root, 'Cords/wires').querySelector('.photo-filter-name')!.innerHTML).toBe('Cords/<wbr>wires');
     // Without photos only All and Favorites, and no label of the kinds.
     await update(payload([]));
     expect(filterNames(root)).toEqual(['All, 0', 'Favorites, 0']);

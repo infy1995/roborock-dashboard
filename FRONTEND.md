@@ -245,7 +245,10 @@ does today.
   name at the left and its count at the right (`--rr-muted-on-tint`), named
   "Wire, 5"; the pressed one tinted and in `--rr-primary-ink-strong`, one rule
   with the shown clean of History. On a phone the same buttons are 40px chips
-  that wrap, in the same section. One 12px line under them says why no new
+  that wrap, in the same section. In a card too narrow for a chip (160px) each
+  stays inside the section: its sides narrow from 14px (below a list of 250px),
+  the count goes under the name, and the name wraps between words and after a
+  slash ("Cords/wires"); a phone of 320px and wider looks as before. One 12px line under them says why no new
   photos come while some are listed (saving off, or the photos off in the
   Roborock app).
 4. **Theme.** Colours come from theme variables; the colours of marks on the

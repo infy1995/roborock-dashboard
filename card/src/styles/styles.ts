@@ -1467,12 +1467,21 @@ dialog > .viewer {
   flex-wrap: wrap;
   gap: 8px;
 }
-/* The small pill (with .pill above). */
+/* The small pill (with .pill above). In a card too narrow for a chip (160px) it
+   stays inside the section: its sides narrow with the list (14px from a list of
+   250px, a phone of 320px, on), the count goes under the name and a name of several
+   words wraps; a word longer than the chip breaks rather than overflow. */
 :is(.narrow, .split) .photo-filter {
   flex: none;
-  gap: 6px;
-  padding: 0 14px;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0 min(14px, 5.6%);
   font-size: 13px;
+}
+:is(.narrow, .split) .photo-filter-name {
+  overflow-wrap: anywhere;
 }
 :is(.narrow, .split) .photo-filter[aria-pressed='true'] {
   border-color: transparent;
