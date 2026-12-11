@@ -1615,6 +1615,37 @@ describe('Photos on the zones', () => {
     expect(logged()).not.toContain('roborock-dashboard-card: viewer closed; focus to Open full view');
   });
 
+  it('drops a question beside the grid when the overlay of Open full view steps away and back', async () => {
+    const { root } = await show(ready(fixture), {}, 'en', THREE);
+    await settle(() => besides(root, 'Delete').click());
+    await settle(() => named(root, 'Open full view').click());
+    await settle(() => named(dialog(root), 'Next photo').click());
+    await settle(() => named(dialog(root), 'Previous photo').click());
+    await settle(() => dialog(root).close());
+    expect(inline(root)).toBe('Pet');
+    expect(zone(root, 'details').querySelector('.viewer-question')).toBeNull();
+  });
+
+  it('steps through the photos in the order of the grid, also for times beyond the dates at both ends', async () => {
+    const far = photo(1, { seen: 1e15, type: 'wire' });
+    const old = photo(2, { seen: -1e15, type: 'scale' });
+    const { root } = await show(payload([far, pet, old]), {}, 'en', THREE);
+    const screen = tiles(root).map((tile) => tile.dataset.photo);
+    expect(screen).toEqual([far.uid, old.uid, pet.uid]);
+    /** The photo beside the grid, by the link of its picture. */
+    const picture = () => zone(root, 'details').querySelector('.viewer-picture img')!.getAttribute('src');
+    const stepped = [picture()];
+    for (let step = 0; step < 2; step += 1) {
+      await key(besides(root, 'Delete'), 'ArrowRight');
+      stepped.push(picture());
+    }
+    expect(stepped).toEqual([far.url, old.url, pet.url]);
+    // And the overlay of Open full view.
+    await settle(() => named(root, 'Open full view').click());
+    await settle(() => named(dialog(root), 'Previous photo').click());
+    expect(viewer(root)!.querySelector('.viewer-picture img')!.getAttribute('src')).toBe(old.url);
+  });
+
   it('marks a starred tile with the favourite star, named in the name of the tile', async () => {
     const { root } = await show(ready(fixture), {}, 'en', THREE);
     const star = tiles(root)[1].querySelector('.photo-star')!;

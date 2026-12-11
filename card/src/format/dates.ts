@@ -142,3 +142,12 @@ export function byDay<T>(items: readonly T[], timeOf: (item: T) => string | numb
   }
   return [...days.values()];
 }
+
+/**
+ * The items in the order `byDay` shows them: the order of the screen, also for
+ * the times that it groups together from both ends of the list. What steps,
+ * finds a neighbour or counts rows goes by it.
+ */
+export function inDayOrder<T>(items: readonly T[], timeOf: (item: T) => string | number | null): T[] {
+  return byDay(items, timeOf).flatMap((day) => day.items);
+}

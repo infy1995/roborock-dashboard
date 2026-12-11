@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { HistoryPayload, RecordSummary } from '../../data/types';
-import { beganAt, dayLabel, formatTime } from '../../format/dates';
+import { beganAt, dayLabel, formatTime, inDayOrder } from '../../format/dates';
 import { typeName } from '../../format/labels';
 import { formatArea, formatDuration } from '../../format/values';
 import type { Translate } from '../../i18n';
@@ -79,7 +79,8 @@ function Cleans({
   moreError,
 }: ListProps & { history: HistoryPayload; moreError: string | undefined }) {
   const { records, total, complete } = history;
-  const sorted = newestFirst(records);
+  // In the order of the list on the screen, which `rows()` is indexed by.
+  const sorted = inDayOrder(newestFirst(records), (record) => record.begin);
   const older = moreError !== undefined || records.length < total;
   const root = useRef<HTMLDivElement>(null);
   const rows = () => root.current!.querySelectorAll<HTMLButtonElement>('.record');

@@ -7,7 +7,7 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { Photo, PhotosPayload } from '../../data/types';
-import { formatTime } from '../../format/dates';
+import { formatTime, inDayOrder } from '../../format/dates';
 import { obstacleName } from '../../format/labels';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { type MediaItem, MediaViewer } from '../../ui/media-viewer';
@@ -131,14 +131,18 @@ export function PhotosPanel({ data, t, language, form, full }: PanelProps) {
   const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
   // Only a list that can be read is shown.
   const readable = payload?.readable === true;
-  const listed = readable ? newestFirst(payload.photos).filter((photo) => !deleted.has(photo.uid)) : [];
+  // Newest first, in the order of the grid's days (`inDayOrder`): what steps
+  // and finds a neighbour goes as the screen does.
+  const seenAt = (photo: Photo) => photo.seen;
+  const newest = readable ? newestFirst(payload.photos).filter((photo) => !deleted.has(photo.uid)) : [];
+  const listed = inDayOrder(newest, seenAt);
   const byUid = new Map(listed.map((photo) => [photo.uid, photo]));
   const kinds = kindsOf(listed, t, language);
   // A kind's filter never empties: once its last photo went, it goes and All is
   // shown (decided only on a list that can be read).
   const lost = readable && typeof filter === 'object' && !kinds.some((one) => one.kind === filter.kind);
   const chosen: PhotoFilter = lost ? 'all' : filter;
-  const shown = listed.filter((photo) => keeps(chosen, photo));
+  const shown = inDayOrder(newest.filter((photo) => keeps(chosen, photo)), seenAt);
   const inFilter = new Set(shown.map((photo) => photo.uid));
   // The orders of All and of the filter at the last draw: where a photo that went
   // stood among the others.
