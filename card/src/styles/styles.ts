@@ -1390,8 +1390,10 @@ dialog > .viewer {
   grid-template-areas: "list stage" "list details";
   grid-template-rows: minmax(var(--map-floor, 16rem), 55fr) minmax(0, 45fr);
 }
-/* Inside the row, as the list cuts off what stands out of it. */
-:is(.medium, .wide) .zones-history > .zone-list button:focus-visible {
+/* Inside the row, as the list cuts off what stands out of it; so too the tiles
+   of Photos' grid where it scrolls on its own in a card (three columns). */
+:is(.medium, .wide) .zones-history > .zone-list button:focus-visible,
+.wide.full .zones-photos > .zone-stage button:focus-visible {
   outline-offset: -2px;
 }
 /* "Photos" on the zones: List the section "Show" with the filters, Stage the
@@ -1501,9 +1503,20 @@ dialog > .viewer {
   color: #fff;
   text-align: left;
 }
-.photo-tile[aria-current] {
-  outline: 3px solid var(--rr-primary-ink);
-  outline-offset: -3px;
+/* The ring is a shadow inside a layer over the picture (an inset shadow of the
+   tile itself would lie under it), so that the outline stays the keyboard's
+   focus; on the ringed tile that is drawn inside the ring, with 2px of the
+   photo between them. */
+.photo-tile[aria-current]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 3px var(--rr-primary-ink);
+  pointer-events: none;
+}
+.wide.full .zones-photos > .zone-stage .photo-tile[aria-current]:focus-visible {
+  outline-offset: -7px;
 }
 /* The medium zones: Stage takes the whole right column, Details is empty and
    has no room (one tree: its wrapper stays). */

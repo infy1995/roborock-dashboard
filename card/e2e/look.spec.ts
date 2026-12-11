@@ -309,11 +309,20 @@ const faint = (panel: Element) => {
     }
   }
   // The ring of the tile of the photo shown beside the grid, against the zone.
+  // It is the inset shadow of a layer over the picture, so that the outline
+  // stays the focus's; a tile without that shadow has no ring.
   for (const element of panel.querySelectorAll('.photo-tile[aria-current]')) {
     const back = behind(element.parentElement!);
-    const ring = over(parse(getComputedStyle(element).outlineColor), back);
+    const shadow = getComputedStyle(element, '::after').boxShadow;
+    // rgb() or, for a mixed colour, color().
+    const colour = /(?:rgba?|color)\([^)]*\)/.exec(shadow)?.[0];
+    if (colour === undefined || !shadow.includes('inset')) {
+      found.push(`photo-tile ring missing: ${shadow}`);
+      continue;
+    }
+    const ring = over(parse(colour), back);
     if (ratio(ring, back) < 3) {
-      found.push(`photo-tile ring ${ratio(ring, back).toFixed(2)} < 3: ${getComputedStyle(element).outlineColor}`);
+      found.push(`photo-tile ring ${ratio(ring, back).toFixed(2)} < 3: ${colour}`);
     }
   }
   // The photo beside the grid, on the zone's surface: its title, line and pills

@@ -439,6 +439,45 @@ test('in a card the grid scrolls on its own beside its photo only in three colum
   expect(await page.evaluate(() => document.scrollingElement!.scrollHeight > innerHeight)).toBe(true);
 });
 
+test('in a card of three columns the keyboard focus of a tile is drawn inside it, on the ringed one inside its ring', { tag: '@desktop' }, async ({ page }) => {
+  const card = await openPhotos(page, {}, true);
+  await expect(card.locator('.shell')).toHaveClass('shell wide full');
+  const stage = card.getByRole('region', { name: 'Photos', exact: true });
+  // The first tile stands at the left edge of the grid that scrolls, ringed.
+  const ringed = tiles(card).first();
+  await expect(ringed).toHaveAttribute('aria-current', 'true');
+  const plain = tiles(card).nth(4);
+  /** How far the focus outline lies inside the tile (from its edge to the outline's outer edge). */
+  const inside = (tile: Locator) =>
+    tile.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        visible: element.matches(':focus-visible') && style.outlineStyle !== 'none',
+        inset: -(parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth)),
+      };
+    });
+  // The keyboard's focus: Tab, then on the tiles.
+  await page.keyboard.press('Tab');
+  for (const tile of [plain, ringed]) {
+    await tile.focus();
+    const { visible, inset } = await inside(tile);
+    expect(visible).toBe(true);
+    // Not cut off by the edge of the grid that scrolls.
+    expect(inset).toBeGreaterThanOrEqual(0);
+    const box = (await tile.boundingBox())!;
+    const edge = (await stage.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(edge.x - 0.5);
+  }
+  // On the ringed tile it is inside the 3px ring, with the photo between them,
+  // and the tile looks other than without the focus.
+  expect((await inside(ringed)).inset).toBeGreaterThanOrEqual(5);
+  await expect.poll(() => loaded(ringed.locator('img'))).toBe(true);
+  await drawn(page);
+  const focused = await ringed.screenshot();
+  await ringed.evaluate((element) => (element as HTMLElement).blur());
+  expect(focused.equals(await ringed.screenshot())).toBe(false);
+});
+
 test('on a phone the tiles are square, three in a row, and the filters wrap without scrolling', { tag: '@phone' }, async ({ page }) => {
   const card = await openPhotos(page);
   await expect(card.locator('.shell')).toHaveClass('shell narrow');
