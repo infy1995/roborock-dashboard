@@ -314,9 +314,15 @@ nav button[aria-current] {
   flex: 1;
   min-width: 0;
 }
-.section-note {
+/* The small text in the secondary colour: the note of a section head, the
+   label of a day and, in Photos, the label of the kinds and the line under the
+   filters. The head's note keeps the line height of the head. */
+.section-note, .day-label, .photo-filter-kinds, .photo-line {
   color: var(--secondary-text-color);
   font-size: 12px;
+}
+.day-label, .photo-filter-kinds, .photo-line {
+  line-height: 16px;
 }
 .section-action {
   min-height: 40px;
@@ -487,9 +493,6 @@ ol, ul {
 .day-label {
   display: block;
   padding: 6px 0;
-  color: var(--secondary-text-color);
-  font-size: 12px;
-  line-height: 16px;
 }
 .cleans .day-label {
   padding-inline: 8px;
@@ -1055,7 +1058,9 @@ dialog > .viewer {
   flex-wrap: wrap;
   gap: 8px;
 }
-.pill {
+/* The filters of Photos on a phone are pills too, the small variant
+   (photos-phone): 13px, 14px at the sides, 6px between name and count. */
+.pill, :is(.narrow, .split) .photo-filter {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1064,9 +1069,12 @@ dialog > .viewer {
   padding: 0 16px 0 12px;
   border: 1px solid var(--divider-color);
   border-radius: 999px;
-  color: var(--primary-text-color);
   font-size: 14px;
   line-height: 20px;
+}
+/* The filter has its colour of its own (pressed: the strong primary ink). */
+.pill {
+  color: var(--primary-text-color);
 }
 .pill.favorite {
   border-color: transparent;
@@ -1440,28 +1448,21 @@ dialog > .viewer {
   margin: 6px 0 0;
   padding: 12px 10px 4px;
   border-top: 1px solid var(--divider-color);
-  color: var(--secondary-text-color);
-  font-size: 12px;
-  line-height: 16px;
 }
 /* Why no new photos come, under the filters. */
 .photo-line {
   margin: 12px 0 0;
-  color: var(--secondary-text-color);
-  font-size: 12px;
-  line-height: 16px;
 }
 :is(.narrow, .split) .photo-filter-list {
   flex-direction: row;
   flex-wrap: wrap;
   gap: 8px;
 }
+/* The small pill (with .pill above). */
 :is(.narrow, .split) .photo-filter {
   flex: none;
   gap: 6px;
   padding: 0 14px;
-  border: 1px solid var(--divider-color);
-  border-radius: 999px;
   font-size: 13px;
 }
 :is(.narrow, .split) .photo-filter[aria-pressed='true'] {
