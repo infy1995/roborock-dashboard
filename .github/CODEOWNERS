@@ -13,10 +13,14 @@
 /.github/ @infy1995
 /scripts/ @infy1995
 /requirements_test.txt @infy1995
-/dev/compose.yaml @infy1995
+/dev/ @infy1995
+/.gitattributes @infy1995
+/.gitignore @infy1995
+/card/.gitignore @infy1995
 /pyproject.toml @infy1995
 /.pre-commit-config.yaml @infy1995
 /.coderabbit.yaml @infy1995
+/card/check-licenses.mjs @infy1995
 /card/package.json @infy1995
 /card/package-lock.json @infy1995
 /card/tsconfig.json @infy1995
