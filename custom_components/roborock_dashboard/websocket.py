@@ -181,8 +181,10 @@ def past_obstacles_payload(
 
     A pin never asks the robot for its photo: its ``id`` is null, and the link of
     our saved photo is ``photo_url``, null when none is saved. ``photo_uid`` is
-    the uid of that saved photo, null exactly when ``photo_url`` is. The index has
-    only our own photo ids, never the robot's.
+    our uid of the pin's photo, sent whenever one is stored, saved or not (the
+    card decides "saved" from the photos list, so a photo saved later is found);
+    null only when no uid is stored. The index has only our own photo ids, never
+    the robot's.
     """
     if stored is None:
         return None
@@ -203,7 +205,7 @@ def past_obstacles_payload(
                 "photo_url": (
                     links.url(photo_url(vacuum, item["id"])) if saved else None
                 ),
-                "photo_uid": item["id"] if saved else None,
+                "photo_uid": item["id"],
             }
         )
     return {"width": stored["width"], "height": stored["height"], "items": items}

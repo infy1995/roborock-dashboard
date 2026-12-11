@@ -290,10 +290,12 @@ An item of `obstacles` has the fields of the [live payload](#live-payload) with
 these differences: `id` is always null, since the card asks the robot for no
 photo here, and `photo_url` is a signed link to the photo this integration saved
 of that obstacle, or null when none is saved (the photo may have been deleted or
-may not have been saved). `photo_uid` is the uid of that saved photo, as in the
-[photos](#roborock_dashboardphotos) payload, and is null exactly when
-`photo_url` is (an older integration leaves it out). "Saved" means listed in the
-photo store. A photo file removed from disk by hand is noticed only when the
+may not have been saved). `photo_uid` is our uid of the obstacle's photo, as in the
+[photos](#roborock_dashboardphotos) payload. It is set whenever a uid is stored
+for the pin, whether or not the photo is saved, and is null only when none is
+stored (an older integration leaves it out); `photo_url` is null unless the photo
+is saved. The card decides "saved" live from the photos list, so a photo saved
+after the record was read is found. "Saved" means listed in the photo store. A photo file removed from disk by hand is noticed only when the
 store loads again (at a restart), so until then it still counts as saved. No id
 of the robot is in the payload. There is no floor
 field: the map is that of the clean, and `map_entity` is the fallback when there

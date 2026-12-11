@@ -361,7 +361,7 @@ const PAST_SVG =
 const PAST_PICTURE = `data:image/svg+xml,${encodeURIComponent(PAST_SVG)}`;
 const PAST_ITEMS: PastMapObstacle[] = [
   { key: 'p-pet', id: null, type: 'pet', code: 49, accuracy: 86, x: 0.27, y: 0.62, photo_url: drawnPhoto('pet', 0), photo_uid: demoUid(1) },
-  { key: 'p-wire', id: null, type: 'wire', code: 0, accuracy: null, x: 0.72, y: 0.3, photo_url: null, photo_uid: null },
+  { key: 'p-wire', id: null, type: 'wire', code: 0, accuracy: null, x: 0.72, y: 0.3, photo_url: null, photo_uid: demoUid(99) },
   { key: 'p-shoe', id: null, type: 'shoe', code: 2, accuracy: 91, x: 0.5, y: 0.82, photo_url: drawnPhoto('shoe', 2), photo_uid: demoUid(3) },
   // At the left edge of the map: its head stands out of the map by half a pin.
   { key: 'p-edge', id: null, type: 'plastic_bag', code: 69, accuracy: 70, x: 0.01, y: 0.2, photo_url: null, photo_uid: null },

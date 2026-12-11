@@ -96,6 +96,17 @@
           "y": 0.25,
           "photo_url": null,
           "photo_uid": null
+        },
+        {
+          "key": "fedcba9876543210",
+          "id": null,
+          "type": "plastic_bag",
+          "code": 69,
+          "accuracy": 79,
+          "x": 0.5,
+          "y": 0.5,
+          "photo_url": null,
+          "photo_uid": "00000000000000000002"
         }
       ]
     }

@@ -222,7 +222,7 @@ async def test_the_link_is_signed_anew_after_half_its_life(  # noqa: PLR0913, PL
     assert len(set(signed)) == 1
 
 
-async def test_obstacles_have_photo_url_only_for_saved_photos_and_no_robot_ids(
+async def test_obstacles_have_a_link_only_for_saved_photos_and_no_robot_ids(
     hass: HomeAssistant,
     make_roborock_entry,
     hass_storage: dict[str, Any],
@@ -247,8 +247,8 @@ async def test_obstacles_have_photo_url_only_for_saved_photos_and_no_robot_ids(
     )
     # A link for the saved photo; none for one that is not saved, or none at all.
     assert [item["photo_url"] is not None for item in items] == [True, False, False]
-    # Our own photo uid goes with the link, and only with it.
-    assert [item["photo_uid"] for item in items] == [UIDS[0], None, None]
+    # Our own photo uid goes with every pin that has one, saved or not.
+    assert [item["photo_uid"] for item in items] == [UIDS[0], UIDS[1], None]
     assert [item["type"] for item in items] == ["pet", "plastic_bag", "obstacle"]
     response = await (await hass_client_no_auth()).get(items[0]["photo_url"])
     assert response.status == HTTPStatus.OK
@@ -286,7 +286,7 @@ async def test_a_pin_with_a_saved_photo_carries_its_uid_and_link(
     ]
 
 
-async def test_a_pin_whose_photo_was_deleted_carries_neither(
+async def test_a_pin_whose_photo_was_deleted_keeps_its_uid_but_has_no_link(
     hass: HomeAssistant,
     make_roborock_entry,
     hass_storage: dict[str, Any],
@@ -302,8 +302,8 @@ async def test_a_pin_whose_photo_was_deleted_carries_neither(
     assert await env.manager.photos.store.async_delete(UIDS[0])
     pin = (await _past_map(client, env))["obstacles"]["items"][0]
 
-    # The pin keeps its place, but the photo is gone: no link and no uid.
-    assert (pin["photo_url"], pin["photo_uid"], pin["id"]) == (None, None, None)
+    # The pin keeps its place and its uid, but the photo is gone: no link.
+    assert (pin["photo_url"], pin["photo_uid"], pin["id"]) == (None, UIDS[0], None)
     assert not [
         record
         for record in caplog.records
@@ -435,6 +435,7 @@ async def test_the_record_payload_of_the_fixture(
         (
             MapObstacle(ROBOT_ID, UIDS[0], UIDS[0], 49, 86, 0.25, 0.5),
             MapObstacle(None, None, "0123456789abcdef", None, None, 0.75, 0.25),
+            MapObstacle(ROBOT_ID + "2", UIDS[1], "fedcba9876543210", 69, 79, 0.5, 0.5),
         ),
     )
     assert await env.manager.past_maps.async_add(RECORD, MAP, stored, 1.0)

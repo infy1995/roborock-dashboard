@@ -1539,6 +1539,7 @@ describe('history map', () => {
     expect(pins(root).map((pin) => pin.getAttribute('aria-label'))).toEqual([
       'Pet, accuracy 86%',
       'Obstacle',
+      'Plastic bag, accuracy 79%',
     ]);
     expect(pins(root)[0].parentElement!.className).toBe('map-over');
     // No line about today's map, and the floor map is not asked for.
@@ -1822,7 +1823,7 @@ describe('history map', () => {
     expect(image(root)).toBe(before);
     expect(image(root)!.getAttribute('src')).toBe(src);
     expect(image(root)!.getAttribute('src')).toBe(kept.url);
-    expect(pins(root)).toHaveLength(2);
+    expect(pins(root)).toHaveLength(3);
   });
 
   it.each<[Form, boolean]>([

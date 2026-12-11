@@ -67,8 +67,11 @@ export interface PastMapObstacle extends MapObstacle {
   /** A signed link to the saved photo of this obstacle; null when none is saved. */
   photo_url: string | null;
   /**
-   * The uid of that saved photo (`Photo.uid`), null exactly when `photo_url` is.
-   * An older integration leaves it out; missing counts as null.
+   * Our uid of the photo of this obstacle (`Photo.uid`), set whenever one is
+   * stored, saved or not; null only when none is stored. Whether the photo is
+   * saved is decided by the photos list, not by this field. `photo_url` stays
+   * null unless it is saved. An older integration leaves it out; missing counts
+   * as null.
    */
   photo_uid?: string | null;
 }

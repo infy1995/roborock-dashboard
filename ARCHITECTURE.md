@@ -1071,10 +1071,12 @@ Rules of the card:
   `map_entity` with the line "Today's map of this floor", and no pins, or only
   the reason where the clean has no such entity. It logs the fallback reason on
   change. The pins (`useObstacleView`, which `PastMap` calls above the map so
-  that an open view survives a redraw) carry a `photo_url` (our saved photo) and
-  its `photo_uid` (our photo uid, never the robot's; the integration never logs
-  it), or neither, and `id` null, so `ObstacleView` shows the saved photo or
-  "No photo" and never calls `obstaclePhoto`. The map has memories of its own in
+  that an open view survives a redraw) carry a `photo_url` (our saved photo, else null) and
+  a `photo_uid` (our photo uid, never the robot's; the integration never logs
+  it; set whenever one is stored, saved or not, null only when none is stored),
+  and `id` null, so `ObstacleView` shows the saved photo (found by the uid in
+  the photos list, also one saved after the record was read) or "No photo" and
+  never calls `obstaclePhoto`. The map has memories of its own in
   `CardMemory`,
   apart from those of "Now": `pastMapShape` and `pastMapZoom`, the latter
   `volatile` (`card/src/ui/zoom-store.ts`: kept in memory only, `localStorage`
