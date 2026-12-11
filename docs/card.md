@@ -473,7 +473,7 @@ each with how many photos it holds:
 | Filter | Shows |
 | --- | --- |
 | All | Every saved photo. Always there. |
-| Favorites | The favorites. Always there; the one filter that can be empty. |
+| Favorites | The favorites. Always there; while photos are saved, the one filter that can be empty (with none saved, All shows 0 too). |
 | A kind of obstacle ("Obstacle type": Footwear, Pet, Wire, …) | The photos of that kind. Only kinds with at least one photo have a filter, in the order of their names, "Other" last (obstacles the robot did not name). When the last photo of the kind you chose goes, its filter goes and the card shows All. |
 
 Under the filters one line says why no new photos come while photos are listed:
@@ -486,7 +486,10 @@ first the newest, and the one you select after that. The arrow keys step
 through the filter while the focus is in it, and "Open full view" in the
 corner of the picture opens it in the [photo viewer](#the-photo-viewer) over
 the window; when that closes, the photo shown last stays beside the photos and
-the focus is back on "Open full view". In a card on such a screen the photos
+the focus is back on "Open full view", as long as that photo is still in the
+filter. If it left it (you removed its star in Favorites), the next photo of
+the filter, else the one before, is shown beside the photos instead and the
+focus goes to its tile (with none left, to the first filter). In a card on such a screen the photos
 scroll on their own beside it, at most as high as the window less about 14rem,
 so that the photo stays in view. On a narrower screen there is no photo beside
 them: select a photo to see it in the viewer, over the list, with the photos of

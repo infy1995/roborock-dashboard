@@ -486,8 +486,11 @@ What the card does today, in every panel:
   now holds the obstacle shown last (its own pin was drawn anew), or in Photos
   to the tile of the photo shown last, else its neighbour, else the first
   filter; opened by "Open full view" in three columns it leaves its last photo
-  shown beside the grid and the focus on "Open full view" (on the tile where
-  that photo left the filter, or the card became narrower meanwhile).
+  shown beside the grid and the focus on "Open full view", while that photo is
+  still in the filter; where it left the filter (its star removed in
+  Favorites) the next photo of the filter, else the one before, is shown there
+  and the focus goes to its tile, and where the card became narrower meanwhile
+  the focus goes to the tile of the photo shown last.
 
 ## Checking
 
