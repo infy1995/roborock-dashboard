@@ -77,6 +77,10 @@ changes bump the minor version.
   window. Where saving or the photos of the Roborock app are off, one line under
   the filters says so. A photo seen at a time the browser cannot show (a store
   changed by hand) keeps its tile, without its time.
+- Websocket API: the pins of a past map (in `roborock_dashboard/record` and
+  `roborock_dashboard/record_map`) carry `photo_uid`, and `roborock_dashboard/photo_update` and
+  `roborock_dashboard/photo_delete` answer `unavailable`, not `not_found`, while
+  the vacuum is not loaded.
 
 ## [0.8.0] - 2026-12-09
 

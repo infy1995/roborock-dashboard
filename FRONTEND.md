@@ -48,8 +48,8 @@ does today.
     the boards give each state. Cleaning: the warnings, the map, "This clean", the
     timeline, "Before that", the parts, the totals. Docked: the warnings, the
     map, the last clean, the Dock, the parts, "Before that", the totals;
-  - the side column (`medium`, and `wide` below 1300px): List on the left (a
-    third of the width, 280 to 340px), the map above Details on the right;
+  - the side column (`medium`, and `wide` below 1300px): List on the left
+    (30% of the width, 280 to 340px), the map above Details on the right;
   - three columns (`wide` and `full`): List and Details 340px, the map in
     the middle, 20px between them. History follows its board there
     (`history-wide`): the map, then the heading and the facts under it in the

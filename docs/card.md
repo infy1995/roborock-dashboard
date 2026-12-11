@@ -7,6 +7,9 @@ nothing on the vacuum. The only things it changes are the saved photos in your
 Home Assistant: you can [add them to favorites and delete them](#photos), and
 with saving on, a photo you open [on the map](#obstacles-on-the-map) is saved,
 except [one deleted before or one that cannot be written](photos.md#a-photo-from-the-map).
+With "Keep maps of past cleans" on, opening a past clean whose map is not kept
+yet may make the integration read and keep it (see
+[Map of the clean](#map-of-the-clean)).
 
 ## Adding it
 
@@ -61,7 +64,7 @@ clean (the details) on the right.
 | Width inside the card | Layout |
 | --- | --- |
 | below 700 px (a phone, most columns of a dashboard) | One column: the warnings, the map, then, while cleaning, "This clean", the timeline, "Before that", the parts and the totals; between cleans the last clean, the Dock, the parts, "Before that" and the totals. |
-| 700 to 1299 px (for example a panel view on a laptop) | The list on the left (a third of the width, 280 to 340 px), on its right the map, and below the map (in this side column) the timeline or the last clean. "Before that" is in the list: above the parts while the vacuum cleans, between the parts and the totals between cleans. |
+| 700 to 1299 px (for example a panel view on a laptop) | The list on the left (30% of the width, 280 to 340 px), on its right the map, and below the map (in this side column) the timeline or the last clean. "Before that" is in the list: above the parts while the vacuum cleans, between the parts and the totals between cleans. |
 | from 1300 px (for example a panel view on a monitor, or on a laptop with the side bar of Home Assistant closed) | Three columns: the list (340 px) on the left, the map in the middle, the timeline or the last clean (340 px) on the right, with "Before that" under it. "Now" is then at most 100rem wide (1600 px at the default text size), in the middle of the card. |
 
 Without a map, the line "No map" stands where the map was and the timeline or
@@ -474,7 +477,7 @@ each with how many photos it holds:
 | --- | --- |
 | All | Every saved photo. Always there. |
 | Favorites | The favorites. Always there; while photos are saved, the one filter that can be empty (with none saved, All shows 0 too). |
-| A kind of obstacle ("Obstacle type": Footwear, Pet, Wire, …) | The photos of that kind. Only kinds with at least one photo have a filter, in the order of their names, "Other" last (obstacles the robot did not name). When the last photo of the kind you chose goes, its filter goes and the card shows All. |
+| A kind of obstacle ("Obstacle type": Footwear, Pet, Wire, …) | The photos of that kind. Only kinds with at least one photo have a filter, in the order of their names, "Other" last (obstacles the robot did not name, or whose code this version does not know). When the last photo of the kind you chose goes, its filter goes and the card shows All. |
 
 Under the filters one line says why no new photos come while photos are listed:
 "Saving is off. …" or "Obstacle photos are off in the Roborock app, so no new
@@ -699,6 +702,6 @@ Settings > Dashboards > Resources.
 
 Features arrive in later versions. Planned, not available yet:
 
-- statistics and consumables with the reset buttons of the core integration;
+- reset buttons for the parts (from the core integration) and more statistics;
 - later, controls (cleaning modes, dock and other settings), each as its own
   reviewed step.
