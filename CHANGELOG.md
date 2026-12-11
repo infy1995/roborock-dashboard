@@ -68,7 +68,15 @@ changes bump the minor version.
   yellow on a dark disc. Deleting from Photos shows the next photo, and a photo
   that was already deleted says so. While the integration is not loaded, a
   change of a photo says that it could not be saved, not that the photo was
-  already deleted.
+  already deleted. Photos stands on the same three zones: its filters at the
+  side (on a phone as chips above the photos), All and Favorites always and then
+  one filter per kind of obstacle that has photos, each with its count; the
+  photos by day in tiles with their name and time on a dark band (square, three
+  in a row, on a phone); and on a wide screen the photo shown beside them, its
+  tile ringed, the newest at first, with "Open full view" to see it over the
+  window. Where saving or the photos of the Roborock app are off, one line under
+  the filters says so. A photo seen at a time the browser cannot show (a store
+  changed by hand) keeps its tile, without its time.
 
 ## [0.8.0] - 2026-12-09
 
