@@ -104,3 +104,20 @@ export function dayLabel(iso: string | null, now: Date, t: Translate, language: 
   // Polish weekdays start in lower case; here the date stands on its own.
   return capitalize(text);
 }
+
+/**
+ * The items, in the order given (newest first), under the local day of each:
+ * the cleans of History and the photos of Photos.
+ */
+export function byDay<T>(items: readonly T[], dateOf: (item: T) => Date): { key: string; date: Date; items: T[] }[] {
+  const days: { key: string; date: Date; items: T[] }[] = [];
+  for (const item of items) {
+    const date = dateOf(item);
+    const key = date.toDateString();
+    if (days.at(-1)?.key !== key) {
+      days.push({ key, date, items: [] });
+    }
+    days.at(-1)!.items.push(item);
+  }
+  return days;
+}

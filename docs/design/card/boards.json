@@ -222,7 +222,7 @@
           "view": "card",
           "tab": "Photos",
           "click": ".photo-tile >> nth=1",
-          "wait": ".media-viewer img, .photo-viewer"
+          "wait": ".media-viewer .viewer-picture img"
         }
       ]
     },
@@ -238,7 +238,7 @@
           "view": "panel",
           "tab": "Photos",
           "click": ".photo-tile >> nth=0",
-          "wait": ".media-viewer img, .photo-viewer"
+          "wait": ".media-viewer .viewer-picture img"
         }
       ]
     },
@@ -252,8 +252,8 @@
         {
           "state": "obstacles",
           "view": "card",
-          "click": [".map-pin.group", ":is(button[aria-label=\"Next photo\"], button:text-is(\"Next\"))"],
-          "wait": ".media-viewer img, .obstacle-frame img"
+          "click": [".map-pin.group", "button[aria-label=\"Next photo\"]"],
+          "wait": ".media-viewer .viewer-picture img"
         }
       ]
     },

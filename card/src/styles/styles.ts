@@ -42,8 +42,14 @@ export const STYLES = `
   /* The secondary text on a section or a tile, which are darker than the card:
      Home Assistant's #727272 is 4.34:1 on the section of a light card. */
   --rr-muted-on-tint: color-mix(in srgb, var(--secondary-text-color) 60%, var(--primary-text-color));
+  /* The favorite yellow, not a theme colour: a named exception of FRONTEND rule 4,
+     as the map's marks. As text or an icon on a light surface it is mixed with
+     the text colour (40% of the yellow: 4.9:1 on a section, 4.7:1 on its tint). */
+  --rr-favorite: #fdd835;
+  --rr-favorite-ink: color-mix(in srgb, var(--rr-favorite) 40%, var(--primary-text-color));
 }
 :host([dark]) {
+  --rr-favorite-ink: var(--rr-favorite);
   --rr-warning-ink: var(--warning-color);
   --rr-warning-ink-strong: var(--warning-color);
   --rr-primary-ink: var(--primary-color);
@@ -831,12 +837,13 @@ dt {
 .map-pin:focus-visible .pin-focus {
   display: inline;
 }
-/* The view of an obstacle (ui/obstacles.tsx), a modal dialog with
-   styles of its own: the forms of the card do not reach it. On a small screen it
-   fills it, as an opened photo fills the card, with "Back" on top; otherwise it
-   is a box in the middle over the dimmed page, closed with its X. Its content
-   fills it, so that a click beside it is one on the dialog itself. */
-.obstacle-dialog {
+/* The photo viewer (ui/media-viewer.tsx), over the card a modal dialog with
+   styles of its own: the forms of the card do not reach it. Where the window is
+   small (600px wide or 500px high) it fills it, with "Back" on top; otherwise
+   it is a box in the middle over the dimmed page, closed with its X. Its content
+   fills it, so that a click beside it is one on the dialog itself. In a low
+   window the dialog is the one box that scrolls; nothing inside it does. */
+.media-viewer {
   box-sizing: border-box;
   width: min(56rem, calc(100vw - 48px));
   max-width: none;
@@ -850,98 +857,237 @@ dt {
   overflow: auto;
   overscroll-behavior: contain;
 }
-.obstacle-dialog::backdrop {
+.media-viewer::backdrop {
   background: rgba(0, 0, 0, 0.55);
 }
-.obstacle-view {
+/* The fade of a box that scrolls (as the zones'), here for the dialog, which is
+   outside the zones. */
+.media-viewer[data-scroll-name][data-more] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+}
+.viewer {
   box-sizing: border-box;
-  min-height: 100%;
-  padding: 8px 16px 20px;
-  container-type: inline-size;
-}
-.obstacle-bar {
   display: flex;
-  justify-content: flex-end;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100%;
+  padding: 16px;
 }
-.obstacle-back {
-  display: none;
-}
-.obstacle-close {
+.viewer-head {
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 12px;
+}
+.viewer-title {
+  flex: 1;
+  min-width: 0;
+}
+.viewer-title h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 22px;
+}
+.viewer-line {
+  margin: 0;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+  line-height: 16px;
+}
+/* The row of the pills under the picture, as high as they are also without them:
+   where a photo is not saved it says so there. */
+.viewer-row {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+}
+.viewer-not-saved {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.viewer-not-saved > .icon {
+  flex: none;
+}
+/* The kind's glyph, white on a disc of its colour, as the pins of the map: those
+   colours keep 3:1 with white in every theme. */
+.viewer-kind {
+  display: grid;
+  flex: none;
+  place-items: center;
   width: 40px;
-  margin-right: -8px;
+  height: 40px;
   border-radius: 50%;
+  color: #fff;
+}
+.icon-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--rr-tile);
   color: var(--primary-text-color);
 }
-.obstacle-close svg {
-  width: 22px;
-  height: 22px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
+.icon-button[aria-disabled] {
+  cursor: default;
 }
-/* The picture whole in a frame of 4:3, as an opened photo is shown. */
-.obstacle-frame {
+.viewer-back {
+  display: none;
+  background: none;
+}
+/* The picture whole in its frame, 16:9, at most 60% of the window high, with
+   Previous and Next over it and where it is among the photos. */
+.viewer-frame {
+  position: relative;
+  touch-action: pan-y;
+}
+.viewer-picture {
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  aspect-ratio: 4 / 3;
-  border-radius: 8px;
-  background: var(--secondary-background-color);
+  aspect-ratio: 16 / 9;
+  max-height: 60vh;
+  max-height: 60dvh;
+  border-radius: 12px;
+  background: #000;
 }
-.obstacle-frame img {
-  display: block;
+.viewer-picture > .photo-frame {
   width: 100%;
   height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+  background: none;
+}
+.viewer-picture .photo-frame img {
   object-fit: contain;
 }
-.obstacle-message {
+.viewer-picture .photo-missing {
+  color: #fff;
+  font-size: 14px;
+  line-height: 20px;
+}
+/* What there is instead of a picture, on the black of the frame. */
+.viewer-message {
+  margin: 0;
   padding: 16px;
-  /* On the tint of the frame: the theme's grey mixed towards the text colour,
-     as Home Assistant's own #727272 is 3.8:1 on #e5e5e5. */
-  color: color-mix(in srgb, var(--secondary-text-color) 60%, var(--primary-text-color));
+  color: #fff;
   text-align: center;
 }
-.obstacle-facts {
-  margin-top: 16px;
+/* Over the picture, whatever it shows: white on a dark see-through disc. */
+.viewer-step {
+  position: absolute;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  margin-top: -24px;
+  background: rgba(20, 20, 20, 0.72);
+  color: #fff;
 }
-.obstacle-facts > .secondary {
-  margin-top: 4px;
+.viewer-step.previous {
+  left: 12px;
 }
-.obstacle-steps {
+.viewer-step.next {
+  right: 12px;
+}
+.viewer-step[aria-disabled] {
+  color: #8a8a8a;
+}
+.viewer-position {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(20, 20, 20, 0.72);
+  color: #fff;
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  transform: translateX(-50%);
+}
+/* Star and delete: pills with the action's words. A starred photo's is in the
+   favorite colour on its tint. */
+.viewer-actions {
   display: flex;
   flex-wrap: wrap;
+  gap: 8px;
+}
+.pill {
+  display: inline-flex;
   align-items: center;
-  gap: 0 16px;
-  margin-top: 8px;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 0 16px 0 12px;
+  border: 1px solid var(--divider-color);
+  border-radius: 999px;
+  color: var(--primary-text-color);
+  font-size: 14px;
+  line-height: 20px;
 }
-.obstacle-steps span {
-  color: var(--secondary-text-color);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
+.pill.favorite {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--rr-favorite) 14%, var(--card-background-color));
+  color: var(--rr-favorite-ink);
 }
-.obstacle-steps button[aria-disabled] {
+.pill.danger {
+  color: var(--error-color, #db4437);
+  font-weight: 500;
+}
+/* While a change is on its way. */
+.pill[aria-disabled] {
   opacity: 0.6;
   cursor: default;
 }
-/* The picture as wide as the box leaves it beside the facts. */
-@container (min-width: 36rem) {
-  .obstacle-body {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(12rem, 16rem);
-    gap: 20px;
-    align-items: start;
-  }
-  .obstacle-facts {
-    margin-top: 0;
-  }
+.viewer-question {
+  padding-top: 12px;
+  border-top: 1px solid var(--divider-color);
+}
+.viewer-question p {
+  margin: 0 0 8px;
+}
+/* The photos around the shown one, at most seven (four on a full screen), none
+   of them cut off: the strip moves with the shown one and never scrolls. */
+.viewer-strip {
+  display: flex;
+  gap: 8px;
+}
+.viewer-strip-item {
+  display: grid;
+  flex: 0 1 88px;
+  place-items: center;
+  min-width: 0;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--rr-tile);
+}
+.viewer-strip-item > .photo-frame {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+.viewer-strip-item > .viewer-kind, .viewer-strip-item .photo-frame > .viewer-kind {
+  width: 32px;
+  height: 32px;
+}
+.viewer-strip-item .photo-frame {
+  display: grid;
+  place-items: center;
+}
+.viewer-strip-item[aria-current] {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
 }
 @media (max-width: 600px), (max-height: 500px) {
-  .obstacle-dialog {
+  .media-viewer {
     width: 100%;
     height: 100%;
     height: 100dvh;
@@ -950,22 +1096,33 @@ dt {
     border-radius: 0;
     box-shadow: none;
   }
-  .obstacle-view {
+  .viewer {
     padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
       max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   }
-  .obstacle-bar {
-    justify-content: flex-start;
+  .viewer-back {
+    display: grid;
   }
-  .obstacle-back {
-    display: block;
-  }
-  .obstacle-close {
+  .viewer-close, .viewer-head > .viewer-kind {
     display: none;
   }
-  /* A low screen: the picture no higher than the screen leaves it. */
-  .obstacle-frame {
-    max-height: calc(100dvh - 72px);
+  .viewer-picture {
+    aspect-ratio: 4 / 3;
+  }
+  /* Four equal places, also for fewer items. */
+  .viewer-strip-item {
+    flex: 0 1 calc((100% - 24px) / 4);
+  }
+  .viewer-step {
+    width: 44px;
+    height: 44px;
+    margin-top: -22px;
+  }
+  .viewer-step.previous {
+    left: 8px;
+  }
+  .viewer-step.next {
+    right: 8px;
   }
 }
 /* Drawn over the picture, which would cover an outline inside the view; one
@@ -1201,8 +1358,7 @@ dt {
 :is(.medium, .wide) .zones-history > .zone-list button:focus-visible {
   outline-offset: -2px;
 }
-/* Whatever a rule below sets as its display: the grid of photos under an
-   opened one stays in the page, hidden. */
+/* Whatever a rule below sets as its display, an element with \`hidden\` is not shown. */
 [hidden] {
   display: none !important;
 }
@@ -1283,10 +1439,9 @@ dt {
   line-height: 16px;
   text-align: center;
 }
-.photo-view .photo-missing {
-  font-size: 14px;
-  line-height: 20px;
-}
+/* A starred photo's mark: the favorite yellow on a dark see-through disc, which
+   keeps 3:1 over a light photo and a dark one alike (the photo behind is not
+   known; 3.4:1 over white). */
 .photo-star {
   position: absolute;
   top: 6px;
@@ -1297,13 +1452,8 @@ dt {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: var(--card-background-color);
-  color: var(--primary-color);
-}
-.photo-star svg, .photo-actions svg {
-  width: 16px;
-  height: 16px;
-  fill: currentColor;
+  background: rgba(0, 0, 0, 0.55);
+  color: var(--rr-favorite);
 }
 .photo-caption {
   display: flex;
@@ -1323,67 +1473,6 @@ dt {
   flex: none;
   color: var(--secondary-text-color);
   font-variant-numeric: tabular-nums;
-}
-/* One photo, whole, as large as a map may be; its facts below it, or beside it
-   where the card has room. */
-.photo-view > .photo-frame {
-  width: min(100%, calc(var(--map-max-height, 28rem) * 4 / 3));
-}
-.photo-view > .photo-frame img {
-  object-fit: contain;
-}
-.photo-facts {
-  margin-top: 16px;
-}
-.photo-facts > .secondary {
-  margin-top: 4px;
-}
-.photo-facts > .notice {
-  margin-top: 12px;
-}
-.photo-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 20px;
-  margin-top: 8px;
-}
-.photo-actions button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.photo-actions svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linejoin: round;
-}
-.photo-actions .starred svg {
-  fill: currentColor;
-}
-/* While a change is on its way. */
-.photo-actions button[aria-disabled] {
-  opacity: 0.6;
-  cursor: default;
-}
-.photo-question {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--divider-color);
-}
-.photo-question .danger {
-  color: var(--error-color, #db4437);
-  font-weight: 500;
-}
-/* The picture as wide as its cap allows, the facts right beside it in the rest. */
-.split .photo-view, .medium .photo-view, .wide .photo-view {
-  display: grid;
-  grid-template-columns: minmax(0, calc(var(--map-max-height, 28rem) * 4 / 3)) minmax(14rem, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-.split .photo-facts, .medium .photo-facts, .wide .photo-facts {
-  margin-top: 0;
 }
 /* The zones of a panel (ui/panel-layout.tsx): List, Stage and Details, always
    the three wrappers in this order, placed by the form of the shell. Blocks are

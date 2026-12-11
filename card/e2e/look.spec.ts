@@ -213,6 +213,41 @@ const faint = (panel: Element) => {
       found.push(`${name} ${seen.toFixed(2)} < ${least}: ${getComputedStyle(element).color} on ${back.map(Math.round)}`);
     }
   };
+  // A mark over a photo, whose colours are not known: the disc it stands on
+  // composited over white and over black, the light and the dark extremes.
+  const onPhoto = (element: Element, least: number) => {
+    const disc = element.closest('.photo-star, .viewer-step, .viewer-position')!;
+    for (const base of [[255, 255, 255, 1], [0, 0, 0, 1]] as Rgba[]) {
+      const back = over(parse(getComputedStyle(disc).backgroundColor), base);
+      const seen = ratio(over(parse(getComputedStyle(element).color), back), back);
+      if (seen < least) {
+        found.push(`${disc.className} ${seen.toFixed(2)} < ${least} over ${base.slice(0, 3)}`);
+      }
+    }
+  };
+  // The photo viewer, over the card: its line, the pills (the favourite's ink
+  // on its tint), the kind's glyph on its colour and its round buttons; over
+  // the picture, Previous, Next (not those at the ends, which do nothing) and
+  // the position.
+  if (panel.matches('dialog.media-viewer')) {
+    for (const element of panel.querySelectorAll('.viewer-title h2, .viewer-line, .pill')) {
+      if (shown(element)) {
+        check(element, 4.5);
+      }
+    }
+    for (const element of panel.querySelectorAll(
+      '.pill svg.icon, .viewer-kind svg.icon, .viewer-close svg.icon, .viewer-back svg.icon',
+    )) {
+      if (shown(element)) {
+        check(element, 3);
+      }
+    }
+    for (const element of panel.querySelectorAll('.viewer-step:not([aria-disabled]) svg.icon')) {
+      onPhoto(element, 3);
+    }
+    onPhoto(panel.querySelector('.viewer-position')!, 4.5);
+    return found;
+  }
   // The header and the tabs are outside the panel and its sections: the pill,
   // the battery, the name and each tab's label at 4.5:1, a tab's icon at 3:1.
   if (panel.matches('header, nav')) {
@@ -247,6 +282,12 @@ const faint = (panel: Element) => {
   for (const element of panel.querySelectorAll('.clean-head .result-mark svg.icon, .back svg.icon')) {
     if (shown(element)) {
       check(element, 3);
+    }
+  }
+  // The star of a starred photo on its disc.
+  for (const element of panel.querySelectorAll('.photo-star svg.icon')) {
+    if (shown(element)) {
+      onPhoto(element, 3);
     }
   }
   // The photo filters, the pressed one on its fill included.
@@ -302,6 +343,9 @@ for (const [theme, secondary] of [
       results: 0,
       chevrons: 0,
       back: 0,
+      // The photo viewer over the Photos tab, on a starred photo.
+      viewer: 0,
+      stars: 0,
     };
     for (const state of ['photos', 'warnings', 'cleaning'] as const) {
       const card = await openDemo(page, { view: 'panel', state, theme });
@@ -349,6 +393,18 @@ for (const [theme, secondary] of [
           seen.historyStats += await panel.locator('.zones-history .stat').count();
           await panel.locator('.back').click();
         }
+        if (name === 'Photos') {
+          seen.stars += await panel.locator('.photo-star svg.icon').count();
+          // A starred photo, so that "Remove from favorites" is in the favourite's ink.
+          await panel.locator('.photo-tile', { has: page.locator('.photo-star') }).first().click();
+          const dialog = card.locator('dialog.media-viewer');
+          await expect(dialog.getByRole('button', { name: 'Remove from favorites' })).toBeVisible();
+          await expect(dialog.locator('.viewer-picture img')).toHaveJSProperty('complete', true);
+          expect(await dialog.evaluate(faint), `${state} ${name}: the viewer`).toEqual([]);
+          seen.viewer += await dialog.locator('.viewer-line').count();
+          await page.keyboard.press('Escape');
+          await expect(dialog).toBeHidden();
+        }
         const warnings = panel.locator('.step.warning');
         seen.warnings += await warnings.count();
         // A problem is told by its colour and icon, with no underline.
@@ -371,6 +427,8 @@ for (const [theme, secondary] of [
     expect(seen.historyStats, "History's tiles seen").toBeGreaterThan(0);
     expect(seen.dayLabels, 'day labels seen').toBeGreaterThan(0);
     expect(seen.results, "the heading's result seen").toBeGreaterThan(0);
+    expect(seen.viewer, 'photo viewer seen').toBeGreaterThan(0);
+    expect(seen.stars, 'stars of the photos seen').toBeGreaterThan(0);
     if (testInfo.project.name === 'phone') {
       expect(seen.chevrons, 'chevrons of the rows seen').toBeGreaterThan(0);
       expect(seen.back, 'way back seen').toBeGreaterThan(0);

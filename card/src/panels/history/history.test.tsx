@@ -1514,7 +1514,7 @@ describe('history map', () => {
   const pins = (root: ParentNode) => [...root.querySelectorAll<HTMLButtonElement>('.map-pin')];
   const note = (root: ParentNode) => root.querySelector('.past-map-note, .no-map')?.textContent;
   const dialog = (root: ParentNode) => root.querySelector<HTMLDialogElement>('dialog')!;
-  const message = (root: ParentNode) => root.querySelector('.obstacle-message')?.textContent;
+  const message = (root: ParentNode) => root.querySelector('.viewer-message')?.textContent;
   const lines = (): string[] => debug.mock.calls.map((call: unknown[]) => call.join(' '));
   const unavailable = (reason: PastMapView & { kind: 'fallback' }): Partial<DashboardData> => ({
     usePastMap: () => reason,
@@ -1571,11 +1571,11 @@ describe('history map', () => {
     await settle(() => pins(root)[0].click());
     expect(dialog(root).open).toBe(true);
     // At once, from the link of the payload.
-    const photoImage = dialog(root).querySelector<HTMLImageElement>('.obstacle-frame img')!;
+    const photoImage = dialog(root).querySelector<HTMLImageElement>('.viewer-picture img')!;
     expect(photoImage.getAttribute('src')).toBe(PET.photo_url);
     expect(photoImage.alt).toBe('Pet');
     expect(message(root)).toBeUndefined();
-    expect(texts(dialog(root), '.obstacle-facts > .secondary')).toEqual(['Accuracy 86%']);
+    expect(texts(dialog(root), '.viewer-line')).toEqual(['Accuracy 86%']);
     await settle();
     expect(photo).not.toHaveBeenCalled();
     expect(lines().join('\n')).not.toContain('authSig');
@@ -1655,7 +1655,7 @@ describe('history map', () => {
     const root = await showMap();
     await loadMap(root);
     await settle(() => pins(root)[0].click());
-    await settle(() => root.querySelector<HTMLButtonElement>('.obstacle-back')!.click());
+    await settle(() => root.querySelector<HTMLButtonElement>('.viewer-back')!.click());
     await settle();
     expect(dialog(root).open).toBe(false);
     expect(document.activeElement).toBe(pins(root)[0]);

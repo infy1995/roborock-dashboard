@@ -2,7 +2,17 @@ import type { Part } from '../data/facts';
 import type { RecordSummary } from '../data/types';
 import { createTranslator } from '../i18n';
 import { mount } from '../testing/fake-hass';
-import { Chip, CleanHeadline, FactList, PartRow, RecordRow, ResultMark, Stat, StatGrid } from './blocks';
+import {
+  Chip,
+  CleanHeadline,
+  FactList,
+  IconButton,
+  PartRow,
+  RecordRow,
+  ResultMark,
+  Stat,
+  StatGrid,
+} from './blocks';
 import { ICONS } from './icons';
 import { Section } from './section';
 
@@ -285,5 +295,31 @@ describe('the chip', () => {
     expect(two.querySelector('.chip-dot')).toBeNull();
     // The dot may have a colour of its own, apart from the tone.
     expect(three.querySelector('.chip-dot')!.className).toBe('chip-dot success');
+  });
+});
+
+describe('an icon button', () => {
+  it('names itself, hides its icon and calls its action', async () => {
+    const onClick = vi.fn();
+    const root = await mount(<IconButton icon="close" label="Close" onClick={onClick} class="extra" />);
+    const button = root.querySelector('button')!;
+    expect(button.getAttribute('aria-label')).toBe('Close');
+    expect(button.className).toBe('icon-button extra');
+    expect(button.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
+    expect(path(button)).toBe(ICONS.close);
+    expect(button.hasAttribute('aria-disabled')).toBe(false);
+    button.click();
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays focusable when disabled, and a press does nothing', async () => {
+    const onClick = vi.fn();
+    const root = await mount(<IconButton icon="next" label="Next photo" onClick={onClick} disabled />);
+    const button = root.querySelector('button')!;
+    expect(button.className).toBe('icon-button');
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.disabled).toBe(false);
+    button.click();
+    expect(onClick).not.toHaveBeenCalled();
   });
 });

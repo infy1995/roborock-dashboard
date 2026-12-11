@@ -165,3 +165,12 @@ export function markScrolling(root: HTMLElement): void {
     next?.focus({ preventScroll: true });
   }
 }
+
+/**
+ * Sets `data-more` on a box that scrolls while more lies below it, for a box that
+ * has a name and a role of its own (the dialog of the photo viewer), which
+ * `markScrolling` would make a region.
+ */
+export function markMore(box: HTMLElement): void {
+  box.toggleAttribute(MORE, moreBelow(box));
+}

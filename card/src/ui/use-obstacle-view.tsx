@@ -1,13 +1,13 @@
-// The state around the pins of a map and the view of one obstacle, which "Now" and
-// "History" share: which obstacle the view shows, the steps through those a pin
-// held, the pin with the focus, and what is logged of it.
+// The state around the pins of a map and the viewer of their obstacles, which
+// "Now" and "History" share: which obstacle the viewer shows, the steps through
+// those a pin held, the pin with the focus, and what is logged of it.
 import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { DashboardData } from '../card/panels';
 import type { MapObstacles } from '../data/types';
 import type { Translate } from '../i18n';
 import type { OverlayPlace } from './map-picture';
-import { type FocusedPin, forgetPin, ObstaclePins, ObstacleView } from './obstacles';
+import { type FocusedPin, forgetPin, ObstaclePins } from './obstacles';
+import { type PinData, PinViewer } from './pin-viewer';
 
 /** The obstacles the view was opened with, the one it shows, and which showing that is. */
 interface Opened {
@@ -17,7 +17,7 @@ interface Opened {
 }
 
 export interface ObstacleViewParts {
-  /** The dialog of the view. Always in the page, so that it keeps its state. */
+  /** The dialog of the viewer. Always in the page, so that it keeps its state. */
   view: ComponentChildren;
   /** The pins, for the `overlay` of the map. */
   overlay(place: OverlayPlace): ComponentChildren;
@@ -28,7 +28,7 @@ export interface ObstacleViewParts {
 }
 
 /**
- * The pins of `obstacles` and the view they open. Call it above whatever may
+ * The pins of `obstacles` and the viewer they open. Call it above whatever may
  * replace the map, so that a view that is open stays when it does. The view
  * closes when its own obstacle leaves the map; the others it was opened with are
  * stepped through, and one that left does not come back into the steps.
@@ -38,13 +38,15 @@ export function useObstacleView({
   data,
   preview,
   t,
+  language,
 }: {
   /** What the map has: null for none, undefined where it cannot tell. */
   obstacles: MapObstacles | null | undefined;
-  data: Pick<DashboardData, 'obstaclePhoto'>;
+  data: PinData;
   /** True while the card is shown in the card editor or picker. */
   preview: boolean;
   t: Translate;
+  language: string;
 }): ObstacleViewParts {
   const [opened, setOpened] = useState<Opened | null>(null);
   const showings = useRef(0);
@@ -60,7 +62,6 @@ export function useObstacleView({
   // Those of the view that are still on the map; it closes when its own leaves.
   const left = opened ? opened.keys.filter((key) => items.some((item) => item.key === key)) : [];
   const shown = opened && left.includes(opened.key) ? opened.key : null;
-  const obstacle = items.find((item) => item.key === shown) ?? null;
   const gone = useRef<Opened | null>(null);
   useLayoutEffect(() => {
     if (opened && !shown) {
@@ -75,23 +76,17 @@ export function useObstacleView({
     }
   });
   const view = (
-    <ObstacleView
+    <PinViewer
       key="obstacle-view"
-      obstacle={obstacle}
-      index={shown ? left.indexOf(shown) : 0}
-      count={left.length}
+      obstacles={left.map((key) => items.find((item) => item.key === key)!)}
+      shown={shown}
       showing={opened?.showing ?? 0}
-      onStep={(by) =>
-        setOpened({
-          ...opened!,
-          key: left[left.indexOf(shown!) + by],
-          showing: (showings.current += 1),
-        })
-      }
+      onStep={(key) => setOpened({ ...opened!, key, showing: (showings.current += 1) })}
       // A view opened since then stays.
       onClosed={(closed) => setOpened((now) => (now && now.showing !== closed ? now : null))}
       data={data}
       t={t}
+      language={language}
     />
   );
   const overlay = (place: OverlayPlace) => (
@@ -100,7 +95,7 @@ export function useObstacleView({
       place={place}
       preview={preview}
       onOpen={(keys) => {
-        console.debug('roborock-dashboard-card: obstacle view opened, %s obstacles', keys.length);
+        console.debug('roborock-dashboard-card: viewer: opened from %s, %s items', 'pin', keys.length);
         setOpened({ keys, key: keys[0], showing: (showings.current += 1) });
       }}
       logged={logged}

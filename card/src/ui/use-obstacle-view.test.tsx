@@ -3,6 +3,7 @@ import type { MapObstacles } from '../data/types';
 import { createTranslator } from '../i18n';
 import { mount, settle } from '../testing/fake-hass';
 import type { OverlayPlace } from './map-picture';
+import type { PinData } from './pin-viewer';
 import { useObstacleView, type ObstacleViewParts } from './use-obstacle-view';
 
 const t = createTranslator('en');
@@ -30,7 +31,8 @@ describe('the state around the pins of a map', () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
     const parts: ObstacleViewParts[] = [];
     function Two() {
-      const props = { obstacles, data: { obstaclePhoto: vi.fn() }, preview: false, t };
+      const data = { obstaclePhoto: vi.fn() } as unknown as PinData;
+      const props = { obstacles, data, preview: false, t, language: 'en' };
       parts[0] = useObstacleView(props);
       parts[1] = useObstacleView(props);
       return (
