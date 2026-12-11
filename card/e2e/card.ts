@@ -198,7 +198,8 @@ export async function loadedMap(card: Locator): Promise<Locator> {
  * `tag.class` of every element of the card that ends right of the card itself,
  * looked for in its shadow roots and in those below them. What an ancestor cuts
  * off (`hidden` or `clip`, not what can be scrolled to) does not count: the
- * picture of the map is wider than the view that shows it.
+ * picture of the map is wider than the view that shows it. The photo viewer, a
+ * modal dialog over the window, is not in the card and does not count.
  */
 export function sticking(card: Locator): Promise<string[]> {
   return card.evaluate((host) => {
@@ -206,6 +207,10 @@ export function sticking(card: Locator): Promise<string[]> {
     const found: string[] = [];
     const look = (root: ShadowRoot) => {
       for (const element of root.querySelectorAll('*')) {
+        // The photo viewer over the card stands over the window, not in the card.
+        if (element.closest('dialog:modal')) {
+          continue;
+        }
         const { width, right } = element.getBoundingClientRect();
         let shown = right;
         for (let up = element.parentElement; up; up = up.parentElement) {

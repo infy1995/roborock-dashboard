@@ -54,8 +54,12 @@ export default defineConfig(({ command }) => ({
         // What turns the payloads into what the card shows.
         'src/format/**': CRITICAL,
         'src/card/config.ts': CRITICAL,
-        // A tap on an obstacle asks the robot for its photo.
+        // The pins of a map and the focus that stays with them.
         'src/ui/obstacles.tsx': CRITICAL,
+        // A tap on an obstacle asks the robot for its photo; star and delete from a pin.
+        'src/ui/pin-viewer.tsx': CRITICAL,
+        // The one photo viewer: its guards, its focus, star and delete.
+        'src/ui/media-viewer.tsx': CRITICAL,
         // The state around the pins and their view, shared by Now and History.
         'src/ui/use-obstacle-view.tsx': CRITICAL,
         // The map of a past clean in History, and the ways it can be missing.

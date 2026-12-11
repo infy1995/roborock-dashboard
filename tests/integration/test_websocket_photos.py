@@ -253,8 +253,9 @@ async def test_a_change_is_refused_with_a_reason(  # noqa: PLR0913, PLR0917 - fi
         invalid = await _ask(client, command, entity, uid=uid, **values)
         assert invalid["error"]["code"] == "invalid_format"
 
+    # A vacuum that is not loaded is not a photo that is gone: nothing was checked.
     other = await _ask(client, command, "vacuum.nothing", uid=UIDS[0], **values)
-    assert other["error"]["code"] == "not_found"
+    assert other["error"]["code"] == "unavailable"
 
     async def refuse(*_: Any, **__: Any) -> None:
         raise OSError

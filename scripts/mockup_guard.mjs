@@ -29,6 +29,12 @@ const PAGE_PADDING = 16;
 // What shows that a tab has its content.
 const TAB_READY = { Now: '.zones', History: '.record', Photos: '.photo-tile' };
 const TIMEOUT = 15_000;
+// Between two clicks of a shot: past the 500 ms (QUICK of the viewer) in which a
+// click right after the viewer opened is ignored.
+const CLICK_GAP = 600;
+
+/** The selectors a shot clicks, in order: its `click` is one string or a list. */
+const clicksOf = (shot) => [shot.click ?? []].flat();
 const THEMES = ['light', 'dark'];
 
 function parseArgs(argv) {
@@ -243,8 +249,13 @@ async function renderDemo(browser, demoUrl, shot, theme, width, height) {
       await card.getByRole('button', { name: shot.tab, exact: true }).click();
       await card.locator(TAB_READY[shot.tab] ?? 'nav').first().waitFor({ timeout: TIMEOUT });
     }
-    if (shot.click) {
-      await card.locator(shot.click).click();
+    // One selector, or a list clicked in order. The viewer ignores a click that
+    // comes right after it opened, so a second click waits past that.
+    for (const [index, selector] of clicksOf(shot).entries()) {
+      if (index > 0) {
+        await page.waitForTimeout(CLICK_GAP);
+      }
+      await card.locator(selector).click();
     }
     if (shot.wait) {
       await card.locator(shot.wait).first().waitFor({ timeout: TIMEOUT });
@@ -355,7 +366,7 @@ async function main() {
                   : board.height;
               const demo = await renderDemo(browser, options.demo, shot, theme, width, height);
               notes.push(...demo.notes.map((note) => `demo ${theme} ${shot.state}: ${note}`));
-              const steps = [shot.tab && `tab ${shot.tab}`, shot.click && `click ${shot.click}`]
+              const steps = [shot.tab && `tab ${shot.tab}`, ...clicksOf(shot).map((click) => `click ${click}`)]
                 .filter(Boolean)
                 .join(', ');
               columns.push({

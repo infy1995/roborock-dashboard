@@ -88,7 +88,11 @@ state of a board says so (FRONTEND rule 10).
   integration answered) send `fetch: false`; only opening a record may let the
   integration ask the robot, also when that read is repeated because the
   integration never answered it. The card asks for the photo of an obstacle only
-  when the user selects or steps to it, once.
+  when the user selects or steps to it, once; the strip of the photo viewer, the
+  saved state of a pin and the Photos tab ask the robot for nothing. The card
+  offers star and delete only on a photo Home Assistant saved (in the list of
+  saved photos), from Photos and from a pin alike, and logs no photo uid, record
+  id or link.
 - Do not put device ids into anything persisted (store keys and contents, entry
   data); use a hash. The one existing exception is the entity `unique_id`, which
   contains the full device id (`duid`) and must not be changed.

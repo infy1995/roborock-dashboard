@@ -90,18 +90,26 @@ export const TALL = '(min-height: 650px)';
  * stylesheet asks the same.
  */
 export function useTall(): boolean {
-  const [tall, setTall] = useState(true);
+  return useWindowMatches(TALL, true);
+}
+
+/**
+ * Whether the window matches a media query, followed as it changes; `otherwise`
+ * where the browser cannot say.
+ */
+export function useWindowMatches(media: string, otherwise: boolean): boolean {
+  const [matches, setMatches] = useState(otherwise);
 
   useLayoutEffect(() => {
     if (typeof matchMedia === 'undefined') {
       return;
     }
-    const query = matchMedia(TALL);
-    const follow = () => setTall(query.matches);
+    const query = matchMedia(media);
+    const follow = () => setMatches(query.matches);
     query.addEventListener('change', follow);
     follow();
     return () => query.removeEventListener('change', follow);
-  }, []);
+  }, [media]);
 
-  return tall;
+  return matches;
 }

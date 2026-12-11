@@ -2,7 +2,7 @@
 import { useId, useLayoutEffect, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { HistoryPayload, RecordSummary } from '../../data/types';
-import { beganAt, dayLabel, formatTime } from '../../format/dates';
+import { beganAt, byDay, dayLabel, formatTime } from '../../format/dates';
 import { typeName } from '../../format/labels';
 import { formatArea, formatDuration } from '../../format/values';
 import type { Translate } from '../../i18n';
@@ -73,19 +73,15 @@ function Row({
  * that is one word (`aria-labelledby` reads a list of ids): its local date, or
  * `none` for the cleans without a begin.
  */
-function byDay(records: RecordSummary[]) {
-  const days: { key: string; id: string; records: RecordSummary[] }[] = [];
-  for (const record of records) {
-    const date = new Date(beganAt(record));
-    const key = date.toDateString();
-    if (days.at(-1)?.key !== key) {
-      const id =
-        record.begin === null ? 'none' : `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
-      days.push({ key, id, records: [] });
-    }
-    days.at(-1)!.records.push(record);
-  }
-  return days;
+function cleansByDay(records: RecordSummary[]) {
+  return byDay(records, (record) => new Date(beganAt(record))).map(({ key, date, items }) => ({
+    key,
+    id:
+      items[0].begin === null
+        ? 'none'
+        : `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`,
+    records: items,
+  }));
 }
 
 function Cleans({
@@ -185,7 +181,7 @@ function Cleans({
       {sorted.length > 0 && (
         // One section; each day a group named by its quiet label, not a heading.
         <Section class="cleans">
-          {byDay(sorted).map((day) => (
+          {cleansByDay(sorted).map((day) => (
             <div class="day" key={day.key} role="group" aria-labelledby={`${ids}-${day.id}`}>
               <span class="day-label" id={`${ids}-${day.id}`}>
                 {dayLabel(day.records[0].begin, now, t, language)}

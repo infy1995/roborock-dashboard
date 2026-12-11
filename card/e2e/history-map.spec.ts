@@ -184,24 +184,28 @@ for (const where of ['panel', 'narrow'] as const) {
     tag: '@desktop',
   }, () => {
 
-    test('a tap on a pin hits the pin and shows its photo or says there is none', async ({
+    test('a tap on a pin hits the pin and shows its saved photo with star and delete, or says there is none', async ({
       page,
     }) => {
       const card = await openClean(page, where);
-      const dialog = card.locator('dialog.obstacle-dialog');
+      const dialog = card.locator('dialog.media-viewer');
       const pin = (name: RegExp) =>
         card.locator('.past-map .map-pin').and(card.getByRole('button', { name }));
       // `click` waits until the pin is what the click would reach.
       await pin(/^Pet/).click();
       await expect(dialog).toBeVisible();
       await expect(dialog.getByRole('heading')).toHaveText('Pet');
-      const photo = dialog.locator('.obstacle-frame img');
+      const photo = dialog.locator('.viewer-picture img');
       await expect(photo).toHaveJSProperty('complete', true);
       expect(await photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+      // Its photo is saved: it can be starred and deleted here as in Photos.
+      await expect(dialog.getByRole('button', { name: 'Add to favorites' })).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Delete' })).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(dialog).toBeHidden();
       await pin(/^Wire/).click();
-      await expect(dialog.locator('.obstacle-message')).toHaveText('No photo');
+      await expect(dialog.locator('.viewer-message')).toHaveText('No photo');
+      await expect(dialog.locator('.viewer-actions')).toHaveCount(0);
       await page.keyboard.press('Escape');
       await expect(dialog).toBeHidden();
     });

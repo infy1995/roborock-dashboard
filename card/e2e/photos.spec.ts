@@ -1,5 +1,5 @@
-// The obstacle photos: the grid by day with its filters, a photo opened in its
-// place, the star and the delete, and coming back to the same place. The demo's
+// The obstacle photos: the grid by day with its filters, a photo opened in the
+// viewer over it, the delete, and coming back to the same place. The demo's
 // pictures are drawings.
 import type { Locator, Page } from '@playwright/test';
 import { drawn, expect, openDemo, setWidth, shot, sticking, test } from './card';
@@ -20,6 +20,13 @@ const tiles = (card: Locator) => card.locator('.photo-tile');
 const filter = (card: Locator, name: string) =>
   card.locator('.photo-filters').getByRole('button', { name, exact: true });
 const pageY = (page: Page) => page.evaluate(() => scrollY);
+const viewer = (card: Locator) => card.locator('dialog.media-viewer');
+
+/**
+ * Longer than a click right after the viewer opened is taken for one of the
+ * double click that opened it (`QUICK` of media-viewer.tsx), and ignored.
+ */
+const afterOpening = (page: Page) => page.waitForTimeout(600);
 
 /** Whether the picture of an element has loaded and is drawn. */
 const loaded = (image: Locator) =>
@@ -79,11 +86,12 @@ test('the photos are by day, newest first, with filters', async ({ page }, testI
   await expect(tiles(card)).toHaveCount(ALL);
 });
 
-test('a photo opens in the place of the grid, and Back returns to the same place', async ({
+test('a photo opens over the grid, steps, and closing it focuses the tile of the photo shown last in the same place', { tag: '@desktop' }, async ({
   page,
 }, testInfo) => {
   const card = await openPhotos(page);
-  // One column of the page, which scrolls.
+  // One column of the page, which scrolls; the window is wide, so the viewer is
+  // the box in the middle, not the full screen.
   await setWidth(page, 500);
   await drawn(page);
   const opened = tiles(card).nth(20);
@@ -95,27 +103,33 @@ test('a photo opens in the place of the grid, and Back returns to the same place
   const image = await opened.locator('img').elementHandle();
   await opened.click();
 
-  const viewer = card.locator('.photo-viewer');
-  await expect(viewer.getByRole('heading', { level: 2 })).toHaveText(name.split(',')[0]);
-  await expect(viewer.locator('.photo-facts .secondary')).toHaveText([
-    'Friday 12 June, 13:00',
-    'Accuracy 63%',
-  ]);
-  await expect(card.getByRole('button', { name: 'Back', exact: true })).toBeFocused();
-  await expect(card.locator('.photo-grid')).toBeHidden();
-  await expect.poll(() => loaded(viewer.locator('img'))).toBe(true);
-  // Its picture is 8:3, not the 4:3 of its frame, and shown whole.
-  const natural = await viewer
-    .locator('img')
-    .evaluate((element: HTMLImageElement) => element.naturalWidth / element.naturalHeight);
+  const dialog = viewer(card);
+  await expect(dialog.getByRole('heading', { level: 2 })).toHaveText(name.split(',')[0]);
+  await expect(dialog.locator('.viewer-line')).toHaveText('Friday 12 June, 13:00, accuracy 63%');
+  await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+  const shown = (await dialog.boundingBox())!;
+  expect(shown.width).toBeLessThan(1440 - 40);
+  // The grid is not hidden under it.
+  await expect(card.locator('.photo-grid')).toBeVisible();
+  const picture = dialog.locator('.viewer-picture img');
+  await expect.poll(() => loaded(picture)).toBe(true);
+  // Its picture is 8:3, not the 16:9 of its frame, and shown whole.
+  const natural = await picture.evaluate(
+    (element: HTMLImageElement) => element.naturalWidth / element.naturalHeight,
+  );
   expect(natural).toBeCloseTo(8 / 3);
-  expect(await whole(viewer.locator('img'))).toBe(true);
+  expect(await whole(picture)).toBe(true);
   expect(await sticking(card)).toEqual([]);
   await shot(card, testInfo, 'photo-viewer');
 
-  await card.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(viewer).toHaveCount(0);
-  await expect(opened).toBeFocused();
+  // A step, then Close: the browser gives the focus back to the tile that
+  // opened it, and the card moves it to the tile of the photo shown last.
+  await afterOpening(page);
+  await dialog.getByRole('button', { name: 'Next photo', exact: true }).click();
+  await expect(dialog.locator('.viewer-position')).toHaveText(`22 of ${ALL}`);
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(tiles(card).nth(21)).toBeFocused();
   expect(Math.abs((await pageY(page)) - before)).toBeLessThanOrEqual(1);
   // The grid stayed under the photo: its pictures are the same elements.
   expect(await image!.evaluate((element) => element.isConnected)).toBe(true);
@@ -134,7 +148,7 @@ test('in a card narrower than a tile the tiles fit it', async ({ page }) => {
   expect(tile.x + tile.width).toBeLessThanOrEqual(room.x + room.width + 0.5);
 });
 
-test('in the panel view the list keeps its place too @desktop', async ({ page }) => {
+test('in the panel view the grid keeps its scroll under the viewer', { tag: '@desktop' }, async ({ page }) => {
   const card = await openPhotos(page, { view: 'panel' });
   await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
   // The photos scroll in their own region, under the tabs.
@@ -146,9 +160,10 @@ test('in the panel view the list keeps its place too @desktop', async ({ page })
   expect(before).toBeGreaterThan(0);
   const image = await opened.locator('img').elementHandle();
   await opened.click();
-  await expect(card.getByRole('button', { name: 'Back', exact: true })).toBeFocused();
+  await expect(viewer(card).getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+  expect(await panel.evaluate((element) => element.scrollTop)).toBe(before);
   expect(await sticking(card)).toEqual([]);
-  await card.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.keyboard.press('Escape');
   await expect(opened).toBeFocused();
   expect(
     Math.abs((await panel.evaluate((element) => element.scrollTop)) - before),
@@ -156,74 +171,42 @@ test('in the panel view the list keeps its place too @desktop', async ({ page })
   expect(await image!.evaluate((element) => element.isConnected)).toBe(true);
 });
 
-test('a star is added, and removing an old one asks first', async ({ page }, testInfo) => {
-  const card = await openPhotos(page);
-  await tiles(card).nth(0).click();
-  await card.getByRole('button', { name: 'Add to favorites', exact: true }).click();
-  await expect(card.getByRole('button', { name: 'Remove from favorites', exact: true })).toBeFocused();
-  await card.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(tiles(card).nth(0).locator('.photo-star')).toHaveCount(1);
-
-  // Twelve days old, beyond the keeping time of a week.
-  await tiles(card).last().click();
-  await expect(card.locator('.photo-facts .secondary').first()).toHaveText(
-    'Wednesday 3 June, 10:30',
-  );
-  await card.getByRole('button', { name: 'Remove from favorites', exact: true }).click();
-  const question = card.locator('.photo-question');
-  const text = 'Outside favorites, this photo will be deleted. Remove it from favorites?';
-  await expect(question.locator('p')).toHaveText(text);
-  // Named by its text, which a screen reader says as the focus enters it.
-  await expect(card.getByRole('group', { name: text })).toBeVisible();
-  await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
-  expect(await sticking(card)).toEqual([]);
-  await shot(card, testInfo, 'photo-unstar-question');
-  await page.keyboard.press('Enter');
-  await expect(question).toHaveCount(0);
-  await expect(card.getByRole('button', { name: 'Remove from favorites', exact: true })).toBeFocused();
-  await card.getByRole('button', { name: 'Remove from favorites', exact: true }).click();
-  await question.getByRole('button', { name: 'Remove from favorites' }).click();
-  await expect(card.getByRole('button', { name: 'Add to favorites', exact: true })).toBeVisible();
-});
-
-test('a delete asks first, and the focus goes to the next photo', async ({ page }) => {
+test('a delete asks first, then the viewer shows the next photo', async ({ page }) => {
   const card = await openPhotos(page);
   await tiles(card).nth(2).click();
-  await card.getByRole('button', { name: 'Delete', exact: true }).click();
-  const question = card.locator('.photo-question');
+  await afterOpening(page);
+  const dialog = viewer(card);
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  const question = dialog.locator('.viewer-question');
   await expect(question.locator('p')).toHaveText('Delete this photo?');
-  await expect(card.getByRole('group', { name: 'Delete this photo?' })).toBeVisible();
+  await expect(dialog.getByRole('group', { name: 'Delete this photo?' })).toBeVisible();
   await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await question.getByRole('button', { name: 'Cancel' }).click();
-  await expect(card.getByRole('button', { name: 'Delete', exact: true })).toBeFocused();
-  await card.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Delete', exact: true })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await question.getByRole('button', { name: 'Delete' }).click();
-  await expect(card.locator('.photo-viewer')).toHaveCount(0);
+  // The next photo, in its place among those that are left, the focus on Close.
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('heading', { level: 2 })).toHaveText('Plastic bag');
+  await expect(dialog.locator('.viewer-position')).toHaveText(`3 of ${ALL - 1}`);
+  // Close, or Back where the viewer fills the screen.
+  await expect(dialog.locator('.viewer-head .icon-button:visible')).toBeFocused();
   await expect(tiles(card)).toHaveCount(ALL - 1);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
   await expect(tiles(card).nth(2)).toHaveAccessibleName('Plastic bag, 00:30');
   await expect(tiles(card).nth(2)).toBeFocused();
 });
 
-test('a change that cannot be saved says so and changes nothing', async ({ page }) => {
-  const card = await openPhotos(page, { state: 'photos-refused' });
-  await tiles(card).nth(0).click();
-  await card.getByRole('button', { name: 'Add to favorites', exact: true }).click();
-  await expect(card.getByRole('alert')).toHaveText('The change could not be saved (unavailable).');
-  await expect(card.getByRole('button', { name: 'Add to favorites', exact: true })).toBeVisible();
-  // Back takes the notice with the photo.
-  await card.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(card.getByRole('alert')).toHaveCount(0);
-});
-
-test('a refusal that comes after Back is shown over the photos', async ({ page }) => {
+test('a refusal that comes after the viewer closed is shown over the photos', async ({ page }) => {
   const card = await openPhotos(page, { state: 'photos-refused' });
   await tiles(card).nth(0).click();
   // Both clicks at once, before the answer comes.
-  await card.locator('.photo-viewer').evaluate((viewer) => {
-    viewer.querySelector<HTMLButtonElement>('.photo-actions button')!.click();
-    viewer.querySelector<HTMLButtonElement>('.back')!.click();
+  await viewer(card).evaluate((dialog) => {
+    dialog.querySelector<HTMLButtonElement>('.viewer-actions button')!.click();
+    dialog.querySelector<HTMLButtonElement>('.viewer-close')!.click();
   });
-  await expect(card.locator('.photo-viewer')).toHaveCount(0);
+  await expect(viewer(card)).toBeHidden();
   const notice = card.locator('.photo-grid').getByRole('alert');
   // It names the photo it is about.
   await expect(notice).toHaveText(
@@ -237,43 +220,30 @@ test('a refusal that comes after Back is shown over the photos', async ({ page }
   await expect(card.getByRole('alert')).toHaveCount(0);
 });
 
-test('a change on its way and its refusal outlast another tab', async ({ page }) => {
-  const card = await openPhotos(page, { state: 'photos-refused' });
-  await tiles(card).nth(0).click();
-  // The star, and another tab at once, before the answer comes.
-  await card.locator('.photo-viewer').evaluate((viewer) => {
-    viewer.querySelector<HTMLButtonElement>('.photo-actions button')!.click();
-    viewer.closest('.shell')!.querySelector<HTMLButtonElement>('nav button')!.click();
-  });
-  await expect(card.locator('.photo-viewer')).toHaveCount(0);
-  await card.getByRole('button', { name: 'Photos' }).click();
-  await expect(card.locator('.photo-grid').getByRole('alert')).toContainText(
-    'could not be saved (unavailable)',
-  );
-});
-
-test('the focus moves on when a photo left with Back is deleted', async ({ page }) => {
+test('the focus moves on when a photo closed while its delete was on its way is deleted', async ({ page }) => {
   const card = await openPhotos(page);
   await tiles(card).nth(2).click();
+  await afterOpening(page);
   await card.getByRole('button', { name: 'Delete', exact: true }).click();
   // Both clicks at once, before the answer comes.
-  await card.locator('.photo-viewer').evaluate((viewer) => {
-    viewer.querySelector<HTMLButtonElement>('.photo-question .danger')!.click();
-    viewer.querySelector<HTMLButtonElement>('.back')!.click();
+  await viewer(card).evaluate((dialog) => {
+    dialog.querySelector<HTMLButtonElement>('.viewer-question .danger')!.click();
+    dialog.querySelector<HTMLButtonElement>('.viewer-close')!.click();
   });
   await expect(tiles(card)).toHaveCount(ALL - 1);
   await expect(tiles(card).nth(2)).toHaveAccessibleName('Plastic bag, 00:30');
   await expect(tiles(card).nth(2)).toBeFocused();
 });
 
-test('Back while a delete is on its way returns to the photo’s own tile', async ({ page }) => {
+test('closing while a delete is on its way returns to the photo’s own tile', async ({ page }) => {
   const card = await openPhotos(page, { state: 'photos-refused' });
   await tiles(card).nth(2).click();
+  await afterOpening(page);
   await card.getByRole('button', { name: 'Delete', exact: true }).click();
   // Both clicks at once, before the answer comes.
-  await card.locator('.photo-viewer').evaluate((viewer) => {
-    viewer.querySelector<HTMLButtonElement>('.photo-question .danger')!.click();
-    viewer.querySelector<HTMLButtonElement>('.back')!.click();
+  await viewer(card).evaluate((dialog) => {
+    dialog.querySelector<HTMLButtonElement>('.viewer-question .danger')!.click();
+    dialog.querySelector<HTMLButtonElement>('.viewer-close')!.click();
   });
   await expect(tiles(card).nth(2)).toBeFocused();
   await expect(card.locator('.photo-grid').getByRole('alert')).toContainText(
@@ -291,7 +261,7 @@ test('a picture that does not load says so', async ({ page }, testInfo) => {
   await expect(tiles(card).nth(3)).not.toHaveAccessibleName(/not loaded/);
   await shot(card, testInfo, 'photos-not-loaded');
   await tiles(card).nth(0).click();
-  await expect(card.locator('.photo-viewer .photo-missing')).toHaveText(
+  await expect(viewer(card).locator('.viewer-picture .photo-missing')).toHaveText(
     'The picture could not be loaded',
   );
 });
@@ -310,8 +280,9 @@ for (const [state, text] of [
   test(`the tab says why there are no more photos, then goes: ${state}`, async ({ page }) => {
     const card = await openPhotos(page, { state });
     await tiles(card).nth(0).click();
+    await afterOpening(page);
     await card.getByRole('button', { name: 'Delete', exact: true }).click();
-    await card.locator('.photo-question').getByRole('button', { name: 'Delete' }).click();
+    await card.locator('.viewer-question').getByRole('button', { name: 'Delete' }).click();
     await expect(card.getByRole('status')).toHaveText(text);
     await expect(card.getByRole('button', { name: 'Photos' })).toBeVisible();
     await card.getByRole('button', { name: 'Now' }).click();
@@ -358,10 +329,7 @@ test('the photos in Polish and the dark theme', async ({ page }, testInfo) => {
     card.getByRole('button', { name: 'Usuń z ulubionych', exact: true }),
   ).toBeVisible();
   expect(await sticking(card)).toEqual([]);
-  await expect(card.locator('.photo-facts .secondary')).toHaveText([
-    'Dzisiaj, 07:30',
-    'Pewność 75%',
-  ]);
-  await expect.poll(() => loaded(card.locator('.photo-viewer img'))).toBe(true);
+  await expect(viewer(card).locator('.viewer-line')).toHaveText('Dzisiaj, 07:30, pewność 75%');
+  await expect.poll(() => loaded(viewer(card).locator('.viewer-picture img'))).toBe(true);
   await shot(card, testInfo, 'photo-viewer-pl-dark');
 });

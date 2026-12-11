@@ -146,8 +146,8 @@ does today.
    frame inside a frame": a tile (`StatGrid`) in a section is a tinted area
    without a border (`--rr-tile`, a little more towards the text), radius 8px.
    Not sections: the header and the tabs, the heading and summary of a panel,
-   the map, the photo viewer and the obstacle dialog, and the heading of a
-   clean in History.
+   the map, the photo viewer (over the card or in its place), and the heading
+   of a clean in History.
 - How a clean ended has one look wherever its headline stands (the last clean
   of "Now", a clean in History): its icon and its word, 13px, beside the
   headline (`ResultMark` and `CleanHeadline` of `ui/blocks.tsx`), never a pill.
@@ -177,17 +177,39 @@ does today.
   name, a headline), 14px (the body, a
   section's title), 13px (the small chrome: the pill, the battery, an action
   link) and 12px (labels, times, notes, detail lines).
+- The photo viewer (`MediaViewer`, `ui/media-viewer.tsx`) is one look for every
+  photo, from a pin of a map or from Photos: a header with the kind's glyph in
+  white on a disc of the kind's colour (as the pins draw it), the name (16px)
+  and the line "Today, 19:24, accuracy 92%" (12px); the picture whole in a
+  black frame of 16:9 (4:3 on a full screen), at most 60% of the window high,
+  with Previous and Next over it (round, white on a dark see-through disc,
+  `aria-disabled` and dimmed at the ends, still focusable) and the position in a
+  pill under them; one row under the picture, as high as the pills, with
+  "Add to favorites" (the outline star, neutral and outlined) or "Remove from
+  favorites" (the filled star, the favorite ink on its tint) and "Delete", pills
+  with the action's words at every width, or the line "This photo is not
+  saved"; a strip of at most seven photos around the shown one (four on a full
+  screen), 88px of 4:3 wider and an equal quarter on a full screen, the shown one
+  ringed. Close and Back are `IconButton`s (round, 40px, without a border);
+  Previous and Next are too, 48px over the picture (44px on a phone). The star of a starred photo on a tile is the
+  favorite yellow on a dark see-through disc (55% black, 24px, 6px from the
+  corner), which keeps 3:1 over a light photo and a dark one.
 4. **Theme.** Colours come from theme variables; the colours of marks on the
-   map are the exception. The type takes the theme's family in fixed sizes. The
+   map and the favorite yellow (`--rr-favorite`, `#fdd835`, the owner's
+   decision) are the exceptions. The type takes the theme's family in fixed sizes. The
    radius is the theme's card radius, at most 12px; in a panel view, which makes
    its card square, the radius the theme keeps aside. Light and dark both work,
    with text at 4.5:1 and icons and nodes at 3:1 against their background (the
    look spec measures it). The colours of a meaning as text or icon are the inks
    defined once on the host (`--rr-warning-ink`, `--rr-primary-ink`,
-   `--rr-success-ink`): in a light theme the theme's colour mixed with the text
+   `--rr-success-ink`, `--rr-favorite-ink`: the favorite yellow 40% mixed with
+   the text in a light theme, 4.9:1 on a section and 4.7:1 on its tint): in a light theme the theme's colour mixed with the text
    colour, because the plain warning orange is only 2:1 on white; in a dark theme
    (`hass.themes.darkMode`) the theme's own colour, as on the boards (the owner's
-   decision: darkened in light only). Text on a tint of its own colour uses a
+   decision: darkened in light only). The one exception is `--rr-error-ink`
+   (the answer of a delete or an unstar question): the error red 75% mixed with
+   the text colour in both themes, as the plain red is under 4.5:1 in both
+   (darker on a light card, lighter on a dark one). Text on a tint of its own colour uses a
    stronger ink (`--rr-warning-ink-strong` on the warnings and the error pill;
    `--rr-primary-ink-strong` on the primary pill, a lighter mix in a dark theme,
    where the raw colour is 4.25:1 on its tint). The secondary text on a section
@@ -219,13 +241,19 @@ Checking) and does not renumber this rule as 6. -->
    started" (a play triangle) and "this clean, now running" (a play triangle in a
    circle) are two meanings; a step of the timeline without an icon of its own
    has a small neutral dot, and the zoom buttons of a map are a plus and a minus.
+   The outline star (`star`) is the action "Add to favorites"; the filled star
+   (`favorite`) marks a starred photo, the pill "Remove from favorites" and the
+   Favorites filter.
    Where a board draws another glyph for a meaning, the board changes (the main
    brush is a brush, as the broom is an obstacle kind; the Timeline title is a
    timeline, as the clock is the time).
 12. **Reuse the components.** Every part of the card is built from the shared
-    blocks: `ui/blocks.tsx` (tiles, rows, parts, cleans), `Section`,
-    `PanelLayout`, `Icon`, `Timeline`, `MapPicture` and the focus and scroll
-    helpers (`ui/focus.ts`, `ui/stick.ts`). When a panel needs something that
+    blocks: `ui/blocks.tsx` (tiles, rows, parts, cleans, `IconButton`),
+    `Section`, `PanelLayout`, `Icon`, `Timeline`, `MapPicture`, the one photo
+    viewer `MediaViewer` with the one `Picture` of the card
+    (`ui/media-viewer.tsx`: no other `<img>` of a photo in `ui/` or the panels; the
+    map's own `MapPicture` has the only other)
+    and the focus and scroll helpers (`ui/focus.ts`, `ui/stick.ts`). When a panel needs something that
     another panel already shows, it is extracted into one shared component that
     both use, never copied. A panel has no CSS of its own that repeats the
     styles of a shared block. A new shared block comes with its tests and a
@@ -296,6 +324,28 @@ What the card does today, in every panel:
   the integration saved for it, or says "No photo". While the record itself
   loads or failed, its notice stands at the top of Stage, as the line without a
   map does, and Details is empty; the zones stay when the record comes.
+- **The photo viewer:** a saved photo (in the list of saved photos) has star and
+  delete, also with saving off; a picture from a pin that is not saved says "This
+  photo is not saved" in their row, and a pin without a picture ("No photo", as
+  one of a past clean whose photo is not saved) says nothing there; while the
+  card cannot tell (the list loads, failed or cannot be read) it shows neither.
+  In place of a picture it says
+  "Loading…", "No photo", "The vacuum is busy, try again" or "The photo is not
+  available now" (a pin; a new link of the same photo, from the list, is still
+  tried), or keeps an empty frame while new links are asked for
+  and then says "The picture could not be loaded" (Photos). A refusal shows in
+  the viewer with its photo ("This photo was already deleted." for `not_found`)
+  and goes with it when the viewer closes, also after a step to another photo;
+  one that was never shown there (answered for a photo not shown, or after it
+  closed) shows over the photos. A saved photo that is deleted elsewhere while a
+  pin shows it says the same as one deleted here, "No photo", with "This photo
+  was already deleted.", as the board "Already deleted" draws it. A
+  delete is applied when it is answered or the list drops the photo, never on
+  the click: from a pin the obstacle then says "No photo" for the rest of that
+  view (one that the list dropped comes back if the delete is then refused and
+  the list has it again), from Photos the next photo is shown, else the one
+  before, else it closes. A question of a delete or an unstar goes when the
+  viewer closes.
 
 ## Interaction
 
@@ -341,6 +391,25 @@ What the card does today, in every panel:
   there, else to the section; a focus on a clean that leaves it, as it became the
   last clean, goes to the section, or to the Details of that clean where the
   section went too.
+- **The photo viewer:** over the card it is a native modal dialog that opens with
+  the focus on Close (Back on a full screen). It fills the window up to 600px
+  wide or 500px high (the one window-based rule besides `TALL`: a modal covers
+  the window, not the card); otherwise it is a box in the middle. In a low
+  window (844×390, or a browser zoom, as the card's text is in pixels and a
+  larger root font alone does not make it higher) the dialog is the one box that scrolls,
+  named by its title and faded at its bottom while more lies below; nothing
+  inside it scrolls, the strip included. ← and → step while the focus is in it
+  (never the map's keys), a swipe of at least 48px to the side on the picture
+  steps, a vertical one does nothing; a click right after it opened (the second
+  of the double click that opened it) is ignored. A step keeps the focus on the
+  button that stepped and drops an open question of a delete or an unstar; that
+  question takes the focus on Cancel and gives it back to its pill; a window
+  that crosses the full-screen edge moves a focus on Close to Back, and back; after a delete the focus goes to Close
+  (Back). When it closes the browser gives the focus back to what opened it;
+  the card moves it only where the browser cannot be right: to the pin that
+  now holds the obstacle shown last (its own pin was drawn anew), or in Photos
+  to the tile of the photo shown last, else its neighbour, else the first
+  filter.
 
 ## Checking
 

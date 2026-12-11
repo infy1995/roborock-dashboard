@@ -266,9 +266,11 @@ The critical modules are those where a bug costs most or shows least:
   (`scripts/check_*.py`).
 - Card: the websocket client and the hooks that hold the card's state
   (`src/data/`), what turns payloads into text (`src/format/`), the card's
-  configuration (`src/card/config.ts`), asking for an obstacle's photo
-  (`src/ui/obstacles.tsx`), starring and deleting photos
-  (`src/panels/photos/`), zoom and pan of the map (`src/ui/zoom*.ts`), and the
+  configuration (`src/card/config.ts`), the pins of a map
+  (`src/ui/obstacles.tsx`), asking for an obstacle's photo and starring and
+  deleting it from a pin (`src/ui/pin-viewer.tsx`), the one photo viewer with
+  its focus, star and delete (`src/ui/media-viewer.tsx`), starring and deleting
+  photos (`src/panels/photos/`), zoom and pan of the map (`src/ui/zoom*.ts`), and the
   icon map, one glyph for each meaning (`src/ui/icons.ts`), and the blocks of
   tiles, rows, parts and cleans that Now and History share (`src/ui/blocks.tsx`),
   and the three zones every panel is laid out in and what scrolls in them

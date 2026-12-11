@@ -242,3 +242,45 @@ export function RecordRow({
     </button>
   );
 }
+
+/**
+ * A round button of only an icon, 40px, without a border: Close and Back of the
+ * photo viewer, and its Previous and Next, which are 48px over the picture (44px
+ * on a phone). Named by its label; the icon is decoration. `disabled` keeps it focusable (`aria-disabled`, so that the focus
+ * never falls to the page at the end of a list) and a press does nothing.
+ */
+export function IconButton({
+  icon,
+  label,
+  onClick,
+  disabled,
+  class: extra,
+  autofocus,
+  buttonRef,
+}: {
+  icon: IconName;
+  label: string;
+  onClick(): void;
+  disabled?: boolean;
+  class?: string;
+  autofocus?: boolean;
+  buttonRef?: Ref<HTMLButtonElement>;
+}) {
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      class={['icon-button', extra].filter(Boolean).join(' ')}
+      aria-label={label}
+      aria-disabled={disabled ? 'true' : undefined}
+      autofocus={autofocus}
+      onClick={() => {
+        if (!disabled) {
+          onClick();
+        }
+      }}
+    >
+      <Icon name={icon} size={20} />
+    </button>
+  );
+}

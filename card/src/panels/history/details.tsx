@@ -60,6 +60,7 @@ export function Details(props: DetailsProps) {
             fixed={!!fixed}
             preview={preview}
             t={t}
+            language={language}
           />
         )}
       </Zone>
