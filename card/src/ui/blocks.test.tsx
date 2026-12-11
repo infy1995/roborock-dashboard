@@ -381,4 +381,20 @@ describe('the days of a list', () => {
     // The label is no heading.
     expect(root.querySelector('h3, h2')).toBeNull();
   });
+
+  it('keeps one group for a day, also for items without a time apart in the list', async () => {
+    // Beyond the dates of the browser at both ends, the newest first.
+    const apart = [{ id: 'far', seen: 9e12 }, items[0], { id: 'old', seen: -9e12 }];
+    const root = await mount(
+      <DayGroups items={apart} timeOf={(item) => item.seen} label={(first) => first.id} itemKey={(item) => item.id}>
+        {(item) => item.id}
+      </DayGroups>,
+    );
+    const days = [...root.querySelectorAll<HTMLElement>('.day')];
+    expect(days.map((day) => [...day.querySelectorAll('li')].map((li) => li.textContent))).toEqual([
+      ['far', 'old'],
+      ['a'],
+    ]);
+    expect(new Set(days.map((day) => day.getAttribute('aria-labelledby'))).size).toBe(2);
+  });
 });

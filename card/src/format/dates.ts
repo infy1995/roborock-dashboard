@@ -123,18 +123,22 @@ export interface Day<T> {
 /**
  * The items, in the order given (newest first), under the local day of each:
  * the cleans of History and the photos of Photos. Those without a time (none, or
- * one beyond the dates of the browser) stand under the day `none`.
+ * one beyond the dates of the browser) stand under the day `none`. Each day is
+ * one group, where its first item is, also when its items are apart in the list
+ * (the times beyond the dates at both ends).
  */
 export function byDay<T>(items: readonly T[], timeOf: (item: T) => string | number | null): Day<T>[] {
-  const days: Day<T>[] = [];
+  const days = new Map<string, Day<T>>();
   for (const item of items) {
     const date = toDate(timeOf(item));
     const id =
       date === null ? 'none' : `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
-    if (days.at(-1)?.id !== id) {
-      days.push({ id, items: [] });
+    let day = days.get(id);
+    if (!day) {
+      day = { id, items: [] };
+      days.set(id, day);
     }
-    days.at(-1)!.items.push(item);
+    day.items.push(item);
   }
-  return days;
+  return [...days.values()];
 }
