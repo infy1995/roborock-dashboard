@@ -1,6 +1,8 @@
 // The small blocks that sections hold: number tiles, rows of a label and a value,
-// the parts and the cleans of a list, the days of a list. Each is the same wherever it is used, so
-// that "Now" and "History" look alike. Nothing here changes anything on the vacuum.
+// the parts and the cleans of a list, and the days of a list (DayGroups, shared
+// by the cleans of History and the photos of Photos). Each is the same wherever
+// it is used, so that the tabs look alike. Nothing here changes anything on the
+// vacuum.
 import type { ComponentChildren, Ref } from 'preact';
 import { useId } from 'preact/hooks';
 import type { Part, PartKey } from '../data/facts';

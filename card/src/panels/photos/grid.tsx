@@ -1,5 +1,4 @@
 // The saved photos by day, newest first, and the filters that choose them.
-import type { Ref } from 'preact';
 import type { Photo } from '../../data/types';
 import { dayLabel, formatTime, isoOf } from '../../format/dates';
 import { obstacleName } from '../../format/labels';
@@ -122,7 +121,6 @@ export function Filters({
   kinds,
   line,
   t,
-  filtersRef,
 }: {
   filter: PhotoFilter;
   onFilter(filter: PhotoFilter): void;
@@ -132,7 +130,6 @@ export function Filters({
   /** Why no new photos come, while photos are listed; null for nothing to say. */
   line: string | null;
   t: Translate;
-  filtersRef?: Ref<HTMLElement>;
 }) {
   const button = (one: PhotoFilter, name: string, count: number, star = false) => (
     <FilterButton
@@ -146,7 +143,7 @@ export function Filters({
     />
   );
   return (
-    <Section class="photo-filters" icon="photos" title={t('region.filters')} sectionRef={filtersRef}>
+    <Section class="photo-filters" icon="photos" title={t('region.filters')}>
       <div class="photo-filter-list">
         {button('all', t('photos.filter_all'), photos.length)}
         {button('starred', t('photos.filter_starred'), photos.filter((photo) => photo.starred).length, true)}

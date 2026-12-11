@@ -70,7 +70,8 @@ export default defineConfig(({ command }) => ({
         'src/ui/zoom*.ts': CRITICAL,
         // One glyph for each meaning, none of them an obstacle's.
         'src/ui/icons.ts': CRITICAL,
-        // The blocks of sections, tiles, parts and cleans, shared by Now and History.
+        // The blocks of sections, tiles, parts and cleans, shared by Now and History,
+        // and the days of a list (DayGroups), shared by History and Photos.
         'src/ui/blocks.tsx': CRITICAL,
         // The three zones of every panel and what scrolls in them.
         'src/ui/panel-layout.tsx': CRITICAL,
