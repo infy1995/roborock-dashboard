@@ -24,20 +24,19 @@ from roborock.devices import device_manager
 from roborock.exceptions import RoborockException
 from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.roborock_typing import RoborockCommand
-from roborock.testing import DEFAULT_CLEAN_SUMMARY, V1VacuumSimulator
+from roborock.testing import V1VacuumSimulator
 
 from custom_components.roborock_dashboard.manager import async_get_managers
 from tests.sim.commands import READ_ONLY, check_received
 from tests.sim.core import SEAMS, Simulated
+from tests.sim.house import OFFICE
+from tests.sim.script import RoomSettings, Script
 from tests.sim.vacuum import SIMULATOR_MEMBERS, SimulatedVacuum
+from tests.sim.websocket import within
 
 pytestmark = pytest.mark.timeout(30)
 
 PNG = b"\x89PNG\r\n\x1a\n"
-
-# The newest record the clean summary lists: python-roborock's stock
-# DEFAULT_CLEAN_SUMMARY, which the simulated vacuum answers get_clean_summary with.
-NEWEST_RECORD = max(DEFAULT_CLEAN_SUMMARY.records)
 
 
 async def test_core_sets_up_on_the_simulator(
@@ -61,24 +60,30 @@ async def test_core_sets_up_on_the_simulator(
 async def test_only_read_only_commands(
     hass: HomeAssistant, simulated: Simulated, freezer: FrozenDateTimeFactory
 ) -> None:
-    await simulated.coordinator.async_refresh()
-    await hass.async_block_till_done()
-    # The history reads its records first and their timelines on later core
-    # updates; core polls every 30 seconds while the robot is docked.
-    for _ in range(6):
-        if any(m == "get_clean_detail" for m, _ in simulated.vacuum.sent):
-            break
-        freezer.tick(timedelta(seconds=30))
-        async_fire_time_changed(hass)
-        await hass.async_block_till_done()
+    # A robot that has not cleaned yet: core reads no record, ours none either.
+    assert simulated.vacuum.clean_summary.records == []
+    assert not any(m == "get_clean_record" for m, _ in simulated.vacuum.sent)
+    # One clean: core's polls and ours (the record and its timeline).
+    script = Script(hass, simulated, freezer)
+    await script.start([OFFICE], RoomSettings(fan_power=3, water_level=2, route=1))
+    await script.enter(OFFICE)
+    await script.room_done(OFFICE)
+    await script.finish()
+    await script.dock()
     sent = [method for method, _ in simulated.vacuum.sent]
-    assert "get_clean_detail" in sent
-    assert sent
     assert [m for m in sent if m not in READ_ONLY] == []
     assert simulated.vacuum.unknown_commands() == []
-    # Core's polls and ours (the records of the history) reached the robot.
     assert {"get_status", "get_map_v1", "get_clean_summary"} <= set(sent)
-    assert ("get_clean_record", [NEWEST_RECORD]) in simulated.vacuum.sent, sent
+    record_id = script.record_id
+    assert ("get_clean_record", [record_id]) in simulated.vacuum.sent
+    timeline = {"begin": record_id, "type": 0, "id": 0, "from": 0}
+    assert ("get_clean_detail", timeline) in simulated.vacuum.sent
+
+
+async def test_unkept_record_is_refused(simulated: Simulated) -> None:
+    trait = simulated.coordinator.properties_api.clean_summary
+    with pytest.raises(RoborockException, match="param error"):
+        await trait.get_clean_record(1765100000)
 
 
 def test_seams_exist() -> None:
@@ -219,3 +224,13 @@ def test_aioresponses_imports() -> None:
     # accept it, or the fixture would have to stub it.
     module = importlib.import_module("aioresponses")
     assert hasattr(module, "aioresponses")
+
+
+async def test_wait_in_vain_says_what_it_waited_for(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    # The loop's clock is frozen, so the limit is kept by a thread's timer.
+    never = asyncio.Event()
+    with pytest.raises(AssertionError, match=r"waited 0\.05 s in vain for a sign"):
+        await within(never.wait(), lambda: "a sign", seconds=0.05)
+    assert await within(asyncio.sleep(0, "done"), lambda: "a sleep") == "done"

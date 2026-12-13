@@ -138,6 +138,11 @@ async def setup_simulated(
             version=major,
             minor_version=minor,
             unique_id=DEFAULT_USER_DATA.rruid,
+            # No polls of core's own timer: a test moves the frozen clock by
+            # whole steps, after which the timer would poll at a moment of its
+            # own choosing, so a test polls with `coordinator.async_refresh()`
+            # (tests.sim.script does so once per step). Pushes still arrive.
+            pref_disable_polling=True,
             data={
                 "username": "demo@example.invalid",
                 "user_data": DEFAULT_USER_DATA.as_dict(),

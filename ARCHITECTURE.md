@@ -1249,10 +1249,13 @@ seven rooms, the dock and the map file of a moment of a clean.
 `tests/sim/script.py` runs a clean step by step in the order a robot reports
 it (timeline events, status and map); each step moves the clock, updates
 core's coordinator and waits for the integration's reads, and the end of the
-clean adds its record, its timeline and its map to the robot's answers. The
-`simulated` fixture (`tests/integration/conftest.py`) freezes the clock, gives
-each test a wall-clock limit (`pytest-timeout`) and fails a test whose robot
-received a command outside the list, an unknown one or one it could not read.
+clean adds its record, its timeline and its map to what the vacuum keeps and
+answers (it starts with no past cleans). `tests/sim/websocket.py` reads
+websocket subscriptions within a wall-clock limit. The `simulated` fixture
+(`tests/integration/conftest.py`) freezes the clock, turns off core's polling
+timer and the websocket heartbeat, gives each test a wall-clock limit
+(`pytest-timeout`) and fails a test whose robot received a command outside the
+list, an unknown one or one it could not read.
 `tests/integration/test_core_compat.py` warns when core changes the internals
 the integration relies on. `tests/repo/` guards the scripts, workflows,
 documentation, fixtures and the old project name. Shared fixtures, helpers and

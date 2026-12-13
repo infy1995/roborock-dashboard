@@ -21,6 +21,7 @@ from typing import Any, NamedTuple
 
 from roborock import RoborockInCleaning
 from roborock.data import HomeDataDevice, HomeDataProduct, RoborockCategory
+from roborock.data.v1.v1_containers import CleanSummary
 from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.testing import (
     DEFAULT_APP_INIT,
@@ -83,6 +84,19 @@ SIMULATOR_MEMBERS: tuple[str, ...] = (
 
 # The JSON-RPC error a robot answers to a method it does not know.
 UNKNOWN_METHOD = {"code": -32601, "message": "Method not found."}
+
+# The robot's refusal of a parameter, as the Saros answers a timeline request
+# that lacks a key. Not seen for a record it does not keep; made up for it.
+PARAM_ERROR = {"code": -10005, "message": "param error"}
+
+
+class RobotError(Exception):
+    """Raised by a handler: the robot answers the request with this error."""
+
+    def __init__(self, error: dict[str, Any]) -> None:
+        super().__init__(error["message"])
+        self.error = error
+
 
 # The header of a blob frame (a photo): ROBOROCK, the request id, the header
 # size and the payload length, as roborock/protocols/v1_protocol.py reads it.
@@ -147,8 +161,20 @@ class SimulatedVacuum(V1VacuumSimulator):
             feature_info=list(DEFAULT_APP_INIT.feature_info),
             new_feature_info_str=NEW_FEATURE_INFO_STR,
         )
+        # A robot that has not cleaned yet: the cleans come from a scenario.
+        summary = CleanSummary(
+            clean_time=0,
+            clean_area=0,
+            clean_count=0,
+            dust_collection_count=0,
+            records=[],
+        )
         super().__init__(
-            duid=duid, app_init=app_init, device_info=device_info, product=product
+            duid=duid,
+            app_init=app_init,
+            device_info=device_info,
+            product=product,
+            clean_summary=summary,
         )
         self.map_name = map_name
         self.rooms: list[Room] = list(rooms)
@@ -243,10 +269,10 @@ class SimulatedVacuum(V1VacuumSimulator):
         }
 
     def _clean_record(self, params: Any) -> Any:
-        """Answer a record the robot keeps, else the stock simulator's record."""
+        """Answer a record the robot keeps (a one-item list), else refuse."""
         if isinstance(params, list) and params and params[0] in self.records:
             return [self.records[params[0]]]
-        return self.default_handlers["get_clean_record"](params)
+        raise RobotError(PARAM_ERROR)
 
     # The last of handle, answer_map and answer_blob for a method decides.
 
@@ -301,7 +327,19 @@ class SimulatedVacuum(V1VacuumSimulator):
         elif (build := self._blobs.get(method)) is not None:
             channel.notify_subscribers(_rpc_response(request_id, result=["ok"]))
             channel.notify_subscribers(_blob_frame(request_id, build(params)))
-        elif method in self.custom_handlers or method in self.default_handlers:
+        elif (handler := self.custom_handlers.get(method)) is not None:
+            try:
+                answer = _rpc_response(request_id, result=handler(params))
+            except RobotError as err:
+                answer = _rpc_response(request_id, error=err.error)
+            except Exception as err:  # a broken handler of a test: say so
+                _LOGGER.debug("Simulated vacuum failed to answer %s", method)
+                answer = _rpc_response(
+                    request_id,
+                    error={"code": -32603, "message": type(err).__name__},
+                )
+            channel.notify_subscribers(answer)
+        elif method in self.default_handlers:
             await super()._handle_publish(message, channel)
         else:
             _LOGGER.debug("Simulated vacuum does not know %s", method)

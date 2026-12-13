@@ -37,6 +37,7 @@ from custom_components.roborock_dashboard.manager import (
 from tests.sim.core import Simulated
 from tests.sim.house import HOUSE, MapState, Point
 from tests.sim.vacuum import SimulatedVacuum
+from tests.sim.websocket import within
 
 # Core redraws its map at most every 30 s (IMAGE_CACHE_INTERVAL): a step that
 # moves the robot lets more time pass before the update.
@@ -45,9 +46,10 @@ MAP_STEP_SECONDS = 31
 # timeline at most every 15 s by default: every step lets that much pass.
 STEP_SECONDS = 16
 # After the dock: core updates, 30 s apart, until the dock tail is over (120 s
-# without dock work) and the history has read the record, its timeline and the
-# map of the clean, one request per update.
-DOCKED_UPDATES = 10
+# without dock work) and the history has read the record again, its timeline
+# and the map of the clean, one request per update: the last came at the fourth
+# update in these tests, so six leave two spare.
+DOCKED_UPDATES = 6
 DOCKED_UPDATE_SECONDS = 30
 # Seconds of cleaning per square metre of floor, made up.
 SECONDS_PER_M2 = 25
@@ -182,9 +184,14 @@ class Script:
         return self._per_room.get(room, self._settings)
 
     def _resume(self) -> None:
-        """Back to cleaning after a wash, and the robot's own suction setting."""
+        """Back to cleaning after a wash; the robot then sets its suction itself.
+
+        It adjusts it twice after a (re)start, a few seconds apart (reason 1).
+        """
         self._emit(CLEAN_RESUME, {131: 14})
         self._state(SEGMENT_CLEANING, BY_MCU)
+        self._emit(PARAMETER_CHANGE, {3: 5, 221: 1})
+        self._pass(7)
         self._emit(PARAMETER_CHANGE, {3: self._settings.fan_power, 221: 1})
 
     async def start(
@@ -200,6 +207,7 @@ class Script:
         self._per_room = dict(per_room or {})
         self._entered = set()
         self._washes = self._emptyings = 0
+        self._washing = False
         self.duration = self.area = self.cleaned_area = 0
         self.vacuum.live_events = []
         self.vacuum.live_begin = begin = self._now()
@@ -248,10 +256,12 @@ class Script:
                 self._drive(back)
             await self._update(map_changed=True)
         else:
+            # At the dock after the clean: the wash ends only in `dock`, after
+            # a dust emptying that runs meanwhile.
             self._emit(MOP_WASH_START, {521: WASH_AFTER})
             self._state(WASHING, BY_MCU)
-            self._pass(200)
-            self._emit(MOP_WASH_END, {531: 0})
+            self._washing = True
+            self._pass(120)
             await self._update()
 
     async def enter(self, room: int) -> None:
@@ -300,6 +310,8 @@ class Script:
     async def finish(self) -> None:
         """All rooms done: drive home and report the mop and dust checks."""
         self._state(RETURNING, BY_NAVIGATION)
+        # Suction lowered for the drive (reason 0).
+        self._emit(PARAMETER_CHANGE, {3: 2, 221: 0})
         self.vacuum.clean_task = RoborockInCleaning.complete
         self._pass(40)
         self._drive(self.house.door(self.house.hallway), self.house.dock.position)
@@ -309,9 +321,10 @@ class Script:
         await self._update(map_changed=True)
 
     async def empty_dust(self) -> None:
-        """Empty the dust bin into the dock."""
+        """Empty the dust bin into the dock, during the mop's wash if one runs."""
         self._emptyings += 1
-        self._state(EMPTYING, BY_MCU)
+        if not self._washing:
+            self._state(EMPTYING, BY_MCU)
         self._emit(DUST_COLLECTION_START, {541: 1, 542: 0})
         self._pass(30)
         await self._update()
@@ -322,14 +335,19 @@ class Script:
         Then core keeps polling the docked robot until the integration has
         read what it reads after a clean.
         """
-        self._emit(TASK_END, {121: 14})
-        self._state(CHARGING, BY_MCU)
         assert self.record_id is not None, "dock() before start()"
+        if self._washing:
+            self._pass(60)
+            self._emit(MOP_WASH_END, {531: 0})
+            self._washing = False
+        self._emit(TASK_END, {121: 14})
+        end = self._now()
+        self._state(CHARGING, BY_MCU)
         record_id = self.record_id
         repeat = max(self._room_settings(room).repeat for room in self._plan)
         self.records[record_id] = {
             "begin": record_id,
-            "end": self._now(),
+            "end": end,
             "duration": self.duration,
             "area": self.area,
             "error": 0,
@@ -413,5 +431,8 @@ class Script:
             ]
             if not pending:
                 return
-            await asyncio.wait(pending)
+            await within(
+                asyncio.wait(pending),
+                lambda pending=pending: f"the integration's requests {pending}",
+            )
         raise AssertionError("the integration's requests did not settle")

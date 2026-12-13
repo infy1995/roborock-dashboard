@@ -7,7 +7,7 @@ takes precedence, as several of the other modules have one.
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 import roborock.util
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.components.websocket_api import http as websocket_http
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
@@ -28,6 +29,7 @@ from tests.photo_robot import DUID, DUID_2, WALL, Robot, Setup
 from tests.sim.commands import check_received
 from tests.sim.core import Simulated, setup_simulated
 from tests.sim.vacuum import SimulatedVacuum
+from tests.sim.websocket import NoHeartbeat, Subscription
 
 # The instant the simulated tests run at (the card's mockup guard uses it too).
 FROZEN_AT = "2026-12-07T19:30:00+00:00"
@@ -63,6 +65,11 @@ async def simulated(
     # frozen time lacks: each request the test client makes would log an
     # "Error in logging" TypeError. Requests are not what these tests check.
     monkeypatch.setattr(logging.getLogger("aiohttp.access"), "level", logging.CRITICAL)
+    # A step moves the clock by minutes, which would end every websocket for a
+    # missed heartbeat. This is aiohttp's own `web` module: the patch holds for
+    # the whole process until the test ends, and Home Assistant's websocket
+    # view reads it when a client connects.
+    monkeypatch.setattr(websocket_http.web, "WebSocketResponse", NoHeartbeat)
     # Request ids come from a counter of python-roborock's that lives as long
     # as the process: start it anew, so that every test sees the same ids.
     roborock.util.counter_map.clear()
@@ -83,6 +90,19 @@ async def simulated(
     finally:
         result.stop()
     check_received(result.vacuum)
+
+
+@pytest.fixture
+def subscribe(
+    hass: HomeAssistant, simulated: Simulated, hass_ws_client: Any
+) -> Callable[[str], Awaitable[Subscription]]:
+    """Open a subscription of the simulated vacuum, on a client of its own."""
+
+    async def open_subscription(command: str) -> Subscription:
+        client = await hass_ws_client(hass)
+        return await Subscription.open(client, command, simulated.vacuum_entity_id)
+
+    return open_subscription
 
 
 @pytest.fixture

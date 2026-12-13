@@ -50,12 +50,10 @@ class Rect(NamedTuple):
 
 @dataclass(frozen=True)
 class Dock:
-    """The dock: where it stands and what it does after a clean."""
+    """The dock, which washes the mop and empties the dust bin."""
 
     position: Point
     angle: int = 90
-    washes_mop: bool = True
-    empties_dust: bool = True
 
 
 @dataclass

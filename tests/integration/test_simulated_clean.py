@@ -13,16 +13,13 @@ import logging
 from typing import Any
 
 import pytest
-from aiohttp import web
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.components.websocket_api import http as websocket_http
 from homeassistant.core import HomeAssistant
 from roborock.map.map_parser import MapParser, MapParserConfig
 
 from custom_components.roborock_dashboard.parsing import CleanTimelineEventType
-from tests.sim.commands import check_received
 from tests.sim.core import Simulated
-from tests.sim.house import BATHROOM, HOUSE, KITCHEN, LIVING_ROOM, MapState
+from tests.sim.house import BATHROOM, HOUSE, KITCHEN, LIVING_ROOM, OFFICE, MapState
 from tests.sim.script import RoomSettings, Script
 
 pytestmark = pytest.mark.timeout(30)
@@ -51,59 +48,12 @@ def steps(raw_events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
+def types_of(events: list[dict[str, Any]]) -> list[str]:
+    return [event["type"] for event in events]
+
+
 def of_type(events: list[dict[str, Any]], name: str) -> list[dict[str, Any]]:
     return [event for event in events if event["type"] == name]
-
-
-class _NoHeartbeat(web.WebSocketResponse):
-    """Home Assistant's websocket without its heartbeat.
-
-    A step of the script moves the frozen clock by minutes at once, which the
-    event loop's clock follows: the server would close the connection for a
-    pong it waits for, as the client answers a ping only while it reads.
-    """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        kwargs["heartbeat"] = None
-        super().__init__(*args, **kwargs)
-
-
-class Subscription:
-    """A websocket subscription whose payloads are read until one fits."""
-
-    def __init__(self, client: Any) -> None:
-        self.client = client
-
-    async def until(self, fits: Any) -> dict[str, Any]:
-        """Return the first payload that fits (the test's time limit ends a wait)."""
-        while True:
-            message = await self.client.receive_json()
-            if message.get("type") == "event" and fits(message["event"]):
-                return message["event"]
-
-
-@pytest.fixture
-async def subscribe(
-    hass: HomeAssistant,
-    simulated: Simulated,
-    hass_ws_client: Any,
-    monkeypatch: pytest.MonkeyPatch,
-) -> Any:
-    """Open a subscription of the simulated vacuum on a client of its own."""
-    monkeypatch.setattr(websocket_http.web, "WebSocketResponse", _NoHeartbeat)
-
-    async def open_subscription(command: str) -> Subscription:
-        client = await hass_ws_client(hass)
-        await client.send_json_auto_id(
-            {
-                "type": f"roborock_dashboard/{command}",
-                "entity_id": simulated.vacuum_entity_id,
-            }
-        )
-        assert (await client.receive_json())["success"]
-        return Subscription(client)
-
-    return open_subscription
 
 
 async def run_clean(script: Script) -> None:
@@ -123,6 +73,27 @@ async def run_clean(script: Script) -> None:
     # The clean-water tank ran dry at the end: a warning, not a failed clean.
     await script.warn(CLEAN_WATER_EMPTY)
     await script.dock()
+
+
+async def earlier_clean(
+    hass: HomeAssistant, simulated: Simulated, freezer: FrozenDateTimeFactory
+) -> int:
+    """Clean the office, so that the robot lists a clean from before.
+
+    A history starts with the cleans the robot lists then, as old ones; the
+    robot starts with none, so the first clean only begins the history.
+    """
+    script = Script(hass, simulated, freezer)
+    await script.start([OFFICE], SETTINGS)
+    await script.wash_mop()
+    await script.enter(OFFICE)
+    await script.room_done(OFFICE)
+    await script.finish()
+    await script.wash_mop()
+    await script.empty_dust()
+    await script.dock()
+    assert script.record_id is not None
+    return script.record_id
 
 
 def map_reads(simulated: Simulated) -> int:
@@ -156,7 +127,9 @@ async def test_live_clean_room_by_room(
     script = Script(hass, simulated, freezer)
 
     await script.start(ROOMS, SETTINGS, per_room={BATHROOM: BATHROOM_SETTINGS})
-    started = await live.until(lambda p: p["active"] and p["events"])
+    started = await live.until(
+        lambda p: p["active"] and p["events"], "the clean started"
+    )
     assert started["begin"] == script.begin
     assert started["rooms"] == {str(k): v for k, v in HOUSE.rooms.items()}
     first, start = started["events"][:2]
@@ -164,7 +137,9 @@ async def test_live_clean_room_by_room(
     assert start["values"] == {"251": 2, "252": 3, "3": 3, "4": 2, "5": 1}
 
     await script.wash_mop()
-    washed = await live.until(lambda p: of_type(p["events"], "mop_wash_end"))
+    washed = await live.until(
+        lambda p: of_type(p["events"], "mop_wash_end"), "the first mop wash"
+    )
     assert of_type(washed["events"], "mop_wash_start")[0]["values"] == {"521": 2}
 
     for room in ROOMS:
@@ -174,7 +149,8 @@ async def test_live_clean_room_by_room(
             lambda p, room=room: (
                 p["room_id"] == room
                 and p["events"][-1]["type"] == "segment_clean_start"
-            )
+            ),
+            f"room {room} started",
         )
         assert payload["state"] == "segment_cleaning"
         # The robot moved, and core read its map again.
@@ -184,7 +160,7 @@ async def test_live_clean_room_by_room(
             await script.wash_mop()
 
     await script.finish()
-    ended = await live.until(lambda p: not p["active"])
+    ended = await live.until(lambda p: not p["active"], "the clean ended")
     events = ended["events"]
     assert events == steps(script.events)
     # The rooms in the order they were cleaned, each with its own settings.
@@ -212,6 +188,7 @@ async def test_live_clean_room_by_room(
         "clean_resume",
         "state_change",
         "parameter_change",
+        "parameter_change",
     ]
     assert ended["duration_s"] == script.duration
     assert ended["area_m2"] == round(script.area / 1_000_000, 1)
@@ -224,13 +201,19 @@ async def test_finished_clean_enters_history(
     subscribe: Any,
     hass_ws_client: Any,
 ) -> None:
+    # Both clients connect now: their access token would expire during the
+    # cleans, as the clock moves on by hours. The second has no subscription
+    # messages to skip.
     history = await subscribe("subscribe_history")
+    client = await hass_ws_client(hass)
+    earlier = await earlier_clean(hass, simulated, freezer)
     script = Script(hass, simulated, freezer)
     await run_clean(script)
 
     record_id = script.record_id
     payload = await history.until(
-        lambda p: any(r["record_id"] == record_id for r in p["records"])
+        lambda p: [r["record_id"] for r in p["records"]] == [record_id, earlier],
+        f"records {record_id} and {earlier}",
     )
     summary = payload["records"][0]
     assert summary["record_id"] == record_id
@@ -244,8 +227,6 @@ async def test_finished_clean_enters_history(
     assert summary["start_type"] == "app"
     assert summary["result"] == "completed"
 
-    # A client of its own, which has no subscription messages to skip.
-    client = await hass_ws_client(hass)
     await client.send_json_auto_id(
         {
             "type": "roborock_dashboard/record",
@@ -268,10 +249,20 @@ async def test_finished_clean_enters_history(
     assert record["dust_collection_status"] == 1
     (warning,) = of_type(events, "error")
     assert warning["values"] == {"311": CLEAN_WATER_EMPTY, "312": 0}
-    assert summary["error"] == 0
-    assert [e["type"] for e in events[-2:]] == ["task_end", "state_change"]
+    # At the dock the dust is emptied while the mop is washed, then the task
+    # ends at the time of the record's end and the robot charges.
+    final_wash = types_of(events).index("mop_wash_start", len(events) - 8)
+    assert types_of(events)[final_wash:] == [
+        "mop_wash_start",
+        "state_change",
+        "dust_collection_start",
+        "error",
+        "mop_wash_end",
+        "task_end",
+        "state_change",
+    ]
     assert events[-2]["time"] == script.records[record_id]["end"]
-    check_received(simulated.vacuum)
+    assert events[-1]["values"]["112"] == 8
 
 
 async def test_debug_log_tells_the_clean(
@@ -280,7 +271,9 @@ async def test_debug_log_tells_the_clean(
     freezer: FrozenDateTimeFactory,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    await earlier_clean(hass, simulated, freezer)
     caplog.set_level(logging.DEBUG, logger=LOGGER)
+    caplog.clear()
     script = Script(hass, simulated, freezer)
     await run_clean(script)
 
@@ -294,7 +287,7 @@ async def test_debug_log_tells_the_clean(
         f"History gate of {short} opened by task end",
         f"History of {short}: record {record_id} read while the dock works; it "
         "will be read again afterwards",
-        f"History of {short}: record {record_id} fetched (new), 3 cached",
+        f"History of {short}: record {record_id} fetched (new), 2 cached",
         f"Clean finished of {short}: record {record_id} fired as completed",
         f"History of {short}: timeline of record {record_id} fetched, "
         f"{steps_count} steps",
