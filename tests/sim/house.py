@@ -150,6 +150,12 @@ class House:
         """Return the floor area of a room in mm², as a record counts it."""
         return self.floor_cells(room) * CELL_MM * CELL_MM
 
+    @staticmethod
+    def rect_area_mm2(zone: Rect) -> int:
+        """Return the area of a zone of cells in mm² (a zone has no walls)."""
+        x0, y0, x1, y1 = zone
+        return (x1 - x0) * (y1 - y0) * CELL_MM * CELL_MM
+
     def center(self, room: int) -> Point:
         x0, y0, x1, y1 = self.rects[room]
         return self.to_mm((x0 + x1) / 2, (y0 + y1) / 2)
@@ -162,7 +168,11 @@ class House:
 
     def sweep(self, room: int, lanes: int = 4) -> list[Point]:
         """Return the robot's path over a room: lanes from west to east and back."""
-        x0, y0, x1, y1 = self.rects[room]
+        return self.sweep_rect(self.rects[room], lanes)
+
+    def sweep_rect(self, rect: Rect, lanes: int = 4) -> list[Point]:
+        """Return the robot's path over cells `rect`, 3 cells inside its edges."""
+        x0, y0, x1, y1 = rect
         points: list[Point] = []
         for lane in range(lanes):
             y = y0 + 3 + (y1 - y0 - 6) * lane / max(lanes - 1, 1)
@@ -241,6 +251,9 @@ _RECTS = {
     LIVING_ROOM: Rect(2, 71, 84, 122),
     BEDROOM: Rect(83, 71, 182, 122),
 }
+
+# A zone of the living room, in front of the sofa, cleaned on its own.
+SOFA = Rect(20, 80, 50, 104)
 
 # Made-up photo ids, in the robot's length.
 PET = "sim0000000000001"

@@ -8,7 +8,6 @@ websocket API, and the debug log a user would send.
 
 from __future__ import annotations
 
-import json
 import logging
 from pathlib import Path
 from typing import Any
@@ -18,11 +17,10 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from roborock.map.map_parser import MapParser, MapParserConfig
 
-from custom_components.roborock_dashboard.parsing import CleanTimelineEventType
 from tests.sim.core import Simulated
 from tests.sim.house import BATHROOM, HOUSE, KITCHEN, LIVING_ROOM, OFFICE, MapState
 from tests.sim.script import RoomSettings, Script
-from tests.sim.websocket import within
+from tests.sim.websocket import steps, within
 
 pytestmark = pytest.mark.timeout(30)
 
@@ -44,19 +42,6 @@ LOGGER = "custom_components.roborock_dashboard"
 
 # An error code of the robot, made up in the shape of a dock's: clean water out.
 CLEAN_WATER_EMPTY = 38
-
-
-def steps(raw_events: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Return the script's raw events as the websocket API sends them."""
-    return [
-        {
-            "time": raw["t"],
-            "type": CleanTimelineEventType(raw["i"]).name,
-            "raw_type": raw["i"],
-            "values": json.loads(raw["e"]),
-        }
-        for raw in raw_events
-    ]
 
 
 def types_of(events: list[dict[str, Any]]) -> list[str]:

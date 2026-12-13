@@ -141,7 +141,12 @@ on the simulated core entry: a test updates core with
 `coordinator.async_refresh()`, so a core poll that arrives while one of our
 requests runs is not exercised. A new command core or the integration sends
 must be read only and go into `tests/sim/commands.py` with an answer in
-`tests/sim/vacuum.py`. The robot starts with no past cleans; a clean is run
+`tests/sim/vacuum.py`. The robot starts with no past cleans, unless a module
+overrides the `simulated_vacuum` fixture with one that
+`tests/sim/history.py` `build_history(vacuum, days)` gave the past of a home
+before Home Assistant starts (`ROBOT_KEEPS` listed records, 22, made up, and
+older cleans counted in the summary only; the history takes them as its silent
+backlog and fills one request per core update). A clean is run
 with `tests/sim/script.py`: `Script(hass, simulated, freezer)` and its steps
 (`start`, `wash_mop`, `enter`, `room_done`, `finish`, `empty_dust`, `warn`,
 `dock`, and `clean` for a whole room clean), each of which moves the clock,

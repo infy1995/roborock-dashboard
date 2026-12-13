@@ -29,11 +29,9 @@ from tests.live_helpers import IDLE, FakeCoordinator, FakeStatus, make_propertie
 from tests.photo_robot import DUID, DUID_2, WALL, Robot, Setup
 from tests.sim.commands import check_received
 from tests.sim.core import Simulated, setup_simulated
+from tests.sim.history import FROZEN_AT
 from tests.sim.vacuum import SimulatedVacuum
 from tests.sim.websocket import NoHeartbeat, Subscription
-
-# The instant the simulated tests run at (the card's mockup guard uses it too).
-FROZEN_AT = "2026-12-07T19:30:00+00:00"
 
 # The wall-clock limit of a test on the simulated vacuum: its clock is frozen,
 # so a request nobody answers would otherwise wait forever.
@@ -60,17 +58,29 @@ def simulated_options() -> dict[str, Any]:
 
 
 @pytest.fixture
-async def simulated(
+def simulated_vacuum() -> SimulatedVacuum:
+    """The vacuum the `simulated` fixture sets up: one that has not cleaned yet.
+
+    A test module overrides it to give the robot a past before Home Assistant
+    starts (``tests.sim.history.build_history``).
+    """
+    return SimulatedVacuum()
+
+
+@pytest.fixture
+async def simulated(  # noqa: PLR0913, PLR0917 - fixtures
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     monkeypatch: pytest.MonkeyPatch,
     simulated_options: dict[str, Any],
+    simulated_vacuum: SimulatedVacuum,
     tmp_path: Path,
 ) -> AsyncIterator[Simulated]:
     """Core's Roborock integration and ours on a simulated vacuum.
 
-    Ours with ``simulated_options``. The clock is frozen; a test moves it with
-    ``freezer.tick`` and ``async_fire_time_changed``. At the end every request
+    Ours with ``simulated_options``, on ``simulated_vacuum``. The clock is
+    frozen; a test moves it with ``freezer.tick`` and
+    ``async_fire_time_changed``. At the end every request
     the vacuum received must be readable, known and read only
     (``tests/sim/commands.py``).
     """
@@ -95,7 +105,7 @@ async def simulated(
     # Request ids come from a counter of python-roborock's that lives as long
     # as the process: start it anew, so that every test sees the same ids.
     roborock.util.counter_map.clear()
-    result = await setup_simulated(hass, SimulatedVacuum(), options=simulated_options)
+    result = await setup_simulated(hass, simulated_vacuum, options=simulated_options)
     try:
         yield result
         # A request still waiting (a test that ran into its wall-clock limit)
