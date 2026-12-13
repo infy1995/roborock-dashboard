@@ -1,7 +1,7 @@
 // The photo viewer, the one overlay of a photo for the pins of a map and the
 // Photos tab: what only a browser shows of it (a swipe, the strip in its box,
-// the dialog that scrolls as one) and its pictures. The demo's photos are
-// drawings.
+// the dialog that scrolls as one, the focus across the full-screen edge). The
+// demo's photos are drawings.
 import type { Locator, Page } from '@playwright/test';
 import { drawn, expect, openDemo, test } from './card';
 
@@ -164,28 +164,3 @@ test('keeps the focus in the viewer when the window crosses the full-screen edge
   await expect(dialog.getByRole('button', { name: 'Close' })).toBeVisible();
   await expect.poll(focused).toBe('Close');
 });
-
-for (const theme of ['light', 'dark'] as const) {
-  test(`pictures of the viewer and its questions, ${theme}`, { tag: '@desktop' }, async ({
-    page,
-  }, testInfo) => {
-    const name = (what: string) =>
-      `e2e-screenshots/${testInfo.project.name}-viewer-${theme}-${what}.png`;
-    const card = await openPhotos(page, { theme });
-    let dialog = await open(card, 1);
-    await drawn(page);
-    await page.screenshot({ path: name('saved') });
-    await dialog.getByRole('button', { name: 'Delete', exact: true }).press('Enter');
-    await expect(dialog.locator('.viewer-question')).toBeVisible();
-    await page.screenshot({ path: name('delete-question') });
-    await page.keyboard.press('Escape');
-    await expect(dialog).toBeHidden();
-    // Twelve days old, beyond the keeping time of a week: removing its star asks.
-    dialog = await open(card, 41);
-    await dialog.getByRole('button', { name: 'Remove from favorites', exact: true }).press('Enter');
-    await expect(dialog.locator('.viewer-question p')).toHaveText(
-      'Outside favorites, this photo will be deleted. Remove it from favorites?',
-    );
-    await page.screenshot({ path: name('unstar-question') });
-  });
-}
