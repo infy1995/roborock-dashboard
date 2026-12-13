@@ -96,6 +96,10 @@ state of a board says so (FRONTEND rule 10).
 - Do not put device ids into anything persisted (store keys and contents, entry
   data); use a hash. The one existing exception is the entity `unique_id`, which
   contains the full device id (`duid`) and must not be changed.
+- The diagnostics download holds counts, flags and states only (the model, the
+  version, the robot's state, the kind of job in flight): no device ids (vacuums
+  by hash prefix and `short_id`), record ids or times, names, photo uids, links
+  or bytes; an error only by its type.
 
 ## Code
 

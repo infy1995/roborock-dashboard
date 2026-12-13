@@ -121,4 +121,6 @@ modules = [
   "custom_components/roborock_dashboard/websocket_photos.py",
   # short_id: no full device id in a log line.
   "custom_components/roborock_dashboard/util.py",
+  # The diagnostics a user attaches to a public issue: no ids, names or photos.
+  "custom_components/roborock_dashboard/diagnostics.py",
 ]

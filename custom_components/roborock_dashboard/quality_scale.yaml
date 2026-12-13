@@ -94,8 +94,12 @@ rules:
     status: done
     comment: The entities sit on core's device of each vacuum; by design there is no device of its own.
   diagnostics:
-    status: todo
-    comment: No diagnostics can be downloaded yet.
+    status: done
+    comment: diagnostics.py, config entry diagnostics in every state in which Home
+      Assistant offers them; the options, the states of core's entries and, per
+      vacuum hash, flags and counts only.
+      Device ids, record ids and times, photo uids, links, room names and entity
+      ids are left out; async_redact_data is a second guard.
   discovery:
     status: exempt
     comment: Nothing to discover; the integration builds on the core Roborock entry.

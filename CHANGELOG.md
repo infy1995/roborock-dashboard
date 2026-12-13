@@ -9,6 +9,12 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Added
+
+- **Diagnostics.** Diagnostics can be downloaded from Settings > Devices &
+  services > Roborock Dashboard (three dots menu), to attach to an issue. They
+  hold no device ids, room names or photos.
+
 ## [0.9.0] - 2026-12-12
 
 ### Added

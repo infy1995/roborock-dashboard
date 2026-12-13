@@ -274,7 +274,8 @@ The critical modules are those where a bug costs most or shows least:
 
 - Python, strict: `photo_view.py` (serves photos without Home Assistant's auth
   check), `websocket_photos.py` (signed links, the user's changes of saved
-  photos) and `util.py` (`short_id`, which keeps device ids out of logs).
+  photos), `util.py` (`short_id`, which keeps device ids out of logs) and
+  `diagnostics.py` (the download a user attaches to a public issue).
 - Python, critical: setup and unload (`__init__.py`), the state of the robot
   and the request gates (`manager.py`, `live.py`, `activity.py`,
   `record_retries.py`, `options.py`), the one door to `python-roborock`

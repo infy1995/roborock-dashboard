@@ -20,7 +20,7 @@ body:
     id: integration_version
     attributes:
       label: Roborock Dashboard version
-      placeholder: e.g. 0.1.0
+      placeholder: e.g. 0.9.0
     validations:
       required: true
   - type: dropdown
@@ -40,10 +40,21 @@ body:
     validations:
       required: true
   - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: >-
+        Optional, but it helps for a problem with the integration (for a
+        problem of the card alone it says little). Download it from Settings >
+        Devices & services > Roborock Dashboard > three dots menu > Download
+        diagnostics (from version 0.10.0), then drag the file into this field. It holds no device
+        ids, room names or photos.
+  - type: textarea
     id: logs
     attributes:
       label: Relevant logs
       description: >-
         Privacy reminder: remove tokens, your account email and anything
-        that shows maps before pasting.
+        that shows maps before pasting. To get debug logs, see
+        [Debug logging](https://github.com/infy1995/roborock-dashboard/blob/main/docs/troubleshooting.md#debug-logging).
       render: text
