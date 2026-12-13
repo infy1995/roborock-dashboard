@@ -174,8 +174,8 @@ in a desktop window and an emulated phone, against the states of the demo page.
 They cover what only a browser shows: the layout at the widths Home Assistant
 gives the card, what scrolls, the look in each language and theme, the keyboard
 focus, what a click, a wheel or a touch hits, the map out of view and after a
-lost connection, and that the built bundle shows a card. What the card says in each state, and every condition behind it, stays
-with the unit tests.
+lost connection, and that the built bundle shows a card. What the card says in
+each state, and every condition behind it, stays with the unit tests.
 
 Keep them few. A spec belongs here only when it needs a real browser: the
 geometry of the layout, which element a click or touch hits, real focus,
