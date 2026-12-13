@@ -225,7 +225,7 @@ Failed timelines have a `RecordRetries` of their own, with the same delay and
 limit as records. `complete`, the record listeners and what is silent concern
 records only; the change listeners also hear of an added timeline. An empty or
 unreadable list of the robot says nothing: nothing is requested and nothing is
-forgotten.
+forgotten (the one exception is the empty backlog below).
 
 The ids of past cleans come from `record_ids()`, which reads core's clean
 summary and sends nothing. `add_listener` reports added records, with `silent`
