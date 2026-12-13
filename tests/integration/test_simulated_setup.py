@@ -22,17 +22,22 @@ from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import async_fire_time_changed
 from roborock.devices import device_manager
 from roborock.exceptions import RoborockException
+from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.roborock_typing import RoborockCommand
-from roborock.testing import V1VacuumSimulator
+from roborock.testing import DEFAULT_CLEAN_SUMMARY, V1VacuumSimulator
 
 from custom_components.roborock_dashboard.manager import async_get_managers
-from tests.sim.commands import READ_ONLY
+from tests.sim.commands import READ_ONLY, check_received
 from tests.sim.core import SEAMS, Simulated
 from tests.sim.vacuum import SIMULATOR_MEMBERS, SimulatedVacuum
 
 pytestmark = pytest.mark.timeout(30)
 
 PNG = b"\x89PNG\r\n\x1a\n"
+
+# The newest record the clean summary lists: python-roborock's stock
+# DEFAULT_CLEAN_SUMMARY, which the simulated vacuum answers get_clean_summary with.
+NEWEST_RECORD = max(DEFAULT_CLEAN_SUMMARY.records)
 
 
 async def test_core_sets_up_on_the_simulator(
@@ -73,7 +78,7 @@ async def test_only_read_only_commands(
     assert simulated.vacuum.unknown_commands() == []
     # Core's polls and ours (the records of the history) reached the robot.
     assert {"get_status", "get_map_v1", "get_clean_summary"} <= set(sent)
-    assert ("get_clean_record", [1672543330]) in simulated.vacuum.sent, sent
+    assert ("get_clean_record", [NEWEST_RECORD]) in simulated.vacuum.sent, sent
 
 
 def test_seams_exist() -> None:
@@ -107,8 +112,32 @@ async def test_unknown_command_fails(hass: HomeAssistant) -> None:
             await channel.rpc_channel.send_command("get_test_only_method")
     finally:
         unsubscribe()
+        vacuum.close()
     assert vacuum.unknown_commands() == ["get_test_only_method"]
     assert "get_test_only_method" not in READ_ONLY
+    with pytest.raises(AssertionError, match="get_test_only_method"):
+        check_received(vacuum)
+
+
+async def test_unreadable_request_fails(hass: HomeAssistant) -> None:
+    vacuum = SimulatedVacuum()
+    vacuum.connect()
+    try:
+        # A payload in an encoding the simulator cannot read, and one without
+        # a payload, which carries no request and is not counted.
+        unreadable = RoborockMessage(
+            protocol=RoborockMessageProtocol.RPC_REQUEST, payload=b"\x00not json"
+        )
+        await vacuum.mqtt_channel.publish(unreadable)
+        await vacuum.mqtt_channel.publish(
+            RoborockMessage(protocol=RoborockMessageProtocol.RPC_REQUEST)
+        )
+    finally:
+        vacuum.close()
+    assert vacuum.undecoded == [unreadable]
+    assert vacuum.sent == []
+    with pytest.raises(AssertionError, match="could not read 1 request"):
+        check_received(vacuum)
 
 
 async def test_unanswered_request_times_out(

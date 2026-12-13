@@ -11,9 +11,10 @@ coordinator and entities, the map parser, and our integration.
 from __future__ import annotations
 
 import asyncio
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from typing import Any
-from unittest.mock import _patch, patch
+from unittest.mock import patch
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
@@ -80,17 +81,17 @@ class Simulated:
     coordinator: Any
     vacuum_entity_id: str
     map_entity_id: str
-    patches: list[_patch[Any]] = field(default_factory=list, repr=False)
+    patches: ExitStack = field(default_factory=ExitStack, repr=False)
 
     def stop(self) -> None:
         """Put the replaced functions of python-roborock back."""
-        while self.patches:
-            self.patches.pop().stop()
+        self.patches.close()
 
 
-def _start_patches(vacuum: SimulatedVacuum) -> list[_patch[Any]]:
+def _start_patches(vacuum: SimulatedVacuum) -> ExitStack:
     check_seams()
-    patches = [
+    patches = ExitStack()
+    for replaced in (
         patch.object(
             device_manager,
             "create_v1_channel",
@@ -101,9 +102,8 @@ def _start_patches(vacuum: SimulatedVacuum) -> list[_patch[Any]]:
             "create_web_api_wrapper",
             side_effect=lambda *args, **kwargs: SimulatedWebApi(vacuum),
         ),
-    ]
-    for started in patches:
-        started.start()
+    ):
+        patches.enter_context(replaced)
     return patches
 
 
@@ -185,6 +185,5 @@ async def setup_simulated(
             patches=patches,
         )
     except BaseException:
-        for started in reversed(patches):
-            started.stop()
+        patches.close()
         raise

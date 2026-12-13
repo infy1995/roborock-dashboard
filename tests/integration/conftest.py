@@ -6,6 +6,7 @@ takes precedence, as several of the other modules have one.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator
 from datetime import timedelta
 from types import SimpleNamespace
@@ -24,7 +25,7 @@ from custom_components.roborock_dashboard import photos as photos_module
 from custom_components.roborock_dashboard.const import CONF_SAVE_PHOTOS, DOMAIN
 from tests.live_helpers import IDLE, FakeCoordinator, FakeStatus, make_properties_api
 from tests.photo_robot import DUID, DUID_2, WALL, Robot, Setup
-from tests.sim.commands import READ_ONLY
+from tests.sim.commands import check_received
 from tests.sim.core import Simulated, setup_simulated
 from tests.sim.vacuum import SimulatedVacuum
 
@@ -47,15 +48,21 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 @pytest.fixture
 async def simulated(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncIterator[Simulated]:
     """Core's Roborock integration and ours on a simulated vacuum.
 
     The clock is frozen; a test moves it with ``freezer.tick`` and
-    ``async_fire_time_changed``. At the end every command the vacuum received
-    must be read only and known (``tests/sim/commands.py``).
+    ``async_fire_time_changed``. At the end every request the vacuum received
+    must be readable, known and read only (``tests/sim/commands.py``).
     """
     freezer.move_to(FROZEN_AT)
+    # aiohttp's access log reads the local time zone offset, which freezegun's
+    # frozen time lacks: each request the test client makes would log an
+    # "Error in logging" TypeError. Requests are not what these tests check.
+    monkeypatch.setattr(logging.getLogger("aiohttp.access"), "level", logging.CRITICAL)
     # Request ids come from a counter of python-roborock's that lives as long
     # as the process: start it anew, so that every test sees the same ids.
     roborock.util.counter_map.clear()
@@ -64,20 +71,18 @@ async def simulated(
         yield result
         # A request still waiting (a test that ran into its wall-clock limit)
         # would block every async_block_till_done of the teardown for good:
-        # move past the library's timeouts first, so that it ends.
+        # move past the library's timeouts first, so that it ends, and let
+        # what that sets off finish before the unload.
         freezer.tick(timedelta(minutes=1))
         async_fire_time_changed(hass)
+        await hass.async_block_till_done()
         for entry in (result.entry, result.core_entry):
             if entry.state is ConfigEntryState.LOADED:
                 await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()
     finally:
         result.stop()
-    vacuum = result.vacuum
-    written = sorted({m for m, _ in vacuum.sent if m not in READ_ONLY})
-    assert written == [], f"commands outside READ_ONLY reached the robot: {written}"
-    unknown = vacuum.unknown_commands()
-    assert unknown == [], f"the simulated vacuum does not know {unknown}"
+    check_received(result.vacuum)
 
 
 @pytest.fixture

@@ -8,7 +8,10 @@ starts to send something new, or something that writes, is noticed.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from tests.sim.vacuum import SimulatedVacuum
 
 type Sender = Literal["core", "ours"]
 
@@ -41,3 +44,16 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     # Both: core reads the last clean, we read every record of the history.
     "get_clean_record": BOTH,
 }
+
+
+def check_received(vacuum: SimulatedVacuum) -> None:
+    """Fail unless every request the vacuum received was read, known and read only."""
+    undecoded = len(vacuum.undecoded)
+    assert undecoded == 0, (
+        f"the simulated vacuum could not read {undecoded} request(s): has "
+        "python-roborock changed how it encodes them?"
+    )
+    written = sorted({m for m, _ in vacuum.sent if m not in READ_ONLY})
+    assert written == [], f"commands outside READ_ONLY reached the robot: {written}"
+    unknown = vacuum.unknown_commands()
+    assert unknown == [], f"the simulated vacuum does not know {unknown}"

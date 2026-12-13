@@ -1242,11 +1242,12 @@ the tests of the parsers in `tests/parsing/` need no instance.
 simulator (`roborock.testing`): `tests/sim/vacuum.py` extends
 `V1VacuumSimulator` with the commands core and we send (an unknown one gets an
 RPC error and is reported), `tests/sim/commands.py` lists the read-only commands
-it may receive, and `tests/sim/core.py` replaces only `create_v1_channel` and `create_web_api_wrapper` of
-`roborock.devices.device_manager`, sets core's entry up unchanged and ours on
-top. The `simulated` fixture (`tests/integration/conftest.py`) freezes the clock,
-gives each test a wall-clock limit (`pytest-timeout`) and fails a test whose
-robot received a command outside the list.
+it may receive, and `tests/sim/core.py` replaces only `create_v1_channel` and
+`create_web_api_wrapper` of `roborock.devices.device_manager`, sets core's
+entry up unchanged and ours on top. The `simulated` fixture
+(`tests/integration/conftest.py`) freezes the clock, gives each test a
+wall-clock limit (`pytest-timeout`) and fails a test whose robot received a
+command outside the list, an unknown one or one it could not read.
 `tests/integration/test_core_compat.py` warns when core changes the internals
 the integration relies on. `tests/repo/` guards the scripts, workflows,
 documentation, fixtures and the old project name. Shared fixtures, helpers and

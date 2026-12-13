@@ -125,6 +125,8 @@ class SimulatedVacuum(V1VacuumSimulator):
         self.map_name = map_name
         self.rooms: list[Room] = list(rooms)
         self.sent: list[tuple[str, Any]] = []
+        # Messages with a payload that is no JSON-RPC request this can read.
+        self.undecoded: list[RoborockMessage] = []
         self._maps: dict[str, Builder] = {}
         self._blobs: dict[str, Builder] = {}
         self._unknown: list[str] = []
@@ -200,6 +202,12 @@ class SimulatedVacuum(V1VacuumSimulator):
     ) -> None:
         request = _decode_request(message)
         if request is None:
+            if message.payload:
+                # Unreadable, so neither recorded nor checked against
+                # READ_ONLY: a change of the library's request encoding must
+                # fail the test, not leave the read-only check with nothing.
+                _LOGGER.debug("Simulated vacuum cannot read a request")
+                self.undecoded.append(message)
             await super()._handle_publish(message, channel)
             return
         request_id, method, params = request
