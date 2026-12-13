@@ -1,0 +1,43 @@
+"""The commands the simulated vacuum may receive: all of them read only.
+
+Each command is marked with who sends it: core's Roborock integration (`core`),
+ours (`ours`) or both. A command that is not listed here fails the test that
+sent it (see the `simulated` fixture), so a core or integration change that
+starts to send something new, or something that writes, is noticed.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+type Sender = Literal["core", "ours"]
+
+CORE: frozenset[Sender] = frozenset({"core"})
+OURS: frozenset[Sender] = frozenset({"ours"})
+BOTH: frozenset[Sender] = CORE | OURS
+
+READ_ONLY: dict[str, frozenset[Sender]] = {
+    # Core: the coordinator's setup and polls, the home and map traits.
+    "get_status": CORE,
+    "get_consumable": CORE,
+    "get_dnd_timer": CORE,
+    "get_clean_summary": CORE,
+    "app_get_init_status": CORE,
+    "get_network_info": CORE,
+    "get_map_v1": CORE,
+    "get_multi_maps_list": CORE,
+    "get_room_mapping": CORE,
+    "get_sound_volume": CORE,
+    "get_dust_collection_mode": CORE,
+    "get_wash_towel_mode": CORE,
+    "get_smart_wash_params": CORE,
+    # Ours: live reads, the history's timelines, past maps and photos.
+    "get_clean_detail": OURS,
+    "get_rt_clean_detail": OURS,
+    "get_clean_record_map": OURS,
+    "get_camera_status": OURS,
+    "get_random_pkey": OURS,
+    "get_photo": OURS,
+    # Both: core reads the last clean, we read every record of the history.
+    "get_clean_record": BOTH,
+}

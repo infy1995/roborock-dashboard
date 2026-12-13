@@ -1,4 +1,4 @@
-"""Fixtures of the obstacle photo tests (``test_photos*.py``).
+"""Fixtures of the obstacle photo tests (``test_photos*.py``) and the simulated vacuum.
 
 Only used where a test asks for them; a module's own fixture of the same name
 takes precedence, as several of the other modules have one.
@@ -6,12 +6,17 @@ takes precedence, as several of the other modules have one.
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
+import roborock.util
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.roborock_dashboard import history as history_module
 from custom_components.roborock_dashboard import manager as manager_module
@@ -19,6 +24,60 @@ from custom_components.roborock_dashboard import photos as photos_module
 from custom_components.roborock_dashboard.const import CONF_SAVE_PHOTOS, DOMAIN
 from tests.live_helpers import IDLE, FakeCoordinator, FakeStatus, make_properties_api
 from tests.photo_robot import DUID, DUID_2, WALL, Robot, Setup
+from tests.sim.commands import READ_ONLY
+from tests.sim.core import Simulated, setup_simulated
+from tests.sim.vacuum import SimulatedVacuum
+
+# The instant the simulated tests run at (the card's mockup guard uses it too).
+FROZEN_AT = "2026-12-07T19:30:00+00:00"
+
+# The wall-clock limit of a test on the simulated vacuum: its clock is frozen,
+# so a request nobody answers would otherwise wait forever.
+SIMULATED_TIMEOUT = 30
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Give every test that uses the simulated vacuum a wall-clock limit."""
+    for item in items:
+        if "simulated" in getattr(item, "fixturenames", ()) and not any(
+            item.iter_markers("timeout")
+        ):
+            item.add_marker(pytest.mark.timeout(SIMULATED_TIMEOUT))
+
+
+@pytest.fixture
+async def simulated(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> AsyncIterator[Simulated]:
+    """Core's Roborock integration and ours on a simulated vacuum.
+
+    The clock is frozen; a test moves it with ``freezer.tick`` and
+    ``async_fire_time_changed``. At the end every command the vacuum received
+    must be read only and known (``tests/sim/commands.py``).
+    """
+    freezer.move_to(FROZEN_AT)
+    # Request ids come from a counter of python-roborock's that lives as long
+    # as the process: start it anew, so that every test sees the same ids.
+    roborock.util.counter_map.clear()
+    result = await setup_simulated(hass, SimulatedVacuum())
+    try:
+        yield result
+        # A request still waiting (a test that ran into its wall-clock limit)
+        # would block every async_block_till_done of the teardown for good:
+        # move past the library's timeouts first, so that it ends.
+        freezer.tick(timedelta(minutes=1))
+        async_fire_time_changed(hass)
+        for entry in (result.entry, result.core_entry):
+            if entry.state is ConfigEntryState.LOADED:
+                await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+    finally:
+        result.stop()
+    vacuum = result.vacuum
+    written = sorted({m for m, _ in vacuum.sent if m not in READ_ONLY})
+    assert written == [], f"commands outside READ_ONLY reached the robot: {written}"
+    unknown = vacuum.unknown_commands()
+    assert unknown == [], f"the simulated vacuum does not know {unknown}"
 
 
 @pytest.fixture

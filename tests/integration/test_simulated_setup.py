@@ -1,0 +1,150 @@
+"""Core's Roborock integration on python-roborock's simulated vacuum.
+
+The `simulated` fixture (tests/integration/conftest.py) sets up core's real
+`roborock` entry on `tests.sim.SimulatedVacuum` and ours on top of it. These
+tests pin that the setup works, that only read-only commands reach the robot,
+and that a library or core change that breaks the simulation fails at once,
+naming what broke, instead of hanging.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import importlib
+from datetime import timedelta
+from http import HTTPStatus
+
+import pytest
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
+from pytest_homeassistant.common import async_fire_time_changed
+from roborock.devices import device_manager
+from roborock.exceptions import RoborockException
+from roborock.roborock_typing import RoborockCommand
+from roborock.testing import V1VacuumSimulator
+
+from custom_components.roborock_dashboard.manager import async_get_managers
+from tests.sim.commands import READ_ONLY
+from tests.sim.core import SEAMS, Simulated
+from tests.sim.vacuum import SIMULATOR_MEMBERS, SimulatedVacuum
+
+pytestmark = pytest.mark.timeout(30)
+
+PNG = b"\x89PNG\r\n\x1a\n"
+
+
+async def test_core_sets_up_on_the_simulator(
+    hass: HomeAssistant, simulated: Simulated, hass_client
+) -> None:
+    assert simulated.core_entry.state is ConfigEntryState.LOADED
+    assert simulated.entry.state is ConfigEntryState.LOADED
+    vacuum = hass.states.get(simulated.vacuum_entity_id)
+    assert vacuum is not None
+    assert vacuum.state == "docked"
+    picture = hass.states.get(simulated.map_entity_id)
+    assert picture is not None
+    client = await hass_client()
+    response = await client.get(f"/api/image_proxy/{simulated.map_entity_id}")
+    assert response.status == HTTPStatus.OK
+    assert (await response.read()).startswith(PNG)
+    managers = async_get_managers(hass)
+    assert [m.coordinator for m in managers] == [simulated.coordinator]
+
+
+async def test_only_read_only_commands(
+    hass: HomeAssistant, simulated: Simulated
+) -> None:
+    await simulated.coordinator.async_refresh()
+    await hass.async_block_till_done()
+    sent = [method for method, _ in simulated.vacuum.sent]
+    assert sent
+    assert [m for m in sent if m not in READ_ONLY] == []
+    assert simulated.vacuum.unknown_commands() == []
+    # Core's polls and ours (the records of the history) reached the robot.
+    assert {"get_status", "get_map_v1", "get_clean_summary"} <= set(sent)
+    assert ("get_clean_record", [1672543330]) in simulated.vacuum.sent, sent
+
+
+def test_seams_exist() -> None:
+    missing = [name for name in SEAMS if not hasattr(device_manager, name)]
+    assert missing == [], (
+        f"roborock.devices.device_manager has no {', '.join(missing)}: the "
+        "simulated vacuum cannot replace core's channel or web API"
+    )
+    simulator = V1VacuumSimulator()
+    absent = [name for name in SIMULATOR_MEMBERS if not hasattr(simulator, name)]
+    assert absent == [], (
+        f"V1VacuumSimulator has no {', '.join(absent)}, which tests/sim uses"
+    )
+
+
+def test_seams_name_what_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.sim import core  # noqa: PLC0415 - the module under test
+
+    monkeypatch.delattr(device_manager, "create_web_api_wrapper")
+    with pytest.raises(AssertionError, match="create_web_api_wrapper"):
+        core.check_seams()
+
+
+async def test_unknown_command_fails(hass: HomeAssistant) -> None:
+    vacuum = SimulatedVacuum()
+    vacuum.connect()
+    channel = vacuum.v1_channel
+    unsubscribe = await channel.subscribe(lambda message: None)
+    try:
+        with pytest.raises(RoborockException, match="Method not found"):
+            await channel.rpc_channel.send_command("get_test_only_method")
+    finally:
+        unsubscribe()
+    assert vacuum.unknown_commands() == ["get_test_only_method"]
+    assert "get_test_only_method" not in READ_ONLY
+
+
+async def test_unanswered_request_times_out(
+    hass: HomeAssistant, simulated: Simulated, freezer: FrozenDateTimeFactory
+) -> None:
+    # Answered on the RPC channel only: the map channel waits for map bytes
+    # that never come, as from a robot that keeps no maps of past cleans.
+    simulated.vacuum.handle("get_clean_record_map", lambda params: "ok")
+    map_content = simulated.coordinator.properties_api.map_content
+    # Not a task of hass: async_block_till_done would wait for it for good.
+    request = asyncio.ensure_future(
+        map_content.rpc_channel.send_command(
+            RoborockCommand.GET_CLEAN_RECORD_MAP, params={"start_time": 1765100000}
+        )
+    )
+    await hass.async_block_till_done()
+    assert not request.done()
+    assert ("get_clean_record_map", {"start_time": 1765100000}) in (
+        simulated.vacuum.sent
+    )
+    freezer.tick(timedelta(seconds=11))
+    async_fire_time_changed(hass)
+    with pytest.raises(RoborockException, match="timed out"):
+        await request
+    assert simulated.vacuum.unknown_commands() == []
+
+
+@pytest.mark.parametrize("run", [1, 2])
+async def test_set_up_twice_with_one_duid(
+    hass: HomeAssistant, simulated: Simulated, run: int
+) -> None:
+    # Two tests of one session with the same device id: each has its entities.
+    assert hass.states.get(simulated.vacuum_entity_id) is not None
+    assert hass.states.get(simulated.map_entity_id) is not None
+    assert len(simulated.entry.runtime_data) == 1
+
+
+async def test_entity_ids(hass: HomeAssistant, simulated: Simulated) -> None:
+    assert simulated.vacuum_entity_id == "vacuum.demo_robot"
+    assert simulated.map_entity_id == "image.demo_robot_downstairs"
+    assert hass.states.get("vacuum.demo_robot") is not None
+    assert hass.states.get("image.demo_robot_downstairs") is not None
+
+
+def test_aioresponses_imports() -> None:
+    # roborock.testing imports it (its fake cloud); the pinned aiohttp must
+    # accept it, or the fixture would have to stub it.
+    module = importlib.import_module("aioresponses")
+    assert hasattr(module, "aioresponses")

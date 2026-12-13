@@ -115,6 +115,9 @@ state of a board says so (FRONTEND rule 10).
   pinned in `test_core_compat.py`; the ones there now (all for the large photo)
   go once the library joins its frames (its issue 991). The map of a past clean
   is read through public attributes only.
+- Private members of `roborock.testing` (the library's simulator) are used only
+  in `tests/sim/`, without pins: `test_simulated_setup.py` fails naming the
+  member or seam a library update removed.
 - Entities sit on the vacuum device that core registered and do not duplicate
   what core's entities already show.
 - Never raise into core: a failure in a core callback is caught and logged, and

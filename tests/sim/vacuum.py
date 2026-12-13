@@ -1,0 +1,257 @@
+"""The simulated vacuum: python-roborock's V1 simulator with what we need.
+
+`V1VacuumSimulator` answers the commands core polls by default and anything
+else with `"ok"`, which leaves core's vacuum unavailable and hides a new
+command. `SimulatedVacuum` records every command, answers the ones core and we
+send with made-up values, frames binary answers (maps and photos) as the robot
+does, and answers a command nothing handles with an RPC error that
+`unknown_commands()` reports.
+"""
+
+from __future__ import annotations
+
+import gzip
+import json
+import logging
+import struct
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import replace
+from typing import Any, NamedTuple
+
+from roborock.data import HomeDataDevice, HomeDataProduct, RoborockCategory
+from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
+from roborock.testing import (
+    DEFAULT_APP_INIT,
+    DEFAULT_LOCAL_KEY,
+    DEFAULT_PRODUCT_ID,
+    FakeChannel,
+    V1VacuumSimulator,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+DUID = "sim_saros_0001"
+NAME = "Demo robot"
+MAP_NAME = "Downstairs"
+
+# The stock `new_feature_info_str` (bit 13) plus three bits of python-roborock's
+# NewFeatureStrBit: 76 CLEAN_HISTORY_TIME_LINE and 91 CLEAN_TIME_LINE (the
+# library's is_clean_history_time_line_supported and is_clean_time_line_supported,
+# which the integration needs to read the history and live timelines) and 100
+# COLLECT_DUST_COUNT_SHOW. Nothing else, so core polls no more than it must.
+NEW_FEATURE_INFO_STR = "00000010080010000000000000002000"
+
+
+class Room(NamedTuple):
+    """A room of the map: its segment id on the robot, its id and name in the app."""
+
+    segment_id: int
+    iot_id: int
+    name: str
+
+
+ROOMS: tuple[Room, ...] = (
+    Room(16, 9_000_001, "Kitchen"),
+    Room(17, 9_000_002, "Living room"),
+)
+
+# The members of python-roborock's simulator this package relies on; a library
+# update that drops one fails test_seams_exist with its name.
+SIMULATOR_MEMBERS: tuple[str, ...] = (
+    "_handle_publish",
+    "_map_response_messages",
+    "app_init",
+    "connect",
+    "custom_handlers",
+    "default_handlers",
+    "device_info",
+    "duid",
+    "local_channel",
+    "mqtt_channel",
+    "product",
+    "status",
+    "trigger_push_update",
+    "v1_channel",
+)
+
+# The JSON-RPC error a robot answers to a method it does not know.
+UNKNOWN_METHOD = {"code": -32601, "message": "Method not found."}
+
+# The header of a blob frame (a photo): ROBOROCK, the request id, the header
+# size and the payload length, as roborock/protocols/v1_protocol.py reads it.
+_BLOB_HEADER = struct.Struct("<8sI4sH2sI")
+
+type Handler = Callable[[Any], Any]
+type Builder = Callable[[Any], bytes]
+
+
+class SimulatedVacuum(V1VacuumSimulator):
+    """A V1 vacuum that answers what core and the integration ask, read only."""
+
+    def __init__(
+        self,
+        *,
+        duid: str = DUID,
+        name: str = NAME,
+        map_name: str = MAP_NAME,
+        rooms: Sequence[Room] = ROOMS,
+    ) -> None:
+        product = HomeDataProduct(
+            id=DEFAULT_PRODUCT_ID,
+            name="Roborock Vacuum",
+            model="roborock.vacuum.s7",
+            category=RoborockCategory.VACUUM,
+        )
+        device_info = HomeDataDevice(
+            duid=duid,
+            name=name,
+            local_key=DEFAULT_LOCAL_KEY,
+            product_id=product.id,
+            sn="SIM0000000001",
+            pv="1.0",
+            fv="02.00.00",
+            online=True,
+        )
+        app_init = replace(
+            DEFAULT_APP_INIT,
+            local_info=replace(DEFAULT_APP_INIT.local_info),
+            feature_info=list(DEFAULT_APP_INIT.feature_info),
+            new_feature_info_str=NEW_FEATURE_INFO_STR,
+        )
+        super().__init__(
+            duid=duid, app_init=app_init, device_info=device_info, product=product
+        )
+        self.map_name = map_name
+        self.rooms: list[Room] = list(rooms)
+        self.sent: list[tuple[str, Any]] = []
+        self._maps: dict[str, Builder] = {}
+        self._blobs: dict[str, Builder] = {}
+        self._unknown: list[str] = []
+        for method, handler in self._handlers().items():
+            self.handle(method, handler)
+
+    def _handlers(self) -> dict[str, Handler]:
+        """Return the answers to the getters the stock simulator lacks."""
+        return {
+            "get_multi_maps_list": lambda params: [
+                {
+                    "max_multi_map": 4,
+                    "max_bak_map": 1,
+                    "multi_map_count": 1,
+                    "map_info": [
+                        {
+                            "mapFlag": 0,
+                            "add_time": 1765000000,
+                            "length": len(self.map_name),
+                            "name": self.map_name,
+                            "bak_maps": [],
+                        }
+                    ],
+                }
+            ],
+            "get_room_mapping": lambda params: [
+                [room.segment_id, str(room.iot_id), 0] for room in self.rooms
+            ],
+            "get_sound_volume": lambda params: [50],
+            "get_dust_collection_mode": lambda params: {"mode": 0},
+            "get_wash_towel_mode": lambda params: {"wash_mode": 0},
+            "get_smart_wash_params": lambda params: {
+                "smart_wash": 0,
+                "wash_interval": 1500,
+            },
+            # No timeline of a past clean or of a clean under way, until a
+            # scenario gives one.
+            "get_clean_detail": lambda params: {},
+            "get_rt_clean_detail": lambda params: {},
+            # Bit 10 on: the robot takes photos of obstacles.
+            "get_camera_status": lambda params: [1 << 10],
+            "get_random_pkey": lambda params: {
+                "pub_key": {"e": "010001", "n": "00c0ffee"}
+            },
+        }
+
+    def handle(self, method: str, handler: Callable[[list[Any]], Any]) -> None:
+        """Answer `method` with what `handler` returns for the request's params."""
+        self.custom_handlers[method] = handler
+
+    def answer_map(self, method: str, build: Callable[[list[Any]], bytes]) -> None:
+        """Answer `method` with map bytes, framed and encrypted as `get_map_v1`."""
+        self._maps[method] = build
+
+    def answer_blob(self, method: str, build: Callable[[list[Any]], bytes]) -> None:
+        """Answer `method` with an RPC `["ok"]` and the bytes in a blob frame."""
+        self._blobs[method] = build
+
+    def unknown_commands(self) -> list[str]:
+        """Return the commands answered with an error because nothing handles them.
+
+        In order and once each: the library sends a failed command again over
+        its other connection.
+        """
+        return list(dict.fromkeys(self._unknown))
+
+    def push(self) -> None:
+        """Push the robot's status unasked, as it does when its state changes."""
+        self.trigger_push_update()
+
+    async def _handle_publish(
+        self, message: RoborockMessage, channel: FakeChannel
+    ) -> None:
+        request = _decode_request(message)
+        if request is None:
+            await super()._handle_publish(message, channel)
+            return
+        request_id, method, params = request
+        self.sent.append((method, params))
+        if (build := self._maps.get(method)) is not None:
+            for frame in self._map_response_messages(request_id, build(params)):
+                channel.notify_subscribers(frame)
+        elif (build := self._blobs.get(method)) is not None:
+            channel.notify_subscribers(_rpc_response(request_id, result=["ok"]))
+            channel.notify_subscribers(_blob_frame(request_id, build(params)))
+        elif method in self.custom_handlers or method in self.default_handlers:
+            await super()._handle_publish(message, channel)
+        else:
+            _LOGGER.debug("Simulated vacuum does not know %s", method)
+            self._unknown.append(method)
+            channel.notify_subscribers(_rpc_response(request_id, error=UNKNOWN_METHOD))
+
+
+def _decode_request(message: RoborockMessage) -> tuple[int, str, Any] | None:
+    """Return the id, method and params of a JSON-RPC request, or None."""
+    if not message.payload:
+        return None
+    try:
+        inner = json.loads(json.loads(message.payload.decode())["dps"]["101"])
+        return inner["id"], inner["method"], inner.get("params", [])
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def _rpc_response(
+    request_id: int, *, result: Any = None, error: Any = None
+) -> RoborockMessage:
+    """Return the robot's RPC answer to a request: a result or an error."""
+    answer: dict[str, Any] = {"id": request_id}
+    if error is not None:
+        answer["error"] = error
+    else:
+        answer["result"] = result
+    payload = {"dps": {"102": json.dumps(answer)}, "t": int(time.time())}
+    return RoborockMessage(
+        protocol=RoborockMessageProtocol.RPC_RESPONSE,
+        payload=json.dumps(payload).encode(),
+        seq=request_id,
+    )
+
+
+def _blob_frame(request_id: int, data: bytes) -> RoborockMessage:
+    """Return a protocol-301 blob frame: the ROBOROCK header and gzipped bytes."""
+    body = gzip.compress(data, mtime=0)
+    header = _BLOB_HEADER.pack(
+        b"ROBOROCK", request_id, bytes(4), _BLOB_HEADER.size, bytes(2), len(body)
+    )
+    return RoborockMessage(
+        protocol=RoborockMessageProtocol.MAP_RESPONSE, payload=header + body
+    )
