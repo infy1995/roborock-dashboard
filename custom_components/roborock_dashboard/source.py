@@ -134,6 +134,15 @@ class CleanDataSource(Protocol):
         """
         ...
 
+    def lists_no_cleans(self) -> bool:
+        """Return whether the robot's clean summary was read and has no cleans.
+
+        Reads what is already known; it sends no request. False for a summary
+        that is not read yet or cannot be read, so that an empty
+        ``record_ids`` alone never counts as a robot without cleans.
+        """
+        ...
+
     async def record(self, record_id: int) -> CleanRecordDetail:
         """Fetch the record of one past clean.
 
@@ -369,6 +378,13 @@ class RawCommandSource:
             return []
         # ``type`` rather than ``isinstance``: a boolean is not an id.
         return sorted({item for item in records if type(item) is int}, reverse=True)
+
+    def lists_no_cleans(self) -> bool:
+        # Core's summary starts with neither field; once read, a robot that has
+        # never cleaned reports an empty list and a count of 0.
+        summary = self._api.clean_summary
+        count = summary.clean_count
+        return summary.records == [] and type(count) is int and count == 0
 
     async def record(self, record_id: int) -> CleanRecordDetail:
         # In the robot's data an id equals the record's begin, but that is seen

@@ -81,6 +81,8 @@ class CleanHistory:
         self._progress = HistoryProgress(duid)
         # What was last logged about an unreadable record list.
         self._logged_list_error: str | None = None
+        # The same of the robot's clean count, asked while no backlog is taken.
+        self._logged_count_error: str | None = None
 
     @property
     def retention(self) -> int:
@@ -171,6 +173,24 @@ class CleanHistory:
         self._logged_list_error = None
         return listed
 
+    def _lists_no_cleans(self) -> bool:
+        """Return whether the robot's read summary says it has no cleans.
+
+        False if that cannot be told; the error is logged when it changes.
+        """
+        try:
+            empty = self.source.lists_no_cleans()
+        except Exception as err:
+            error = type(err).__name__
+            if error != self._logged_count_error:
+                self._logged_count_error = error
+                _LOGGER.debug(
+                    "Clean count of %s unreadable: %s", short_id(self.duid), error
+                )
+            return False
+        self._logged_count_error = None
+        return empty
+
     def is_listed(self, record_id: int) -> bool:
         """Whether the robot's list of past cleans holds this id now."""
         return record_id in self.listed_ids()
@@ -245,18 +265,31 @@ class CleanHistory:
         """Take the silent backlog of a new history once the robot lists records.
 
         Called on every update, so that a clean finishing before the first request
-        is not mistaken for an old one.
+        is not mistaken for an old one. A robot whose read summary says it has no
+        cleans gets an empty backlog, so that its first clean is news; an empty
+        list alone may only mean that it is not read yet, and takes nothing.
         """
         if not self._ready:
             return
-        if self._cache.known is None and (listed := self.listed_ids()):
-            self._cache.known = set(listed)
-            _LOGGER.debug(
-                "History of %s: new history, %d listed records form the silent backlog",
-                short_id(self.duid),
-                len(self._cache.known),
-            )
-            self._file.save()
+        if self._cache.known is None:
+            if listed := self.listed_ids():
+                self._cache.known = set(listed)
+                _LOGGER.debug(
+                    "History of %s: new history, %d listed records form the "
+                    "silent backlog",
+                    short_id(self.duid),
+                    len(self._cache.known),
+                )
+                self._file.save()
+            # Not after a list that could not be read (its error is noted).
+            elif self._logged_list_error is None and self._lists_no_cleans():
+                self._cache.known = set()
+                _LOGGER.debug(
+                    "History of %s: new history, the robot lists no cleans, the "
+                    "backlog is empty",
+                    short_id(self.duid),
+                )
+                self._file.save()
         self._drop_unlisted()
         self._report()
         self._notify_if_changed()

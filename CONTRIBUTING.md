@@ -163,9 +163,6 @@ entry has the default options; a test that wants others overrides the
 `@pytest.mark.parametrize("simulated_options", [{CONF_SAVE_PHOTOS: True}])`.
 A module of simulated tests overrides `hass_config_dir` with `tmp_path` (the
 fixture checks it), so that no test finds the photo and map files of another.
-The first clean of a robot that
-lists no cleans is silent: the history takes it as its backlog and "Clean
-finished" fires nothing, so a test of a new clean runs an earlier clean first.
 The fixture turns the websocket heartbeat off (a step moves the clock by
 minutes), and the `subscribe` fixture with `tests/sim/websocket.py` reads a
 subscription until a payload fits, within a wall-clock limit. Connect a

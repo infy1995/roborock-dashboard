@@ -73,9 +73,14 @@ class FakeRecords:
         self.begins: dict[int, int] = {}
         self.gate: asyncio.Event | None = None
         self.cancelled = False
+        # Whether the robot's summary was read and says it has no cleans.
+        self.no_cleans = False
 
     def record_ids(self) -> list[int]:
         return sorted(self.ids, reverse=True)
+
+    def lists_no_cleans(self) -> bool:
+        return self.no_cleans and not self.ids
 
     async def record(self, record_id: int) -> CleanRecordDetail:
         self.calls.append(record_id)
@@ -285,6 +290,90 @@ async def test_backlog_is_taken_when_the_list_first_appears(
     source.ids.append(BASE + 3)
     await drain(history)
     assert calls == [([BASE + 3], False), ([BASE + 2], True), ([BASE + 1], True)]
+    await history.async_stop()
+
+
+async def test_a_robot_without_cleans_gets_an_empty_backlog_and_its_first_clean_is_news(
+    hass: HomeAssistant, hass_storage: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    source = FakeRecords()
+    source.no_cleans = True
+    history = await load(hass, source)
+    calls = listen(history)
+    history.async_observe()
+    history.async_observe()
+    assert history.complete
+    source.ids = ids(1)
+    await drain(history)
+    assert calls == [([BASE + 1], False)]
+    await history.async_stop()
+    assert stored_ids(hass_storage) == [BASE + 1]
+    line = ": new history, the robot lists no cleans, the backlog is empty"
+    assert history_log(caplog).count(line) == 1
+
+
+async def test_an_empty_backlog_survives_a_restart(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    source = FakeRecords()
+    source.no_cleans = True
+    history = await load(hass, source)
+    history.async_observe()
+    await history.async_stop()
+    assert hass_storage[KEY]["data"]["known"] == []
+
+    # The robot does not list its first clean yet when the history is loaded.
+    source = FakeRecords()
+    history = await load(hass, source)
+    calls = listen(history)
+    history.async_observe()
+    source.ids = ids(1)
+    await drain(history)
+    assert calls == [([BASE + 1], False)]
+    await history.async_stop()
+
+
+@pytest.mark.parametrize(
+    "summary",
+    ["not read", "unreadable", "broken"],
+)
+async def test_no_backlog_without_a_summary_that_says_there_are_no_cleans(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+    summary: str,
+) -> None:
+    source = FakeRecords()
+    if summary == "unreadable":
+        source.no_cleans = True  # it would say so, but the list cannot be read
+
+        def unreadable() -> list[int]:
+            raise AttributeError("clean_summary")
+
+        source.record_ids = unreadable
+    elif summary == "broken":
+
+        def broken() -> bool:
+            raise AttributeError("clean_count")
+
+        source.lists_no_cleans = broken
+    history = await load(hass, source)
+    history.async_observe()
+    history.async_observe()
+    assert not history.complete
+    await history.async_stop()
+    assert KEY not in hass_storage
+    assert not any("backlog" in line for line in history_log(caplog))
+    unreadable = "Clean count of ...1234 unreadable: AttributeError"
+    expected = 1 if summary == "broken" else 0
+    assert caplog.messages.count(unreadable) == expected
+
+    # The first clean listed is then the backlog, as before.
+    source = FakeRecords(*ids(1))
+    history = await load(hass, source)
+    calls = listen(history)
+    await drain(history)
+    assert calls == [([BASE + 1], True)]
     await history.async_stop()
 
 
