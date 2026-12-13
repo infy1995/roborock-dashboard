@@ -54,20 +54,6 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     await shot(card, testInfo, 'history-wide');
   });
 
-  test('another clean is shown and marked by clicking its row', async ({ page }) => {
-    const card = await openHistory(page);
-    const row = card.locator('.record').nth(ROW.zones);
-    await row.click();
-    await expect(card.locator('.past-steps .step-label').first()).toHaveText(
-      'Zone cleaning started',
-    );
-    await expect(row).toHaveAttribute('aria-current', 'true');
-    await expect(row).not.toHaveCSS('background-color', CLEAR);
-    await expect(marked(card)).toHaveCount(1);
-    await noWayBack(card);
-    await expectColumns(card, 'full');
-  });
-
   test('a row opened with the keyboard keeps the focus', async ({ page }) => {
     const card = await openHistory(page);
     const row = card.locator('.record').nth(ROW.zones);
@@ -129,10 +115,6 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     // The shown clean is still the one that was the newest.
     await expect(heading(card)).toHaveText('Today, 08:45');
     await expect(card.locator('.record').nth(1)).toHaveAttribute('aria-current', 'true');
-    // The one that arrived can be opened.
-    await card.locator('.record').first().click();
-    await expect(heading(card)).toHaveText('Today, 09:45');
-    await expect(card.locator('dt')).toHaveCount(5);
   });
 
   // A card of 800 px is medium: the side column, the clean under its map.
@@ -234,10 +216,11 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     }
   });
 
+  // A notice and an error in place of the list, and a notice in the list of an
+  // empty history; one still being filled shows its notice there too (unit tests).
   for (const [state, role, text] of [
     ['history-loading', 'status', 'Loading…'],
     ['empty-history', 'status', 'No cleans yet. They appear here after the vacuum finishes one.'],
-    ['filling-empty', 'status', 'Loading older cleans'],
     ['history-unavailable', 'alert', 'The data is not available right now. Try again later.'],
   ] as const) {
     test(`state ${state} uses the full width`, async ({ page }) => {

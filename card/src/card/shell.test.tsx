@@ -310,7 +310,12 @@ describe('shell and the photos', () => {
     const { root, fake } = await show(PANELS);
     await live(fake, true);
     await settle(() => button(root, 'Photos')!.click());
-    await live(fake, false);
+    expect(root.querySelector('.battery')?.textContent).toBe('Battery 100%');
+    // With a new battery level, which only a render of the new data can show.
+    await settle(() =>
+      fake.latest('live').send({ ...liveIdle, has_photos_tab: false, battery: 41 }),
+    );
+    expect(root.querySelector('.battery')?.textContent).toBe('Battery 41%');
     expect(texts(root, 'nav button')).toEqual(['Now', 'History', 'Photos']);
     expect(root.querySelector('[aria-current="page"]')?.textContent).toBe('Photos');
     expect(subscribed(fake)).toHaveLength(1);
