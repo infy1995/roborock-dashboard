@@ -1257,7 +1257,7 @@ clean adds its record, its timeline and its map to what the vacuum keeps and
 answers (it starts with no past cleans). `tests/sim/websocket.py` reads
 websocket subscriptions within a wall-clock limit. The `simulated` fixture
 (`tests/integration/conftest.py`) sets ours up with `simulated_options`,
-gives each test a configuration folder of its own (the files of saved photos
+checks that each test has a configuration folder of its own (the files of saved photos
 and kept maps live there, their index in the test's own storage, so a folder
 shared by the tests would hold files without an index), freezes the clock,
 turns off core's polling

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -24,6 +25,15 @@ from tests.sim.script import RoomSettings, Script
 from tests.sim.websocket import within
 
 pytestmark = pytest.mark.timeout(30)
+
+
+@pytest.fixture
+def hass_config_dir(tmp_path: Path) -> str:
+    # The files of saved photos and kept maps go here, their index into the
+    # test's own storage: a folder shared by the tests would hold files of an
+    # earlier test without their index (the `simulated` fixture checks it).
+    return str(tmp_path)
+
 
 ROOMS = [KITCHEN, BATHROOM, LIVING_ROOM]
 SETTINGS = RoomSettings(fan_power=3, water_level=2, route=1)

@@ -149,11 +149,15 @@ refreshes core once (`dock` refreshes it `DOCKED_UPDATES` + 1 times) and waits
 for the integration's reads; the rooms, the obstacles and the map are those of
 `tests/sim/house.py` (`MapState.obstacles` replaces the house's on one map, as
 `HOUSE.moved()` does for the moving one), and the robot answers `get_photo` for
-their photos with drawings (`tests/sim/photos.py`). Core redraws its map only
+their photos with drawings (`tests/sim/photos.py`), for any id: the library's
+blob channel waits only for a photo frame, so a refusal would hang until the
+frozen clock is moved past its timeout. Core redraws its map only
 while a clean runs or the state changes, so change the map during a clean. Our
 entry has the default options; a test that wants others overrides the
 `simulated_options` fixture, for example
 `@pytest.mark.parametrize("simulated_options", [{CONF_SAVE_PHOTOS: True}])`.
+A module of simulated tests overrides `hass_config_dir` with `tmp_path` (the
+fixture checks it), so that no test finds the photo and map files of another.
 The first clean of a robot that
 lists no cleans is silent: the history takes it as its backlog and "Clean
 finished" fires nothing, so a test of a new clean runs an earlier clean first.

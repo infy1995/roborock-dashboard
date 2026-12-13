@@ -78,8 +78,10 @@ async def simulated(
     # folder, the index of them into Home Assistant's mocked storage. Every
     # test has the same vacuum and times: a folder shared by the tests would
     # hold the files of an earlier one without their index, which makes the
-    # index unreadable.
-    hass.config.config_dir = str(tmp_path)
+    # index unreadable. A module of these tests overrides `hass_config_dir`.
+    assert Path(hass.config.config_dir) == tmp_path, (
+        "override hass_config_dir with tmp_path in the module of this test"
+    )
     freezer.move_to(FROZEN_AT)
     # aiohttp's access log reads the local time zone offset, which freezegun's
     # frozen time lacks: each request the test client makes would log an

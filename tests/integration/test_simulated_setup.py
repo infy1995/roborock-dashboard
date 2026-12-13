@@ -13,6 +13,7 @@ import asyncio
 import struct
 from datetime import timedelta
 from http import HTTPStatus
+from pathlib import Path
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
@@ -34,6 +35,15 @@ from tests.sim.vacuum import SIMULATOR_MEMBERS, SimulatedVacuum
 from tests.sim.websocket import within
 
 pytestmark = pytest.mark.timeout(30)
+
+
+@pytest.fixture
+def hass_config_dir(tmp_path: Path) -> str:
+    # The files of saved photos and kept maps go here, their index into the
+    # test's own storage: a folder shared by the tests would hold files of an
+    # earlier test without their index (the `simulated` fixture checks it).
+    return str(tmp_path)
+
 
 PNG = b"\x89PNG\r\n\x1a\n"
 
