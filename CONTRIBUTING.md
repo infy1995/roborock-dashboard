@@ -350,6 +350,19 @@ purpose. Keep private data out of issues too.
 
 For security reports see `SECURITY.md`.
 
+## Quality scale
+
+`custom_components/roborock_dashboard/quality_scale.yaml` records, in Home
+Assistant core's format, how the integration meets each rule of the
+[quality scale](https://contributors.home-assistant.io/core/quality-scale/):
+`done`, `todo` or `exempt`, with a comment where it helps. It claims no tier:
+the manifest has no `quality_scale` key. hassfest checks the file only for core
+integrations, so `tests/repo/test_quality_scale.py` does it here: the rules are
+those of the installed Home Assistant (as core's roborock integration lists
+them), each has a valid status, and `exempt` and `todo` say why. When the scale
+changes, a Home Assistant pin bump fails that test; add the new rules with a
+status in the same pull request.
+
 ## Changelog entries
 
 `CHANGELOG.md` (the file at the repository root) is only for users: its entries

@@ -57,7 +57,8 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 
 Besides the code: `manifest.json` (dependencies and the one place of the
 version), `strings.json` with `translations/en.json` and `translations/pl.json`,
-and the icons in `brand/`.
+the icons in `brand/`, and `quality_scale.yaml`, the record of the integration
+against Home Assistant's quality scale.
 
 ## Data flow
 
