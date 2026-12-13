@@ -67,7 +67,9 @@ SIMULATOR_MEMBERS: tuple[str, ...] = (
     "_handle_publish",
     "_map_response_messages",
     "app_init",
+    "build_map_bytes",
     "clean_summary",
+    "close",
     "connect",
     "custom_handlers",
     "default_handlers",
@@ -179,6 +181,8 @@ class SimulatedVacuum(V1VacuumSimulator):
         self.map_name = map_name
         self.rooms: list[Room] = list(rooms)
         self.sent: list[tuple[str, Any]] = []
+        # The ids of the requests in `sent`, in the same order.
+        self.request_ids: list[int] = []
         # Messages with a payload that is no JSON-RPC request this can read.
         self.undecoded: list[RoborockMessage] = []
         self._maps: dict[str, Builder] = {}
@@ -321,6 +325,7 @@ class SimulatedVacuum(V1VacuumSimulator):
             return
         request_id, method, params = request
         self.sent.append((method, params))
+        self.request_ids.append(request_id)
         if (build := self._maps.get(method)) is not None:
             for frame in self._map_response_messages(request_id, build(params)):
                 channel.notify_subscribers(frame)

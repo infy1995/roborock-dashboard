@@ -21,6 +21,7 @@ from custom_components.roborock_dashboard.parsing import CleanTimelineEventType
 from tests.sim.core import Simulated
 from tests.sim.house import BATHROOM, HOUSE, KITCHEN, LIVING_ROOM, OFFICE, MapState
 from tests.sim.script import RoomSettings, Script
+from tests.sim.websocket import within
 
 pytestmark = pytest.mark.timeout(30)
 
@@ -235,7 +236,7 @@ async def test_finished_clean_enters_history(
             "fetch": False,
         }
     )
-    answer = await client.receive_json()
+    answer = await within(client.receive_json(), lambda: f"the record {record_id}")
     assert answer["success"], answer
     record = answer["result"]
     assert record["timeline_status"] == "ready"

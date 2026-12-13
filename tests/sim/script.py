@@ -129,6 +129,8 @@ class Script:
         self._entered: set[int] = set()
         self._washes = 0
         self._emptyings = 0
+        # Whether the mop is washed at the dock after the clean (53 still due).
+        self._washing = False
         self._last_update = time.time()
 
     @property
@@ -332,8 +334,8 @@ class Script:
     async def dock(self) -> None:
         """End the task on the dock: the record, the summary and the timeline.
 
-        Then core keeps polling the docked robot until the integration has
-        read what it reads after a clean.
+        Then `DOCKED_UPDATES` more core updates of the docked robot, so that
+        the integration reads what it reads after a clean.
         """
         assert self.record_id is not None, "dock() before start()"
         if self._washing:
@@ -344,7 +346,10 @@ class Script:
         end = self._now()
         self._state(CHARGING, BY_MCU)
         record_id = self.record_id
-        repeat = max(self._room_settings(room).repeat for room in self._plan)
+        # Passes of the clean: the most of any room (1 for a clean of no room).
+        repeat = max(
+            (self._room_settings(room).repeat for room in self._plan), default=1
+        )
         self.records[record_id] = {
             "begin": record_id,
             "end": end,

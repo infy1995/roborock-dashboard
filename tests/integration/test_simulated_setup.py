@@ -10,7 +10,6 @@ naming what broke, instead of hanging.
 from __future__ import annotations
 
 import asyncio
-import importlib
 import struct
 from datetime import timedelta
 from http import HTTPStatus
@@ -37,6 +36,11 @@ from tests.sim.websocket import within
 pytestmark = pytest.mark.timeout(30)
 
 PNG = b"\x89PNG\r\n\x1a\n"
+
+# The id of the first request of a test: python-roborock counts its request
+# ids in a process-wide counter (the first is 10001 % 32767 + 10000), which
+# the fixture starts anew.
+FIRST_REQUEST_ID = 20001
 
 
 async def test_core_sets_up_on_the_simulator(
@@ -107,7 +111,11 @@ def test_seams_name_what_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
         core.check_seams()
 
 
-async def test_unknown_command_fails(hass: HomeAssistant) -> None:
+async def test_unknown_command_fails(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Listed as read only, so that only the check for unknown commands fails.
+    monkeypatch.setitem(READ_ONLY, "get_test_only_method", frozenset({"ours"}))
     vacuum = SimulatedVacuum()
     vacuum.connect()
     channel = vacuum.v1_channel
@@ -119,8 +127,9 @@ async def test_unknown_command_fails(hass: HomeAssistant) -> None:
         unsubscribe()
         vacuum.close()
     assert vacuum.unknown_commands() == ["get_test_only_method"]
-    assert "get_test_only_method" not in READ_ONLY
-    with pytest.raises(AssertionError, match="get_test_only_method"):
+    with pytest.raises(
+        AssertionError, match=r"does not know \['get_test_only_method'\]"
+    ):
         check_received(vacuum)
 
 
@@ -203,13 +212,16 @@ async def test_answer_blob_frames_bytes_as_a_photo(simulated: Simulated) -> None
 
 
 @pytest.mark.parametrize("run", [1, 2])
-async def test_set_up_twice_with_one_duid(
+async def test_two_setups_in_one_session(
     hass: HomeAssistant, simulated: Simulated, run: int
 ) -> None:
-    # Two tests of one session with the same device id: each has its entities.
+    # A smoke test: the second of two setups in one session (same device id)
+    # has its entities too, and its requests the same ids as the first: the
+    # fixture starts python-roborock's request counter anew for each test.
     assert hass.states.get(simulated.vacuum_entity_id) is not None
     assert hass.states.get(simulated.map_entity_id) is not None
     assert len(simulated.entry.runtime_data) == 1
+    assert simulated.vacuum.request_ids[0] == FIRST_REQUEST_ID
 
 
 async def test_entity_ids(hass: HomeAssistant, simulated: Simulated) -> None:
@@ -217,13 +229,6 @@ async def test_entity_ids(hass: HomeAssistant, simulated: Simulated) -> None:
     assert simulated.map_entity_id == "image.demo_robot_downstairs"
     assert hass.states.get("vacuum.demo_robot") is not None
     assert hass.states.get("image.demo_robot_downstairs") is not None
-
-
-def test_aioresponses_imports() -> None:
-    # roborock.testing imports it (its fake cloud); the pinned aiohttp must
-    # accept it, or the fixture would have to stub it.
-    module = importlib.import_module("aioresponses")
-    assert hasattr(module, "aioresponses")
 
 
 async def test_wait_in_vain_says_what_it_waited_for(

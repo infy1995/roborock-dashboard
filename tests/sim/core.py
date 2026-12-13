@@ -27,6 +27,7 @@ from roborock.testing.cloud import DEFAULT_USER_DATA
 
 from custom_components.roborock_dashboard.const import DOMAIN
 from tests.sim.vacuum import SimulatedVacuum
+from tests.sim.websocket import within
 
 # The functions of roborock.devices.device_manager that are replaced.
 SEAMS: tuple[str, ...] = ("create_v1_channel", "create_web_api_wrapper")
@@ -169,7 +170,7 @@ async def setup_simulated(
             # Core sets the device up in a background task; others of the
             # library's run for good, so wait for the announcement only (a
             # vacuum that never gets there ends at the wall-clock limit, here).
-            await added.wait()
+            await within(added.wait(), lambda: "core's coordinator announcement")
             await hass.async_block_till_done()
         finally:
             unsubscribe()

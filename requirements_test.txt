@@ -6,15 +6,17 @@
 # Dependabot bumps the plugin but never python-roborock; tests/repo/test_ha_pins.py
 # fails until python-roborock and the image tag in dev/compose.yaml match the
 # installed release, and names the versions to set by hand in the same PR.
-# aioresponses and pytest-timeout serve the simulated vacuum (tests/sim):
-# roborock.testing imports aioresponses (its fake cloud, which we do not use),
-# and pytest-timeout puts a wall-clock limit on those tests, whose clock is
-# frozen. Dependabot's python group bumps both; test_ha_pins.py ignores them.
 pytest-homeassistant==2026.12.2
+# For the simulated vacuum (tests/sim): roborock.testing imports aioresponses
+# (its fake cloud, which we do not use). Dependabot's python group bumps it;
+# test_ha_pins.py ignores it.
 aioresponses==0.7.9
 mypy==2.4.1
 pre-commit==4.7.0
 pytest-cov==7.1.0
+# For the simulated vacuum (tests/sim): a wall-clock limit on its tests, whose
+# clock is frozen. Dependabot's python group bumps it; test_ha_pins.py ignores
+# it.
 pytest-timeout==2.4.0
 python-roborock==7.26.1
 ruff==0.17.6

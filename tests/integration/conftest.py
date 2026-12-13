@@ -64,7 +64,7 @@ async def simulated(
     # aiohttp's access log reads the local time zone offset, which freezegun's
     # frozen time lacks: each request the test client makes would log an
     # "Error in logging" TypeError. Requests are not what these tests check.
-    monkeypatch.setattr(logging.getLogger("aiohttp.access"), "level", logging.CRITICAL)
+    monkeypatch.setattr(logging.getLogger("aiohttp.access"), "disabled", True)
     # A step moves the clock by minutes, which would end every websocket for a
     # missed heartbeat. This is aiohttp's own `web` module: the patch holds for
     # the whole process until the test ends, and Home Assistant's websocket

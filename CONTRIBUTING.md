@@ -131,20 +131,24 @@ a test).
 
 Most integration tests fake core's coordinator (`tests/live_helpers.py`), which
 is fast and pins one condition at a time. A test that needs core itself (its
-vacuum and map entities, its polls, the library's channel and map parser, or a
-whole scenario from start to end) uses the `simulated` fixture instead: core's
-real Roborock integration on a simulated vacuum (`tests/sim/`, see
-[ARCHITECTURE.md](ARCHITECTURE.md#tests)). Its clock is frozen at
+vacuum and map entities, its coordinator's updates, the library's channel and
+map parser, or a whole scenario from start to end) uses the `simulated` fixture
+instead: core's real Roborock integration on a simulated vacuum (`tests/sim/`,
+see [ARCHITECTURE.md](ARCHITECTURE.md#tests)). Its clock is frozen at
 2026-12-07T19:30:00+00:00; move it with `freezer.tick(...)` and
-`async_fire_time_changed(hass)`, as nothing times out by itself. Core does
-not poll on its own timer there: a test polls with
-`coordinator.async_refresh()`. A new command core or the integration sends
+`async_fire_time_changed(hass)`, as nothing times out by itself. Polling is off
+on the simulated core entry: a test updates core with
+`coordinator.async_refresh()`, so a core poll that arrives while one of our
+requests runs is not exercised. A new command core or the integration sends
 must be read only and go into `tests/sim/commands.py` with an answer in
 `tests/sim/vacuum.py`. The robot starts with no past cleans; a clean is run
 with `tests/sim/script.py`: `Script(hass, simulated, freezer)` and its steps
 (`start`, `wash_mop`, `enter`, `room_done`, `finish`, `empty_dust`, `warn`,
-`dock`), each of which moves the clock, polls core once and waits for the
-integration's reads; the rooms and the map are those of `tests/sim/house.py`.
+`dock`), each of which moves the clock, refreshes core once (`dock` refreshes
+it `DOCKED_UPDATES` + 1 times) and waits for the integration's reads; the rooms
+and the map are those of `tests/sim/house.py`. The first clean of a robot that
+lists no cleans is silent: the history takes it as its backlog and "Clean
+finished" fires nothing, so a test of a new clean runs an earlier clean first.
 The fixture turns the websocket heartbeat off (a step moves the clock by
 minutes), and the `subscribe` fixture with `tests/sim/websocket.py` reads a
 subscription until a payload fits, within a wall-clock limit. Connect a
