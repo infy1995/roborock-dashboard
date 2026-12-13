@@ -126,6 +126,9 @@ state of a board says so (FRONTEND rule 10).
   and `dev/compose.yaml` together (`python-roborock` is the version that
   release's core roborock manifest requires), remove old workarounds, and say in
   the changelog which version older installations stay on.
+- `quality_scale.yaml` records the integration against Home Assistant's
+  quality scale. A pull request that changes how a rule is met updates it; a
+  rule is `exempt` only with a reason.
 
 ## Debuggable by log
 
@@ -235,13 +238,13 @@ Besides correctness, a review checks that the pull request keeps the rules
 above, in particular: tests and coverage, a spec in `card/e2e/` for a change of
 what the card shows or does (otherwise the `no-e2e` label), debug logging, a
 changelog entry where users need one (otherwise the `no-changelog` label and no
-entry), documentation, and up-to-date `AGENTS.md`, `ARCHITECTURE.md` and
-`FRONTEND.md`. A change of what the card shows is checked against
-[FRONTEND.md](FRONTEND.md) and compared with the boards of the tabs and widths
-it touches in `docs/design/card/` (FRONTEND rule 10). A missing one is an
-important finding, and so is a missing comparison with those boards, a
-difference that the change introduces or leaves in what it changes and does not
-name, or a board left unchanged where the card deliberately differs from it.
+entry), documentation, an up-to-date `quality_scale.yaml`, and up-to-date
+`AGENTS.md`, `ARCHITECTURE.md` and `FRONTEND.md`. A change of what the card
+shows is checked against [FRONTEND.md](FRONTEND.md) and compared with the
+boards of the tabs and widths it touches in `docs/design/card/` (FRONTEND rule
+10). A missing one is an important finding, and so is a missing comparison with
+those boards, a difference that the change introduces or leaves in what it
+changes and does not name, or a board left unchanged where the card deliberately differs from it.
 
 Markup, logic or CSS that a panel repeats from another panel or from a shared
 block of the card (FRONTEND rule 12) is an important finding.

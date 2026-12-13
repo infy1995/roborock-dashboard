@@ -81,7 +81,7 @@ pins, in your Home Assistant and its backups.
 ## Documentation
 
 - [Documentation index](https://github.com/infy1995/roborock-dashboard/blob/main/docs/README.md):
-  all pages.
+  all pages, and [how to remove the integration](https://github.com/infy1995/roborock-dashboard/blob/main/docs/README.md#removing-the-integration).
 - [Entities](https://github.com/infy1995/roborock-dashboard/blob/main/docs/entities.md):
   attributes, event types, refresh behavior, robot support and options.
 - [Automations](https://github.com/infy1995/roborock-dashboard/blob/main/docs/automations.md):
