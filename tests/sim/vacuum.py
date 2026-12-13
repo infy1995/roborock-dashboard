@@ -19,6 +19,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 from typing import Any, NamedTuple
 
+from roborock import RoborockInCleaning
 from roborock.data import HomeDataDevice, HomeDataProduct, RoborockCategory
 from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.testing import (
@@ -28,6 +29,8 @@ from roborock.testing import (
     FakeChannel,
     V1VacuumSimulator,
 )
+
+from tests.sim.house import HOUSE, MapState
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -51,9 +54,10 @@ class Room(NamedTuple):
     name: str
 
 
-ROOMS: tuple[Room, ...] = (
-    Room(16, 9_000_001, "Kitchen"),
-    Room(17, 9_000_002, "Living room"),
+# The rooms of the house, with made-up ids in the app: 9000001 and up.
+ROOMS: tuple[Room, ...] = tuple(
+    Room(segment_id, 9_000_001 + index, name)
+    for index, (segment_id, name) in enumerate(HOUSE.rooms.items())
 )
 
 # The members of python-roborock's simulator this package relies on; a library
@@ -62,11 +66,13 @@ SIMULATOR_MEMBERS: tuple[str, ...] = (
     "_handle_publish",
     "_map_response_messages",
     "app_init",
+    "clean_summary",
     "connect",
     "custom_handlers",
     "default_handlers",
     "device_info",
     "duid",
+    "in_cleaning",
     "local_channel",
     "mqtt_channel",
     "product",
@@ -130,8 +136,22 @@ class SimulatedVacuum(V1VacuumSimulator):
         self._maps: dict[str, Builder] = {}
         self._blobs: dict[str, Builder] = {}
         self._unknown: list[str] = []
+        # What the robot reports as `in_cleaning`; None: as the stock
+        # simulator does, which sees a clean only in the state "cleaning" (5)
+        # and so none in a room clean (18) or its mop washes.
+        self.clean_task: RoborockInCleaning | None = None
+        # The map as it is now: the house, the path so far and the robot.
+        self.map_state = MapState()
         for method, handler in self._handlers().items():
             self.handle(method, handler)
+        self.answer_map("get_map_v1", lambda params: HOUSE.map_bytes(self.map_state))
+
+    @property
+    def in_cleaning(self) -> RoborockInCleaning:
+        """Return what `clean_task` says, else what the stock simulator does."""
+        if self.clean_task is not None:
+            return self.clean_task
+        return super().in_cleaning
 
     def _handlers(self) -> dict[str, Handler]:
         """Return the answers to the getters the stock simulator lacks."""

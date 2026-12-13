@@ -1244,10 +1244,15 @@ simulator (`roborock.testing`): `tests/sim/vacuum.py` extends
 RPC error and is reported), `tests/sim/commands.py` lists the read-only commands
 it may receive, and `tests/sim/core.py` replaces only `create_v1_channel` and
 `create_web_api_wrapper` of `roborock.devices.device_manager`, sets core's
-entry up unchanged and ours on top. The `simulated` fixture
-(`tests/integration/conftest.py`) freezes the clock, gives each test a
-wall-clock limit (`pytest-timeout`) and fails a test whose robot received a
-command outside the list, an unknown one or one it could not read.
+entry up unchanged and ours on top. `tests/sim/house.py` is the made-up house:
+seven rooms, the dock and the map file of a moment of a clean.
+`tests/sim/script.py` runs a clean step by step in the order a robot reports
+it (timeline events, status and map); each step moves the clock, updates
+core's coordinator and waits for the integration's reads, and the end of the
+clean adds its record, its timeline and its map to the robot's answers. The
+`simulated` fixture (`tests/integration/conftest.py`) freezes the clock, gives
+each test a wall-clock limit (`pytest-timeout`) and fails a test whose robot
+received a command outside the list, an unknown one or one it could not read.
 `tests/integration/test_core_compat.py` warns when core changes the internals
 the integration relies on. `tests/repo/` guards the scripts, workflows,
 documentation, fixtures and the old project name. Shared fixtures, helpers and
