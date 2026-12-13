@@ -35,12 +35,9 @@ from custom_components.roborock_dashboard.manager import (
     async_get_managers,
 )
 from tests.sim.core import Simulated
-from tests.sim.house import HOUSE, House, MapState, Point
+from tests.sim.house import HOUSE, MapState, Point
 from tests.sim.vacuum import SimulatedVacuum
 
-# Events of a timeline page, made up: the robot's page size is not known. A
-# clean of a few rooms fills more than one page, so paging is read too.
-PAGE_SIZE = 30
 # Core redraws its map at most every 30 s (IMAGE_CACHE_INTERVAL): a step that
 # moves the robot lets more time pass before the update.
 MAP_STEP_SECONDS = 31
@@ -98,49 +95,32 @@ class RoomSettings:
     preference: int = 0  # field 421: 0 normal, 2 smart
 
 
-def timeline_page(begin: int, events: list[dict[str, Any]], offset: int) -> Any:
-    """Answer a timeline request from `offset` on, as the robot pages it."""
-    if offset and offset >= len(events):
-        return {}
-    page = events[offset : offset + PAGE_SIZE]
-    return {
-        "begin": begin,
-        "from": offset,
-        "num": len(page),
-        "more": int(offset + len(page) < len(events)),
-        "events": page,
-    }
-
-
 class Script:
-    """A room clean on the simulated vacuum, one step after the other."""
+    """A room clean on the simulated vacuum, one step after the other.
+
+    What the robot keeps (its live timeline, records, timelines and maps of
+    past cleans) lives on the vacuum, so a later `Script` on the same vacuum
+    goes on from there.
+    """
 
     def __init__(
         self,
         hass: HomeAssistant,
         simulated: Simulated,
         freezer: FrozenDateTimeFactory,
-        *,
-        house: House = HOUSE,
     ) -> None:
         self.hass = hass
         self.simulated = simulated
         self.vacuum: SimulatedVacuum = simulated.vacuum
         self.freezer = freezer
-        self.house = house
-        # The events of the clean under way, or of the last one.
-        self.events: list[dict[str, Any]] = []
-        # The begin of the live timeline, and the id of the clean's record.
-        self.begin: int | None = None
+        self.house = HOUSE
+        # The id of the record of this script's clean.
         self.record_id: int | None = None
         # Seconds of cleaning and floor area (mm²) so far.
         self.duration = 0
         self.area = 0
         # The area counted once per pass, as the record's cleaned_area.
         self.cleaned_area = 0
-        self.records: dict[int, dict[str, Any]] = {}
-        self._timelines: dict[int, list[dict[str, Any]]] = {}
-        self._past_maps: dict[int, MapState] = {}
         self._plan: list[int] = []
         self._settings = RoomSettings(fan_power=3, water_level=2, route=1)
         self._per_room: dict[int, RoomSettings] = {}
@@ -148,35 +128,21 @@ class Script:
         self._washes = 0
         self._emptyings = 0
         self._last_update = time.time()
-        stock_record = self.vacuum.default_handlers["get_clean_record"]
-        vacuum = self.vacuum
-        vacuum.handle("get_rt_clean_detail", self._live_page)
-        vacuum.handle("get_clean_detail", self._history_page)
-        vacuum.handle(
-            "get_clean_record",
-            lambda params: (
-                [self.records[params[0]]]
-                if params and params[0] in self.records
-                else stock_record(params)
-            ),
-        )
-        vacuum.answer_map("get_clean_record_map", self._past_map)
 
-    # --- The robot's answers ------------------------------------------
+    @property
+    def events(self) -> list[dict[str, Any]]:
+        """The raw events of the clean under way, or of the last one."""
+        return self.vacuum.live_events
 
-    def _live_page(self, params: Any) -> Any:
-        if self.begin is None:
-            return {}
-        return timeline_page(self.begin, self.events, params.get("from", 0))
+    @property
+    def begin(self) -> int | None:
+        """The begin of the live timeline."""
+        return self.vacuum.live_begin
 
-    def _history_page(self, params: Any) -> Any:
-        record_id = params.get("begin")
-        offset = params.get("from", 0)
-        return timeline_page(record_id, self._timelines.get(record_id, []), offset)
-
-    def _past_map(self, params: Any) -> bytes:
-        state = self._past_maps.get(params.get("start_time"), MapState())
-        return self.house.map_bytes(state)
+    @property
+    def records(self) -> dict[int, dict[str, Any]]:
+        """The records the robot keeps, by id."""
+        return self.vacuum.records
 
     # --- What the robot does ------------------------------------------
 
@@ -235,10 +201,10 @@ class Script:
         self._entered = set()
         self._washes = self._emptyings = 0
         self.duration = self.area = self.cleaned_area = 0
-        self.events = []
-        self.begin = self._now()
+        self.vacuum.live_events = []
+        self.vacuum.live_begin = begin = self._now()
         # A record's id is its begin, a little after the live timeline's.
-        self.record_id = self.begin + 2
+        self.record_id = begin + 2
         self.vacuum.map_state = MapState(robot=self.house.dock.position)
         start = {251: 2, 252: 3, 3: settings.fan_power, 4: settings.water_level}
         start[5] = settings.route
@@ -382,8 +348,8 @@ class Script:
             "task_id": 0,
             "sub_source": 0,
         }
-        self._timelines[record_id] = list(self.events)
-        self._past_maps[record_id] = replace(self.map, path=list(self.map.path))
+        self.vacuum.timelines[record_id] = list(self.events)
+        self.vacuum.past_maps[record_id] = replace(self.map, path=list(self.map.path))
         summary = self.vacuum.clean_summary
         self.vacuum.clean_summary = replace(
             summary,

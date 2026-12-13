@@ -16,6 +16,8 @@ import struct
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
+from tests.map_helpers import block, grid_block, map_file
+
 # Cell size of the map's picture, in millimetres.
 CELL_MM = 50
 
@@ -25,12 +27,9 @@ _WALL = 0x01
 
 # Block types of a map file.
 _CHARGER = 1
-_IMAGE = 2
 _PATH = 3
 _ROBOT = 8
 _DIGEST = 1024
-
-_FILE_HEADER = struct.Struct("<2sHIHHII")
 
 
 class Point(NamedTuple):
@@ -146,40 +145,29 @@ class House:
         return bytes(pixels)
 
     def map_bytes(self, state: MapState) -> bytes:
-        """Return the map file (map v1) of the house as `state` shows it."""
-        image = _block(
-            _IMAGE,
-            self._pixels(),
-            struct.pack("<Iiiii", 0, self.top, self.left, self.height, self.width),
-        )
+        """Return the map file (map v1) of the house as `state` shows it.
+
+        Built with `tests/map_helpers.py`; the digest block that ends a robot's
+        map (a SHA-1 of all before it) is added here.
+        """
         dock = self.dock
-        charger = _block(
-            _CHARGER, struct.pack("<iii", dock.position.x, dock.position.y, dock.angle)
-        )
-        path = b"".join(struct.pack("<HH", x, y) for x, y in state.path)
-        blocks = [
-            charger,
-            image,
-            _block(_PATH, path, struct.pack("<III", len(state.path), 4, 0)),
-        ]
         robot = state.robot or dock.position
-        blocks.append(_block(_ROBOT, struct.pack("<iii", *robot, state.angle)))
-        body = b"".join(blocks)
-        digest_header = struct.pack("<HHI", _DIGEST, 8, 20)
-        header = _FILE_HEADER.pack(
-            b"rr", _FILE_HEADER.size, len(body) + len(digest_header) + 20, 1, 0, 0, 0
-        )
-        data = header + body + digest_header
+        path = b"".join(struct.pack("<HH", x, y) for x, y in state.path)
+        data = map_file(
+            block(_CHARGER, struct.pack("<iii", *dock.position, dock.angle)),
+            grid_block(
+                self.width, self.height, self._pixels(), origin=(self.top, self.left)
+            ),
+            # The number of points, their size in bytes (4) and the angle (0).
+            block(
+                _PATH,
+                path,
+                count=len(state.path),
+                header_extra=struct.pack("<II", 4, 0),
+            ),
+            block(_ROBOT, struct.pack("<iii", *robot, state.angle)),
+        ) + struct.pack("<HHI", _DIGEST, 8, 20)
         return data + hashlib.sha1(data, usedforsecurity=False).digest()
-
-
-def _block(block_type: int, payload: bytes, extra_header: bytes = b"") -> bytes:
-    """Return one block: type, header length, payload length, header, payload."""
-    return (
-        struct.pack("<HHI", block_type, 8 + len(extra_header), len(payload))
-        + extra_header
-        + payload
-    )
 
 
 KITCHEN = 16

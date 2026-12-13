@@ -91,6 +91,28 @@ _BLOB_HEADER = struct.Struct("<8sI4sH2sI")
 type Handler = Callable[[Any], Any]
 type Builder = Callable[[Any], bytes]
 
+# Events of a timeline page, made up: the robot's page size is not known. A
+# clean of a few rooms fills more than one page, so paging is read too.
+PAGE_SIZE = 30
+
+
+def timeline_page(begin: Any, events: list[dict[str, Any]], offset: int) -> Any:
+    """Answer a timeline request from `offset` on, as the robot pages it.
+
+    Past the last event the robot answers `{}`; a clean without events gets
+    an empty first page.
+    """
+    if offset and offset >= len(events):
+        return {}
+    page = events[offset : offset + PAGE_SIZE]
+    return {
+        "begin": begin,
+        "from": offset,
+        "num": len(page),
+        "more": int(offset + len(page) < len(events)),
+        "events": page,
+    }
+
 
 class SimulatedVacuum(V1VacuumSimulator):
     """A V1 vacuum that answers what core and the integration ask, read only."""
@@ -142,9 +164,25 @@ class SimulatedVacuum(V1VacuumSimulator):
         self.clean_task: RoborockInCleaning | None = None
         # The map as it is now: the house, the path so far and the robot.
         self.map_state = MapState()
+        # The live timeline: of the clean under way, or of the last one until
+        # the next starts (raw events, as `get_rt_clean_detail` pages them).
+        self.live_begin: int | None = None
+        self.live_events: list[dict[str, Any]] = []
+        # The cleans the robot keeps, by record id: the record, its timeline
+        # and its map at the end. The ids it lists are `clean_summary.records`.
+        self.records: dict[int, dict[str, Any]] = {}
+        self.timelines: dict[int, list[dict[str, Any]]] = {}
+        self.past_maps: dict[int, MapState] = {}
         for method, handler in self._handlers().items():
             self.handle(method, handler)
         self.answer_map("get_map_v1", lambda params: HOUSE.map_bytes(self.map_state))
+        # A clean it keeps no map of gets the house without a path.
+        self.answer_map(
+            "get_clean_record_map",
+            lambda params: HOUSE.map_bytes(
+                self.past_maps.get(params.get("start_time"), MapState())
+            ),
+        )
 
     @property
     def in_cleaning(self) -> RoborockInCleaning:
@@ -182,10 +220,21 @@ class SimulatedVacuum(V1VacuumSimulator):
                 "smart_wash": 0,
                 "wash_interval": 1500,
             },
-            # No timeline of a past clean or of a clean under way, until a
-            # scenario gives one.
-            "get_clean_detail": lambda params: {},
-            "get_rt_clean_detail": lambda params: {},
+            # The timelines of the cleans it keeps (an empty one for any other
+            # clean), and the live one (none before a clean has started).
+            "get_clean_detail": lambda params: timeline_page(
+                params.get("begin"),
+                self.timelines.get(params.get("begin"), []),
+                params.get("from", 0),
+            ),
+            "get_rt_clean_detail": lambda params: (
+                {}
+                if self.live_begin is None
+                else timeline_page(
+                    self.live_begin, self.live_events, params.get("from", 0)
+                )
+            ),
+            "get_clean_record": self._clean_record,
             # Bit 10 on: the robot takes photos of obstacles.
             "get_camera_status": lambda params: [1 << 10],
             "get_random_pkey": lambda params: {
@@ -193,16 +242,30 @@ class SimulatedVacuum(V1VacuumSimulator):
             },
         }
 
+    def _clean_record(self, params: Any) -> Any:
+        """Answer a record the robot keeps, else the stock simulator's record."""
+        if isinstance(params, list) and params and params[0] in self.records:
+            return [self.records[params[0]]]
+        return self.default_handlers["get_clean_record"](params)
+
+    # The last of handle, answer_map and answer_blob for a method decides.
+
     def handle(self, method: str, handler: Callable[[list[Any]], Any]) -> None:
         """Answer `method` with what `handler` returns for the request's params."""
+        self._maps.pop(method, None)
+        self._blobs.pop(method, None)
         self.custom_handlers[method] = handler
 
     def answer_map(self, method: str, build: Callable[[list[Any]], bytes]) -> None:
         """Answer `method` with map bytes, framed and encrypted as `get_map_v1`."""
+        self.custom_handlers.pop(method, None)
+        self._blobs.pop(method, None)
         self._maps[method] = build
 
     def answer_blob(self, method: str, build: Callable[[list[Any]], bytes]) -> None:
         """Answer `method` with an RPC `["ok"]` and the bytes in a blob frame."""
+        self.custom_handlers.pop(method, None)
+        self._maps.pop(method, None)
         self._blobs[method] = build
 
     def unknown_commands(self) -> list[str]:
