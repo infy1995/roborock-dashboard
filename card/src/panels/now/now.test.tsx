@@ -501,14 +501,15 @@ describe('now panel map', () => {
     { state: 'cleaning', live: active },
     { state: 'idle', live: idle },
   ])('shows the map as far zoomed as it was left, $state', async ({ live }) => {
-    const places = new Map([['image.map', { scale: 2, x: 0.5, y: 0.5 }]]);
+    // Off the middle, so that the place it was moved to counts, not only the scale.
+    const places = new Map([['image.map', { scale: 2, x: 0.25, y: 0.75 }]]);
     const { root } = await show({
       mapPicture: mapPicture(),
       mapZoom: { places },
       live: ready({ ...live, map_entity: 'image.map' }),
     });
     expect(root.querySelector<HTMLElement>('.map-zoom')!.style.transform).toBe(
-      'translate(-50%, -50%) scale(2)',
+      'translate(0%, -100%) scale(2)',
     );
   });
 });

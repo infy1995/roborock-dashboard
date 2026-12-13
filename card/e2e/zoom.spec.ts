@@ -201,6 +201,19 @@ for (const view of ['card', 'panel'] as const) {
       await expect(button(card, 'Show the whole map')).toBeFocused();
       await expect(frame).not.toHaveAttribute('tabindex');
     });
+
+    test('keeps the focus on "Zoom out" when the map is whole again', async ({ page }) => {
+      const card = await openDemo(page, { view });
+      await loadedMap(card);
+      await button(card, 'Zoom in').focus();
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Tab');
+      await expect(button(card, 'Zoom out')).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(card.locator('.map-view')).not.toHaveAttribute('tabindex');
+      await expect(button(card, 'Zoom out')).toHaveAttribute('aria-disabled', 'true');
+      await expect(button(card, 'Zoom out')).toBeFocused();
+    });
   });
 }
 
