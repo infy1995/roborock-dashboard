@@ -108,7 +108,7 @@ def with_digest(data: bytes) -> bytes:
     """Return a map file with the digest block that ends a robot's map.
 
     Its type (1024), header size (8) and payload size (20), then the SHA-1 of
-    all before it. Core's map parser reads a map without it too.
+    all before it.
     """
     data += le(1024, 2) + le(8, 2) + le(20, 4)
     return data + hashlib.sha1(data, usedforsecurity=False).digest()

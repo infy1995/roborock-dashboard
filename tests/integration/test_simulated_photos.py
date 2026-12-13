@@ -42,6 +42,7 @@ from tests.sim.house import (
     PLANT,
     SHOE,
     WIRE,
+    MapState,
     Obstacle,
 )
 from tests.sim.photos import drawn_jpeg
@@ -319,12 +320,16 @@ async def test_saving_photos_during_a_clean(
             assert methods[index - 1] == "get_random_pkey"
     assert methods.count("get_camera_status") == 1
     assert methods.index("get_camera_status") < methods.index("get_photo")
-    # In each step the live read and the history come before the photos.
+    # In each step the live read comes before the photos. (No history request
+    # is due while this clean runs: the robot has no record yet.)
     reads = {"get_rt_clean_detail", "get_clean_detail", "get_clean_record"}
     for sent in steps:
         if "get_photo" in sent:
             first = sent.index("get_random_pkey")
             assert not reads & set(sent[first:]), sent
+    assert any(
+        "get_rt_clean_detail" in sent and "get_photo" in sent for sent in steps
+    ), steps
 
 
 async def test_past_map_after_a_clean(
@@ -375,3 +380,13 @@ async def test_past_map_after_a_clean(
     assert data.startswith(b"\x89PNG")
     size, _ = pixels(data)
     assert size == (obstacles["width"], obstacles["height"])
+    # The map of that clean, with its path, as the library draws it; not the
+    # house without one, which the robot answers for a clean it keeps no map of.
+    converter = simulated.coordinator.properties_api.map_content.converter
+
+    async def drawn(state: MapState) -> tuple[tuple[int, int], bytes]:
+        content = await converter.async_parse_map_content(HOUSE.map_bytes(state))
+        return pixels(content.image_content)
+
+    assert pixels(data) == await drawn(simulated.vacuum.past_maps[record_id])
+    assert pixels(data) != await drawn(MapState())
