@@ -726,6 +726,24 @@ class VacuumManager:
         return False
 
     @property
+    def job_in_flight(self) -> str | None:
+        """The kind of request or job of this vacuum under way, for diagnostics.
+
+        Only the kind: never the record or the photo it is for.
+        """
+        # The capture question holds the photo slot without a photo uid.
+        photo = "capture question" if self._photo_uid is None else "obstacle photo"
+        history = "history on demand" if self._history_on_demand else "history"
+        jobs = (
+            ("live timeline", self._task),
+            (history, self._history_task),
+            (photo, self._photo_task),
+            ("past map", self._map_task),
+            ("photo expiry", self._expire_task),
+        )
+        return next((name for name, task in jobs if task is not None), None)
+
+    @property
     def _maps_stopped(self) -> bool:
         """Whether a map timeout stopped the maps of this vacuum for the run."""
         return self.photos.maps_stopped

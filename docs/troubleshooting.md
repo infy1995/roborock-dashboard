@@ -17,6 +17,44 @@ core Roborock integration) writes the robot's photo ids and the keys of the
 photo requests into the log. Treat such a log as private: do not attach it to an
 issue.
 
+## Download diagnostics
+
+On the integration's page (Settings > Devices & services > Roborock Dashboard)
+open the three dots menu and choose "Download diagnostics". The file is a
+snapshot of what the integration knows now, also while it waits for the core
+Roborock integration:
+
+- the integration's version and state, and the options as they are used;
+- how many core Roborock entries there are and their states;
+- for each vacuum, named by the first six characters of a hash of its id and by
+  the last four characters of its id (`...ABCD`, as in the log): its model, which
+  features it has (live timeline, past timelines, dust count, photos, maps of
+  past cleans), whether a clean runs and how many live timeline events there
+  are, whether the clean history could be read and is complete, how many cleans
+  it holds and how many the robot lists, whether obstacle photos are on,
+  supported and readable and how many are saved and in favorites, whether the
+  maps of past cleans are kept and how many, and which request or job is under
+  way. It also shows the robot's state (`state`), whether core's last update
+  succeeded (`core_update_success`) and, for photos, whether the robot takes
+  none (`capture_off`), whether too many timeouts stopped all photo and map
+  requests for this run (`run_stopped`) or only the map requests of this vacuum
+  (`maps_stopped`), and whether a saved photo still has its file (`has_saved`).
+
+A store that could not be read is shown as not readable. The photos and the maps
+then show no count; the clean history keeps its count, which is the cleans read
+since the start. The number of cleans the robot lists (`listed`) is empty
+(`null`) when reading the list fails, and 0 when the robot lists none or core has
+no list.
+
+It holds no device ids, serial numbers, device or room names, entity ids, record
+ids or times of cleans, photo ids, links, photos or maps, so it is safe to attach
+to an issue. Home Assistant adds its own part to the file: its version, system
+information such as the time zone, the list of your custom integrations, the
+manifest of this integration, its setup times and its repair issues. Nothing in
+it is about your devices or account; it does show your time zone and your custom
+integrations. The name of the file holds the id of the integration's
+entry in Home Assistant, which is no device id.
+
 ## Log messages to look for
 
 Vacuums are named by the last four characters of their id (`...ABCD`).
@@ -166,6 +204,7 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Requests of ...ABCD after the past map request skipped: <error type>` | Starting what waited failed; the next update tries again. |
 | `Past map not served: <reason>` | A request for the picture of a past clean's map was answered with "not found" (404): `not signed in` (no valid token or signature, such as a link older than 24 hours or from before a restart; it is not counted as a failed login), `unknown vacuum` (not loaded), `bad record id`, `record gone` (the history no longer holds that clean; its map is deleted at the next start), `no such map` (none is kept, or its file is gone) or the error type of reading the file. |
 | `record_map of <entity id> refused: record not in the history`, `record_map of <entity id> refused: <reason>` | A [request for the map of a clean](websocket.md#roborock_dashboardrecord_map) was answered with the error `not_found`, or with `busy` and a reason from the `Past map of ...ABCD: not requested` line above. Nothing was changed. |
+| `Diagnostics of ...ABCD: <part> not read: <error type>` | Downloading the diagnostics could not read one part of a vacuum (`model`, `features`, `live`, `history`, `photos`, `past_maps` or `job_in_flight`); the file shows that part as `{"error": "<error type>"}` and has the rest. |
 | `A clean history listener failed` | A subscriber of the history raised an error (logged with details, also without debug logging). |
 | `A clean history change listener failed` | A websocket subscriber of the history raised an error (logged with details, also without debug logging). |
 | `A live clean listener failed` | An entity or websocket subscriber raised an error (logged with details, also without debug logging). |
@@ -358,7 +397,9 @@ Open an issue at <https://github.com/infy1995/roborock-dashboard/issues> with:
 
 - your robot model, Home Assistant version and integration version;
 - whether the core Roborock integration works;
-- what happened and what you expected, and the relevant log lines.
+- what happened and what you expected, and the relevant log lines;
+- the integration's diagnostics (see [Download diagnostics](#download-diagnostics)),
+  attached in the Diagnostics field of the bug report form.
 
 The integration's log lines do not include tokens or your account email and
 shorten vacuum ids; the history files carry a hash instead of the id. The log
