@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import struct
 from datetime import timedelta
 from http import HTTPStatus
 
@@ -53,11 +54,20 @@ async def test_core_sets_up_on_the_simulator(
 
 
 async def test_only_read_only_commands(
-    hass: HomeAssistant, simulated: Simulated
+    hass: HomeAssistant, simulated: Simulated, freezer: FrozenDateTimeFactory
 ) -> None:
     await simulated.coordinator.async_refresh()
     await hass.async_block_till_done()
+    # The history reads its records first and their timelines on later core
+    # updates; core polls every 30 seconds while the robot is docked.
+    for _ in range(6):
+        if any(m == "get_clean_detail" for m, _ in simulated.vacuum.sent):
+            break
+        freezer.tick(timedelta(seconds=30))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
     sent = [method for method, _ in simulated.vacuum.sent]
+    assert "get_clean_detail" in sent
     assert sent
     assert [m for m in sent if m not in READ_ONLY] == []
     assert simulated.vacuum.unknown_commands() == []
@@ -124,6 +134,38 @@ async def test_unanswered_request_times_out(
     with pytest.raises(RoborockException, match="timed out"):
         await request
     assert simulated.vacuum.unknown_commands() == []
+
+
+async def test_answer_map_frames_bytes_as_a_map(simulated: Simulated) -> None:
+    vacuum = simulated.vacuum
+    data = vacuum.build_map_bytes()
+    vacuum.answer_map("get_clean_record_map", lambda params: data)
+    channel = simulated.coordinator.properties_api.map_content.rpc_channel
+    answer = await channel.send_command(
+        RoborockCommand.GET_CLEAN_RECORD_MAP, params={"start_time": 1765100000}
+    )
+    assert answer == data
+    assert vacuum.sent[-1] == ("get_clean_record_map", {"start_time": 1765100000})
+
+
+async def test_answer_blob_frames_bytes_as_a_photo(simulated: Simulated) -> None:
+    picture = PNG + b"made-up picture"
+    # One block of type 3 (the picture): type, header size, payload size.
+    block = struct.pack("<HHI", 3, 8, len(picture)) + picture
+    asked: list[object] = []
+
+    def build(params: object) -> bytes:
+        asked.append(params)
+        return block
+
+    simulated.vacuum.answer_blob("get_photo", build)
+    trait = simulated.coordinator.properties_api.obstacle_photos
+    photo = await trait.get_photo("made_up_photo_1")
+    assert photo.image_content == picture
+    methods = [m for m, _ in simulated.vacuum.sent]
+    assert methods[-2:] == ["get_random_pkey", "get_photo"]
+    (params,) = asked
+    assert params["data_filter"] == {"img_id": "made_up_photo_1", "type": 1}
 
 
 @pytest.mark.parametrize("run", [1, 2])
