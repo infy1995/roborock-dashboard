@@ -5,6 +5,8 @@ No real map is ever used (see ``tests/fixtures/README.md``).
 
 from __future__ import annotations
 
+import hashlib
+
 
 def le(value: int, size: int) -> bytes:
     """Return ``value`` as ``size`` little endian bytes."""
@@ -71,3 +73,42 @@ def grid_block(
     top, left = origin
     fields = le(top, 4) + le(left, 4) + le(height, 4) + le(width, 4)
     return block(2, cells, header_extra=filler + fields)
+
+
+# The block of the obstacles with a photo (type 15) and its records of 28 bytes.
+PHOTO_OBSTACLES = 15
+PHOTO_NAME_SIZE = 16
+
+
+def photo_obstacle(
+    x: int,
+    y: int,
+    kind: int,
+    name: bytes = bytes(PHOTO_NAME_SIZE),
+    *,
+    numbers: tuple[int, int] = (7, 4),
+) -> bytes:
+    """Return one record of the obstacles with a photo: 28 bytes.
+
+    The place, the type and two numbers ``(u1, u2)`` (the library reads the
+    accuracy as ``u1 * 10 / u2``), two bytes of gap and the photo's name in 16
+    bytes; a name of NULs is an obstacle without a photo.
+    """
+    assert len(name) == PHOTO_NAME_SIZE, "a photo name is 16 bytes"
+    values = (x, y, kind, *numbers)
+    return b"".join(le(value, 2) for value in values) + b"\0\0" + name
+
+
+def photo_obstacles_block(*records: bytes) -> bytes:
+    """Return the block of the obstacles with a photo, from ``photo_obstacle``s."""
+    return block(PHOTO_OBSTACLES, b"".join(records), count=len(records))
+
+
+def with_digest(data: bytes) -> bytes:
+    """Return a map file with the digest block that ends a robot's map.
+
+    Its type (1024), header size (8) and payload size (20), then the SHA-1 of
+    all before it. Core's map parser reads a map without it too.
+    """
+    data += le(1024, 2) + le(8, 2) + le(20, 4)
+    return data + hashlib.sha1(data, usedforsecurity=False).digest()

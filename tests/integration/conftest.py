@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -49,17 +50,36 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 
 @pytest.fixture
+def simulated_options() -> dict[str, Any]:
+    """The options of our entry on the simulated vacuum: the defaults.
+
+    A test overrides it with ``@pytest.mark.parametrize("simulated_options",
+    [...])``, for example to save photos.
+    """
+    return {}
+
+
+@pytest.fixture
 async def simulated(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     monkeypatch: pytest.MonkeyPatch,
+    simulated_options: dict[str, Any],
+    tmp_path: Path,
 ) -> AsyncIterator[Simulated]:
     """Core's Roborock integration and ours on a simulated vacuum.
 
-    The clock is frozen; a test moves it with ``freezer.tick`` and
-    ``async_fire_time_changed``. At the end every request the vacuum received
-    must be readable, known and read only (``tests/sim/commands.py``).
+    Ours with ``simulated_options``. The clock is frozen; a test moves it with
+    ``freezer.tick`` and ``async_fire_time_changed``. At the end every request
+    the vacuum received must be readable, known and read only
+    (``tests/sim/commands.py``).
     """
+    # The files of the saved photos and kept maps go under the configuration
+    # folder, the index of them into Home Assistant's mocked storage. Every
+    # test has the same vacuum and times: a folder shared by the tests would
+    # hold the files of an earlier one without their index, which makes the
+    # index unreadable.
+    hass.config.config_dir = str(tmp_path)
     freezer.move_to(FROZEN_AT)
     # aiohttp's access log reads the local time zone offset, which freezegun's
     # frozen time lacks: each request the test client makes would log an
@@ -73,7 +93,7 @@ async def simulated(
     # Request ids come from a counter of python-roborock's that lives as long
     # as the process: start it anew, so that every test sees the same ids.
     roborock.util.counter_map.clear()
-    result = await setup_simulated(hass, SimulatedVacuum())
+    result = await setup_simulated(hass, SimulatedVacuum(), options=simulated_options)
     try:
         yield result
         # A request still waiting (a test that ran into its wall-clock limit)

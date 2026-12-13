@@ -84,17 +84,7 @@ async def earlier_clean(
     A history starts with the cleans the robot lists then, as old ones; the
     robot starts with none, so the first clean only begins the history.
     """
-    script = Script(hass, simulated, freezer)
-    await script.start([OFFICE], SETTINGS)
-    await script.wash_mop()
-    await script.enter(OFFICE)
-    await script.room_done(OFFICE)
-    await script.finish()
-    await script.wash_mop()
-    await script.empty_dust()
-    await script.dock()
-    assert script.record_id is not None
-    return script.record_id
+    return await Script(hass, simulated, freezer).clean([OFFICE], SETTINGS)
 
 
 def map_reads(simulated: Simulated) -> int:

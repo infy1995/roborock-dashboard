@@ -388,6 +388,24 @@ class Script:
         for _ in range(DOCKED_UPDATES):
             await self.wait(DOCKED_UPDATE_SECONDS)
 
+    async def clean(self, rooms: list[int], settings: RoomSettings) -> int:
+        """Run a whole room clean of `rooms` and return its record id.
+
+        A mop wash before the first room, the rooms one after the other, the
+        drive home, a wash and a dust emptying at the dock, and the dock.
+        """
+        await self.start(rooms, settings)
+        await self.wash_mop()
+        for room in rooms:
+            await self.enter(room)
+            await self.room_done(room)
+        await self.finish()
+        await self.wash_mop()
+        await self.empty_dust()
+        await self.dock()
+        assert self.record_id is not None
+        return self.record_id
+
     async def wait(self, seconds: int) -> None:
         """Let `seconds` pass with nothing new, then a core update."""
         self._pass(seconds)
