@@ -35,7 +35,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `photo_view.py` | `PhotoView`, the HTTP view that serves one picture, saved or held in memory, to a signed-in user, and `photo_url`, its path. |
 | `websocket_photos.py` | The commands that list, star and delete the saved photos and give the photo of an obstacle on the map, with the signed links of their pictures ([docs/websocket.md](docs/websocket.md)). |
 | `media_source.py` | The media source of the saved photos: their folders in Home Assistant's Media panel and the link a photo resolves to. |
-| `record_retries.py` | The failed requests, of records and of timelines apart: the retry delay and limit, and records that wait for the end of the dock work. |
+| `record_retries.py` | The failed requests, of records and of timelines apart: the retry delay and limit, the long wait of a given-up id (`resting`), and records that wait for the end of the dock work. |
 | `history_progress.py` | The log lines about how far a history is, written on change. |
 | `entity.py` | `DashboardEntity`, the base of the entities, linked to the vacuum device core registered, available exactly when the vacuum is (writing its state on a change), and `LiveDashboardEntity` for those following the live clean; adds the entities of each manager once that device exists. |
 | `event.py` | The event entities: "Clean timeline", one event per new timeline step, and "Clean finished", one per clean newly added to the history. |
@@ -205,8 +205,10 @@ A request made while the tail still lasts is `early` (`async_fetch_next` and
 `async_ensure` take the flag from the manager). A failed early request counts no
 attempt; its id is not asked early again. The history notes an early record that
 is news (not silent) and, once a request is not early and no missing record is
-due (one that waits for its retry or is given up does not hold it back), reads
-it again. `_replace` then updates the cache and, if the record differs, tells
+due (one that waits for its retry, or is given up and resting, does not hold it
+back), reads it again. A given-up record is not asked early, also when it is due
+again: an early failure counts nothing and would leave it due at once after the
+dock work. `_replace` then updates the cache and, if the record differs, tells
 only the change listeners (the history subscriptions, also when no field of the
 summary differs): nothing is announced, and the "Clean finished" entity keeps
 what it fired with.
@@ -214,8 +216,8 @@ what it fired with.
 On a robot with `supports_history`, each cached record that the robot lists
 gets its timeline, read once with `source.timeline` by the record's own `begin`
 (by the id if it has none) and stored under the record id. `history_jobs.py`
-orders the requests. What is blocked by a retry delay or given up is left out
-and holds nothing back:
+orders the requests. What is blocked by a retry delay or given up (and still
+resting, see below) is left out and holds nothing back:
 
 1. timelines of new records read in this run, oldest first;
 2. missing records to be announced, oldest first;
@@ -234,6 +236,22 @@ limit as records. `complete`, the record listeners and what is silent concern
 records only; the change listeners also hear of an added timeline. An empty or
 unreadable list of the robot says nothing: nothing is requested and nothing is
 forgotten (the one exception is the empty backlog below).
+
+An id that failed `RECORD_MAX_RETRIES + 1` times in a row is given up
+(`given_up`). That is what `complete` (through `fill_pending`), the "first fill
+finished" line and `timeline_status` (`unavailable`) read, also while the id is
+asked again, so none of them flips every six hours; the "N missing" lines count
+missing ids whatever their failures. The background lists
+(`HistoryCache.pending` and `rereads`, `HistoryTimelines.pending` and `due`),
+and with them the "N pending, fetch waits" lines, leave a given-up id out only
+while it rests (`resting`: less than `RECORD_GIVEN_UP_RETRY_SECONDS`, 6 hours,
+after its last failure). Then it is due again as one request of a core update,
+under the usual gates and never early, and each further failure starts another
+6 hours. On demand (`_refusal`) a given-up id is not refused: only the
+30-minute delay (`waiting`) holds, so a client's open asks it once. For a
+cached record the manager lets an open (`fetch`) ask a given-up timeline
+(`timeline_askable`); a re-read without `fetch` asks nothing. A success clears
+the count.
 
 The ids of past cleans come from `record_ids()`, which reads core's clean
 summary and sends nothing. `add_listener` reports added records, with `silent`
@@ -259,14 +277,15 @@ The websocket command `roborock_dashboard/history` only reads the cache, and
 `add_change_listener` sees a change in the cached records, their timelines or
 `complete` (sharing the reload-following logic with `subscribe_live`).
 `roborock_dashboard/record` goes through the manager (`async_get_record`). A
-cached record whose timeline is not wanted (read, given up, unlisted or not
-supported) is answered at once. For a missing record, or a cached one that wants
-its timeline, the manager checks the conditions of the fill (`_record_blocker`,
-without the limit per update, and that the id is below the begin of a clean in
-progress) and calls the history's `async_ensure`, which adds
-that the history is ready and idle and that the id is listed and not waiting for
-a retry or for the end of the dock work. For a cached record the manager also
-starts nothing while the tail lasts, as no past timeline is asked then.
+cached record whose timeline is not wanted (read, unlisted or not supported;
+given up only without `fetch`) is answered at once. For a missing record, or a
+cached one that wants its timeline, the manager checks the conditions of the
+fill (`_record_blocker`, without the limit per update, and that the id is below
+the begin of a clean in progress) and calls the history's `async_ensure`, which
+adds that the history is ready and idle and that the id is listed and not
+waiting for a retry (30 minutes, also for a given-up id) or for the end of the
+dock work. For a cached record the manager also starts nothing while the tail
+lasts, as no past timeline is asked then.
 `async_ensure` follows a fetched record with its timeline, under the same lock
 and the same conditions; for a cached record it asks only for a timeline not
 read yet. It returns the record also when the timeline is refused or fails, and
@@ -614,9 +633,10 @@ reads the status, so the card recovers such a clean only when the user opens it
 - The version is `STORAGE_VERSION`. A store of another version, or one that
   cannot be read, is left untouched and nothing is saved in that run; content
   that is not a history is replaced.
-- Failed requests are counted in memory for the Home Assistant run, so a reload
-  does not reset the retry limit. Timelines are counted under a key derived from
-  the store key.
+- Failed requests are counted in memory (`FAILURES` in `hass.data`) for the
+  Home Assistant run, so a reload does not reset the retry limit or the 6 hours
+  of a given-up id, and a restart clears both; they are never stored.
+  Timelines are counted under a key derived from the store key.
 - The entry data lists the keys (`history_keys`) so that `async_remove_entry`
   can delete the stores. A change of the entry data alone does not reload the
   integration.

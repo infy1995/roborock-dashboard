@@ -984,11 +984,17 @@ class VacuumManager:
         a live read it yields to, a forced one or a stop abandons it. A cached record is
         returned whatever becomes of its timeline. None if the record cannot be
         had now. Raises ``RecordNotListed`` for an id that is neither cached nor
-        listed. The id of the clean in progress is never requested.
+        listed. The id of the clean in progress is never requested. A record or
+        timeline given up is asked too, once per call, without its long wait.
         """
         short = short_id(self.duid)
         if (record := self.history.get(record_id)) is not None:
-            if self.history.wants_timeline(record_id):
+            # An open may ask a given-up timeline; a re-read does not mention it.
+            if (
+                self.history.timeline_askable(record_id)
+                if fetch
+                else self.history.wants_timeline(record_id)
+            ):
                 # No past timeline while the dock works, though a record may be.
                 reason = (
                     (self._on_demand_blocker(record_id) or self._dock_work())

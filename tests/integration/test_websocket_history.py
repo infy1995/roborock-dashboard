@@ -469,11 +469,25 @@ async def test_a_failed_fetch_is_unavailable_and_keeps_the_retry_limit(
     assert await vacuum.error(BASE) == "unavailable"  # waits for the retry
     assert vacuum.robot.records == [BASE]
     assert f"record {BASE} not requested: waiting for retry" in caplog.text
-    for _ in range(5):
+    for _ in range(3):
         clock.now += 1800
         assert await vacuum.error(BASE) == "unavailable"
     assert vacuum.robot.records == [BASE] * 4
-    assert f"record {BASE} not requested: given up" in caplog.text
+    assert vacuum.manager.history.complete
+    # Given up: an open still asks once, long before the six hours.
+    clock.now += 1800
+    assert await vacuum.error(BASE) == "unavailable"
+    assert await vacuum.error(BASE) == "unavailable"  # waits for the retry
+    assert vacuum.robot.records == [BASE] * 5
+    assert f"record {BASE} was given up; asking again" in caplog.text
+    # A re-read asks nothing.
+    clock.now += 1800
+    message = await vacuum.send("record", record_id=BASE, fetch=False)
+    assert message["error"]["code"] == "unavailable"
+    assert vacuum.robot.records == [BASE] * 5
+    vacuum.robot.failing = False
+    assert (await record(vacuum))["record_id"] == BASE
+    assert vacuum.robot.records == [BASE] * 6
     assert "SECRET" not in caplog.text
 
 
@@ -1047,12 +1061,40 @@ async def test_a_failed_timeline_is_pending_until_it_is_given_up(
     assert vacuum.robot.details == [BASE]
     assert f"timeline of record {BASE} not requested: waiting for retry" in caplog.text
     statuses = []
-    for _ in range(4):
+    for _ in range(3):
         clock.now += 1800
         statuses.append((await record(vacuum))["timeline_status"])
-    assert statuses == ["pending", "pending", "unavailable", "unavailable"]
+    assert statuses == ["pending", "pending", "unavailable"]
     assert vacuum.robot.details == [BASE] * 4
+    # Given up: unavailable while it waits, and a re-read asks nothing ...
+    await vacuum.poll()
+    assert timeline_of(await record(vacuum, fetch=False)) == ("unavailable", 0)
+    assert vacuum.robot.details == [BASE] * 4
+    # ... but an open asks once, long before the six hours.
+    clock.now += 1800
+    assert timeline_of(await record(vacuum)) == ("unavailable", 0)
+    assert timeline_of(await record(vacuum)) == ("unavailable", 0)
+    assert vacuum.robot.details == [BASE] * 5
+    vacuum.robot.detail_failing = False
+    clock.now += 1800
+    assert timeline_of(await record(vacuum)) == ("ready", 0)
+    assert vacuum.robot.details == [BASE] * 6
     assert "SECRET" not in caplog.text
+
+
+async def test_a_given_up_timeline_stays_unavailable_once_it_is_due_again(
+    vacuum: Vacuum, clock: SimpleNamespace
+) -> None:
+    await cache_without_timeline(vacuum)
+    vacuum.robot.detail_failing = True
+    for _ in range(4):
+        await record(vacuum)
+        clock.now += 1800
+    assert vacuum.robot.details == [BASE] * 4
+    clock.now += 21600
+    assert vacuum.manager.history.wants_timeline(BASE)  # due in the background
+    assert timeline_of(await record(vacuum, fetch=False)) == ("unavailable", 0)
+    assert vacuum.robot.details == [BASE] * 4
 
 
 async def test_a_robot_without_history_timelines_is_unsupported(

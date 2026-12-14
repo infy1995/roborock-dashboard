@@ -47,8 +47,10 @@ state of a board says so (FRONTEND rule 10).
 - No polling timers of our own: work is triggered by core's updates. A
   user-initiated websocket request may also fetch one missing record, its
   missing timeline (all its pages) and the map of a past clean on demand, under
-  the same gates as background reads (the map: see its rules below). Requests to
-  a robot stay few, and a vacuum has at most one in flight.
+  the same gates as background reads (the map: see its rules below; a record or
+  timeline given up after repeated failures is asked without the six hours the
+  background waits for it). Requests to a robot stay few, and a vacuum has at
+  most one in flight.
 - A user's tap on an obstacle of the map may ask for that one photo, also during
   a clean and with saving off, and without the question whether the robot takes
   photos. It keeps the one-request-per-vacuum gate and the one photo request of

@@ -86,7 +86,8 @@ def timeline_status(history: CleanHistory, record_id: int) -> str:
 
     ``ready``: read, also one without steps. ``unsupported``: the robot reports no
     past timelines. ``unavailable``: it will not be read, as the record is not
-    kept, the robot no longer lists it or reading was given up. ``pending``: it is
+    kept or the robot no longer lists it, or not soon, as reading was given up
+    (asked again six hours after the last failure, or when opened). ``pending``: it is
     still to be read, also while the robot's list is empty or unreadable.
     """
     if history.timeline(record_id) is not None:

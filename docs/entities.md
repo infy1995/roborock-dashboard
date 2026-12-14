@@ -361,8 +361,12 @@ How the history is filled:
   counted. That record is not asked again until the dock work is over, and then
   without waiting.
 - A record the robot fails to deliver is asked again after 30 minutes at the
-  earliest, at most three more times until Home Assistant restarts. The same
-  applies to a timeline, counted apart: the record stays as it is.
+  earliest, three more times. After that it is asked every 6 hours while the
+  robot lists it. The same applies to a timeline, counted apart: the record
+  stays as it is. Opening a clean on the card asks its missing steps sooner,
+  and a client that asks for a record by its id asks for that record: at most
+  every 30 minutes, never for the clean in progress, and for steps not while
+  the dock still works after a clean.
 - The history tells cleans that are new from those that are not. The ones the
   robot already listed when the history was first created are not new; a clean
   that finishes later is, also if it finished while Home Assistant was not
