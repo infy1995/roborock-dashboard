@@ -27,6 +27,7 @@ from custom_components.roborock_dashboard.source import (
 from tests.photo_robot import IDS, SHORT, VACUUM, Setup, uid
 
 PACKAGE = "custom_components.roborock_dashboard"
+PHOTOS = [f"photo {photo_id}" for photo_id in IDS]
 NOW = 1000.0
 PAUSED = f"Photo and map requests of {SHORT} paused for {{}} after {{}} timeouts"
 RESUMED = f"Photo and map requests of {SHORT} resumed: {{}}"
@@ -263,16 +264,14 @@ async def test_three_timeouts_pause_until_the_probe_is_answered(
     assert await setup.poll(seconds=200) == []
     assert await setup.poll(seconds=99) == []
     assert RESUMED.format("pause over") not in caplog.messages
-    # The step is over: one photo goes as the probe, and it is answered.
-    assert await setup.poll(seconds=1) == [f"photo {IDS[0]}"]
+    # The step is over: one photo goes as the probe, and it is answered; all
+    # is normal, so the others go at once, with no probe.
+    assert await setup.poll(seconds=1) == PHOTOS
     assert caplog.messages.count(RESUMED.format("pause over")) == 1
     assert caplog.messages.count(PROBE.format("obstacle photo")) == 1
     assert caplog.messages.count(RESUMED.format("answered")) == 1
     assert not pause_of(setup).paused
     assert pause_of(setup).level is None
-    # All is normal: the next one goes at once, with no probe.
-    assert await setup.poll() == [f"photo {IDS[1]}"]
-    assert caplog.messages.count(PROBE.format("obstacle photo")) == 1
 
 
 async def test_the_steps_grow_while_the_probes_time_out(
@@ -297,10 +296,10 @@ async def test_the_capture_question_is_not_the_probe(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
     await pause_photos(setup)
-    # The step is over and the capture answer is old: still a photo goes.
-    assert await setup.poll(seconds=700) == [f"photo {IDS[0]}"]
+    # The step is over and the capture answer is old: still a photo goes, and
+    # the question only after it.
+    assert await setup.poll(seconds=700) == [f"photo {IDS[0]}", "enabled"]
     assert not pause_of(setup).paused
-    assert await setup.poll() == ["enabled"]  # now it is asked again
 
 
 async def test_a_new_core_map_ends_the_pause_once(
@@ -317,13 +316,14 @@ async def test_a_new_core_map_ends_the_pause_once(
     setup.robot.core_map = b"another map"
     assert await setup.poll() == []
     assert caplog.messages.count(RESUMED.format("a new map from the robot")) == 1
-    assert await setup.poll(seconds=600) == [f"photo {IDS[1]}"]  # answered
+    # Answered, and the capture answer is old by then.
+    assert await setup.poll(seconds=600) == [f"photo {IDS[1]}", "enabled"]
     assert not pause_of(setup).paused
     # After an answer it works again.
     for _ in range(PAUSE_AFTER_TIMEOUTS):
         setup.manager.photos.note_timeout()
     setup.robot.core_map = b"a third map"
-    assert await setup.poll() == [f"photo {IDS[2]}"]
+    assert await setup.poll() == [PHOTOS[2], PHOTOS[0]]
     assert caplog.messages.count(RESUMED.format("a new map from the robot")) == 2
 
 
@@ -352,7 +352,7 @@ async def test_a_reload_keeps_the_pause(setup: Setup) -> None:
     # is not the probe and does not end the pause.
     assert await setup.poll(seconds=200) == ["enabled"]
     assert pause_of(setup).paused
-    assert await setup.poll() == [f"photo {IDS[0]}"]
+    assert await setup.poll() == PHOTOS
     assert not pause_of(setup).paused
 
 
@@ -366,7 +366,7 @@ async def test_a_probe_cancelled_by_a_reload_goes_again(setup: Setup) -> None:
     setup.robot.gate = None
     setup.robot.held = set()
     assert await setup.poll() == ["enabled"]
-    assert await setup.poll() == [f"photo {IDS[0]}"]
+    assert await setup.poll() == PHOTOS
     assert not pause_of(setup).paused
 
 
@@ -420,12 +420,15 @@ async def test_an_error_answer_to_the_probe_ends_the_pause(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
     await pause_photos(setup)
-    setup.robot.errors["photo"] = [PhotoRefused("an error answer")]
-    assert await setup.poll(seconds=300) == [f"photo {IDS[0]}"]
+    # One photo, refused each time, so that no picture follows the probe.
+    setup.robot.refs = setup.robot.refs[:1]
+    setup.robot.errors["photo"] = [PhotoRefused("an error answer")] * 3
+    # An answer: the same photo is asked again at once, up to its attempts.
+    assert await setup.poll(seconds=300) == [PHOTOS[0]] * 3
     assert caplog.messages.count(RESUMED.format("answered")) == 1
     assert not pause_of(setup).paused
     assert pause_of(setup).proofs == 0  # maybe the key's, over the local path
-    assert run_of(setup).attempts[VACUUM] == {uid(0): 1}
+    assert run_of(setup).attempts[VACUUM] == {uid(0): 3}
 
 
 async def test_a_probe_that_fails_on_our_side_starts_its_step_again(
@@ -444,7 +447,8 @@ async def test_a_probe_that_fails_on_our_side_starts_its_step_again(
     assert (await tap(setup, 1)).error == "busy"
     assert caplog.messages.count(PROBE.format("obstacle photo")) == 1
     assert setup.manager.photos.pause_seconds_left() == 300 - 90
-    assert await setup.poll(seconds=210) == [f"photo {IDS[1]}"]
+    # Answered, and the capture answer is old by then.
+    assert await setup.poll(seconds=210) == [f"photo {IDS[1]}", "enabled"]
     assert caplog.messages.count(PROBE.format("obstacle photo")) == 2
     assert not pause_of(setup).paused
 
@@ -462,7 +466,7 @@ async def test_a_core_map_seen_during_the_probe_ends_the_next_step(
     assert caplog.messages.count(PAUSED.format("10 min", 4)) == 1
     assert caplog.messages.count(RESUMED.format("a new map from the robot")) == 1
     # The next probe goes at once, not after ten minutes.
-    assert await setup.poll() == [f"photo {IDS[1]}"]
+    assert await setup.poll() == PHOTOS[1:]
     assert not pause_of(setup).paused
 
 
@@ -524,5 +528,5 @@ async def test_a_core_map_seen_during_a_probe_that_fails_on_our_side_counts(
     assert await setup.release() == []
     assert caplog.messages.count(RESUMED.format("a new map from the robot")) == 1
     assert pause_of(setup).level == 0
-    assert await setup.poll() == [f"photo {IDS[1]}"]  # at once
+    assert await setup.poll() == PHOTOS[1:]  # at once
     assert not pause_of(setup).paused

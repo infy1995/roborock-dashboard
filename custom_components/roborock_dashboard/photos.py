@@ -1,8 +1,8 @@
 """Which obstacle photo is asked from the robot next, and keeping the answers.
 
 The collector sends nothing by itself: the manager runs its jobs in its request
-slot, one at a time, after live reads and the history. Which files are kept is
-``photo_store.py``'s matter.
+slot, one at a time, after live reads and before the history. Which files are
+kept is ``photo_store.py``'s matter.
 """
 
 from __future__ import annotations
@@ -78,18 +78,29 @@ class PhotoRun:
         ``queue`` a refused vacuum does not wait for its turn (a tap, which is
         not asked again by itself). Returns the token to release.
         """
-        self.waiting = {
-            other: since
-            for other, since in self.waiting.items()
-            if now - since <= PHOTO_TURN_SECONDS
-        }
-        if self.holder is not None or next(iter(self.waiting), vacuum) != vacuum:
+        self.waiting = self._still_waiting(now)
+        if not self.would_grant(vacuum, now):
             if queue:
                 self.waiting[vacuum] = now  # a vacuum that waits keeps its place
             return None
         self.waiting.pop(vacuum, None)
         self.holder = token = object()
         return token
+
+    def would_grant(self, vacuum: str, now: float) -> bool:
+        """Whether ``claim`` would give this vacuum the job now; changes nothing."""
+        return (
+            self.holder is None
+            and next(iter(self._still_waiting(now)), vacuum) == vacuum
+        )
+
+    def _still_waiting(self, now: float) -> dict[str, float]:
+        """The refused vacuums that still wait for their turn."""
+        return {
+            vacuum: since
+            for vacuum, since in self.waiting.items()
+            if now - since <= PHOTO_TURN_SECONDS
+        }
 
     def release(self, token: object) -> None:
         """Free the photo job taken with this token; another one does nothing."""
@@ -185,6 +196,9 @@ class PhotoCollector:
         self._waiting = False
         # Whether the request in flight is the probe of a pause.
         self._probe = False
+        # Whether the robot answered the last job or tap that ran: with a
+        # picture, without one, with an error or to the capture question.
+        self.last_answered = False
         # Core's map response last seen, compared by identity: a new map from
         # the robot. Not seen yet at the start and after a reload: the first
         # value seen is no change.
@@ -414,6 +428,20 @@ class PhotoCollector:
             return "enabled", None
         return wanted if self._enabled else None
 
+    def has_job(self) -> bool:
+        """Whether a photo of the map could be asked now; sends nothing.
+
+        The capture question counts where it goes before a wanted photo, not
+        where it is asked only for the Photos tab. Logs as ``next_job``, on
+        change only.
+        """
+        job = self.next_job()
+        return job is not None and not (job[1] is None and self._for_tab)
+
+    def would_grant(self) -> bool:
+        """Whether this vacuum could take the run's photo job now."""
+        return self._run.would_grant(self.vacuum, time.monotonic())
+
     def claim(self, queue: bool = True) -> object | None:
         """Take the one photo job of the run for this vacuum, if it is free.
 
@@ -449,6 +477,7 @@ class PhotoCollector:
         probe of a pause; a photo during a pause is.
         """
         _, ref = job
+        self.last_answered = False
         if ref is None:
             await self._async_check_capture()
             return
@@ -535,6 +564,7 @@ class PhotoCollector:
         pause it is the probe.
         """
         uid = photo_uid(ref.photo_id)
+        self.last_answered = False
         probe = self.start_request("obstacle photo tap")
         try:
             content = await self.source.photo(ref.photo_id)
@@ -645,6 +675,7 @@ class PhotoCollector:
         # breaks nothing, so that photos that keep timing out still pause.
         if self._for_tab and not self._pause.paused:
             self.note_answer(proof=False)
+        self.last_answered = True
         self._asked = time.monotonic()
         if self._status_answers:
             return
@@ -718,6 +749,7 @@ class PhotoCollector:
 
     def _came(self, uid: str) -> None:
         """The picture of a photo came: MQTT works, the row of timeouts ends."""
+        self.last_answered = True
         self._unanswered.pop(uid, None)
         self._pause.photo_retries.pop(uid, None)
         self.note_answer(proof=True)
@@ -759,6 +791,7 @@ class PhotoCollector:
                 self.note_no_outcome(self._probe)
             return
         self._pause.photo_retries.pop(uid, None)
+        self.last_answered = True
         if isinstance(err, PhotoMissing):
             self.note_answer(proof=True)  # the robot answered over MQTT
             self._attempts[uid] = PHOTO_MAX_ATTEMPTS

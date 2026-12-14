@@ -10,6 +10,7 @@ does, and answers a command nothing handles with an RPC error that
 
 from __future__ import annotations
 
+import asyncio
 import gzip
 import json
 import logging
@@ -362,6 +363,9 @@ class SimulatedVacuum(V1VacuumSimulator):
             for frame in self._map_response_messages(request_id, build(params)):
                 channel.notify_subscribers(frame)
         elif (build := self._blobs.get(method)) is not None:
+            # A photo comes over the network: the request suspends, so its task
+            # ends in a done callback, whatever the thread that writes it does.
+            await asyncio.sleep(0)
             channel.notify_subscribers(_rpc_response(request_id, result=["ok"]))
             channel.notify_subscribers(_blob_frame(request_id, build(params)))
         elif (handler := self.custom_handlers.get(method)) is not None:

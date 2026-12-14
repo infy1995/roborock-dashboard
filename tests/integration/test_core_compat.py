@@ -138,6 +138,14 @@ def test_library_still_words_a_timeout_as_the_source_expects() -> None:
     assert 'RoborockException(f"Command timed out after' in source
 
 
+def test_library_ends_every_v1_request_after_its_timeout() -> None:
+    # A live read waits for a photo in flight without a limit of its own: the
+    # channel the photo goes over ends each request.
+    send = inspect.getsource(v1_channel.RpcChannel._send_rpc)
+    assert "asyncio.wait_for(future, timeout=_TIMEOUT)" in send
+    assert v1_channel._TIMEOUT == 10.0
+
+
 def test_library_offers_the_map_trait_as_the_past_map_read_uses_it() -> None:
     # ``record_map`` sends ``get_clean_record_map`` over the map trait's channel
     # and parses the answer with the trait's converter, as the trait's refresh.

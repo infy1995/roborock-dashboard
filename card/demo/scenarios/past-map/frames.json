@@ -1080,36 +1080,36 @@
       "keep_days": 7,
       "max_unstarred": 500,
       "photos": [
-       {"uid": "5c9ac482cbf5eb55c1c2", "type": "wire", "code": 0, "seen": 1796658180, "accuracy": 80, "starred": false, "url": "photo-5c9ac482cbf5eb55c1c2.jpg"},
-       {
-        "uid": "1e020cf70e2990bdfc43",
-        "type": "fabric",
-        "code": 10,
-        "seen": 1796658150,
-        "accuracy": 69,
-        "starred": false,
-        "url": "photo-1e020cf70e2990bdfc43.jpg"
-       },
-       {
-        "uid": "4a5f02af55cbc4d10a03",
-        "type": "green_plant",
-        "code": 65,
-        "seen": 1796658120,
-        "accuracy": 64,
-        "starred": false,
-        "url": "photo-4a5f02af55cbc4d10a03.jpg"
-       },
-       {"uid": "de05200f6390819e2a62", "type": "shoe", "code": 2, "seen": 1796658090, "accuracy": 91, "starred": false, "url": "photo-de05200f6390819e2a62.jpg"},
+       {"uid": "c52d1cff2ad5d9646e89", "type": "pet", "code": 49, "seen": 1796657430, "accuracy": 86, "starred": false, "url": "photo-c52d1cff2ad5d9646e89.jpg"},
        {
         "uid": "4f030ff739ccc7787379",
         "type": "pet_waste",
         "code": 1,
-        "seen": 1796658060,
+        "seen": 1796657430,
         "accuracy": 72,
         "starred": false,
         "url": "photo-4f030ff739ccc7787379.jpg"
        },
-       {"uid": "c52d1cff2ad5d9646e89", "type": "pet", "code": 49, "seen": 1796658030, "accuracy": 86, "starred": false, "url": "photo-c52d1cff2ad5d9646e89.jpg"}
+       {"uid": "de05200f6390819e2a62", "type": "shoe", "code": 2, "seen": 1796657430, "accuracy": 91, "starred": false, "url": "photo-de05200f6390819e2a62.jpg"},
+       {
+        "uid": "4a5f02af55cbc4d10a03",
+        "type": "green_plant",
+        "code": 65,
+        "seen": 1796657430,
+        "accuracy": 64,
+        "starred": false,
+        "url": "photo-4a5f02af55cbc4d10a03.jpg"
+       },
+       {
+        "uid": "1e020cf70e2990bdfc43",
+        "type": "fabric",
+        "code": 10,
+        "seen": 1796657430,
+        "accuracy": 69,
+        "starred": false,
+        "url": "photo-1e020cf70e2990bdfc43.jpg"
+       },
+       {"uid": "5c9ac482cbf5eb55c1c2", "type": "wire", "code": 0, "seen": 1796657430, "accuracy": 80, "starred": false, "url": "photo-5c9ac482cbf5eb55c1c2.jpg"}
       ]
      }
     }

@@ -410,7 +410,7 @@ Maps of past cleans:
   maps of the cleans in the history that the robot still lists and that have none
   yet, newest first, once a clean's record was read for good, as the last request of an update
   from the core integration (one map per vacuum and update, never while a clean
-  or the dock works, and after the timeline, the history and the photos). So
+  or the dock works, and after the timeline, the photos and the history). So
   after a restart, an update or a first installation the missing maps come in the
   background, one at a time; it does not need the steps of a clean. A clean the robot no longer lists gets no map (one already kept stays). Only the read-only
   `get_clean_record_map` is sent. A
@@ -465,6 +465,6 @@ Dashboard). Changing an option reloads the integration.
 | Option | Range | Default | What it does |
 | --- | --- | --- | --- |
 | Cleans to keep per vacuum | 10 to 1000 cleans | 30 | Number of past cleans kept in the [clean history](#clean-history) of each vacuum. |
-| Save obstacle photos | on or off | off | Keeps the photos your vacuum takes of obstacles and pets on this Home Assistant, also in its backups. They are camera pictures of your home. Only the photos of the map in use are saved, one per update from the core integration, after the timeline and the history; turning it off keeps what was saved until it expires. A photo you [select on the map](photos.md#a-photo-from-the-map) is asked for and shown also with this off, but not saved. See [Obstacle photos](photos.md). |
+| Save obstacle photos | on or off | off | Keeps the photos your vacuum takes of obstacles and pets on this Home Assistant, also in its backups. They are camera pictures of your home. Only the photos of the map in use are saved, one at a time, after the timeline and before the clean history and maps; turning it off keeps what was saved until it expires. A photo you [select on the map](photos.md#a-photo-from-the-map) is asked for and shown also with this off, but not saved. See [Obstacle photos](photos.md). |
 | Keep photos for | 1 to 90 days | 7 | Days until a saved photo is deleted. At most 500 photos outside [favorites](photos.md#favorites-and-delete) per vacuum are kept; favorites do not expire. Removing the integration deletes all of them. |
 | Keep maps of past cleans | on or off | on | Reads and keeps the floor plan of each finished clean, with its path and obstacle pins, on this Home Assistant, also in its backups. Off: no map is read or stored; maps already kept stay and are removed together with their cleans. See [Maps of past cleans](#clean-history). |

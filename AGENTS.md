@@ -62,8 +62,13 @@ state of a board says so (FRONTEND rule 10).
 - While a clean runs the history may read older, finished cleans; the clean in
   progress is read only after it ended.
 - On its own (without a tap), the integration may read obstacle photos while a
-  clean runs, one at a time, only after live reads and the history, and only with
-  the option to save them on. The same
+  clean runs, one at a time, only with the option to save them on. They go after
+  live reads and before the history and the maps: the robot serves only the
+  photos of its newest clean, while records, timelines and maps stay readable as
+  long as it lists the clean. A photo that got an answer lets the next one go at
+  once, one without an answer waits for core's next update, and a live read
+  waits for the robot's answer for a photo instead of abandoning the request
+  (not for the picture to be saved). The same
   holds for the question whether the robot takes photos (a setting of the
   Roborock app). That is read first, without a request and whatever the
   option, from the camera status of core's own status (bit 10), at the start
@@ -100,7 +105,7 @@ state of a board says so (FRONTEND rule 10).
   already kept stay, are served and are pruned with their records. A map that
   its record no longer has is not served.
 - In the background the map is the last job of a core update, after live reads,
-  the history and the photos, and only when nothing else is due, with no clean
+  the photos and the history, and only when nothing else is due, with no clean
   or dock work on, one request per update: for any record the history holds
   (not only news of this run) that is read for good, is listed by the robot,
   has no map kept and is not given up, newest first, also after a restart. It takes the run's one

@@ -391,20 +391,10 @@ async def test_saving_photos_during_a_clean(
             assert index > 0
             assert methods[index - 1] == "get_random_pkey"
     assert "get_camera_status" not in methods
-    # In each core update the live read comes before the photos: a step may hold
-    # more than one update (each starts with core's `get_status`), and the first
-    # photo may go before the clean has started. (No history request is due
-    # while this clean runs: the robot has no record yet.)
-    reads = {"get_rt_clean_detail", "get_clean_detail", "get_clean_record"}
-    for sent in steps:
-        photo_asked = False
-        for method in sent:
-            if method == "get_status":
-                photo_asked = False
-            elif method == "get_random_pkey":
-                photo_asked = True
-            elif method in reads:
-                assert not photo_asked, sent
+    # The live reads go on beside the photos. Which of the two is asked first
+    # is not told here: photos go one after another, also while core asks its
+    # own, so a read may become due between two of them (test_photos.py pins
+    # that it goes before the next photo).
     assert any(
         "get_rt_clean_detail" in sent and "get_photo" in sent for sent in steps
     ), steps

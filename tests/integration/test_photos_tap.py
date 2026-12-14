@@ -135,6 +135,11 @@ async def test_a_tap_that_gets_no_answer_fails_the_test(
     assert time.perf_counter() - began < 0.5
 
 
+def photo_requests(setup: Setup) -> list[str]:
+    """The pictures asked, without the capture question."""
+    return [r for r in setup.robot.requests if r.startswith("photo")]
+
+
 # Where the picture comes from.
 
 
@@ -152,15 +157,14 @@ async def test_with_saving_on_the_photo_is_saved_first(
 ) -> None:
     # Also without the capture question: the map says the robot took it.
     assert await answered(setup, 1) == "saved"
-    assert setup.robot.requests == [f"photo {IDS[1]}"]
+    # The collector goes on at once: its capture question follows.
+    assert setup.robot.requests == [f"photo {IDS[1]}", "enabled"]
     assert setup.store.path(uid(1)) is not None
     assert setup.files() == [f"{uid(1)}.jpg"]
     assert ASKED in caplog.messages
     assert SAVED in caplog.messages
     # The collector does not ask for it again.
-    assert await setup.poll() == ["enabled"]
-    assert await setup.poll() == [f"photo {IDS[0]}"]
-    assert await setup.poll() == [f"photo {IDS[2]}"]
+    assert await setup.poll() == [f"photo {IDS[0]}", f"photo {IDS[2]}"]
     assert await setup.poll() == []
 
 
@@ -212,10 +216,11 @@ async def test_a_failed_write_keeps_the_photo_in_memory(
 async def test_a_deleted_photo_is_asked_again_into_memory(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
+    setup.robot.refs = setup.robot.refs[:1]  # no other photo to follow
     assert await answered(setup, 0) == "saved"
     assert await setup.store.async_delete(uid(0))
     assert await answered(setup, 0) == "memory"
-    assert setup.robot.requests == [f"photo {IDS[0]}"] * 2
+    assert photo_requests(setup) == [f"photo {IDS[0]}"] * 2
     assert setup.store.get(uid(0)) is None
     assert f"Obstacle photo of {SHORT} held in memory: known before" in (
         caplog.messages
@@ -225,10 +230,11 @@ async def test_a_deleted_photo_is_asked_again_into_memory(
 async def test_a_saved_entry_without_its_file_is_asked_into_memory(
     setup: Setup,
 ) -> None:
+    setup.robot.refs = setup.robot.refs[:1]  # no other photo to follow
     assert await answered(setup, 0) == "saved"
     with patch.object(PhotoStore, "path", return_value=None):
         assert await answered(setup, 0) == "memory"
-    assert setup.robot.requests == [f"photo {IDS[0]}"] * 2
+    assert photo_requests(setup) == [f"photo {IDS[0]}"] * 2
 
 
 # What is held in memory.
@@ -536,6 +542,7 @@ async def test_a_tap_waits_for_the_collector_asking_the_same_photo(
     await steps()
     assert not waiting.done()
     assert SAME in caplog.messages
+    setup.robot.refs = []  # no photo to follow this one
     await setup.release()
     assert await answer_of(waiting) == OK
     assert served(setup, uid(0)) == "saved"
@@ -573,6 +580,7 @@ async def test_a_tap_waiting_for_the_collector_gets_a_picture_not_saved(
     assert await setup.hold("photo") == [f"photo {IDS[0]}"]
     waiting = asyncio.ensure_future(tap(setup, 0))
     await steps()
+    setup.robot.refs = []  # no photo to follow this one
     with (
         patch.object(PhotoStore, "async_add", added),
         patch.object(PhotoStore, "readable", readable),
@@ -629,9 +637,8 @@ async def test_a_tap_on_another_vacuums_request_is_busy_and_not_queued(
         "Obstacle photo tap of ...5678: busy, the photo request of another vacuum"
         in caplog.messages
     )
-    await setup.release()
     # The refused tap holds the first vacuum's next photo back in no way.
-    assert await setup.poll() == [f"photo {IDS[1]}"]
+    assert await setup.release() == [f"photo {IDS[1]}", f"photo {IDS[2]}"]
 
 
 async def test_a_tap_does_not_jump_a_vacuum_waiting_for_its_turn(
@@ -714,16 +721,15 @@ async def test_a_live_read_waits_for_a_tap_and_runs_after_it(
 
 
 @pytest.mark.parametrize("options", [OFF])
-async def test_a_live_read_abandons_an_old_tap(
+async def test_a_live_read_waits_for_an_old_tap(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
     tapped = await tap_held(setup, 0)
-    assert await setup.poll(ACTIVE, seconds=31) == ["live"]
-    assert (await answer_of(tapped)).error == "busy"
-    assert TAP.format("busy, abandoned for another request") in caplog.messages
-    assert run(setup).attempts[VACUUM] == {}
-    assert run(setup).holder is None
-    await setup.release()
+    assert await setup.poll(ACTIVE, seconds=31) == []
+    assert setup.manager._photo_task is not None
+    assert not any("Abandoning" in message for message in caplog.messages)
+    assert await setup.release() == ["live"]
+    assert await answer_of(tapped) == OK
 
 
 @pytest.mark.parametrize("options", [OFF])
@@ -758,16 +764,13 @@ async def test_a_stop_makes_a_waiting_tap_unavailable(
     setup.robot.gate.set()
 
 
-async def test_a_tap_counts_as_the_photo_request_of_its_update(
+async def test_an_answered_tap_is_followed_by_the_collector_at_once(
     setup: Setup,
 ) -> None:
     assert await answered(setup, 0) == "saved"
-    # A live read that answers starts no collector job in the same update.
-    setup.robot.live_suspends = True
-    await setup.manager.async_refresh_live(force=True)
     await setup.settle()
-    assert setup.robot.requests == [f"photo {IDS[0]}", "live"]
-    assert await setup.poll() == ["enabled"]
+    # The capture question, which goes before the next photo.
+    assert setup.robot.requests == [f"photo {IDS[0]}", "enabled"]
 
 
 async def test_a_tap_during_a_clean(setup: Setup) -> None:

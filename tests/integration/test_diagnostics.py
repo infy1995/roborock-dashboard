@@ -370,9 +370,12 @@ async def test_the_second_guard_redacts_what_a_part_leaks(
 async def test_the_job_in_flight_names_the_kind(setup: Setup) -> None:
     manager = setup.manager
     assert manager.job_in_flight is None
+    # Without a photo on the map: else one would follow the answer at once.
+    refs, setup.robot.refs = setup.robot.refs, []
     assert await setup.hold("enabled") == ["enabled"]
     assert manager.job_in_flight == "capture question"
     await setup.release()
+    setup.robot.refs = refs[:1]  # one only, so that the history goes next
     assert await setup.hold("photo") == [f"photo {IDS[0]}"]
     assert manager.job_in_flight == "obstacle photo"
     await setup.release()
@@ -422,7 +425,7 @@ async def test_the_capture_shows_its_source_and_the_raw_camera_status(
     assert (part["capture_source"], part["camera_status"]) == ("question", None)
     # Bit 14, the pet photos, is in the number; the status wins once it has one.
     setup.robot.camera = 28071
-    assert await setup.poll() == [f"photo {IDS[0]}"]
+    assert await setup.poll() == [f"photo {photo_id}" for photo_id in IDS]
     part = diagnostics_module._photos(setup.manager)
     assert part["capture_off"] is False
     assert (part["capture_source"], part["camera_status"]) == ("status", 28071)

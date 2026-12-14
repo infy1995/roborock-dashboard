@@ -499,10 +499,9 @@ in flight, while a due live read waits for a request of the history in flight,
 or while a photo request of another vacuum is in flight or has the next turn. A
 request for the same photo that is already in flight is waited for. Any other
 background request of the history is abandoned for it; the one a live read waits
-for is not. The request itself is
-abandoned (its answer is `busy`) when a live read is due and it has run for more
-than 30 seconds, or at once for a forced read or a record or timeline asked on
-demand.
+for is not. A due live read waits until the robot answered the request itself (not
+for the picture to be saved), which is abandoned (its answer is `busy`) only for
+a forced read or a record or timeline asked on demand.
 
 | Code | When |
 | --- | --- |

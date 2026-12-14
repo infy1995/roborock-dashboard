@@ -169,15 +169,24 @@ class VacuumManager:
         # The history request a due live read was last logged as waiting for.
         self._waited_for: asyncio.Task[Any] | None = None
         # The obstacle photo request in flight, if any; never alongside another
-        # request, and when it started (``time.monotonic()``).
+        # request.
         self._photo_task: asyncio.Task[None] | None = None
-        self._photo_started = 0.0
         # The uid of the photo it asks for; ``None`` for the capture question.
         self._photo_uid: str | None = None
         # The photo request a due live read was last logged as waiting for.
         self._waited_for_photo: asyncio.Task[None] | None = None
-        # Whether a photo request was sent since the last core update.
+        # Whether a photo request was sent since the last core update (no past
+        # map goes in that update).
         self._photo_sent = False
+        # Whether a photo request got no answer since the last core update: the
+        # next photo waits for the next one.
+        self._photo_unanswered = False
+        # Whether starting what follows a photo, or a photo, failed since the
+        # last core update: no photo counts as startable until the next one, so
+        # that a photo that cannot start holds neither the history nor the maps.
+        self._photo_failed = False
+        # The error of the last check for a due photo, logged on change.
+        self._photo_check_error: str | None = None
         # The past map request in flight, if any; never alongside another
         # request, and when it started (``time.monotonic()``) and for which
         # record.
@@ -654,6 +663,8 @@ class VacuumManager:
             return
         self._history_sent = False
         self._photo_sent = False
+        self._photo_unanswered = False
+        self._photo_failed = False
         try:
             # First, so that nothing that fails below keeps it from the entities.
             self._follow_availability()
@@ -701,12 +712,22 @@ class VacuumManager:
                 self._notify(())
             self._schedule()
             self.history.async_observe()
-            self._schedule_history()
             # A new map from the robot may end a pause of the photo requests; the
             # status says whether the robot takes photos (no request).
             self.photos.observe_core_map()
             self.photos.observe_core_status()
-            self._schedule_photos()
+            # Photos before the history: the robot serves only those of its
+            # newest clean, while records stay readable.
+            try:
+                self._schedule_photos()
+            except Exception as err:  # the history and the maps go on
+                self._photo_failed = True
+                _LOGGER.debug(
+                    "Obstacle photo request of %s after a core update skipped: %s",
+                    short_id(self.duid),
+                    type(err).__name__,
+                )
+            self._schedule_history()
             self._schedule_past_maps()
             self._start_expire()
         except Exception as err:  # never raise into core
@@ -759,17 +780,20 @@ class VacuumManager:
         # waits is still due when the history or photo request ends.
         if not force and (
             self._waits_for_history(now)
-            or self._waits_for_photo(now)
+            or self._waits_for_photo()
             or self._waits_for_map(now)
         ):
             return None
         self._last_refresh = now
         self._refresh_final = final
         self._activity.final_pending = False
-        # One request per vacuum at a time: a forced read, or one the history
-        # request yielded to, abandons it.
+        # One request per vacuum at a time: a forced read abandons it, and so
+        # does one that the history or map request yielded to. A photo is only
+        # abandoned by a forced read: otherwise it got its answer, and what it
+        # still writes to the store goes on beside the read.
         self._cancel_history("timeline read")
-        self._cancel_photo("timeline read")
+        if force:
+            self._cancel_photo("timeline read")
         self._cancel_map("timeline read")
         self._delivered = False
         task = self.entry.async_create_background_task(
@@ -814,30 +838,31 @@ class VacuumManager:
         )
         return False
 
-    def _waits_for_photo(self, now: float) -> bool:
+    def _waits_for_photo(self) -> bool:
         """Whether a due live read waits for the photo request in flight.
 
-        As for the history: while the request is at most
-        ``HISTORY_YIELD_SECONDS`` old; an older one yields and is abandoned.
+        It waits for the robot's answer however long the request takes, and
+        never abandons it: the library ends each request after its own timeout,
+        and a photo not fetched now may be lost. Once the robot answered, the
+        task only writes to the store, which may stall: no read waits for that.
         """
         task = self._photo_task
-        if task is None or task.done():
+        # ``last_answered`` is this task's: Home Assistant starts tasks eagerly,
+        # so the job has reset it before the task takes the slot.
+        if task is None or task.done() or self.photos.last_answered:
             return False
-        short = short_id(self.duid)
-        if now - self._photo_started <= HISTORY_YIELD_SECONDS:
-            if self._waited_for_photo is not task:
-                self._waited_for_photo = task
-                _LOGGER.debug(
-                    "Live timeline of %s waits for the obstacle photo request", short
-                )
-            return True
-        _LOGGER.debug("Obstacle photo of %s yielded to the live timeline", short)
-        return False
+        if self._waited_for_photo is not task:
+            self._waited_for_photo = task
+            _LOGGER.debug(
+                "Live timeline of %s waits for the obstacle photo request",
+                short_id(self.duid),
+            )
+        return True
 
     def _waits_for_map(self, now: float) -> bool:
         """Whether a due live read waits for the past map request in flight.
 
-        As for the photo request: while it is at most ``HISTORY_YIELD_SECONDS``
+        As for the history: while it is at most ``HISTORY_YIELD_SECONDS``
         old; an older one yields and is abandoned, which counts as nothing.
         """
         task = self._map_task
@@ -924,24 +949,25 @@ class VacuumManager:
             # the closing events now instead of waiting for another update.
             self._schedule()
         if delivered:
-            # The robot just answered: a record that may be read now need not
-            # wait for the next update. (A read that finishes at once has no
-            # such callback; the update that started it asks afterwards.)
+            # The robot just answered: a photo or a record that may be read now
+            # need not wait for the next update; photos first. After a failed
+            # read they wait for it: the robot just did not answer. (A read that
+            # finishes at once has no such callback; the update that started it
+            # asks afterwards.)
+            try:
+                self._schedule_photos()
+            except Exception as err:  # as in a core update: log, never raise
+                self._photo_failed = True
+                _LOGGER.debug(
+                    "Obstacle photo request of %s after the timeline read skipped: %s",
+                    short_id(self.duid),
+                    type(err).__name__,
+                )
             try:
                 self._schedule_history()
             except Exception as err:  # as in a core update: log, never raise
                 _LOGGER.debug(
                     "Record fetch of %s after the timeline read skipped: %s",
-                    short_id(self.duid),
-                    type(err).__name__,
-                )
-            # A photo waited for the read; after the history. After a failed
-            # read it waits for the next update: the robot just did not answer.
-            try:
-                self._schedule_photos()
-            except Exception as err:  # as in a core update: log, never raise
-                _LOGGER.debug(
-                    "Obstacle photo request of %s after the timeline read skipped: %s",
                     short_id(self.duid),
                     type(err).__name__,
                 )
@@ -988,6 +1014,8 @@ class VacuumManager:
             )
         elif self._map_task is not None:
             self.history.async_note_wait("past map request in flight", early, before)
+        elif self._photo_could_start():
+            self.history.async_note_wait("obstacle photos first", early, before)
         elif self._history_sent:
             self.history.async_note_wait(
                 "one record request per core update", early, before
@@ -1172,32 +1200,74 @@ class VacuumManager:
                 short_id(self.duid),
                 type(err).__name__,
             )
+        # A photo that waited for this request goes now, not at the next update.
+        try:
+            self._schedule_photos()
+        except Exception as err:  # as in a core update: log, never raise
+            self._photo_failed = True
+            _LOGGER.debug(
+                "Obstacle photo request of %s after the history request skipped: %s",
+                short_id(self.duid),
+                type(err).__name__,
+            )
 
-    def _schedule_photos(self) -> None:
-        """Let the collector send one photo request, if the robot is free.
-
-        At most one per core update, only when no other request of this vacuum
-        is in flight and core's last update did not fail; also during a clean
-        and in the tail after it.
-        """
-        if (
+    def _photo_gates_open(self) -> bool:
+        """Whether this vacuum may send a photo request now, the run's job aside."""
+        return not (
             self._stopped
             or self._task is not None
             or self._history_task is not None
             or self._photo_task is not None
             or self._map_task is not None
-            or self._photo_sent
+            or self._photo_unanswered
+            or self._photo_failed
             or read_attr(self.coordinator, "last_update_success") is False
-        ):
+        )
+
+    def _photo_could_start(self) -> bool:
+        """Whether a due photo could start now: the history and the maps wait.
+
+        Not while another vacuum holds the run's photo job or waits longer for
+        it. An error counts as no photo, so that it holds nothing back.
+        """
+        try:
+            due = (
+                self._photo_gates_open()
+                and self.photos.would_grant()
+                and self.photos.has_job()
+            )
+        except Exception as err:  # as in a core update: log, never raise
+            if (error := type(err).__name__) != self._photo_check_error:
+                self._photo_check_error = error
+                _LOGGER.debug(
+                    "Obstacle photo check of %s failed: %s", short_id(self.duid), error
+                )
+            return False
+        self._photo_check_error = None
+        return due
+
+    def _schedule_photos(self, chained: bool = False) -> None:
+        """Let the collector send one photo request, if the robot is free.
+
+        Only when no other request of this vacuum is in flight, core's last
+        update did not fail and no photo went unanswered since it; also during a
+        clean and in the tail after it. ``chained``: the photo request before it
+        just got its answer.
+        """
+        if not self._photo_gates_open():
             return
         if (job := self.photos.next_job()) is None:
             return
         ref = job[1]
-        self._start_photo(
+        started = self._start_photo(
             lambda: self.photos.async_run(job),
             None if ref is None else photo_uid(ref.photo_id),
             tap=False,
         )
+        if chained and ref is not None and started is not None:
+            _LOGGER.debug(
+                "Obstacle photo of %s: the next one goes at once", short_id(self.duid)
+            )
 
     def _start_photo(
         self,
@@ -1227,6 +1297,8 @@ class VacuumManager:
             run.close()
             self.photos.release(claim)
             raise
+        # Before ``_photo_done``, which is added below: callbacks run in this
+        # order, and the next photo can only take the job once it is free.
         task.add_done_callback(lambda _: self.photos.release(claim))
         if task.done() and not self.photos.supported:
             _LOGGER.debug(
@@ -1244,8 +1316,10 @@ class VacuumManager:
         if not task.done():
             self._photo_task = task
             self._photo_uid = uid
-            self._photo_started = time.monotonic()
             task.add_done_callback(self._photo_done)
+        elif not self.photos.last_answered:
+            # Failed before it suspended, so ``_photo_done`` will not see it.
+            self._note_unanswered()
         return task
 
     async def async_obstacle_photo(self, uid: str) -> PhotoAnswer:
@@ -1420,16 +1494,40 @@ class VacuumManager:
         self._photo_task = None
         self._photo_uid = None
         self._waited_for_photo = None
-        # A live read or a history request that waited starts now; the next
-        # photo waits for the next update.
+        # A live read that waited goes first; then the next photo, at once if
+        # this one was answered, else with the next update; then the history.
         try:
             self._schedule()
+            try:
+                if self.photos.last_answered:
+                    self._schedule_photos(chained=True)
+                elif self.photos.supported:
+                    self._note_unanswered()
+            except Exception as err:  # the history goes on
+                self._photo_failed = True
+                _LOGGER.debug(
+                    "Obstacle photo request of %s after the obstacle photo "
+                    "request skipped: %s",
+                    short_id(self.duid),
+                    type(err).__name__,
+                )
             self._schedule_history()
         except Exception as err:  # as in a core update: log, never raise
+            self._photo_failed = True
             _LOGGER.debug(
                 "Requests of %s after the obstacle photo request skipped: %s",
                 short_id(self.duid),
                 type(err).__name__,
+            )
+
+    def _note_unanswered(self) -> None:
+        """A photo request got no answer: the next waits for core's next update."""
+        if not self._photo_unanswered:
+            self._photo_unanswered = True
+            _LOGGER.debug(
+                "Obstacle photos of %s wait for core's next update: the robot did "
+                "not answer",
+                short_id(self.duid),
             )
 
     def _maps_on(self) -> bool:
@@ -1463,6 +1561,7 @@ class VacuumManager:
             or self._activity.in_tail
             or self._activity.waits_for_dock
             or self._maps_stopped
+            or self._photo_could_start()
             or read_attr(self.coordinator, "last_update_success") is False
         ):
             return
@@ -1784,12 +1883,23 @@ class VacuumManager:
         self._map_task = None
         self._map_record = None
         self._waited_for_map = None
-        # A live read or a history request that waited starts now; the next
-        # map waits for the next update.
+        # A live read, a photo or a history request that waited starts now; the
+        # next map waits for the next update.
         try:
             self._schedule()
+            try:
+                self._schedule_photos()
+            except Exception as err:  # the history goes on
+                self._photo_failed = True
+                _LOGGER.debug(
+                    "Obstacle photo request of %s after the past map request "
+                    "skipped: %s",
+                    short_id(self.duid),
+                    type(err).__name__,
+                )
             self._schedule_history()
         except Exception as err:  # as in a core update: log, never raise
+            self._photo_failed = True
             _LOGGER.debug(
                 "Requests of %s after the past map request skipped: %s",
                 short_id(self.duid),
