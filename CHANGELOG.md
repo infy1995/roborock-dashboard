@@ -11,6 +11,10 @@ changes bump the minor version.
 
 ### Added
 
+- **A repair when the core Roborock integration is missing.** If the core Roborock
+  integration is not set up, or is disabled, Settings > Repairs now says so and
+  links to the requirements. The repair goes away once the core integration is
+  loaded, and the "not ready" message on the integration page is translated.
 - **Diagnostics.** Diagnostics can be downloaded from Settings > Devices &
   services > Roborock Dashboard (three dots menu), to attach to an issue. They
   hold no device ids, room names or photos.

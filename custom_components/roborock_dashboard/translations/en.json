@@ -53,6 +53,17 @@
       }
     }
   },
+  "exceptions": {
+    "core_roborock_not_loaded": {
+      "message": "The core Roborock integration is not loaded yet. Roborock Dashboard keeps trying; set up or enable the core Roborock integration if you have not yet."
+    }
+  },
+  "issues": {
+    "core_roborock_missing": {
+      "title": "The core Roborock integration is missing",
+      "description": "Roborock Dashboard reads your vacuums from the core Roborock integration, but that integration is not set up or is disabled. Set up or enable the core Roborock integration in Settings > Devices & services. Roborock Dashboard starts by itself once the core integration is loaded, and this repair then goes away."
+    }
+  },
   "entity": {
     "event": {
       "clean_finished": {
