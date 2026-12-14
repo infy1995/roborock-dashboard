@@ -146,6 +146,15 @@
       "demo": null
     },
     {
+      "file": "now-settings-wide.html",
+      "title": "Now, the settings choice, wide and medium",
+      "width": 1440,
+      "height": null,
+      "stage": "later",
+      "later": "The whole board: how a setting row of the Clean section opens its choice on wide and medium screens, with the options the robot offers (a later stage).",
+      "demo": null
+    },
+    {
       "file": "now-zones-fullscreen-phone.html",
       "title": "Zones, full screen on a phone",
       "width": 390,

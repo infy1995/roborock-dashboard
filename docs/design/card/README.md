@@ -144,6 +144,15 @@ redraws a board only for a state it adds.
   dock". The Clean section follows it: What to clean while docked or idle, and
   Settings, which opens the settings sheet (`now-settings-sheet-phone`); while
   a clean runs Settings alone, the sheet offering Suction and Water.
+- **The settings** (`now-settings-sheet-phone`, `now-settings-wide`): Mode,
+  Suction, Water, Passes and Route offer the options the robot offers, read from
+  core's entities for that robot and for the chosen mode, never a fixed list:
+  as many routes or suction levels as it has, wrapping onto more lines instead of
+  shrinking; a choice the robot does not have is not shown, and a mode that
+  decides them itself (SmartPlan, Custom) shows those rows without a choice. On
+  wide and medium screens a row opens its choice right under it, one row at a
+  time; on a phone they are in the sheet. A choice applies at once, with no
+  Save.
 - **The station**: its buttons (Empty the bin, Wash the mop, Dry the mop) are
   the last row of the Dock section, at every width, only where core has the
   dock's switch. While an action runs, its button turns into its Stop (Stop
@@ -208,6 +217,7 @@ guard.
 | [now-docked-zones-phone](now-docked-zones-phone.html) | Now docked, zones, phone | 390 wide | `long-clean`, card | now |
 | [now-cleaning-rooms-wide](now-cleaning-rooms-wide.html) | Now, cleaning, the rooms of the clean | 1440×900 | none | later |
 | [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 390×844 | none | later |
+| [now-settings-wide](now-settings-wide.html) | Now, the settings choice, wide and medium | 1440 wide | none | later |
 | [now-zones-fullscreen-phone](now-zones-fullscreen-phone.html) | Zones, full screen on a phone | 390×844 | none | later |
 | [now-controls-states-wide](now-controls-states-wide.html) | Now, the states of the controls | 1440 wide | none | later |
 | [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | now |
