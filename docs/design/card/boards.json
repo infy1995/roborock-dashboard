@@ -7,6 +7,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
+      "later": "The Clean section first in List (Suction, Water, Pause, End and go to the dock) and the room in the state pill (Cleaning · Hallway), with the controls (a later stage).",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -15,6 +16,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
+      "later": "The Clean section first in List (Suction, Water, Pause, End and go to the dock) and the room in the state pill (Cleaning · Hallway), with the controls (a later stage).",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -23,7 +25,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The action buttons under the map (Pause, To the dock), with the controls (a later stage).",
+      "later": "The action buttons under the map (Pause, End and go to the dock), the Clean section with Settings below them and the room in the state pill (Cleaning · Hallway), with the controls (a later stage).",
       "demo": [{ "state": "cleaning", "view": "card" }]
     },
     {
@@ -32,7 +34,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "The action buttons under the map (Pause, To the dock), with the controls (a later stage).",
+      "later": "The action buttons under the map (Pause, End and go to the dock), the Clean section with Settings below them and the room in the state pill (Cleaning · Hallway), with the controls (a later stage).",
       "demo": [{ "state": "cleaning", "view": "card", "width": 500, "window": 900 }]
     },
     {
@@ -41,7 +43,17 @@
       "width": 1440,
       "height": 1206,
       "stage": "now",
+      "later": "The Clean section first in List (Suction, Water, Pause, End and go to the dock) and the room in the state pill (Cleaning · Hallway), with the controls (a later stage).",
       "demo": [{ "state": "cleaning", "view": "card", "width": 1200, "window": 900 }]
+    },
+    {
+      "file": "now-paused-phone.html",
+      "title": "Now paused, phone",
+      "width": 390,
+      "height": null,
+      "stage": "later",
+      "later": "The whole board: a paused clean on a phone, the pill Paused, Resume and End and go to the dock under the map, with the controls (a later stage).",
+      "demo": null
     },
     {
       "file": "now-no-map-medium.html",
@@ -49,6 +61,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
+      "later": "The Clean section first in List (Suction, Water, Pause, End and go to the dock), with the controls (a later stage).",
       "demo": [{ "state": "no-map", "view": "panel" }]
     },
     {
@@ -57,7 +70,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The action buttons under the notice (Pause, To the dock), with the controls (a later stage).",
+      "later": "The action buttons under the notice (Pause, End and go to the dock) and the Clean section with Settings below them, with the controls (a later stage).",
       "demo": [{ "state": "no-map", "view": "card" }]
     },
     {
@@ -102,7 +115,7 @@
       "width": 1440,
       "height": 900,
       "stage": "later",
-      "later": "The rooms of a running room clean in colour and the other rooms dimmed on the map; read-only, only while a room clean runs.",
+      "later": "The rooms of a running room clean in colour and the other rooms dimmed on the map; read-only, only while a room clean runs; the room in the state pill (Cleaning · Hallway).",
       "demo": null
     },
     {
@@ -120,7 +133,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The zones on the map with Add zone, the action buttons under the map and the Clean section, with the controls (a later stage), and the station buttons of the Dock section.",
+      "later": "The zones drawn read-only on the map with Edit zones (which opens now-zones-fullscreen-phone), the action buttons under the map and the Clean section, with the controls (a later stage), and the station buttons of the Dock section.",
       "demo": [{ "state": "long-clean", "view": "card", "wait": ".last-clean .step" }]
     },
     {
@@ -130,6 +143,24 @@
       "height": 844,
       "stage": "later",
       "later": "The whole board: the settings sheet How to clean over the docked Now tab, with the controls (a later stage).",
+      "demo": null
+    },
+    {
+      "file": "now-zones-fullscreen-phone.html",
+      "title": "Zones, full screen on a phone",
+      "width": 390,
+      "height": 844,
+      "stage": "later",
+      "later": "The whole board: drawing zones on a phone, the map full screen, with the controls (a later stage).",
+      "demo": null
+    },
+    {
+      "file": "now-controls-states-wide.html",
+      "title": "Now, the states of the controls",
+      "width": 1440,
+      "height": null,
+      "stage": "later",
+      "later": "The whole board: every state of the Clean section and of the action row on a phone, the station buttons at dock work, pending, the notices and controls: false, with the controls (a later stage).",
       "demo": null
     },
     {
