@@ -1,0 +1,440 @@
+"""The scenarios of the card demo: what the simulated robot does in each.
+
+Each of `SCENARIOS` gives a robot, its past and its options, and plays it frame
+by frame; `tests.sim.snapshot` records after each frame what the card reads,
+and `test_scenario_snapshots.py` keeps the recordings in
+`card/demo/scenarios/` current. The names, counts and durations follow the
+boards of `docs/design/card/` where a robot could produce them; every value is
+made up.
+
+Frame 0 of every scenario ends at `FROZEN_AT` (the instant of the recordings);
+later frames are what the card is told by "Next update".
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta
+from typing import Any
+
+from freezegun.api import FrozenDateTimeFactory
+
+from custom_components.roborock_dashboard.const import CONF_SAVE_PHOTOS
+from custom_components.roborock_dashboard.manager import PastMapAnswer
+from custom_components.roborock_dashboard.parsing.obstacles import photo_uid
+from tests.sim.core import FROZEN_AT
+from tests.sim.history import DAILY, DEEP, build_history
+from tests.sim.house import (
+    BATHROOM,
+    BEDROOM,
+    CELL_MM,
+    DINING_ROOM,
+    HALLWAY,
+    HOUSE,
+    KITCHEN,
+    LIVING_ROOM,
+    OFFICE,
+    PET_WASTE,
+    Obstacle,
+)
+from tests.sim.script import RoomSettings, Script
+from tests.sim.vacuum import SimulatedVacuum
+
+INSTANT = datetime.fromisoformat(FROZEN_AT)
+
+# The parts used up and the totals of the boards' robot (made up).
+_PART_HOURS = {"filter": 42, "main_brush": 108, "side_brush": 118, "sensor": 31}
+_CLEANS, _AREA_M2, _HOURS = 214, 3120, 186
+# The dock's status with its dirty water tank full (`dss`, bits 4 and 5).
+_DIRTY_TANK_FULL = 0x99
+# Feature bits, both python-roborock's: the dock can dry the mop (bit 15 of the
+# upper half of new_feature_info) and the robot estimates the share of a clean
+# (mask 2 of the feature string).
+_DRYING_BIT = 1 << (32 + 15)
+_ESTIMATE_MASK = 2
+# The mop dries this long after a clean: the boards' 1 h 20 min.
+_DRYING_SECONDS = 80 * 60
+# The error code of a full waste water tank.
+_WASTE_TANK_FULL = 39
+
+_HALLWAY_SETTINGS = RoomSettings(fan_power=4, water_level=2, route=1, repeat=2)
+_MAX = RoomSettings(fan_power=4, water_level=2, route=1)
+
+type Steps = Callable[[Script, FrozenDateTimeFactory], Awaitable[None]]
+
+
+@dataclass(frozen=True)
+class Frame:
+    """A state of the scenario to record: what the robot does before it."""
+
+    steps: Steps
+
+
+@dataclass(frozen=True)
+class Scenario:
+    """A robot, its past and its options, and what it does."""
+
+    vacuum: Callable[[], SimulatedVacuum]
+    # What happens before frame 0: the integration reads the robot's past.
+    build: Steps
+    frames: tuple[Frame, ...]
+    # When Home Assistant starts, on the frozen clock.
+    start: datetime = INSTANT - timedelta(hours=4)
+    options: dict[str, Any] = field(default_factory=dict)
+
+
+def _robot(*, days: int = 0, board: bool = False, maps: bool = True) -> SimulatedVacuum:
+    """Return a robot with the past of `days` days.
+
+    `board`: with a dock that dries the mop, a share of the clean, and the
+    parts and totals of the boards.
+    """
+    vacuum = SimulatedVacuum()
+    if not maps:
+        vacuum.without_maps()
+    if days:
+        build_history(vacuum, days)
+    if board:
+        app_init = vacuum.app_init
+        flags = app_init.new_feature_info_str
+        vacuum.app_init = replace(
+            app_init,
+            new_feature_info=app_init.new_feature_info | _DRYING_BIT,
+            new_feature_info_str=f"{int(flags, 16) | _ESTIMATE_MASK:0{len(flags)}x}",
+        )
+        vacuum.status.rdt = 0
+        vacuum.status.clean_percent = 0
+        for part, hours in _PART_HOURS.items():
+            name = "sensor_dirty_time" if part == "sensor" else f"{part}_work_time"
+            setattr(vacuum.consumables, name, hours * 3600)
+        vacuum.clean_summary = replace(
+            vacuum.clean_summary,
+            clean_count=_CLEANS,
+            clean_area=_AREA_M2 * 1_000_000,
+            clean_time=_HOURS * 3600,
+        )
+    return vacuum
+
+
+async def _at(script: Script, freezer: FrozenDateTimeFactory, when: datetime) -> None:
+    """Move the clock on to `when`, with a core update there."""
+    now = datetime.now(when.tzinfo)
+    assert now <= when, f"the scenario ran to {now}, past {when}"
+    freezer.move_to(when)
+    await script.wait(0)
+
+
+async def _fill(script: Script, *, photos: int = 0) -> None:
+    """Let the robot idle until the integration has read all it keeps.
+
+    The records and timelines of the robot's list, their maps and `photos`
+    photos.
+    """
+    manager = script.manager()
+    history = manager.history
+    listed = list(script.vacuum.clean_summary.records or [])
+    for _ in range(200):
+        if (
+            history.complete
+            and all(history.timeline(i) is not None for i in listed)
+            and not any(
+                isinstance(state := manager.past_map_state(i), PastMapAnswer)
+                and state.status == "pending"
+                for i in listed
+            )
+            and len(manager.photos.store.photos()) >= photos
+        ):
+            return
+        await script.wait(30)
+    raise AssertionError("the integration did not read the robot's past")
+
+
+async def _nothing(script: Script, freezer: FrozenDateTimeFactory) -> None:
+    """A frame that records the robot as `build` left it."""
+
+
+# --- cleaning and no-map -------------------------------------------------
+
+
+async def _cleaning(script: Script, freezer: FrozenDateTimeFactory) -> None:
+    """A clean of three rooms since 18:22, in the third one at the instant."""
+    await _fill(script)
+    await _at(script, freezer, INSTANT - timedelta(minutes=68))
+    script.pace = 100
+    script.obstacles = ()
+    await script.start(
+        [BEDROOM, LIVING_ROOM, HALLWAY], _MAX, per_room={HALLWAY: _HALLWAY_SETTINGS}
+    )
+    await script.wash_mop()
+    await script.enter(BEDROOM)
+    await script.room_done(BEDROOM)
+    await script.wash_mop()
+    await script.enter(LIVING_ROOM)
+    await script.room_done(LIVING_ROOM)
+    script.status.clean_percent = 56
+    await script.enter(HALLWAY)
+    await _at(script, freezer, INSTANT)
+
+
+async def _one_more_step(script: Script, freezer: FrozenDateTimeFactory) -> None:
+    await script.warn(_WASTE_TANK_FULL)
+
+
+async def _finish(script: Script, freezer: FrozenDateTimeFactory) -> None:
+    """The rest of the clean under way: its room, the dock, and the mop drying."""
+    script.status.clean_percent = 100
+    await script.room_done(HALLWAY)
+    await script.finish()
+    await script.wash_mop()
+    await script.empty_dust()
+    script.status.rdt = _DRYING_SECONDS
+    script.status.battery = 100
+    await script.dock()
+
+
+def _cleaning_robot() -> SimulatedVacuum:
+    vacuum = _robot(days=8, board=True)
+    vacuum.status.dss = _DIRTY_TANK_FULL
+    vacuum.map_state.obstacles = ()
+    return vacuum
+
+
+def _no_map_robot() -> SimulatedVacuum:
+    return _robot(days=8, board=True, maps=False)
+
+
+# --- long-clean -----------------------------------------------------------
+
+_LONG_ROOMS = (
+    BEDROOM,
+    LIVING_ROOM,
+    HALLWAY,
+    BATHROOM,
+    KITCHEN,
+    DINING_ROOM,
+    OFFICE,
+)
+
+
+async def _long_clean(script: Script, freezer: FrozenDateTimeFactory) -> None:
+    """Docked after a clean of every room, with a recharge and a warning."""
+    await _fill(script)
+    await _at(script, freezer, INSTANT - timedelta(minutes=165))
+    script.pace = 86
+    script.obstacles = ()
+    await script.start(
+        list(_LONG_ROOMS), _MAX, per_room={HALLWAY: _HALLWAY_SETTINGS, BATHROOM: DEEP}
+    )
+    await script.wash_mop()
+    for index, room in enumerate(_LONG_ROOMS):
+        await script.enter(room)
+        if room == HALLWAY:
+            await script.recharge()
+        await script.room_done(room)
+        if index % 2 == 1:
+            await script.wash_mop()
+    await script.finish()
+    await script.wash_mop()
+    await script.empty_dust()
+    await script.warn(_WASTE_TANK_FULL)
+    script.status.rdt = _DRYING_SECONDS
+    script.status.battery = 100
+    await script.dock()
+    await _fill(script)
+    await _at(script, freezer, INSTANT)
+
+
+def _long_robot() -> SimulatedVacuum:
+    vacuum = _robot(days=8, board=True)
+    vacuum.status.dss = _DIRTY_TANK_FULL
+    vacuum.map_state.obstacles = ()
+    return vacuum
+
+
+# --- past-map -------------------------------------------------------------
+
+_HOUSE_PHOTOS = sum(o.photo_id is not None for o in HOUSE.obstacles)
+
+
+async def _past_map(script: Script, freezer: FrozenDateTimeFactory) -> None:
+    """Ten cleans, their maps, and the photos of the obstacles on the map."""
+    await _fill(script, photos=_HOUSE_PHOTOS)
+    await _at(script, freezer, INSTANT)
+
+
+async def _another_clean(script: Script, freezer: FrozenDateTimeFactory) -> None:
+    """A new clean of the kitchen, listed above the others."""
+    script.pace = 40
+    await script.clean([KITCHEN], DAILY)
+    await _fill(script)
+
+
+def _past_robot() -> SimulatedVacuum:
+    vacuum = _robot(days=8, board=True)
+    # The current map holds the obstacles of the full clean.
+    vacuum.map_state.obstacles = None
+    return vacuum
+
+
+# --- photos ----------------------------------------------------------------
+
+# The obstacles seen on each of the last days (kind, accuracy in percent),
+# oldest first within a day; the oldest day first. 48 cords, 10 fabric, 2 shoe,
+# 49 pet, 69 plastic bag, 5 power strip, 9 scale, 0 wire, 99 a type the card
+# does not know.
+_PHOTO_DAYS: tuple[tuple[tuple[int, int], ...], ...] = (
+    ((99, 71), (0, 79), (48, 66), (49, 90)),
+    ((2, 83), (99, 62), (69, 77), (48, 74), (49, 81)),
+    ((99, 68), (0, 85), (10, 73), (2, 95), (0, 64), (99, 70)),
+    ((2, 78), (5, 87), (69, 65)),
+    ((48, 72), (9, 93), (49, 89), (10, 67), (2, 91), (0, 88)),
+)
+# When each day's clean starts, before the instant's time of day.
+_PHOTO_HOUR = INSTANT.replace(hour=18, minute=10)
+_ROOM_OF_DAY = (LIVING_ROOM, BEDROOM, KITCHEN, OFFICE, LIVING_ROOM)
+# Between two obstacles that the robot sees.
+_SEEN_EVERY = 600
+
+
+def _seen(day: int, index: int) -> Obstacle:
+    """Return obstacle `index` of `day`, at a place of its own, far from the dock."""
+    kind, accuracy = _PHOTO_DAYS[day][index]
+    x, y = 30 + 24 * index, (14, 26, 38, 86, 100)[day]
+    return Obstacle(
+        (HOUSE.left + x) * CELL_MM,
+        (HOUSE.top + y) * CELL_MM,
+        kind=kind,
+        photo_id=f"sim{100 * (day + 1) + index:013d}",
+        accuracy=accuracy,
+    )
+
+
+def photo_ids() -> list[str]:
+    """Return the ids of every photo a scenario's robot has: all made up."""
+    ids = [o.photo_id for o in HOUSE.obstacles if o.photo_id is not None]
+    for day, seen in enumerate(_PHOTO_DAYS):
+        ids.extend(str(_seen(day, i).photo_id) for i in range(len(seen)))
+    return ids
+
+
+async def _photos(script: Script, freezer: FrozenDateTimeFactory) -> None:
+    """A clean a day over five days, each with obstacles seen as it goes."""
+    store = script.manager().photos.store
+    saved = 0
+    for day, seen in enumerate(_PHOTO_DAYS):
+        ago = len(_PHOTO_DAYS) - 1 - day
+        await _at(script, freezer, _PHOTO_HOUR - timedelta(days=ago))
+        room = _ROOM_OF_DAY[day]
+        script.obstacles = ()
+        await script.start([room], DAILY)
+        await script.enter(room)
+        for index in range(len(seen)):
+            if index:
+                await script.wait(_SEEN_EVERY)
+            # The obstacle on the map as core draws it next.
+            script.vacuum.map_state.obstacles = tuple(
+                _seen(day, i) for i in range(index + 1)
+            )
+            saved += 1
+            for _ in range(10):
+                await script.wait(31)
+                if len(store.photos()) >= saved:
+                    break
+            assert len(store.photos()) == saved, (day, index, len(store.photos()))
+        await script.room_done(room)
+        await script.finish()
+        await script.wash_mop()
+        await script.empty_dust()
+        await script.dock()
+        await _fill(script, photos=saved)
+    await _at(script, freezer, INSTANT)
+
+
+# --- obstacles -------------------------------------------------------------
+
+
+async def _delete_photo(script: Script, photo_id: str) -> None:
+    """Delete a saved photo, as a user does in the card."""
+    assert await script.manager().photos.store.async_delete(photo_uid(photo_id))
+
+
+async def _obstacles(script: Script, freezer: FrozenDateTimeFactory) -> None:
+    """A clean under way, the house's obstacles on its map.
+
+    The pet waste's photo was deleted, so that the pin asks the robot for it.
+    """
+    await _fill(script, photos=_HOUSE_PHOTOS)
+    await _delete_photo(script, PET_WASTE)
+    await _at(script, freezer, INSTANT - timedelta(minutes=25))
+    await script.start([LIVING_ROOM], DAILY)
+    await script.enter(LIVING_ROOM)
+    await _at(script, freezer, INSTANT)
+
+
+async def _clean_over(script: Script, freezer: FrozenDateTimeFactory) -> None:
+    await script.room_done(LIVING_ROOM)
+    await script.finish()
+    await script.wash_mop()
+    await script.empty_dust()
+    await script.dock()
+
+
+async def _wire_moved(script: Script, freezer: FrozenDateTimeFactory) -> None:
+    """The next clean sees the wire somewhere else."""
+    script.obstacles = HOUSE.moved()
+    await script.start([KITCHEN], DAILY)
+    await script.enter(KITCHEN)
+
+
+def _photo_robot() -> SimulatedVacuum:
+    vacuum = _robot()
+    # Nothing on the map before the first clean: its photos are those of the days.
+    vacuum.map_state.obstacles = ()
+    return vacuum
+
+
+def _obstacle_robot() -> SimulatedVacuum:
+    vacuum = _robot(days=7)
+    vacuum.map_state.obstacles = None
+    return vacuum
+
+
+SAVING = {CONF_SAVE_PHOTOS: True}
+
+SCENARIOS: dict[str, Scenario] = {
+    "cleaning": Scenario(
+        _cleaning_robot,
+        _cleaning,
+        (Frame(_nothing), Frame(_one_more_step), Frame(_finish)),
+        options=SAVING,
+    ),
+    "long-clean": Scenario(
+        _long_robot, _long_clean, (Frame(_nothing),), options=SAVING
+    ),
+    "past-map": Scenario(
+        _past_robot,
+        _past_map,
+        (Frame(_nothing), Frame(_another_clean)),
+        options=SAVING,
+    ),
+    "no-map": Scenario(
+        _no_map_robot,
+        _cleaning,
+        (Frame(_nothing), Frame(_finish)),
+        options=SAVING,
+    ),
+    "photos": Scenario(
+        _photo_robot,
+        _photos,
+        (Frame(_nothing),),
+        start=_PHOTO_HOUR - timedelta(days=len(_PHOTO_DAYS), hours=1),
+        options=SAVING,
+    ),
+    "obstacles": Scenario(
+        _obstacle_robot,
+        _obstacles,
+        (Frame(_nothing), Frame(_clean_over), Frame(_wire_moved)),
+        options=SAVING,
+    ),
+}

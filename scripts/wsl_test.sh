@@ -3,7 +3,8 @@
 # Usage: wsl -- bash -l scripts/wsl_test.sh [pytest args]
 # The working tree is copied fresh before every run (reading it from /mnt/c is
 # several times slower) and nothing is written back. Paths in the arguments are
-# relative to the repository root. Only one run at a time: runs share the copy.
+# relative to the repository root. Only one run at a time: runs share the copy,
+# so a second one waits (scripts/wsl_snapshots.sh uses the same copy and lock).
 # A run without arguments is the whole suite and also checks the coverage
 # minimums (scripts/check_coverage.py); a run of a part of it does not.
 # Set REFRESH=1 to rebuild the venv with the pinned dev dependencies from
@@ -15,6 +16,15 @@ BUILD="$HOME/.cache/wsl-builds/roborock-dashboard-py"
 # A caller's git variables would point the commands below at the real repository.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
 
+mkdir -p "$(dirname "$BUILD")"
+# Held until pytest ends; wsl_snapshots.sh takes it itself, and says so.
+if [ "${ROBOROCK_BUILD_LOCKED:-}" != "1" ]; then
+  exec 9>"$BUILD.lock"
+  if ! flock -n 9; then
+    echo "waiting for another run of the tests"
+    flock 9
+  fi
+fi
 rm -rf "$BUILD"
 mkdir -p "$BUILD"
 # Left out: git data, local tooling, dependencies, caches, build and test output,

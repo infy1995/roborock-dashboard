@@ -40,7 +40,7 @@ from custom_components.roborock_dashboard.manager import (
     async_get_managers,
 )
 from tests.sim.core import Simulated
-from tests.sim.house import HOUSE, MapState, Point, Rect
+from tests.sim.house import HOUSE, MapState, Obstacle, Point, Rect
 from tests.sim.vacuum import SimulatedVacuum
 from tests.sim.websocket import within
 
@@ -58,6 +58,12 @@ DOCKED_UPDATES = 6
 DOCKED_UPDATE_SECONDS = 30
 # Seconds of cleaning per square metre of floor, made up.
 SECONDS_PER_M2 = 25
+# A recharge in the middle of a clean: the battery at which the robot goes back
+# (the card calls a return with 15 % or less a low battery), the charge and the
+# battery it goes on with. Made up.
+LOW_BATTERY = 15
+CHARGE_SECONDS = 2400
+CHARGED_BATTERY = 80
 
 # Timeline event types (parsing/enums.py, CleanTimelineEventType).
 STATE_CHANGE = 11
@@ -79,6 +85,11 @@ MOP_ATTACH = 55
 
 # Who changed the state (field 113).
 BY_OTHER, BY_APP, BY_NAVIGATION, BY_MCU = 0, 1, 4, 5
+# Why the robot returns to wash (field 511): its battery is low.
+LOW_BATTERY_RETURN = 15
+# What resumes the clean after a charge (field 131); made up, as no timeline of
+# a recharge was seen.
+AFTER_CHARGE = 1
 # Mop wash modes (field 521): before the clean, between rooms, at the end.
 WASH_BEFORE, WASH_BETWEEN, WASH_AFTER = 2, 3, 10
 
@@ -124,6 +135,8 @@ class CleanSteps:
 
     def __init__(self) -> None:
         self.house = HOUSE
+        # Seconds of cleaning per square metre of floor.
+        self.pace = SECONDS_PER_M2
         # Seconds of cleaning and floor area (mm²) so far.
         self.duration = 0
         self.area = 0
@@ -138,6 +151,8 @@ class CleanSteps:
         # Whether the mop is washed at the dock after the clean (53 still due).
         self._washing = False
         self._start_type = FROM_APP
+        # Where the robot left the floor to charge.
+        self._left_at: Point | None = None
 
     @property
     def events(self) -> list[dict[str, Any]]:
@@ -259,6 +274,37 @@ class CleanSteps:
         self._pass(120)
         return False
 
+    def _recharge_steps(self) -> None:
+        """Go to the dock with a low battery, charge there and go on.
+
+        The order (the return, a wash and a dust emptying, the charge, the way
+        back) is made up: no timeline of a recharge was seen. The return and
+        its reason are as the app's tables name them.
+        """
+        self._left_at = self.map.robot
+        self.status.battery = LOW_BATTERY
+        self._state(GOING_TO_WASH, BY_OTHER)
+        self._emit(RETURN_TO_SELF_CLEAN, {511: LOW_BATTERY_RETURN, 512: 1})
+        self._emit(PARAMETER_CHANGE, {3: 2, 221: 0})
+        self._pass(40)
+        self._drive(self.house.door(self.house.hallway), self.house.dock.position)
+        self._washes += 1
+        self._emit(MOP_WASH_START, {521: WASH_BETWEEN})
+        self._state(WASHING, BY_NAVIGATION)
+        self._pass(180)
+        self._emit(MOP_WASH_END, {531: 0})
+        self._empty_steps()
+        self._state(CHARGING, BY_MCU)
+
+    def _resume_charged_steps(self) -> None:
+        """Back to the room after a charge."""
+        self.status.battery = CHARGED_BATTERY
+        self._emit(CLEAN_RESUME, {131: AFTER_CHARGE})
+        self._state(SEGMENT_CLEANING, BY_MCU)
+        self._emit(PARAMETER_CHANGE, {3: self._settings.fan_power, 221: 1})
+        if self._left_at is not None:
+            self._drive(self._left_at)
+
     def _enter_steps(self, room: int) -> None:
         """Drive into `room` and start cleaning it with its settings."""
         if room not in self._entered:
@@ -279,7 +325,7 @@ class CleanSteps:
         """Finish `room`; the robot heads for the next room of the plan at once."""
         settings = self._room_settings(room)
         area = self.house.area_mm2(room)
-        seconds = round(area / 1_000_000 * SECONDS_PER_M2) * settings.repeat
+        seconds = round(area / 1_000_000 * self.pace) * settings.repeat
         self._cleaned(area, seconds, settings.repeat)
         self._drive(*self.house.sweep(room))
         self._emit(SEGMENT_CLEAN_END, {2: room})
@@ -299,7 +345,7 @@ class CleanSteps:
         self._pass(20)
         self._drive(self.house.door(self.house.hallway))
         area = self.house.rect_area_mm2(zone)
-        seconds = round(area / 1_000_000 * SECONDS_PER_M2) * self._settings.repeat
+        seconds = round(area / 1_000_000 * self.pace) * self._settings.repeat
         self._cleaned(area, seconds, self._settings.repeat)
         self._drive(*self.house.sweep_rect(zone))
 
@@ -312,7 +358,7 @@ class CleanSteps:
         """
         settings = self._room_settings(room)
         area = self.house.area_mm2(room) // 2
-        seconds = round(area / 1_000_000 * SECONDS_PER_M2) * settings.repeat
+        seconds = round(area / 1_000_000 * self.pace) * settings.repeat
         self._cleaned(area, seconds, settings.repeat)
         self._drive(*self.house.sweep(room)[:3])
         self._emit(ERROR, {311: code, 312: 0})
@@ -414,6 +460,8 @@ class Script(CleanSteps):
         self.freezer = freezer
         # The id of the record of this script's clean.
         self.record_id: int | None = None
+        # The obstacles on the map of a clean it starts; None: the house's.
+        self.obstacles: tuple[Obstacle, ...] | None = None
         self._last_update = time.time()
 
     @property
@@ -460,7 +508,9 @@ class Script(CleanSteps):
         self.vacuum.live_begin = begin = self._now()
         # A record's id is its begin, a little after the live timeline's.
         self.record_id = begin + 2
-        self.vacuum.map_state = MapState(robot=self.house.dock.position)
+        self.vacuum.map_state = MapState(
+            robot=self.house.dock.position, obstacles=self.obstacles
+        )
         self._start_steps(rooms, settings, per_room)
         self.vacuum.clean_task = RoborockInCleaning.segment_clean_not_complete
         self.status.clean_time = 0
@@ -481,6 +531,17 @@ class Script(CleanSteps):
         self._room_done_steps(room)
         self.status.clean_time = self.duration
         self.status.clean_area = self.area
+        await self._update(map_changed=True)
+
+    async def recharge(self) -> None:
+        """Go to the dock with a low battery, charge, and go on with the room.
+
+        `status.battery` is CHARGED_BATTERY afterwards.
+        """
+        self._recharge_steps()
+        await self._update(map_changed=True)
+        self._pass(CHARGE_SECONDS)
+        self._resume_charged_steps()
         await self._update(map_changed=True)
 
     async def warn(self, code: int) -> None:

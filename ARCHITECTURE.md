@@ -1429,6 +1429,14 @@ turns off core's polling
 timer and the websocket heartbeat, gives each test a wall-clock limit
 (`pytest-timeout`) and fails a test whose robot received a command outside the
 list, an unknown one or one it could not read.
+`tests/sim/scenarios.py` plays the scenarios of the card demo on that robot
+(past cleans, a clean under way, a recharge, obstacle photos, a robot without a
+map), and `tests/sim/snapshot.py` records after each frame what the card reads:
+the entity states, the first message of each subscription, the answers of the
+commands and the pictures, with every access token and signed link replaced by a
+file name. `tests/integration/test_scenario_snapshots.py` compares that with
+`card/demo/scenarios/` (`scripts/wsl_snapshots.sh` rewrites it), and
+`tests/repo/test_scenario_policy.py` keeps those folders small and made up.
 `tests/integration/test_core_compat.py` warns when core changes the internals
 the integration relies on. `tests/repo/` guards the scripts, workflows,
 documentation, fixtures and the old project name. Shared fixtures, helpers and
