@@ -9,85 +9,50 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-14
+
 ### Added
 
-- **A repair when the core Roborock integration is missing.** If the core Roborock
-  integration is not set up, or is disabled, Settings > Repairs now says so and
-  links to the requirements. The repair goes away once the core integration is
-  loaded, and the "not ready" message on the integration page is translated.
-- **Diagnostics.** Diagnostics can be downloaded from Settings > Devices &
-  services > Roborock Dashboard (three dots menu), to attach to an issue. They
-  hold no device ids, room names or photos.
-- **Steps and map of the clean that just ended, without waiting for the dock.**
-  Opening it while the dock still empties or washes used to show neither for
-  about five minutes. Its steps now come from what was read during the clean
-  (maybe without the last ones of the dock), and its map can be asked for once
-  the integration has read that the clean's task ended. If you open it earlier,
-  no map comes: open the clean again.
+- **Steps and map of a clean right after it ends**, without waiting for the
+  dock to finish emptying or washing. The last dock steps may be missing. If no
+  map shows, open the clean again a little later.
+- **A repair in Settings > Repairs** when the core Roborock integration is
+  missing or disabled.
+- **Diagnostics** to attach to an issue: Settings > Devices & services >
+  Roborock Dashboard, three dots menu. They hold no device ids, room names or
+  photos.
+- **Icons** for the event and sensor entities.
 
 ### Changed
 
-- **Obstacle photos are fetched first, one right after another.** The robot
-  keeps the photos of its newest clean only, so during a clean and right after
-  it they now go before the clean history and the maps of past cleans, and the
-  next one is asked as soon as one arrived. A routine's next clean is therefore
-  much less likely to take them away before they are saved; the history and
-  the maps follow.
-- **Whether the robot takes obstacle photos is read from what Home Assistant
-  already has.** The setting of the Roborock app is read from the status that the
-  core Roborock integration polls anyway, so the Photos tab follows it within a
-  core poll (30 to 60 seconds when the robot is idle), and the robot is asked
-  one request less every 10 minutes. Only a robot whose status
-  lacks it is still asked.
-- **Missing maps of past cleans are fetched.** After updating or installing the
-  integration, or after a restart, the missing maps of the cleans in the history that
-  the robot still lists are fetched, one at a time while the robot is idle, with the
-  option "Keep maps of past cleans" on, and kept in backups. Before, only cleans
-  that finished since the start got their map in the background.
-- **The option "Live refresh interval" is removed.** The live timeline is read at
-  core's pace: while a clean runs and the dock works after it, at least 15
-  seconds apart (the old default), apart from one read when the clean ends and
-  one when reading stops. If you had chosen another value, it is now 15
-  seconds; a stored value is ignored.
-- **Icons for the entities.** The event and sensor entities of every vacuum now
-  have icons, and "Last clean event" shows a different one for the start of a
-  clean and for an error.
-- **"Live timeline events" is disabled by default.** It is a diagnostic count,
-  disabled for vacuums added from now on; switch it on in its entity settings
-  if you want it. A vacuum that already has it keeps it enabled.
-- **The entities follow the vacuum's availability.** While the vacuum is
-  unavailable in Home Assistant, the dashboard's entities are unavailable too
-  and nothing is read from the robot; when it is back they show their last
-  values again. An automation on an event entity without the condition that
-  skips a change from `unavailable` (as in the documented examples) now also
+- **Entities are unavailable while the vacuum is unavailable**, and nothing is
+  read from the robot. Check your automations: one on an event entity that does
+  not skip changes from `unavailable` (the documented examples do) now also
   runs when the vacuum comes back.
-- **Photos and maps of past cleans come back by themselves after the robot
-  stopped answering.** Before, one unanswered map request stopped the maps of
-  that vacuum, and two unanswered photo or map requests, of any vacuums,
-  stopped all photos, until Home Assistant restarted. Now three unanswered
-  requests in a row pause that vacuum's photo and map requests for 5 minutes,
-  then 10, 20 and at most 30, with one try after each; a new map from the robot
-  ends a pause at once (once until the robot answers again; a map that comes
-  during the try counts only if the try gets no answer), and other vacuums are
-  not held back. A photo that did
-  not come is asked again while its obstacle is on the map; one the robot says
-  it does not have is not, and one it answers with an error is given up after 3
-  tries. A map that did not come is asked again by itself, and so is every
-  missing map of a clean the robot still lists. Selecting an
-  obstacle whose photo did not come now says that the vacuum is busy, not that
-  there is no photo: try again later.
-- **A clean whose record or steps could not be read is asked again every six
-  hours.** Before, after four failed tries it was not asked again until Home
-  Assistant restarted. Now the history asks it again six hours after the last
-  failure, as long as the robot still lists the clean. Opening a clean on the
-  card asks its steps again sooner: at most every 30 minutes, not for the clean
-  in progress and not while the dock still works after a clean.
+- **The option "Live refresh interval" is removed.** During a clean and while
+  the dock works, the timeline is read no more often than every 15 seconds (the old
+  default), also if you had chosen another value.
+- **The diagnostic sensor "Live timeline events" is disabled by default** for
+  newly added vacuums. Enable it in the entity settings if you want it.
+  Existing ones stay enabled.
+- **Obstacle photos are saved sooner**, before the history and the maps, so the
+  next clean is much less likely to take them away. The Photos tab also follows
+  the photo setting of the Roborock app faster.
+- **Missing maps of past cleans are fetched**, also after installing, updating
+  or restarting, for cleans the robot still lists. They come one at a time
+  while the robot is idle (option "Keep maps of past cleans") and are kept in
+  backups.
+- **Missing data is retried without restarting Home Assistant.** If the robot
+  stops answering, photo and map requests of that vacuum pause for 5 to 30
+  minutes and then try again; meanwhile the card may say the vacuum is busy. A
+  clean whose record or steps could not be read is retried every six hours,
+  while the robot still lists it.
 
 ### Fixed
 
 - The first clean of a vacuum that had never cleaned now fires "Clean
-  finished", and until then the card says that there are no cleans yet instead
-  of loading them.
+  finished", and until then the card says there are no cleans yet instead of
+  loading them.
 
 ## [0.9.0] - 2026-12-12
 
