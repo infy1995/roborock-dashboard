@@ -269,7 +269,7 @@ Requests are not queued, so ask again later.
 | `status` | Meaning | Other fields |
 | --- | --- | --- |
 | `ready` | The map is kept. | `url`, `obstacles` |
-| `pending` | None is kept yet; the integration may still fetch it (in the background after a clean, or on [`record_map`](#roborock_dashboardrecord_map)). | none |
+| `pending` | None is kept yet; the integration may still fetch it (in the background for the cleans the robot lists, or on [`record_map`](#roborock_dashboardrecord_map)). | none |
 | `unavailable` | None is kept and none will be fetched now: the robot or the library cannot read it, the robot does not list the clean, reading it was given up or the maps of the vacuum were stopped in this run, the index of kept maps or the history is unreadable, the record is not in the history, the integration is stopping, or the option is off. | `reason`, only `saving off` (the option "Keep maps of past cleans" is off); left out for every other cause |
 
 A map that is kept is shown whatever the option says, for as long as its record
@@ -352,7 +352,7 @@ is waited for.
 
 | Code | When |
 | --- | --- |
-| `busy` | A request is in the way, see above, the request was abandoned, or it got no answer: the robot did not answer in time, or the request failed in Home Assistant or the library. The integration asks again by itself only for the cleans that are new since the start (its background maps); for another clean send `record_map` again later. |
+| `busy` | A request is in the way, see above, the request was abandoned, or it got no answer: the robot did not answer in time, or the request failed in Home Assistant or the library. The integration asks again by itself (its background maps); a client may send `record_map` again later. |
 | `not_found` | The history does not hold this `record_id` ("Record not found"). |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none ("Vacuum not found"). A map that will not come is not an error: it is the status `unavailable`. |
 

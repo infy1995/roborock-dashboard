@@ -403,8 +403,9 @@ photo" for one deleted since. A saved photo can be added to favorites and
 deleted there. The card never asks the robot for the photo of an obstacle of a
 past clean.
 
-With the option "Keep maps of past cleans" on, the integration keeps the map of
-each clean that finishes while this Home Assistant runs. When you select a clean
+With the option "Keep maps of past cleans" on, the integration reads and keeps
+the maps of the cleans of the history that the robot still lists in the
+background, also after a restart. When you select a clean
 that has none yet, and the integration says it may still get one, the card asks
 for it once, which may make the integration ask the robot: an empty frame with
 "Loading…" keeps its place meanwhile. A clean for which the integration says

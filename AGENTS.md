@@ -96,9 +96,10 @@ state of a board says so (FRONTEND rule 10).
   already kept stay, are served and are pruned with their records. A map that
   its record no longer has is not served.
 - In the background the map is the last job of a core update, after live reads,
-  the history and the photos, and only when nothing else is due: for a record
-  that was news in this run, is read for good and is listed by the robot, with
-  no clean or dock work on, and one request per update. It takes the run's one
+  the history and the photos, and only when nothing else is due, with no clean
+  or dock work on, one request per update: for any record the history holds
+  (not only news of this run) that is read for good, is listed by the robot,
+  has no map kept and is not given up, newest first, also after a restart. It takes the run's one
   photo or map claim shared with the photos (`queue=False`) and never abandons
   another request. A user's open of a record may ask for its map once, with
   `fetch`, for a record the history holds and the robot lists; it waits for a

@@ -193,6 +193,8 @@ class VacuumManager:
         self._maps_unkept: dict[int, str] = {}
         # Records whose last map request got no answer, and why: asked again.
         self._maps_silent: dict[int, str] = {}
+        # What was last logged as not asked in the background, by reason (on change).
+        self._maps_skip_logged: dict[str, tuple[int, int, int]] = {}
         # Whether "switched off" was logged for the option as it stands.
         self._maps_off_logged = False
         # The deletion of expired photos, while it runs.
@@ -1446,7 +1448,7 @@ class VacuumManager:
         )
 
     def _next_past_map(self) -> int | None:
-        """The newest record that is due a map: news, final, none kept, not given up.
+        """The newest record that is due a map: held, final, none kept, not given up.
 
         A record whose request got no answer waits for its time to be asked
         again (``retry_delay``), except for the probe of a pause; one without
@@ -1455,13 +1457,24 @@ class VacuumManager:
         pause = self.photos.pause
         now = time.monotonic()
         retries = pause.map_retries
+        read = self.history.read_listed()
+        listed = set(read or ())
+        if (
+            self.source.supports_past_maps
+            and self.past_maps.readable
+            and self.history.readable
+        ):
+            # An empty list is no list unless the robot's summary says it has
+            # no cleans (as at the history's first fill).
+            unknown = read is None or (not read and not self.history._lists_no_cleans())
+            self._log_map_skips(None if unknown else listed)
         return min(
             (
                 record_id
                 for record_id in self.history.map_candidates()
                 if record_id not in self._maps_given_up
                 and self.past_maps.get(record_id) is None
-                and self.history.is_listed(record_id)
+                and record_id in listed
                 and (pause.paused or now >= retries.get(record_id, (0, now))[1])
             ),
             # ``min`` keeps the order of equals: the newest first.
@@ -1470,6 +1483,40 @@ class VacuumManager:
             ),
             default=None,
         )
+
+    def _log_map_skips(self, listed: set[int] | None) -> None:
+        """Log one line per reason why maps are not asked in the background.
+
+        Only held records without a kept map that are not given up (their give
+        up is logged already). A line has the count and the newest and oldest
+        id of a reason and is logged again only when these change, so that a
+        large history does not flood the log. ``listed`` is ``None`` when the
+        robot's list cannot be told (logged by the history): no record is then
+        called unlisted.
+        """
+        reasons = self.history.map_skipped()
+        for record_id in self.history.map_candidates():
+            if listed is not None and record_id not in listed:
+                reasons[record_id] = "not listed by the robot"
+        by_reason: dict[str, list[int]] = {}
+        for record_id, why in sorted(reasons.items(), reverse=True):
+            if record_id not in self._maps_given_up and (
+                self.past_maps.get(record_id) is None
+            ):
+                by_reason.setdefault(why, []).append(record_id)
+        summary = {why: (len(ids), ids[0], ids[-1]) for why, ids in by_reason.items()}
+        for why, (count, newest, oldest) in summary.items():
+            if self._maps_skip_logged.get(why) != (count, newest, oldest):
+                _LOGGER.debug(
+                    "Past maps of %s: %d records not fetched in the background: "
+                    "%s (newest %s, oldest %s)",
+                    short_id(self.duid),
+                    count,
+                    why,
+                    newest,
+                    oldest,
+                )
+        self._maps_skip_logged = summary
 
     def _map_again(self, record_id: int, why: str) -> None:
         """No answer: the record is asked again after the pause's steps."""

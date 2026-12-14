@@ -403,33 +403,32 @@ Maps of past cleans:
 
 - With the option "Keep maps of past cleans" on (the default), the integration
   also keeps the map of each finished clean: the floor plan as the robot drew it
-  then, with the cleaned path and the obstacle pins. It asks the robot for it
-  after the record of a clean that is new in this Home Assistant run (a clean
-  that finished while it was running, or while it was stopped, when the history
-  existed already; never the cleans the robot listed when the history was
-  first created) was read for good, as the last request of an update from the core integration (one
-  per vacuum and update, never while a clean or the dock works, and after the
-  timeline, the history and the photos). Cleans older than that are not read
-  back. Only the read-only `get_clean_record_map` is sent. A
+  then, with the cleaned path and the obstacle pins. It asks the robot for the
+  maps of the cleans in the history that the robot still lists and that have none
+  yet, newest first, once a clean's record was read for good, as the last request of an update
+  from the core integration (one map per vacuum and update, never while a clean
+  or the dock works, and after the timeline, the history and the photos). So
+  after a restart, an update or a first installation the missing maps come in the
+  background, one at a time; it does not need the steps of a clean. A clean the robot no longer lists gets no map (one already kept stays). Only the read-only
+  `get_clean_record_map` is sent. A
   client may also ask for the map of a clean it opens
   ([`record_map`](websocket.md#roborock_dashboardrecord_map)); the card does so
   once for a clean you select in History whose record, as first read, reports its
   map as `pending` (not for one that reports `unavailable`, as with the option
   off), and shows
   [the map of the clean](card.md#map-of-the-clean) above its details.
-- A map of a clean that is new since the start, which the robot does not
-  answer for, is asked again later, after a pause when several requests in a
-  row get no answer
-  ([When the robot does not answer](photos.md#when-the-robot-does-not-answer));
-  another clean's map only when it is opened again.
+- A map the robot does not answer for is asked again later, after a pause when several requests in a row get no answer
+  ([When the robot does not answer](photos.md#when-the-robot-does-not-answer)),
+  and after its second time behind the other cleans, so that it does not hold
+  their maps back.
   A clean's map is given up when its request times out a second time and the
   cloud connection was seen working in between (a photo came, or Home
   Assistant got a new map of the vacuum), for a vacuum that has kept or received
   other maps; one with none gets no more map requests then, until Home
   Assistant restarts. (With the installed library an error answer of the robot
-  to a map request, also that it does not know it, arrives as no answer.) A restart or a reload of the integration (any change of the options) between
-  a clean and the read of its map leaves that clean without a map until a client
-  asks for it with a `record_map` request.
+  to a map request, also that it does not know it, arrives as no answer.) A restart or a reload of the integration (any change of
+  the options) between a clean and the read of its map does not lose it: the
+  map still comes in the background while the robot lists the clean.
 - A map is a picture of your home. The pictures are in the `roborock_dashboard`
   folder of the Home Assistant configuration (`maps/<hash>/<id>.png`, the hash
   made from the vacuum id), listed in `.storage/roborock_dashboard.maps.<hash>`

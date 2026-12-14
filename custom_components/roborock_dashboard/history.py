@@ -157,18 +157,29 @@ class CleanHistory:
         return record_id in self._cache.records and record_id not in self._cache.reread
 
     def map_candidates(self) -> list[int]:
-        """Return the final records that were news in this run, newest first.
+        """Return the final records the history holds, newest first.
 
-        Only these get their map in the background: a silent or old record is
-        never backfilled.
+        These get their map in the background, also after a restart: news of
+        this run or not, silent or not, once the record is read for good. The
+        robot's list and the retention bound them.
         """
-        return [i for i in sorted(self._cache.fresh, reverse=True) if self.is_final(i)]
+        return [
+            i for i in sorted(self._cache.records, reverse=True) if self.is_final(i)
+        ]
+
+    def map_skipped(self) -> dict[int, str]:
+        """Return why held records are not candidates for a background map."""
+        return {
+            record_id: "not read for good yet"
+            for record_id in self._cache.records
+            if not self.is_final(record_id)
+        }
 
     def listed_ids(self) -> list[int]:
         """Return the robot's list of past cleans; empty if it cannot be read."""
-        return self._read_listed() or []
+        return self.read_listed() or []
 
-    def _read_listed(self) -> list[int] | None:
+    def read_listed(self) -> list[int] | None:
         """Return the robot's list of past cleans; ``None`` if it cannot be read."""
         try:
             listed = self.source.record_ids()
@@ -307,7 +318,7 @@ class CleanHistory:
         if not self._ready:
             return
         if self._cache.known is None:
-            listed = self._read_listed()
+            listed = self.read_listed()
             if listed:
                 self._cache.known = set(listed)
                 _LOGGER.debug(
