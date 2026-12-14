@@ -14,11 +14,13 @@ from typing import Any
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.const import STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from roborock.map.map_parser import MapParser, MapParserConfig
 
 from tests.sim.core import Simulated
-from tests.sim.house import BATHROOM, HOUSE, KITCHEN, LIVING_ROOM, OFFICE, MapState
+from tests.sim.house import BATHROOM, HOUSE, KITCHEN, LIVING_ROOM, MapState
 from tests.sim.script import RoomSettings, Script
 from tests.sim.websocket import steps, within
 
@@ -69,17 +71,6 @@ async def run_clean(script: Script) -> None:
     # The clean-water tank ran dry at the end: a warning, not a failed clean.
     await script.warn(CLEAN_WATER_EMPTY)
     await script.dock()
-
-
-async def earlier_clean(
-    hass: HomeAssistant, simulated: Simulated, freezer: FrozenDateTimeFactory
-) -> int:
-    """Clean the office, so that the robot lists a clean from before.
-
-    A history starts with the cleans the robot lists then, as old ones; the
-    robot starts with none, so the first clean only begins the history.
-    """
-    return await Script(hass, simulated, freezer).clean([OFFICE], SETTINGS)
 
 
 def map_reads(simulated: Simulated) -> int:
@@ -188,18 +179,17 @@ async def test_finished_clean_enters_history(
     hass_ws_client: Any,
 ) -> None:
     # Both clients connect now: their access token would expire during the
-    # cleans, as the clock moves on by hours. The second has no subscription
-    # messages to skip.
+    # clean, as the clock moves on. The second has no subscription messages to
+    # skip.
     history = await subscribe("subscribe_history")
     client = await hass_ws_client(hass)
-    earlier = await earlier_clean(hass, simulated, freezer)
     script = Script(hass, simulated, freezer)
     await run_clean(script)
 
     record_id = script.record_id
     payload = await history.until(
-        lambda p: [r["record_id"] for r in p["records"]] == [record_id, earlier],
-        f"records {record_id} and {earlier}",
+        lambda p: [r["record_id"] for r in p["records"]] == [record_id],
+        f"record {record_id}",
     )
     summary = payload["records"][0]
     assert summary["record_id"] == record_id
@@ -257,7 +247,6 @@ async def test_debug_log_tells_the_clean(
     freezer: FrozenDateTimeFactory,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    await earlier_clean(hass, simulated, freezer)
     caplog.set_level(logging.DEBUG, logger=LOGGER)
     caplog.clear()
     script = Script(hass, simulated, freezer)
@@ -273,7 +262,7 @@ async def test_debug_log_tells_the_clean(
         f"History gate of {short} opened by task end",
         f"History of {short}: record {record_id} read while the dock works; it "
         "will be read again afterwards",
-        f"History of {short}: record {record_id} fetched (new), 2 cached",
+        f"History of {short}: record {record_id} fetched (new), 1 cached",
         f"Clean finished of {short}: record {record_id} fired as completed",
         f"History of {short}: timeline of record {record_id} fetched, "
         f"{steps_count} steps",
@@ -283,3 +272,50 @@ async def test_debug_log_tells_the_clean(
         assert lines.count(line) == 1, (line, [x for x in lines if short in x])
     reads = [x for x in lines if x.startswith(f"Live timeline of {short}: ")]
     assert reads[-1].startswith(f"Live timeline of {short}: {steps_count} events")
+
+
+@pytest.fixture
+def debug_logs(caplog: pytest.LogCaptureFixture) -> None:
+    """Debug lines from the start, before the simulated vacuum is set up."""
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+
+
+async def test_first_clean_of_a_robot_without_cleans_fires_clean_finished(
+    debug_logs: None,
+    hass: HomeAssistant,
+    simulated: Simulated,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    short = "...0001"
+    # The robot's summary is read while the fixture sets the entries up.
+    setup = caplog.get_records("setup")
+    lines = [r.getMessage() for r in setup if r.name.startswith(LOGGER)]
+    empty = (
+        f"History of {short}: new history, the robot lists no cleans, the "
+        "backlog is empty"
+    )
+    assert lines.count(empty) == 1, [x for x in lines if short in x]
+    (event_id,) = [
+        e.entity_id
+        for e in er.async_entries_for_config_entry(
+            er.async_get(hass), simulated.entry.entry_id
+        )
+        if e.domain == "event" and e.unique_id.endswith("clean_finished")
+    ]
+    state = hass.states.get(event_id)
+    assert state is not None
+    assert state.state == STATE_UNKNOWN
+
+    script = Script(hass, simulated, freezer)
+    await run_clean(script)
+
+    record_id = script.record_id
+    lines = [r.getMessage() for r in caplog.records if r.name.startswith(LOGGER)]
+    fired = f"Clean finished of {short}: record {record_id} fired as completed"
+    assert lines.count(fired) == 1, [x for x in lines if short in x]
+    state = hass.states.get(event_id)
+    assert state is not None
+    assert state.state != STATE_UNKNOWN
+    assert state.attributes["event_type"] == "completed"
+    assert state.attributes["record_id"] == record_id

@@ -15,6 +15,12 @@ changes bump the minor version.
   services > Roborock Dashboard (three dots menu), to attach to an issue. They
   hold no device ids, room names or photos.
 
+### Fixed
+
+- The first clean of a vacuum that had never cleaned now fires "Clean
+  finished", and until then the card says that there are no cleans yet instead
+  of loading them.
+
 ## [0.9.0] - 2026-12-12
 
 ### Added

@@ -82,7 +82,7 @@ def make_record_api(
 ) -> tuple[SimpleNamespace, AsyncMock]:
     # Records need no feature flag, so the robot here reports none.
     api, send = make_api(responses or [])
-    api.clean_summary = SimpleNamespace(records=ids)
+    api.clean_summary = SimpleNamespace(records=ids, clean_count=None, clean_time=None)
     return api, send
 
 
@@ -331,6 +331,38 @@ def test_record_ids_come_from_the_summary_without_a_request(
 ) -> None:
     api, send = make_record_api(records)
     assert RawCommandSource(api).record_ids() == expected
+    send.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("records", "clean_count", "clean_time", "expected"),
+    [
+        # Read, and the robot has never cleaned.
+        ([], 0, 0, True),
+        # Not read yet: core's trait starts with none of them.
+        (None, None, None, False),
+        ([], None, 0, False),
+        (None, 0, 0, False),
+        ([], 0, None, False),
+        # The fields disagree, or a clean is listed.
+        ([], 3, 0, False),
+        ([], 0, 1200, False),
+        ([BASE], 0, 0, False),
+        ([BASE], 1, 1200, False),
+        # Not an int: a boolean is not a number.
+        ([], False, 0, False),
+        ([], "0", 0, False),
+        ([], 0, False, False),
+        ([], 0, "0", False),
+    ],
+)
+def test_lists_no_cleans_only_when_the_summary_says_so(
+    records: object, clean_count: object, clean_time: object, expected: bool
+) -> None:
+    api, send = make_record_api(records)
+    api.clean_summary.clean_count = clean_count
+    api.clean_summary.clean_time = clean_time
+    assert RawCommandSource(api).lists_no_cleans() is expected
     send.assert_not_awaited()
 
 

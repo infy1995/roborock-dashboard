@@ -126,7 +126,7 @@ Returns the finished cleans stored in the
 | --- | --- | --- |
 | `records` | list | At most `limit` summaries, the clean that began last first. |
 | `total` | integer | Number of stored cleans, also those beyond `limit`. |
-| `complete` | boolean | False while the first fill is unfinished: the robot's list of past cleans has not been seen yet, or a clean of that fill is still to be read. Records given up on after repeated failures do not count. A new clean that is not read yet does not make it false. |
+| `complete` | boolean | False while the first fill is unfinished: the robot's list of past cleans has not been seen yet (an empty list counts as seen only when core's clean summary was read and says the robot has never cleaned), or a clean of that fill is still to be read. Records given up on after repeated failures do not count. A new clean that is not read yet does not make it false. |
 
 Each summary has `record_id` and the other
 [attributes of the "Clean finished" event](entities.md#clean-finished-event-entity);

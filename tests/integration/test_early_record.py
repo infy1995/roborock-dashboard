@@ -98,6 +98,9 @@ class Source:
     def record_ids(self) -> list[int]:
         return sorted(self.ids, reverse=True)
 
+    def lists_no_cleans(self) -> bool:
+        return False
+
     def current_map_flag(self) -> int | None:
         return None
 

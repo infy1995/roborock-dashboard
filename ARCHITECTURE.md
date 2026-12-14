@@ -225,12 +225,18 @@ Failed timelines have a `RecordRetries` of their own, with the same delay and
 limit as records. `complete`, the record listeners and what is silent concern
 records only; the change listeners also hear of an added timeline. An empty or
 unreadable list of the robot says nothing: nothing is requested and nothing is
-forgotten.
+forgotten (the one exception is the empty backlog below).
 
 The ids of past cleans come from `record_ids()`, which reads core's clean
 summary and sends nothing. `add_listener` reports added records, with `silent`
 set for those that are not news: the ids listed when the history was created,
-and ids cached before.
+and ids cached before. `async_observe` takes these ids (the silent backlog) at
+the first update with a listed id. A history created while the robot lists
+none takes an empty backlog only if `lists_no_cleans()` says core read the
+summary and it has no cleans (an empty list, a count of 0 and a total
+cleaning time of 0), so that the
+first clean is news; an empty list alone may mean that core has not read it or
+could not, and takes nothing.
 
 The "Clean finished" entity is such a listener: it fires nothing for silent
 records and otherwise one event per record, in `begin` order within a

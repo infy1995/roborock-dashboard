@@ -624,6 +624,9 @@ class RecordSource(FakeSource):
     def record_ids(self) -> list[int]:
         return [OTHER + 10, BASE]
 
+    def lists_no_cleans(self) -> bool:
+        return False
+
     async def record(self, record_id: int) -> Any:
         self.records.append(record_id)
         await asyncio.Event().wait()

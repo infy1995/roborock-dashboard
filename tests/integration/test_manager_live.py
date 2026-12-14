@@ -298,6 +298,9 @@ class FakeSource:
     def record_ids(self) -> list[int]:
         return []
 
+    def lists_no_cleans(self) -> bool:
+        return False
+
     async def live_timeline(self, current: CleanTimeline | None) -> CleanTimeline:
         self.calls.append(current)
         if self.gate is not None:
