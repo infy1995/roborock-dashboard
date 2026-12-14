@@ -457,10 +457,12 @@ The card has this tab while photos of the vacuum are saved, also after saving
 or the photos in the Roborock app were switched off. Without saved photos it has
 the tab only if more can come: the vacuum supports obstacle photos, "Save
 obstacle photos" is on in the [options](entities.md#options), and obstacle
-photos are not known to be off in the Roborock app. With saving on, the
-integration asks the robot about that setting with the updates of the core
-Roborock integration, at most every 10 minutes; until the robot has answered,
-the tab is there. A vacuum that supports obstacle photos also keeps the tab
+photos are not known to be off in the Roborock app. The
+integration reads that setting from the status that the core Roborock integration
+already has, with each of its updates (within a poll, 30 to 60 seconds when the
+robot is idle); only for a robot whose status lacks it does it ask the robot,
+with saving on, at most every 10 minutes. Until it is known, the tab is there. A
+vacuum that supports obstacle photos also keeps the tab
 while the saved photos cannot be read, so that the tab can say so. The tab
 follows these as they change. It appears once
 the card has the data of the vacuum, and is left out if that data cannot be

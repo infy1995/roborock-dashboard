@@ -1247,3 +1247,60 @@ def test_timeout_is_a_robot_timeout_and_a_photo_timeout_is_still_one() -> None:
     assert PastMapsUnsupported.__bases__ == (Exception,)
     assert isinstance(CleanDataSource.supports_past_maps, property)
     assert callable(CleanDataSource.record_map)
+
+
+def test_protocol_declares_the_capture_from_the_status() -> None:
+    assert callable(CleanDataSource.capture_from_status)
+    assert callable(CleanDataSource.camera_status)
+
+
+def source_with_camera_status(value: object) -> RawCommandSource:
+    api, _ = make_api([])
+    api.status = SimpleNamespace(camera_status=value)
+    return RawCommandSource(api)
+
+
+# Bit 10 (obstacle photos) decides, as the Roborock app reads it; 28071 and 10663
+# are the values of a Saros with the app's setting on and off.
+@pytest.mark.parametrize(
+    ("value", "capture"),
+    [
+        (3457, True),
+        (28071, True),
+        (10663, False),
+        (1 << 10, True),
+        (1, False),  # the camera only
+        (0, False),
+        (None, None),
+        (True, None),
+        (False, None),
+        ("3457", None),
+        (3457.0, None),
+    ],
+)
+def test_capture_from_status(value: object, capture: bool | None) -> None:
+    source = source_with_camera_status(value)
+    assert source.capture_from_status() is capture
+
+
+def test_capture_from_status_without_a_status_or_a_field() -> None:
+    api, _ = make_api([])
+    api.status = None
+    assert RawCommandSource(api).capture_from_status() is None
+    del api.status
+    assert RawCommandSource(api).capture_from_status() is None
+    api.status = SimpleNamespace()
+    assert RawCommandSource(api).capture_from_status() is None
+
+
+def test_the_raw_camera_status_is_an_int_or_none() -> None:
+    assert source_with_camera_status(28071).camera_status() == 28071
+    assert source_with_camera_status(True).camera_status() is None
+    assert source_with_camera_status(None).camera_status() is None
+
+
+async def test_capture_from_status_sends_nothing() -> None:
+    api, send = make_api([])
+    api.status = SimpleNamespace(camera_status=28071)
+    assert RawCommandSource(api).capture_from_status() is True
+    send.assert_not_awaited()

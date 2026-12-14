@@ -52,6 +52,7 @@ from tests.sim.house import (
 )
 from tests.sim.photos import drawn_jpeg
 from tests.sim.script import RoomSettings, Script
+from tests.sim.vacuum import SimulatedVacuum
 from tests.sim.websocket import within
 
 pytestmark = pytest.mark.timeout(30)
@@ -63,6 +64,18 @@ def hass_config_dir(tmp_path: Path) -> str:
     # test's own storage: a folder shared by the tests would hold files of an
     # earlier test without their index (the `simulated` fixture checks it).
     return str(tmp_path)
+
+
+@pytest.fixture
+def simulated_vacuum(request: pytest.FixtureRequest) -> SimulatedVacuum:
+    """The robot; its status says the camera and obstacle photos are on (3457).
+
+    A test sets the status's ``camera_status`` with an indirect parameter.
+    """
+    vacuum = SimulatedVacuum()
+    if hasattr(request, "param"):
+        vacuum.status.camera_status = request.param
+    return vacuum
 
 
 SETTINGS = RoomSettings(fan_power=3, water_level=2, route=1)
@@ -368,8 +381,8 @@ async def test_saving_photos_during_a_clean(
     assert {(p["uid"], p["code"], p["accuracy"]) for p in payload["photos"]} == {
         (photo_uid(photo_id), o.kind, o.accuracy) for photo_id, o in PHOTOS.items()
     }
-    # Asked once each, the robot's key just before each photo; and whether the
-    # robot takes photos, once, before the first.
+    # Asked once each, the robot's key just before each photo; whether the robot
+    # takes photos is read from core's status, so it is not asked.
     methods = [m for m, _ in vacuum.sent]
     asked = [p["data_filter"]["img_id"] for m, p in vacuum.sent if m == "get_photo"]
     assert sorted(asked) == sorted(PHOTOS)
@@ -377,18 +390,45 @@ async def test_saving_photos_during_a_clean(
         if method == "get_photo":
             assert index > 0
             assert methods[index - 1] == "get_random_pkey"
-    assert methods.count("get_camera_status") == 1
-    assert methods.index("get_camera_status") < methods.index("get_photo")
-    # In each step the live read comes before the photos. (No history request
-    # is due while this clean runs: the robot has no record yet.)
+    assert "get_camera_status" not in methods
+    # In each core update the live read comes before the photos: a step may hold
+    # more than one update (each starts with core's `get_status`), and the first
+    # photo may go before the clean has started. (No history request is due
+    # while this clean runs: the robot has no record yet.)
     reads = {"get_rt_clean_detail", "get_clean_detail", "get_clean_record"}
     for sent in steps:
-        if "get_photo" in sent:
-            first = sent.index("get_random_pkey")
-            assert not reads & set(sent[first:]), sent
+        photo_asked = False
+        for method in sent:
+            if method == "get_status":
+                photo_asked = False
+            elif method == "get_random_pkey":
+                photo_asked = True
+            elif method in reads:
+                assert not photo_asked, sent
     assert any(
         "get_rt_clean_detail" in sent and "get_photo" in sent for sent in steps
     ), steps
+
+
+@SAVING
+@pytest.mark.parametrize("simulated_vacuum", [None], indirect=True)
+async def test_a_status_without_a_camera_status_asks_the_robot(
+    hass: HomeAssistant,
+    simulated: Simulated,
+    freezer: FrozenDateTimeFactory,
+    subscribe: Any,
+) -> None:
+    saved = await subscribe("subscribe_photos")
+    vacuum = simulated.vacuum
+    script = Script(hass, simulated, freezer)
+    await script.start([KITCHEN], SETTINGS)
+    await script.enter(KITCHEN)
+    await saved.until(lambda p: p["photos"], "a photo saved")
+    methods = [m for m, _ in vacuum.sent]
+    # Core's status has no camera status: the question is the fallback, once,
+    # before the first photo.
+    assert methods.count("get_camera_status") == 1
+    assert methods.index("get_camera_status") < methods.index("get_photo")
 
 
 @pytest.mark.parametrize(

@@ -161,6 +161,10 @@ def _photos(manager: VacuumManager) -> dict[str, Any]:
         "supported": photos.supported,
         "save": save_photos(manager.entry.options),
         "capture_off": photos.capture_off,
+        # Where it was read: core's status, the question, or not known yet; and
+        # the status's raw camera status (bit 14 is the pet photos).
+        "capture_source": photos.capture_source,
+        "camera_status": photos.camera_status,
         # The pause of photo and map requests: its step and how long it lasts.
         "pause_level": photos.pause.level,
         "pause_seconds_left": photos.pause_seconds_left(),
