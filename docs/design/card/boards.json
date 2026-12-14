@@ -41,7 +41,7 @@
       "file": "now-cleaning-section-wide.html",
       "title": "Now in a wide section of a dashboard, medium arrangement",
       "width": 1440,
-      "height": 1206,
+      "height": 1487,
       "stage": "now",
       "later": "The Clean section first in List (Suction, Water, Pause, End and go to the dock) and the room in the state pill (Cleaning · Hallway), with the controls (a later stage).",
       "demo": [{ "state": "cleaning", "view": "card", "width": 1200, "window": 900 }]
