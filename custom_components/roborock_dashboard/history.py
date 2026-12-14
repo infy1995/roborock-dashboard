@@ -227,6 +227,17 @@ class CleanHistory:
         """
         return record_id in self._timelines.missing(self._timeline_listed())
 
+    def waits_for_retry(self, record_id: int) -> bool:
+        """Whether what an open of this id would ask waits for its retry delay.
+
+        That is the timeline of a cached record, else the record. Checked
+        before an open abandons another request, so that a refused open
+        abandons nothing.
+        """
+        cached = record_id in self._cache.records
+        retries = self._timelines.retries if cached else self._retries
+        return retries.waiting(record_id, time.monotonic())
+
     def timeline_given_up(self, record_id: int) -> bool:
         """Whether a failed timeline failed too often to be read in the usual turn.
 

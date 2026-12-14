@@ -280,9 +280,10 @@ The websocket command `roborock_dashboard/history` only reads the cache, and
 cached record whose timeline is not wanted (read, unlisted or not supported;
 given up only without `fetch`) is answered at once. For a missing record, or a
 cached one that wants its timeline, the manager checks the conditions of the
-fill (`_record_blocker`, without the limit per update, and that the id is below
-the begin of a clean in progress) and calls the history's `async_ensure`, which
-adds that the history is ready and idle and that the id is listed and not
+fill (`_record_blocker`, without the limit per update, that the id is below
+the begin of a clean in progress, and that what it would ask does not wait for
+its retry delay, `waits_for_retry`, so that a refused open abandons no photo
+request) and calls the history's `async_ensure`, which adds that the history is ready and idle and that the id is listed and not
 waiting for a retry (30 minutes, also for a given-up id) or for the end of the
 dock work. For a cached record the manager also starts nothing while the tail
 lasts, as no past timeline is asked then.

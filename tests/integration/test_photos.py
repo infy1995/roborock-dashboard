@@ -691,6 +691,32 @@ async def test_record_on_demand_cancels_the_photo_and_is_served(
     assert not setup.store.knows(uid(0))
 
 
+@pytest.mark.parametrize("kind", ["record", "timeline"])
+async def test_an_open_during_the_retry_wait_abandons_no_photo(
+    setup: Setup, caplog: pytest.LogCaptureFixture, kind: str
+) -> None:
+    assert await setup.poll() == ["enabled"]
+    setup.robot.ids = [OLDER]
+    setup.robot.errors[kind] = [TimeoutError()]
+    # The open fails: the record, or the timeline after it.
+    first = await setup.manager.async_get_record(OLDER)
+    assert (first is None) == (kind == "record")
+    assert setup.robot.requests[-1] == f"{kind} {OLDER}"
+    setup.robot.held = {"photo"}
+    setup.robot.gate = asyncio.Event()
+    with patch.object(setup.manager.history, "async_next_due", return_value=None):
+        assert await setup.poll() == [f"photo {IDS[0]}"]
+    caplog.clear()
+    # Opened again within 30 minutes: refused before anything is abandoned.
+    second = await setup.manager.async_get_record(OLDER)
+    assert (second is None) == (kind == "record")
+    assert not [m for m in caplog.messages if "Abandoning" in m]
+    assert f"Record {OLDER} of {SHORT}" in caplog.text
+    assert "not requested: waiting for retry" in caplog.text
+    assert await setup.release() == []
+    assert setup.store.knows(uid(0))
+
+
 async def test_nothing_while_the_last_update_failed(setup: Setup) -> None:
     setup.core.last_update_success = False
     for _ in range(3):

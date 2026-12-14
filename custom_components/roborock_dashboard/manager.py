@@ -1029,9 +1029,19 @@ class VacuumManager:
 
         Checked before any request: ``async_ensure`` takes no ``before`` or
         ``skip``. ``skip`` does not apply on demand: a user may ask for any id
-        older than the clean in progress.
+        older than the clean in progress. The retry delay is checked here too,
+        so that an open the history would refuse abandons no other request.
         """
-        return self._in_progress(record_id) or self._record_blocker()
+        return (
+            self._in_progress(record_id)
+            or self._record_blocker()
+            or self._retry_wait(record_id)
+        )
+
+    def _retry_wait(self, record_id: int) -> str | None:
+        if self.history.waits_for_retry(record_id):
+            return "waiting for retry"
+        return None
 
     def _dock_work(self) -> str | None:
         return "the dock still works" if self._activity.in_tail else None

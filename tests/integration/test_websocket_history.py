@@ -468,7 +468,7 @@ async def test_a_failed_fetch_is_unavailable_and_keeps_the_retry_limit(
     assert await vacuum.error(BASE) == "unavailable"
     assert await vacuum.error(BASE) == "unavailable"  # waits for the retry
     assert vacuum.robot.records == [BASE]
-    assert f"record {BASE} not requested: waiting for retry" in caplog.text
+    assert refusal(BASE, "waiting for retry") in caplog.text
     for _ in range(3):
         clock.now += 1800
         assert await vacuum.error(BASE) == "unavailable"
@@ -1059,7 +1059,10 @@ async def test_a_failed_timeline_is_pending_until_it_is_given_up(
     assert timeline_of(await record(vacuum)) == ("pending", 0)
     assert timeline_of(await record(vacuum)) == ("pending", 0)  # waits
     assert vacuum.robot.details == [BASE]
-    assert f"timeline of record {BASE} not requested: waiting for retry" in caplog.text
+    assert (
+        f"Timeline of record {BASE} of ...1234 not requested: waiting for retry"
+        in caplog.text
+    )
     statuses = []
     for _ in range(3):
         clock.now += 1800
