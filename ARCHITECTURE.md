@@ -472,15 +472,21 @@ one request. A record or timeline asked on demand does not check this. A
 history request also waits while a photo request runs
 (`obstacle photo request in flight`).
 
-A due live read waits for a photo request however old it is
-(`_waits_for_photo`) and never abandons it: a photo not fetched now may be lost,
-and the request ends by itself, as python-roborock's V1 `RpcChannel` ends each
-request after its `_TIMEOUT` (10 seconds, pinned in
-`tests/integration/test_core_compat.py`). A forced read, a record or timeline
-asked on demand and a stop cancel it at once. Cancelling clears the slot first.
+A due live read waits for the robot's answer to a photo request however old it
+is (`_waits_for_photo`) and never abandons it: a photo not fetched now may be
+lost, and the request ends by itself, as python-roborock's V1 `RpcChannel` ends
+each request after its `_TIMEOUT` (10 seconds, pinned in
+`tests/integration/test_core_compat.py`). Once the robot answered
+(`last_answered`, set before the store write), the waiting read does not start
+at once: the next core update starts it beside the task, or the end of the task
+if that comes first. The task goes on writing and keeps the photo slot, so no
+storage that stalls holds the live reads and no next photo goes meanwhile. A
+forced read, a record or timeline asked on demand and a stop cancel the task at
+once. Cancelling clears the slot first.
 While photos go one after another a [tap](#a-tap-on-an-obstacle) is told `busy`;
-that only happens with saving on, so the tapped photo is fetched and saved
-shortly, unless it waits to be asked again after a timeout.
+that only happens with saving on, so a new tapped photo is fetched and saved
+shortly, unless it waits to be asked again after a timeout. A deleted one is not
+saved again: the user selects it once more afterwards.
 
 On every core update the manager starts `async_expire` in the background,
 unless it still runs, whether saving is on or off: photos older than the option
@@ -540,11 +546,11 @@ collector's own jobs hold a picture they could not save in the
 same way, so a tap waiting for one gets it. The manager waits with
 `asyncio.wait`, so a caller that goes away cancels nothing. A forced read, a
 record on demand and a stop treat the task like any photo request; its waiters
-then get `busy` (`unavailable` at a stop). A due live read waits for it. An
-answered tap lets the collector's next photo go at once, as a job of its own
-does; one without an answer lets it wait for the next core update. A tap, like
-any photo request, holds the background map back for the rest of its update
-(`_photo_sent`).
+then get `busy` (`unavailable` at a stop). A due live read waits for it until
+the robot answered. An answered tap lets the collector's next photo go at once,
+as a job of its own does; one without an answer lets it wait for the next core
+update. A tap, like any photo request, holds the background map
+back for the rest of its update (`_photo_sent`).
 
 Pictures in memory live in the collector: `PHOTO_HELD_SECONDS`, at most
 `PHOTO_HELD_MAX` per vacuum, old ones dropped at the next use (no timer) and all

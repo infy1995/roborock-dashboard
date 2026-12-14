@@ -67,7 +67,8 @@ state of a board says so (FRONTEND rule 10).
   photos of its newest clean, while records, timelines and maps stay readable as
   long as it lists the clean. A photo that got an answer lets the next one go at
   once, one without an answer waits for core's next update, and a live read
-  waits for a photo in flight instead of abandoning it. The same
+  waits for the robot's answer for a photo instead of abandoning the request
+  (not for the picture to be saved). The same
   holds for the question whether the robot takes photos (a setting of the
   Roborock app). That is read first, without a request and whatever the
   option, from the camera status of core's own status (bit 10), at the start

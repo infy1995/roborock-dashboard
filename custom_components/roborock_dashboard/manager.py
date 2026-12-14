@@ -788,9 +788,12 @@ class VacuumManager:
         self._refresh_final = final
         self._activity.final_pending = False
         # One request per vacuum at a time: a forced read abandons it, and so
-        # does one that the history or map request yielded to.
+        # does one that the history or map request yielded to. A photo is only
+        # abandoned by a forced read: otherwise it got its answer, and what it
+        # still writes to the store goes on beside the read.
         self._cancel_history("timeline read")
-        self._cancel_photo("timeline read")
+        if force:
+            self._cancel_photo("timeline read")
         self._cancel_map("timeline read")
         self._delivered = False
         task = self.entry.async_create_background_task(
@@ -838,11 +841,15 @@ class VacuumManager:
     def _waits_for_photo(self) -> bool:
         """Whether a due live read waits for the photo request in flight.
 
-        It always does and never abandons it: the library ends each request
-        after its own timeout, and a photo not fetched now may be lost.
+        It waits for the robot's answer however long the request takes, and
+        never abandons it: the library ends each request after its own timeout,
+        and a photo not fetched now may be lost. Once the robot answered, the
+        task only writes to the store, which may stall: no read waits for that.
         """
         task = self._photo_task
-        if task is None or task.done():
+        # ``last_answered`` is this task's: Home Assistant starts tasks eagerly,
+        # so the job has reset it before the task takes the slot.
+        if task is None or task.done() or self.photos.last_answered:
             return False
         if self._waited_for_photo is not task:
             self._waited_for_photo = task
@@ -1491,10 +1498,19 @@ class VacuumManager:
         # this one was answered, else with the next update; then the history.
         try:
             self._schedule()
-            if self.photos.last_answered:
-                self._schedule_photos(chained=True)
-            elif self.photos.supported:
-                self._note_unanswered()
+            try:
+                if self.photos.last_answered:
+                    self._schedule_photos(chained=True)
+                elif self.photos.supported:
+                    self._note_unanswered()
+            except Exception as err:  # the history goes on
+                self._photo_failed = True
+                _LOGGER.debug(
+                    "Obstacle photo request of %s after the obstacle photo "
+                    "request skipped: %s",
+                    short_id(self.duid),
+                    type(err).__name__,
+                )
             self._schedule_history()
         except Exception as err:  # as in a core update: log, never raise
             self._photo_failed = True
@@ -1871,7 +1887,16 @@ class VacuumManager:
         # next map waits for the next update.
         try:
             self._schedule()
-            self._schedule_photos()
+            try:
+                self._schedule_photos()
+            except Exception as err:  # the history goes on
+                self._photo_failed = True
+                _LOGGER.debug(
+                    "Obstacle photo request of %s after the past map request "
+                    "skipped: %s",
+                    short_id(self.duid),
+                    type(err).__name__,
+                )
             self._schedule_history()
         except Exception as err:  # as in a core update: log, never raise
             self._photo_failed = True

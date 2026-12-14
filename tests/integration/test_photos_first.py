@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from pathlib import Path
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -16,13 +17,14 @@ import pytest
 from custom_components.roborock_dashboard.const import PHOTO_TURN_SECONDS
 from custom_components.roborock_dashboard.manager import VacuumManager
 from custom_components.roborock_dashboard.parsing import ObstaclePhotoRef
+from custom_components.roborock_dashboard.photo_store import PhotoStore
 from custom_components.roborock_dashboard.photos import PhotoCollector, PhotoRun
 from custom_components.roborock_dashboard.source import (
     PhotoMissing,
     PhotoRefused,
     PhotoTimeout,
 )
-from tests.live_helpers import IDLE
+from tests.live_helpers import ACTIVE, IDLE
 from tests.photo_robot import (
     IDS,
     OLDER,
@@ -337,3 +339,54 @@ async def test_an_answered_capture_question_is_followed_by_the_photo(
 ) -> None:
     assert await setup.hold("enabled") == ["enabled"]
     assert await setup.release() == PHOTOS
+
+
+@pytest.mark.parametrize("tapped", [False, True], ids=["job", "tap"])
+async def test_a_live_read_does_not_wait_for_the_write_of_a_photo(
+    setup: Setup,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    tapped: bool,
+) -> None:
+    """The robot answered: a write that stalls must not hold the live reads."""
+    add = PhotoStore.async_add
+    written = asyncio.Event()
+
+    async def stalled(store: PhotoStore, *args: Any) -> bool:
+        await written.wait()
+        return await add(store, *args)
+
+    monkeypatch.setattr(PhotoStore, "async_add", stalled)
+    quick(setup)
+    index = 1 if tapped else 0
+    if tapped:
+        await setup.reload()
+        tap = asyncio.create_task(setup.manager.async_obstacle_photo(uid(index)))
+        await steps()
+    else:
+        assert await setup.poll(settle=False) == [PHOTOS[index]]
+    task = setup.manager._photo_task
+    assert task is not None
+    # The live read starts, and no photo goes while the slot is taken.
+    assert await setup.poll(ACTIVE, settle=False) == ["live"]
+    assert setup.manager._photo_task is task
+    assert not task.done()
+    assert not [m for m in caplog.messages if m.startswith("Abandoning")]
+    written.set()
+    if tapped:
+        assert (await tap).error is None
+    await setup.settle()
+    assert setup.store.knows(uid(index))
+
+
+async def test_a_photo_that_cannot_follow_a_photo_holds_no_history_back(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    quick(setup).robot.ids = [OLDER]
+    assert await setup.hold("photo") == [PHOTOS[0]]
+    with patch.object(VacuumManager, "_schedule_photos", side_effect=RuntimeError):
+        assert await setup.release() == [f"record {OLDER}"]
+    assert (
+        f"Obstacle photo request of {SHORT} after the obstacle photo request "
+        "skipped: RuntimeError" in caplog.messages
+    )

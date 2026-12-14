@@ -10,7 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import PropertyMock, patch
+from unittest.mock import Mock, PropertyMock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -1817,3 +1817,25 @@ async def test_no_map_starts_while_a_photo_is_due(setup: Setup) -> None:
         no_map_requests(await setup.poll())
     setup.robot.refs = []
     assert await setup.poll() == [f"map {N1}"]
+
+
+async def test_a_photo_that_cannot_follow_a_map_holds_no_history_back(
+    setup: Setup,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    await news(setup, N1)
+    await hold_map(setup)
+
+    def broken() -> None:
+        raise RuntimeError("boom")
+
+    history = Mock(wraps=setup.manager._schedule_history)
+    monkeypatch.setattr(setup.manager, "_schedule_photos", broken)
+    monkeypatch.setattr(setup.manager, "_schedule_history", history)
+    await setup.release()
+    assert history.call_count == 1
+    assert (
+        f"Obstacle photo request of {SHORT} after the past map request skipped: "
+        "RuntimeError" in caplog.messages
+    )

@@ -29,8 +29,9 @@ not saved.
   answer, the next waits for an update from the core Roborock integration. A
   photo you [select on the map](#a-photo-from-the-map) does not wait for an
   update; while photos are being saved one after another, a selection may be
-  answered with "busy", and that photo is saved shortly anyway, unless it is
-  waiting to be asked again because the robot did not answer for it in time.
+  answered with "busy". A new photo is saved shortly anyway, unless it is
+  waiting to be asked again because the robot did not answer for it in time. A
+  photo you deleted is not saved again: select it once more after that to see it.
 - The full picture of the robot's camera is saved.
 
 The pictures are read through the core Roborock integration over the Roborock
