@@ -183,15 +183,57 @@ export async function expectColumns(card: Locator, zones: 'side' | 'full'): Prom
 }
 
 /**
- * Waits for the map of the demo and for the card to draw again with the area it
+ * The instant of the recordings the demo serves (card/demo/scenarios/). A page
+ * whose clock is fixed here shows their times as they were recorded.
+ */
+export const RECORDED_AT = new Date('2026-12-07T19:30:00Z');
+
+/**
+ * The area the card shows of the demo's maps, in pixels of the picture: core's
+ * picture of the recordings, which has no margins to leave out, and the part of
+ * the drawn one of the made states that is not margin.
+ */
+export const CORE_MAP = { width: 736, height: 496 };
+export const DRAWN_MAP = { width: 408, height: 416 };
+/** The pictures themselves: the drawn one is 520 wide. */
+const MAPS = [
+  { width: 736, shown: CORE_MAP },
+  { width: 520, shown: DRAWN_MAP },
+];
+
+/**
+ * Waits for a map of the demo and for the card to draw again with the area it
  * shows of the picture, so that it can be measured. Returns its frame.
  */
 export async function loadedMap(card: Locator): Promise<Locator> {
-  await expect(card.locator('img.map')).toHaveJSProperty('naturalWidth', 520);
+  const image = card.locator('img.map');
+  const width = () => image.evaluate((img: HTMLImageElement) => img.naturalWidth);
+  await expect.poll(async () => MAPS.map((map) => map.width).includes(await width())).toBe(true);
+  const found = await width();
+  const { shown } = MAPS.find((map) => map.width === found)!;
   const view = card.locator('.map-view');
-  await expect(view).toHaveAttribute('style', /--map-w: ?408;/);
-  await expect(view).toHaveAttribute('style', /--map-h: ?416;/);
+  await expect(view).toHaveAttribute('style', new RegExp(`--map-w: ?${shown.width};`));
+  await expect(view).toHaveAttribute('style', new RegExp(`--map-h: ?${shown.height};`));
   return card.locator('.map-frame');
+}
+
+/**
+ * Makes the photo of a tile a favorite, as a user would: the recordings have
+ * none. From the keyboard, as a click right after the viewer opened is ignored.
+ */
+export async function addFavorite(
+  card: Locator,
+  index: number,
+  [add, added] = ['Add to favorites', 'Remove from favorites'],
+): Promise<void> {
+  await card.locator('.photo-tile').nth(index).click();
+  await card.getByRole('button', { name: add, exact: true }).press('Enter');
+  await expect(card.getByRole('button', { name: added, exact: true })).toBeVisible();
+  const dialog = card.locator('dialog.media-viewer');
+  if (await dialog.isVisible()) {
+    await card.page().keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  }
 }
 
 /**

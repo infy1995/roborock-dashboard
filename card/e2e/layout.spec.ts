@@ -6,6 +6,8 @@ import {
   expect,
   expectColumns,
   loadedMap,
+  CORE_MAP,
+  DRAWN_MAP,
   openDemo,
   resize,
   setWidth,
@@ -15,8 +17,9 @@ import {
 } from './card';
 import { WIDTHS } from './widths';
 
-// The card shows 408 x 416 of the demo's picture of 520 x 480: the drawing and
-// a margin around it.
+// The card shows the whole of core's picture of the recordings, 736 x 496; of
+// the drawn picture of the made states, 520 x 480, the drawing and a margin
+// around it, 408 x 416.
 
 /**
  * The side columns of three (`full`), the most "Now" takes of the width (100rem)
@@ -50,7 +53,7 @@ function stageWidth(content: number, form: Form, full: boolean): number {
  * 30rem (480 px) beside List in a card, and in three columns the window less
  * 14rem (224 px) if that is more than 28rem.
  */
-async function expectProportions(card: Locator, form: Form, full = false) {
+async function expectProportions(card: Locator, form: Form, full = false, shape = CORE_MAP) {
   const view = card.locator('.map-view');
   const map = card.locator('.map-zoom');
   const high = card.page().viewportSize()!.height;
@@ -62,10 +65,10 @@ async function expectProportions(card: Locator, form: Form, full = false) {
       const room = stageWidth(content, form, full);
       const outer = (await view.boundingBox())!;
       const inner = (await map.boundingBox())!;
-      const width = Math.min(room, (cap * 408) / 416);
+      const width = Math.min(room, (cap * shape.width) / shape.height);
       return Math.max(
         Math.abs(inner.width - 0.8 * width),
-        Math.abs(inner.height - (0.8 * width * 416) / 408),
+        Math.abs(inner.height - (0.8 * width * shape.height) / shape.width),
         Math.abs(outer.width - room),
         Math.abs(outer.height - inner.height / 0.8),
         Math.abs(inner.x + inner.width / 2 - (outer.x + outer.width / 2)),
@@ -112,9 +115,9 @@ async function expectForm(card: Locator, form: Form, full = false) {
 }
 
 /** The map of a monitor is well above 28rem and leaves room for what is above it. */
-async function expectMonitorMap(card: Locator, high: number) {
+async function expectMonitorMap(card: Locator, high: number, least = 600) {
   const { height } = (await card.locator('.map-view').boundingBox())!;
-  expect(height).toBeGreaterThan(600);
+  expect(height).toBeGreaterThan(least);
   expect(height).toBeLessThanOrEqual(high - 224 + 0.5);
 }
 
@@ -207,7 +210,9 @@ for (const screen of [
     expect((await card.boundingBox())!.width).toBe(screen.width - 256);
     await expectProportions(card, 'wide', true);
     await expectForm(card, 'wide', true);
-    await expectMonitorMap(card, screen.height);
+    // Core's picture is wider than it is high: on the smallest of these screens
+    // the width of Stage holds it, at 593 px.
+    await expectMonitorMap(card, screen.height, 590);
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, `monitor-${screen.width}x${screen.height}`);
 
@@ -235,9 +240,9 @@ for (const screen of [
     await card.locator('.record').first().click();
     await expect(card.locator('dt').filter({ visible: true })).toHaveCount(5);
     await expect(card.locator('.stat', { hasText: 'Time' }).locator('.stat-value')).toHaveText(
-      /^15 min, until \d\d:\d\d$/,
+      /^5 min, until \d\d:\d\d$/,
     );
-    await expect(card.locator('.past-steps .step').filter({ visible: true })).toHaveCount(2);
+    await expect(card.locator('.past-steps .step').filter({ visible: true })).toHaveCount(8);
     await expect(card.locator('.past-map .map-frame')).toHaveCount(1);
     expect((await card.boundingBox())!.width).toBe(screen.width - 256);
     await expectColumns(card, 'full');
@@ -263,7 +268,7 @@ for (const screen of [
     await setWidth(page, screen.width - 256);
     await loadedMap(card);
     await expect(card.locator('.zone-details > .last-clean')).toBeVisible();
-    await expectProportions(card, 'wide', true);
+    await expectProportions(card, 'wide', true, DRAWN_MAP);
     await expectForm(card, 'wide', true);
     await expectMonitorMap(card, screen.height);
     expect(await sticking(card)).toEqual([]);
@@ -272,7 +277,8 @@ for (const screen of [
 }
 
 test('the map shows its content, not the margins of the picture', async ({ page }) => {
-  const card = await openDemo(page);
+  // The drawn map of a made state: core's picture of the recordings has none.
+  const card = await openDemo(page, { state: 'idle' });
   await loadedMap(card);
   const view = (await card.locator('.map-zoom').boundingBox())!;
   const image = (await card.locator('img.map').boundingBox())!;
@@ -294,7 +300,7 @@ test('idle shows the map in its proportions above the last clean', async ({ page
   const card = await openDemo(page, { state: 'idle' });
   await setWidth(page, 280);
   const frame = await loadedMap(card);
-  await expectProportions(card, 'narrow');
+  await expectProportions(card, 'narrow', false, DRAWN_MAP);
   const section = card.locator('.last-clean');
   await expect(section).toBeVisible();
   const map = (await frame.boundingBox())!;

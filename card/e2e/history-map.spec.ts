@@ -5,19 +5,19 @@
 // zooms; a tap on a pin hits the pin. Conditions of what it shows (which map,
 // which reason) are unit tests.
 import type { Locator, Page } from '@playwright/test';
-import { drawn, expect, openDemo, setNarrow, sticking, test } from './card';
+import { CORE_MAP, drawn, expect, openDemo, RECORDED_AT, setNarrow, sticking, test } from './card';
 
-// The demo dates its cleans from now: with the date fixed, so are the times.
-const NOON = new Date('2026-06-15T12:00:00Z');
-
-/** The row of the demo, newest first, that a narrow card opens. */
-const ROW = 3;
+/**
+ * The row of the demo, newest first, of the clean with obstacles on its map: the
+ * whole home, the day before the newest.
+ */
+const ROW = 1;
 
 type Where = 'panel' | 'narrow';
 
 /** Opens a clean of the demo's `past-map` scenario in History and waits for its map. */
 async function openClean(page: Page, where: Where) {
-  await page.clock.setFixedTime(NOON);
+  await page.clock.setFixedTime(RECORDED_AT);
   const card = await openDemo(page, {
     state: 'past-map',
     view: where === 'panel' ? 'panel' : 'card',
@@ -26,12 +26,10 @@ async function openClean(page: Page, where: Where) {
     await setNarrow(page, card);
   }
   await card.getByRole('button', { name: 'History', exact: true }).click();
-  if (where === 'narrow') {
-    await card.locator('.record').nth(ROW).click();
-  }
-  // The clean in the panel view is the newest one, shown without being opened.
-  await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', 800);
-  await expect(card.locator('.past-map .map-pin')).toHaveCount(4);
+  await card.locator('.record').nth(ROW).click();
+  await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', CORE_MAP.width);
+  // Its seven obstacles, three of which lie close enough to share a pin.
+  await expect(card.locator('.past-map .map-pin')).toHaveCount(5);
   await drawn(page);
   return card;
 }
@@ -103,10 +101,10 @@ for (const size of [
   }, async ({ page }) => {
     await page.setViewportSize(size);
     // Not by its pins: on a map that does not fill Stage they join into fewer.
-    await page.clock.setFixedTime(NOON);
+    await page.clock.setFixedTime(RECORDED_AT);
     const card = await openDemo(page, { state: 'past-map', view: 'panel' });
     await card.getByRole('button', { name: 'History', exact: true }).click();
-    await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', 800);
+    await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', CORE_MAP.width);
     await drawn(page);
     const stage = (await card.locator('.zone-stage').boundingBox())!;
     // Its content: in the side column 8 px at the right are kept for the pins.
@@ -121,7 +119,7 @@ for (const size of [
       JSON.stringify({ stage, inner, view }),
     ).toEqual([true, true, true, true]);
     // A clean without a kept map nor a floor map: only the line, at the top.
-    await page.clock.setFixedTime(NOON);
+    await page.clock.setFixedTime(RECORDED_AT);
     const none = await openDemo(page, { state: 'no-map', view: 'panel' });
     await none.getByRole('button', { name: 'History', exact: true }).click();
     await expect(none.locator('.clean-facts')).toBeVisible();
@@ -192,9 +190,9 @@ for (const where of ['panel', 'narrow'] as const) {
       const pin = (name: RegExp) =>
         card.locator('.past-map .map-pin').and(card.getByRole('button', { name }));
       // `click` waits until the pin is what the click would reach.
-      await pin(/^Pet/).click();
+      await pin(/^Fabric/).click();
       await expect(dialog).toBeVisible();
-      await expect(dialog.getByRole('heading')).toHaveText('Pet');
+      await expect(dialog.getByRole('heading')).toHaveText('Fabric');
       const photo = dialog.locator('.viewer-picture img');
       await expect(photo).toHaveJSProperty('complete', true);
       expect(await photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
@@ -203,7 +201,7 @@ for (const where of ['panel', 'narrow'] as const) {
       await expect(dialog.getByRole('button', { name: 'Delete' })).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(dialog).toBeHidden();
-      await pin(/^Wire/).click();
+      await pin(/^Power strip/).click();
       await expect(dialog.locator('.viewer-message')).toHaveText('No photo');
       await expect(dialog.locator('.viewer-actions')).toHaveCount(0);
       await page.keyboard.press('Escape');
@@ -217,7 +215,7 @@ for (const where of ['panel', 'narrow'] as const) {
     tag: '@desktop',
   }, async ({ page }) => {
     const card = await openClean(page, where);
-    const pin = card.locator('.past-map .map-pin').and(card.getByRole('button', { name: /^Plastic bag|^Obstacle/ }));
+    const pin = card.locator('.past-map .map-pin').and(card.getByRole('button', { name: /^Greenery/ }));
     await expect(pin).toHaveCount(1);
     // The map fills Stage now, so no pin of the demo lies at its edge: this one
     // is moved to the top left corner of the picture, a little beyond the whole map.

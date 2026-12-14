@@ -150,7 +150,7 @@ guard.
 | [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | now |
 | [history-wide-cramped](history-wide-cramped.html) | History, three columns in a low window | 1440×644 | `past-map`, panel, History tab (a window 700 px high) | now |
 | [history-wide-no-map](history-wide-no-map.html) | History, a clean without a map | 1440×900 | `no-map`, panel, History tab | now |
-| [history-wide-no-timeline](history-wide-no-timeline.html) | History, a robot without past timelines | 1440×900 | `past-map`, panel, History tab: the sixth row opened, a clean whose timeline the robot does not support | now |
+| [history-wide-no-timeline](history-wide-no-timeline.html) | History, a robot without past timelines | 1440×900 | `idle` (a made state: the recordings have no such clean), panel, History tab: the sixth row opened, a clean whose timeline the robot does not support | now |
 | [history-medium](history-medium.html) | History, medium layout | 900×1000 | `past-map`, panel, History tab | now |
 | [history-phone](history-phone.html) | History on a phone | 860 wide (two screens of 390) | `past-map`, card, History tab: the list, then the fourth row opened | now |
 | [photos-wide](photos-wide.html) | Photos, grid | 1440×900 | `photos`, panel, Photos tab | now |

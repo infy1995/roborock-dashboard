@@ -1,28 +1,25 @@
 // The obstacles on the map of "Now": a pin on the spot of each, which keeps its
 // size at any zoom, and the view of one with its photo, which a tap opens. The
-// demo's obstacles lie at made-up places of the drawn map; their photos are
-// drawings.
+// obstacles are those of the recording `obstacles`, on core's picture of the
+// map; their photos are drawings.
 import type { Locator, Page } from '@playwright/test';
 import type { RoborockDashboardCard } from '../src/card/element';
-import { drawn, expect, loadedMap, openDemo, resize, test } from './card';
+import { CORE_MAP, drawn, expect, loadedMap, openDemo, resize, test } from './card';
 
-/** Where the demo puts its obstacles, in pixels of its map picture of 520 x 480. */
+/** Where the recording has its obstacles, in pixels of its map picture of 736 x 496. */
 const SPOTS = {
-  wire: { x: 354, y: 140 },
-  plant: { x: 364, y: 50 },
+  wire: { x: 104, y: 412 },
+  plant: { x: 480, y: 12 },
 } as const;
 
 const NAMES = {
   pet: 'Pet, accuracy 86%',
   waste: 'Pet waste, accuracy 72%',
-  wire: 'Wire',
+  wire: 'Wire, accuracy 80%',
   shoe: 'Footwear, accuracy 91%',
   strip: 'Power strip, accuracy 77%',
   plant: 'Greenery, accuracy 64%',
   fabric: 'Fabric, accuracy 69%',
-  scale: 'Scale',
-  chair: 'Easily trapped furniture, accuracy 58%',
-  hanger: 'Hanger, accuracy 61%',
   both: '3 obstacles',
 } as const;
 
@@ -63,7 +60,10 @@ const transformOf = (card: Locator) =>
 /** Where on the page a spot of the picture is drawn. */
 async function spot(card: Locator, at: { x: number; y: number }) {
   const image = await box(card.locator('img.map'));
-  return { x: image.x + (at.x / 520) * image.width, y: image.y + (at.y / 480) * image.height };
+  return {
+    x: image.x + (at.x / CORE_MAP.width) * image.width,
+    y: image.y + (at.y / CORE_MAP.height) * image.height,
+  };
 }
 
 /**
@@ -222,6 +222,8 @@ test('a pin at the right edge of a map as wide as its column is whole in the pan
   expect(await reach(card)).toBe('-16px');
   const past = await openDemo(page, { state: 'past-map', view: 'panel' });
   await past.getByRole('button', { name: 'History', exact: true }).click();
+  // The clean with obstacles, the whole home: the newest one has none.
+  await past.locator('.record').nth(1).click();
   await expect(past.locator('.past-map .map-pin').first()).toBeVisible();
   expect(await reach(past)).toBe('-16px');
   const none = await openDemo(page, { state: 'no-map', view: 'panel' });
@@ -243,18 +245,18 @@ test('the buttons of the map stay over a pin with the focus', { tag: '@desktop' 
   const button = await box(reset);
   const middle = { x: button.x + button.width / 2, y: button.y + button.height / 2 };
   // A pin moved under the button, as an obstacle there would have it.
-  const scale = pin(card, 'scale');
-  await scale.evaluate((element: HTMLElement, at) => {
+  const fabric = pin(card, 'fabric');
+  await fabric.evaluate((element: HTMLElement, at) => {
     const root = element.getRootNode() as ShadowRoot;
     const picture = root.querySelector('img.map')!.getBoundingClientRect();
     // Its tip a little below the middle of the button, its head over it.
     element.style.setProperty('--x', String((at.x - picture.x) / picture.width));
     element.style.setProperty('--y', String((at.y + 10 - picture.y) / picture.height));
   }, middle);
-  await scale.focus();
+  await fabric.focus();
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
-  expect(await focused(card)).toBe(NAMES.scale);
+  expect(await focused(card)).toBe(NAMES.fabric);
   const there = await card.evaluate(
     (host, at) => host.shadowRoot!.elementFromPoint(at.x, at.y)?.closest('button')?.getAttribute(
       'aria-label',
@@ -393,13 +395,13 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
 
   test('the keyboard opens a pin and comes back to it', async ({ page }) => {
     const card = await openObstacles(page);
-    await pin(card, 'scale').focus();
+    await pin(card, 'fabric').focus();
     await page.keyboard.press('Enter');
     await expect(view(card)).toBeVisible();
     expect(await focused(card)).toBe('Close');
     await page.keyboard.press('Escape');
     await expect(view(card)).toBeHidden();
-    expect(await focused(card)).toBe(NAMES.scale);
+    expect(await focused(card)).toBe(NAMES.fabric);
   });
 
   test('the keyboard works the buttons of the view', async ({ page }) => {

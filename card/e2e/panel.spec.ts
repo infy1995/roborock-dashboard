@@ -2,13 +2,15 @@
 // the page does not; narrow, on a low window and in other views the page does.
 import type { Locator, Page } from '@playwright/test';
 import type { RoborockDashboardCard } from '../src/card/element';
-import { expect, loadedMap, openDemo, sticking, test } from './card';
+import { CORE_MAP, DRAWN_MAP, expect, loadedMap, openDemo, sticking, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the times.
 const NOON = new Date('2026-06-15T12:00:00Z');
 
 /** The row of the demo, newest first, of a clean with a long timeline. */
-const LONG = 6;
+const LONG = 1;
+/** A row of a clean with a long timeline in the made state `idle`. */
+const MADE_LONG = 6;
 
 const pageScrolls = (page: Page) =>
   page.evaluate(() => document.scrollingElement!.scrollHeight > innerHeight);
@@ -61,7 +63,7 @@ async function expectStill(page: Page, card: Locator) {
  * The view of the map fills its column, in the window, and the whole map lies in
  * its middle, at 0.8 of what one side of the column allows.
  */
-async function expectMapInside(page: Page, card: Locator) {
+async function expectMapInside(page: Page, card: Locator, shape = CORE_MAP) {
   const view = (await card.locator('.map-view').boundingBox())!;
   const map = (await card.locator('.map-zoom').boundingBox())!;
   const frame = (await card.locator('.map-frame').boundingBox())!;
@@ -72,13 +74,13 @@ async function expectMapInside(page: Page, card: Locator) {
   expect(view.y + view.height).toBeLessThanOrEqual(height);
   expect(Math.abs(view.width - frame.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(view.height - frame.height)).toBeLessThanOrEqual(1);
-  expect(Math.abs(map.width / map.height - 408 / 416)).toBeLessThan(0.01);
+  expect(Math.abs(map.width / map.height - shape.width / shape.height)).toBeLessThan(0.01);
   // The map is drawn at 0.8 of the largest box with its shape that the view holds
   // (the number is written out here), a margin of a tenth of that box all round
   // on the side that fits.
-  const fit = Math.min(view.width, (view.height * 408) / 416);
+  const fit = Math.min(view.width, (view.height * shape.width) / shape.height);
   expect(Math.abs(map.width - 0.8 * fit)).toBeLessThanOrEqual(1);
-  expect(Math.abs(map.height - (0.8 * fit * 416) / 408)).toBeLessThanOrEqual(1);
+  expect(Math.abs(map.height - (0.8 * fit * shape.height) / shape.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(map.x + map.width / 2 - (view.x + view.width / 2))).toBeLessThanOrEqual(1);
   expect(Math.abs(map.y + map.height / 2 - (view.y + view.height / 2))).toBeLessThanOrEqual(1);
 }
@@ -105,11 +107,12 @@ for (const screen of [
       await loadedMap(card);
       await expect(card.locator('.zone-details > .last-clean')).toBeVisible();
       await expectStill(page, card);
-      await expectMapInside(page, card);
+      await expectMapInside(page, card, DRAWN_MAP);
     });
 
     test('the history with all its cleans, and a long timeline', async ({ page }) => {
-      const card = await openPanel(page);
+      // The made state: the recorded cleans are too few to scroll on a 4K screen.
+      const card = await openPanel(page, { state: 'idle' });
       await tab(card, 'History').click();
       await card.getByRole('button', { name: 'Show older', exact: true }).click();
       await expect(card.locator('.record')).toHaveCount(24);
@@ -124,21 +127,23 @@ for (const screen of [
       await expect(card.locator('.record').last()).toBeInViewport({ ratio: 1 });
       await wheel(page, list, -10000);
       await expect.poll(() => scrolled(list)).toBe(0);
-      await card.locator('.record').nth(LONG).click();
+      await card.locator('.record').nth(MADE_LONG).click();
       await expect.poll(() => card.locator('.past-steps .step').count()).toBeGreaterThan(5);
       await expectStill(page, card);
     });
   });
 }
 
-// Low enough that the steps of a long clean do not fit their column. The cleans
-// here have no map ('no-map'), so the heading and the facts fit under the line
-// "No map" and only the steps of the timeline scroll beside them; with a map
-// they would not fit under it (cramped, history-map.spec.ts).
+// Low enough that the cleans do not fit List. The cleans here have no map
+// ('no-map'), so the heading and the facts fit under the line "No map" and the
+// steps of the timeline stand beside them; with a map they would not fit under
+// it (cramped, history-map.spec.ts). The recorded steps of such a clean fit
+// their column: that they scroll, and leave List alone, is pinned with a map
+// (history-wide.spec.ts).
 test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
   test.use({ viewport: { width: 1440, height: 660 } });
 
-  test('the list and the timeline each scroll alone', async ({ page }) => {
+  test('the list scrolls alone beside the timeline', async ({ page }) => {
     const card = await openPanel(page, { state: 'no-map' });
     await tab(card, 'History').click();
     await card.locator('.record').nth(LONG).click();
@@ -149,25 +154,20 @@ test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
     for (const part of ['.clean-facts', '.past-steps']) {
       expect(await overflows(card.locator(part))).toBe(false);
     }
-    for (const region of regions) {
-      expect(await overflows(region)).toBe(true);
-    }
-    for (const region of regions) {
-      const others = regions.filter((other) => other !== region);
-      const look = () =>
-        Promise.all(
-          others.map(async (other) => [await other.boundingBox(), await scrolled(other)]),
-        );
-      const before = await look();
-      await wheel(page, region, 100);
-      expect(await look()).toEqual(before);
-      expect(await page.evaluate(() => window.scrollY)).toBe(0);
-    }
+    expect(await overflows(regions[0]!)).toBe(true);
+    expect(await overflows(regions[1]!)).toBe(false);
+    const [list, steps] = regions;
+    const look = async () => [await steps!.boundingBox(), await scrolled(steps!)];
+    const before = await look();
+    await wheel(page, list!, 100);
+    expect(await look()).toEqual(before);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
-  // At 1440 x 900 the steps of the timeline scroll below its head; at 1440 x 660
-  // with a map the heading and the facts do not fit under it, and the clean
-  // scrolls as a whole in the third column (cramped).
+  // At 1440 x 900 the steps of the timeline are a region below its head (those of
+  // the recorded clean without a map fit it, so only List is scrolled there); at
+  // 1440 x 660 with a map the heading and the facts do not fit under it, and the
+  // clean scrolls as a whole in the third column (cramped).
   for (const [height, state, names] of [
     [900, 'no-map', ['List of cleans', 'Timeline']],
     [660, 'past-map', ['List of cleans', 'Clean']],
@@ -184,6 +184,9 @@ test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
         const region = card.getByRole('region', { name, exact: true });
         await region.focus();
         await expect(region).toBeFocused();
+        if (state === 'no-map' && name === 'Timeline') {
+          continue;
+        }
         await page.keyboard.press('End');
         await expect.poll(() => fromEnd(region)).toBeLessThan(1);
       }
@@ -394,15 +397,17 @@ async function expectPageScrolls(page: Page, card: Locator, last: Locator) {
   await expect(card.getByRole('region')).toHaveCount(0);
 }
 
-for (const { name, view, height } of [
-  { name: 'a low panel view', view: 'panel', height: 480 },
-  { name: 'a view other than the panel view', view: 'card', height: 900 },
+for (const { name, view, height, end } of [
+  // What ends lowest: the steps of the timeline in one column of the low panel,
+  // the parts of the dock in List in the card view.
+  { name: 'a low panel view', view: 'panel', height: 480, end: '.step' },
+  { name: 'a view other than the panel view', view: 'card', height: 600, end: '.parts .part' },
 ] as const) {
   test(`${name} scrolls the page`, { tag: '@desktop' }, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height });
     const card = await openPanel(page, { view });
     await loadedMap(card);
-    await expectPageScrolls(page, card, card.locator('.step').last());
+    await expectPageScrolls(page, card, card.locator(end).last());
   });
 }
 

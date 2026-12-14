@@ -2,7 +2,16 @@
 // and title, no frame inside a frame; only the warnings have their own colour.
 // The tabs are walked by their buttons, so that one added later is checked too.
 import type { RoborockDashboardCard } from '../src/card/element';
-import { drawn, expect, expectWarningInk, openDemo, setWidth, tabNames, test } from './card';
+import {
+  addFavorite,
+  drawn,
+  expect,
+  expectWarningInk,
+  openDemo,
+  setWidth,
+  tabNames,
+  test,
+} from './card';
 
 /** What each section, each title and each frame of the tab shown looks like. */
 const look = (panel: Element) => {
@@ -425,7 +434,9 @@ for (const [theme, secondary] of [
       inline: 0,
       rings: 0,
     };
-    for (const state of ['photos', 'warnings', 'cleaning'] as const) {
+    // `older-fails` is a made clean in progress whose steps have a problem, which
+    // the recorded one has none of.
+    for (const state of ['photos', 'warnings', 'cleaning', 'older-fails'] as const) {
       const card = await openDemo(page, { view: 'panel', state, theme });
       if (secondary !== null) {
         await page.evaluate((colour) => {
@@ -471,7 +482,12 @@ for (const [theme, secondary] of [
           seen.historyStats += await panel.locator('.zones-history .stat').count();
           await panel.locator('.back').click();
         }
-        if (name === 'Photos') {
+        // Only the Photos tab of the state `photos` has photos to walk over.
+        if (name === 'Photos' && (await panel.locator('.photo-tile').count()) > 0) {
+          // The recordings have no favorite: one is made, so that there is a star.
+          if ((await panel.locator('.photo-star').count()) === 0) {
+            await addFavorite(card, 0);
+          }
           // Only those the walk measures: a hidden one is not.
           seen.stars += await panel.locator('.photo-star svg.icon').filter({ visible: true }).count();
           seen.captions += await panel.locator('.photo-caption').filter({ visible: true }).count();

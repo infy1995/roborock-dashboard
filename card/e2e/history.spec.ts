@@ -8,7 +8,7 @@ import { expect, expectColour, expectWarningInk, openDemo, setNarrow, shot, test
 const NOON = new Date('2026-06-15T12:00:00Z');
 
 /** The row of the demo, newest first, of an interrupted clean. */
-const INTERRUPTED = 1;
+const INTERRUPTED = 5;
 
 async function openHistory(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
   await page.clock.setFixedTime(NOON);

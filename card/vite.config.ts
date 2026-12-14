@@ -32,7 +32,7 @@ export default defineConfig(({ command }) => ({
     },
   },
   test: {
-    include: ['src/**/*.test.{ts,tsx}'],
+    include: ['src/**/*.test.{ts,tsx}', 'demo/**/*.test.ts'],
     environment: 'jsdom',
     globals: true,
     setupFiles: ['src/testing/setup.ts'],

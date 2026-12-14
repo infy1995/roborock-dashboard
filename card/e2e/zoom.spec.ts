@@ -316,10 +316,10 @@ for (const view of ['card', 'panel'] as const) {
     const frame = card.locator('.map-view');
     const layer = card.locator('.map-zoom');
     for (const [width, height] of [
-      [408, 416],
+      [736, 496],
       [2000, 50],
     ]) {
-      if (width !== 408) {
+      if (width !== 736) {
         await showPicture(card, width, height);
       }
       await drawn(page);
@@ -398,7 +398,7 @@ test('the buttons lie inside the map of a narrow card', async ({ page }, testInf
 });
 
 /** The shape of the map of the demo, the proportions of its view in the card view. */
-const MAP_SHAPE = 408 / 416;
+const MAP_SHAPE = 736 / 496;
 
 /**
  * The whole map is drawn at 0.8 of what the view fits it in, in the middle, with a

@@ -1360,9 +1360,13 @@ Rules of the card:
 ([CONTRIBUTING.md](CONTRIBUTING.md#card-demo)): `card/demo/index.html` with the
 switches (one of them shows the card as a panel view does),
 `card/demo/main.ts`, which mounts the real element, and
-`card/demo/fake-hass.ts`, its stand-in for `hass`, fed from the payload
-examples. `card/vite.demo.config.ts` serves it. It is not part of the bundle or
-of the coverage, but `npm run verify` type-checks and lints it.
+`card/demo/fake-hass.ts`, its stand-in for `hass`. Its recorded states serve
+the scenario snapshots of `card/demo/scenarios/` through `card/demo/scenarios.ts`,
+which builds the registries, moves the times and finds the answer to each
+request; the others are made from the payload examples.
+`card/vite.demo.config.ts` serves it. It is not part of the bundle or of the
+coverage, but `npm run verify` type-checks and lints it and runs
+`card/demo/scenarios.test.ts`.
 
 `card/e2e/` holds the browser tests of the card
 ([CONTRIBUTING.md](CONTRIBUTING.md#browser-tests)): the specs, what they share

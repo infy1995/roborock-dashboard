@@ -3,10 +3,7 @@
 // failed gives back, and the keyboard on the tabs. What each block says, in each
 // state, is in the unit tests.
 import type { Locator } from '@playwright/test';
-import { expect, expectWarningInk, openDemo, shot, test } from './card';
-
-// The demo dates its cleans from now: with the date fixed, so are the times.
-const NOON = new Date('2026-06-15T12:00:00Z');
+import { expect, expectWarningInk, openDemo, RECORDED_AT, shot, test } from './card';
 
 /** Stage says that there is no map, and Details takes the rest of its column. */
 async function expectNoMap(card: Locator) {
@@ -16,14 +13,14 @@ async function expectNoMap(card: Locator) {
 }
 
 test('the card follows the vacuum to the end of its clean', async ({ page }) => {
-  await page.clock.setFixedTime(NOON);
+  await page.clock.setFixedTime(RECORDED_AT);
   const card = await openDemo(page);
-  await expect(card.locator('.this-clean-room')).toHaveText('Kitchen');
+  await expect(card.locator('.this-clean-room')).toHaveText('Hallway');
   await page.getByRole('button', { name: 'Next update' }).click();
   await expect(card.locator('.state-pill')).toHaveText('Docked');
   await expect(card.locator('.steps')).toHaveCount(0);
   await expect(card.locator('.last-clean-headline > span')).toHaveText([
-    'Today 08:45, 25 m² in 15 min',
+    'Today 18:22, 33 m² in 55 min',
     'Completed',
   ]);
   await expect(card.getByRole('button', { name: 'Details', exact: true })).toBeVisible();
@@ -43,7 +40,7 @@ async function expectParts(card: Locator) {
     'Dock brush',
     'Dock strainer',
   ]);
-  await expect(parts.locator('.part-left')).toHaveText(['88%', '94%', 'Replace', '58%', '70%', '31%']);
+  await expect(parts.locator('.part-left')).toHaveText(['72%', '64%', '41%', 'Replace', '78%', '57%']);
   await expect(async () => {
     const level = await parts.evaluateAll((rows) =>
       rows.map((row) => {
@@ -56,8 +53,8 @@ async function expectParts(card: Locator) {
     expect(new Set(level.map(([, right]) => right)).size).toBe(1);
   }).toPass({ timeout: 5000 });
   await expectWarningInk(parts.locator('.replace'));
-  await expect(parts.nth(2).locator('.part-bar')).toHaveAttribute('style', /--left: ?0;?$/);
-  await expect(parts.nth(4).locator('.part-bar')).toHaveAttribute('style', /--left: ?0\.7;?$/);
+  await expect(parts.nth(3).locator('.part-bar')).toHaveAttribute('style', /--left: ?0;?$/);
+  await expect(parts.nth(4).locator('.part-bar')).toHaveAttribute('style', /--left: ?0\.78;?$/);
 }
 
 test('Stage says No map', async ({ page }, testInfo) => {
@@ -94,7 +91,7 @@ test('a map picture that cannot be loaded gives its room back', async ({ page })
 
 test('the keyboard reaches the tabs, and shows where it is', async ({ page }) => {
   const card = await openDemo(page);
-  await expect(card.locator('.this-clean-room')).toHaveText('Kitchen');
+  await expect(card.locator('.this-clean-room')).toHaveText('Hallway');
   // From the last switch of the page into the card.
   await page.getByRole('button', { name: 'Next update' }).focus();
   await page.keyboard.press('Tab');
