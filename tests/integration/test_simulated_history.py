@@ -17,6 +17,7 @@ import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from roborock.map.map_parser import MapParser, MapParserConfig
 
 from tests.sim.core import Simulated
 from tests.sim.history import (
@@ -27,7 +28,7 @@ from tests.sim.history import (
     build_history,
     past_cleans,
 )
-from tests.sim.house import BEDROOM, HOUSE
+from tests.sim.house import BEDROOM, HOUSE, KITCHEN, MapState
 from tests.sim.script import ZONE, Script
 from tests.sim.vacuum import SimulatedVacuum
 from tests.sim.websocket import Subscription, steps, within
@@ -279,3 +280,55 @@ async def test_zone_clean_record(
     start = [e for e in events if e["type"] == "clean_start"][1]
     assert start["values"]["252"] == ZONE
     assert any(e["type"] == "state_change" and e["values"]["112"] == 17 for e in events)
+
+
+def test_a_map_without_obstacles_is_read_by_core_parser() -> None:
+    # Every past map but one has an empty block of obstacles.
+    parsed = MapParser(MapParserConfig()).parse(
+        HOUSE.map_bytes(MapState(path=HOUSE.sweep(KITCHEN), obstacles=()))
+    )
+    assert parsed is not None
+    assert parsed.image_content is not None
+    assert parsed.image_content.startswith(b"\x89PNG")
+
+
+async def ask_map(client: Any, simulated: Simulated, record_id: int) -> dict[str, Any]:
+    await client.send_json_auto_id(
+        {
+            "type": "roborock_dashboard/record_map",
+            "entity_id": simulated.vacuum_entity_id,
+            "record_id": record_id,
+            "fetch": True,
+        }
+    )
+    answer = await within(client.receive_json(), lambda: f"the map of {record_id}")
+    assert answer["success"], answer
+    result: dict[str, Any] = answer["result"]
+    return result
+
+
+async def test_past_maps_of_the_home(
+    hass: HomeAssistant,
+    simulated: Simulated,
+    freezer: FrozenDateTimeFactory,
+    hass_ws_client: Any,
+) -> None:
+    vacuum = simulated.vacuum
+    seen = newest(vacuum, avoid_count=len(HOUSE.obstacles))
+    zone = newest(vacuum, clean_type=ZONE)
+    client = await hass_ws_client(hass)
+    script = Script(hass, simulated, freezer)
+    for record_id, pins in ((seen, len(HOUSE.obstacles)), (zone, 0)):
+        await script.settle()
+        await ask_record(client, simulated, record_id, fetch=True)
+        await script.settle()
+        past = await ask_map(client, simulated, record_id)
+        assert ("get_clean_record_map", {"start_time": record_id}) in vacuum.sent
+        assert past["status"] == "ready", past
+        # Each map by its own record: only yesterday's full clean has pins (a
+        # wrong key would get the house's fallback, with all of them).
+        items = (past.get("obstacles") or {}).get("items") or []
+        assert len(items) == pins
+        assert sum(i["photo_uid"] is not None for i in items) == sum(
+            o.photo_id is not None for o in HOUSE.obstacles[:pins]
+        )
