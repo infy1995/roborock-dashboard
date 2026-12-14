@@ -109,7 +109,19 @@ state of a board says so (FRONTEND rule 10).
   `fetch`, for a record the history holds and the robot lists; it waits for a
   map request of the same record, is told `busy` instead of abandoning
   anything, and with `fetch: false` asks nothing; during a pause the map stays
-  `pending` and the open may be the probe. A map answer is final: none (an error
+  `pending` and the open may be the probe.
+- A user's open may ask for the map also before a record's second read (while
+  the dock works, or after it), for a record whose clean has ended: the live timeline holds its steps with a
+  task end of its own and no cleaning after it. That request is `early`, decided
+  when it starts: its map is kept, also if a new clean started while it ran. One
+  that brings no map to keep leaves no trace: no timeout counted towards the
+  pause (a probe starts its step again), no retry, nothing given up, no maps
+  stopped on a sign; the open is told `busy`, and the background asks once the
+  record is read for good. An error, empty or unreadable answer still counts as
+  an answer of the robot: it breaks the row of timeouts and ends a pause. Only
+  `unknown_method` still stops the maps. The
+  rules below on answers and silence are for requests that are not early.
+- A map answer is final: none (an error
   answer, an empty or unreadable map) gives up that record, `unknown_method`
   stops the maps of that vacuum for the run (python-roborock 7.26.1 delivers
   neither on the map channel: they come as silence, and the stop on a sign

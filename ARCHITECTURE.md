@@ -299,7 +299,14 @@ the cached record as it is, or `unavailable` without one, and asks again, for a
 timeline typically after the history push that its arrival sends.
 
 The answer adds `dust_count_supported`, read from the source, `timeline_status`
-and the cached `events` (`websocket.py`), and the room names of the record's map
+and the cached `events` (`websocket.py`). Without a cached timeline, the clean
+that just ended gets the live steps held in memory
+(`VacuumManager.record_live_steps`, one debug line per command, served or why
+not): when no clean is in progress and the live timeline begins at the record's
+`begin` (its id without one) and holds events
+(`CleanActivity.not_the_steps_of`). Its status is then `ready`, also for a
+given-up timeline; nothing is stored, the history's read replaces them, and the
+next clean or a restart ends it. The answer also has the room names of the record's map
 (`record_rooms`) and the entity id of core's image entity of that map
 (`record_map_entity`); all are taken when answering and not stored with the record.
 
@@ -548,7 +555,7 @@ request in flight`), a record asked on demand waits for it too (again while anot
 obstacle is told `busy`.
 
 A map that came is kept (`async_add`) only if the history still holds the record
-and it is final; a rotated map is kept without pins. What the robot answers
+and it is final, or the request was early (below); a rotated map is kept without pins. What the robot answers
 decides. A record is given up for the run (`_maps_given_up`, with the reason
 logged; kept in `PhotoRun` by vacuum hash, so a reload keeps it) when the robot
 answered with no map (`PastMapUnavailable`: an error answer of the robot, an
@@ -592,13 +599,26 @@ order (`_past_map_answer`):
 6. `_map_busy`: a live read, a history request or another photo or map
    request in flight; a clean in progress whose begin
    is not known or that is this very record; the dock work; a failed core
-   update; a record still read again after the dock work; or a pause whose
-   probe went in this step: `busy`;
+   update; a record still read again after the dock work whose clean has not
+   ended either (`CleanActivity.why_not_ended`: the live steps are its own and
+   hold a task end with no cleaning after it); or a pause whose probe went in
+   this step: `busy`;
 7. otherwise the job starts, with the claim without queueing (refused: `busy`),
    and the answer waits for it with `asyncio.wait`, so a caller that goes away
    cancels nothing. A request that timed out and is asked again answers `busy`
    (the robot did not answer). During a pause the map stays `pending`, so the
    card still opens it as the probe.
+
+A request for a record that is not final when it starts is `early`, made after
+the end of the task while the dock may still work (the dock tail stops it only
+until the task ended). Its map is kept although the record is not final, also
+if a new clean started meanwhile. One that brings no map to keep (an error,
+empty or unreadable answer, silence, a failure of ours, a refused write) counts
+nothing, gives nothing up and sets no retry (`_no_early_map`), and is answered
+`busy`, "no map before the record's second read". An error, empty or unreadable
+answer still counts as an answer of the robot (it breaks the row of timeouts
+and ends a pause), and only `unknown_method` stops the maps. A live read waits for it and abandons it as any other map request. The
+background stays with final records and an idle robot.
 
 Nothing there is queued or abandoned, and it also runs during a clean, for an
 older finished one. The `record` command adds `past_map` read with

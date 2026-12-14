@@ -193,6 +193,9 @@ class VacuumManager:
         self._maps_unkept: dict[int, str] = {}
         # Records whose last map request got no answer, and why: asked again.
         self._maps_silent: dict[int, str] = {}
+        # Records whose request made before their second read brought no map:
+        # it gives nothing up; kept only for that request's answer.
+        self._maps_early_failed: set[int] = set()
         # What was last logged as not asked in the background, by reason (on change).
         self._maps_skip_logged: dict[str, tuple[int, int, int]] = {}
         # Whether "switched off" was logged for the option as it stands.
@@ -318,6 +321,34 @@ class VacuumManager:
                 type(err).__name__,
             )
             return {}
+
+    def record_live_steps(
+        self, record_id: int, record: CleanRecordDetail
+    ) -> list[CleanTimelineEvent] | None:
+        """Return the live steps if they are those of a record; log the answer.
+
+        For the clean that just ended, whose past timeline is not read while the
+        dock works. ``None`` if the live timeline in memory is not of this clean.
+        Nothing is stored.
+        """
+        timeline = self.live.timeline
+        # The id of a record is the time its clean began.
+        begin = record.begin or record_id
+        if reason := self._activity.not_the_steps_of(timeline, begin):
+            _LOGGER.debug(
+                "Live steps not served for record %s of %s: %s",
+                record_id,
+                short_id(self.duid),
+                reason,
+            )
+            return None
+        _LOGGER.debug(
+            "Record %s of %s served with the live steps: %d events",
+            record_id,
+            short_id(self.duid),
+            len(timeline.events),
+        )
+        return timeline.events
 
     def _map_entity(  # noqa: PLR0911 - one return per reason
         self, map_flag: int | None
@@ -1542,14 +1573,16 @@ class VacuumManager:
     def _start_past_map(self, record_id: int, begin: int) -> asyncio.Task[None] | None:
         """Start the one past map request of this vacuum.
 
-        Only with the one photo or map job of the run for all vacuums, which it
-        does not queue for. The claim is released however the task ends. ``None``
-        when refused; the task also when it finished at once, which then never
-        took the slot.
+        It is ``early`` if the record is not read for good when it starts: its
+        clean ended, but its second read is still to come. Only with the one
+        photo or map job of the run for all vacuums, which it does not queue
+        for. The claim is released however the task ends. ``None`` when refused;
+        the task also when it finished at once, which then never took the slot.
         """
         if (claim := self.photos.claim(queue=False)) is None:
             return None
-        run = self._fetch_past_map(record_id, begin)
+        early = not self.history.is_final(record_id)
+        run = self._fetch_past_map(record_id, begin, early)
         try:
             task = self.entry.async_create_background_task(
                 self.hass, run, f"{DOMAIN} past map {short_id(self.duid)}"
@@ -1566,14 +1599,23 @@ class VacuumManager:
             task.add_done_callback(self._map_done)
         return task
 
-    async def _fetch_past_map(self, record_id: int, begin: int) -> None:
+    async def _fetch_past_map(self, record_id: int, begin: int, early: bool) -> None:
         """Read the map of a record and keep it; never raises.
 
         A cancelled job counts nothing; a write of the store that began goes on
-        to its end (the store sees to that).
+        to its end (the store sees to that). Silence or a failure of an
+        ``early`` request says nothing yet: nothing of it is counted, given up
+        or asked again, and only a robot without the command stops the maps.
         """
         short = short_id(self.duid)
         _LOGGER.debug("Past map of %s: fetching record %s", short, record_id)
+        if early:
+            _LOGGER.debug(
+                "Past map of %s: record %s asked before its second read",
+                short,
+                record_id,
+            )
+        self._maps_early_failed.discard(record_id)
         self._maps_unkept.pop(record_id, None)
         self._maps_silent.pop(record_id, None)
         pause = self.photos.pause
@@ -1585,12 +1627,16 @@ class VacuumManager:
             self.photos.give_back(probe)
             raise
         except RobotTimeout:
-            self._map_timed_out(record_id, proofs, probe)
+            if early:
+                self.photos.note_no_outcome(probe)
+                self._no_early_map(record_id, "the robot did not answer")
+            else:
+                self._map_timed_out(record_id, proofs, probe)
             return
         except PastMapUnavailable as err:
             # An answer is final: this record has no map (also an error answer).
             self.photos.note_answer(proof=False)
-            self._give_up_map(record_id, f"no map: {err.reason}")
+            self._give_up_map(record_id, f"no map: {err.reason}", early)
             return
         except PastMapsRefused:
             self.photos.note_answer(proof=False)
@@ -1598,7 +1644,7 @@ class VacuumManager:
             return
         except PastMapsUnsupported:
             self.photos.give_back(probe)  # nothing was sent
-            self._give_up_map(record_id, "not supported")
+            self._give_up_map(record_id, "not supported", early)
             return
         except Exception as err:
             # A failure of the library or the connection, no answer: only the
@@ -1606,12 +1652,16 @@ class VacuumManager:
             # two such ends behind the others); it counts nothing towards the
             # pause, and a probe starts its step again.
             self.photos.note_no_outcome(probe)
-            self._map_again(record_id, f"the request failed: {type(err).__name__}")
+            why = f"the request failed: {type(err).__name__}"
+            if early:
+                self._no_early_map(record_id, why)
+            else:
+                self._map_again(record_id, why)
             return
         self.photos.note_answer(proof=False)
         pause.maps_received = True
         pause.map_retries.pop(record_id, None)
-        await self._keep_past_map(record_id, found)
+        await self._keep_past_map(record_id, found, early)
 
     def _map_timed_out(self, record_id: int, proofs: int, probe: bool) -> None:
         """A map request timed out: asked again, or no map is taken to be there.
@@ -1650,7 +1700,20 @@ class VacuumManager:
             "Past maps of %s: stopped for this run: %s", short_id(self.duid), reason
         )
 
-    def _give_up_map(self, record_id: int, reason: str) -> None:
+    def _no_early_map(self, record_id: int, why: str) -> None:
+        """A request made before the second read brought no map to keep."""
+        self._maps_early_failed.add(record_id)
+        _LOGGER.debug(
+            "Past map of %s: no map of record %s before its second read: %s",
+            short_id(self.duid),
+            record_id,
+            why,
+        )
+
+    def _give_up_map(self, record_id: int, reason: str, early: bool = False) -> None:
+        if early:
+            self._no_early_map(record_id, reason)
+            return
         self._maps_given_up[record_id] = reason
         self.photos.pause.map_retries.pop(record_id, None)
         _LOGGER.debug(
@@ -1660,8 +1723,14 @@ class VacuumManager:
             reason,
         )
 
-    async def _keep_past_map(self, record_id: int, found: PastMap) -> None:
-        """Keep a map that came, if its record still wants it."""
+    async def _keep_past_map(
+        self, record_id: int, found: PastMap, early: bool = False
+    ) -> None:
+        """Keep a map that came, if its record still wants it.
+
+        ``early``: the request was made after the clean ended, so its map is
+        that of the whole clean, also if a new clean started meanwhile.
+        """
         short = short_id(self.duid)
         if self._stopped:
             return
@@ -1673,7 +1742,7 @@ class VacuumManager:
                 record_id,
             )
             return
-        if not self.history.is_final(record_id):
+        if not early and not self.history.is_final(record_id):
             # Made while the dock still worked: the clean is not over for it.
             self._maps_unkept[record_id] = "not stored: not read for good yet"
             _LOGGER.debug(
@@ -1687,10 +1756,10 @@ class VacuumManager:
                 record_id, found.png, found.obstacles, unix_now()
             )
         except Exception as err:
-            self._give_up_map(record_id, f"not stored: {type(err).__name__}")
+            self._give_up_map(record_id, f"not stored: {type(err).__name__}", early)
             return
         if not kept:
-            self._give_up_map(record_id, "not stored: refused or known before")
+            self._give_up_map(record_id, "not stored: refused or known before", early)
             return
         _LOGGER.debug("Past map of %s: stored (%d bytes)", short, len(found.png))
         if found.obstacles is None:
@@ -1755,7 +1824,9 @@ class VacuumManager:
         option on, when nothing else of this vacuum is in flight (a past map
         request for the same record is waited for, any other request is not
         abandoned), the run's photo or map job is free and the record is read
-        for good. Such a request is the one request of this vacuum. Never raises.
+        for good or its clean has ended (``why_not_ended``), then also while the
+        dock works. Such a request is the one request of this vacuum. Never
+        raises.
         """
         answer = self._past_map_answer(record_id, fetch)
         if isinstance(answer, PastMapAnswer):
@@ -1785,6 +1856,8 @@ class VacuumManager:
             return self._map_refused("unavailable", "maps stopped for this run")
         if (why := self._maps_silent.get(record_id)) is not None:
             return self._map_refused("busy", why)
+        if record_id in self._maps_early_failed:
+            return self._map_refused("busy", "no map before the record's second read")
         return self._map_refused("busy", "the request was abandoned")
 
     def _begin_of(self, record_id: int) -> int:
@@ -1846,8 +1919,12 @@ class VacuumManager:
             return "obstacle photo request in flight"
         if self._map_task is not None:
             return "past map request for another record in flight"
-        if not self.history.is_final(record_id):
-            return "the record is read again after the dock work"
+        if not self.history.is_final(record_id) and (
+            why := self._activity.why_not_ended(
+                self.live.timeline, self._begin_of(record_id)
+            )
+        ):
+            return f"the record is read again after the dock work: {why}"
         # During a pause only as its probe.
         return self.photos.pause_blocker()
 

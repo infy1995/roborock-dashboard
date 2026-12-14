@@ -18,6 +18,12 @@ changes bump the minor version.
 - **Diagnostics.** Diagnostics can be downloaded from Settings > Devices &
   services > Roborock Dashboard (three dots menu), to attach to an issue. They
   hold no device ids, room names or photos.
+- **Steps and map of the clean that just ended, without waiting for the dock.**
+  Opening it while the dock still empties or washes used to show neither for
+  about five minutes. Its steps now come from what was read during the clean
+  (maybe without the last ones of the dock), and its map can be asked for once
+  the integration has read that the clean's task ended. If you open it earlier,
+  no map comes: open the clean again.
 
 ### Changed
 

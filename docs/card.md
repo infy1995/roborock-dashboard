@@ -142,7 +142,9 @@ example "Today 16:15, 25 m² in 15 min"), and how it ended, as an icon with its
 word. "Details" opens that clean in the history. Below the headline are its
 steps as the history has them: its last room with the newest small steps, and
 "Show earlier" for the rest on a phone, while a wider card shows all of them.
-They are read from what the integration stored, without asking the robot, so
+They are read from what the integration stored, without asking the robot (for the
+clean that just ended, from the steps it read while the clean ran, maybe without
+the last ones of the dock), so
 they are missing while the timeline of the clean has not been read yet or cannot
 be read, and for a robot without timelines of past cleans. While the history is
 still empty the card says so, or that older cleans are being loaded.
@@ -403,6 +405,10 @@ photo" for one deleted since. A saved photo can be added to favorites and
 deleted there. The card never asks the robot for the photo of an obstacle of a
 past clean.
 
+The clean that just ended can get its map while the dock still empties or
+washes: the integration has to have read that the clean's task ended. Opened
+earlier, the clean gets no map then; open it again.
+
 With the option "Keep maps of past cleans" on, the integration reads and keeps
 the maps of the cleans of the history that the robot still lists in the
 background, also after a restart. When you select a clean
@@ -437,6 +443,10 @@ steps it may say:
 
 A robot without timelines of past cleans (see
 [Robot support](entities.md#robot-support)) has no such section.
+
+The clean that just ended shows the steps the integration read while it ran,
+without waiting for the dock; they may lack the last steps of the dock until the
+timeline of the past clean is read.
 
 The [history](entities.md#clean-history) reads the timelines in the background.
 Selecting a clean whose timeline is still missing also asks the robot for it,
