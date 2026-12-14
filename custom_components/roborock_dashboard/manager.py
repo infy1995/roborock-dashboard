@@ -1712,6 +1712,9 @@ class VacuumManager:
             return self._map_refused("unavailable", f"given up: {why}")
         if (why := self._maps_unkept.get(record_id)) is not None:
             return self._map_refused("unavailable", why)
+        if self._maps_stopped:
+            # This request stopped them (unknown_method, or silence on a sign).
+            return self._map_refused("unavailable", "maps stopped for this run")
         if (why := self._maps_silent.get(record_id)) is not None:
             return self._map_refused("busy", why)
         return self._map_refused("busy", "the request was abandoned")

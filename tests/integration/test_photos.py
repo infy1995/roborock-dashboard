@@ -1275,9 +1275,10 @@ async def test_a_photo_request_that_fails_on_our_side_is_asked_again(
     assert f"Obstacle photo of {SHORT} given up: code 49" not in caplog.messages
 
 
-async def test_an_unreadable_map_forgets_a_photo_waiting_to_be_asked_again(
+async def test_an_unreadable_map_keeps_a_photo_s_retry_but_not_its_wait(
     setup: Setup,
 ) -> None:
+    """Nothing is known of the map: the tab's question goes, the retry stays."""
     setup.robot.refs = setup.robot.refs[:1]
     setup.robot.errors["photo"] = [PhotoTimeout()]
     assert await setup.poll() == ["enabled"]
@@ -1286,3 +1287,6 @@ async def test_an_unreadable_map_forgets_a_photo_waiting_to_be_asked_again(
     setup.robot.map_error = RuntimeError("unreadable")
     # No photo is known to wait now: the question for the Photos tab goes.
     assert await setup.poll(seconds=700) == ["enabled"]
+    assert uid(0) in pause_of(setup).photo_retries  # kept for a readable map
+    setup.robot.map_error = None
+    assert await setup.poll() == [f"photo {IDS[0]}"]

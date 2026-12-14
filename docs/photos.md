@@ -64,7 +64,9 @@ that vacuum's photo and map requests for 5 minutes, and then sends one request
 to try. If the robot answers, everything goes on as before; if not, the next
 pause is longer: 10, then 20, then 30 minutes at most, each time with one try.
 A new map of the vacuum in Home Assistant shows that the connection works again
-and ends a pause at once. Other vacuums are not held back.
+and ends a pause at once, once until the robot answers again; a new map that
+comes while the try is under way counts only if the try gets no answer. Other
+vacuums are not held back.
 
 - During a pause, selecting an obstacle, or opening a past clean, may be that one
   try. Otherwise the card says that the vacuum is busy: try again later.

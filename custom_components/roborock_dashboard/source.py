@@ -296,13 +296,16 @@ def robot_answered(err: RoborockException) -> bool:
 
 # The texts of the library's own failures (see above).
 _FAILURE_TEXTS = (
-    "No available connection",
-    "Unexpected error",
-    "Failed to ",
-    "Command timed out",
-    "Not connected",
-    "Network info failed",
-    "Error connecting",
+    "No available connection to send command",
+    "Unexpected error: ",
+    "Command timed out after ",
+    "Failed to publish MQTT message: ",
+    "Failed to encode MQTT message: ",
+    "Failed to send message: ",
+    "Failed to connect to device with any known protocol",
+    "Not connected to device",
+    "Network info failed for device ",
+    "Error connecting to local device ",
 )
 
 

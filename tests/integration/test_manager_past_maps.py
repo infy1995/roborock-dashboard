@@ -1323,18 +1323,19 @@ async def test_a_vacuum_with_a_kept_map_gives_up_only_the_record(
     run(setup).pauses.clear()
     await setup.reload()
     assert not pause_of(setup).maps_received
-    await news(setup, N1, N2)
-    setup.robot.errors["map"] = [timeout(), None, timeout()]
+    await news(setup, N2)
+    setup.robot.errors["map"] = [timeout(), timeout()]
     assert await setup.poll() == [f"map {N2}"]
+    # The sign is a new core map; no other past map is fetched meanwhile.
     setup.robot.core_map = b"a new core map"
-    assert await setup.poll() == [f"map {N1}"]
-    assert maps(setup).get(N1) is not None
     assert await setup.poll(seconds=300) == [f"map {N2}"]
     assert f"Past map of {SHORT}: given up record {N2}: {NO_ANSWER}" in (
         caplog.messages
     )
     assert not setup.manager._maps_stopped
-    assert pause_of(setup).row == 0
+    assert not pause_of(setup).maps_received
+    assert maps(setup).get(OLD) is not None
+    assert pause_of(setup).row == 1  # the second timeout did not count
     assert pause_of(setup).map_retries == {}
 
 
@@ -1370,6 +1371,7 @@ async def test_without_a_sign_between_them_the_record_is_not_given_up(
 async def test_a_robot_that_does_not_know_the_command_stops_the_maps(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
+    """For a library that delivers the answer; 7.26.1's map channel does not."""
     await news(setup, N1, N2)
     setup.manager.photos.note_timeout()
     setup.robot.errors["map"] = [PastMapsRefused("unknown_method")]
@@ -1471,4 +1473,25 @@ async def test_a_map_probe_given_up_on_a_sign_ends_the_probe(
     pause = pause_of(setup)
     assert not pause.probe_in_flight
     assert pause.level == 0  # its step starts again
+    assert setup.manager.photos.pause_seconds_left() == 300
     assert caplog.messages.count(PROBE.format("past map")) == 1
+
+
+@pytest.mark.parametrize("sign", [False, True])
+async def test_an_open_that_stopped_the_maps_is_unavailable(
+    setup: Setup, sign: bool
+) -> None:
+    """unknown_method, or silence on a sign for a vacuum without maps."""
+    await news(setup, N2)
+    if sign:
+        setup.robot.errors["map"] = [timeout(), timeout()]
+        assert await setup.poll() == [f"map {N2}"]
+        setup.robot.core_map = b"a new core map"
+        assert await setup.poll() == []  # seen; the record waits for its time
+    else:
+        setup.robot.errors["map"] = [PastMapsRefused("unknown_method")]
+    answer = await asked(setup, N2)  # this request stops the maps
+    assert answer == PastMapAnswer("unavailable")
+    assert answer.reason == "maps stopped for this run"
+    assert setup.manager._maps_stopped
+    assert setup.robot.maps().count(N2) == 1 + sign

@@ -413,15 +413,17 @@ Maps of past cleans:
   map as `pending` (not for one that reports `unavailable`, as with the option
   off), and shows
   [the map of the clean](card.md#map-of-the-clean) above its details.
-- A map the robot does not answer for is asked again later, after a pause when
-  several requests in a row get no answer
-  ([When the robot does not answer](photos.md#when-the-robot-does-not-answer)).
+- A map of a clean that is new since the start, which the robot does not
+  answer for, is asked again later, after a pause when several requests in a
+  row get no answer
+  ([When the robot does not answer](photos.md#when-the-robot-does-not-answer));
+  another clean's map only when it is opened again.
   A clean's map is given up when its request times out a second time and the
   cloud connection was seen working in between (a photo came, or Home
   Assistant got a new map of the vacuum), for a vacuum that has kept or received
-  other maps; one with none gets no more map requests then. A robot that answers
-  that it does not know the request gets no more of them either, until Home
-  Assistant restarts. A restart or a reload of the integration (any change of the options) between
+  other maps; one with none gets no more map requests then, until Home
+  Assistant restarts. (With the installed library an error answer of the robot
+  to a map request, also that it does not know it, arrives as no answer.) A restart or a reload of the integration (any change of the options) between
   a clean and the read of its map leaves that clean without a map until a client
   asks for it with a `record_map` request.
 - A map is a picture of your home. The pictures are in the `roborock_dashboard`

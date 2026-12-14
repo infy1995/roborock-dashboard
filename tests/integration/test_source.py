@@ -889,6 +889,7 @@ ROBOT_ANSWERS = [
     RoborockException("Invalid V1 message format: missing 'result' in data point"),
     RoborockException("get_random_pkey response did not contain a public key"),
     RoborockException("a made-up error text of the robot"),
+    RoborockException("Failed to get photo"),
 ]
 OUR_FAILURES = [
     RoborockException("No available connection to send command"),
@@ -1208,7 +1209,11 @@ async def test_a_map_timeout_is_a_robot_timeout_not_a_photo_one() -> None:
 
 
 async def test_a_robot_that_does_not_know_the_map_command_refuses_past_maps() -> None:
-    """``unknown_method``, as the library raises it for the answer."""
+    """``unknown_method``, if the channel delivers it (7.26.1's map channel does not).
+
+    The stand-in channel raises what the library raises for such a reply on its
+    RPC channels; ``test_core_compat.py`` pins that the map channel drops it.
+    """
     error = RoborockUnsupportedFeature("not recognized")
     api, _ = make_map_api(answer=error)
     with pytest.raises(PastMapsRefused) as raised:

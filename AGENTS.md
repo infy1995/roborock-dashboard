@@ -104,7 +104,9 @@ state of a board says so (FRONTEND rule 10).
   anything, and with `fetch: false` asks nothing; during a pause the map stays
   `pending` and the open may be the probe. A map answer is final: none (an error
   answer, an empty or unreadable map) gives up that record, `unknown_method`
-  stops the maps of that vacuum for the run; a map request that failed on our
+  stops the maps of that vacuum for the run (python-roborock 7.26.1 delivers
+  neither on the map channel: they come as silence, and the stop on a sign
+  covers a robot without past maps); a map request that failed on our
   side gives nothing up and is asked again. A map request without an answer is
   asked again on the same steps as a photo; a timeout counts towards the pause,
   unless a sign that MQTT works (a

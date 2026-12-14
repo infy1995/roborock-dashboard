@@ -351,7 +351,7 @@ is waited for.
 
 | Code | When |
 | --- | --- |
-| `busy` | A request is in the way, see above, the request was abandoned, or the robot did not answer it in time (it is asked again later). |
+| `busy` | A request is in the way, see above, the request was abandoned, or it got no answer: the robot did not answer in time, or the request failed in Home Assistant or the library. The integration asks again by itself only for the cleans that are new since the start (its background maps); for another clean send `record_map` again later. |
 | `not_found` | The history does not hold this `record_id` ("Record not found"). |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none ("Vacuum not found"). A map that will not come is not an error: it is the status `unavailable`. |
 
@@ -485,8 +485,8 @@ demand.
 | Code | When |
 | --- | --- |
 | `not_found` | No obstacle of the current map has a photo with this `uid`. |
-| `busy` | Another request is in the way, see above; the robot did not answer in time (the photo is asked again later); or the vacuum's photo and map requests are paused and this step's one probe went. |
-| `no_photo` | The robot gave no picture, or it has none of this photo, or this photo failed too often and is not asked again in this run. |
+| `busy` | Another request is in the way, see above; the request got no answer (the robot did not answer in time, or it failed in Home Assistant or the library: with "Save obstacle photos" on the integration asks again by itself, otherwise ask again); or the vacuum's photo and map requests are paused and this step's one probe went. |
+| `no_photo` | The robot gave no picture or answered with an error (one of 3 tries: a later request may still get it), it has none of this photo, or this photo failed 3 times and is not asked again in this run. |
 | `unavailable` | It cannot be asked now: the vacuum is not loaded or `entity_id` matches none ("Vacuum not found"), the last update of the core Roborock integration failed, the robot or the library has no obstacle photos, the map cannot be read, or the integration is stopping. |
 
 The message of an error is `No photo of this obstacle now: <reason>`, with a

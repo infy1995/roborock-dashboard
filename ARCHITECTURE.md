@@ -363,7 +363,16 @@ and the texts of no connection, a publish or connect that failed, a timeout and
 an unexpected error (`_FAILURE_TEXTS`). Everything else is an answer. The texts
 are pinned in `tests/integration/test_core_compat.py`. A photo's error answer, an answer that
 is not bytes and a picture that cannot be read are `PhotoRefused`; a map's error
-answer is `PastMapUnavailable("error answer")`.
+answer is `PastMapUnavailable("error answer")`. The photo (blob) and map channels
+of python-roborock 7.26.1 decode only frames of a picture or a map
+(`create_blob_response_decoder`, `create_map_response_decoder`, pinned in
+`tests/integration/test_core_compat.py`), so there the robot's error answer to
+`get_photo` or `get_clean_record_map`, `unknown_method` too, is dropped and the
+request ends as a timeout: `PhotoRefused` then comes from the key request and
+unreadable answers, and `PastMapsRefused` and the map's error answer stay for a
+library that delivers them. A robot without past maps is found by the stop on a
+sign (below). Reading them would need our own decoder on the map channel, a
+private use like the photo's joining decoder; not done.
 
 The signs that MQTT works (`RequestPause.proofs`) are a photo answered (the
 picture or none; a photo comes over MQTT only; an error answer is no sign, as it

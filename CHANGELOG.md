@@ -44,11 +44,15 @@ changes bump the minor version.
   stopped all photos, until Home Assistant restarted. Now three unanswered
   requests in a row pause that vacuum's photo and map requests for 5 minutes,
   then 10, 20 and at most 30, with one try after each; a new map from the robot
-  ends a pause at once, and other vacuums are not held back. A photo that did
+  ends a pause at once (once until the robot answers again; a map that comes
+  during the try counts only if the try gets no answer), and other vacuums are
+  not held back. A photo that did
   not come is asked again while its obstacle is on the map; one the robot says
   it does not have is not, and one it answers with an error is given up after 3
-  tries. Selecting an obstacle whose photo did not come now says that the
-  vacuum is busy, not that there is no photo: try again later.
+  tries. Maps of the cleans that are new since the start are asked again by
+  themselves; another clean's map when it is opened again. Selecting an
+  obstacle whose photo did not come now says that the vacuum is busy, not that
+  there is no photo: try again later.
 
 ### Fixed
 

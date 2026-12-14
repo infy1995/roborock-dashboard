@@ -4,6 +4,7 @@ import importlib
 import inspect
 import json
 import re
+from collections.abc import Callable
 from dataclasses import fields
 from datetime import timedelta
 from types import SimpleNamespace
@@ -32,11 +33,17 @@ from roborock.exceptions import (
     RoborockUnsupportedFeature,
 )
 from roborock.mqtt import health_manager
-from roborock.protocols.v1_protocol import decode_rpc_response
+from roborock.protocols.v1_protocol import (
+    SecurityData,
+    create_blob_response_decoder,
+    create_map_response_decoder,
+    decode_rpc_response,
+)
 from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.roborock_typing import RoborockCommand
 from vacuum_map_parser_base.map_data import MapData
 
+from custom_components.roborock_dashboard import source as source_module
 from custom_components.roborock_dashboard.const import PAUSE_AFTER_TIMEOUTS
 from custom_components.roborock_dashboard.source import (
     RawCommandSource,
@@ -191,6 +198,8 @@ def _robot_response(answer: dict[str, object]) -> RoborockMessage:
         ({"result": "retry"}, RoborockException, str),
         ({"error": None}, RoborockException, str),
         ({"error": "a made-up text"}, RoborockException, str),
+        # A robot's text that begins like one of the library's own: an answer.
+        ({"error": "Failed to get photo"}, RoborockException, str),
     ],
 )
 def test_library_raises_the_robot_s_error_answers_as_the_source_tells_them(
@@ -206,16 +215,8 @@ def test_library_raises_the_robot_s_error_answers_as_the_source_tells_them(
     # The library's own failures are texts of their own (``_FAILURE_TEXTS``).
     library = inspect.getsource(v1_channel) + inspect.getsource(mqtt_channel)
     library += inspect.getsource(local_channel)
-    for text in (
-        'RoborockException("No available connection to send command")',
-        'RoborockException(f"Unexpected error: {e}")',
-        'RoborockException(f"Command timed out after {_TIMEOUT}s")',
-        'RoborockException(f"Failed to publish MQTT message: {e}")',
-        'RoborockConnectionException("Not connected to device")',
-        'RoborockException(f"Network info failed for device',
-        'RoborockException(f"Error connecting to local device',
-    ):
-        assert text in library, text
+    for text in source_module._FAILURE_TEXTS:
+        assert f'Exception("{text}' in library or f'Exception(f"{text}' in library, text
     assert not robot_answered(
         RoborockException("No available connection to send command")
     )
@@ -258,3 +259,29 @@ def test_core_updates_a_cleaning_vacuum_every_15_or_30_seconds() -> None:
     # docs and the quality scale say so.
     assert timedelta(seconds=15) == core_const.V1_LOCAL_IN_CLEANING_INTERVAL
     assert timedelta(seconds=30) == core_const.V1_CLOUD_IN_CLEANING_INTERVAL
+
+
+@pytest.mark.parametrize(
+    "decoder",
+    [
+        create_blob_response_decoder(),
+        create_map_response_decoder(
+            SecurityData(endpoint="made-up-endpoint", nonce=b"0" * 16)
+        ),
+    ],
+)
+def test_library_photo_and_map_channels_drop_the_robot_s_error_answers(
+    decoder: Callable[[RoborockMessage], object],
+) -> None:
+    # The photo (blob) and past map channels decode only frames of a picture or
+    # a map, so an error answer of the robot (``unknown_method`` too) is not
+    # delivered there: the request ends as a timeout. ``PhotoRefused`` for the
+    # photo's own answer and ``PastMapsRefused`` / ``PastMapUnavailable("error
+    # answer")`` stay for a library that delivers them; until then a robot
+    # without past maps is found by the timeouts and the signs that MQTT works.
+    message = _robot_response({"result": "unknown_method"})
+    try:
+        decoded = decoder(message)
+    except RoborockException:
+        decoded = None  # refused, logged by the library and dropped
+    assert decoded is None
