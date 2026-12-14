@@ -8,8 +8,8 @@ websocket API, and the debug log a user would send.
 
 from __future__ import annotations
 
-import json
 import logging
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -17,13 +17,21 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from roborock.map.map_parser import MapParser, MapParserConfig
 
-from custom_components.roborock_dashboard.parsing import CleanTimelineEventType
 from tests.sim.core import Simulated
 from tests.sim.house import BATHROOM, HOUSE, KITCHEN, LIVING_ROOM, OFFICE, MapState
 from tests.sim.script import RoomSettings, Script
-from tests.sim.websocket import within
+from tests.sim.websocket import steps, within
 
 pytestmark = pytest.mark.timeout(30)
+
+
+@pytest.fixture
+def hass_config_dir(tmp_path: Path) -> str:
+    # The files of saved photos and kept maps go here, their index into the
+    # test's own storage: a folder shared by the tests would hold files of an
+    # earlier test without their index (the `simulated` fixture checks it).
+    return str(tmp_path)
+
 
 ROOMS = [KITCHEN, BATHROOM, LIVING_ROOM]
 SETTINGS = RoomSettings(fan_power=3, water_level=2, route=1)
@@ -34,19 +42,6 @@ LOGGER = "custom_components.roborock_dashboard"
 
 # An error code of the robot, made up in the shape of a dock's: clean water out.
 CLEAN_WATER_EMPTY = 38
-
-
-def steps(raw_events: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Return the script's raw events as the websocket API sends them."""
-    return [
-        {
-            "time": raw["t"],
-            "type": CleanTimelineEventType(raw["i"]).name,
-            "raw_type": raw["i"],
-            "values": json.loads(raw["e"]),
-        }
-        for raw in raw_events
-    ]
 
 
 def types_of(events: list[dict[str, Any]]) -> list[str]:
@@ -84,17 +79,7 @@ async def earlier_clean(
     A history starts with the cleans the robot lists then, as old ones; the
     robot starts with none, so the first clean only begins the history.
     """
-    script = Script(hass, simulated, freezer)
-    await script.start([OFFICE], SETTINGS)
-    await script.wash_mop()
-    await script.enter(OFFICE)
-    await script.room_done(OFFICE)
-    await script.finish()
-    await script.wash_mop()
-    await script.empty_dust()
-    await script.dock()
-    assert script.record_id is not None
-    return script.record_id
+    return await Script(hass, simulated, freezer).clean([OFFICE], SETTINGS)
 
 
 def map_reads(simulated: Simulated) -> int:

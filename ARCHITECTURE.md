@@ -1246,14 +1246,28 @@ RPC error and is reported), `tests/sim/commands.py` lists the read-only commands
 it may receive, and `tests/sim/core.py` replaces only `create_v1_channel` and
 `create_web_api_wrapper` of `roborock.devices.device_manager`, sets core's
 entry up unchanged and ours on top. `tests/sim/house.py` is the made-up house:
-seven rooms, the dock and the map file of a moment of a clean.
+seven rooms, the dock, the obstacles (most with a photo, placed for the cases
+of the card's pins: three close together, one at the top edge, one at the
+right edge, one that moves) and the map file of a moment of a clean;
+`tests/sim/photos.py` draws the photos the robot answers `get_photo` with.
 `tests/sim/script.py` runs a clean step by step in the order a robot reports
 it (timeline events, status and map); each step moves the clock, updates
 core's coordinator and waits for the integration's reads, and the end of the
 clean adds its record, its timeline and its map to what the vacuum keeps and
-answers (it starts with no past cleans). `tests/sim/websocket.py` reads
+answers (it starts with no past cleans). `CleanSteps` there holds the steps
+of a clean without a clock of its own, so that `tests/sim/history.py`
+(`build_history`) writes the past of a home with the same steps straight into
+the vacuum before it is set up: the given number of days (the test builds
+`DAYS`) of room cleans, full, zone and
+error cleans and one with obstacles, each with its record, timeline and map, of
+which the robot lists the newest 22 (`ROBOT_KEEPS`, made up); a module
+overrides the `simulated_vacuum` fixture for it. `tests/sim/websocket.py` reads
 websocket subscriptions within a wall-clock limit. The `simulated` fixture
-(`tests/integration/conftest.py`) freezes the clock, turns off core's polling
+(`tests/integration/conftest.py`) sets ours up with `simulated_options`,
+checks that each test has a configuration folder of its own (the files of saved photos
+and kept maps live there, their index in the test's own storage, so a folder
+shared by the tests would hold files without an index), freezes the clock,
+turns off core's polling
 timer and the websocket heartbeat, gives each test a wall-clock limit
 (`pytest-timeout`) and fails a test whose robot received a command outside the
 list, an unknown one or one it could not read.

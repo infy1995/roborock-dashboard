@@ -32,6 +32,7 @@ from roborock.testing import (
 )
 
 from tests.sim.house import HOUSE, MapState
+from tests.sim.photos import photo
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -212,6 +213,13 @@ class SimulatedVacuum(V1VacuumSimulator):
             lambda params: HOUSE.map_bytes(
                 self.past_maps.get(params.get("start_time"), MapState())
             ),
+        )
+        # A photo of any id is a drawing of its own: the library's blob channel
+        # waits only for a blob frame, so an error answer to an unknown id would
+        # hang until its timeout, which the frozen clock never reaches. The
+        # channel puts the request in `data_filter`.
+        self.answer_blob(
+            "get_photo", lambda params: photo(params["data_filter"]["img_id"])
         )
 
     @property

@@ -12,16 +12,32 @@ subscription until one fits, within a wall-clock limit.
 from __future__ import annotations
 
 import asyncio
+import json
 import threading
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 from aiohttp import web
 
+from custom_components.roborock_dashboard.parsing import CleanTimelineEventType
+
 # How long a wait of a test on the simulated vacuum may take, in real
 # seconds; shorter than its time limit, so that the wait itself says what it
 # waited for.
 WAIT_SECONDS = 10.0
+
+
+def steps(raw_events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return the robot's raw timeline events as the websocket API sends them."""
+    return [
+        {
+            "time": raw["t"],
+            "type": CleanTimelineEventType(raw["i"]).name,
+            "raw_type": raw["i"],
+            "values": json.loads(raw["e"]),
+        }
+        for raw in raw_events
+    ]
 
 
 class NoHeartbeat(web.WebSocketResponse):
@@ -72,10 +88,15 @@ class Subscription:
         self.seen: list[dict[str, Any]] = []
 
     @classmethod
-    async def open(cls, client: Any, command: str, entity_id: str) -> Subscription:
-        """Send `roborock_dashboard/<command>` and check that it was accepted."""
+    async def open(
+        cls, client: Any, command: str, entity_id: str, **fields: Any
+    ) -> Subscription:
+        """Send `roborock_dashboard/<command>` and check that it was accepted.
+
+        `fields` go into the request too, for example a history's `limit`.
+        """
         await client.send_json_auto_id(
-            {"type": f"roborock_dashboard/{command}", "entity_id": entity_id}
+            {"type": f"roborock_dashboard/{command}", "entity_id": entity_id} | fields
         )
         answer = await within(client.receive_json(), lambda: f"the {command} result")
         assert answer["success"], answer

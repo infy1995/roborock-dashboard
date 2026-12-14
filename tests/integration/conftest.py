@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -27,12 +28,9 @@ from custom_components.roborock_dashboard.const import CONF_SAVE_PHOTOS, DOMAIN
 from tests.live_helpers import IDLE, FakeCoordinator, FakeStatus, make_properties_api
 from tests.photo_robot import DUID, DUID_2, WALL, Robot, Setup
 from tests.sim.commands import check_received
-from tests.sim.core import Simulated, setup_simulated
+from tests.sim.core import FROZEN_AT, Simulated, setup_simulated
 from tests.sim.vacuum import SimulatedVacuum
 from tests.sim.websocket import NoHeartbeat, Subscription
-
-# The instant the simulated tests run at (the card's mockup guard uses it too).
-FROZEN_AT = "2026-12-07T19:30:00+00:00"
 
 # The wall-clock limit of a test on the simulated vacuum: its clock is frozen,
 # so a request nobody answers would otherwise wait forever.
@@ -49,17 +47,50 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 
 @pytest.fixture
-async def simulated(
+def simulated_options() -> dict[str, Any]:
+    """The options of our entry on the simulated vacuum: the defaults.
+
+    A test overrides it with ``@pytest.mark.parametrize("simulated_options",
+    [...])``, for example to save photos.
+    """
+    return {}
+
+
+@pytest.fixture
+def simulated_vacuum() -> SimulatedVacuum:
+    """The vacuum the `simulated` fixture sets up: one that has not cleaned yet.
+
+    A test module overrides it to give the robot a past before Home Assistant
+    starts (``tests.sim.history.build_history``).
+    """
+    return SimulatedVacuum()
+
+
+@pytest.fixture
+async def simulated(  # noqa: PLR0913, PLR0917 - fixtures
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     monkeypatch: pytest.MonkeyPatch,
+    simulated_options: dict[str, Any],
+    simulated_vacuum: SimulatedVacuum,
+    tmp_path: Path,
 ) -> AsyncIterator[Simulated]:
     """Core's Roborock integration and ours on a simulated vacuum.
 
-    The clock is frozen; a test moves it with ``freezer.tick`` and
-    ``async_fire_time_changed``. At the end every request the vacuum received
-    must be readable, known and read only (``tests/sim/commands.py``).
+    Ours with ``simulated_options``, on ``simulated_vacuum``. The clock is
+    frozen; a test moves it with ``freezer.tick`` and
+    ``async_fire_time_changed``. At the end every request
+    the vacuum received must be readable, known and read only
+    (``tests/sim/commands.py``).
     """
+    # The files of the saved photos and kept maps go under the configuration
+    # folder, the index of them into Home Assistant's mocked storage. Every
+    # test has the same vacuum and times: a folder shared by the tests would
+    # hold the files of an earlier one without their index, which makes the
+    # index unreadable. A module of these tests overrides `hass_config_dir`.
+    assert Path(hass.config.config_dir) == tmp_path, (
+        "override hass_config_dir with tmp_path in the module of this test"
+    )
     freezer.move_to(FROZEN_AT)
     # aiohttp's access log reads the local time zone offset, which freezegun's
     # frozen time lacks: each request the test client makes would log an
@@ -73,7 +104,7 @@ async def simulated(
     # Request ids come from a counter of python-roborock's that lives as long
     # as the process: start it anew, so that every test sees the same ids.
     roborock.util.counter_map.clear()
-    result = await setup_simulated(hass, SimulatedVacuum())
+    result = await setup_simulated(hass, simulated_vacuum, options=simulated_options)
     try:
         yield result
         # A request still waiting (a test that ran into its wall-clock limit)

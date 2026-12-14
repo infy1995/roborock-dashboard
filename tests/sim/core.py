@@ -29,6 +29,10 @@ from custom_components.roborock_dashboard.const import DOMAIN
 from tests.sim.vacuum import SimulatedVacuum
 from tests.sim.websocket import within
 
+# The instant the simulated tests run at (the card's mockup guard uses it too);
+# the history of `tests.sim.history` ends before it.
+FROZEN_AT = "2026-12-07T19:30:00+00:00"
+
 # The functions of roborock.devices.device_manager that are replaced.
 SEAMS: tuple[str, ...] = ("create_v1_channel", "create_web_api_wrapper")
 
