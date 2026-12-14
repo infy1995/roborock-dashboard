@@ -7,7 +7,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The Clean section first in List (Suction, Water, Pause, End and go to the dock) and the room in the state pill (Cleaning · Hallway), with the controls (a later stage).",
+      "later": "The Clean section first in List (Suction, Water, Pause, End and go to the dock) and the room in the state pill (Cleaning · Hallway), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -16,7 +16,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The Clean section first in List (Suction, Water, Pause, End and go to the dock) and the room in the state pill (Cleaning · Hallway), with the controls (a later stage).",
+      "later": "The Clean section first in List (Suction, Water, Pause, End and go to the dock) and the room in the state pill (Cleaning · Hallway), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -25,7 +25,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The action buttons under the map (Pause, End and go to the dock), the Clean section with Settings below them and the room in the state pill (Cleaning · Hallway), with the controls (a later stage).",
+      "later": "The action buttons under the map (Pause, End and go to the dock), the Clean section with Settings below them and the room in the state pill (Cleaning · Hallway), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "cleaning", "view": "card" }]
     },
     {
@@ -34,16 +34,16 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "The action buttons under the map (Pause, End and go to the dock), the Clean section with Settings below them and the room in the state pill (Cleaning · Hallway), with the controls (a later stage).",
+      "later": "The action buttons under the map (Pause, End and go to the dock), the Clean section with Settings below them and the room in the state pill (Cleaning · Hallway), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "cleaning", "view": "card", "width": 500, "window": 900 }]
     },
     {
       "file": "now-cleaning-section-wide.html",
       "title": "Now in a wide section of a dashboard, medium arrangement",
       "width": 1440,
-      "height": 1487,
+      "height": 1312,
       "stage": "now",
-      "later": "The Clean section first in List (Suction, Water, Pause, End and go to the dock) and the room in the state pill (Cleaning · Hallway), with the controls (a later stage).",
+      "later": "The Clean section first in List (Suction, Water, Pause, End and go to the dock) and the room in the state pill (Cleaning · Hallway), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "cleaning", "view": "card", "width": 1200, "window": 900 }]
     },
     {
@@ -52,7 +52,7 @@
       "width": 390,
       "height": null,
       "stage": "later",
-      "later": "The whole board: a paused clean on a phone, the pill Paused, Resume and End and go to the dock under the map, with the controls (a later stage).",
+      "later": "The whole board: a paused clean on a phone, the pill Paused, Resume and End and go to the dock under the map, with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": null
     },
     {
@@ -61,7 +61,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The Clean section first in List (Suction, Water, Pause, End and go to the dock), with the controls (a later stage).",
+      "later": "The Clean section first in List (Suction, Water, Pause, End and go to the dock), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "no-map", "view": "panel" }]
     },
     {
@@ -70,7 +70,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The action buttons under the notice (Pause, End and go to the dock) and the Clean section with Settings below them, with the controls (a later stage).",
+      "later": "The action buttons under the notice (Pause, End and go to the dock) and the Clean section with Settings below them, with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "no-map", "view": "card" }]
     },
     {
@@ -79,7 +79,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The controls section (Clean, Whole home, Rooms, Zones, the settings and To the dock), the room choice on the map and the station buttons of the Dock section.",
+      "later": "The controls section (Clean, Whole home, Rooms, Zones, the settings and To the dock), the room choice on the map and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -88,7 +88,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The controls section, the room choice on the map and the station buttons of the Dock section.",
+      "later": "The controls section, the room choice on the map and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -97,7 +97,7 @@
       "width": 1280,
       "height": 644,
       "stage": "now",
-      "later": "The controls section, the room choice on the map and the station buttons of the Dock section.",
+      "later": "The controls section, the room choice on the map and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -106,7 +106,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The room choice on the map, the action buttons under the map and the Clean section (Clean, Whole home, Rooms, Zones, Settings), with the controls (a later stage), and the station buttons of the Dock section.",
+      "later": "The room choice on the map, the action buttons under the map and the Clean section (Clean, Whole home, Rooms, Zones, Settings), with the controls (a later stage), and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "long-clean", "view": "card", "wait": ".last-clean .step" }]
     },
     {
@@ -115,7 +115,7 @@
       "width": 1440,
       "height": 900,
       "stage": "later",
-      "later": "The rooms of a running room clean in colour and the other rooms dimmed on the map; read-only, only while a room clean runs; the Clean section first in List (Suction, Water, Pause, End and go to the dock) and the room in the state pill (Cleaning · Hallway).",
+      "later": "The rooms of a running room clean in colour and the other rooms dimmed on the map; read-only, only while a room clean runs; the Clean section first in List (Suction, Water, Pause, End and go to the dock) and the room in the state pill (Cleaning · Hallway). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": null
     },
     {
@@ -124,7 +124,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The zones on the map with Add zone, the controls section and the station buttons of the Dock section.",
+      "later": "The zones on the map with Add zone, the controls section and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -133,7 +133,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The zones drawn read-only on the map with Edit zones (which opens now-zones-fullscreen-phone), the action buttons under the map and the Clean section, with the controls (a later stage), and the station buttons of the Dock section.",
+      "later": "The zones drawn read-only on the map with Edit zones (which opens now-zones-fullscreen-phone), the action buttons under the map and the Clean section, with the controls (a later stage), and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "long-clean", "view": "card", "wait": ".last-clean .step" }]
     },
     {
@@ -169,6 +169,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
+      "later": "In total at the top of List, above the list of cleans and kept in view while it scrolls, moved there from Now (a later stage).",
       "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
     },
     {
@@ -177,6 +178,7 @@
       "width": 1440,
       "height": 644,
       "stage": "now",
+      "later": "In total at the top of List, above the list of cleans and kept in view while it scrolls, moved there from Now (a later stage).",
       "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
     },
     {
@@ -185,6 +187,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
+      "later": "In total at the top of List, above the list of cleans and kept in view while it scrolls, moved there from Now (a later stage).",
       "demo": [{ "state": "no-map", "view": "panel", "tab": "History", "wait": ".clean-facts" }]
     },
     {
@@ -193,6 +196,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
+      "later": "In total at the top of List, above the list of cleans and kept in view while it scrolls, moved there from Now (a later stage).",
       "demo": [
         {
           "state": "idle",
@@ -209,6 +213,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
+      "later": "In total at the top of List, above the list of cleans and kept in view while it scrolls, moved there from Now (a later stage).",
       "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
     },
     {
@@ -218,6 +223,7 @@
       "height": null,
       "screens": "Two phone screens of 390 px: the list, and a clean opened from it.",
       "stage": "now",
+      "later": "In total at the top of List, above the list of cleans and kept in view while it scrolls, moved there from Now (a later stage).",
       "demo": [
         { "state": "past-map", "view": "card", "tab": "History" },
         { "state": "past-map", "view": "card", "tab": "History", "click": ".record >> nth=3", "wait": ".past-map img.map" }

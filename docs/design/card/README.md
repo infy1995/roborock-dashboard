@@ -144,9 +144,11 @@ redraws a board only for a state it adds.
   dock". The Clean section follows it: What to clean while docked or idle, and
   Settings, which opens the settings sheet (`now-settings-sheet-phone`); while
   a clean runs Settings alone, the sheet offering Suction and Water.
-- **The station**: its buttons (Empty the bin, Wash the mop, Dry the mop, and
-  the Stop of the one that runs) are the last row of the Dock section, at
-  every width, only where core has the dock's switch.
+- **The station**: its buttons (Empty the bin, Wash the mop, Dry the mop) are
+  the last row of the Dock section, at every width, only where core has the
+  dock's switch. While an action runs, its button turns into its Stop (Stop
+  emptying, Stop washing, Stop drying), which ends it. Only drying has a row
+  above them, its time left, shown while it dries.
 - **The map**: Rooms makes a tap on a room choose it, on the map in its place at
   every width; where the robot cleans rooms in a chosen order, each chosen room
   gets its number, otherwise the chosen rooms are only marked. Zones draws the zones on the map in its
@@ -159,6 +161,11 @@ redraws a board only for a state it adds.
   List (rule 7 of [FRONTEND.md](../../../FRONTEND.md)), and the card option
   `controls: false`, which hides every control. No control asks a question
   first: each button names what it does.
+
+- In total (cleans, area and time of all cleans): no longer on Now; it stands
+  at the top of History's List, above the list of cleans, and stays in view
+  while the list scrolls under it, at every width (every `history-*` board,
+  the list screen of `history-phone`).
 
 [boards.json](boards.json) names them per board (`later`).
 
@@ -189,7 +196,7 @@ guard.
 | [now-cleaning-medium](now-cleaning-medium.html) | Now, medium layout | 900×1000 | `cleaning`, panel | now |
 | [now-cleaning-phone](now-cleaning-phone.html) | Now on a phone | 390 wide | `cleaning`, card | now |
 | [now-cleaning-section-narrow](now-cleaning-section-narrow.html) | Now in a narrow section of a dashboard | 1440 wide page, card 500 wide | `cleaning`, card, 500 px wide in a 900 px window | now |
-| [now-cleaning-section-wide](now-cleaning-section-wide.html) | Now in a wide section of a dashboard, medium arrangement | 1440×1487, card 1200 wide | `cleaning`, card, 1200 px wide in a 900 px window; the card view in a wide section uses the medium arrangement | now |
+| [now-cleaning-section-wide](now-cleaning-section-wide.html) | Now in a wide section of a dashboard, medium arrangement | 1440×1312, card 1200 wide | `cleaning`, card, 1200 px wide in a 900 px window; the card view in a wide section uses the medium arrangement | now |
 | [now-paused-phone](now-paused-phone.html) | Now paused, phone | 390 wide | none | later |
 | [now-no-map-medium](now-no-map-medium.html) | Now without a map, medium layout | 900×1000 | `no-map`, panel | now |
 | [now-no-map-phone](now-no-map-phone.html) | Now without a map, phone | 390 wide | `no-map`, card | now |
