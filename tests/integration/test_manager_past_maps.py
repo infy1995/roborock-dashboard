@@ -6,6 +6,7 @@ import asyncio
 import logging
 import threading
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -515,17 +516,214 @@ async def test_early_record_is_not_due_until_its_second_read(setup: Setup) -> No
     assert maps(setup).get(N1) is not None
 
 
-async def test_open_refused_in_tail_for_non_final_or_during_clean(
+# A user's open before the record's second read: the clean has ended.
+
+
+EARLY = f"Past map of {SHORT}: record {N1} asked before its second read"
+EARLY_FAILED = f"Past map of {SHORT}: no map of record {N1} before its second read: "
+EARLY_REASON = "no map before the record's second read"
+NOT_FINAL = "the record is read again after the dock work: "
+
+
+async def test_an_open_after_the_task_end_fetches_and_keeps_the_map(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
     await early_in_the_tail(setup)
-    before = len(setup.robot.requests)
+    assert await asked(setup, N1) == PastMapAnswer("ready")
+    assert maps(setup).get(N1) is not None
+    assert setup.manager._activity.in_tail
+    assert EARLY in caplog.messages
+    reqs: list[str] = []
+    for _ in range(8):  # the tail ends, the record is read again
+        reqs += await setup.poll(IDLE, seconds=60)
+    assert [r for r in reqs if r != "live"] == [f"record {N1}", f"map {OLD}"]
+
+
+async def test_the_dock_work_without_a_reported_end_still_refuses(
+    setup: Setup,
+) -> None:
+    await early_in_the_tail(setup)
+    robot_of(setup).current = CleanTimeline(
+        N1,
+        [
+            *robot_of(setup).current.events,
+            timeline_event(CleanTimelineEventType.clean_resume, N1 + 2),
+        ],
+    )
+    await setup.poll(IDLE)
+    assert (await asked(setup, N1)).status == "busy"
+    no_map_requests(setup.robot.requests)
+
+
+@pytest.mark.parametrize(
+    ("live", "why"),
+    [
+        (CleanTimeline(None, []), "no live events"),
+        (
+            CleanTimeline(
+                N2, [timeline_event(CleanTimelineEventType.task_end, N2 + 1)]
+            ),
+            f"the live timeline begins at {N2}, the record at {N1}",
+        ),
+        (
+            CleanTimeline(N1, [timeline_event(CleanTimelineEventType.clean_start, N1)]),
+            "no task end",
+        ),
+    ],
+    ids=["no events", "another clean", "no task end"],
+)
+async def test_a_record_not_read_for_good_needs_a_reported_end(
+    setup: Setup,
+    caplog: pytest.LogCaptureFixture,
+    live: CleanTimeline,
+    why: str,
+) -> None:
+    await news(setup, N1)
+    setup.manager.history._cache.reread.add(N1)  # its second read is still to come
+    setup.manager.live = replace(setup.manager.live, timeline=live)
     answer = await asked(setup, N1)
-    assert answer.status == "busy"
-    # Nothing is sent, and the log tells why.
-    assert [r for r in setup.robot.requests[before:] if r.startswith("map")] == []
-    assert any("Past map of" in m and "not requested" in m for m in caplog.messages)
-    assert (await asked(setup, N1, fetch=False)).status == "pending"
+    assert (answer.status, answer.reason) == ("busy", NOT_FINAL + why)
+    assert f"Past map of {SHORT}: not requested: {answer.reason}" in caplog.messages
+    no_map_requests(setup.robot.requests)
+
+
+def nothing_left(setup: Setup) -> None:
+    pause = pause_of(setup)
+    assert (pause.map_timeouts, pause.map_timeout_proofs, pause.map_retries) == (
+        {},
+        None,
+        {},
+    )
+    assert (pause.paused, pause.row) == (False, 0)
+    assert setup.manager._maps_silent == {}
+    assert setup.manager._maps_given_up == {}
+    assert not setup.manager._maps_stopped
+
+
+@pytest.mark.parametrize(
+    ("error", "why"),
+    [
+        (PastMapUnavailable("error answer"), "no map: error answer"),
+        (PastMapUnavailable("empty"), "no map: empty"),
+        (RobotTimeout("silent"), "the robot did not answer"),
+        (ConnectionError("down"), "the request failed: ConnectionError"),
+    ],
+    ids=["error", "empty", "timeout", "failure"],
+)
+async def test_a_failed_early_map_leaves_no_trace(
+    setup: Setup,
+    caplog: pytest.LogCaptureFixture,
+    error: Exception,
+    why: str,
+) -> None:
+    await early_in_the_tail(setup)
+    setup.robot.errors["map"] = [error] * 3
+    for _ in range(3):  # three timeouts in a row would pause
+        answer = await asked(setup, N1)
+        assert (answer.status, answer.reason) == ("busy", EARLY_REASON)
+        nothing_left(setup)
+    assert EARLY_FAILED + why in caplog.messages
+    # The background stays silent in the tail, and asks after the second read.
+    reqs: list[str] = []
+    for _ in range(8):
+        reqs += await setup.poll(IDLE, seconds=60)
+    assert [r for r in reqs if r != "live"][:2] == [f"record {N1}", f"map {N1}"]
+    assert maps(setup).get(N1) is not None
+
+
+async def test_an_early_map_that_cannot_be_kept_gives_nothing_up(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    await early_in_the_tail(setup)
+    robot_of(setup).found = PastMap(b"not a png", None)
+    answer = await asked(setup, N1)
+    assert (answer.status, answer.reason) == ("busy", EARLY_REASON)
+    nothing_left(setup)
+    assert EARLY_FAILED + "not stored: refused or known before" in caplog.messages
+
+
+async def test_an_early_map_of_an_unknown_command_stops_the_maps(
+    setup: Setup,
+) -> None:
+    await early_in_the_tail(setup)
+    setup.robot.errors["map"] = [PastMapsRefused("unknown_method")]
+    answer = await asked(setup, N1)
+    assert answer.status == "unavailable"
+    assert setup.manager._maps_stopped
+
+
+async def held_open(setup: Setup) -> asyncio.Future[PastMapAnswer]:
+    """An open of N1 whose map request stays in flight."""
+    setup.robot.held = {"map"}
+    setup.robot.gate = asyncio.Event()
+    opened = asyncio.ensure_future(asked(setup, N1))
+    await steps()
+    assert setup.manager._map_task is not None
+    return opened
+
+
+async def test_a_clean_that_starts_during_an_early_request_keeps_the_map(
+    setup: Setup,
+) -> None:
+    await early_in_the_tail(setup)
+    opened = await held_open(setup)
+    robot_of(setup).current = CleanTimeline(N2, [])
+    await setup.poll(ACTIVE, seconds=10)
+    assert setup.manager._activity.was_active
+    await setup.release()
+    assert await opened == PastMapAnswer("ready")
+    assert maps(setup).get(N1) is not None
+
+
+async def test_a_live_read_abandons_an_early_request_after_30_seconds(
+    setup: Setup,
+) -> None:
+    await early_in_the_tail(setup)
+    opened = await held_open(setup)
+    assert await setup.poll(IDLE, seconds=10) == []  # the read waits
+    assert await setup.poll(IDLE, seconds=HISTORY_YIELD_SECONDS) == ["live"]
+    answer = await opened
+    assert (answer.status, answer.reason) == ("busy", "the request was abandoned")
+    nothing_left(setup)
+
+
+@pytest.mark.parametrize(
+    ("error", "row"),
+    [
+        (PastMapUnavailable("error answer"), 0),
+        (PastMapUnavailable("empty"), 0),
+        (RobotTimeout("silent"), 2),
+    ],
+    ids=["error", "empty", "timeout"],
+)
+async def test_only_an_answer_to_an_early_request_breaks_the_row_of_timeouts(
+    setup: Setup, error: Exception, row: int
+) -> None:
+    await early_in_the_tail(setup)
+    pause_of(setup).row = 2
+    setup.robot.errors["map"] = [error]
+    assert (await asked(setup, N1)).reason == EARLY_REASON
+    assert (pause_of(setup).row, pause_of(setup).paused) == (row, False)
+
+
+async def test_an_early_failure_is_not_told_for_a_later_request(
+    setup: Setup,
+) -> None:
+    await early_in_the_tail(setup)
+    setup.robot.errors["map"] = [PastMapUnavailable("empty")]
+    assert (await asked(setup, N1)).reason == EARLY_REASON
+    opened = await held_open(setup)
+    assert await setup.poll(IDLE, seconds=10) == []  # the read waits
+    assert await setup.poll(IDLE, seconds=HISTORY_YIELD_SECONDS) == ["live"]
+    assert (await opened).reason == "the request was abandoned"
+
+
+async def test_an_open_while_a_live_read_is_in_flight_is_busy(setup: Setup) -> None:
+    await early_in_the_tail(setup)
+    assert await setup.hold("live") == ["live"]
+    assert (await asked(setup, N1)).status == "busy"
+    await setup.release()
+    no_map_requests(setup.robot.requests)
 
 
 async def test_open_refused_for_the_clean_in_progress_and_the_dock_tail(

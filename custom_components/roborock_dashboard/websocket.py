@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
 import probatio
@@ -111,9 +111,16 @@ def timeline_payload(manager: VacuumManager, entry: HistoryEntry) -> dict[str, A
     was made on, ``None`` when there is none to name.
     """
     history = manager.history
+    status = timeline_status(history, entry.record_id)
+    events: Sequence[CleanTimelineEvent] | None = history.timeline(entry.record_id)
+    if events is None:
+        # Until the history has them, the clean that just ended has its live ones.
+        events = manager.record_live_steps(entry.record_id, entry.record)
+        if events is not None:
+            status = "ready"
     return {
-        "timeline_status": timeline_status(history, entry.record_id),
-        "events": events_payload(history.timeline(entry.record_id) or ()),
+        "timeline_status": status,
+        "events": events_payload(events or ()),
         "rooms": rooms_payload(manager.record_rooms(entry.record_id, entry.record)),
         "map_entity": manager.record_map_entity(entry.record_id, entry.record),
     }

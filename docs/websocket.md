@@ -207,6 +207,15 @@ null):
 | `unavailable` | It will not be read, as the record is not kept in the history or the robot's list no longer holds it; or not soon, as reading it failed four times in a row: it is asked again 6 hours after the last failure, or when a client opens the record with `fetch`. |
 | `unsupported` | The robot reports no [timelines of past cleans](entities.md#robot-support). |
 
+The timeline of a past clean is not read while the dock still works. So that the
+clean that just ended has its steps at once, a record without a stored timeline
+gets the [live](#live-payload) ones while no clean is in progress and the live
+timeline, held in memory, is that of this clean: it is `ready` with those
+`events`, also when reading the timeline was given up. Nothing is stored; the
+stored timeline replaces them once it is read, and before the last live read
+they may lack the last steps of the dock. This holds until the next clean or a
+restart of Home Assistant or the integration.
+
 A stored timeline stays `ready`, whatever the robot lists or supports now. A
 `pending` one is filled in by the [history](entities.md#clean-history) or by a
 later request; its arrival sends a message to
@@ -333,18 +342,27 @@ the begin of the clean), the answer waits for it and the map is kept, when:
   read past maps, the history is readable, the robot lists the clean, and
   reading its map was not given up or stopped in this run (otherwise the status
   is `unavailable`);
-- the clean is read for good (not while its record waits for a second read after
-  the dock work);
+- the clean is read for good, or its record waits for a second read after the
+  dock work and the clean has ended: no clean is in progress and the live
+  timeline holds its steps with the end of its task and no cleaning after it.
+  The map is then asked also while the dock still works, and kept if it comes;
 - no photo or past map request of any vacuum is in flight, and no live timeline
   read, record or past timeline of this vacuum;
 - the last update of the core Roborock integration did not fail, and the
   conditions of a [record asked on demand](#what-is-read-from-the-robot) hold
   (a clean whose begin is not known yet, the record of the clean in progress and
-  the dock work stop it, as for a record);
+  the dock work until the task has ended stop it, as for a record);
 - the vacuum's photo and map requests are not paused after the robot left
   several unanswered, or this request is the one probe of the pause's step
   ([Obstacle photos](photos.md#when-the-robot-does-not-answer)). A paused map is
   still `pending`, as it may come later.
+
+A map asked before the record's second read that does not come (the robot
+answers with no map or not at all, or the request fails) is answered `busy` with
+`no map before the record's second read`: nothing is given up, no timeout is
+counted, and the integration asks again by itself once the clean is read for
+good. An error or empty answer still counts as an answer of the robot: it breaks
+the row of unanswered requests and ends a pause.
 
 Requests are not queued, and a request in flight is never abandoned for this
 one, so ask again later. A request for the same clean that is already in flight

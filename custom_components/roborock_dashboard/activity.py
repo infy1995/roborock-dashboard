@@ -240,6 +240,33 @@ class CleanActivity:
         self._noted_gate = note
         return note
 
+    def not_the_steps_of(self, timeline: CleanTimeline, begin: int) -> str | None:
+        """Why a live timeline does not hold the steps of the clean begun at ``begin``.
+
+        ``None`` if it does. While a clean runs it never does: the live
+        timeline then belongs to that clean, or is still an older one.
+        """
+        if self.was_active:
+            return "clean in progress"
+        if not timeline.events:
+            return "no live events"
+        if timeline.begin != begin:
+            return (
+                f"the live timeline begins at {timeline.begin}, the record at {begin}"
+            )
+        return None
+
+    def why_not_ended(self, timeline: CleanTimeline, begin: int) -> str | None:
+        """Why the live timeline does not show that the clean at ``begin`` ended.
+
+        ``None`` if it holds that clean's steps with a task end of its own and
+        no cleaning after it, also before the history has read its record for
+        good.
+        """
+        return self.not_the_steps_of(timeline, begin) or _no_task_end(
+            timeline, self._before_clean
+        )
+
     def take_from_before(self, timeline: CleanTimeline) -> bool:
         """Whether a clean seen from the state was answered with the old timeline.
 

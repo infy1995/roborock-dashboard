@@ -355,6 +355,9 @@ How the history is filled:
   timelines of the records already stored are filled in the same way, behind new
   cleans and second reads, without any event. Only cleans the robot still lists
   get one.
+- For the clean that just ended, its steps do not wait for this: until the next
+  clean or a restart, a client that opens it gets those the integration already
+  holds from [reading the timeline](#when-the-timeline-is-read), in memory only.
 - A timeline is kept only as a whole. One without steps is kept too and not
   asked again.
 - A request that fails while reading after a clean has not ended is not
@@ -414,9 +417,12 @@ Maps of past cleans:
   client may also ask for the map of a clean it opens
   ([`record_map`](websocket.md#roborock_dashboardrecord_map)); the card does so
   once for a clean you select in History whose record, as first read, reports its
-  map as `pending` (not for one that reports `unavailable`, as with the option
-  off), and shows
-  [the map of the clean](card.md#map-of-the-clean) above its details.
+  map as `pending`, not for one that reports `unavailable`, as with the option
+  off, and shows
+  [the map of the clean](card.md#map-of-the-clean) above its details. For a
+  clean that just ended this works also while the dock works, once the
+  integration has read the end of its task: an earlier open is refused, and the
+  clean has to be opened again.
 - A map the robot does not answer for is asked again later, after a pause when several requests in a row get no answer
   ([When the robot does not answer](photos.md#when-the-robot-does-not-answer)),
   and after its second time behind the other cleans, so that it does not hold
