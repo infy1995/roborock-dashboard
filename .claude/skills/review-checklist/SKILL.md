@@ -10,7 +10,7 @@ First review the change as you normally would, for correctness and the rules in
 `card/` or of what the card shows is also checked against
 [FRONTEND.md](../../../FRONTEND.md), each of its numbered rules; a broken one is
 a finding. Then go through
-these eight checks: the kinds of problems that reviews here have passed and that
+these nine checks: the kinds of problems that reviews here have passed and that
 were found later. They add to the review and do not limit what you look for.
 
 Passing tests and high coverage answer none of them. Answer each one by trying
@@ -122,9 +122,30 @@ the shared blocks (`ui/blocks.tsx`, `Section`, `PanelLayout`, `Timeline`,
 `MapPicture`): the same declarations under another selector are a copy. A panel
 that needs what another panel shows gets one shared component, used by both.
 
+### 9. Writes to the vacuum
+
+For every change that sends, builds or triggers a command or a core service
+that changes something on a vacuum ([AGENTS.md](../../../AGENTS.md), Scope and
+safety), check that:
+
+- it is in the allowlist: the command in `control.py`, or one of the core
+  services and dock switches the card may call. A new command or action has the
+  owner's yes on its row and its confirmation;
+- only a user's request sends it. Try an update of core, a reconnect, a reload,
+  a re-render, a retry and a second tap on the pending button: none of them
+  sends it again;
+- it is pinned: the command with its builder in
+  `tests/integration/test_control.py` and in `WRITES` of
+  `tests/sim/commands.py`, and what the card sends on either path in a test.
+
+`WRITES` holds names only: a command listed there passes in every simulated
+test, so who sends it and when needs a test of its own. Grep the change for
+`command.send`, `send_command`, `async_send`, `async_call` and `callService`. A
+write that fails one of these is an important finding.
+
 ## The report
 
-Every review report ends with this table, all eight rows filled. "Does not apply"
+Every review report ends with this table, all nine rows filled. "Does not apply"
 needs its reason. A report without it is not a finished review.
 
 | Check | What I tried | Result |
@@ -137,6 +158,7 @@ needs its reason. A report without it is not a finished review.
 | 6 Promises | | |
 | 7 Boards | | |
 | 8 Reuse | | |
+| 9 Writes | | |
 
 Under the table, list under **Not checked** everything you did not try and why,
 such as a demo you did not open or a case you only read; write "nothing" if

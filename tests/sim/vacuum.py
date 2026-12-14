@@ -133,7 +133,7 @@ def timeline_page(begin: Any, events: list[dict[str, Any]], offset: int) -> Any:
 
 
 class SimulatedVacuum(V1VacuumSimulator):
-    """A V1 vacuum that answers what core and the integration ask, read only."""
+    """A V1 vacuum that answers what core and the integration ask."""
 
     def __init__(
         self,
@@ -350,8 +350,9 @@ class SimulatedVacuum(V1VacuumSimulator):
         if request is None:
             if message.payload:
                 # Unreadable, so neither recorded nor checked against
-                # READ_ONLY: a change of the library's request encoding must
-                # fail the test, not leave the read-only check with nothing.
+                # the lists of tests/sim/commands.py: a change of the library's
+                # request encoding must fail the test, not leave that check
+                # with nothing.
                 _LOGGER.debug("Simulated vacuum cannot read a request")
                 self.undecoded.append(message)
             await super()._handle_publish(message, channel)

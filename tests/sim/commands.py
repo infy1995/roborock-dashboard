@@ -1,9 +1,12 @@
-"""The commands the simulated vacuum may receive: all of them read only.
+"""The commands the simulated vacuum may receive: reads and allowed writes.
 
 Each command is marked with who sends it: core's Roborock integration (`core`),
-ours (`ours`) or both. A command that is not listed here fails the test that
-sent it (see the `simulated` fixture), so a core or integration change that
-starts to send something new, or something that writes, is noticed.
+ours (`ours`) or both; a write with `core on tap` (a core service the card calls
+on a user's tap) or `ours` (the allowlist of our control command). A command that
+is not listed here fails the test that sent it (see the `simulated` fixture), so
+a core or integration change that starts to send something new, or to write
+something that is not allowed, is noticed. The check is by command name: when a
+listed write is sent is pinned by the tests of that write.
 """
 
 from __future__ import annotations
@@ -18,6 +21,12 @@ type Sender = Literal["core", "ours"]
 CORE: frozenset[Sender] = frozenset({"core"})
 OURS: frozenset[Sender] = frozenset({"ours"})
 BOTH: frozenset[Sender] = CORE | OURS
+
+type Writer = Literal["core on tap", "ours"]
+
+# The writes that may reach the robot (AGENTS.md, Scope and safety): none yet.
+# The change that first sends a write adds it here.
+WRITES: dict[str, frozenset[Writer]] = {}
 
 READ_ONLY: dict[str, frozenset[Sender]] = {
     # Core: the coordinator's setup and polls, the home and map traits.
@@ -47,13 +56,16 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
 
 
 def check_received(vacuum: SimulatedVacuum) -> None:
-    """Fail unless every request the vacuum received was read, known and read only."""
+    """Fail unless each request was read, known, and a read or an allowed write."""
     undecoded = len(vacuum.undecoded)
     assert undecoded == 0, (
         f"the simulated vacuum could not read {undecoded} request(s): has "
         "python-roborock changed how it encodes them?"
     )
-    written = sorted({m for m, _ in vacuum.sent if m not in READ_ONLY})
-    assert written == [], f"commands outside READ_ONLY reached the robot: {written}"
+    allowed = READ_ONLY.keys() | WRITES.keys()
+    written = sorted({m for m, _ in vacuum.sent if m not in allowed})
+    assert written == [], (
+        f"commands outside READ_ONLY and WRITES reached the robot: {written}"
+    )
     unknown = vacuum.unknown_commands()
     assert unknown == [], f"the simulated vacuum does not know {unknown}"

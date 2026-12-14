@@ -27,7 +27,7 @@ from roborock.roborock_typing import RoborockCommand
 from roborock.testing import V1VacuumSimulator
 
 from custom_components.roborock_dashboard.manager import async_get_managers
-from tests.sim.commands import READ_ONLY, check_received
+from tests.sim.commands import READ_ONLY, WRITES, check_received
 from tests.sim.core import SEAMS, Simulated
 from tests.sim.house import OFFICE
 from tests.sim.script import RoomSettings, Script
@@ -141,6 +141,27 @@ async def test_unknown_command_fails(
         AssertionError, match=r"does not know \['get_test_only_method'\]"
     ):
         check_received(vacuum)
+
+
+async def test_write_outside_the_allowlist_fails(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vacuum = SimulatedVacuum()
+    vacuum.connect()
+    channel = vacuum.v1_channel
+    unsubscribe = await channel.subscribe(lambda message: None)
+    try:
+        # The card has no Stop, so no allowlist will hold this write.
+        await channel.rpc_channel.send_command("app_stop")
+    finally:
+        unsubscribe()
+        vacuum.close()
+    assert WRITES == {}
+    with pytest.raises(AssertionError, match=r"reached the robot: \['app_stop'\]"):
+        check_received(vacuum)
+    # A write that is listed passes.
+    monkeypatch.setitem(WRITES, "app_stop", frozenset({"ours"}))
+    check_received(vacuum)
 
 
 async def test_unreadable_request_fails(hass: HomeAssistant) -> None:

@@ -26,31 +26,56 @@ state of a board says so (FRONTEND rule 10).
 
 ## Scope and safety
 
-- The integration never changes anything on a vacuum. The only changes it makes
-  are to what Home Assistant saved: obstacle photos can be added to favorites,
-  removed from them and deleted, by any signed-in user, and with saving on a
-  user's tap on an obstacle of the map saves its photo; and with the option
-  "Keep maps of past cleans" on (the default) the map of each finished clean is
-  kept.
+- The integration changes something on a vacuum only on a signed-in user's
+  request (the card's `roborock_dashboard/control`), and only through the
+  allowlist of `control.py` (settings, passes, rooms, zones): never on an
+  update, a timer, a reconnect, a reload or a retry, one control at a time per
+  vacuum, and with one read-back after success, also a partial one (the first
+  of two commands went through). Any signed-in client can send the request, so the integration checks the robot's state itself and does not
+  rely on what the card disables. A control may wait a few seconds for a
+  request of ours in flight: a wait on the user's request, not a timer. The
+  card may call core's `vacuum.start`, `vacuum.pause`,
+  `vacuum.return_to_base` and core's dock switches (`dust_emptying`,
+  `mop_washing`, `mop_drying`) on a user's tap, and nothing else of core that
+  writes.
+- Besides that, the integration changes only what Home Assistant saved:
+  obstacle photos can be added to favorites, removed from them and deleted, by
+  any signed-in user, and with saving on a user's tap on an obstacle of the map
+  saves its photo; and with the option "Keep maps of past cleans" on (the
+  default) the map of each finished clean is kept.
 - The photo view and the past map view keep `requires_auth = False` and check
   the signed-in flag themselves, answering 404, so that an old link never counts
   as a failed login. No photo uid, record id or link goes into a log line of
   them, and the past map view serves a map only while the history still holds
   its record.
-- `python-roborock` is the copy core ships. Send only read-only `get_*`
+- `python-roborock` is the copy core ships. Reads are read-only `get_*`
   commands, among them `get_clean_record_map` with a record's start time, which
-  reads the map of a past clean and changes nothing of core's own map. Any
-  future command that writes needs an explicit allowlist and confirmation
-  design, agreed before it is implemented.
-- No second connection and no account or credentials of our own: reads go over
-  the core Roborock integration's objects.
+  reads the map of a past clean and changes nothing of core's own map, and, when
+  the card shows the cleaning settings, our own `get_status` for the cleaning
+  sequence (`seq_type`, vac then mop), which core's status lacks: no timer, few
+  requests, and gone once core ships a `python-roborock` that reads it. Writes
+  are only the allowlisted commands of `control.py`, each pinned with its
+  builder in `tests/integration/test_control.py` and `tests/sim/commands.py`. A
+  new write command or a new action needs the owner's yes on its row and its
+  confirmation before it is implemented.
+- The writes the owner approved, sent as the Roborock app sends them (compared
+  with the app plugin): one setting with its own command, on every model
+  (`set_custom_mode` suction, `set_water_box_custom_mode` water, `set_mop_mode`
+  route, `set_clean_repeat_times` passes); a mode button with the whole set
+  (`set_clean_motor_mode`, on a model that does not take it `set_custom_mode`
+  then `set_water_box_custom_mode`), except that entering or leaving vac then
+  mop sends only `app_set_clean_sequence_type`; rooms with `app_segment_clean`
+  and zones with `app_zoned_clean`.
+- No second connection and no account or credentials of our own: reads and
+  writes go over the core Roborock integration's objects.
 - No polling timers of our own: work is triggered by core's updates. A
   user-initiated websocket request may also fetch one missing record, its
   missing timeline (all its pages) and the map of a past clean on demand, under
   the same gates as background reads (the map: see its rules below; a record or
   timeline given up after repeated failures is asked without the six hours the
-  background waits for it). Requests to a robot stay few, and a vacuum has at
-  most one in flight.
+  background waits for it). Our own `get_status` for the cleaning sequence
+  (above) is the other read a client may set off. Requests to a robot stay few,
+  and a vacuum has at most one in flight.
 - A user's tap on an obstacle of the map may ask for that one photo, also during
   a clean and with saving off, and without the question whether the robot takes
   photos. It keeps the one-request-per-vacuum gate and the one photo request of
@@ -187,6 +212,10 @@ state of a board says so (FRONTEND rule 10).
   and `dev/compose.yaml` together (`python-roborock` is the version that
   release's core roborock manifest requires), remove old workarounds, and say in
   the changelog which version older installations stay on.
+- The copy of the Roborock app's setting rules in `parsing/clean_modes.py` (the
+  modes, the options per mode, the command each model takes) is the one
+  exception to "raise the minimum instead of a workaround": it goes when core
+  ships a `python-roborock` with them.
 - `quality_scale.yaml` records the integration against Home Assistant's
   quality scale. A pull request that changes how a rule is met updates it; a
   rule is `exempt` only with a reason.
