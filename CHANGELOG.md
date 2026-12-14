@@ -21,6 +21,11 @@ changes bump the minor version.
 
 ### Changed
 
+- **Missing maps of past cleans are fetched.** After updating or installing the
+  integration, or after a restart, the missing maps of the cleans in the history that
+  the robot still lists are fetched, one at a time while the robot is idle, with the
+  option "Keep maps of past cleans" on, and kept in backups. Before, only cleans
+  that finished since the start got their map in the background.
 - **The option "Live refresh interval" is removed.** The live timeline is read at
   core's pace: while a clean runs and the dock works after it, at least 15
   seconds apart (the old default), apart from one read when the clean ends and
@@ -49,8 +54,8 @@ changes bump the minor version.
   not held back. A photo that did
   not come is asked again while its obstacle is on the map; one the robot says
   it does not have is not, and one it answers with an error is given up after 3
-  tries. Maps of the cleans that are new since the start are asked again by
-  themselves; another clean's map when it is opened again. Selecting an
+  tries. A map that did not come is asked again by itself, and so is every
+  missing map of a clean the robot still lists. Selecting an
   obstacle whose photo did not come now says that the vacuum is busy, not that
   there is no photo: try again later.
 - **A clean whose record or steps could not be read is asked again every six
