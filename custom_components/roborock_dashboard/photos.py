@@ -7,6 +7,7 @@ slot, one at a time, after live reads and the history. Which files are kept is
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections.abc import Callable
@@ -21,12 +22,18 @@ from .const import (
     PHOTO_HELD_MAX,
     PHOTO_HELD_SECONDS,
     PHOTO_MAX_ATTEMPTS,
-    PHOTO_MAX_TIMEOUTS,
     PHOTO_TURN_SECONDS,
 )
 from .parsing import ObstaclePhotoRef, photo_uid
 from .photo_store import PhotoStore, vacuum_hash
-from .source import CleanDataSource, PhotosUnsupported, PhotoTimeout
+from .request_pause import RequestPause, retry_delay
+from .source import (
+    CleanDataSource,
+    PhotoMissing,
+    PhotoRefused,
+    PhotosUnsupported,
+    PhotoTimeout,
+)
 from .util import short_id
 
 _LOGGER = logging.getLogger(__name__)
@@ -43,28 +50,25 @@ class PhotoRun:
     Kept in ``hass.data``, so that a reload does not reset it.
     """
 
-    # Timeouts since the last picture that arrived, saved or not, of any vacuum.
-    timeouts: int = 0
     # The library's photo channel is not the one known: no photo is asked.
     unsupported: bool = False
-    # Failed photos: vacuum hash -> photo uid -> attempts.
+    # Photos the robot answered for with an error or with none: vacuum hash ->
+    # photo uid -> attempts.
     attempts: dict[str, dict[str, int]] = field(default_factory=dict)
-    # The one photo job in flight, of any vacuum: the library restarts the
-    # account's cloud session after three timeouts in a row, whichever vacuum's
-    # and core's too, so photo requests alone never reach three.
+    # The pause of each vacuum's photo and map requests, by vacuum hash, with
+    # what its timeouts showed.
+    pauses: dict[str, RequestPause] = field(default_factory=dict)
+    # The one photo or map job in flight, of any vacuum: one request at a time
+    # on the account's MQTT session.
     holder: object | None = None
     # The refused vacuums, the one that has waited longest first, with when
     # each was last refused.
     waiting: dict[str, float] = field(default_factory=dict)
     # What the map requests learned, by vacuum hash: the records not asked again,
-    # and the vacuums whose map request timed out (no more are asked).
+    # and the vacuums whose maps are not asked any more (the robot does not know
+    # the command, or has no past maps).
     maps_given_up: dict[str, dict[int, str]] = field(default_factory=dict)
     maps_stopped: set[str] = field(default_factory=set)
-
-    @property
-    def stopped(self) -> bool:
-        """Whether no photo request is sent any more."""
-        return self.timeouts >= PHOTO_MAX_TIMEOUTS
 
     def claim(self, vacuum: str, now: float, queue: bool = True) -> object | None:
         """Take the one photo job of the run for a vacuum, if it is free.
@@ -94,6 +98,9 @@ class PhotoRun:
 
 
 PHOTO_RUN: HassKey[PhotoRun] = HassKey(f"{DOMAIN}_photo_run")
+
+# Core's map not looked at yet.
+_UNSEEN = object()
 
 
 def unix_now() -> float:
@@ -143,6 +150,7 @@ class PhotoCollector:
         self._run = store.hass.data.setdefault(PHOTO_RUN, PhotoRun())
         self._attempts = self._run.attempts.setdefault(self.vacuum, {})
         self.maps_given_up = self._run.maps_given_up.setdefault(self.vacuum, {})
+        self._pause = self._run.pauses.setdefault(self.vacuum, RequestPause())
         # Whether photos may be asked now: the robot's answer whether it takes
         # photos, ``None`` after a question that failed; and when it was asked
         # (``time.monotonic()``).
@@ -162,6 +170,16 @@ class PhotoCollector:
         # Pictures asked by a tap and not saved: uid -> picture and when it came
         # (``time.monotonic()``), oldest first. Old ones go at the next use.
         self._held: dict[str, tuple[bytes, float]] = {}
+        # The photos whose last request got no answer, and why (for a tap's
+        # answer), and whether a photo of the map waits to be asked again.
+        self._unanswered: dict[str, str] = {}
+        self._waiting = False
+        # Whether the request in flight is the probe of a pause.
+        self._probe = False
+        # Core's map response last seen, compared by identity: a new map from
+        # the robot. Not seen yet at the start and after a reload: the first
+        # value seen is no change.
+        self._core_map: object = _UNSEEN
 
     def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
         """Call ``listener`` when ``capture_off`` or ``supported`` changes."""
@@ -188,23 +206,117 @@ class PhotoCollector:
         return self.source.supports_photos and not self._run.unsupported
 
     @property
-    def run_stopped(self) -> bool:
-        """Whether the run stopped all photo and map requests (too many timeouts)."""
-        return self._run.stopped
+    def pause(self) -> RequestPause:
+        """The pause of this vacuum's photo and map requests, kept for the run."""
+        return self._pause
 
-    def note_answer(self) -> None:
-        """The robot answered a map request: that ends the row of timeouts."""
-        self._run.timeouts = 0
+    def pause_seconds_left(self) -> int | None:
+        """How long the step of a pause still lasts; ``None`` without a pause."""
+        left = self._pause.seconds_left(time.monotonic())
+        return None if left is None else round(left)
+
+    def may_send(self, user: bool = False) -> bool:
+        """Whether a photo or map request may go now: no pause, or its probe.
+
+        ``user``: for a tap or an opened clean, which may be the probe of a step
+        before it ends. The end of a step is logged once.
+        """
+        now = time.monotonic()
+        if self._pause.newly_over(now):
+            self._note_resumed("pause over")
+        return self._pause.may_send(now, user)
+
+    def pause_blocker(self, user: bool = True) -> str | None:
+        """Why a request may not go now because of the pause, if it may not."""
+        if self.may_send(user):
+            return None
+        return "requests paused: the robot did not answer"
+
+    def start_request(self, what: str) -> bool:
+        """A photo or map request starts; returns whether it is the probe."""
+        probe = self._probe = self._pause.start_request()
+        if probe:
+            _LOGGER.debug(
+                "Photo and map requests of %s: the probe goes: %s", self._short, what
+            )
+        return probe
+
+    def give_back(self, probe: bool) -> None:
+        """A request ended without an outcome (cancelled): its probe may go again."""
+        self._pause.give_back(probe)
+
+    def note_answer(self, proof: bool) -> None:
+        """The robot answered a request: that ends the row of timeouts.
+
+        ``proof``: the answer came over MQTT (a photo), a sign that it works.
+        """
+        if proof:
+            self._pause.proofs += 1
+        if self._pause.note_answer():
+            self._note_resumed("answered")
+
+    def note_timeout(self) -> None:
+        """A photo or map request timed out: it counts towards the pause."""
+        early = self._pause.early_end_due
+        if (seconds := self._pause.note_timeout(time.monotonic())) is not None:
+            _LOGGER.debug(
+                "Photo and map requests of %s paused for %s after %d timeouts",
+                self._short,
+                _duration(seconds),
+                self._pause.row,
+            )
+            if early:
+                self._note_resumed("a new map from the robot")
+
+    def note_no_outcome(self, probe: bool) -> None:
+        """A request ended with a failure of ours, neither answered nor timed out.
+
+        A probe that ends so starts its step again at the same level.
+        """
+        early = self._pause.early_end_due
+        seconds = self._pause.note_no_outcome(time.monotonic(), probe)
+        if seconds is not None:
+            _LOGGER.debug(
+                "Photo and map requests of %s paused for %s again: the probe "
+                "failed without an answer",
+                self._short,
+                _duration(seconds),
+            )
+            if early:
+                self._note_resumed("a new map from the robot")
+
+    def observe_core_map(self) -> None:
+        """Compare core's map with the last one seen; a new one ends a step once.
+
+        Sends nothing. Its response object is compared by identity, which the
+        library keeps while the map's bytes do not change; nothing is copied.
+        """
+        current = self.source.core_map_response()
+        seen, self._core_map = self._core_map, current
+        if seen is _UNSEEN or current is seen or current is None:
+            return
+        if self._pause.note_new_core_map(time.monotonic()):
+            self._note_resumed("a new map from the robot")
+
+    def _note_resumed(self, why: str) -> None:
+        _LOGGER.debug("Photo and map requests of %s resumed: %s", self._short, why)
 
     @property
     def maps_stopped(self) -> bool:
-        """Whether a map timeout stopped the map requests of this vacuum."""
+        """Whether the map requests of this vacuum are stopped for the run."""
         return self.vacuum in self._run.maps_stopped
 
-    def note_map_timeout(self) -> None:
-        """A map request timed out: it counts with the photo requests."""
+    def stop_maps(self) -> None:
+        """No map of this vacuum is asked again in this run."""
         self._run.maps_stopped.add(self.vacuum)
-        self._note_timeout()
+
+    def unanswered(self, uid: str) -> str | None:
+        """Why the last request of this photo got no answer, if it got none.
+
+        It is asked again later: the robot did not answer, or the request
+        failed in Home Assistant or the library.
+        """
+        return self._unanswered.get(uid)
 
     def has_saved(self) -> bool:
         """Whether a saved photo has its file."""
@@ -216,14 +328,20 @@ class PhotoCollector:
         """Return the job to run now, if any; sends nothing.
 
         The capture question is asked before photos, and also when it alone
-        decides the Photos tab: no photo saved and none to fetch.
+        decides the Photos tab: no photo saved and none to fetch. During a pause
+        only when its step ended, and then a photo goes as the probe while the
+        robot's last real answer was yes, without the question first: its
+        answer is no sign that MQTT works.
         """
         status = self._state()
         self._note_status(status)
-        if status != "on" or self._run.stopped:
+        if status != "on" or not self.may_send():
             return None
-        wanted = self._wanted()
-        for_tab = wanted is None and not self.has_saved()
+        paused = self._pause.paused
+        probe_photo = paused and self._answer is True
+        wanted = self._wanted(probe=paused)
+        # Not while a photo of the map waits to be asked again: it is there.
+        for_tab = wanted is None and not self._waiting and not self.has_saved()
         if for_tab and not self._for_tab:
             _LOGGER.debug(
                 "Obstacle photo capture of %s is asked for the Photos tab: "
@@ -233,6 +351,8 @@ class PhotoCollector:
         self._for_tab = for_tab
         if wanted is None and not for_tab:
             return None
+        if probe_photo and wanted is not None:
+            return wanted
         if (
             self._asked is None
             or time.monotonic() - self._asked > PHOTO_CAPTURE_CHECK_SECONDS
@@ -271,13 +391,21 @@ class PhotoCollector:
         """Send the one request of a job and keep its answer; never raises.
 
         A cancelled job counts nothing and stores nothing, unless the store had
-        begun to write: that write goes on.
+        begun to write: that write goes on. The capture question is never the
+        probe of a pause; a photo during a pause is.
         """
         _, ref = job
         if ref is None:
             await self._async_check_capture()
-        else:
+            return
+        probe = self.start_request("obstacle photo")
+        try:
             await self._async_photo(ref)
+        except asyncio.CancelledError:
+            self.give_back(probe)
+            raise
+        if self._run.unsupported:
+            self.give_back(probe)  # nothing was sent
 
     async def async_expire(self, now: float) -> None:
         """Delete the photos that are too old or too many; never raises."""
@@ -298,7 +426,12 @@ class PhotoCollector:
         )
 
     def given_up(self, uid: str) -> bool:
-        """Whether this photo is not asked again in the run."""
+        """Whether this photo is not asked again in the run, not even for a tap.
+
+        The robot answered that it has none, or with an error too often. One
+        that timed out is not given up: it is asked again later, and a tap asks
+        for it at once.
+        """
         return self._attempts.get(uid, 0) >= PHOTO_MAX_ATTEMPTS
 
     def tap_blocker(self) -> str | None:
@@ -311,8 +444,6 @@ class PhotoCollector:
             return "robot has no obstacle photos"
         if self._run.unsupported:
             return "library has another photo channel"
-        if self._run.stopped:
-            return "photo requests stopped"
         return None
 
     def held(self, uid: str) -> bytes | None:
@@ -346,17 +477,24 @@ class PhotoCollector:
 
         Saved as any photo with saving on, else held in memory for a short
         while; nothing is written with saving off. Failures count as in a job.
-        A picture that came ends the row of timeouts, saved or not.
+        A picture that came ends the row of timeouts, saved or not. During a
+        pause it is the probe.
         """
         uid = photo_uid(ref.photo_id)
+        probe = self.start_request("obstacle photo tap")
         try:
             content = await self.source.photo(ref.photo_id)
             if not content:
-                raise ValueError("an empty picture")
+                raise PhotoMissing("an empty picture")
+        except asyncio.CancelledError:
+            self.give_back(probe)
+            raise
         except Exception as err:
             self._count_failure(ref, uid, err)
+            if self._run.unsupported:
+                self.give_back(probe)  # nothing was sent
             return
-        self._run.timeouts = 0
+        self._came(uid)
         if not self._save():
             why = "saving off"
         elif not self.store.readable:
@@ -388,8 +526,15 @@ class PhotoCollector:
             return "library has another photo channel"
         return "on"
 
-    def _wanted(self) -> PhotoJob | None:
-        """Return the photo to ask for, if the robot took one that is wanted."""
+    def _wanted(self, probe: bool = False) -> PhotoJob | None:
+        """Return the photo to ask for, if the robot took one that is wanted.
+
+        Not saved or deleted, not given up, and not waiting to be asked again
+        after a timeout, unless it is for the probe of a pause, which tests the
+        connection. Photos not asked yet go first. A photo no longer on the
+        current map loses its timeouts.
+        """
+        self._waiting = False
         try:
             refs = self.source.obstacle_photos()
         except Exception as err:
@@ -401,12 +546,21 @@ class PhotoCollector:
                 )
             return None
         self._map_error = None
-        wanted = [
-            (self._attempts.get(uid, 0), ref)
-            for ref in refs
-            if not self.store.knows(uid := photo_uid(ref.photo_id))
-        ]
-        wanted = [item for item in wanted if item[0] < PHOTO_MAX_ATTEMPTS]
+        now = time.monotonic()
+        retries = self._pause.photo_retries
+        on_map: set[str] = set()
+        wanted: list[tuple[tuple[int, int], ObstaclePhotoRef]] = []
+        for ref in refs:
+            on_map.add(uid := photo_uid(ref.photo_id))
+            if self.store.knows(uid) or self.given_up(uid):
+                continue
+            timeouts, due = retries.get(uid, (0, now))
+            if probe or now >= due:
+                wanted.append(((timeouts, self._attempts.get(uid, 0)), ref))
+            else:
+                self._waiting = True
+        for uid in set(retries) - on_map:
+            del retries[uid]
         if not wanted:
             return None
         # The one that failed least; ``min`` keeps the map's order among equals.
@@ -420,15 +574,16 @@ class PhotoCollector:
             self._asked, self._enabled = time.monotonic(), None
             self._note_capture(type(err).__name__)
             if isinstance(err, PhotoTimeout):
-                self._note_timeout()
+                # Both of its paths failed, the local one and MQTT.
+                self.note_timeout()
             return
         # Asked only for the tab, it is asked while no photo is saved and none is
-        # to be fetched, so no picture comes to reset the count: its answer
-        # breaks the row of timeouts, as long as they have not stopped the
-        # requests. Asked before a photo, it does not, so that photos that keep
-        # timing out still stop.
-        if self._for_tab and not self._run.stopped:
-            self._run.timeouts = 0
+        # to be fetched, so no picture comes to break the row: its answer does,
+        # outside a pause. It goes over the local connection first, so it is no
+        # sign that MQTT works: it ends no pause, and asked before a photo it
+        # breaks nothing, so that photos that keep timing out still pause.
+        if self._for_tab and not self._pause.paused:
+            self.note_answer(proof=False)
         known = self._known()
         self._asked, self._enabled, self._answer = time.monotonic(), enabled, enabled
         self._tell(known)
@@ -461,13 +616,15 @@ class PhotoCollector:
             return
         # The picture came, which ends the row of timeouts, saved or not: a
         # picture held in memory is given to a tap that waits for it.
-        self._run.timeouts = 0
+        self._came(uid)
         try:
             saved = await self.store.async_add(
                 uid, ref.code, content, unix_now(), ref.accuracy
             )
         except Exception as err:
-            self._count_failure(ref, uid, err)
+            # The robot answered: a write that fails counts an attempt.
+            self._failed(ref, err)
+            self._count_attempt(ref, uid)
             # A tap may wait for this very photo: the picture came.
             self._hold(uid, content, type(err).__name__)
             return
@@ -489,26 +646,58 @@ class PhotoCollector:
             ref.accuracy,
         )
 
+    def _came(self, uid: str) -> None:
+        """The picture of a photo came: MQTT works, the row of timeouts ends."""
+        self._unanswered.pop(uid, None)
+        self._pause.photo_retries.pop(uid, None)
+        self.note_answer(proof=True)
+
     def _count_failure(self, ref: ObstaclePhotoRef, uid: str, err: Exception) -> None:
-        """Count a photo that did not come (or could not be written)."""
+        """Count a photo that did not come (or could not be written).
+
+        Only the robot's answer is final: none (an empty answer) gives it up at
+        once, an error answer counts an attempt; both break the row of
+        timeouts. A photo with no answer is asked again, after the pause's steps
+        while it is on the current map: silence (a timeout) counts towards the
+        pause; a failure of ours (the library, the connection, a write) counts
+        nothing, and a probe that ends so starts its step again.
+        """
         self._failed(ref, err)
+        self._unanswered.pop(uid, None)
         if isinstance(err, PhotosUnsupported):
             # Nothing was sent, and it says nothing about the photo.
             known = self._known()
             self._run.unsupported = True
             self._tell(known)
             return
-        # One the robot does not answer for is not asked again: its retries
-        # alone would stop the photo requests of every vacuum.
-        attempts = self._attempts[uid] = (
-            PHOTO_MAX_ATTEMPTS
-            if isinstance(err, PhotoTimeout)
-            else self._attempts.get(uid, 0) + 1
-        )
-        if attempts >= PHOTO_MAX_ATTEMPTS:
+        if not isinstance(err, (PhotoMissing, PhotoRefused)):
+            timeouts = self._pause.photo_retries.get(uid, (0, 0.0))[0] + 1
+            delay = retry_delay(timeouts)
+            self._pause.photo_retries[uid] = (timeouts, time.monotonic() + delay)
             _LOGGER.debug(
-                "Obstacle photo of %s given up: code %s", self._short, ref.code
+                "Obstacle photo of %s asked again in %s while it is on the map: "
+                "code %s",
+                self._short,
+                _duration(delay),
+                ref.code,
             )
+            if isinstance(err, PhotoTimeout):
+                self._unanswered[uid] = "the robot did not answer"
+                self.note_timeout()
+            else:
+                self._unanswered[uid] = f"the request failed: {type(err).__name__}"
+                self.note_no_outcome(self._probe)
+            return
+        self._pause.photo_retries.pop(uid, None)
+        if isinstance(err, PhotoMissing):
+            self.note_answer(proof=True)  # the robot answered over MQTT
+            self._attempts[uid] = PHOTO_MAX_ATTEMPTS
+        else:
+            # The robot answered (maybe the key, over the local connection).
+            self.note_answer(proof=False)
+            self._count_attempt(ref, uid)
+            return
+        _LOGGER.debug("Obstacle photo of %s given up: code %s", self._short, ref.code)
 
     def _failed(self, ref: ObstaclePhotoRef, err: Exception) -> None:
         _LOGGER.debug(
@@ -517,15 +706,13 @@ class PhotoCollector:
             ref.code,
             type(err).__name__,
         )
-        if isinstance(err, PhotoTimeout):
-            self._note_timeout()
 
-    def _note_timeout(self) -> None:
-        self._run.timeouts += 1
-        if self._run.timeouts == PHOTO_MAX_TIMEOUTS:
+    def _count_attempt(self, ref: ObstaclePhotoRef, uid: str) -> None:
+        """The robot answered without a photo to keep: one attempt more."""
+        attempts = self._attempts[uid] = self._attempts.get(uid, 0) + 1
+        if attempts >= PHOTO_MAX_ATTEMPTS:
             _LOGGER.debug(
-                "Obstacle photos of %s: no more requests until Home Assistant restarts",
-                self._short,
+                "Obstacle photo of %s given up: code %s", self._short, ref.code
             )
 
     def _note_status(self, status: str) -> None:
@@ -537,3 +724,8 @@ class PhotoCollector:
         if answer != self._capture:
             self._capture = answer
             _LOGGER.debug("Obstacle photo capture of %s: %s", self._short, answer)
+
+
+def _duration(seconds: float) -> str:
+    """A step of the pause as logged, such as ``5 min``."""
+    return f"{round(seconds / 60)} min"

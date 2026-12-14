@@ -296,8 +296,8 @@ photo the viewer may say:
 
 | Text | Meaning |
 | --- | --- |
-| No photo | The obstacle has no photo, the robot gave none, or it is no longer on its map. |
-| The vacuum is busy, try again | Another request to a vacuum is in the way. Select the pin again a little later. |
+| No photo | The obstacle has no photo, the robot has none or answered with an error, or it is no longer on its map. |
+| The vacuum is busy, try again | Another request to a vacuum is in the way, the robot did not answer in time, or the vacuum's photo requests are [paused](photos.md#when-the-robot-does-not-answer) because it did not answer several times. Select the pin again a little later. |
 | The photo is not available now | It cannot be asked for or loaded right now, for example because the robot is offline. |
 
 The robot has photos only of its newest clean. There is no pin close to the

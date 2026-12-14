@@ -52,8 +52,9 @@ state of a board says so (FRONTEND rule 10).
 - A user's tap on an obstacle of the map may ask for that one photo, also during
   a clean and with saving off, and without the question whether the robot takes
   photos. It keeps the one-request-per-vacuum gate and the one photo request of
-  all vacuums, is not queued, and may abandon a background history request, never
-  a live read or a record on demand. A picture that is not saved is held in
+  all vacuums, is not queued, during a pause goes only as its probe (below), and
+  may abandon a background history request, never a live read or a record on
+  demand. A picture that is not saved is held in
   memory only, for a short time, never written to disk or a store, and served by
   the photo view over a signed link; picture bytes never go over the websocket.
 - While a clean runs the history may read older, finished cleans; the clean in
@@ -65,6 +66,25 @@ state of a board says so (FRONTEND rule 10).
   Roborock app), asked at most every 10 minutes: before photos are fetched, and
   also when it alone decides the card's Photos tab (no photo saved, none to
   fetch).
+- Photo and map requests that the robot leaves unanswered pause, per vacuum,
+  instead of stopping: after 3 timeouts in a row of requests over MQTT (a photo,
+  a past map; the capture question only when both of its paths failed) with no
+  answer between them, that vacuum's photo and map requests wait 5, then 10, 20
+  and at most 30 minutes, with one probe when a step ends: answered, all is
+  normal again (any answer of the robot, an error answer too); timed out, the
+  next step; failed on our side (no answer), the same step again. A tap or an
+  opened clean may be the
+  probe of a step, once; else it is told `busy`. A new map of core's from the
+  robot ends a step at once, once until a request is answered. Without timeouts
+  nothing waits. The pause is checked on core's updates and a client's requests
+  only (no timer), is kept through a reload and cleared by a restart.
+- An answer of the robot is final: a photo that came is saved, one it has none
+  of (an empty answer) is given up at once, an error answer (any answer that came
+  from the robot, never a failure of the library or the connection) breaks the
+  row of timeouts and is asked at most 3
+  times, as is a picture that came and could not be written. A photo without an
+  answer (a timeout, or a failure of ours such as no connection) is asked again, after the pause's steps, while
+  it is on the current map; only a timeout counts towards the pause.
 - The map of a finished clean is read with `get_clean_record_map` (the record's
   start time; read-only) and kept as a PNG with the placement of its obstacle
   pins (our photo uid, never the robot's), under a hash of the vacuum and with
@@ -81,9 +101,17 @@ state of a board says so (FRONTEND rule 10).
   another request. A user's open of a record may ask for its map once, with
   `fetch`, for a record the history holds and the robot lists; it waits for a
   map request of the same record, is told `busy` instead of abandoning
-  anything, and with `fetch: false` asks nothing. A map request that times out
-  stops the maps of that vacuum for the run (a robot without past maps times out
-  once, not once per clean) and counts with the photo timeouts.
+  anything, and with `fetch: false` asks nothing; during a pause the map stays
+  `pending` and the open may be the probe. A map answer is final: none (an error
+  answer, an empty or unreadable map) gives up that record, `unknown_method`
+  stops the maps of that vacuum for the run; a map request that failed on our
+  side gives nothing up and is asked again. A map request without an answer is
+  asked again on the same steps as a photo; a timeout counts towards the pause,
+  unless a sign that MQTT works (a
+  photo answered, a new core map) came after the previous map timeout: then a
+  vacuum with past maps (one kept or received in this run) gives up that record
+  and one without any stops its maps for the run. A record without an answer
+  twice goes behind the others.
 - The card's own re-reads (after a history push, or a repeat of a read that the
   integration answered) send `fetch: false`; only opening a record may let the
   integration ask the robot, also when that read is repeated because the

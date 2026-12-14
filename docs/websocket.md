@@ -339,7 +339,11 @@ the begin of the clean), the answer waits for it and the map is kept, when:
 - the last update of the core Roborock integration did not fail, and the
   conditions of a [record asked on demand](#what-is-read-from-the-robot) hold
   (a clean whose begin is not known yet, the record of the clean in progress and
-  the dock work stop it, as for a record).
+  the dock work stop it, as for a record);
+- the vacuum's photo and map requests are not paused after the robot left
+  several unanswered, or this request is the one probe of the pause's step
+  ([Obstacle photos](photos.md#when-the-robot-does-not-answer)). A paused map is
+  still `pending`, as it may come later.
 
 Requests are not queued, and a request in flight is never abandoned for this
 one, so ask again later. A request for the same clean that is already in flight
@@ -347,7 +351,7 @@ is waited for.
 
 | Code | When |
 | --- | --- |
-| `busy` | A request is in the way, see above, or the request was abandoned. |
+| `busy` | A request is in the way, see above, the request was abandoned, or the robot did not answer it in time (it is asked again later). |
 | `not_found` | The history does not hold this `record_id` ("Record not found"). |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none ("Vacuum not found"). A map that will not come is not an error: it is the status `unavailable`. |
 
@@ -481,9 +485,9 @@ demand.
 | Code | When |
 | --- | --- |
 | `not_found` | No obstacle of the current map has a photo with this `uid`. |
-| `busy` | Another request is in the way, see above. |
-| `no_photo` | The robot gave no picture, or this photo failed too often (or timed out once) and is not asked again in this run. |
-| `unavailable` | It cannot be asked now: the vacuum is not loaded or `entity_id` matches none ("Vacuum not found"), the last update of the core Roborock integration failed, the robot or the library has no obstacle photos, photo requests are stopped, the map cannot be read, or the integration is stopping. |
+| `busy` | Another request is in the way, see above; the robot did not answer in time (the photo is asked again later); or the vacuum's photo and map requests are paused and this step's one probe went. |
+| `no_photo` | The robot gave no picture, or it has none of this photo, or this photo failed too often and is not asked again in this run. |
+| `unavailable` | It cannot be asked now: the vacuum is not loaded or `entity_id` matches none ("Vacuum not found"), the last update of the core Roborock integration failed, the robot or the library has no obstacle photos, the map cannot be read, or the integration is stopping. |
 
 The message of an error is `No photo of this obstacle now: <reason>`, with a
 reason of the [`Obstacle photo tap`](troubleshooting.md#log-messages-to-look-for)

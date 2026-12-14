@@ -413,7 +413,14 @@ Maps of past cleans:
   map as `pending` (not for one that reports `unavailable`, as with the option
   off), and shows
   [the map of the clean](card.md#map-of-the-clean) above its details.
-- A robot that does not answer a map request gets no more of them until Home
+- A map the robot does not answer for is asked again later, after a pause when
+  several requests in a row get no answer
+  ([When the robot does not answer](photos.md#when-the-robot-does-not-answer)).
+  A clean's map is given up when its request times out a second time and the
+  cloud connection was seen working in between (a photo came, or Home
+  Assistant got a new map of the vacuum), for a vacuum that has kept or received
+  other maps; one with none gets no more map requests then. A robot that answers
+  that it does not know the request gets no more of them either, until Home
   Assistant restarts. A restart or a reload of the integration (any change of the options) between
   a clean and the read of its map leaves that clean without a map until a client
   asks for it with a `record_map` request.

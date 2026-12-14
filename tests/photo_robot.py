@@ -60,6 +60,8 @@ class Robot:
         self.refs = [ObstaclePhotoRef(photo_id, 49) for photo_id in IDS]
         self.enabled = True
         self.map_error: Exception | None = None
+        # Core's map response: another object is a new map from the robot.
+        self.core_map: object | None = None
         # The errors of the next answers of a kind; ``None`` answers.
         self.errors: dict[str, list[Exception | None]] = {}
         self.requests: list[str] = []
@@ -82,6 +84,9 @@ class Robot:
 
     def map_name(self, map_flag: int) -> str | None:
         return None
+
+    def core_map_response(self) -> object | None:
+        return self.core_map
 
     def obstacle_photos(self) -> list[ObstaclePhotoRef]:
         if self.map_error is not None:

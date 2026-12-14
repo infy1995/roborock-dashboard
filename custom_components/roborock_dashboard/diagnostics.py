@@ -161,7 +161,9 @@ def _photos(manager: VacuumManager) -> dict[str, Any]:
         "supported": photos.supported,
         "save": save_photos(manager.entry.options),
         "capture_off": photos.capture_off,
-        "run_stopped": photos.run_stopped,
+        # The pause of photo and map requests: its step and how long it lasts.
+        "pause_level": photos.pause.level,
+        "pause_seconds_left": photos.pause_seconds_left(),
         "maps_stopped": photos.maps_stopped,
         "has_saved": photos.has_saved(),
         "store_readable": readable,

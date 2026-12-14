@@ -20,7 +20,6 @@ from custom_components.roborock_dashboard.const import (
     PHOTO_HELD_MAX,
     PHOTO_HELD_SECONDS,
     PHOTO_MAX_ATTEMPTS,
-    PHOTO_MAX_TIMEOUTS,
 )
 from custom_components.roborock_dashboard.manager import PhotoAnswer
 from custom_components.roborock_dashboard.parsing import (
@@ -32,6 +31,8 @@ from custom_components.roborock_dashboard.parsing import (
 from custom_components.roborock_dashboard.photo_store import PhotoStore
 from custom_components.roborock_dashboard.photos import PhotoRun
 from custom_components.roborock_dashboard.source import (
+    PhotoMissing,
+    PhotoRefused,
     PhotosUnsupported,
     PhotoTimeout,
 )
@@ -292,7 +293,6 @@ async def test_an_unreadable_map_is_unavailable(
         ("last_update", "last core update failed"),
         ("no_trait", "robot has no obstacle photos"),
         ("other_channel", "library has another photo channel"),
-        ("stopped_run", "photo requests stopped"),
     ],
 )
 async def test_unavailable(
@@ -302,10 +302,8 @@ async def test_unavailable(
         setup.core.last_update_success = False
     elif change == "no_trait":
         setup.robot.supports_photos = False
-    elif change == "other_channel":
-        run(setup).unsupported = True
     else:
-        run(setup).timeouts = PHOTO_MAX_TIMEOUTS
+        run(setup).unsupported = True
     assert (await tap(setup, 0)).error == "unavailable"
     assert setup.robot.requests == []
     assert TAP.format(f"unavailable, {reason}") in caplog.messages
@@ -391,38 +389,62 @@ async def test_a_tap_is_busy_while_a_live_read_waits_for_a_fill(
 # What the robot answers, counted as the collector counts it.
 
 
-async def test_a_failed_request_is_no_photo_and_counts_an_attempt(
+async def test_an_error_answer_is_no_photo_and_counts_an_attempt(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
-    setup.robot.errors["photo"] = [ValueError(IDS[0])]
+    setup.robot.errors["photo"] = [PhotoRefused("an error answer")]
     assert (await tap(setup, 0)).error == "no_photo"
     assert run(setup).attempts[VACUUM] == {uid(0): 1}
     assert TAP.format("no photo, the robot gave none") in caplog.messages
-    assert f"Obstacle photo of {SHORT} failed: code 49, ValueError" in caplog.messages
+    failed = f"Obstacle photo of {SHORT} failed: code 49, PhotoRefused"
+    assert failed in caplog.messages
     assert await answered(setup, 0) == "saved"
 
 
-async def test_an_empty_picture_is_no_photo(
+async def test_a_request_failed_on_our_side_is_busy_and_counts_nothing(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
-    with patch.object(setup.robot, "photo", AsyncMock(return_value=b"")):
+    setup.robot.errors["photo"] = [ValueError(IDS[0])]
+    answer = await tap(setup, 0)
+    assert answer.error == "busy"
+    assert answer.reason == "the request failed: ValueError"
+    assert run(setup).attempts[VACUUM] == {}
+    assert run(setup).pauses[VACUUM].row == 0
+    assert await answered(setup, 0) == "saved"
+
+
+@pytest.mark.parametrize("empty", [b"", PhotoMissing("an empty answer")])
+async def test_an_empty_picture_is_no_photo_and_given_up(
+    setup: Setup, empty: bytes | Exception
+) -> None:
+    answer = (
+        AsyncMock(side_effect=empty)
+        if isinstance(empty, Exception)
+        else (AsyncMock(return_value=empty))
+    )
+    with patch.object(setup.robot, "photo", answer):
         assert (await tap(setup, 0)).error == "no_photo"
-    assert run(setup).attempts[VACUUM] == {uid(0): 1}
+    # None means none: given up at once, also for the next tap.
+    assert run(setup).attempts[VACUUM] == {uid(0): PHOTO_MAX_ATTEMPTS}
     assert not setup.store.knows(uid(0))
     assert setup.manager.photos.held(uid(0)) is None
+    assert (await tap(setup, 0)).error == "no_photo"
+    assert setup.robot.requests == []
 
 
-async def test_a_timeout_gives_the_photo_up_at_once(
+async def test_a_timeout_is_busy_and_the_photo_is_asked_again(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
     setup.robot.errors["photo"] = [PhotoTimeout()]
-    assert (await tap(setup, 0)).error == "no_photo"
-    assert run(setup).attempts[VACUUM] == {uid(0): PHOTO_MAX_ATTEMPTS}
-    assert run(setup).timeouts == 1
-    assert f"Obstacle photo of {SHORT} given up: code 49" in caplog.messages
-    assert (await tap(setup, 0)).error == "no_photo"
-    assert setup.robot.requests == [f"photo {IDS[0]}"]
-    assert TAP.format("no photo, given up") in caplog.messages
+    answer = await tap(setup, 0)
+    assert answer.error == "busy"
+    assert answer.reason == "the robot did not answer"
+    assert run(setup).attempts[VACUUM] == {}
+    assert run(setup).pauses[VACUUM].row == 1
+    assert f"Obstacle photo of {SHORT} given up: code 49" not in caplog.messages
+    # Not given up: another tap asks at once, outside a pause.
+    assert (await tap(setup, 0)).error is None
+    assert setup.robot.requests == [f"photo {IDS[0]}"] * 2
 
 
 async def test_a_photo_given_up_by_the_collector_is_not_asked(setup: Setup) -> None:
@@ -448,10 +470,11 @@ async def test_a_library_with_another_channel_is_noted(
 
 @pytest.mark.parametrize("options", [OFF, {CONF_SAVE_PHOTOS: True}])
 async def test_a_delivered_picture_ends_the_row_of_timeouts(setup: Setup) -> None:
-    run(setup).timeouts = 1
+    setup.manager.photos.note_timeout()
     with patch.object(PhotoStore, "async_add", AsyncMock(side_effect=OSError)):
         assert (await tap(setup, 0)).error is None
-    assert run(setup).timeouts == 0
+    assert run(setup).pauses[VACUUM].row == 0
+    assert run(setup).pauses[VACUUM].proofs == 1
 
 
 # One request in flight per vacuum, and one photo request in the run.
@@ -520,7 +543,7 @@ async def test_a_tap_waits_for_the_collector_asking_the_same_photo(
 
 
 async def test_a_tap_waits_for_a_collector_job_that_failed(setup: Setup) -> None:
-    setup.robot.errors["photo"] = [ValueError()]
+    setup.robot.errors["photo"] = [PhotoRefused("an error answer")]
     assert await setup.poll() == ["enabled"]
     assert await setup.hold("photo") == [f"photo {IDS[0]}"]
     waiting = asyncio.ensure_future(tap(setup, 0))

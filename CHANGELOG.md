@@ -38,6 +38,17 @@ changes bump the minor version.
   values again. An automation on an event entity without the condition that
   skips a change from `unavailable` (as in the documented examples) now also
   runs when the vacuum comes back.
+- **Photos and maps of past cleans come back by themselves after the robot
+  stopped answering.** Before, one unanswered map request stopped the maps of
+  that vacuum, and two unanswered photo or map requests, of any vacuums,
+  stopped all photos, until Home Assistant restarted. Now three unanswered
+  requests in a row pause that vacuum's photo and map requests for 5 minutes,
+  then 10, 20 and at most 30, with one try after each; a new map from the robot
+  ends a pause at once, and other vacuums are not held back. A photo that did
+  not come is asked again while its obstacle is on the map; one the robot says
+  it does not have is not, and one it answers with an error is given up after 3
+  tries. Selecting an obstacle whose photo did not come now says that the
+  vacuum is busy, not that there is no photo: try again later.
 
 ### Fixed
 

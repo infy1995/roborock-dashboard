@@ -9,7 +9,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -22,7 +22,6 @@ from custom_components.roborock_dashboard.const import (
     CONF_SAVE_PHOTOS,
     DOMAIN,
     HISTORY_YIELD_SECONDS,
-    PHOTO_MAX_TIMEOUTS,
 )
 from custom_components.roborock_dashboard.history import CleanHistory
 from custom_components.roborock_dashboard.history_jobs import HistoryJob
@@ -38,7 +37,9 @@ from custom_components.roborock_dashboard.parsing import (
 )
 from custom_components.roborock_dashboard.past_map_store import PastMapStore
 from custom_components.roborock_dashboard.photos import PhotoRun
+from custom_components.roborock_dashboard.request_pause import RequestPause
 from custom_components.roborock_dashboard.source import (
+    PastMapsRefused,
     PastMapsUnsupported,
     PhotoTimeout,
     RobotTimeout,
@@ -51,7 +52,7 @@ from tests.live_helpers import (
     make_properties_api,
     timeline_event,
 )
-from tests.photo_robot import DUID, IDS, SHORT, Robot, Setup, uid
+from tests.photo_robot import DUID, IDS, SHORT, VACUUM, Robot, Setup, uid
 
 PACKAGE = "custom_components.roborock_dashboard"
 BASE = 1_700_000_000
@@ -66,10 +67,17 @@ ANSWER_SECONDS = 5
 FETCHING = f"Past map of {SHORT}: fetching record {{}}"
 STORED = f"Past map of {SHORT}: stored ({len(PNG)} bytes)"
 SWITCHED_OFF = f"Past maps of {SHORT}: switched off"
-STOPPED = f"Past maps of {SHORT}: maps stopped for this run: the robot did not answer"
+STOPPED = f"Past maps of {SHORT}: stopped for this run: {{}}"
+AGAIN = (
+    f"Past map of {SHORT}: record {{}} not answered ({{}}): {{}}, asked again in {{}}"
+)
+FETCHING_N2 = f"Past map of {SHORT}: fetching record {{}}"
+NO_ANSWER = "the robot did not answer"
 WAITS = f"Live timeline of {SHORT} waits for the past map request"
 YIELDED = f"Past map of {SHORT} yielded to the live timeline"
 ABANDONED = f"Abandoning the past map request of {SHORT}: "
+PROBE = f"Photo and map requests of {SHORT}: the probe goes: {{}}"
+RESUMED = f"Photo and map requests of {SHORT} resumed: {{}}"
 
 
 class MapRobot(Robot):
@@ -144,6 +152,14 @@ def give_photos(setup: Setup) -> None:
 
 def run(setup: Setup) -> PhotoRun:
     return setup.hass.data[photos_module.PHOTO_RUN]
+
+
+def pause_of(setup: Setup) -> RequestPause:
+    return run(setup).pauses[VACUUM]
+
+
+def timeout() -> RobotTimeout:
+    return RobotTimeout("a map request timed out")
 
 
 def robot_of(setup: Setup) -> MapRobot:
@@ -258,11 +274,12 @@ async def _core_failed(setup: Setup) -> Clear:
     return clear
 
 
-async def _stopped_run(setup: Setup) -> Clear:
-    run(setup).timeouts = PHOTO_MAX_TIMEOUTS
+async def _paused(setup: Setup) -> Clear:
+    for _ in range(3):
+        setup.manager.photos.note_timeout()
 
     async def clear() -> None:
-        run(setup).timeouts = 0
+        setup.manager.photos.note_answer(proof=False)
 
     return clear
 
@@ -287,7 +304,7 @@ async def _live_in_flight(setup: Setup) -> Clear:
 
 @pytest.mark.parametrize(
     "blocker",
-    [_unsupported, _unreadable, _core_failed, _stopped_run, _live_in_flight],
+    [_unsupported, _unreadable, _core_failed, _paused, _live_in_flight],
 )
 async def test_background_job_only_when_nothing_else_is_due_or_in_flight(
     setup: Setup, blocker: Callable[[Setup], Awaitable[Clear]]
@@ -435,7 +452,7 @@ async def test_live_read_waits_then_abandons_without_counting(
     assert any(m.startswith(ABANDONED) for m in caplog.messages)
     assert setup.manager._map_task is None
     # Nothing counted: no timeout, not given up, and the map is still due.
-    assert run(setup).timeouts == 0
+    assert pause_of(setup).row == 0
     assert setup.manager._maps_given_up == {}
     assert setup.manager._next_past_map() == N1
     assert maps(setup).get(N1) is None
@@ -570,28 +587,39 @@ async def test_record_on_demand_waits_for_map_job(setup: Setup) -> None:
 # The robot's answers.
 
 
-@pytest.mark.parametrize("before", [0, PHOTO_MAX_TIMEOUTS - 1])
-async def test_timeout_stops_maps_of_the_vacuum_and_counts_for_the_run(
-    setup: Setup, caplog: pytest.LogCaptureFixture, before: int
+async def test_a_timeout_is_asked_again_and_counts_towards_the_pause(
+    setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
     await news(setup, N1, N2)
-    run(setup).timeouts = before
-    setup.robot.errors["map"] = [RobotTimeout("a map request timed out")]
+    setup.robot.errors["map"] = [timeout(), None, timeout()]
     assert await setup.poll() == [f"map {N2}"]
-    assert run(setup).timeouts == before + 1
-    assert STOPPED in caplog.messages
-    # Not another map of this vacuum in this run, and the record is given up,
-    # not even on opening.
-    assert await setup.poll() == []
-    assert await setup.poll() == []
-    answer = await asked(setup, N2)
-    assert answer.status == "unavailable"
-    assert answer.reason is not None
-    assert "given up" in answer.reason
-    assert (await asked(setup, N1)).status == "unavailable"
-    # Only the second timeout of the row stops the photos too.
-    assert setup.manager.photos.run_stopped is (before + 1 >= PHOTO_MAX_TIMEOUTS)
-    assert setup.robot.maps() == [N2]
+    assert pause_of(setup).row == 1
+    assert AGAIN.format(N2, 1, NO_ANSWER, "5 min") in caplog.messages
+    # Not given up, and the maps of the vacuum go on: the other record meanwhile.
+    assert setup.manager._maps_given_up == {}
+    assert not setup.manager._maps_stopped
+    assert setup.manager.past_map_state(N2) == PastMapAnswer("pending")
+    assert await setup.poll() == [f"map {N1}"]
+    assert maps(setup).get(N1) is not None
+    assert pause_of(setup).row == 0
+    # Asked again 5 minutes after its timeout, then 10.
+    assert await setup.poll(seconds=269) == []
+    assert await setup.poll(seconds=1) == [f"map {N2}"]
+    assert AGAIN.format(N2, 2, NO_ANSWER, "10 min") in caplog.messages
+    assert await setup.poll(seconds=599) == []
+    assert await setup.poll(seconds=1) == [f"map {N2}"]
+    assert maps(setup).get(N2) is not None
+    assert pause_of(setup).map_retries == {}
+
+
+async def test_an_open_that_timed_out_is_busy(setup: Setup) -> None:
+    await news(setup, N1)
+    setup.robot.errors["map"] = [timeout()]
+    answer = await asked(setup, N1)
+    assert answer == PastMapAnswer("busy")
+    assert answer.reason == NO_ANSWER
+    assert setup.manager.past_map_state(N1) == PastMapAnswer("pending")
+    assert await asked(setup, N1) == PastMapAnswer("ready")
 
 
 async def test_a_photo_timeout_is_a_robot_timeout() -> None:
@@ -600,27 +628,49 @@ async def test_a_photo_timeout_is_a_robot_timeout() -> None:
 
 @pytest.mark.parametrize(
     ("error", "after"),
-    [(None, 0), (PastMapUnavailable("empty"), 0), (ValueError("x"), 1)],
+    [
+        (None, 0),
+        (PastMapUnavailable("empty"), 0),
+        (PastMapsRefused("unknown_method"), 0),
+        (ValueError("x"), 1),
+    ],
 )
-async def test_any_answer_resets_the_run_counter(
+async def test_any_answer_ends_the_row_of_timeouts(
     setup: Setup, error: Exception | None, after: int
 ) -> None:
     await news(setup, N1)
-    run(setup).timeouts = 1
+    setup.manager.photos.note_timeout()
     setup.robot.errors["map"] = [error]
     assert await setup.poll() == [f"map {N1}"]
-    assert run(setup).timeouts == after
+    assert pause_of(setup).row == after
+    # No answer is a sign that MQTT works: only photos and core's map are.
+    assert pause_of(setup).proofs == 0
 
 
-async def test_stopped_photo_run_blocks_map_jobs(setup: Setup) -> None:
+async def test_a_pause_holds_map_jobs_back_and_an_open_is_its_probe(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
     await news(setup, N1)
-    run(setup).timeouts = PHOTO_MAX_TIMEOUTS
+    for _ in range(3):
+        setup.manager.photos.note_timeout()
     assert await setup.poll() == []
-    stopped = await asked(setup, N1)
-    assert stopped == PastMapAnswer("unavailable")
-    assert stopped.reason == "photo requests stopped"
-    assert (await asked(setup, N1, fetch=False)).status == "unavailable"
-    assert setup.robot.maps() == []
+    # Pending, so that the card still opens it.
+    assert await asked(setup, N1, fetch=False) == PastMapAnswer("pending")
+    setup.robot.errors["map"] = [timeout()]
+    answer = await asked(setup, N1)  # the probe
+    assert answer == PastMapAnswer("busy")
+    assert answer.reason == NO_ANSWER
+    assert PROBE.format("past map") in caplog.messages
+    assert pause_of(setup).level == 1
+    # The next step: an open waits for its end.
+    paused = await asked(setup, N1)
+    assert paused == PastMapAnswer("busy")
+    assert paused.reason == "requests paused: the robot did not answer"
+    assert setup.robot.maps() == [N1]
+    setup.clock.now += 600
+    assert await asked(setup, N1) == PastMapAnswer("ready")  # answered
+    assert not pause_of(setup).paused
+    assert RESUMED.format("answered") in caplog.messages
 
 
 @pytest.mark.parametrize(
@@ -628,8 +678,8 @@ async def test_stopped_photo_run_blocks_map_jobs(setup: Setup) -> None:
     [
         (PastMapUnavailable("empty"), "no map: empty"),
         (PastMapUnavailable("unparseable"), "no map: unparseable"),
+        (PastMapUnavailable("error answer"), "no map: error answer"),
         (PastMapsUnsupported("no map channel"), "not supported"),
-        (ValueError("secret payload"), "ValueError"),
     ],
 )
 async def test_unavailable_gives_up_with_logged_reason(
@@ -749,7 +799,7 @@ async def test_stop_abandons_the_map_request_in_flight(setup: Setup) -> None:
         await setup.manager.async_stop()
     assert task.cancelled()
     assert maps(setup).get(N1) is None
-    assert run(setup).timeouts == 0
+    assert pause_of(setup).row == 0
     assert setup.manager._maps_given_up == {}
 
 
@@ -1066,21 +1116,18 @@ async def test_a_joiner_and_a_record_on_demand_are_told_of_the_stop(
 
 
 async def test_a_reload_keeps_what_the_run_learned_about_maps(
-    setup: Setup, caplog: pytest.LogCaptureFixture
+    setup: Setup,
 ) -> None:
     await news(setup, N1, N2)
-    setup.robot.errors["map"] = [RobotTimeout("a map request timed out")]
+    setup.robot.errors["map"] = [PastMapsRefused("unknown_method")]
     assert await setup.poll() == [f"map {N2}"]
-    assert run(setup).timeouts == 1
     # Every change of the options reloads the integration.
     await setup.reload()
-    assert await asked(setup, N2) == PastMapAnswer("unavailable")  # given up
     answer = await asked(setup, N1)
     assert answer.status == "unavailable"  # maps stay stopped for this vacuum
     assert answer.reason == "maps stopped for this run"
     assert await asked(setup, N1, fetch=False) == PastMapAnswer("unavailable")
     assert setup.robot.maps() == [N2]
-    assert run(setup).timeouts == 1  # the reload asked nothing
 
 
 async def test_a_second_map_job_in_the_window_still_holds_the_record_back(
@@ -1128,11 +1175,11 @@ async def test_the_payload_says_unavailable_once_maps_are_stopped_or_the_manager
 ) -> None:
     manager = setup.manager
     assert manager.past_map_state(OLD) == PastMapAnswer("pending")
-    run(setup).timeouts = PHOTO_MAX_TIMEOUTS
-    assert manager.past_map_state(OLD) == PastMapAnswer("unavailable")
-    run(setup).timeouts = 0
+    for _ in range(3):
+        manager.photos.note_timeout()
+    # A pause is no reason: the card still opens the clean, as the probe.
     assert manager.past_map_state(OLD) == PastMapAnswer("pending")
-    manager.photos.note_map_timeout()  # a map timeout stops the vacuum's maps
+    manager.photos.stop_maps()
     assert manager.past_map_state(OLD) == PastMapAnswer("unavailable")
     run(setup).maps_stopped.clear()
     assert manager.past_map_state(OLD) == PastMapAnswer("pending")
@@ -1215,3 +1262,213 @@ async def test_two_joiners_of_an_unstored_job_hear_the_same(setup: Setup) -> Non
         answer = await joined
         assert answer.status == "unavailable"
         assert answer.reason == "not stored: not read for good yet"
+
+
+# Timeouts: asked again, given up for a record, or the maps of a vacuum stop.
+
+
+async def test_map_timeouts_with_nothing_else_answering_are_an_ordinary_pause(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    await news(setup, N1, N2)
+    setup.robot.errors["map"] = [timeout(), timeout(), timeout()]
+    assert await setup.poll() == [f"map {N2}"]
+    assert await setup.poll() == [f"map {N1}"]
+    assert await setup.poll(seconds=270) == [f"map {N2}"]  # due again
+    assert pause_of(setup).level == 0
+    assert not setup.manager._maps_stopped
+    assert setup.manager._maps_given_up == {}
+    assert await setup.poll() == []
+    # The step is over: the background asks one map as the probe, without
+    # waiting for its own time; N2, without an answer twice, goes behind N1.
+    assert await setup.poll(seconds=300) == [f"map {N1}"]
+    assert PROBE.format("past map") in caplog.messages
+    assert not pause_of(setup).paused
+    assert maps(setup).get(N1) is not None
+
+
+@pytest.mark.parametrize("sign", ["core map", "photo"])
+async def test_a_vacuum_without_maps_stops_them_when_mqtt_works(
+    setup: Setup, caplog: pytest.LogCaptureFixture, sign: str
+) -> None:
+    await news(setup, N1, N2)
+    setup.robot.errors["map"] = [timeout(), timeout()]
+    assert await setup.poll() == [f"map {N2}"]
+    # Meanwhile MQTT works: core gets a new map, or a photo comes for a tap.
+    if sign == "core map":
+        setup.robot.core_map = b"a new core map"
+    else:
+        give_photos(setup)
+        async with asyncio.timeout(ANSWER_SECONDS):
+            answer = await setup.manager.async_obstacle_photo(uid(0))
+        assert answer.error is None
+    assert pause_of(setup).proofs == (sign == "photo")
+    assert await setup.poll() == [f"map {N1}"]  # any map of the vacuum
+    reason = "map requests time out while the robot answers others"
+    assert STOPPED.format(reason) in caplog.messages
+    assert setup.manager._maps_stopped
+    # The second one did not count (a photo answered broke the row).
+    assert pause_of(setup).row == (sign == "core map")
+    assert await setup.poll() == []
+    answer = await asked(setup, N1)
+    assert answer == PastMapAnswer("unavailable")
+    assert answer.reason == "maps stopped for this run"
+
+
+async def test_a_vacuum_with_a_kept_map_gives_up_only_the_record(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert await asked(setup, OLD) == PastMapAnswer("ready")  # a kept map
+    # As after a restart: the map is kept, none was received in this run.
+    run(setup).pauses.clear()
+    await setup.reload()
+    assert not pause_of(setup).maps_received
+    await news(setup, N1, N2)
+    setup.robot.errors["map"] = [timeout(), None, timeout()]
+    assert await setup.poll() == [f"map {N2}"]
+    setup.robot.core_map = b"a new core map"
+    assert await setup.poll() == [f"map {N1}"]
+    assert maps(setup).get(N1) is not None
+    assert await setup.poll(seconds=300) == [f"map {N2}"]
+    assert f"Past map of {SHORT}: given up record {N2}: {NO_ANSWER}" in (
+        caplog.messages
+    )
+    assert not setup.manager._maps_stopped
+    assert pause_of(setup).row == 0
+    assert pause_of(setup).map_retries == {}
+
+
+async def test_a_map_received_in_the_run_counts_as_having_maps(
+    setup: Setup,
+) -> None:
+    await news(setup, N1, N2)
+    setup.robot.errors["map"] = [None, timeout(), timeout()]
+    with patch.object(PastMapStore, "count", new_callable=PropertyMock) as count:
+        count.return_value = 0  # nothing kept, but one came
+        assert await setup.poll() == [f"map {N2}"]
+        assert pause_of(setup).maps_received
+        assert await setup.poll() == [f"map {N1}"]
+        setup.robot.core_map = b"a new core map"
+        assert await setup.poll(seconds=300) == [f"map {N1}"]
+    assert setup.manager._maps_given_up == {N1: NO_ANSWER}
+    assert not setup.manager._maps_stopped
+
+
+async def test_without_a_sign_between_them_the_record_is_not_given_up(
+    setup: Setup,
+) -> None:
+    assert await asked(setup, OLD) == PastMapAnswer("ready")
+    await news(setup, N1)
+    setup.robot.core_map = b"a new core map"
+    setup.robot.errors["map"] = [timeout(), timeout()]
+    assert await setup.poll() == [f"map {N1}"]  # the sign came before it
+    assert await setup.poll(seconds=300) == [f"map {N1}"]
+    assert setup.manager._maps_given_up == {}
+    assert pause_of(setup).row == 2
+
+
+async def test_a_robot_that_does_not_know_the_command_stops_the_maps(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    await news(setup, N1, N2)
+    setup.manager.photos.note_timeout()
+    setup.robot.errors["map"] = [PastMapsRefused("unknown_method")]
+    assert await setup.poll() == [f"map {N2}"]
+    assert STOPPED.format("the robot does not know the command") in caplog.messages
+    assert pause_of(setup).row == 0  # it answered
+    assert await setup.poll() == []
+    assert setup.manager.past_map_state(N1) == PastMapAnswer("unavailable")
+
+
+async def test_a_map_probe_cancelled_by_a_reload_goes_again(setup: Setup) -> None:
+    await news(setup, N1)
+    for _ in range(3):
+        setup.manager.photos.note_timeout()
+    setup.clock.now += 300
+    await hold_map(setup)
+    assert pause_of(setup).probe_spent
+    await setup.reload()
+    assert not pause_of(setup).probe_spent
+    setup.robot.gate = None
+    setup.robot.held = set()
+    # The new manager has no news for the background: an open is the probe.
+    assert await asked(setup, N1) == PastMapAnswer("ready")
+    assert not pause_of(setup).paused
+
+
+@pytest.mark.parametrize(
+    ("error", "level"),
+    [(PastMapUnavailable("error answer"), None), (ValueError("ours"), 0)],
+)
+async def test_the_outcome_of_a_map_probe(
+    setup: Setup, error: Exception, level: int | None
+) -> None:
+    """An error answer ends the pause; a failure of ours starts the step again."""
+    await news(setup, N1)
+    for _ in range(3):
+        setup.manager.photos.note_timeout()
+    setup.robot.errors["map"] = [error]
+    assert await setup.poll(seconds=300) == [f"map {N1}"]
+    assert pause_of(setup).level == level
+    if level is None:
+        assert setup.manager._maps_given_up[N1] == "no map: error answer"
+    else:
+        assert setup.manager._maps_given_up == {}
+        assert setup.manager.photos.pause_seconds_left() == 300
+
+
+async def test_a_map_probe_that_sends_nothing_is_given_back(setup: Setup) -> None:
+    await news(setup, N1)
+    for _ in range(3):
+        setup.manager.photos.note_timeout()
+    setup.robot.errors["map"] = [PastMapsUnsupported("no map channel")]
+    assert (await asked(setup, N1)).status == "unavailable"
+    assert not pause_of(setup).probe_spent
+
+
+async def test_a_map_request_that_fails_on_our_side_is_asked_again(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Only the robot's answer is final: the record stays a candidate."""
+    await news(setup, N2)  # a lone candidate
+    setup.robot.errors["map"] = [ValueError("secret payload")] * 2
+    answer = await asked(setup, N2)
+    assert answer == PastMapAnswer("busy")
+    why = "the request failed: ValueError"
+    assert answer.reason == why
+    assert "secret payload" not in caplog.text
+    assert AGAIN.format(N2, 1, why, "5 min") in caplog.messages
+    assert setup.manager._maps_given_up == {}
+    assert setup.manager.past_map_state(N2) == PastMapAnswer("pending")
+    assert pause_of(setup).row == 0  # no timeout counted
+    # One request per step of the schedule, not one per update.
+    for _ in range(9):
+        assert await setup.poll() == []
+    assert await setup.poll(seconds=30) == [f"map {N2}"]  # the second failure
+    assert AGAIN.format(N2, 2, why, "10 min") in caplog.messages
+    for _ in range(19):
+        assert await setup.poll() == []
+    assert await setup.poll(seconds=30) == [f"map {N2}"]
+    assert maps(setup).get(N2) is not None
+    # A line per request and per change, none per update.
+    assert caplog.messages.count(FETCHING_N2.format(N2)) == 3
+    assert len(lines(caplog, f"Past map of {SHORT}: record {N2} not answered")) == 2
+    assert setup.manager._maps_given_up == {}
+
+
+async def test_a_map_probe_given_up_on_a_sign_ends_the_probe(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert await asked(setup, OLD) == PastMapAnswer("ready")  # has past maps
+    await news(setup, N1)
+    setup.robot.errors["map"] = [timeout(), timeout()]
+    assert await setup.poll() == [f"map {N1}"]
+    for _ in range(2):  # with the map's, three in a row
+        setup.manager.photos.note_timeout()
+    setup.robot.core_map = b"a new core map"  # a sign, and the step ends
+    assert await setup.poll() == [f"map {N1}"]  # the probe, given up on the sign
+    assert setup.manager._maps_given_up == {N1: NO_ANSWER}
+    pause = pause_of(setup)
+    assert not pause.probe_in_flight
+    assert pause.level == 0  # its step starts again
+    assert caplog.messages.count(PROBE.format("past map")) == 1

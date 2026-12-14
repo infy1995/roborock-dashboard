@@ -52,18 +52,24 @@ CONF_PHOTO_DAYS = "photo_retention_days"
 DEFAULT_PHOTO_DAYS = 7
 MIN_PHOTO_DAYS = 1
 MAX_PHOTO_DAYS = 90
-# A photo that failed this many times is not asked again in the Home Assistant
-# run. One whose request timed out counts as that many at once.
+# A photo the robot answered for with an error this many times (or once that it
+# has none, an empty answer) is not asked again in the Home Assistant run. One
+# whose request timed out is not counted here: it is asked again after the
+# pause's steps while it is on the current map.
 PHOTO_MAX_ATTEMPTS = 3
 # The answer whether the robot takes photos is asked again after this long.
 PHOTO_CAPTURE_CHECK_SECONDS = 600
-# Photo requests that timed out with no picture arriving between them (saved or
-# not): then none is
-# sent for the rest of the run. Three timeouts in a row on an account's cloud
-# session, core's requests counted too, make the library restart it (at most once
-# in 30 minutes): photo requests alone never reach three, but they can add to
-# core's.
-PHOTO_MAX_TIMEOUTS = 2
+# Photo and map requests of a vacuum that timed out in a row, with no answer
+# between them, pause its photo and map requests for the first step; one probe
+# after each step, each step longer, the last one repeated. The third timeout in
+# a row on an account's MQTT session (core's requests and other vacuums' count
+# too) may let the library restart that session (at most once in 30 minutes):
+# the probe after the first step then tests the new session.
+PAUSE_AFTER_TIMEOUTS = 3
+PAUSE_STEPS_SECONDS = (300, 600, 1200, 1800)
+# A record whose map request timed out this many times is asked after the
+# other records, so that the next one goes as the probe.
+PAST_MAP_TIMEOUTS_TO_THE_BACK = 2
 # Only one photo job runs at a time, for all vacuums. Of those refused for that,
 # the one that has waited longest goes first; one not refused again within this
 # long waits no more.

@@ -2,6 +2,7 @@
 
 import importlib
 import inspect
+import json
 import re
 from dataclasses import fields
 from datetime import timedelta
@@ -24,11 +25,23 @@ from roborock.devices.traits.v1.obstacle_photos import (
     ObstaclePhotoTrait,
     parse_photo_data,
 )
-from roborock.roborock_message import RoborockMessageProtocol
+from roborock.devices.transport import local_channel, mqtt_channel
+from roborock.exceptions import (
+    RoborockException,
+    RoborockInvalidStatus,
+    RoborockUnsupportedFeature,
+)
+from roborock.mqtt import health_manager
+from roborock.protocols.v1_protocol import decode_rpc_response
+from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.roborock_typing import RoborockCommand
 from vacuum_map_parser_base.map_data import MapData
 
-from custom_components.roborock_dashboard.source import RawCommandSource
+from custom_components.roborock_dashboard.const import PAUSE_AFTER_TIMEOUTS
+from custom_components.roborock_dashboard.source import (
+    RawCommandSource,
+    robot_answered,
+)
 
 coordinator_module = pytest.importorskip(
     "homeassistant.components.roborock.coordinator"
@@ -141,6 +154,78 @@ def test_library_offers_the_map_trait_as_the_past_map_read_uses_it() -> None:
         _ = unset.rpc_channel
     names = {field.name for field in fields(MapContent)}
     assert {"image_content", "map_data"} <= names
+
+
+def test_library_keeps_the_map_response_object_while_the_bytes_stay() -> None:
+    # A pause of photo and map requests ends early on a new core map, which the
+    # collector sees as another ``raw_api_response`` object (compared by
+    # identity, nothing copied). The trait's refresh returns early on equal
+    # bytes, and the merge replaces a value only when it differs.
+    assert "raw_api_response" in {field.name for field in fields(MapContent)}
+    refresh = inspect.getsource(type(MapContentTrait()).refresh)
+    assert re.search(r"self\.raw_api_response == response:\s*return", refresh)
+    first = b"map bytes"
+    trait = MapContent(raw_api_response=first)
+    merge_trait_values(trait, MapContent(raw_api_response=bytes(bytearray(first))))
+    assert trait.raw_api_response is first
+    other = b"another map"
+    merge_trait_values(trait, MapContent(raw_api_response=other))
+    assert trait.raw_api_response is other
+
+
+def _robot_response(answer: dict[str, object]) -> RoborockMessage:
+    """A V1 response of the robot to request 7, as the library decodes it."""
+    point = json.dumps({"id": 7, **answer})
+    payload = json.dumps({"dps": {str(RoborockMessageProtocol.RPC_RESPONSE): point}})
+    return RoborockMessage(
+        protocol=RoborockMessageProtocol.RPC_RESPONSE, payload=payload.encode()
+    )
+
+
+@pytest.mark.parametrize(
+    ("answer", "kind", "first"),
+    [
+        ({"result": "unknown_method"}, RoborockUnsupportedFeature, str),
+        ({"error": {"code": -10000, "message": "x"}}, RoborockException, dict),
+        ({"error": {"code": -10007, "message": "x"}}, RoborockInvalidStatus, dict),
+        ({"result": "retry"}, RoborockException, str),
+        ({"error": None}, RoborockException, str),
+        ({"error": "a made-up text"}, RoborockException, str),
+    ],
+)
+def test_library_raises_the_robot_s_error_answers_as_the_source_tells_them(
+    answer: dict[str, object], kind: type[RoborockException], first: type
+) -> None:
+    # ``robot_answered`` tells the robot's error answers from failures of the
+    # library or the connection by these types and texts; ``unknown_method``
+    # stops the maps of a vacuum (``PastMapsRefused``).
+    error = decode_rpc_response(_robot_response(answer)).api_error
+    assert type(error) is kind
+    assert isinstance(error.args[0], first)
+    assert robot_answered(error)
+    # The library's own failures are texts of their own (``_FAILURE_TEXTS``).
+    library = inspect.getsource(v1_channel) + inspect.getsource(mqtt_channel)
+    library += inspect.getsource(local_channel)
+    for text in (
+        'RoborockException("No available connection to send command")',
+        'RoborockException(f"Unexpected error: {e}")',
+        'RoborockException(f"Command timed out after {_TIMEOUT}s")',
+        'RoborockException(f"Failed to publish MQTT message: {e}")',
+        'RoborockConnectionException("Not connected to device")',
+        'RoborockException(f"Network info failed for device',
+        'RoborockException(f"Error connecting to local device',
+    ):
+        assert text in library, text
+    assert not robot_answered(
+        RoborockException("No available connection to send command")
+    )
+
+
+def test_library_restarts_a_sick_mqtt_session_as_the_pause_expects() -> None:
+    # The third timeout in a row may let the library restart its MQTT session,
+    # at most once in 30 minutes; the pause starts after three for that.
+    assert health_manager.TIMEOUT_THRESHOLD == 3 == PAUSE_AFTER_TIMEOUTS
+    assert timedelta(minutes=30) == health_manager.RESTART_COOLDOWN
 
 
 @pytest.mark.parametrize(
