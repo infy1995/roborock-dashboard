@@ -14,9 +14,10 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 
 | Module | What it does |
 | --- | --- |
-| `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo and past map views once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded, reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted and loads its past map stores, and deletes the histories, photos and maps when the integration is removed. |
+| `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo and past map views once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded (and shows a repair issue while none is set up or all are disabled), reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted and loads its past map stores, and deletes the histories, photos and maps when the integration is removed. |
 | `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`): it prunes it to the history's records at the start, and flushes it and tells the history's change listeners of a kept map. |
-| `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), the request of a tap (`async_tap`), the pictures held in memory, expiring old photos, and the photo timeouts and failures counted for the Home Assistant run. |
+| `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), the request of a tap (`async_tap`), the pictures held in memory, expiring old photos, the photo failures counted for the Home Assistant run, and the vacuum's pause of photo and map requests as the requests and core's map show it (`may_send`, `note_timeout`, `note_answer`, `observe_core_map`). |
+| `request_pause.py` | `RequestPause`, one per vacuum in `PhotoRun`: the row of timeouts, the steps of the pause and its probe, the signs that MQTT works, the map timeouts per record and the photos asked again after a timeout (`retry_delay`). Pure state with the time passed in; it sends and logs nothing. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate. It sends nothing and does not log. |
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, and which timeline events are new. |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, and the switch "Keep maps of past cleans", on unless it is false. |
@@ -34,9 +35,9 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `photo_view.py` | `PhotoView`, the HTTP view that serves one picture, saved or held in memory, to a signed-in user, and `photo_url`, its path. |
 | `websocket_photos.py` | The commands that list, star and delete the saved photos and give the photo of an obstacle on the map, with the signed links of their pictures ([docs/websocket.md](docs/websocket.md)). |
 | `media_source.py` | The media source of the saved photos: their folders in Home Assistant's Media panel and the link a photo resolves to. |
-| `record_retries.py` | The failed requests, of records and of timelines apart: the retry delay and limit, and records that wait for the end of the dock work. |
+| `record_retries.py` | The failed requests, of records and of timelines apart: the retry delay and limit, the long wait of a given-up id (`resting`), and records that wait for the end of the dock work. |
 | `history_progress.py` | The log lines about how far a history is, written on change. |
-| `entity.py` | `DashboardEntity`, the base of the entities, linked to the vacuum device core registered, and `LiveDashboardEntity` for those following the live clean; adds the entities of each manager once that device exists. |
+| `entity.py` | `DashboardEntity`, the base of the entities, linked to the vacuum device core registered, available exactly when the vacuum is (writing its state on a change), and `LiveDashboardEntity` for those following the live clean; adds the entities of each manager once that device exists. |
 | `event.py` | The event entities: "Clean timeline", one event per new timeline step, and "Clean finished", one per clean newly added to the history. |
 | `sensor.py` | The "Last clean event" and "Live timeline events" sensors. |
 | `websocket.py` | The commands that serve the live clean and the clean history to the card, among them `record_map` and the `past_map` of a record ([docs/websocket.md](docs/websocket.md)). |
@@ -44,6 +45,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `config_flow.py` | The confirm-only config flow and the options flow. |
 | `const.py` | Domain, option names, defaults and limits, timing constants and signal names. |
 | `util.py` | `short_id`, the form in which device ids appear in logs. |
+| `diagnostics.py` | The diagnostics Home Assistant offers for download, in every state in which it offers them (also while it retries, without managers): the version, the options as `options.py` reads them, the states of core's Roborock entries and, per vacuum under the first characters of its hash (and its `short_id`), the model, the source's features and the flags and counts of the live clean, the history, the photos and the past maps, and the manager's `job_in_flight`. A store that cannot be read gives no count. No ids, times, names, uids, links or bytes; each part of a vacuum that fails gives only its error type, and `async_redact_data` is a second guard. |
 | `parsing/__init__.py` | The public names of the parsing package, the map parser's (`split_map_file`, `decode_map` and their records) among them. |
 | `parsing/enums.py` | Timeline event types, payload field numbers and change sources; unlisted codes become `unknown`. |
 | `parsing/models.py` | Timeline models: `CleanTimelineEvent`, `CleanTimeline` and `TimelinePage`. |
@@ -57,7 +59,9 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 
 Besides the code: `manifest.json` (dependencies and the one place of the
 version), `strings.json` with `translations/en.json` and `translations/pl.json`,
-and the icons in `brand/`.
+the icons in `brand/`, `icons.json` (the icons of the entities, by translation
+key) and `quality_scale.yaml`, the record of the integration against Home
+Assistant's quality scale.
 
 ## Data flow
 
@@ -114,11 +118,12 @@ timeline. The first other answer ends that check, so the clean's own task end
 counts.
 
 During a clean and in the tail after it, it asks its source for the live
-timeline, throttled by the option "Live refresh interval". The tail lasts until
-the robot has shown no dock activity for `LIVE_TAIL_QUIET_SECONDS`, at most
-`LIVE_TAIL_MAX_SECONDS` after the clean. One read right after the clean and one
-when the tail ends skip the throttle. The manager has no timers of its own, so
-the tail also ends on a coordinator update.
+timeline at core's pace, at least `LIVE_INTERVAL_SECONDS` (15 s) apart. The
+tail lasts until the robot has shown no dock activity for
+`LIVE_TAIL_QUIET_SECONDS`, at most `LIVE_TAIL_MAX_SECONDS` after the clean.
+One read right after the clean and one when the tail ends skip the throttle.
+The manager has no timers of its own, so the tail also ends on a coordinator
+update.
 
 A read started in the tail also decides the history gate: it opens if the
 timeline holds a `task_end` that was not among the events known when the clean
@@ -154,8 +159,9 @@ same coordinator listener, and right after a live timeline read that delivered,
 the manager calls `async_fetch_next` while something is due (`async_next_due`),
 the begin of a clean in progress is known (if one is), the tail is over or the
 history gate is open, no other request of that vacuum is in flight and core's
-last update succeeded. At most one history request, for a record or for the
-timeline of a cached record, is sent per core update.
+last update succeeded, and no [obstacle photo](#obstacle-photos) could start
+now (`obstacle photos first`, see there). At most one history request, for a
+record or for the timeline of a cached record, is sent per core update.
 
 A new clean does not cancel the history request in flight, and a scheduled live
 timeline read waits for it: `_schedule` returns nothing while the request is at
@@ -170,7 +176,12 @@ which `_history_limits` passes as `skip`, so the history does not ask that id
 again in the background until the robot is idle (no clean and no tail; a routine
 then does not ask the same long timeline in every clean). On demand it may still
 be asked. A forced read (`async_refresh_live(force=True)`) cancels the request
-at once and adds nothing to `_yielded`. `_yielded` is forgotten only on an update
+at once and adds nothing to `_yielded`. No read starts, forced or not, while
+the vacuum is unavailable (`core_available`, see the data source seam); the
+check comes before the throttle slot and the closing read are taken, so a
+closing read stays due until the vacuum is back; a read in flight when it goes
+is abandoned and, if it was the closing read, due again. Nothing outside the tests
+forces a read: the websocket never does. `_yielded` is forgotten only on an update
 where no clean and no tail is active, so idle gaps between the cleans of a routine
 without such an update keep the ids skipped.
 
@@ -195,8 +206,10 @@ A request made while the tail still lasts is `early` (`async_fetch_next` and
 `async_ensure` take the flag from the manager). A failed early request counts no
 attempt; its id is not asked early again. The history notes an early record that
 is news (not silent) and, once a request is not early and no missing record is
-due (one that waits for its retry or is given up does not hold it back), reads
-it again. `_replace` then updates the cache and, if the record differs, tells
+due (one that waits for its retry, or is given up and resting, does not hold it
+back), reads it again. A given-up record is not asked early, also when it is due
+again: an early failure counts nothing and would leave it due at once after the
+dock work. `_replace` then updates the cache and, if the record differs, tells
 only the change listeners (the history subscriptions, also when no field of the
 summary differs): nothing is announced, and the "Clean finished" entity keeps
 what it fired with.
@@ -204,8 +217,8 @@ what it fired with.
 On a robot with `supports_history`, each cached record that the robot lists
 gets its timeline, read once with `source.timeline` by the record's own `begin`
 (by the id if it has none) and stored under the record id. `history_jobs.py`
-orders the requests. What is blocked by a retry delay or given up is left out
-and holds nothing back:
+orders the requests. What is blocked by a retry delay or given up (and still
+resting, see below) is left out and holds nothing back:
 
 1. timelines of new records read in this run, oldest first;
 2. missing records to be announced, oldest first;
@@ -223,12 +236,34 @@ Failed timelines have a `RecordRetries` of their own, with the same delay and
 limit as records. `complete`, the record listeners and what is silent concern
 records only; the change listeners also hear of an added timeline. An empty or
 unreadable list of the robot says nothing: nothing is requested and nothing is
-forgotten.
+forgotten (the one exception is the empty backlog below).
+
+An id that failed `RECORD_MAX_RETRIES + 1` times in a row is given up
+(`given_up`). That is what `complete` (through `fill_pending`), the "first fill
+finished" line and `timeline_status` (`unavailable`) read, also while the id is
+asked again, so none of them flips every six hours; the "N missing" lines count
+missing ids whatever their failures. The background lists
+(`HistoryCache.pending` and `rereads`, `HistoryTimelines.pending` and `due`),
+and with them the "N pending, fetch waits" lines, leave a given-up id out only
+while it rests (`resting`: less than `RECORD_GIVEN_UP_RETRY_SECONDS`, 6 hours,
+after its last failure). Then it is due again as one request of a core update,
+under the usual gates and never early, and each further failure starts another
+6 hours. On demand (`_refusal`) a given-up id is not refused: only the
+30-minute delay (`waiting`) holds, so a client's open asks it once. For a
+cached record the manager lets an open (`fetch`) ask a given-up timeline
+(`timeline_askable`); a re-read without `fetch` asks nothing. A success clears
+the count.
 
 The ids of past cleans come from `record_ids()`, which reads core's clean
 summary and sends nothing. `add_listener` reports added records, with `silent`
 set for those that are not news: the ids listed when the history was created,
-and ids cached before.
+and ids cached before. `async_observe` takes these ids (the silent backlog) at
+the first update with a listed id. A history created while the robot lists
+none takes an empty backlog only if `lists_no_cleans()` says core read the
+summary and it has no cleans (an empty list, a count of 0 and a total
+cleaning time of 0), so that the
+first clean is news; an empty list alone may mean that core has not read it or
+could not, and takes nothing.
 
 The "Clean finished" entity is such a listener: it fires nothing for silent
 records and otherwise one event per record, in `begin` order within a
@@ -243,14 +278,16 @@ The websocket command `roborock_dashboard/history` only reads the cache, and
 `add_change_listener` sees a change in the cached records, their timelines or
 `complete` (sharing the reload-following logic with `subscribe_live`).
 `roborock_dashboard/record` goes through the manager (`async_get_record`). A
-cached record whose timeline is not wanted (read, given up, unlisted or not
-supported) is answered at once. For a missing record, or a cached one that wants
-its timeline, the manager checks the conditions of the fill (`_record_blocker`,
-without the limit per update, and that the id is below the begin of a clean in
-progress) and calls the history's `async_ensure`, which adds
-that the history is ready and idle and that the id is listed and not waiting for
-a retry or for the end of the dock work. For a cached record the manager also
-starts nothing while the tail lasts, as no past timeline is asked then.
+cached record whose timeline is not wanted (read, unlisted or not supported;
+given up only without `fetch`) is answered at once. For a missing record, or a
+cached one that wants its timeline, the manager checks the conditions of the
+fill (`_record_blocker`, without the limit per update, that the id is below
+the begin of a clean in progress, and that what it would ask does not wait for
+its retry delay, `waits_for_retry`, so that a refused open abandons no photo
+request) and calls the history's `async_ensure`, which adds that the history is ready and idle and that the id is listed and not
+waiting for a retry (30 minutes, also for a given-up id) or for the end of the
+dock work. For a cached record the manager also starts nothing while the tail
+lasts, as no past timeline is asked then.
 `async_ensure` follows a fetched record with its timeline, under the same lock
 and the same conditions; for a cached record it asks only for a timeline not
 read yet. It returns the record also when the timeline is refused or fails, and
@@ -263,7 +300,14 @@ the cached record as it is, or `unavailable` without one, and asks again, for a
 timeline typically after the history push that its arrival sends.
 
 The answer adds `dust_count_supported`, read from the source, `timeline_status`
-and the cached `events` (`websocket.py`), and the room names of the record's map
+and the cached `events` (`websocket.py`). Without a cached timeline, the clean
+that just ended gets the live steps held in memory
+(`VacuumManager.record_live_steps`, one debug line per command, served or why
+not): when no clean is in progress and the live timeline begins at the record's
+`begin` (its id without one) and holds events
+(`CleanActivity.not_the_steps_of`). Its status is then `ready`, also for a
+given-up timeline; nothing is stored, the history's read replaces them, and the
+next clean or a restart ends it. The answer also has the room names of the record's map
 (`record_rooms`) and the entity id of core's image entity of that map
 (`record_map_entity`); all are taken when answering and not stored with the record.
 
@@ -276,51 +320,114 @@ only with the option "Save obstacle photos" on; a
 [tap](#a-tap-on-an-obstacle) uses the same slot whatever the option says. The
 collector decides in
 `next_job`, which sends nothing: nothing while saving is off, the store is
-unreadable, the robot has no photo trait, the library has another photo channel
-or photo requests are stopped. A wanted photo is one of the current map that the
-store does not know (saved or deleted) and that has not failed
-`PHOTO_MAX_ATTEMPTS` times: the one that failed least, and among equals the
-first on the map. With one, the robot is asked first whether it takes photos
-(`"enabled"`), again after `PHOTO_CAPTURE_CHECK_SECONDS` (judged when a job is
-chosen; no timer); while that answer is no or unknown, no photo is asked.
+unreadable, the robot has no photo trait or the library has another photo
+channel, and during a [pause](#the-pause-of-photo-and-map-requests) until its
+step ends. A wanted photo is one of the current map that the store does not know
+(saved or deleted), that is not given up (`PHOTO_MAX_ATTEMPTS`) and whose time to
+be asked again after a timeout has come: the one that failed least, and among
+equals the first on the map. Whether the robot takes photos is read first from
+core's status, without a request: `observe_core_status`, called from the manager's
+update next to `observe_core_map` (only for a vacuum with photos), reads
+`capture_from_status()` (bit 10 of `camera_status`, the same bit as the library's
+`get_enabled()`; unknown when the status has none), sets the gate (`_enabled`)
+and the answer (`_answer`, behind `capture_off`, with `capture_source` `status`),
+tells the listeners on a change and logs it. It never counts as an answer or a
+timeout of a request. Only while the status is unknown, the robot is asked
+(`"enabled"`, the fallback), before a wanted photo and again after
+`PHOTO_CAPTURE_CHECK_SECONDS` since the last real ask (judged when a job is
+chosen; no timer); a status that turns unknown keeps its last value until then.
+While the gate is no or unknown, no photo is asked.
 Without a wanted photo there is no job, except that same question while no
-saved photo has its file: its answer alone then decides `has_photos_tab`
-(logged once when that starts). With saving off, a stopped run or an unreadable
-index nothing is asked. A failed question unsets the gate (`_enabled`) but keeps
-the last real answer (`_answer`, behind `capture_off`). Each job is one `async_run`,
-which never raises, and one job runs at a time: a photo takes two requests to
+saved photo has its file and the status is unknown: its answer alone then decides
+`has_photos_tab` (logged once when that starts). With saving off or an unreadable
+index nothing is asked by the question. A failed question unsets the gate
+(`_enabled`) but keeps the last real answer (`_answer`); a question in flight
+while the status answers changes neither (its timeout still counts for the
+pause). Each job is one `async_run`, which never raises, and one job runs at a time: a photo takes two requests to
 the robot (a key, then the picture), the capture check one. In a job the picture
-is saved with `async_add`, which says whether it did; a failure, also one to
-write it, counts one attempt in memory. A photo whose request ends in
-`PhotoTimeout` counts as `PHOTO_MAX_ATTEMPTS` at once, so it is not asked again
-in the run: its retries alone would reach the stop below. `PhotosUnsupported`
-from the request counts none: the library is then taken to have another photo
-channel for the rest of the run, for all vacuums. A cancelled job counts and
-stores nothing, though a store write that began goes on.
+is saved with `async_add`, which says whether it did. Only the robot's answer
+is final: an empty answer (`PhotoMissing`, the robot has none) gives the photo up
+at once, an error answer (`PhotoRefused`) or a picture that came and could not
+be written counts one attempt in memory, up to `PHOTO_MAX_ATTEMPTS`; all are
+answers and break the row of timeouts (see
+below). A photo without an answer is asked again after `retry_delay` (the steps
+of the pause, 5, 10, 20 and then every 30 minutes), while it is on the current
+map (a photo gone from it loses its timeouts), and is never given up for it:
+silence (`PhotoTimeout`) counts towards the pause, a failure of ours (the library
+or the connection) counts nothing. A tap on such a photo is told
+`busy` with the reason (`unanswered`). `PhotosUnsupported` from the request counts
+none: the library is then taken to have another photo channel for the rest of
+the run, for all vacuums. A cancelled job counts and stores nothing, though a
+store write that began goes on. A reload resets none of this: it is kept in
+`PhotoRun` by vacuum hash.
 
-Timeouts (`PhotoTimeout`, and `RobotTimeout` of a map request) are counted in
-`hass.data` for the Home Assistant run, for all vacuums. The library restarts core's cloud connection after three
-timeouts in a row on it (at most once in 30 minutes, `RESTART_COOLDOWN` of its
-`HealthManager`); its count is one per MQTT session, so per account, and core's
-own requests (a map refresh, say) count toward it too. The integration can only
-make sure that photo and map requests alone never reach three in a row; a photo
-or map timeout can still add to core's, and then the library may reconnect.
-`PHOTO_MAX_TIMEOUTS` timeouts of any photo request (also the capture check)
-without a picture that came between them stop every photo request; as a photo
-that
-timed out is not asked again, those are two different photos or capture checks,
-in any mix. A picture that came resets that count, saved or not (one not saved
-is held in memory, where a tap that joined its request gets it; a failed write
-still counts an attempt of that photo), and so does an answer to the
-capture question asked only for the Photos tab, while the count has not stopped
-the requests: that question is asked while nothing is saved, so its timeouts
-days apart would else stop every vacuum. An answer to the question asked before
-a photo resets nothing, so photos that keep timing out still stop. A reload
-resets neither the count nor the failed attempts.
-As the library's count is one per account, and so for all vacuums, at most one
-photo or map job of any vacuum is in flight in the run (`PhotoRun.claim`): with the
-stop after two timeouts and the check before a job starts, photo requests alone
-never reach the third timeout in a row. The manager takes the claim before it
+#### The pause of photo and map requests
+
+The library restarts core's MQTT session after three timeouts in a row on it (at
+most once in 30 minutes, `TIMEOUT_THRESHOLD` and `RESTART_COOLDOWN` of its
+`HealthManager`, pinned in `tests/integration/test_core_compat.py`); its count is one per session,
+so per account, and any success on it resets the count. `RequestPause` (one per
+vacuum in `PhotoRun.pauses`, so a reload keeps it and a restart clears it)
+counts the vacuum's requests whose path is MQTT that timed out in a row with no
+answer between them: a photo and a past map, and the capture question (the fallback) only when
+it timed out, as both of its paths (local first, then MQTT) failed. After
+`PAUSE_AFTER_TIMEOUTS` (3; the third may let the library restart the session)
+photo and map requests of that vacuum pause for the first of
+`PAUSE_STEPS_SECONDS` (5, 10, 20, then 30 minutes). Without timeouts nothing
+waits. When a step ends (seen on a core update or a client's request; no timer)
+one request goes as the probe: answered (also with an error answer, or with
+none), all is normal and the level is reset; timed out, the next step starts;
+ended by a failure of ours (the library or the connection, no answer), the same
+step starts again (`note_no_outcome`), so the probe is not sent again before it
+ends. The capture question is never the probe: its
+answer is no sign that MQTT works, so while the robot's last real answer was yes
+a photo goes without it (also when core's status says the robot takes photos,
+which asks nothing), and when it is asked during a pause its answer ends
+nothing; the answer of the question for the Photos tab breaks the row outside a
+pause, as before. For the probe a photo need not wait for its own time to be asked again.
+A tap or an opened clean may be the probe of a step before it ends, once; after a
+probe that timed out, the next step waits to its end. The probe is spent only by
+a request that really started, and given back when it was cancelled before it
+had an outcome (a live read that abandoned it, a reload, a stop), or sent
+nothing (`PhotosUnsupported`, `PastMapsUnsupported`).
+
+What is an answer: the source raises the robot's own answers as kinds of their
+own, told apart by `robot_answered` from the library's failures, which all come
+as `RoborockException`. The library raises the error a reply carries (the
+robot's error object or text, `RoborockInvalidStatus` and
+`RoborockUnsupportedFeature` for a code and `unknown_method`, `Unexpected API
+Result` for a text other than `ok`, a reply without a result, a key reply without
+a key) and its own failures: `RoborockConnectionException`, `RoborockTimeout`
+and the texts of no connection, a publish or connect that failed, a timeout and
+an unexpected error (`_FAILURE_TEXTS`). Everything else is an answer. The texts
+are pinned in `tests/integration/test_core_compat.py`. A photo's error answer, an answer that
+is not bytes and a picture that cannot be read are `PhotoRefused`; a map's error
+answer is `PastMapUnavailable("error answer")`. The photo (blob) and map channels
+of python-roborock 7.26.1 decode only frames of a picture or a map
+(`create_blob_response_decoder`, `create_map_response_decoder`, pinned in
+`tests/integration/test_core_compat.py`), so there the robot's error answer to
+`get_photo` or `get_clean_record_map`, `unknown_method` too, is dropped and the
+request ends as a timeout: `PhotoRefused` then comes from the key request and
+unreadable answers, and `PastMapsRefused` and the map's error answer stay for a
+library that delivers them. A robot without past maps is found by the stop on a
+sign (below). Reading them would need our own decoder on the map channel, a
+private use like the photo's joining decoder; not done.
+
+The signs that MQTT works (`RequestPause.proofs`) are a photo answered (the
+picture or none; a photo comes over MQTT only; an error answer is no sign, as it
+may be the key's over the local connection) and a new map in core:
+`observe_core_map`, on every core update before the photos, compares core's
+`map_content.raw_api_response` by identity (the library keeps the object while
+the bytes stay the same; the first value seen at a start or a reload is no
+change, and nothing is copied). A new map during a step ends it at once, so the
+probe may go in the same update, once until a request is answered. One that
+comes while the probe is in flight is kept for its outcome: if the probe times
+out, it ends the next step at once. An answer of
+the capture question, or of a past map, is no sign, nor is core's status.
+
+Diagnostics show the step (`pause_level`) and the seconds left of it. At most one
+photo or map job of any vacuum is in flight in the run (`PhotoRun.claim`), so a
+vacuum's requests never add up with another's on the session. The manager takes the claim before it
 starts the task and releases it in the task's done callback, which runs however
 the job ends (answered, failed, cancelled before or after it began, by a stop,
 a reload or a removal), and at once if the task cannot be created. Refused
@@ -329,20 +436,57 @@ and one that waits keeps its place. A vacuum not refused again within
 `PHOTO_TURN_SECONDS` waits no more, so one that went away holds nothing back for
 longer.
 
-`_schedule_photos` is called on core updates after `_schedule_history`, and
-after a live timeline read that delivered, after the history; after a failed one
-the photo waits for the next core update, so that none is put to a robot that
-just did not answer. It starts a job only if the manager is not stopping, no
-live read, history request or photo request is in flight, no photo request was
-sent since the last core update (`_photo_sent`), core's last update did not fail
-and the claim of the run is free (see above); also during a clean and in the
-tail. A history request waits while a photo request runs
-(`obstacle photo request in flight`); the end of a photo request lets a waiting
-live read and the history go on, but the next photo waits for the next update,
-as it does after a history request. A due live read waits for the photo
-request while it is at most `HISTORY_YIELD_SECONDS` old (`_waits_for_photo`),
-and cancels an older one; a forced read, a record or timeline asked on demand
-and a stop cancel it at once. Cancelling clears the slot first.
+Photos go before the history and the maps, as the robot serves only those of its
+newest clean while records, timelines and maps stay readable as long as it lists
+the clean. `_schedule_photos` is called on core updates before
+`_schedule_history` (in a `try` of its own, so that nothing of the photos keeps
+the history back), after a live timeline read that delivered, when a history, map
+or photo request ends, and before the history in each case. After a failed live
+read the photo waits for the next core update, so that none is put to a robot
+that just did not answer. It starts a job only if the manager is not stopping,
+no live read, history, photo or map request of this vacuum is in flight, no
+photo went without an answer since the last core update (`_photo_unanswered`),
+core's last update did not fail and the claim of the run is free (see above);
+also during a clean and in the tail.
+
+Photos go one right after another. `_photo_done` starts a waiting live read
+first, then, if the robot answered the job (`PhotoCollector.last_answered`: a
+picture, none, an error answer or the answer to the capture question; a tap
+counts too), the next photo at once, then the history. An answered photo that
+was not kept (`PhotoRefused`, a failed write) may so be asked again at once, up
+to `PHOTO_MAX_ATTEMPTS`. After a request without an answer (a timeout or a
+failure on our side, also one that failed before it suspended) the next photo
+waits for the next core update (`_note_unanswered`), and the history goes on.
+The claim is released by a done callback added before `_photo_done`, so the next
+job can take it; another vacuum that waits for its turn gets it first.
+
+The history and the background map wait while a photo could start now
+(`_photo_could_start`: the gates above, the run's claim would be given to this
+vacuum, `PhotoRun.would_grant`, and `PhotoCollector.has_job`, which counts the
+photos and the capture question before a wanted photo, not the one asked for the
+Photos tab alone; an error of it counts as no photo). After an error in starting
+a photo or what follows one, none counts as startable until the next core update
+(`_photo_failed`), so that a photo that cannot start holds nothing back. While another
+vacuum holds the claim the history goes, and delays the photo by at most its
+one request. A record or timeline asked on demand does not check this. A
+history request also waits while a photo request runs
+(`obstacle photo request in flight`).
+
+A due live read waits for the robot's answer to a photo request however old it
+is (`_waits_for_photo`) and never abandons it: a photo not fetched now may be
+lost, and the request ends by itself, as python-roborock's V1 `RpcChannel` ends
+each request after its `_TIMEOUT` (10 seconds, pinned in
+`tests/integration/test_core_compat.py`). Once the robot answered
+(`last_answered`, set before the store write), the waiting read does not start
+at once: the next core update starts it beside the task, or the end of the task
+if that comes first. The task goes on writing and keeps the photo slot, so no
+storage that stalls holds the live reads and no next photo goes meanwhile. A
+forced read, a record or timeline asked on demand and a stop cancel the task at
+once. Cancelling clears the slot first.
+While photos go one after another a [tap](#a-tap-on-an-obstacle) is told `busy`;
+that only happens with saving on, so a new tapped photo is fetched and saved
+shortly, unless it waits to be asked again after a timeout. A deleted one is not
+saved again: the user selects it once more afterwards.
 
 On every core update the manager starts `async_expire` in the background,
 unless it still runs, whether saving is on or off: photos older than the option
@@ -376,14 +520,15 @@ In order:
 2. The uid must be a photo of the current map (`PhotoCollector.find`), or of an
    obstacle in `LiveClean.obstacles`: a map without the list with photos shows
    its plain list, whose entries may name a photo, which the collector does not
-   read. A photo given up in this run is not asked.
+   read. A photo given up in this run (the robot had none, or answered with an
+   error too often) is not asked; one that timed out is asked at once.
 3. While the photo request in flight is for this uid (a job of the collector or
    another tap), the tap waits for it.
-4. It is refused while core's last update failed, the robot or library has no
-   photos or the photo requests are stopped (`unavailable`), and while a live
-   read, a history request asked on demand, a history request a live read waits
-   for, or another photo request of this vacuum is in flight (`busy`).
-   Saving, the store and the capture question do not matter.
+4. It is refused while core's last update failed or the robot or library has no
+   photos (`unavailable`), while a live read, a history request asked on demand,
+   a history request a live read waits for, or another photo request of this
+   vacuum is in flight (`busy`), and during a pause unless it is its probe
+   (`busy`). Saving, the store and the capture question do not matter.
 5. `_start_photo`, shared with the collector, takes the claim of the run, without
    queueing for a tap (`claim(queue=False)`: a refusal changes no vacuum's turn,
    and a tap does not jump one), and creates the task. For a tap it then
@@ -395,12 +540,17 @@ In order:
 The task is `PhotoCollector.async_tap`, which saves the picture with saving on
 and otherwise, or when the store does not take it, holds it in memory. Failures
 count as in a job, except that a picture that came and could not be written
-counts none. The collector's own jobs hold a picture they could not save in the
+counts none. A request that timed out answers `busy` (the robot did not answer),
+as the photo is asked again; an empty answer or an error answer `no_photo`. The
+collector's own jobs hold a picture they could not save in the
 same way, so a tap waiting for one gets it. The manager waits with
-`asyncio.wait`, so a caller that goes away cancels nothing. A live read, a
+`asyncio.wait`, so a caller that goes away cancels nothing. A forced read, a
 record on demand and a stop treat the task like any photo request; its waiters
-then get `busy` (`unavailable` at a stop). A tap counts as the photo request of
-this update, so the collector waits for the next one.
+then get `busy` (`unavailable` at a stop). A due live read waits for it until
+the robot answered. An answered tap lets the collector's next photo go at once,
+as a job of its own does; one without an answer lets it wait for the next core
+update. A tap, like any photo request, holds the background map
+back for the rest of its update (`_photo_sent`).
 
 Pictures in memory live in the collector: `PHOTO_HELD_SECONDS`, at most
 `PHOTO_HELD_MAX` per vacuum, old ones dropped at the next use (no timer) and all
@@ -420,17 +570,26 @@ most one photo or map job of all vacuums is in flight. A job never abandons
 another request; the same record asked twice shares one.
 
 In the background (`_schedule_past_maps`) it is the last job of a core update,
-after the live read, the history and the photos. It starts only when:
+after the live read, the photos and the history. It starts only when:
 
-- the record is news of this run and final (`CleanHistory.map_candidates`: not
-  silent, not waiting for its second read), listed by the robot, with no map kept
-  and not given up; the newest first, and an older or silent record is never
-  backfilled;
+- the record is one the history holds and final (`CleanHistory.map_candidates`:
+  not waiting for its second read; news of this run or not, silent or not, so
+  also after a restart), listed by the robot, with no map kept and not given up;
+  the newest first. The robot's list and the retention bound them. A held record
+  that is not asked is logged as one summary line per reason (`_log_map_skips`:
+  not read for good yet, not listed by the robot; a list that cannot be read
+  calls none unlisted) with the count and the newest and oldest id, written
+  again only when the count or the ids change. It does not depend on a
+  record's timeline;
 - no other request of this vacuum is in flight or was sent since the last
-  update, nothing else is due (`async_next_due`), no clean or dock work is on, and core's last update did not fail;
-- the vacuum's maps and the run's photo requests are not stopped, the robot and
-  library support past maps (`supports_past_maps`), and the history and the map
-  index are readable.
+  update, no photo could start now (`_photo_could_start`, see [Obstacle
+  photos](#obstacle-photos)), nothing else is due (`async_next_due`), no clean
+  or dock work is on, and core's last update did not fail;
+- the vacuum's maps are not stopped and its requests not paused (or the step
+  ended: then it is the probe), the robot and library support past maps
+  (`supports_past_maps`), and the history and the map index are readable. A
+  record whose map timed out twice goes behind the others, so that the next one
+  is asked.
 
 A live read that falls due waits for the job while it is at most
 `HISTORY_YIELD_SECONDS` old and abandons an older one (`_waits_for_map`); a
@@ -439,13 +598,27 @@ request in flight`), a record asked on demand waits for it too (again while anot
 obstacle is told `busy`.
 
 A map that came is kept (`async_add`) only if the history still holds the record
-and it is final; a rotated map is kept without pins. A record is given up for
-the run (`_maps_given_up`, with the reason logged; kept in `PhotoRun` by vacuum hash, so a reload keeps it) when the robot answered with
-no map (`PastMapUnavailable`), the library or robot has none
-(`PastMapsUnsupported`), the request failed, or the store refused the map. A
-`RobotTimeout` counts with the photo timeouts (any answer, photo or map, resets
-them), stops the maps of that vacuum for the run (`PhotoRun.maps_stopped`: a robot
-without past maps times out once, not once per clean) and gives the record up.
+and it is final, or the request was early (below); a rotated map is kept without pins. What the robot answers
+decides. A record is given up for the run (`_maps_given_up`, with the reason
+logged; kept in `PhotoRun` by vacuum hash, so a reload keeps it) when the robot
+answered with no map (`PastMapUnavailable`: an error answer of the robot, an
+empty or unreadable map; an answer, so it breaks the row of timeouts), the
+library or robot has none (`PastMapsUnsupported`), or the store refused the
+map. A request without an answer (a timeout that gives nothing up, or a failure
+on our side) leaves the record a candidate, asked again after `retry_delay` (5,
+10, 20, then 30 minutes; `RequestPause.map_retries`, logged once per request),
+behind the others after two, and at once as the probe of a pause or for a
+client's open; a client is told `busy`. A failure on our side counts nothing
+towards the pause and as a probe starts its step again; so does a timeout that
+gives up the record or stops the maps on a sign (below). `unknown_method`
+(`PastMapsRefused`, the library's `RoborockUnsupportedFeature`) stops the maps of
+that vacuum for the run (`PhotoRun.maps_stopped`). Only silence (`RobotTimeout`)
+is asked again and counts towards the [pause](#the-pause-of-photo-and-map-requests),
+unless a sign that MQTT works came after the previous map timeout and before
+this request (`_map_timed_out`): then a vacuum that has past maps (one kept, or
+one received in this run) gives up that record, and one without any stops its
+maps for the run (no feature bit tells whether a robot has past maps); neither
+counts towards the pause.
 
 A client's `record_map` request (the websocket command; the `record` command only
 reads `past_map_state`; the card sends `record_map` too, once for a clean
@@ -461,7 +634,7 @@ order (`_past_map_answer`):
    `past_map_state`, answers the same way, without a request);
 2. a kept map: `ready`, whatever the option says;
 3. `_map_unavailable`: the option off (`saving off`), no past maps in the robot or
-   library, given up, the vacuum's maps or the run's photo requests stopped, an
+   library, given up, the vacuum's maps stopped, an
    unreadable history or map index, or an id the robot does not list (it would
    time out; also when its list cannot be read): `unavailable`;
 4. without `fetch`: `pending`;
@@ -469,10 +642,26 @@ order (`_past_map_answer`):
 6. `_map_busy`: a live read, a history request or another photo or map
    request in flight; a clean in progress whose begin
    is not known or that is this very record; the dock work; a failed core
-   update; or a record still read again after the dock work: `busy`;
+   update; a record still read again after the dock work whose clean has not
+   ended either (`CleanActivity.why_not_ended`: the live steps are its own and
+   hold a task end with no cleaning after it); or a pause whose probe went in
+   this step: `busy`;
 7. otherwise the job starts, with the claim without queueing (refused: `busy`),
    and the answer waits for it with `asyncio.wait`, so a caller that goes away
-   cancels nothing.
+   cancels nothing. A request that timed out and is asked again answers `busy`
+   (the robot did not answer). During a pause the map stays `pending`, so the
+   card still opens it as the probe.
+
+A request for a record that is not final when it starts is `early`, made after
+the end of the task while the dock may still work (the dock tail stops it only
+until the task ended). Its map is kept although the record is not final, also
+if a new clean started meanwhile. One that brings no map to keep (an error,
+empty or unreadable answer, silence, a failure of ours, a refused write) counts
+nothing, gives nothing up and sets no retry (`_no_early_map`), and is answered
+`busy`, "no map before the record's second read". An error, empty or unreadable
+answer still counts as an answer of the robot (it breaks the row of timeouts
+and ends a pause), and only `unknown_method` stops the maps. A live read waits for it and abandons it as any other map request. The
+background stays with final records and an idle robot.
 
 Nothing there is queued or abandoned, and it also runs during a clean, for an
 older finished one. The `record` command adds `past_map` read with
@@ -524,9 +713,10 @@ reads the status, so the card recovers such a clean only when the user opens it
 - The version is `STORAGE_VERSION`. A store of another version, or one that
   cannot be read, is left untouched and nothing is saved in that run; content
   that is not a history is replaced.
-- Failed requests are counted in memory for the Home Assistant run, so a reload
-  does not reset the retry limit. Timelines are counted under a key derived from
-  the store key.
+- Failed requests are counted in memory (`FAILURES` in `hass.data`) for the
+  Home Assistant run, so a reload does not reset the retry limit or the 6 hours
+  of a given-up id, and a restart clears both; they are never stored.
+  Timelines are counted under a key derived from the store key.
 - The entry data lists the keys (`history_keys`) so that `async_remove_entry`
   can delete the stores. A change of the entry data alone does not reload the
   integration.
@@ -654,9 +844,9 @@ lost the file, and is then left out.
   a saved photo has its file; else, for a supported vacuum, while the index is
   unreadable (whether photos exist is not known, and the card can say so), or
   with the option on and not `capture_off`. It asks the robot nothing;
-  `capture_off` is the answer the collector already has, false until the robot
-  answered. An option change reloads the entry, and the subscriptions move to
-  the new manager. A star or delete that cannot be
+  `capture_off` is the answer the collector already has (from core's status, or
+  the question), false until it is known, also with saving off. An option
+  change reloads the entry, and the subscriptions move to the new manager. A star or delete that cannot be
   written to the index changes nothing; the listeners hear the old state again,
   for a subscription that began during the write.
 - The media source (`media_source.py`, the manifest depends on `media_source`)
@@ -681,6 +871,36 @@ reads core's status trait (through `activity.py` and `live.py`) and the
 coordinator's `last_update_success` itself, subscribes to the coordinator for
 its updates, and creates the `RawCommandSource`.
 
+`last_update_success` being `False` means the robot is likely unreachable. It
+holds back the history, photo and past map requests, and its opposite is
+`VacuumManager.core_available` (any other value counts as available, as for
+those gates): the vacuum is available, as core's own `CoordinatorEntity`
+entities of it are, and live reads may start. Every
+`DashboardEntity` reports `entities_available` as its `available` and registers
+one availability hook, `add_availability_listener`. The manager calls the hooks
+from `_on_update`, inside its `try`, only when `core_available` changed since the
+last update (taken at the start, so the first update is no change, and an
+entity added during an outage is unavailable at once), with one debug line each
+way; core calls its listeners on each such flip. Each entity then writes its
+state. `entities_available` is that value as last seen, not the live flag: the
+flag can turn `False` without a listener call (a failed refresh that overlapped
+a device push, whose notification core suppresses as the flag was `False` when
+it started), and core's entities keep showing the vacuum as available until the
+next call. Ours do the same, so no state is written as `unavailable` that no hook
+undoes, and a held record is never left behind by a return that is no observed
+change. Live reads still use the live flag. On the flip to unavailable, before
+the hooks, the manager abandons the live read in flight (`_abandon_live_read`,
+as a new clean does): nothing of it counts as handled in `HandledEvents`, its
+throttle slot is given back, and if it was the closing read (`_refresh_final`)
+`final_pending` is set again. Its steps therefore come as one batch with the first read after the
+return, for "Clean timeline" and the sensors alike, and no live event reaches
+an entity while unavailable. A history request is not abandoned: a record that
+arrives then is held by "Clean finished" in memory (lost on a restart or a
+reload) and fired when the vacuum is back, each in its own `try`, after the
+entity first wrote its old state, so that an automation that skips the change
+from `unavailable` still sees it. No event is ever written as an unavailable
+state.
+
 `room_names` names the rooms of the current map, for the live clean;
 `rooms_of_map` those of one cached map, for a past clean, which may be of another
 floor. Both send nothing.
@@ -697,10 +917,13 @@ one, else MQTT, then `get_photo`, which goes over core's cloud connection only.
 `photo` asks for the large picture (`get_photo` with `type` 0; the trait's own
 call asks for the small one) on the trait's channel, through the joining decoder
 below.
-`photos_enabled` asks whether taking such photos is switched on in the app. An
+`photos_enabled` asks whether taking such photos is switched on in the app (bit 10
+of the camera status); `capture_from_status` reads the same bit from core's
+status without a request, and `camera_status` its raw value. An
 unanswered request is raised as `PhotoTimeout`. A robot's error answer to
 `get_photo` (an expired id, say) probably looks like one as well, as the blob
-channel waits for a picture only. `photos.py` sends them.
+channel waits for a picture only; one that the library raises is `PhotoRefused`
+(`robot_answered`). `photos.py` sends them.
 
 `record_map(begin)` reads the map of one past clean: the one request
 `get_clean_record_map` with the record's `begin` as `start_time`, sent over the
@@ -1200,9 +1423,13 @@ Rules of the card:
 ([CONTRIBUTING.md](CONTRIBUTING.md#card-demo)): `card/demo/index.html` with the
 switches (one of them shows the card as a panel view does),
 `card/demo/main.ts`, which mounts the real element, and
-`card/demo/fake-hass.ts`, its stand-in for `hass`, fed from the payload
-examples. `card/vite.demo.config.ts` serves it. It is not part of the bundle or
-of the coverage, but `npm run verify` type-checks and lints it.
+`card/demo/fake-hass.ts`, its stand-in for `hass`. Its recorded states serve
+the scenario snapshots of `card/demo/scenarios/` through `card/demo/scenarios.ts`,
+which builds the registries, moves the times and finds the answer to each
+request; the others are made from the payload examples.
+`card/vite.demo.config.ts` serves it. It is not part of the bundle or of the
+coverage, but `npm run verify` type-checks and lints it and runs
+`card/demo/scenarios.test.ts`.
 
 `card/e2e/` holds the browser tests of the card
 ([CONTRIBUTING.md](CONTRIBUTING.md#browser-tests)): the specs, what they share
@@ -1237,6 +1464,46 @@ type-checks and lints them.
 The tests are grouped by area. `tests/integration/` runs against a real Home
 Assistant test instance with a faked core coordinator (`tests/live_helpers.py`);
 the tests of the parsers in `tests/parsing/` need no instance.
+`tests/sim/` runs core's real Roborock integration on python-roborock's vacuum
+simulator (`roborock.testing`): `tests/sim/vacuum.py` extends
+`V1VacuumSimulator` with the commands core and we send (an unknown one gets an
+RPC error and is reported), `tests/sim/commands.py` lists the read-only commands
+it may receive, and `tests/sim/core.py` replaces only `create_v1_channel` and
+`create_web_api_wrapper` of `roborock.devices.device_manager`, sets core's
+entry up unchanged and ours on top. `tests/sim/house.py` is the made-up house:
+seven rooms, the dock, the obstacles (most with a photo, placed for the cases
+of the card's pins: three close together, one at the top edge, one at the
+right edge, one that moves) and the map file of a moment of a clean;
+`tests/sim/photos.py` draws the photos the robot answers `get_photo` with.
+`tests/sim/script.py` runs a clean step by step in the order a robot reports
+it (timeline events, status and map); each step moves the clock, updates
+core's coordinator and waits for the integration's reads, and the end of the
+clean adds its record, its timeline and its map to what the vacuum keeps and
+answers (it starts with no past cleans). `CleanSteps` there holds the steps
+of a clean without a clock of its own, so that `tests/sim/history.py`
+(`build_history`) writes the past of a home with the same steps straight into
+the vacuum before it is set up: the given number of days (the test builds
+`DAYS`) of room cleans, full, zone and
+error cleans and one with obstacles, each with its record, timeline and map, of
+which the robot lists the newest 22 (`ROBOT_KEEPS`, made up); a module
+overrides the `simulated_vacuum` fixture for it. `tests/sim/websocket.py` reads
+websocket subscriptions within a wall-clock limit. The `simulated` fixture
+(`tests/integration/conftest.py`) sets ours up with `simulated_options`,
+checks that each test has a configuration folder of its own (the files of saved photos
+and kept maps live there, their index in the test's own storage, so a folder
+shared by the tests would hold files without an index), freezes the clock,
+turns off core's polling
+timer and the websocket heartbeat, gives each test a wall-clock limit
+(`pytest-timeout`) and fails a test whose robot received a command outside the
+list, an unknown one or one it could not read.
+`tests/sim/scenarios.py` plays the scenarios of the card demo on that robot
+(past cleans, a clean under way, a recharge, obstacle photos, a robot without a
+map), and `tests/sim/snapshot.py` records after each frame what the card reads:
+the entity states, the first message of each subscription, the answers of the
+commands and the pictures, with every access token and signed link replaced by a
+file name. `tests/integration/test_scenario_snapshots.py` compares that with
+`card/demo/scenarios/` (`scripts/wsl_snapshots.sh` rewrites it), and
+`tests/repo/test_scenario_policy.py` keeps those folders small and made up.
 `tests/integration/test_core_compat.py` warns when core changes the internals
 the integration relies on. `tests/repo/` guards the scripts, workflows,
 documentation, fixtures and the old project name. Shared fixtures, helpers and

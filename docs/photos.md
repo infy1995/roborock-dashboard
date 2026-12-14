@@ -22,10 +22,16 @@ not saved.
   only once that floor is the current map.
 - A photo that was not saved before the map lost it (with the next clean) cannot
   be had later, so saving has to be on beforehand.
-- One photo at a time, with the updates of the core Roborock integration and
-  after the timeline and the clean history, also while the vacuum cleans. A
+- One photo at a time, right after the timeline of the running clean and before
+  the clean history and the maps of past cleans, also while the vacuum cleans.
+  Once a photo arrived, the next one is asked at once, so that they are saved
+  before the next clean takes them away; after a request the robot did not
+  answer, the next waits for an update from the core Roborock integration. A
   photo you [select on the map](#a-photo-from-the-map) does not wait for an
-  update.
+  update; while photos are being saved one after another, a selection may be
+  answered with "busy". A new photo is saved shortly anyway, unless it is
+  waiting to be asked again because the robot did not answer for it in time. A
+  photo you deleted is not saved again: select it once more after that to see it.
 - The full picture of the robot's camera is saved.
 
 The pictures are read through the core Roborock integration over the Roborock
@@ -51,8 +57,35 @@ selecting one shows its photo.
   one that cannot be written.
 - The robot is asked one thing at a time. While it is busy with something else,
   the card says so and nothing is queued: try again.
-- A photo the robot does not answer for in time is not asked again until Home
-  Assistant restarts.
+- A photo the robot does not answer for in time is asked again later: select it
+  again, and with "Save obstacle photos" on the integration also asks for it by
+  itself (see below). A photo the robot says it does not have is not asked again
+  until Home Assistant restarts, nor one it answered with an error 3 times.
+
+## When the robot does not answer
+
+Sometimes the robot's cloud connection stops answering for a while. When three
+photo or map requests of a vacuum in a row get no answer, the integration pauses
+that vacuum's photo and map requests for 5 minutes, and then sends one request
+to try. If the robot answers, everything goes on as before; if not, the next
+pause is longer: 10, then 20, then 30 minutes at most, each time with one try.
+A new map of the vacuum in Home Assistant shows that the connection works again
+and ends a pause at once, once until the robot answers again; a new map that
+comes while the try is under way counts only if the try gets no answer. Other
+vacuums are not held back.
+
+- During a pause, selecting an obstacle, or opening a past clean, may be that one
+  try. Otherwise the card says that the vacuum is busy: try again later.
+- With "Save obstacle photos" on, a photo that did not come is asked again
+  after 5, 10, 20 and then every 30 minutes, as long as the obstacle is on the
+  current map. The robot keeps the photos of its newest clean only, so they come
+  back by themselves as long as no new clean has started. With it off, only
+  selecting the obstacle asks again.
+- A reload of the integration keeps the pause; a restart of Home Assistant
+  starts afresh.
+
+The log lines are in
+[Troubleshooting](troubleshooting.md#log-messages-to-look-for) (`paused for`).
 
 ## Where to see them
 
@@ -66,9 +99,10 @@ added to favorites and deleted too; a photo of "Now" that is shown but not saved
 says so there, and a pin of a past clean without a saved photo says "No photo". While no photo is saved, the tab is there only if
 photos can come: the vacuum supports them, "Save obstacle photos" is on, and
 obstacle photos are not known to be off in the Roborock app. To know that, the
-integration asks the robot about this setting while saving is on, no photo is
-saved and none is to be fetched, at most every 10 minutes and only with the
-updates of the core Roborock integration.
+integration reads this setting from the status that the core Roborock integration
+already has, with each of its updates. Only if that status lacks it does the
+integration ask the robot, while saving is on, no photo is saved and none is to
+be fetched, at most every 10 minutes.
 
 ### In the Media panel
 

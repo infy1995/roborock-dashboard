@@ -24,6 +24,7 @@ from custom_components.roborock_dashboard.parsing.map_blocks import (
 )
 from custom_components.roborock_dashboard.parsing.map_file import split_map_file
 from tests.map_helpers import block, grid_block, le, map_file
+from tests.map_helpers import photo_obstacle as photo
 
 WIDTH, HEIGHT = 8, 6
 TOP, LEFT = 3, 5
@@ -65,10 +66,6 @@ QUADS = [
 ]
 PHOTO_NAME = b"photo-0123456789"
 NUL_NAME = b"ab" + bytes(14)
-
-
-def photo(x: int, y: int, kind: int, name: bytes) -> bytes:
-    return u16s(x, y, kind, 7, 4) + b"\0\0" + name
 
 
 def the_file(*, robot_angle: bool = True) -> bytes:

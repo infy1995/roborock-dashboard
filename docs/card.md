@@ -142,7 +142,9 @@ example "Today 16:15, 25 m² in 15 min"), and how it ended, as an icon with its
 word. "Details" opens that clean in the history. Below the headline are its
 steps as the history has them: its last room with the newest small steps, and
 "Show earlier" for the rest on a phone, while a wider card shows all of them.
-They are read from what the integration stored, without asking the robot, so
+They are read from what the integration stored, without asking the robot (for the
+clean that just ended, from the steps it read while the clean ran, maybe without
+the last ones of the dock), so
 they are missing while the timeline of the clean has not been read yet or cannot
 be read, and for a robot without timelines of past cleans. While the history is
 still empty the card says so, or that older cleans are being loaded.
@@ -296,8 +298,8 @@ photo the viewer may say:
 
 | Text | Meaning |
 | --- | --- |
-| No photo | The obstacle has no photo, the robot gave none, or it is no longer on its map. |
-| The vacuum is busy, try again | Another request to a vacuum is in the way. Select the pin again a little later. |
+| No photo | The obstacle has no photo, the robot has none or answered with an error, or it is no longer on its map. |
+| The vacuum is busy, try again | Another request to a vacuum is in the way, the robot did not answer in time, the request failed in Home Assistant (no connection, say), or the vacuum's photo requests are [paused](photos.md#when-the-robot-does-not-answer) because it did not answer several times. Select the pin again a little later. |
 | The photo is not available now | It cannot be asked for or loaded right now, for example because the robot is offline. |
 
 The robot has photos only of its newest clean. There is no pin close to the
@@ -403,8 +405,13 @@ photo" for one deleted since. A saved photo can be added to favorites and
 deleted there. The card never asks the robot for the photo of an obstacle of a
 past clean.
 
-With the option "Keep maps of past cleans" on, the integration keeps the map of
-each clean that finishes while this Home Assistant runs. When you select a clean
+The clean that just ended can get its map while the dock still empties or
+washes: the integration has to have read that the clean's task ended. Opened
+earlier, the clean gets no map then; open it again.
+
+With the option "Keep maps of past cleans" on, the integration reads and keeps
+the maps of the cleans of the history that the robot still lists in the
+background, also after a restart. When you select a clean
 that has none yet, and the integration says it may still get one, the card asks
 for it once, which may make the integration ask the robot: an empty frame with
 "Loading…" keeps its place meanwhile. A clean for which the integration says
@@ -437,6 +444,10 @@ steps it may say:
 A robot without timelines of past cleans (see
 [Robot support](entities.md#robot-support)) has no such section.
 
+The clean that just ended shows the steps the integration read while it ran,
+without waiting for the dock; they may lack the last steps of the dock until the
+timeline of the past clean is read.
+
 The [history](entities.md#clean-history) reads the timelines in the background.
 Selecting a clean whose timeline is still missing also asks the robot for it,
 unless [something stands in the way](websocket.md#what-is-read-from-the-robot),
@@ -456,10 +467,12 @@ The card has this tab while photos of the vacuum are saved, also after saving
 or the photos in the Roborock app were switched off. Without saved photos it has
 the tab only if more can come: the vacuum supports obstacle photos, "Save
 obstacle photos" is on in the [options](entities.md#options), and obstacle
-photos are not known to be off in the Roborock app. With saving on, the
-integration asks the robot about that setting with the updates of the core
-Roborock integration, at most every 10 minutes; until the robot has answered,
-the tab is there. A vacuum that supports obstacle photos also keeps the tab
+photos are not known to be off in the Roborock app. The
+integration reads that setting from the status that the core Roborock integration
+already has, with each of its updates (within a poll, 30 to 60 seconds when the
+robot is idle); only for a robot whose status lacks it does it ask the robot,
+with saving on, at most every 10 minutes. Until it is known, the tab is there. A
+vacuum that supports obstacle photos also keeps the tab
 while the saved photos cannot be read, so that the tab can say so. The tab
 follows these as they change. It appears once
 the card has the data of the vacuum, and is left out if that data cannot be

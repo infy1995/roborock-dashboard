@@ -326,7 +326,7 @@ async def test_failed_timeline_keeps_the_record_and_is_retried_after_thirty_minu
         caplog
     )
     assert (
-        f"History of ...1234: timeline of record {BASE + 2} failed (attempt 1 of 4): "
+        f"History of ...1234: timeline of record {BASE + 2} failed (attempt 1): "
         "TimeoutError" in caplog.text
     )
     assert f"timeline of record {BASE + 2} will be asked again in 30 minutes" in (
@@ -337,7 +337,7 @@ async def test_failed_timeline_keeps_the_record_and_is_retried_after_thirty_minu
         await drain(history, 2)
         clock.now += 1
         await drain(history, 2)
-    clock.now += 100_000
+    clock.now += 21599
     await drain(history, 2)
     assert source.requests.count(T(2)) == 4
     assert history.timeline_given_up(BASE + 2)
@@ -359,6 +359,47 @@ async def test_failed_timeline_keeps_the_record_and_is_retried_after_thirty_minu
     await history.async_stop()
     await async_delete_history(hass, KEY)
     assert not [k for k in hass.data[record_retries_module.FAILURES] if KEY in k]
+
+
+async def test_a_given_up_timeline_is_asked_again_every_six_hours(
+    hass: HomeAssistant, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    source = FakeRobot(*ids(2))
+    source.timeline_failing = {BASE + 2}
+    history = await load(hass, source)
+    await drain(history, 6)
+    for _ in range(3):
+        clock.now += 1800
+        await drain(history, 2)
+    assert source.requests.count(T(2)) == 4
+    assert history.complete
+    caplog.clear()
+    clock.now += 21599
+    await drain(history)
+    assert source.requests.count(T(2)) == 4
+    assert history_log(caplog) == []
+    clock.now += 1
+    assert history.wants_timeline(BASE + 2)
+    assert history.timeline_given_up(BASE + 2)  # what clients are told stays
+    assert history.complete
+    await drain(history)
+    assert source.requests.count(T(2)) == 5  # one request, then six hours again
+    assert history.timeline_given_up(BASE + 2)
+    assert not history.wants_timeline(BASE + 2)
+    assert history_log(caplog) == [
+        f": timeline of record {BASE + 2} was given up; asking again",
+        f": fetching timeline of record {BASE + 2}",
+        f": timeline of record {BASE + 2} failed (attempt 5): TimeoutError",
+        f": giving up on timeline of record {BASE + 2} after 5 attempts; it is asked "
+        "again in 6 hours at the earliest, or when a client opens it",
+    ]
+    clock.now += 21600
+    source.timeline_failing = set()
+    await drain(history)
+    assert source.requests.count(T(2)) == 6
+    assert history.timeline(BASE + 2) == steps(2, BASE + 2)
+    assert not history.timeline_given_up(BASE + 2)
+    await history.async_stop()
 
 
 # --- the dock work -----------------------------------------------------------
@@ -470,10 +511,21 @@ async def test_ensure_respects_the_timeline_retry_delay(
     for _ in range(3):
         clock.now += 1800
         assert await history.async_ensure(BASE) == record
+    assert history.timeline_given_up(BASE)
+    # Given up, it is still asked when opened, once per retry delay.
+    caplog.clear()
     clock.now += 1800
     assert await history.async_ensure(BASE) == record
-    assert f"timeline of record {BASE} not requested: given up" in caplog.text
-    assert source.requests.count(("timeline", BASE)) == 4
+    assert await history.async_ensure(BASE) == record
+    assert source.requests.count(("timeline", BASE)) == 5
+    assert history_log(caplog) == [
+        f": timeline of record {BASE} was given up; asking again",
+        f": fetching timeline of record {BASE}",
+        f": timeline of record {BASE} failed (attempt 5): TimeoutError",
+        f": giving up on timeline of record {BASE} after 5 attempts; it is asked "
+        "again in 6 hours at the earliest, or when a client opens it",
+        f": timeline of record {BASE} not requested: waiting for retry",
+    ]
     await history.async_stop()
 
 

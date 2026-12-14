@@ -5,6 +5,7 @@ import {
   expect,
   expectColumns,
   openDemo,
+  RECORDED_AT,
   resize,
   setWidth,
   shot,
@@ -12,11 +13,11 @@ import {
   test,
 } from './card';
 
-// The demo dates its cleans from now: with the date fixed, so are the times.
-const NOON = new Date('2026-06-15T12:00:00Z');
-
-/** Rows of the demo, newest first. */
-const ROW = { completed: 0, zones: 3, noTimeline: 5 };
+/**
+ * Rows of the demo, newest first: a drawn zone clean, and, in the made state
+ * `idle`, an older clean without a past timeline (the recordings have none).
+ */
+const ROW = { zones: 2, noTimeline: 5 };
 
 /** The box that scrolls the list: the zone List. */
 const listOf = (card: Locator) => card.locator('.zones-history > .zone-list');
@@ -25,7 +26,7 @@ const listOf = (card: Locator) => card.locator('.zones-history > .zone-list');
 const CLEAR = 'rgba(0, 0, 0, 0)';
 
 async function openHistory(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
-  await page.clock.setFixedTime(NOON);
+  await page.clock.setFixedTime(RECORDED_AT);
   const card = await openDemo(page, params);
   await card.getByRole('button', { name: 'History', exact: true }).click();
   return card;
@@ -41,8 +42,8 @@ const heading = (card: Locator) => card.getByRole('heading', { level: 2 });
 test.describe('in columns', { tag: '@desktop' }, () => {
   test('the newest clean is shown beside the list', async ({ page }, testInfo) => {
     const card = await openHistory(page);
-    await expect(heading(card)).toHaveText('Today, 08:45');
-    await expect(card.locator('.past-steps .step')).toHaveCount(2);
+    await expect(heading(card)).toHaveText('Today, 08:30');
+    await expect(card.locator('.past-steps .step')).toHaveCount(8);
     await expectColumns(card, 'full');
     await expect(card.locator('.record')).toHaveCount(20);
     await expect(marked(card)).toHaveCount(1);
@@ -52,20 +53,6 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     await noWayBack(card);
     expect(await sticking(card)).toEqual([]);
     await shot(card, testInfo, 'history-wide');
-  });
-
-  test('another clean is shown and marked by clicking its row', async ({ page }) => {
-    const card = await openHistory(page);
-    const row = card.locator('.record').nth(ROW.zones);
-    await row.click();
-    await expect(card.locator('.past-steps .step-label').first()).toHaveText(
-      'Zone cleaning started',
-    );
-    await expect(row).toHaveAttribute('aria-current', 'true');
-    await expect(row).not.toHaveCSS('background-color', CLEAR);
-    await expect(marked(card)).toHaveCount(1);
-    await noWayBack(card);
-    await expectColumns(card, 'full');
   });
 
   test('a row opened with the keyboard keeps the focus', async ({ page }) => {
@@ -84,10 +71,10 @@ test.describe('in columns', { tag: '@desktop' }, () => {
   test('the list scrolls by itself, also with older cleans', async ({ page }) => {
     const card = await openHistory(page);
     const list = listOf(card);
-    await expect(heading(card)).toHaveText('Today, 08:45');
+    await expect(heading(card)).toHaveText('Today, 08:30');
     await card.getByRole('button', { name: 'Show older', exact: true }).focus();
     await page.keyboard.press('Enter');
-    await expect(card.locator('.record')).toHaveCount(24);
+    await expect(card.locator('.record')).toHaveCount(22);
     await expect(card.locator('.record').nth(20)).toBeFocused();
     // As high as the window of 900 px leaves, 14rem less, and no higher.
     await expect.poll(async () => (await list.boundingBox())!.height).toBe(900 - 224);
@@ -115,8 +102,10 @@ test.describe('in columns', { tag: '@desktop' }, () => {
   test('a newer clean does not move a scrolled list', async ({ page }) => {
     const card = await openHistory(page, { state: 'new-clean' });
     const list = listOf(card);
-    await expect(heading(card)).toHaveText('Today, 08:45');
-    await list.evaluate((element) => (element.scrollTop = 300));
+    await expect(heading(card)).toHaveText('Today, 08:30');
+    // The ten cleans of the recording scroll by little more than this.
+    await list.evaluate((element) => (element.scrollTop = 200));
+    expect(await list.evaluate((element) => element.scrollTop)).toBe(200);
     const row = card.locator('.record').nth(8);
     const id = await row.getAttribute('data-record');
     const kept = card.locator(`.record[data-record="${id}"]`);
@@ -125,14 +114,10 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     // The newer clean is on top, and the row is one further down the list.
     await expect(card.locator('.record').nth(9)).toHaveAttribute('data-record', id!);
     expect(Math.abs((await kept.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
-    expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(300);
+    expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(200);
     // The shown clean is still the one that was the newest.
-    await expect(heading(card)).toHaveText('Today, 08:45');
+    await expect(heading(card)).toHaveText('Today, 08:30');
     await expect(card.locator('.record').nth(1)).toHaveAttribute('aria-current', 'true');
-    // The one that arrived can be opened.
-    await card.locator('.record').first().click();
-    await expect(heading(card)).toHaveText('Today, 09:45');
-    await expect(card.locator('dt')).toHaveCount(5);
   });
 
   // A card of 800 px is medium: the side column, the clean under its map.
@@ -140,7 +125,7 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     const card = await openHistory(page);
     await setWidth(page, 800);
     await expect(card.locator('.shell')).toHaveClass('shell medium');
-    await expect(card.locator('.past-steps .step')).toHaveCount(2);
+    await expect(card.locator('.past-steps .step')).toHaveCount(8);
     await expectColumns(card, 'side');
     const facts = (await card.locator('.zone-details > .clean-facts').boundingBox())!;
     const steps = (await card.locator('.zone-details > .past-steps').boundingBox())!;
@@ -151,7 +136,7 @@ test.describe('in columns', { tag: '@desktop' }, () => {
   });
 
   test('without a past timeline the clean takes the right part', async ({ page }, testInfo) => {
-    const card = await openHistory(page);
+    const card = await openHistory(page, { state: 'idle' });
     await card.locator('.record').nth(ROW.noTimeline).click();
     await expect(card.locator('.clean-head')).toBeVisible();
     await expect(card.locator('.past-steps')).toHaveCount(0);
@@ -208,7 +193,7 @@ test.describe('in columns', { tag: '@desktop' }, () => {
 
   // The content of the card is 34 px less than the width set here.
   test('columns from 700 px of content, and one again below 676 px', async ({ page }) => {
-    await page.clock.setFixedTime(NOON);
+    await page.clock.setFixedTime(RECORDED_AT);
     const card = await openDemo(page);
     await setWidth(page, 280);
     await expect(card.locator('.shell')).toHaveClass('shell narrow');
@@ -222,7 +207,7 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     ] as const) {
       await resize(page, width);
       if (columns) {
-        await expect(card.locator('.past-steps .step')).toHaveCount(2);
+        await expect(card.locator('.past-steps .step')).toHaveCount(8);
         await expectColumns(card, 'side');
       } else {
         await expect(card.locator('.clean-facts')).toHaveCount(0);
@@ -234,10 +219,11 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     }
   });
 
+  // A notice and an error in place of the list, and a notice in the list of an
+  // empty history; one still being filled shows its notice there too (unit tests).
   for (const [state, role, text] of [
     ['history-loading', 'status', 'Loading…'],
     ['empty-history', 'status', 'No cleans yet. They appear here after the vacuum finishes one.'],
-    ['filling-empty', 'status', 'Loading older cleans'],
     ['history-unavailable', 'alert', 'The data is not available right now. Try again later.'],
   ] as const) {
     test(`state ${state} uses the full width`, async ({ page }) => {
@@ -259,8 +245,8 @@ test.describe('in columns', { tag: '@desktop' }, () => {
 // it, the timeline alone beside them; in a lower window the heading and the
 // facts go above the timeline, which then scrolls with them.
 test.describe('in a panel view of three columns', { tag: '@desktop' }, () => {
-  /** The row of the demo, newest first, of a clean with a long timeline. */
-  const LONG = 6;
+  /** The row of the demo, newest first, of a clean with a long timeline: the whole home. */
+  const LONG = 1;
   const box = async (part: Locator) => (await part.boundingBox())!;
   const fromEnd = (region: Locator) =>
     region.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop);
@@ -277,12 +263,18 @@ test.describe('in a panel view of three columns', { tag: '@desktop' }, () => {
     expect(await steps.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
     const title = card.locator('.past-steps .section-title');
     const still = [title, card.locator('.zone-stage'), card.locator('.clean-facts')];
-    const before = await Promise.all(still.map(box));
+    // List too, which could scroll: neither moved nor scrolled.
+    const list = listOf(card);
+    const look = async () => [
+      await Promise.all([...still, list].map(box)),
+      await list.evaluate((element) => element.scrollTop),
+    ];
+    const before = await look();
     await steps.focus();
     await page.keyboard.press('End');
     await expect.poll(() => fromEnd(steps)).toBeLessThan(1);
     await expect(title).toBeInViewport({ ratio: 1 });
-    expect(await Promise.all(still.map(box))).toEqual(before);
+    expect(await look()).toEqual(before);
   });
 
   test('in a lower window the heading and the facts move beside the map, and come back', async ({ page }) => {

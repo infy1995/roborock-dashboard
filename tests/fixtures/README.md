@@ -7,6 +7,9 @@ of format has to change them. `websocket/commands.json` holds the requests
 exactly as the card sends them and the refusal codes the card handles; both
 sides test against it.
 
+The scenario snapshots of the card demo have a policy of their own
+(`card/demo/scenarios/README.md`).
+
 Policy, enforced by `tests/repo/test_fixtures_policy.py`:
 
 - Only simulator-generated or sanitized data.

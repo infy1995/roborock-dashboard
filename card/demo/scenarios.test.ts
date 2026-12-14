@@ -1,0 +1,249 @@
+// The loader of the recorded scenarios, and the card mounted on every state of
+// the demo: an error of a render or of the console fails it.
+import { options } from 'preact';
+import '../src/main';
+import { CARD_TYPE, type RoborockDashboardCard } from '../src/card/element';
+import { SUBSCRIBE_HISTORY, SUBSCRIBE_LIVE, SUBSCRIBE_PHOTOS, RECORD } from '../src/data/client';
+import { stubWidth } from '../src/testing/fake-hass';
+import type { HistoryPayload, LivePayload, PhotosPayload, RecordPayload } from '../src/data/types';
+import { createFakeHass, SCENARIOS, type Scenario } from './fake-hass';
+import { ID_FIELDS, loadScenario, RECORDED_SCENARIOS, TIME_FIELDS } from './scenarios';
+
+interface RawFrame {
+  states: Record<string, unknown>;
+  events?: { request: object }[];
+  replies?: { request: object }[];
+}
+const RAW = import.meta.glob<{ instant: string; frames: RawFrame[] }>('./scenarios/*/frames.json', {
+  eager: true,
+  import: 'default',
+});
+const raw = (folder: string) => RAW[`./scenarios/${folder}/frames.json`];
+
+const INSTANT = Date.parse(raw('past-map').instant);
+const DAY_MS = 86_400_000;
+/** Far enough that no shifted time is near the instant of the recordings. */
+const LATER = new Date(INSTANT + 400 * DAY_MS);
+
+const VACUUM = 'vacuum.demo_robot';
+const MAP = 'image.demo_robot_downstairs';
+const ask = (type: string, more: object = {}) => ({ type, entity_id: VACUUM, ...more });
+
+/** Every value in a payload with the name of the field that holds it. */
+function values(of: unknown, name = ''): [string, unknown][] {
+  if (Array.isArray(of)) {
+    return of.flatMap((item) => values(item, name));
+  }
+  if (of && typeof of === 'object') {
+    return Object.entries(of).flatMap(([key, value]) => values(value, key));
+  }
+  return [[name, of]];
+}
+
+/** Whether a value reads as a time within forty days of the recordings. */
+function nearInstant(value: unknown): boolean {
+  if (typeof value === 'number') {
+    return Math.abs(value * 1000 - INSTANT) < 40 * DAY_MS;
+  }
+  return (
+    typeof value === 'string' &&
+    /^\d{4}-\d\d-\d\dT/.test(value) &&
+    Math.abs(Date.parse(value) - INSTANT) < 40 * DAY_MS
+  );
+}
+
+/** What the loader answers for every request of a source scenario, frame by frame. */
+function everything(name: (typeof RECORDED_SCENARIOS)[number], now: Date): unknown[] {
+  const data = loadScenario(name, now);
+  return Array.from({ length: data.frames }, (_, index) => {
+    const frame = data.frame(index);
+    const recorded = raw(data.folder).frames;
+    const events = recorded.flatMap((one) => one.events ?? []);
+    const replies = recorded.flatMap((one) => one.replies ?? []);
+    const asked = (list: { request: object }[], answer: (request: object) => unknown) =>
+      list.flatMap(({ request }) => {
+        try {
+          return [answer(request)];
+        } catch {
+          // A request that only a later frame of the recording answers.
+          return [];
+        }
+      });
+    return [frame.states, asked(events, frame.event), asked(replies, frame.reply)];
+  });
+}
+
+describe('the loader of the recorded scenarios', () => {
+  const past = () => loadScenario('past-map', new Date(INSTANT)).frame(0);
+
+  it('finds a reply by the value of the request, without its id and fetch', () => {
+    const frame = past();
+    const record = frame.reply({
+      record_id: 1796551202,
+      fetch: false,
+      entity_id: VACUUM,
+      id: 7,
+      type: RECORD,
+    }) as RecordPayload;
+    expect(record.record_id).toBe(1796551202);
+    expect(record.events!.length).toBeGreaterThan(20);
+  });
+
+  it('names a request that the recording lacks', () => {
+    expect(() => past().reply(ask(RECORD, { record_id: 5 }))).toThrow(
+      /past-map.*no reply.*"record_id":5/,
+    );
+    expect(() => past().event(ask('roborock_dashboard/subscribe_nothing'))).toThrow(/subscribe_nothing/);
+  });
+
+  it('cuts the history to the limit asked for, and keeps the total', () => {
+    const history = past().event(ask(SUBSCRIBE_HISTORY, { limit: 3 })) as HistoryPayload;
+    expect(history.records).toHaveLength(3);
+    expect(history.total).toBe(10);
+    expect(history.complete).toBe(true);
+    const all = past().event(ask(SUBSCRIBE_HISTORY, { limit: 20 })) as HistoryPayload;
+    expect(all.records).toHaveLength(10);
+  });
+
+  it('shifts the times, so that the newest clean is today', () => {
+    const history = loadScenario('past-map', LATER)
+      .frame(0)
+      .event(ask(SUBSCRIBE_HISTORY, { limit: 20 })) as HistoryPayload;
+    expect(history.records[0].end!.slice(0, 10)).toBe(LATER.toISOString().slice(0, 10));
+    const cleaning = loadScenario('cleaning', LATER)
+      .frame(0)
+      .event(ask(SUBSCRIBE_LIVE)) as LivePayload;
+    // Under way since an hour ago or so.
+    expect(LATER.getTime() / 1000 - cleaning.begin!).toBeGreaterThan(0);
+    expect(LATER.getTime() / 1000 - cleaning.begin!).toBeLessThan(2 * 3600);
+  });
+
+  it.each(RECORDED_SCENARIOS)(
+    'leaves no time unshifted in "%s", and no id shifted',
+    (name) => {
+      const answers = everything(name, LATER);
+      const unshifted = values(answers).filter(
+        ([field, value]) => !(ID_FIELDS as readonly string[]).includes(field) && nearInstant(value),
+      );
+      expect(unshifted).toEqual([]);
+      const ids = (of: unknown) =>
+        values(of).filter(([field]) => (ID_FIELDS as readonly string[]).includes(field));
+      expect(ids(answers)).toEqual(ids(everything(name, new Date(INSTANT))));
+      // Something was shifted at all.
+      expect(values(answers).some(([field]) => (TIME_FIELDS as readonly string[]).includes(field))).toBe(
+        true,
+      );
+    },
+  );
+
+  it('gives the pictures of its own scenario for the names in the recording', () => {
+    const data = loadScenario('obstacles', new Date(INSTANT));
+    const frame = data.frame(0);
+    expect(frame.pictureUrl(MAP)).toMatch(/scenarios\/obstacles\/map-0\.png$/);
+    expect(frame.states[MAP]!.attributes.entity_picture).toBe(frame.pictureUrl(MAP));
+    const photos = frame.event(ask(SUBSCRIBE_PHOTOS)) as PhotosPayload;
+    expect(photos.photos[0].url).toMatch(/scenarios\/obstacles\/photo-[0-9a-f]+\.jpg$/);
+    const record = frame.reply(ask(RECORD, { record_id: 1796551202 })) as RecordPayload;
+    expect(record.past_map).toMatchObject({
+      url: expect.stringMatching(/scenarios\/obstacles\/past-map-1796551202\.png$/),
+    });
+  });
+
+  it('builds the registries of the vacuum, its map and its dock', () => {
+    const { entities, devices, vacuum } = loadScenario('long-clean', new Date(INSTANT));
+    expect(vacuum).toBe(VACUUM);
+    expect(entities[VACUUM]).toMatchObject({ platform: 'roborock', device_id: 'demo' });
+    expect(entities[MAP]).toMatchObject({ platform: 'roborock', device_id: 'demo' });
+    expect(entities['sensor.demo_robot_dock_strainer_time_left']).toMatchObject({
+      device_id: 'demo-dock',
+      translation_key: 'strainer_time_left',
+    });
+    expect(devices['demo-dock']!.identifiers).toEqual([['roborock', 'demo-robot_dock']]);
+  });
+
+  it('steps through the frames it names, and stays at the last one', () => {
+    const live = (name: (typeof RECORDED_SCENARIOS)[number], index: number) =>
+      loadScenario(name, new Date(INSTANT)).frame(index).event(ask(SUBSCRIBE_LIVE)) as LivePayload;
+    // "Next update" of a clean in progress is its end; of "more-steps" one step more.
+    expect(live('cleaning', 1).active).toBe(false);
+    expect(live('cleaning', 9).active).toBe(false);
+    expect(live('more-steps', 1).events).toHaveLength(live('more-steps', 0).events.length + 1);
+    expect(live('obstacles', 2).obstacles!.items.find((item) => item.type === 'wire')!.y).toBeLessThan(
+      0.2,
+    );
+    // A request that no later frame says anything about is answered as before.
+    const added = loadScenario('new-clean', new Date(INSTANT));
+    const count = (index: number) =>
+      (added.frame(index).event(ask(SUBSCRIBE_HISTORY, { limit: 20 })) as HistoryPayload).records.length;
+    expect([count(0), count(1)]).toEqual([10, 11]);
+    expect(added.frame(1).reply(ask(RECORD, { record_id: 1796551202 }))).toBeTruthy();
+  });
+});
+
+describe('the card on every state of the demo', () => {
+  const errors: unknown[] = [];
+  const internal = options as unknown as {
+    __e(error: unknown, ...rest: unknown[]): void;
+  };
+  const caught = internal.__e;
+  const onError = (event: ErrorEvent) => errors.push(event.error);
+
+  beforeEach(() => {
+    errors.length = 0;
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    // Preact reports what a render or an effect throws here, also where nothing
+    // else would tell of it.
+    internal.__e = (error, ...rest) => {
+      errors.push(error);
+      caught(error, ...rest);
+    };
+    window.addEventListener('error', onError);
+    vi.spyOn(console, 'error').mockImplementation((...args) => errors.push(args.join(' ')));
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    // Wide, so that History opens its newest clean by itself.
+    stubWidth(1200);
+  });
+  afterEach(async () => {
+    document.body.replaceChildren();
+    await vi.advanceTimersByTimeAsync(1000);
+    vi.useRealTimers();
+    internal.__e = caught;
+    window.removeEventListener('error', onError);
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const settle = () => vi.advanceTimersByTimeAsync(1000);
+
+  it.each(Object.keys(SCENARIOS) as Scenario[])(
+    '"%s" mounts, opens every tab and takes the next update',
+    async (scenario) => {
+      const fake = createFakeHass(scenario, () => {});
+      const card = document.createElement(CARD_TYPE) as RoborockDashboardCard;
+      card.setConfig({ type: `custom:${CARD_TYPE}`, entity: fake.entityId });
+      card.hass = fake.hass('en');
+      document.body.append(card);
+      await settle();
+      const root = card.shadowRoot!;
+      const tabs = async () => {
+        const names = [...root.querySelectorAll('nav button')].map((button) => button.textContent);
+        for (const name of names) {
+          [...root.querySelectorAll<HTMLButtonElement>('nav button')]
+            .find((button) => button.textContent === name)
+            ?.click();
+          await settle();
+          // Opening a clean of the list lets the integration be asked for it.
+          root.querySelectorAll<HTMLButtonElement>('.record')[1]?.click();
+          await settle();
+        }
+      };
+      await tabs();
+      fake.next();
+      card.hass = fake.hass('en');
+      await settle();
+      await tabs();
+      expect(root.querySelector('ha-card')).not.toBeNull();
+      expect(errors).toEqual([]);
+    },
+  );
+});

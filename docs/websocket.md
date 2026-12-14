@@ -126,7 +126,7 @@ Returns the finished cleans stored in the
 | --- | --- | --- |
 | `records` | list | At most `limit` summaries, the clean that began last first. |
 | `total` | integer | Number of stored cleans, also those beyond `limit`. |
-| `complete` | boolean | False while the first fill is unfinished: the robot's list of past cleans has not been seen yet, or a clean of that fill is still to be read. Records given up on after repeated failures do not count. A new clean that is not read yet does not make it false. |
+| `complete` | boolean | False while the first fill is unfinished: the robot's list of past cleans has not been seen yet (an empty list counts as seen only when core's clean summary was read and says the robot has never cleaned), or a clean of that fill is still to be read. Records given up on after repeated failures do not count. A new clean that is not read yet does not make it false. |
 
 Each summary has `record_id` and the other
 [attributes of the "Clean finished" event](entities.md#clean-finished-event-entity);
@@ -204,8 +204,17 @@ null):
 | --- | --- |
 | `ready` | The timeline was read. It may have no steps. |
 | `pending` | Not read yet. Also while the robot's list of past cleans is empty or cannot be read. |
-| `unavailable` | It will not be read: the record is not kept in the history, the robot's list no longer holds it, or reading it was given up after four failed attempts until Home Assistant restarts. |
+| `unavailable` | It will not be read, as the record is not kept in the history or the robot's list no longer holds it; or not soon, as reading it failed four times in a row: it is asked again 6 hours after the last failure, or when a client opens the record with `fetch`. |
 | `unsupported` | The robot reports no [timelines of past cleans](entities.md#robot-support). |
+
+The timeline of a past clean is not read while the dock still works. So that the
+clean that just ended has its steps at once, a record without a stored timeline
+gets the [live](#live-payload) ones while no clean is in progress and the live
+timeline, held in memory, is that of this clean: it is `ready` with those
+`events`, also when reading the timeline was given up. Nothing is stored; the
+stored timeline replaces them once it is read, and before the last live read
+they may lack the last steps of the dock. This holds until the next clean or a
+restart of Home Assistant or the integration.
 
 A stored timeline stays `ready`, whatever the robot lists or supports now. A
 `pending` one is filled in by the [history](entities.md#clean-history) or by a
@@ -248,8 +257,9 @@ Nothing is requested while:
   or past timeline, whether asked by the history or by a client;
 - the last update of the core Roborock integration failed;
 - the record, or the timeline, failed before and its retry is not due (30
-  minutes), or it was given up after four failed attempts until Home Assistant
-  restarts (records and timelines are counted apart);
+  minutes after the last failure; records and timelines are counted apart;
+  one given up after four failed attempts in a row is asked here too, without
+  the 6 hours after which the integration asks it again by itself);
 - the integration is starting or stopping.
 
 A stored record is then answered as it is. For one that is not stored, the
@@ -268,7 +278,7 @@ Requests are not queued, so ask again later.
 | `status` | Meaning | Other fields |
 | --- | --- | --- |
 | `ready` | The map is kept. | `url`, `obstacles` |
-| `pending` | None is kept yet; the integration may still fetch it (in the background after a clean, or on [`record_map`](#roborock_dashboardrecord_map)). | none |
+| `pending` | None is kept yet; the integration may still fetch it (in the background for the cleans the robot lists, or on [`record_map`](#roborock_dashboardrecord_map)). | none |
 | `unavailable` | None is kept and none will be fetched now: the robot or the library cannot read it, the robot does not list the clean, reading it was given up or the maps of the vacuum were stopped in this run, the index of kept maps or the history is unreadable, the record is not in the history, the integration is stopping, or the option is off. | `reason`, only `saving off` (the option "Keep maps of past cleans" is off); left out for every other cause |
 
 A map that is kept is shown whatever the option says, for as long as its record
@@ -332,14 +342,30 @@ the begin of the clean), the answer waits for it and the map is kept, when:
   read past maps, the history is readable, the robot lists the clean, and
   reading its map was not given up or stopped in this run (otherwise the status
   is `unavailable`);
-- the clean is read for good (not while its record waits for a second read after
-  the dock work);
+- the clean is read for good, or its record waits for a second read after the
+  dock work and the clean has ended: no clean is in progress and the live
+  timeline holds its steps with the end of its task and no cleaning after it.
+  The map is then asked also while the dock still works, and kept if it comes;
 - no photo or past map request of any vacuum is in flight, and no live timeline
   read, record or past timeline of this vacuum;
 - the last update of the core Roborock integration did not fail, and the
   conditions of a [record asked on demand](#what-is-read-from-the-robot) hold
   (a clean whose begin is not known yet, the record of the clean in progress and
-  the dock work stop it, as for a record).
+  the dock work until the task has ended stop it, as for a record);
+- the vacuum's photo and map requests are not paused after the robot left
+  several unanswered, or this request is the one probe of the pause's step
+  ([Obstacle photos](photos.md#when-the-robot-does-not-answer)). A paused map is
+  still `pending`, as it may come later.
+
+A map asked before the record's second read that does not come (the robot
+answers with no map or not at all, the request fails, or the map cannot be kept)
+is answered `busy` with `no map before the record's second read`: nothing is
+given up, no timeout is counted, and the integration asks again by itself once
+the clean is read for good. An error or empty answer still counts as an answer
+of the robot: it breaks the row of unanswered requests and ends a pause. Two
+cases differ: a request abandoned by a live read or a stop is `busy` with
+`the request was abandoned`, and a robot that does not know the command stops
+the vacuum's maps, with the status `unavailable`.
 
 Requests are not queued, and a request in flight is never abandoned for this
 one, so ask again later. A request for the same clean that is already in flight
@@ -347,7 +373,7 @@ is waited for.
 
 | Code | When |
 | --- | --- |
-| `busy` | A request is in the way, see above, or the request was abandoned. |
+| `busy` | A request is in the way, see above, the request was abandoned, or it got no answer: the robot did not answer in time, or the request failed in Home Assistant or the library. The integration asks again by itself (its background maps); a client may send `record_map` again later. |
 | `not_found` | The history does not hold this `record_id` ("Record not found"). |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none ("Vacuum not found"). A map that will not come is not an error: it is the status `unavailable`. |
 
@@ -369,7 +395,7 @@ only [`obstacle_photo`](#roborock_dashboardobstacle_photo) may.
 | --- | --- | --- |
 | `supported` | boolean | Whether the vacuum supports obstacle photos, and the installed Roborock library can ask for them. |
 | `saving` | boolean | Whether the option "Save obstacle photos" is on. |
-| `capture_off` | boolean | Whether the robot's last answer was that it takes no obstacle photos, a setting of the Roborock app. False until it has answered; it is asked only with saving on. A question that fails leaves the last answer. |
+| `capture_off` | boolean | Whether the robot takes no obstacle photos, a setting of the Roborock app. It is read from the status that core's Roborock integration already has (bit 10 of its camera status), with each of its updates, also with saving off; with no such status the robot is asked, only with saving on. False until it is known. A question that fails leaves the last answer. |
 | `readable` | boolean | False if the list of saved photos cannot be used; `photos` is then empty. |
 | `keep_days` | integer | The option "Keep photos for": unstarred photos older than this many days are deleted. |
 | `max_unstarred` | integer | The most unstarred photos kept (500); the oldest go first. |
@@ -473,17 +499,16 @@ in flight, while a due live read waits for a request of the history in flight,
 or while a photo request of another vacuum is in flight or has the next turn. A
 request for the same photo that is already in flight is waited for. Any other
 background request of the history is abandoned for it; the one a live read waits
-for is not. The request itself is
-abandoned (its answer is `busy`) when a live read is due and it has run for more
-than 30 seconds, or at once for a forced read or a record or timeline asked on
-demand.
+for is not. A due live read waits until the robot answered the request itself (not
+for the picture to be saved), which is abandoned (its answer is `busy`) only for
+a forced read or a record or timeline asked on demand.
 
 | Code | When |
 | --- | --- |
 | `not_found` | No obstacle of the current map has a photo with this `uid`. |
-| `busy` | Another request is in the way, see above. |
-| `no_photo` | The robot gave no picture, or this photo failed too often (or timed out once) and is not asked again in this run. |
-| `unavailable` | It cannot be asked now: the vacuum is not loaded or `entity_id` matches none ("Vacuum not found"), the last update of the core Roborock integration failed, the robot or the library has no obstacle photos, photo requests are stopped, the map cannot be read, or the integration is stopping. |
+| `busy` | Another request is in the way, see above; the request got no answer (the robot did not answer in time, or it failed in Home Assistant or the library: with "Save obstacle photos" on the integration asks again by itself, otherwise ask again); or the vacuum's photo and map requests are paused and this step's one probe went. |
+| `no_photo` | The robot gave no picture or answered with an error (one of 3 tries: a later request may still get it), it has none of this photo, or this photo failed 3 times and is not asked again in this run. |
+| `unavailable` | It cannot be asked now: the vacuum is not loaded or `entity_id` matches none ("Vacuum not found"), the last update of the core Roborock integration failed, the robot or the library has no obstacle photos, the map cannot be read, or the integration is stopping. |
 
 The message of an error is `No photo of this obstacle now: <reason>`, with a
 reason of the [`Obstacle photo tap`](troubleshooting.md#log-messages-to-look-for)

@@ -7,31 +7,16 @@ from typing import Any
 
 from .const import (
     CONF_KEEP_PAST_MAPS,
-    CONF_LIVE_INTERVAL,
     CONF_PHOTO_DAYS,
     CONF_RETENTION,
     CONF_SAVE_PHOTOS,
-    DEFAULT_LIVE_INTERVAL,
     DEFAULT_PHOTO_DAYS,
     DEFAULT_RETENTION,
-    MAX_LIVE_INTERVAL,
     MAX_PHOTO_DAYS,
     MAX_RETENTION,
-    MIN_LIVE_INTERVAL,
     MIN_PHOTO_DAYS,
     MIN_RETENTION,
 )
-
-
-def live_interval(options: Mapping[str, Any]) -> int:
-    """Minimum seconds between live timeline requests."""
-    return _int_option(
-        options,
-        CONF_LIVE_INTERVAL,
-        DEFAULT_LIVE_INTERVAL,
-        MIN_LIVE_INTERVAL,
-        MAX_LIVE_INTERVAL,
-    )
 
 
 def retention(options: Mapping[str, Any]) -> int:

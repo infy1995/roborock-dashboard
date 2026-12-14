@@ -9,6 +9,51 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-14
+
+### Added
+
+- **Steps and map of a clean right after it ends**, without waiting for the
+  dock to finish emptying or washing. The last dock steps may be missing. If no
+  map shows, open the clean again a little later.
+- **A repair in Settings > Repairs** when the core Roborock integration is
+  missing or disabled.
+- **Diagnostics** to attach to an issue: Settings > Devices & services >
+  Roborock Dashboard, three dots menu. They hold no device ids, room names or
+  photos.
+- **Icons** for the event and sensor entities.
+
+### Changed
+
+- **Entities are unavailable while the vacuum is unavailable**, and nothing is
+  read from the robot. Check your automations: one on an event entity that does
+  not skip changes from `unavailable` (the documented examples do) now also
+  runs when the vacuum comes back.
+- **The option "Live refresh interval" is removed.** During a clean and while
+  the dock works, the timeline is read no more often than every 15 seconds (the old
+  default), also if you had chosen another value.
+- **The diagnostic sensor "Live timeline events" is disabled by default** for
+  newly added vacuums. Enable it in the entity settings if you want it.
+  Existing ones stay enabled.
+- **Obstacle photos are saved sooner**, before the history and the maps, so the
+  next clean is much less likely to take them away. The Photos tab also follows
+  the photo setting of the Roborock app faster.
+- **Missing maps of past cleans are fetched**, also after installing, updating
+  or restarting, for cleans the robot still lists. They come one at a time
+  while the robot is idle (option "Keep maps of past cleans") and are kept in
+  backups.
+- **Missing data is retried without restarting Home Assistant.** If the robot
+  stops answering, photo and map requests of that vacuum pause for 5 to 30
+  minutes and then try again; meanwhile the card may say the vacuum is busy. A
+  clean whose record or steps could not be read is retried every six hours,
+  while the robot still lists it.
+
+### Fixed
+
+- The first clean of a vacuum that had never cleaned now fires "Clean
+  finished", and until then the card says there are no cleans yet instead of
+  loading them.
+
 ## [0.9.0] - 2026-12-12
 
 ### Added

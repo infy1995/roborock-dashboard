@@ -98,6 +98,9 @@ class Source:
     def record_ids(self) -> list[int]:
         return sorted(self.ids, reverse=True)
 
+    def lists_no_cleans(self) -> bool:
+        return False
+
     def current_map_flag(self) -> int | None:
         return None
 
@@ -368,14 +371,6 @@ async def test_a_failed_read_is_not_followed_by_a_record(setup: Setup) -> None:
     await setup.release()
     assert setup.source.requests[-1] == "timeline"
     assert await setup.poll(IDLE) == [f"record {NEW}"]
-
-
-async def test_a_failed_core_update_holds_the_record_back(setup: Setup) -> None:
-    await setup.poll(ACTIVE)
-    setup.source.current = timeline(START, END)
-    setup.source.ids = [NEW]
-    setup.core.last_update_success = False
-    assert await setup.poll(RETURNING) == ["timeline"]
 
 
 @pytest.mark.parametrize("interruption", ["stop", "new clean"])

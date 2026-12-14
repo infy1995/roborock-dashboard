@@ -4,7 +4,7 @@
 // the boards draw them (docs/design/card/), compared by the widths of the side
 // columns, the gaps and the order of the blocks, not by absolute positions.
 import type { Locator, Page } from '@playwright/test';
-import { drawn, expect, loadedMap, openDemo, setWidth, test, withoutContainerUnits } from './card';
+import { CORE_MAP, drawn, expect, loadedMap, openDemo, setWidth, test, withoutContainerUnits } from './card';
 
 const pageScrolls = (page: Page) =>
   page.evaluate(() => document.scrollingElement!.scrollHeight > innerHeight);
@@ -187,7 +187,7 @@ test.describe('the zones stand as the boards draw them', { tag: '@desktop' }, ()
     await page.setViewportSize({ width: 900, height: 700 });
     const card = await openDemo(page, { view: 'panel', state: 'past-map' });
     await card.getByRole('button', { name: 'History', exact: true }).click();
-    await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', 800);
+    await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', CORE_MAP.width);
     await withoutContainerUnits(card);
     const frame = await box(card.locator('.past-map > .map-frame'));
     const map = await box(card.locator('.past-map .map-zoom'));
@@ -243,7 +243,7 @@ test.describe('the zones stand as the boards draw them', { tag: '@desktop' }, ()
         await card.locator('.record').first().click();
       }
       await expect(card.locator('.shell')).toHaveClass(shell);
-      await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', 800);
+      await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', CORE_MAP.width);
       await drawn(page);
       await expectZones(card, columns, gap, 'history');
     });
@@ -410,7 +410,7 @@ test.describe('a large text in a low window', { tag: '@desktop' }, () => {
     await page.setViewportSize({ width: 1280, height: 700 });
     const card = await openDemo(page, { view: 'panel', state: 'past-map' });
     await card.getByRole('button', { name: 'History', exact: true }).click();
-    await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', 800);
+    await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', CORE_MAP.width);
     await page.addStyleTag({ content: 'html { font-size: 20px !important; }' });
     await expect(card.locator('.shell')).toHaveClass('shell wide fixed');
     await drawn(page);
@@ -439,7 +439,7 @@ test.describe('a large text in a low window', { tag: '@desktop' }, () => {
     await page.setViewportSize({ width: 1440, height: 760 });
     const card = await openDemo(page, { view: 'panel', state: 'past-map' });
     await card.getByRole('button', { name: 'History', exact: true }).click();
-    await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', 800);
+    await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', CORE_MAP.width);
     await expect(card.locator('.zones-history > .zone-details')).toHaveClass('zone-details');
     // The larger text before the tab is opened again: in History it changes the
     // size of no box (its text is in px), so only a new arrangement reads it.
@@ -458,7 +458,8 @@ test.describe('a large text in a low window', { tag: '@desktop' }, () => {
 
   test('History in three columns, a clean without a timeline, with 40px: the map gives way, Details keeps a usable height', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 700 });
-    const card = await openDemo(page, { view: 'panel' });
+    // The made state: the recordings have no clean without a past timeline.
+    const card = await openDemo(page, { view: 'panel', state: 'idle' });
     await page.addStyleTag({ content: 'html { font-size: 40px !important; }' });
     await card.getByRole('button', { name: 'History', exact: true }).click();
     // The sixth row of the demo is a clean whose record is there, with no past timeline.

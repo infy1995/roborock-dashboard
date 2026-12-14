@@ -7,7 +7,12 @@ import logging
 from homeassistant.core import HomeAssistant
 from homeassistant.util.hass_dict import HassKey
 
-from .const import DOMAIN, RECORD_MAX_RETRIES, RECORD_RETRY_SECONDS
+from .const import (
+    DOMAIN,
+    RECORD_GIVEN_UP_RETRY_SECONDS,
+    RECORD_MAX_RETRIES,
+    RECORD_RETRY_SECONDS,
+)
 from .util import short_id
 
 # These lines belong to the history in the log, whichever module writes them.
@@ -50,17 +55,40 @@ class RecordRetries:
         self._early_failed: set[int] = set()
 
     def given_up(self, record_id: int) -> bool:
-        """Whether a failed id is not requested again in this run."""
+        """Whether a failed id failed too often to be read in the usual turn.
+
+        This is what clients are told. In the background such an id is asked
+        again only ``RECORD_GIVEN_UP_RETRY_SECONDS`` after its last failure (see
+        ``resting``); a client's open may ask it sooner.
+        """
         return self._failures.get(record_id, (0, 0.0))[0] > RECORD_MAX_RETRIES
 
-    def blocked(self, record_id: int, now: float) -> bool:
-        """Whether a failed id may not be requested now."""
-        if record_id not in self._failures:
-            return False
+    def resting(self, record_id: int, now: float) -> bool:
+        """Whether a given-up id is left out of the background requests now."""
         return (
             self.given_up(record_id)
-            or now - self._failures[record_id][1] < RECORD_RETRY_SECONDS
+            and now - self._failures[record_id][1] < RECORD_GIVEN_UP_RETRY_SECONDS
         )
+
+    def waiting(self, record_id: int, now: float) -> bool:
+        """Whether a failed id waits for the retry delay after its last failure."""
+        if record_id not in self._failures:
+            return False
+        return now - self._failures[record_id][1] < RECORD_RETRY_SECONDS
+
+    def blocked(self, record_id: int, now: float) -> bool:
+        """Whether a failed id may not be requested in the background now."""
+        return self.resting(record_id, now) or self.waiting(record_id, now)
+
+    def note_asked_again(self, record_id: int) -> None:
+        """Log that a given-up id is requested once more."""
+        if self.given_up(record_id):
+            _LOGGER.debug(
+                "History of %s: %s %s was given up; asking again",
+                short_id(self.duid),
+                self.subject,
+                record_id,
+            )
 
     def failed_early(self, record_id: int) -> bool:
         """Whether the id waits for the end of the dock work after a failure."""
@@ -92,22 +120,22 @@ class RecordRetries:
         attempts = self._failures.get(record_id, (0, 0.0))[0] + 1
         self._failures[record_id] = (attempts, now)
         _LOGGER.debug(
-            "History of %s: %s %s failed (attempt %d of %d): %s",
+            "History of %s: %s %s failed (attempt %d): %s",
             short_id(self.duid),
             self.subject,
             record_id,
             attempts,
-            RECORD_MAX_RETRIES + 1,
             type(error).__name__,
         )
         if self.given_up(record_id):
             _LOGGER.debug(
-                "History of %s: giving up on %s %s after %d attempts until "
-                "Home Assistant restarts",
+                "History of %s: giving up on %s %s after %d attempts; it is asked "
+                "again in %d hours at the earliest, or when a client opens it",
                 short_id(self.duid),
                 self.subject,
                 record_id,
                 attempts,
+                RECORD_GIVEN_UP_RETRY_SECONDS // 3600,
             )
         else:
             _LOGGER.debug(

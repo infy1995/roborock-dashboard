@@ -67,10 +67,9 @@ board.
 
 ## Status
 
-The redesign of the card is being built. Until it is released, the card differs
-from the boards marked `redesign`. A change compares only the boards of the tabs
-and widths it touches (the table below), and names only the differences that it
-introduces or leaves in what it changes.
+A change compares only the boards of the tabs and widths it touches (the table
+below), and names only the differences that it introduces or leaves in what it
+changes.
 
 ## Stages
 
@@ -86,7 +85,8 @@ Some boards show regions that come in a later stage. They are the target, but
 the card does not have them yet, so a comparison skips them:
 
 - the controls section (Clean, Whole home, Rooms, Zones, the settings, To the
-  dock): `now-docked-wide`, `now-docked-medium`, `now-docked-zones-wide`;
+  dock): `now-docked-wide`, `now-docked-medium`, `now-docked-cramped-medium`,
+  `now-docked-zones-wide`;
 - the rooms of a running room clean on the map (`now-cleaning-rooms-wide`): the
   clean's rooms in full colour and the other rooms dimmed as on the zones
   boards and the room cleaned now ringed in the primary colour (the robot's
@@ -95,15 +95,17 @@ the card does not have them yet, so a comparison skips them:
   also one started in the Roborock app; nothing dims for a whole-home, zone or
   spot clean;
 - the room choice on the map: `now-docked-wide`, `now-docked-medium`,
-  `now-docked-phone`;
+  `now-docked-cramped-medium`, `now-docked-phone`;
 - the zones on the map with Add zone: `now-docked-zones-wide`,
   `now-docked-zones-phone`;
 - the station buttons of the Dock section (Empty the bin, Wash the mop, Stop
   drying): every `now-docked-*` board;
 - with the controls (a later stage): the action buttons under the map, first
-  on a phone (Pause and To the dock in `now-cleaning-phone`, the start row and
-  the Clean section in `now-docked-phone` and `now-docked-zones-phone`), and
-  `now-settings-sheet-phone` as a whole (the settings sheet How to clean).
+  on a phone (Pause and To the dock in `now-cleaning-phone` and
+  `now-cleaning-section-narrow`, and under the notice in `now-no-map-phone`;
+  the start row and the Clean section in `now-docked-phone` and
+  `now-docked-zones-phone`), and `now-settings-sheet-phone` as a whole (the
+  settings sheet How to clean).
 
 [boards.json](boards.json) names them per board (`later`).
 
@@ -130,35 +132,35 @@ guard.
 
 | Board | Title | Size | Demo state | Stage |
 | --- | --- | --- | --- | --- |
-| [now-cleaning-wide](now-cleaning-wide.html) | Now, cleaning | 1440×900 | `cleaning`, panel | redesign |
-| [now-cleaning-medium](now-cleaning-medium.html) | Now, medium layout | 900×1000 | `cleaning`, panel | redesign |
-| [now-cleaning-phone](now-cleaning-phone.html) | Now on a phone | 390 wide | `cleaning`, card | redesign |
-| [now-cleaning-section-narrow](now-cleaning-section-narrow.html) | Now in a narrow section of a dashboard | 1440 wide page, card 500 wide | `cleaning`, card, 500 px wide in a 900 px window | redesign |
-| [now-cleaning-section-wide](now-cleaning-section-wide.html) | Now in a wide section of a dashboard, medium arrangement | 1440×1206, card 1200 wide | `cleaning`, card, 1200 px wide in a 900 px window; the card view in a wide section uses the medium arrangement | redesign |
-| [now-no-map-medium](now-no-map-medium.html) | Now without a map, medium layout | 900×1000 | `no-map`, panel | redesign |
-| [now-no-map-phone](now-no-map-phone.html) | Now without a map, phone | 390 wide | `no-map`, card | redesign |
-| [now-docked-wide](now-docked-wide.html) | Now, docked | 1440×900 | `long-clean`, panel | redesign |
-| [now-docked-medium](now-docked-medium.html) | Now docked, medium layout | 900×1000 | `long-clean`, panel | redesign |
-| [now-docked-cramped-medium](now-docked-cramped-medium.html) | Now docked, medium layout in a low window | 1280×644 | `long-clean`, panel (a window 700 px high) | redesign |
-| [now-docked-phone](now-docked-phone.html) | Now docked, phone | 390 wide | `long-clean`, card | redesign |
-| [now-docked-zones-wide](now-docked-zones-wide.html) | Now docked, zones | 1440×900 | `long-clean`, panel | redesign |
-| [now-docked-zones-phone](now-docked-zones-phone.html) | Now docked, zones, phone | 390 wide | `long-clean`, card | redesign |
+| [now-cleaning-wide](now-cleaning-wide.html) | Now, cleaning | 1440×900 | `cleaning`, panel | now |
+| [now-cleaning-medium](now-cleaning-medium.html) | Now, medium layout | 900×1000 | `cleaning`, panel | now |
+| [now-cleaning-phone](now-cleaning-phone.html) | Now on a phone | 390 wide | `cleaning`, card | now |
+| [now-cleaning-section-narrow](now-cleaning-section-narrow.html) | Now in a narrow section of a dashboard | 1440 wide page, card 500 wide | `cleaning`, card, 500 px wide in a 900 px window | now |
+| [now-cleaning-section-wide](now-cleaning-section-wide.html) | Now in a wide section of a dashboard, medium arrangement | 1440×1206, card 1200 wide | `cleaning`, card, 1200 px wide in a 900 px window; the card view in a wide section uses the medium arrangement | now |
+| [now-no-map-medium](now-no-map-medium.html) | Now without a map, medium layout | 900×1000 | `no-map`, panel | now |
+| [now-no-map-phone](now-no-map-phone.html) | Now without a map, phone | 390 wide | `no-map`, card | now |
+| [now-docked-wide](now-docked-wide.html) | Now, docked | 1440×900 | `long-clean`, panel | now |
+| [now-docked-medium](now-docked-medium.html) | Now docked, medium layout | 900×1000 | `long-clean`, panel | now |
+| [now-docked-cramped-medium](now-docked-cramped-medium.html) | Now docked, medium layout in a low window | 1280×644 | `long-clean`, panel (a window 700 px high) | now |
+| [now-docked-phone](now-docked-phone.html) | Now docked, phone | 390 wide | `long-clean`, card | now |
+| [now-docked-zones-wide](now-docked-zones-wide.html) | Now docked, zones | 1440×900 | `long-clean`, panel | now |
+| [now-docked-zones-phone](now-docked-zones-phone.html) | Now docked, zones, phone | 390 wide | `long-clean`, card | now |
 | [now-cleaning-rooms-wide](now-cleaning-rooms-wide.html) | Now, cleaning, the rooms of the clean | 1440×900 | none | later |
 | [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 390×844 | none | later |
-| [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | redesign |
-| [history-wide-cramped](history-wide-cramped.html) | History, three columns in a low window | 1440×644 | `past-map`, panel, History tab (a window 700 px high) | redesign |
-| [history-wide-no-map](history-wide-no-map.html) | History, a clean without a map | 1440×900 | `no-map`, panel, History tab | redesign |
-| [history-wide-no-timeline](history-wide-no-timeline.html) | History, a robot without past timelines | 1440×900 | `past-map`, panel, History tab: the sixth row opened, a clean whose timeline the robot does not support | redesign |
-| [history-medium](history-medium.html) | History, medium layout | 900×1000 | `past-map`, panel, History tab | redesign |
-| [history-phone](history-phone.html) | History on a phone | 860 wide (two screens of 390) | `past-map`, card, History tab: the list, then the fourth row opened | redesign |
-| [photos-wide](photos-wide.html) | Photos, grid | 1440×900 | `photos`, panel, Photos tab | redesign |
-| [photos-medium](photos-medium.html) | Photos, medium layout | 900×1000 | `photos`, panel, Photos tab | redesign |
-| [photos-phone](photos-phone.html) | Photos on a phone | 860 wide (two screens of 390) | `photos`, card, Photos tab: the grid, then the second photo opened | redesign |
-| [photo-viewer-wide](photo-viewer-wide.html) | Obstacle photo | 1440×900 | `photos`, panel, Photos tab, the first photo opened | redesign |
-| [photo-viewer-pin-phone](photo-viewer-pin-phone.html) | Obstacle photos of a pin on a phone | 390 wide | `obstacles`, card, the grouped pin opened, then Next | redesign |
-| [photos-wide-states](photos-wide-states.html) | Photos, the states of the viewer and of the tab | 1440 wide | none | redesign |
-| [system](system.html) | Card system | 1440 wide | none | redesign |
-| [system-light](system-light.html) | Card system, light theme only | 1440 wide | none | redesign |
+| [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | now |
+| [history-wide-cramped](history-wide-cramped.html) | History, three columns in a low window | 1440×644 | `past-map`, panel, History tab (a window 700 px high) | now |
+| [history-wide-no-map](history-wide-no-map.html) | History, a clean without a map | 1440×900 | `no-map`, panel, History tab | now |
+| [history-wide-no-timeline](history-wide-no-timeline.html) | History, a robot without past timelines | 1440×900 | `idle` (a made state: the recordings have no such clean), panel, History tab: the sixth row opened, a clean whose timeline the robot does not support | now |
+| [history-medium](history-medium.html) | History, medium layout | 900×1000 | `past-map`, panel, History tab | now |
+| [history-phone](history-phone.html) | History on a phone | 860 wide (two screens of 390) | `past-map`, card, History tab: the list, then the fourth row opened | now |
+| [photos-wide](photos-wide.html) | Photos, grid | 1440×900 | `photos`, panel, Photos tab | now |
+| [photos-medium](photos-medium.html) | Photos, medium layout | 900×1000 | `photos`, panel, Photos tab | now |
+| [photos-phone](photos-phone.html) | Photos on a phone | 860 wide (two screens of 390) | `photos`, card, Photos tab: the grid, then the second photo opened | now |
+| [photo-viewer-wide](photo-viewer-wide.html) | Obstacle photo | 1440×900 | `photos`, panel, Photos tab, the first photo opened | now |
+| [photo-viewer-pin-phone](photo-viewer-pin-phone.html) | Obstacle photos of a pin on a phone | 390 wide | `obstacles`, card, the grouped pin opened, then Next | now |
+| [photos-wide-states](photos-wide-states.html) | Photos, the states of the viewer and of the tab | 1440 wide | none | now |
+| [system](system.html) | Card system | 1440 wide | none | now |
+| [system-light](system-light.html) | Card system, light theme only | 1440 wide | none | now |
 
 ## The photo boards
 
@@ -168,7 +170,7 @@ at least one photo, each with its count, under the label "Obstacle type", the
 kinds by name (the names the tiles use) and "Other" last, so that a button never
 moves as photos come; 40 px rows, on a phone 40 px chips that wrap onto as many
 lines as the kinds need (a row that scrolls sideways would be a scrolling box
-in the page). The note that saving is on is gone; where saving is off, or the
+in the page). No line says that saving is on; where saving is off, or the
 Roborock app's photos are off while photos are listed, one 12 px line stands
 under the filters. List is 340 px in three columns and 280 to 340 px at the
 side, as on Now and History. Where the filters are more than the window is high

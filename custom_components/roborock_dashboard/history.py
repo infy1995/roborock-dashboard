@@ -48,7 +48,8 @@ class CleanHistory:
 
     A new record read while the dock was still working ("early") is read once
     more after that work, when no missing record is due; one that waits for its
-    retry or is given up does not hold it back.
+    retry, or is given up and resting, does not hold it back. A given-up record
+    is not asked while the dock works, also when it is due again.
 
     On a robot that supports it, the timeline of each listed record is read too,
     once and never while the dock works; ``history_jobs.py`` has the order of all
@@ -62,7 +63,12 @@ class CleanHistory:
         self.duid = duid
         self.source = source
         self._retries = RecordRetries(hass, history_store_key(duid), duid)
-        self._cache = HistoryCache(duid, retention, self._retries.given_up)
+        self._cache = HistoryCache(
+            duid,
+            retention,
+            self._retries.given_up,
+            lambda i: self._retries.resting(i, time.monotonic()),
+        )
         self._timelines = HistoryTimelines(
             hass, history_store_key(duid), duid, self._cache
         )
@@ -81,6 +87,8 @@ class CleanHistory:
         self._progress = HistoryProgress(duid)
         # What was last logged about an unreadable record list.
         self._logged_list_error: str | None = None
+        # The same of the robot's clean count, asked while no backlog is taken.
+        self._logged_count_error: str | None = None
 
     @property
     def retention(self) -> int:
@@ -149,15 +157,30 @@ class CleanHistory:
         return record_id in self._cache.records and record_id not in self._cache.reread
 
     def map_candidates(self) -> list[int]:
-        """Return the final records that were news in this run, newest first.
+        """Return the final records the history holds, newest first.
 
-        Only these get their map in the background: a silent or old record is
-        never backfilled.
+        These get their map in the background, also after a restart: news of
+        this run or not, silent or not, once the record is read for good. The
+        robot's list and the retention bound them.
         """
-        return [i for i in sorted(self._cache.fresh, reverse=True) if self.is_final(i)]
+        return [
+            i for i in sorted(self._cache.records, reverse=True) if self.is_final(i)
+        ]
+
+    def map_skipped(self) -> dict[int, str]:
+        """Return why held records are not candidates for a background map."""
+        return {
+            record_id: "not read for good yet"
+            for record_id in self._cache.records
+            if not self.is_final(record_id)
+        }
 
     def listed_ids(self) -> list[int]:
         """Return the robot's list of past cleans; empty if it cannot be read."""
+        return self.read_listed() or []
+
+    def read_listed(self) -> list[int] | None:
+        """Return the robot's list of past cleans; ``None`` if it cannot be read."""
         try:
             listed = self.source.record_ids()
         except Exception as err:
@@ -167,9 +190,27 @@ class CleanHistory:
                 _LOGGER.debug(
                     "Record list of %s unreadable: %s", short_id(self.duid), error
                 )
-            return []
+            return None
         self._logged_list_error = None
         return listed
+
+    def _lists_no_cleans(self) -> bool:
+        """Return whether the robot's read summary says it has no cleans.
+
+        False if that cannot be told; the error is logged when it changes.
+        """
+        try:
+            empty = self.source.lists_no_cleans()
+        except Exception as err:
+            error = type(err).__name__
+            if error != self._logged_count_error:
+                self._logged_count_error = error
+                _LOGGER.debug(
+                    "Clean count of %s unreadable: %s", short_id(self.duid), error
+                )
+            return False
+        self._logged_count_error = None
+        return empty
 
     def is_listed(self, record_id: int) -> bool:
         """Whether the robot's list of past cleans holds this id now."""
@@ -183,11 +224,36 @@ class CleanHistory:
         return self._cache.timelines.get(record_id)
 
     def wants_timeline(self, record_id: int) -> bool:
-        """Whether the timeline of this cached record is still to be read."""
-        return record_id in self._timelines.pending(self._timeline_listed())
+        """Whether the background still reads the timeline of this cached record.
+
+        A given-up timeline is wanted again once its long wait is over.
+        """
+        pending = self._timelines.pending(self._timeline_listed(), time.monotonic())
+        return record_id in pending
+
+    def timeline_askable(self, record_id: int) -> bool:
+        """Whether a client's open may ask for the timeline of this cached record.
+
+        Any listed record without its timeline, also a given-up one.
+        """
+        return record_id in self._timelines.missing(self._timeline_listed())
+
+    def waits_for_retry(self, record_id: int) -> bool:
+        """Whether what an open of this id would ask waits for its retry delay.
+
+        That is the timeline of a cached record, else the record. Checked
+        before an open abandons another request, so that a refused open
+        abandons nothing.
+        """
+        cached = record_id in self._cache.records
+        retries = self._timelines.retries if cached else self._retries
+        return retries.waiting(record_id, time.monotonic())
 
     def timeline_given_up(self, record_id: int) -> bool:
-        """Whether a failed timeline is not requested again in this run."""
+        """Whether a failed timeline failed too often to be read in the usual turn.
+
+        It is asked again in the background after a long wait, or when opened.
+        """
         return self._timelines.retries.given_up(record_id)
 
     @property
@@ -245,18 +311,32 @@ class CleanHistory:
         """Take the silent backlog of a new history once the robot lists records.
 
         Called on every update, so that a clean finishing before the first request
-        is not mistaken for an old one.
+        is not mistaken for an old one. A robot whose read summary says it has no
+        cleans gets an empty backlog, so that its first clean is news; an empty
+        list alone may only mean that it is not read yet, and takes nothing.
         """
         if not self._ready:
             return
-        if self._cache.known is None and (listed := self.listed_ids()):
-            self._cache.known = set(listed)
-            _LOGGER.debug(
-                "History of %s: new history, %d listed records form the silent backlog",
-                short_id(self.duid),
-                len(self._cache.known),
-            )
-            self._file.save()
+        if self._cache.known is None:
+            listed = self.read_listed()
+            if listed:
+                self._cache.known = set(listed)
+                _LOGGER.debug(
+                    "History of %s: new history, %d listed records form the "
+                    "silent backlog",
+                    short_id(self.duid),
+                    len(self._cache.known),
+                )
+                self._file.save()
+            # Not after a list that could not be read.
+            elif listed is not None and self._lists_no_cleans():
+                self._cache.known = set()
+                _LOGGER.debug(
+                    "History of %s: new history, the robot lists no cleans, the "
+                    "backlog is empty",
+                    short_id(self.duid),
+                )
+                self._file.save()
         self._drop_unlisted()
         self._report()
         self._notify_if_changed()
@@ -280,7 +360,9 @@ class CleanHistory:
         again = 0 if early else len(self._allowed(self._rereads(), before, skip))
         timelines = len(
             self._allowed(
-                self._timelines.pending(self._timeline_listed()), before, skip
+                self._timelines.pending(self._timeline_listed(), time.monotonic()),
+                before,
+                skip,
             )
         )
         if early and not count:
@@ -366,8 +448,9 @@ class CleanHistory:
         timeline with another, both under the same lock. For a cached record only
         a timeline not read yet is fetched. Nothing is sent if the history is not
         ready, another request of it is in flight, the robot does not list the
-        id, the id is given up or waiting for its retry, or (``early``: the dock
-        still works) it waits for the end of that work, as every timeline does.
+        id, the id waits for its retry delay, or (``early``: the dock still
+        works) it waits for the end of that work, as every timeline does. A
+        given-up id is asked without its long wait: a client opened it.
         As with ``async_fetch_next``, the caller decides whether the vacuum is
         free. None only without a record (refused, failed or abandoned): a
         timeline that is refused or fails leaves the record.
@@ -440,11 +523,10 @@ class CleanHistory:
             reason = f"{self.request_kind} request in flight"
         elif not self.is_listed(record_id):
             reason = "not listed by the robot"
-        elif retries.given_up(record_id):
-            reason = "given up"
         elif dock is not None:
             reason = dock
-        elif retries.blocked(record_id, time.monotonic()):
+        # A given-up id is asked when a client opens it, without its long wait.
+        elif retries.waiting(record_id, time.monotonic()):
             reason = "waiting for retry"
         return reason
 
@@ -480,10 +562,19 @@ class CleanHistory:
         return [i for i in ids if (before is None or i < before) and i not in skip]
 
     def _due_pending(self, early: bool) -> list[int]:
-        """Return the pending ids that may be asked at this stage."""
+        """Return the pending ids that may be asked at this stage.
+
+        While the dock works, a given-up id waits for the end of that work even
+        when it is due again: an early failure counts nothing and would leave
+        it due at once afterwards.
+        """
         pending = self._cache.pending(self.listed_ids())
         if early:
-            return [i for i in pending if not self._retries.failed_early(i)]
+            return [
+                i
+                for i in pending
+                if not self._retries.failed_early(i) and not self._retries.given_up(i)
+            ]
         return pending
 
     def _rereads(self) -> list[int]:
@@ -522,6 +613,7 @@ class CleanHistory:
             self._retries.end_early_wait(record_id)
         # A cached record is only ever asked for to read it again.
         again = record_id in self._cache.records
+        self._retries.note_asked_again(record_id)
         _LOGGER.debug(
             "History of %s: reading record %s again after the dock work"
             if again
@@ -559,6 +651,7 @@ class CleanHistory:
         """Read the timeline of a cached record; the caller holds the lock."""
         begin = self._cache.records[record_id].begin
         self._progress.request_sent()
+        self._timelines.retries.note_asked_again(record_id)
         _LOGGER.debug(
             "History of %s: fetching timeline of record %s",
             short_id(self.duid),

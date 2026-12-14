@@ -8,13 +8,13 @@ ROBOROCK_DOMAIN = "roborock"
 STORAGE_VERSION = 1
 
 CONF_RETENTION = "retention_cleans"
-CONF_LIVE_INTERVAL = "live_refresh_seconds"
 DEFAULT_RETENTION = 30
 MIN_RETENTION = 10
 MAX_RETENTION = 1000
-DEFAULT_LIVE_INTERVAL = 15
-MIN_LIVE_INTERVAL = 5
-MAX_LIVE_INTERVAL = 120
+# Minimum seconds between live timeline reads. Core updates a cleaning vacuum
+# every 15 s on a local connection and every 30 s on a cloud one, and the reads
+# follow those updates.
+LIVE_INTERVAL_SECONDS = 15
 # Core polls at about the live interval; an update this much early still counts.
 THROTTLE_SLACK_SECONDS = 1.0
 # After a clean the dock keeps working. The timeline is read until the robot has
@@ -25,10 +25,13 @@ LIVE_TAIL_MAX_SECONDS = 900
 # A clean seen from the state only (core has not set ``in_cleaning`` yet) is
 # dropped when it stays paused or in error this long after it last cleaned.
 STATE_CLEAN_PAUSE_MAX_SECONDS = 120
-# A failed clean record request: how long to wait before asking for that record
-# again, and how many times it is asked again in one Home Assistant run.
+# A failed clean record or timeline request: how long to wait before asking for
+# it again, and how many times it is asked again before it is given up.
 RECORD_RETRY_SECONDS = 1800
 RECORD_MAX_RETRIES = 3
+# A record or timeline given up is asked again in the background this long after
+# its last failure, while the robot lists it; a client's open asks it sooner.
+RECORD_GIVEN_UP_RETRY_SECONDS = 21600
 HISTORY_SAVE_DELAY = 10
 # A live timeline read that is due waits for the history request in flight up
 # to this long after the request started; then the request yields to it.
@@ -52,18 +55,24 @@ CONF_PHOTO_DAYS = "photo_retention_days"
 DEFAULT_PHOTO_DAYS = 7
 MIN_PHOTO_DAYS = 1
 MAX_PHOTO_DAYS = 90
-# A photo that failed this many times is not asked again in the Home Assistant
-# run. One whose request timed out counts as that many at once.
+# A photo the robot answered for with an error this many times (or once that it
+# has none, an empty answer) is not asked again in the Home Assistant run. One
+# whose request timed out is not counted here: it is asked again after the
+# pause's steps while it is on the current map.
 PHOTO_MAX_ATTEMPTS = 3
 # The answer whether the robot takes photos is asked again after this long.
 PHOTO_CAPTURE_CHECK_SECONDS = 600
-# Photo requests that timed out with no picture arriving between them (saved or
-# not): then none is
-# sent for the rest of the run. Three timeouts in a row on an account's cloud
-# session, core's requests counted too, make the library restart it (at most once
-# in 30 minutes): photo requests alone never reach three, but they can add to
-# core's.
-PHOTO_MAX_TIMEOUTS = 2
+# Photo and map requests of a vacuum that timed out in a row, with no answer
+# between them, pause its photo and map requests for the first step; one probe
+# after each step, each step longer, the last one repeated. The third timeout in
+# a row on an account's MQTT session (core's requests and other vacuums' count
+# too) may let the library restart that session (at most once in 30 minutes):
+# the probe after the first step then tests the new session.
+PAUSE_AFTER_TIMEOUTS = 3
+PAUSE_STEPS_SECONDS = (300, 600, 1200, 1800)
+# A record whose map request timed out this many times is asked after the
+# other records, so that the next one goes as the probe.
+PAST_MAP_TIMEOUTS_TO_THE_BACK = 2
 # Only one photo job runs at a time, for all vacuums. Of those refused for that,
 # the one that has waited longest goes first; one not refused again within this
 # long waits no more.

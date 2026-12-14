@@ -47,24 +47,55 @@ state of a board says so (FRONTEND rule 10).
 - No polling timers of our own: work is triggered by core's updates. A
   user-initiated websocket request may also fetch one missing record, its
   missing timeline (all its pages) and the map of a past clean on demand, under
-  the same gates as background reads (the map: see its rules below). Requests to
-  a robot stay few, and a vacuum has at most one in flight.
+  the same gates as background reads (the map: see its rules below; a record or
+  timeline given up after repeated failures is asked without the six hours the
+  background waits for it). Requests to a robot stay few, and a vacuum has at
+  most one in flight.
 - A user's tap on an obstacle of the map may ask for that one photo, also during
   a clean and with saving off, and without the question whether the robot takes
   photos. It keeps the one-request-per-vacuum gate and the one photo request of
-  all vacuums, is not queued, and may abandon a background history request, never
-  a live read or a record on demand. A picture that is not saved is held in
+  all vacuums, is not queued, during a pause goes only as its probe (below), and
+  may abandon a background history request, never a live read or a record on
+  demand. A picture that is not saved is held in
   memory only, for a short time, never written to disk or a store, and served by
   the photo view over a signed link; picture bytes never go over the websocket.
 - While a clean runs the history may read older, finished cleans; the clean in
   progress is read only after it ended.
 - On its own (without a tap), the integration may read obstacle photos while a
-  clean runs, one at a time, only after live reads and the history, and only with
-  the option to save them on. The same
+  clean runs, one at a time, only with the option to save them on. They go after
+  live reads and before the history and the maps: the robot serves only the
+  photos of its newest clean, while records, timelines and maps stay readable as
+  long as it lists the clean. A photo that got an answer lets the next one go at
+  once, one without an answer waits for core's next update, and a live read
+  waits for the robot's answer for a photo instead of abandoning the request
+  (not for the picture to be saved). The same
   holds for the question whether the robot takes photos (a setting of the
-  Roborock app), asked at most every 10 minutes: before photos are fetched, and
-  also when it alone decides the card's Photos tab (no photo saved, none to
-  fetch).
+  Roborock app). That is read first, without a request and whatever the
+  option, from the camera status of core's own status (bit 10), at the start
+  and with every core update. With no such status the question is the
+  fallback, asked only with saving on, at most every 10 minutes: before photos
+  are fetched, and also when it alone decides the card's Photos tab (no photo
+  saved, none to fetch). While the status answers, no question goes, and a
+  question already in flight never replaces it.
+- Photo and map requests that the robot leaves unanswered pause, per vacuum,
+  instead of stopping: after 3 timeouts in a row of requests over MQTT (a photo,
+  a past map; the capture question, a fallback, only when both of its paths
+  failed) with no answer between them, that vacuum's photo and map requests wait 5, then 10, 20
+  and at most 30 minutes, with one probe when a step ends: answered, all is
+  normal again (any answer of the robot, an error answer too); timed out, the
+  next step; failed on our side (no answer), the same step again. A tap or an
+  opened clean may be the
+  probe of a step, once; else it is told `busy`. A new map of core's from the
+  robot ends a step at once, once until a request is answered. Without timeouts
+  nothing waits. The pause is checked on core's updates and a client's requests
+  only (no timer), is kept through a reload and cleared by a restart.
+- An answer of the robot is final: a photo that came is saved, one it has none
+  of (an empty answer) is given up at once, an error answer (any answer that came
+  from the robot, never a failure of the library or the connection) breaks the
+  row of timeouts and is asked at most 3
+  times, as is a picture that came and could not be written. A photo without an
+  answer (a timeout, or a failure of ours such as no connection) is asked again, after the pause's steps, while
+  it is on the current map; only a timeout counts towards the pause.
 - The map of a finished clean is read with `get_clean_record_map` (the record's
   start time; read-only) and kept as a PNG with the placement of its obstacle
   pins (our photo uid, never the robot's), under a hash of the vacuum and with
@@ -74,16 +105,39 @@ state of a board says so (FRONTEND rule 10).
   already kept stay, are served and are pruned with their records. A map that
   its record no longer has is not served.
 - In the background the map is the last job of a core update, after live reads,
-  the history and the photos, and only when nothing else is due: for a record
-  that was news in this run, is read for good and is listed by the robot, with
-  no clean or dock work on, and one request per update. It takes the run's one
+  the photos and the history, and only when nothing else is due, with no clean
+  or dock work on, one request per update: for any record the history holds
+  (not only news of this run) that is read for good, is listed by the robot,
+  has no map kept and is not given up, newest first, also after a restart. It takes the run's one
   photo or map claim shared with the photos (`queue=False`) and never abandons
   another request. A user's open of a record may ask for its map once, with
   `fetch`, for a record the history holds and the robot lists; it waits for a
   map request of the same record, is told `busy` instead of abandoning
-  anything, and with `fetch: false` asks nothing. A map request that times out
-  stops the maps of that vacuum for the run (a robot without past maps times out
-  once, not once per clean) and counts with the photo timeouts.
+  anything, and with `fetch: false` asks nothing; during a pause the map stays
+  `pending` and the open may be the probe.
+- A user's open may ask for the map also before a record's second read (while
+  the dock works, or after it), for a record whose clean has ended: the live timeline holds its steps with a
+  task end of its own and no cleaning after it. That request is `early`, decided
+  when it starts: its map is kept, also if a new clean started while it ran. One
+  that brings no map to keep leaves no trace: no timeout counted towards the
+  pause (a probe starts its step again), no retry, nothing given up, no maps
+  stopped on a sign; the open is told `busy`, and the background asks once the
+  record is read for good. An error, empty or unreadable answer still counts as
+  an answer of the robot: it breaks the row of timeouts and ends a pause. Only
+  `unknown_method` still stops the maps. The
+  rules below on answers and silence are for requests that are not early.
+- A map answer is final: none (an error
+  answer, an empty or unreadable map) gives up that record, `unknown_method`
+  stops the maps of that vacuum for the run (python-roborock 7.26.1 delivers
+  neither on the map channel: they come as silence, and the stop on a sign
+  covers a robot without past maps); a map request that failed on our
+  side gives nothing up and is asked again. A map request without an answer is
+  asked again on the same steps as a photo; a timeout counts towards the pause,
+  unless a sign that MQTT works (a
+  photo answered, a new core map) came after the previous map timeout: then a
+  vacuum with past maps (one kept or received in this run) gives up that record
+  and one without any stops its maps for the run. A record without an answer
+  twice goes behind the others.
 - The card's own re-reads (after a history push, or a repeat of a read that the
   integration answered) send `fetch: false`; only opening a record may let the
   integration ask the robot, also when that read is repeated because the
@@ -96,6 +150,10 @@ state of a board says so (FRONTEND rule 10).
 - Do not put device ids into anything persisted (store keys and contents, entry
   data); use a hash. The one existing exception is the entity `unique_id`, which
   contains the full device id (`duid`) and must not be changed.
+- The diagnostics download holds counts, flags and states only (the model, the
+  version, the robot's state, the kind of job in flight): no device ids (vacuums
+  by hash prefix and `short_id`), record ids or times, names, photo uids, links
+  or bytes; an error only by its type.
 
 ## Code
 
@@ -115,6 +173,9 @@ state of a board says so (FRONTEND rule 10).
   pinned in `test_core_compat.py`; the ones there now (all for the large photo)
   go once the library joins its frames (its issue 991). The map of a past clean
   is read through public attributes only.
+- Private members of `roborock.testing` (the library's simulator) are used only
+  in `tests/sim/`, without pins: `test_simulated_setup.py` fails naming the
+  member or seam a library update removed.
 - Entities sit on the vacuum device that core registered and do not duplicate
   what core's entities already show.
 - Never raise into core: a failure in a core callback is caught and logged, and
@@ -126,6 +187,9 @@ state of a board says so (FRONTEND rule 10).
   and `dev/compose.yaml` together (`python-roborock` is the version that
   release's core roborock manifest requires), remove old workarounds, and say in
   the changelog which version older installations stay on.
+- `quality_scale.yaml` records the integration against Home Assistant's
+  quality scale. A pull request that changes how a rule is met updates it; a
+  rule is `exempt` only with a reason.
 
 ## Debuggable by log
 
@@ -156,6 +220,10 @@ A change that adds behaviour must be understandable from a debug log.
 - What the integration sends and what the card sends and expects are pinned by
   the examples in `tests/fixtures/websocket/`, which both sides test against. A
   change of a command, a payload or a refusal code changes them.
+- The scenario snapshots in `card/demo/scenarios/` are what the integration
+  sends on the simulated vacuum. They are generated, never edited: a change that
+  alters them regenerates them with `scripts/wsl_snapshots.sh` in the same pull
+  request.
 - `ruff check .`, `ruff format --check .`, `mypy`,
   `python scripts/check_versions.py` and `python scripts/check_coverage.py`
   pass, and for the card `npm run verify` in `card/` (in WSL:
@@ -235,13 +303,13 @@ Besides correctness, a review checks that the pull request keeps the rules
 above, in particular: tests and coverage, a spec in `card/e2e/` for a change of
 what the card shows or does (otherwise the `no-e2e` label), debug logging, a
 changelog entry where users need one (otherwise the `no-changelog` label and no
-entry), documentation, and up-to-date `AGENTS.md`, `ARCHITECTURE.md` and
-`FRONTEND.md`. A change of what the card shows is checked against
-[FRONTEND.md](FRONTEND.md) and compared with the boards of the tabs and widths
-it touches in `docs/design/card/` (FRONTEND rule 10). A missing one is an
-important finding, and so is a missing comparison with those boards, a
-difference that the change introduces or leaves in what it changes and does not
-name, or a board left unchanged where the card deliberately differs from it.
+entry), documentation, an up-to-date `quality_scale.yaml`, and up-to-date
+`AGENTS.md`, `ARCHITECTURE.md` and `FRONTEND.md`. A change of what the card
+shows is checked against [FRONTEND.md](FRONTEND.md) and compared with the
+boards of the tabs and widths it touches in `docs/design/card/` (FRONTEND rule
+10). A missing one is an important finding, and so is a missing comparison with
+those boards, a difference that the change introduces or leaves in what it
+changes and does not name, or a board left unchanged where the card deliberately differs from it.
 
 Markup, logic or CSS that a panel repeats from another panel or from a shared
 block of the card (FRONTEND rule 12) is an important finding.

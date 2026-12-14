@@ -15,6 +15,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
     async_dispatcher_send,
@@ -25,10 +26,8 @@ from homeassistant.util.hass_dict import HassKey
 from .card import async_register_card
 from .const import (
     CONF_HISTORY_KEYS,
-    CONF_LIVE_INTERVAL,
     CONF_PHOTO_KEYS,
     CONF_RETENTION,
-    DEFAULT_LIVE_INTERVAL,
     DEFAULT_RETENTION,
     DOMAIN,
     ROBOROCK_DOMAIN,
@@ -61,7 +60,67 @@ _PAST_MAP_STORES: HassKey[dict[str, PastMapStore]] = HassKey(
     f"{DOMAIN}_past_map_stores"
 )
 
+# The repair issue for a missing core Roborock integration (also its translation key).
+ISSUE_CORE_MISSING = "core_roborock_missing"
+CORE_MISSING_LEARN_MORE_URL = (
+    "https://github.com/infy1995/roborock-dashboard#requirements"
+)
+
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+def _async_report_core_missing(
+    hass: HomeAssistant, entry: DashboardConfigEntry
+) -> None:
+    """Show the repair that asks for the core Roborock integration.
+
+    Setup retries repeat this, so it logs only when it creates the issue. The issue
+    belongs to our entry, so Home Assistant removes it with the entry and hides it
+    while the entry is disabled.
+    """
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_CORE_MISSING)
+    # A non-persistent issue comes back from storage after a restart as inactive.
+    if issue is None or not issue.active:
+        _LOGGER.debug("Core Roborock integration missing; creating the repair issue")
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        ISSUE_CORE_MISSING,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=ISSUE_CORE_MISSING,
+        learn_more_url=CORE_MISSING_LEARN_MORE_URL,
+        config_entry_id=entry.entry_id,
+    )
+
+
+def _async_clear_core_missing(hass: HomeAssistant) -> None:
+    """Remove the repair once a core Roborock entry is loaded."""
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_CORE_MISSING)
+    if issue is not None:
+        if issue.active:
+            _LOGGER.debug("Core Roborock entry loaded; deleting the repair issue")
+        ir.async_delete_issue(hass, DOMAIN, ISSUE_CORE_MISSING)
+
+
+def _async_core_missing_changed(
+    hass: HomeAssistant, entry: DashboardConfigEntry
+) -> None:
+    """Re-check the repair after a core Roborock entry was removed or changed.
+
+    Covers a core entry without a V1 vacuum, which has no reload hook of ours.
+    Never raises: it runs in a dispatcher callback.
+    """
+    try:
+        core_entries = hass.config_entries.async_entries(ROBOROCK_DOMAIN)
+        if any(e.state is ConfigEntryState.LOADED for e in core_entries):
+            _async_clear_core_missing(hass)
+        elif all(e.disabled_by is not None for e in core_entries):
+            _async_report_core_missing(hass, entry)
+    except Exception as err:  # a callback must not raise into core
+        _LOGGER.debug(
+            "Repair check after a core entry change failed: %s", type(err).__name__
+        )
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -99,7 +158,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
             "No loaded core Roborock entry (%d found); setup will be retried",
             len(core_entries),
         )
-        raise ConfigEntryNotReady("No loaded Roborock entry yet")
+        if all(e.disabled_by is not None for e in core_entries):
+            # No core entry at all, or only disabled ones, which never recover on
+            # their own. An enabled one that is not loaded yet may still load.
+            _async_report_core_missing(hass, entry)
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN, translation_key="core_roborock_not_loaded"
+        )
+    _async_clear_core_missing(hass)
 
     managers: list[VacuumManager] = []
     reload_on_unload: set[str] = set()
@@ -189,6 +255,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
         if change is ConfigEntryChange.ADDED and changed.domain == ROBOROCK_DOMAIN:
             _LOGGER.debug("Core Roborock entry %s added; watching it", changed.entry_id)
             watch(changed)
+        elif changed.domain == ROBOROCK_DOMAIN and change in (
+            ConfigEntryChange.REMOVED,
+            ConfigEntryChange.UPDATED,
+        ):
+            _async_core_missing_changed(hass, entry)
 
     options = dict(entry.options)
 
@@ -348,11 +419,10 @@ async def _async_options_updated(
 ) -> None:
     """Reload so new options take effect."""
     _LOGGER.debug(
-        "Options of %s changed (retention_cleans=%s, live_refresh_seconds=%s, "
+        "Options of %s changed (retention_cleans=%s, "
         "save_obstacle_photos=%s, photo_retention_days=%s); reloading",
         entry.entry_id,
         entry.options.get(CONF_RETENTION, DEFAULT_RETENTION),
-        entry.options.get(CONF_LIVE_INTERVAL, DEFAULT_LIVE_INTERVAL),
         save_photos(entry.options),
         photo_days(entry.options),
     )

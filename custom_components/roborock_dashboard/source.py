@@ -9,11 +9,17 @@ from typing import Any, Protocol
 from roborock.data.v1.v1_code_mappings import RoborockDockTypeCode
 from roborock.devices.rpc.v1_channel import BlobRpcChannel, RpcChannel, RpcStrategy
 from roborock.devices.traits.v1.obstacle_photos import parse_photo_data
-from roborock.exceptions import RoborockException
+from roborock.exceptions import (
+    RoborockConnectionException,
+    RoborockException,
+    RoborockTimeout,
+    RoborockUnsupportedFeature,
+)
 from roborock.protocols.v1_protocol import BlobResponse
 from roborock.roborock_message import RoborockMessage
 from roborock.roborock_typing import RoborockCommand
 
+from .activity import read_attr
 from .parsing import (
     CleanRecordDetail,
     CleanTimeline,
@@ -35,6 +41,8 @@ from .parsing import (
 _LOGGER = logging.getLogger(__name__)
 
 LARGE_PHOTO_TYPE = 0  # The app's large view; the library only asks for the small one.
+# Bit 10 of the status's camera_status: the app's obstacle photo setting.
+OBSTACLE_PHOTOS_BIT = 1 << 10
 LIVE_COMMAND = "get_rt_clean_detail"
 MAX_PAGES = 20
 NO_MAP = 63  # The map flag of "no map".
@@ -56,6 +64,21 @@ class MapRotated(Exception):
 
 class PastMapsUnsupported(Exception):
     """The map of a past clean cannot be asked, with this library or robot."""
+
+
+class PastMapsRefused(Exception):
+    """The robot answered that it does not know the past map command."""
+
+
+class PhotoMissing(Exception):
+    """The robot answered that it has no such photo (an empty answer)."""
+
+
+class PhotoRefused(Exception):
+    """The robot answered a photo request with an error or an unreadable answer.
+
+    The message is the kind of answer, never what the robot sent.
+    """
 
 
 class PhotosUnsupported(Exception):
@@ -120,9 +143,22 @@ class CleanDataSource(Protocol):
         changed. Without ``supports_past_maps`` it raises ``PastMapsUnsupported``
         and sends nothing. ``PastMapUnavailable`` is raised for an answer that
         is not bytes or has no picture (``empty``) and for one that cannot be
-        read as a map (``unparseable``). ``RobotTimeout`` is raised if the
-        request is not answered in time; other errors of the request pass
-        through. The obstacles are ``None`` for a rotated map.
+        read as a map (``unparseable``). ``PastMapsRefused`` is raised when the
+        robot does not know the command (``unknown_method``). ``RobotTimeout``
+        is raised if the request is not answered in time, and
+        ``PastMapUnavailable`` (``error answer``) for another error answer of the
+        robot (``robot_answered``); other errors of the request, failures of the
+        library or the connection, pass through. The obstacles are ``None`` for
+        a rotated map.
+        """
+        ...
+
+    def core_map_response(self) -> object | None:
+        """Return the response object of core's current map; sends nothing.
+
+        Compared by identity: the library keeps the object while the map's
+        bytes stay the same, so another one is a new map from the robot.
+        ``None`` without one.
         """
         ...
 
@@ -131,6 +167,16 @@ class CleanDataSource(Protocol):
 
         Reads what is already known; it sends no request. Records do not depend
         on ``supports_history``, which is about their timelines.
+        """
+        ...
+
+    def lists_no_cleans(self) -> bool:
+        """Return whether the robot's clean summary was read and has no cleans.
+
+        No cleans: no listed ids, a count of 0 and a total cleaning time of 0.
+        Reads what is already known; it sends no request. False for a summary
+        that is not read yet or cannot be read, so that an empty
+        ``record_ids`` alone never counts as a robot without cleans.
         """
         ...
 
@@ -217,17 +263,75 @@ class CleanDataSource(Protocol):
         ``supports_photos``, or when the library's photo channel is not the one
         known here, it raises ``PhotosUnsupported`` and sends nothing.
         ``PhotoTimeout`` is raised if a request is not answered in time,
-        ``ValueError`` for an answer that is not bytes; other errors of the
-        requests pass through.
+        ``PhotoMissing`` for an empty answer (the robot has no such photo),
+        ``PhotoRefused`` for the robot's error answer (``robot_answered``), an
+        answer that is not bytes or a picture that cannot be read; other errors
+        of the requests, failures of the library or the connection, pass
+        through.
         """
         ...
 
     async def photos_enabled(self) -> bool:
         """Ask whether taking obstacle photos is switched on in the app.
 
-        One request. Errors as ``photo``.
+        One request. Bit 10 of the camera status (the library's
+        ``get_enabled``). Errors as ``photo``.
         """
         ...
+
+    def camera_status(self) -> int | None:
+        """The ``camera_status`` of core's status trait; no request.
+
+        ``None`` when the status has no such field or it is not an int. Bit 14 is
+        the pet photos.
+        """
+        ...
+
+    def capture_from_status(self) -> bool | None:
+        """Whether core's status says the robot takes obstacle photos; no request.
+
+        On when bit 10 (obstacle photos, the app's setting) of the status's
+        ``camera_status`` is set, as the Roborock app reads it, and as the question
+        ``photos_enabled`` does; off when it is clear. Bit 14 (the pet photos) is
+        not used.
+
+        ``None`` when the status has no such field (not an int, or no status): the
+        question ``photos_enabled`` is the fallback.
+        """
+        ...
+
+
+def robot_answered(err: RoborockException) -> bool:
+    """Whether the library raised the robot's own answer, not a failure of ours.
+
+    The library raises the error that a reply of the robot carries (its error
+    object or text, the types it maps a code or ``unknown_method`` to, a
+    result other than ``ok``, a reply without a result or without a key) and
+    its own failures: no connection, a publish or connect that failed, a
+    timeout, an unexpected error. Those are told by their types and texts,
+    pinned in ``test_core_compat.py``; anything else is an answer.
+    """
+    if isinstance(err, (RoborockConnectionException, RoborockTimeout)):
+        return False
+    first = err.args[0] if err.args else None
+    if first is None:
+        return False
+    return not (isinstance(first, str) and first.startswith(_FAILURE_TEXTS))
+
+
+# The texts of the library's own failures (see above).
+_FAILURE_TEXTS = (
+    "No available connection to send command",
+    "Unexpected error: ",
+    "Command timed out after ",
+    "Failed to publish MQTT message: ",
+    "Failed to encode MQTT message: ",
+    "Failed to send message: ",
+    "Failed to connect to device with any known protocol",
+    "Not connected to device",
+    "Network info failed for device ",
+    "Error connecting to local device ",
+)
 
 
 @contextmanager
@@ -370,6 +474,20 @@ class RawCommandSource:
         # ``type`` rather than ``isinstance``: a boolean is not an id.
         return sorted({item for item in records if type(item) is int}, reverse=True)
 
+    def lists_no_cleans(self) -> bool:
+        # Core's summary starts with none of these fields; once read, a robot
+        # that has never cleaned reports an empty list, a count of 0 and a total
+        # cleaning time of 0 (``type``: a boolean is not a number).
+        summary = self._api.clean_summary
+        count, total = summary.clean_count, summary.clean_time
+        return (
+            summary.records == []
+            and type(count) is int
+            and count == 0
+            and type(total) is int
+            and total == 0
+        )
+
     async def record(self, record_id: int) -> CleanRecordDetail:
         # In the robot's data an id equals the record's begin, but that is seen
         # on one model only, so a different begin is not treated as an error.
@@ -471,9 +589,18 @@ class RawCommandSource:
             raise PastMapsUnsupported("no map channel")
         trait = self._api.map_content
         with _timeouts_told_apart(RobotTimeout, "map"):
-            raw = await trait.rpc_channel.send_command(
-                RoborockCommand.GET_CLEAN_RECORD_MAP, params={"start_time": begin}
-            )
+            try:
+                raw = await trait.rpc_channel.send_command(
+                    RoborockCommand.GET_CLEAN_RECORD_MAP,
+                    params={"start_time": begin},
+                )
+            except RoborockUnsupportedFeature as err:
+                raise PastMapsRefused("unknown_method") from err
+            except RoborockException as err:
+                if not robot_answered(err):
+                    raise
+                _LOGGER.debug("Past map answer is an error: %s", type(err).__name__)
+                raise PastMapUnavailable("error answer") from err
         if not isinstance(raw, bytes) or not raw:
             _LOGGER.debug("Past map answer is %s, not a map", type(raw).__name__)
             raise PastMapUnavailable("empty")
@@ -485,6 +612,14 @@ class RawCommandSource:
             _LOGGER.debug("Past map answer unreadable: %s", type(err).__name__)
             raise PastMapUnavailable("unparseable") from err
         return past_map_from_content(content, other_dock=self._has_other_dock())
+
+    def core_map_response(self) -> object | None:
+        # Public: the trait's raw answer, which core's map refresh replaces only
+        # when the robot sent other bytes.
+        response: object | None = getattr(
+            getattr(self._api, "map_content", None), "raw_api_response", None
+        )
+        return response
 
     def obstacle_photos(self) -> list[ObstaclePhotoRef]:
         """Return the photos of the current map core holds; sends nothing.
@@ -531,16 +666,38 @@ class RawCommandSource:
     async def photo(self, photo_id: str) -> bytes:
         channel = _joining_channel(self._photo_trait())
         with _timeouts_told_apart():
-            response = await channel.send_command(
-                RoborockCommand.GET_PHOTO,
-                params={"img_id": photo_id, "type": LARGE_PHOTO_TYPE},
-            )
+            try:
+                response = await channel.send_command(
+                    RoborockCommand.GET_PHOTO,
+                    params={"img_id": photo_id, "type": LARGE_PHOTO_TYPE},
+                )
+            except RoborockException as err:
+                if not robot_answered(err):
+                    raise
+                raise PhotoRefused(f"an error answer: {type(err).__name__}") from err
         if not isinstance(response, bytes):
-            raise ValueError(f"get_photo answered with {type(response).__name__}")
-        return parse_photo_data(response)
+            raise PhotoRefused(f"get_photo answered with {type(response).__name__}")
+        if not response:
+            raise PhotoMissing("an empty answer")
+        try:
+            return parse_photo_data(response)
+        except RoborockException as err:
+            # The robot answered, with no picture that can be read.
+            raise PhotoRefused("an unreadable answer") from err
 
     async def photos_enabled(self) -> bool:
         trait = self._photo_trait()
         with _timeouts_told_apart():
             enabled: bool = await trait.get_enabled()
         return enabled
+
+    def camera_status(self) -> int | None:
+        # Public attributes of core's status trait, which every poll refreshes.
+        value = read_attr(read_attr(self._api, "status"), "camera_status")
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+    def capture_from_status(self) -> bool | None:
+        value = self.camera_status()
+        if value is None:
+            return None
+        return value & OBSTACLE_PHOTOS_BIT != 0

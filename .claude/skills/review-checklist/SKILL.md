@@ -107,9 +107,8 @@ introduces or leaves in what it changes is fixed, or named in the pull request
 with its reason; where the difference is deliberate, the board is changed in the
 same pull request. Where no board shows the changed state, one is drawn or the
 pull request says that none exists; a fix that changes no state of a board says
-so. Until the redesign is released the card differs from the boards marked
-`redesign`: a difference that the change neither introduces nor touches is not
-a finding. Skip a region of a board that its README marks as a later stage. The
+so. A difference that the change neither introduces nor touches is not a
+finding. Skip a region of a board that its README marks as a later stage. The
 checks above do not cover this: none of them compares the look with an approved
 target.
 

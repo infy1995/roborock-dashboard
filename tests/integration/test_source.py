@@ -15,7 +15,13 @@ from roborock.devices.rpc.v1_channel import BlobRpcChannel, RpcChannel, RpcStrat
 from roborock.devices.traits.v1.home import HomeTrait
 from roborock.devices.traits.v1.map_content import MapContent, MapContentTrait
 from roborock.devices.traits.v1.obstacle_photos import ObstaclePhotoTrait
-from roborock.exceptions import RoborockException
+from roborock.exceptions import (
+    RoborockConnectionException,
+    RoborockException,
+    RoborockInvalidStatus,
+    RoborockTimeout,
+    RoborockUnsupportedFeature,
+)
 from roborock.protocols.v1_protocol import (
     RequestMessage,
     SecurityData,
@@ -41,12 +47,16 @@ from custom_components.roborock_dashboard.source import (
     CleanDataSource,
     HistoryTimelineUnsupported,
     LiveTimelineUnsupported,
+    PastMapsRefused,
     PastMapsUnsupported,
+    PhotoMissing,
+    PhotoRefused,
     PhotosUnsupported,
     PhotoTimeout,
     RawCommandSource,
     RobotTimeout,
     TimelineIncomplete,
+    robot_answered,
 )
 from tests.contract import (
     assert_live_timeline_contract,
@@ -82,7 +92,7 @@ def make_record_api(
 ) -> tuple[SimpleNamespace, AsyncMock]:
     # Records need no feature flag, so the robot here reports none.
     api, send = make_api(responses or [])
-    api.clean_summary = SimpleNamespace(records=ids)
+    api.clean_summary = SimpleNamespace(records=ids, clean_count=None, clean_time=None)
     return api, send
 
 
@@ -331,6 +341,38 @@ def test_record_ids_come_from_the_summary_without_a_request(
 ) -> None:
     api, send = make_record_api(records)
     assert RawCommandSource(api).record_ids() == expected
+    send.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("records", "clean_count", "clean_time", "expected"),
+    [
+        # Read, and the robot has never cleaned.
+        ([], 0, 0, True),
+        # Not read yet: core's trait starts with none of them.
+        (None, None, None, False),
+        ([], None, 0, False),
+        (None, 0, 0, False),
+        ([], 0, None, False),
+        # The fields disagree, or a clean is listed.
+        ([], 3, 0, False),
+        ([], 0, 1200, False),
+        ([BASE], 0, 0, False),
+        ([BASE], 1, 1200, False),
+        # Not an int: a boolean is not a number.
+        ([], False, 0, False),
+        ([], "0", 0, False),
+        ([], 0, False, False),
+        ([], 0, "0", False),
+    ],
+)
+def test_lists_no_cleans_only_when_the_summary_says_so(
+    records: object, clean_count: object, clean_time: object, expected: bool
+) -> None:
+    api, send = make_record_api(records)
+    api.clean_summary.clean_count = clean_count
+    api.clean_summary.clean_time = clean_time
+    assert RawCommandSource(api).lists_no_cleans() is expected
     send.assert_not_awaited()
 
 
@@ -810,12 +852,21 @@ async def test_photo_joins_a_large_answer() -> None:
     assert await source.photo("p1") == JPEG
 
 
-@pytest.mark.parametrize("data", [b"", photo_block(3, b"")])
-async def test_an_empty_photo_is_an_error(data: bytes) -> None:
-    """The library takes only bytes that begin as a PNG or a JPEG."""
-    api, _ = make_photo_api(lambda request_id: photo_frames(request_id, data))
-    with pytest.raises(RoborockException):
+async def test_an_empty_answer_is_no_photo() -> None:
+    """The robot has none: told apart from an error, it is given up at once."""
+    api, _ = make_photo_api(lambda request_id: photo_frames(request_id, b""))
+    with pytest.raises(PhotoMissing):
         await RawCommandSource(api).photo("p1")
+
+
+async def test_an_empty_picture_in_an_answer_is_an_error_answer() -> None:
+    """The library takes only bytes that begin as a PNG or a JPEG."""
+    api, _ = make_photo_api(
+        lambda request_id: photo_frames(request_id, photo_block(3, b""))
+    )
+    with pytest.raises(PhotoRefused, match="an unreadable answer") as raised:
+        await RawCommandSource(api).photo("p1")
+    assert isinstance(raised.value.__cause__, RoborockException)
 
 
 @pytest.mark.parametrize("answer", [None, {"result": "ok"}, "ok", ["ok"]])
@@ -823,9 +874,73 @@ async def test_photo_needs_bytes(answer: object) -> None:
     api, _ = make_photo_api()
     with (
         patch.object(BlobRpcChannel, "send_command", AsyncMock(return_value=answer)),
-        pytest.raises(ValueError, match="get_photo"),
+        pytest.raises(PhotoRefused, match="get_photo"),
     ):
         await RawCommandSource(api).photo("p1")
+
+
+# The robot's own error answers, as the library raises them (pinned in
+# test_core_compat.py), and failures of the library or the connection.
+ROBOT_ANSWERS = [
+    RoborockException({"code": -10000, "message": "made-up"}),
+    RoborockInvalidStatus({"code": -10007, "message": "invalid status"}),
+    RoborockUnsupportedFeature("The method called is not recognized"),
+    RoborockException("Unexpected API Result: retry"),
+    RoborockException("Invalid V1 message format: missing 'result' in data point"),
+    RoborockException("get_random_pkey response did not contain a public key"),
+    RoborockException("a made-up error text of the robot"),
+    RoborockException("Failed to get photo"),
+]
+OUR_FAILURES = [
+    RoborockException("No available connection to send command"),
+    RoborockException("Failed to publish MQTT message: made-up"),
+    RoborockException("Unexpected error: made-up"),
+    RoborockException("Command timed out after 10.0s"),
+    RoborockConnectionException("Not connected to device"),
+    RoborockTimeout("made-up"),
+    RoborockException(),
+]
+
+
+@pytest.mark.parametrize("error", ROBOT_ANSWERS)
+def test_the_robot_s_error_answers_are_told_apart(error: RoborockException) -> None:
+    assert robot_answered(error)
+
+
+@pytest.mark.parametrize("error", OUR_FAILURES)
+def test_failures_of_the_library_are_no_answers(error: RoborockException) -> None:
+    assert not robot_answered(error)
+
+
+@pytest.mark.parametrize("error", ROBOT_ANSWERS[:2] + ROBOT_ANSWERS[3:])
+async def test_a_photo_error_answer_is_refused(error: RoborockException) -> None:
+    api, _ = make_photo_api()
+    with (
+        patch.object(BlobRpcChannel, "send_command", AsyncMock(side_effect=error)),
+        pytest.raises(PhotoRefused, match="an error answer") as raised,
+    ):
+        await RawCommandSource(api).photo("p1")
+    assert raised.value.__cause__ is error
+
+
+# A timeout is told apart before (``PhotoTimeout``).
+@pytest.mark.parametrize("error", OUR_FAILURES[:3] + OUR_FAILURES[4:])
+async def test_a_photo_failure_of_ours_passes_through(error: RoborockException) -> None:
+    api, _ = make_photo_api()
+    with (
+        patch.object(BlobRpcChannel, "send_command", AsyncMock(side_effect=error)),
+        pytest.raises(RoborockException) as raised,
+    ):
+        await RawCommandSource(api).photo("p1")
+    assert raised.value is error
+
+
+@pytest.mark.parametrize("error", ROBOT_ANSWERS[:2] + ROBOT_ANSWERS[3:])
+async def test_a_map_error_answer_is_no_map(error: RoborockException) -> None:
+    api, _ = make_map_api(answer=error)
+    with pytest.raises(PastMapUnavailable, match="error answer") as raised:
+        await RawCommandSource(api).record_map(1700000000)
+    assert raised.value.reason == "error answer"
 
 
 async def test_photo_tells_a_timeout_apart() -> None:
@@ -1093,6 +1208,31 @@ async def test_a_map_timeout_is_a_robot_timeout_not_a_photo_one() -> None:
     assert raised.value.__cause__ is error
 
 
+async def test_a_robot_that_does_not_know_the_map_command_refuses_past_maps() -> None:
+    """``unknown_method``, if the channel delivers it (7.26.1's map channel does not).
+
+    The stand-in channel raises what the library raises for such a reply on its
+    RPC channels; ``test_core_compat.py`` pins that the map channel drops it.
+    """
+    error = RoborockUnsupportedFeature("not recognized")
+    api, _ = make_map_api(answer=error)
+    with pytest.raises(PastMapsRefused) as raised:
+        await RawCommandSource(api).record_map(1700000000)
+    assert raised.value.__cause__ is error
+
+
+def test_core_map_response_is_the_trait_s_raw_answer_or_none() -> None:
+    api, _ = make_map_api()
+    source = RawCommandSource(api)
+    assert source.core_map_response() is None  # a stand-in trait without one
+    raw = b"core map"
+    api.map_content = MapContent(raw_api_response=raw)
+    assert source.core_map_response() is raw
+    del api.map_content
+    assert source.core_map_response() is None
+    assert callable(CleanDataSource.core_map_response)
+
+
 async def test_another_map_request_error_passes_through() -> None:
     error = RoborockException("No available connection to send command")
     api, _ = make_map_api(answer=error)
@@ -1107,3 +1247,60 @@ def test_timeout_is_a_robot_timeout_and_a_photo_timeout_is_still_one() -> None:
     assert PastMapsUnsupported.__bases__ == (Exception,)
     assert isinstance(CleanDataSource.supports_past_maps, property)
     assert callable(CleanDataSource.record_map)
+
+
+def test_protocol_declares_the_capture_from_the_status() -> None:
+    assert callable(CleanDataSource.capture_from_status)
+    assert callable(CleanDataSource.camera_status)
+
+
+def source_with_camera_status(value: object) -> RawCommandSource:
+    api, _ = make_api([])
+    api.status = SimpleNamespace(camera_status=value)
+    return RawCommandSource(api)
+
+
+# Bit 10 (obstacle photos) decides, as the Roborock app reads it; 28071 and 10663
+# are the values of a Saros with the app's setting on and off.
+@pytest.mark.parametrize(
+    ("value", "capture"),
+    [
+        (3457, True),
+        (28071, True),
+        (10663, False),
+        (1 << 10, True),
+        (1, False),  # the camera only
+        (0, False),
+        (None, None),
+        (True, None),
+        (False, None),
+        ("3457", None),
+        (3457.0, None),
+    ],
+)
+def test_capture_from_status(value: object, capture: bool | None) -> None:
+    source = source_with_camera_status(value)
+    assert source.capture_from_status() is capture
+
+
+def test_capture_from_status_without_a_status_or_a_field() -> None:
+    api, _ = make_api([])
+    api.status = None
+    assert RawCommandSource(api).capture_from_status() is None
+    del api.status
+    assert RawCommandSource(api).capture_from_status() is None
+    api.status = SimpleNamespace()
+    assert RawCommandSource(api).capture_from_status() is None
+
+
+def test_the_raw_camera_status_is_an_int_or_none() -> None:
+    assert source_with_camera_status(28071).camera_status() == 28071
+    assert source_with_camera_status(True).camera_status() is None
+    assert source_with_camera_status(None).camera_status() is None
+
+
+async def test_capture_from_status_sends_nothing() -> None:
+    api, send = make_api([])
+    api.status = SimpleNamespace(camera_status=28071)
+    assert RawCommandSource(api).capture_from_status() is True
+    send.assert_not_awaited()

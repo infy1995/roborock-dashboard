@@ -93,6 +93,7 @@ modules = [
   "custom_components/roborock_dashboard/history_timelines.py",
   # Obstacle photos, their files, and the saved ones in the media browser.
   "custom_components/roborock_dashboard/photos.py",
+  "custom_components/roborock_dashboard/request_pause.py",
   "custom_components/roborock_dashboard/photo_store.py",
   "custom_components/roborock_dashboard/past_map_store.py",
   "custom_components/roborock_dashboard/media_source.py",
@@ -121,4 +122,6 @@ modules = [
   "custom_components/roborock_dashboard/websocket_photos.py",
   # short_id: no full device id in a log line.
   "custom_components/roborock_dashboard/util.py",
+  # The diagnostics a user attaches to a public issue: no ids, names or photos.
+  "custom_components/roborock_dashboard/diagnostics.py",
 ]

@@ -20,3 +20,31 @@ For what the integration is and how to install it, see the
   obstacle on the map, and the one that reads the map of a past clean.
 
 To work on the project, see [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## Removing the integration
+
+1. Go to Settings > Devices & services > Roborock Dashboard.
+2. Open the menu (three dots) of its entry and choose Delete.
+
+This deletes what the integration keeps for every vacuum: the clean history,
+the saved obstacle photos (favorites too) and the kept maps of past cleans. Your
+vacuums, the core Roborock integration and its entities stay as they are.
+
+A few things stay behind:
+
+- The `roborock_dashboard` folder in your Home Assistant configuration, if the
+  integration made one, with the `photos` and `maps` folders in it, empty (a
+  setup with photo saving off may only have `maps`). You can delete it.
+- A folder of a vacuum that could not be deleted (for example after a disk
+  error) stays with its files; the debug log says so.
+- A copy of any file of the integration that Home Assistant could not read, if
+  there is one: its name ends in `.corrupt` and a time. It can be the history,
+  the photo index or the map index (see
+  [Clean history](entities.md#clean-history)).
+- The copies in backups made before you deleted the integration.
+- The dashboard resource of the card. See
+  [How it is registered](card.md#how-it-is-registered) for how to delete it.
+
+The card stops working on your dashboards: remove it from them. To remove the
+files of the integration too, remove Roborock Dashboard in the Marketplace
+(HACS) and, if you like, its custom repository.

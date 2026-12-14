@@ -13,7 +13,7 @@ This is an early version. For every vacuum:
 - **Clean finished** event entity: fires once for every newly recorded clean.
 - **Clean timeline** event entity: fires for every step the robot reports.
 - **Last clean event** sensor: the type of the latest step.
-- **Live timeline events** sensor: diagnostic count of the steps.
+- **Live timeline events** sensor: diagnostic count of the steps (disabled by default).
 
 Also included is a dashboard card that shows the current clean with its steps
 and the map with the obstacles the vacuum saw, or the last clean while the
@@ -81,7 +81,7 @@ pins, in your Home Assistant and its backups.
 ## Documentation
 
 - [Documentation index](https://github.com/infy1995/roborock-dashboard/blob/main/docs/README.md):
-  all pages.
+  all pages, and [how to remove the integration](https://github.com/infy1995/roborock-dashboard/blob/main/docs/README.md#removing-the-integration).
 - [Entities](https://github.com/infy1995/roborock-dashboard/blob/main/docs/entities.md):
   attributes, event types, refresh behavior, robot support and options.
 - [Automations](https://github.com/infy1995/roborock-dashboard/blob/main/docs/automations.md):

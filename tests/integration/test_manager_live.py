@@ -182,20 +182,6 @@ async def test_status_updates_change_the_live_fields(hass: HomeAssistant) -> Non
     await manager.async_stop()
 
 
-async def test_option_float_interval_is_cast_and_clamped(hass: HomeAssistant) -> None:
-    def interval(options: dict[str, Any]) -> int:
-        return make_manager(hass, options=options)[0].live_interval
-
-    assert interval({}) == 15
-    assert interval({"live_refresh_seconds": 15.0}) == 15
-    assert interval({"live_refresh_seconds": 30.0}) == 30
-    assert interval({"live_refresh_seconds": 1}) == 5
-    assert interval({"live_refresh_seconds": 500}) == 120
-    assert interval({"live_refresh_seconds": None}) == 15
-    assert interval({"live_refresh_seconds": "soon"}) == 15
-    assert interval({"live_refresh_seconds": float("inf")}) == 15
-
-
 async def test_start_subscribes_and_stop_unsubscribes(hass: HomeAssistant) -> None:
     manager, core, _ = make_manager(hass)
     await manager.async_start()
@@ -297,6 +283,9 @@ class FakeSource:
 
     def record_ids(self) -> list[int]:
         return []
+
+    def lists_no_cleans(self) -> bool:
+        return False
 
     async def live_timeline(self, current: CleanTimeline | None) -> CleanTimeline:
         self.calls.append(current)
@@ -486,7 +475,6 @@ async def test_throttle_allows_poll_at_the_interval(
     manager, core, source = make_live_manager(
         hass,
         [make_timeline(1), make_timeline(2)],
-        options={"live_refresh_seconds": 15},
     )
     await manager.async_start()
     core.poll(**ACTIVE)
@@ -498,22 +486,24 @@ async def test_throttle_allows_poll_at_the_interval(
     await manager.async_stop()
 
 
-async def test_option_interval_drives_the_throttle(
-    hass: HomeAssistant, clock: SimpleNamespace
+@pytest.mark.parametrize("old_option", [5, 120, 30.0])
+async def test_old_interval_option_is_ignored(
+    hass: HomeAssistant, clock: SimpleNamespace, old_option: float
 ) -> None:
+    # The option was removed; an entry that still holds it reads every 15 s.
     manager, core, source = make_live_manager(
         hass,
         [make_timeline(1), make_timeline(2)],
-        options={"live_refresh_seconds": 30.0},
+        options={"live_refresh_seconds": old_option},
     )
     await manager.async_start()
     core.poll(**ACTIVE)
     await settle(hass)
-    clock.now += 28
+    clock.now += 10
     core.poll(**ACTIVE)
     await settle(hass)
     assert len(source.calls) == 1
-    clock.now += 1
+    clock.now += 4.99
     core.poll(**ACTIVE)
     await settle(hass)
     assert len(source.calls) == 2

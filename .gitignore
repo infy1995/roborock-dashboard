@@ -11,6 +11,8 @@ card/dist/
 .coverage
 coverage.json
 htmlcov/
+# Not a uv project: "uv run" would leave an empty lock
+uv.lock
 *.egg-info/
 build/
 dist/

@@ -468,12 +468,26 @@ async def test_a_failed_fetch_is_unavailable_and_keeps_the_retry_limit(
     assert await vacuum.error(BASE) == "unavailable"
     assert await vacuum.error(BASE) == "unavailable"  # waits for the retry
     assert vacuum.robot.records == [BASE]
-    assert f"record {BASE} not requested: waiting for retry" in caplog.text
-    for _ in range(5):
+    assert refusal(BASE, "waiting for retry") in caplog.text
+    for _ in range(3):
         clock.now += 1800
         assert await vacuum.error(BASE) == "unavailable"
     assert vacuum.robot.records == [BASE] * 4
-    assert f"record {BASE} not requested: given up" in caplog.text
+    assert vacuum.manager.history.complete
+    # Given up: an open still asks once, long before the six hours.
+    clock.now += 1800
+    assert await vacuum.error(BASE) == "unavailable"
+    assert await vacuum.error(BASE) == "unavailable"  # waits for the retry
+    assert vacuum.robot.records == [BASE] * 5
+    assert f"record {BASE} was given up; asking again" in caplog.text
+    # A re-read asks nothing.
+    clock.now += 1800
+    message = await vacuum.send("record", record_id=BASE, fetch=False)
+    assert message["error"]["code"] == "unavailable"
+    assert vacuum.robot.records == [BASE] * 5
+    vacuum.robot.failing = False
+    assert (await record(vacuum))["record_id"] == BASE
+    assert vacuum.robot.records == [BASE] * 6
     assert "SECRET" not in caplog.text
 
 
@@ -519,10 +533,14 @@ async def test_websocket_timeline_of_an_older_record_during_clean(
     features.is_clean_time_line_supported = True
     await cache_without_timeline(vacuum)
     vacuum.robot.timeline = page(0, 1, begin=BASE + 5000)
-    # The update that brings the begin may not read the timeline itself.
+    # The read that brings the begin may not read the timeline itself: the
+    # update finds the vacuum unavailable, and a forced read alone asks for
+    # no record.
     vacuum.manager.coordinator.last_update_success = False
     await vacuum.poll(**ACTIVE)
     vacuum.manager.coordinator.last_update_success = True
+    await vacuum.manager.async_refresh_live(force=True)
+    assert vacuum.manager.live.timeline.begin == BASE + 5000
     assert vacuum.robot.details == []
     vacuum.robot.steps = {BASE: 3}
     assert timeline_of(await record(vacuum)) == ("ready", 3)
@@ -1041,14 +1059,45 @@ async def test_a_failed_timeline_is_pending_until_it_is_given_up(
     assert timeline_of(await record(vacuum)) == ("pending", 0)
     assert timeline_of(await record(vacuum)) == ("pending", 0)  # waits
     assert vacuum.robot.details == [BASE]
-    assert f"timeline of record {BASE} not requested: waiting for retry" in caplog.text
+    assert (
+        f"Timeline of record {BASE} of ...1234 not requested: waiting for retry"
+        in caplog.text
+    )
     statuses = []
-    for _ in range(4):
+    for _ in range(3):
         clock.now += 1800
         statuses.append((await record(vacuum))["timeline_status"])
-    assert statuses == ["pending", "pending", "unavailable", "unavailable"]
+    assert statuses == ["pending", "pending", "unavailable"]
     assert vacuum.robot.details == [BASE] * 4
+    # Given up: unavailable while it waits, and a re-read asks nothing ...
+    await vacuum.poll()
+    assert timeline_of(await record(vacuum, fetch=False)) == ("unavailable", 0)
+    assert vacuum.robot.details == [BASE] * 4
+    # ... but an open asks once, long before the six hours.
+    clock.now += 1800
+    assert timeline_of(await record(vacuum)) == ("unavailable", 0)
+    assert timeline_of(await record(vacuum)) == ("unavailable", 0)
+    assert vacuum.robot.details == [BASE] * 5
+    vacuum.robot.detail_failing = False
+    clock.now += 1800
+    assert timeline_of(await record(vacuum)) == ("ready", 0)
+    assert vacuum.robot.details == [BASE] * 6
     assert "SECRET" not in caplog.text
+
+
+async def test_a_given_up_timeline_stays_unavailable_once_it_is_due_again(
+    vacuum: Vacuum, clock: SimpleNamespace
+) -> None:
+    await cache_without_timeline(vacuum)
+    vacuum.robot.detail_failing = True
+    for _ in range(4):
+        await record(vacuum)
+        clock.now += 1800
+    assert vacuum.robot.details == [BASE] * 4
+    clock.now += 21600
+    assert vacuum.manager.history.wants_timeline(BASE)  # due in the background
+    assert timeline_of(await record(vacuum, fetch=False)) == ("unavailable", 0)
+    assert vacuum.robot.details == [BASE] * 4
 
 
 async def test_a_robot_without_history_timelines_is_unsupported(
@@ -1178,14 +1227,14 @@ async def test_no_timeline_is_asked_while_the_dock_works(
     assert timeline_of(await record(vacuum, second, fetch=False)) == ("ready", 0)
 
 
-async def test_a_missing_record_asked_while_the_dock_works_comes_without_steps(
+async def test_a_missing_record_asked_while_the_dock_works_comes_with_the_live_steps(
     vacuum: Vacuum,
 ) -> None:
     await vacuum.poll(**ACTIVE)
     vacuum.robot.timeline = task_ended()
     await vacuum.poll(**DOCKING)  # the task ended; nothing is listed yet
     vacuum.list(BASE)
-    assert timeline_of(await record(vacuum)) == ("pending", 0)
+    assert timeline_of(await record(vacuum)) == ("ready", 2)
     assert (vacuum.robot.records, vacuum.robot.details) == ([BASE], [])
 
 
@@ -1303,3 +1352,134 @@ async def test_history_and_record_fixtures_match_manager_payloads(
     assert result.pop("past_map") == {"status": "unavailable"}  # no map channel
     assert record_fixture.pop("past_map")["status"] == "ready"
     assert as_json(result) == as_json(record_fixture)
+
+
+# --- the steps of the clean that just ended -----------------------------------
+
+
+def served(record_id: int, count: int) -> str:
+    return f"Record {record_id} of ...1234 served with the live steps: {count} events"
+
+
+def not_served(record_id: int, reason: str) -> str:
+    return f"Live steps not served for record {record_id} of ...1234: {reason}"
+
+
+def live_steps_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [
+        message
+        for message in (record.getMessage() for record in caplog.records)
+        if "live steps" in message.lower()
+    ]
+
+
+async def ended_clean(vacuum: Vacuum, clock: SimpleNamespace, *listed: int) -> None:
+    """A clean of two live steps that just ended; the dock still works."""
+    features = vacuum.manager.coordinator.properties_api.device_features
+    features.is_clean_time_line_supported = True
+    vacuum.robot.timeline = task_ended()
+    await vacuum.poll(**ACTIVE)
+    vacuum.list(*(listed or (BASE,)))
+    for _ in listed or (BASE,):  # one record per update
+        clock.now += 30
+        await vacuum.poll(**DOCKING)
+
+
+async def after_the_tail(vacuum: Vacuum, clock: SimpleNamespace) -> None:
+    clock.now += 1000
+    await vacuum.poll(**IDLE)
+
+
+async def test_the_clean_that_just_ended_has_its_live_steps(
+    vacuum: Vacuum, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    await ended_clean(vacuum, clock)
+    caplog.clear()
+    result = await record(vacuum)
+    assert timeline_of(result) == ("ready", 2)
+    assert [step["type"] for step in result["events"]][-1] == "task_end"
+    assert live_steps_lines(caplog) == [served(BASE, 2)]
+    # No request and nothing kept: the history reads it after the dock work.
+    assert vacuum.robot.details == []
+    assert vacuum.manager.history.timeline(BASE) is None
+    vacuum.robot.steps = {BASE: 3}
+    await after_the_tail(vacuum, clock)
+    caplog.clear()
+    assert timeline_of(await record(vacuum)) == ("ready", 3)
+    assert live_steps_lines(caplog) == []
+    assert DUID not in caplog.text
+
+
+async def test_the_live_steps_stand_in_for_a_given_up_timeline(
+    vacuum: Vacuum, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    await ended_clean(vacuum, clock)
+    vacuum.robot.detail_failing = True
+    await after_the_tail(vacuum, clock)
+    for _ in range(4):
+        clock.now += 1801
+        await record(vacuum)
+    assert vacuum.manager.history.timeline_given_up(BASE)
+    assert timeline_of(await record(vacuum, fetch=False)) == ("ready", 2)
+
+
+@pytest.mark.parametrize(
+    ("record_id", "begins"),
+    [(BASE - 5000, {}), (BASE, {BASE: BASE + 60})],
+    ids=["another record", "another begin in the record"],
+)
+async def test_the_live_steps_are_only_those_of_their_clean(
+    vacuum: Vacuum,
+    clock: SimpleNamespace,
+    caplog: pytest.LogCaptureFixture,
+    record_id: int,
+    begins: dict[int, int],
+) -> None:
+    vacuum.robot.begins = begins
+    await ended_clean(vacuum, clock, BASE, BASE - 5000)
+    caplog.clear()
+    assert timeline_of(await record(vacuum, record_id)) == ("pending", 0)
+    begin = begins.get(record_id, record_id)
+    assert live_steps_lines(caplog) == [
+        not_served(
+            record_id, f"the live timeline begins at {BASE}, the record at {begin}"
+        )
+    ]
+
+
+async def test_no_live_steps_during_a_new_clean(
+    vacuum: Vacuum, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    await ended_clean(vacuum, clock)
+    clock.now += 30
+    await vacuum.poll(**ACTIVE)  # the robot still answers with the ended clean
+    assert vacuum.manager.live.timeline.begin == BASE
+    caplog.clear()
+    assert timeline_of(await record(vacuum, fetch=False)) == ("pending", 0)
+    assert live_steps_lines(caplog) == [not_served(BASE, "clean in progress")]
+
+
+async def test_no_live_steps_during_a_clean_seen_from_the_state_only(
+    vacuum: Vacuum, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    await ended_clean(vacuum, clock)
+    clock.now += 30
+    await vacuum.poll(**{**IDLE, "state": RoborockStateCode.cleaning})
+    assert vacuum.manager.live.active
+    caplog.clear()
+    assert timeline_of(await record(vacuum, fetch=False))[1] == 0
+    assert live_steps_lines(caplog) == [not_served(BASE, "clean in progress")]
+
+
+async def test_no_live_steps_after_a_reload(
+    hass: HomeAssistant,
+    vacuum: Vacuum,
+    clock: SimpleNamespace,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    await ended_clean(vacuum, clock)
+    assert await hass.config_entries.async_reload(vacuum.manager.entry.entry_id)
+    await hass.async_block_till_done()
+    caplog.clear()
+    assert timeline_of(await record(vacuum, fetch=False)) == ("pending", 0)
+    assert live_steps_lines(caplog) == [not_served(BASE, "no live events")]

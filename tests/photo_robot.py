@@ -59,7 +59,11 @@ class Robot:
         self.current = CleanTimeline(None, [])
         self.refs = [ObstaclePhotoRef(photo_id, 49) for photo_id in IDS]
         self.enabled = True
+        # Core's camera status; ``None``: the status has none, so the question is asked.
+        self.camera: int | None = None
         self.map_error: Exception | None = None
+        # Core's map response: another object is a new map from the robot.
+        self.core_map: object | None = None
         # The errors of the next answers of a kind; ``None`` answers.
         self.errors: dict[str, list[Exception | None]] = {}
         self.requests: list[str] = []
@@ -71,6 +75,9 @@ class Robot:
     def record_ids(self) -> list[int]:
         return sorted(self.ids, reverse=True)
 
+    def lists_no_cleans(self) -> bool:
+        return False
+
     def room_names(self) -> dict[int, str]:
         return {}
 
@@ -79,6 +86,9 @@ class Robot:
 
     def map_name(self, map_flag: int) -> str | None:
         return None
+
+    def core_map_response(self) -> object | None:
+        return self.core_map
 
     def obstacle_photos(self) -> list[ObstaclePhotoRef]:
         if self.map_error is not None:
@@ -107,10 +117,21 @@ class Robot:
         return await self._answer("timeline", f"timeline {begin}", make_timeline(1))
 
     async def photo(self, photo_id: str) -> bytes:
+        # A real request suspends, so its task ends in a done callback: whether
+        # the store write after it suspends depends on a thread.
+        await asyncio.sleep(0)
         return await self._answer("photo", f"photo {photo_id}", PICTURE)
 
     async def photos_enabled(self) -> bool:
         return await self._answer("enabled", "enabled", self.enabled)
+
+    def camera_status(self) -> int | None:
+        return self.camera
+
+    def capture_from_status(self) -> bool | None:
+        if self.camera is None:
+            return None
+        return self.camera & 0x400 != 0
 
 
 class Setup:
@@ -194,6 +215,7 @@ def uid(index: int) -> str:
 
 
 async def saved_first(setup: Setup) -> None:
-    """Ask the capture switch, then save the first photo."""
+    """Ask the capture switch, then save the first photo, then the only one."""
+    setup.robot.refs = setup.robot.refs[:1]
     assert await setup.poll() == ["enabled"]
     assert await setup.poll() == [f"photo {IDS[0]}"]

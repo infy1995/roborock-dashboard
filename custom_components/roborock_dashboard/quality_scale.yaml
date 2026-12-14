@@ -1,0 +1,167 @@
+rules:
+  # Bronze
+  action-setup:
+    status: exempt
+    comment: The integration has no actions.
+  appropriate-polling:
+    status: done
+    comment: Reads follow core's coordinator updates (every 15 s on a local connection,
+      30 s on a cloud one, while a clean runs), and have no timer of their own.
+      While a clean runs and the dock works after it they are at least 15 s
+      apart, apart from one read when the clean ends and one when reading stops.
+  brands:
+    status: done
+    comment: The icons and logos are in the brand folder of the integration.
+  common-modules:
+    status: done
+    comment: The base entity is in entity.py; core's coordinator is used, there is none of its own.
+  config-flow:
+    status: done
+    comment: The flow only confirms; the settings are options.
+  config-flow-test-coverage:
+    status: done
+    comment: tests/integration/test_config_flow.py.
+  dependency-transparency:
+    status: done
+    comment: No requirements of its own; it runs on the python-roborock of core.
+  docs-actions:
+    status: exempt
+    comment: The integration has no actions.
+  docs-conditions:
+    status: exempt
+    comment: The integration has no conditions.
+  docs-high-level-description:
+    status: done
+    comment: README.
+  docs-installation-instructions:
+    status: done
+    comment: README, Installation and Setup.
+  docs-removal-instructions:
+    status: done
+    comment: docs/README.md, Removing the integration.
+  docs-triggers:
+    status: exempt
+    comment: The integration has no triggers; automations on the state of its event entities are in docs/automations.md.
+  entity-event-setup:
+    status: done
+    comment: Listeners are added in async_added_to_hass and removed with async_on_remove.
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data:
+    status: done
+    comment: DashboardConfigEntry holds the managers of the vacuums.
+  test-before-configure:
+    status: done
+    comment: The flow aborts when the core Roborock integration is not set up.
+  test-before-setup:
+    status: done
+    comment: The setup raises ConfigEntryNotReady until a core Roborock entry is loaded.
+  unique-config-entry:
+    status: done
+    comment: single_config_entry in the manifest.
+  # Silver
+  action-exceptions:
+    status: exempt
+    comment: The integration has no actions.
+  config-entry-unloading: done
+  docs-configuration-parameters:
+    status: done
+    comment: docs/entities.md, Options.
+  docs-installation-parameters:
+    status: done
+    comment: The flow only confirms; there is nothing to enter.
+  entity-unavailable:
+    status: done
+    comment: The entities are available exactly when core's entities of the vacuum are (the last update of its coordinator succeeded).
+  integration-owner:
+    status: done
+    comment: codeowners in the manifest.
+  log-when-unavailable:
+    status: done
+    comment: Core's coordinator of the vacuum logs an error once when its updates fail and an info line once when they recover; we add one debug line each way per vacuum.
+  parallel-updates:
+    status: done
+    comment: Both platforms set PARALLEL_UPDATES = 0; the entities are pushed and have no update method.
+  reauthentication-flow:
+    status: exempt
+    comment: No account or credentials of its own; core's Roborock integration holds them.
+  test-coverage:
+    status: done
+    comment: Every module is fully covered; the minimums enforced in pyproject.toml are
+      lower, so a pull request that leaves a module at 95% or below turns this
+      to todo.
+  # Gold
+  devices:
+    status: done
+    comment: The entities sit on core's device of each vacuum; by design there is no device of its own.
+  diagnostics:
+    status: done
+    comment: diagnostics.py, config entry diagnostics in every state in which Home
+      Assistant offers them; the options, the states of core's entries and, per
+      vacuum hash, flags and counts only.
+      Device ids, record ids and times, photo uids, links, room names and entity
+      ids are left out; async_redact_data is a second guard.
+  discovery:
+    status: exempt
+    comment: Nothing to discover; the integration builds on the core Roborock entry.
+  discovery-update-info:
+    status: exempt
+    comment: Nothing to discover; the integration builds on the core Roborock entry.
+  docs-data-update:
+    status: done
+    comment: docs/entities.md, When the timeline is read and Clean history.
+  docs-examples:
+    status: done
+    comment: docs/automations.md.
+  docs-known-limitations:
+    status: done
+    comment: docs/entities.md, Between cleans, restarts and limitations.
+  docs-supported-devices:
+    status: done
+    comment: README, Requirements, and docs/entities.md, Robot support.
+  docs-supported-functions:
+    status: done
+    comment: docs/entities.md.
+  docs-troubleshooting:
+    status: done
+    comment: docs/troubleshooting.md.
+  docs-use-cases:
+    status: done
+    comment: docs/automations.md.
+  dynamic-devices:
+    status: done
+    comment: Entities are added for vacuums attached later (SIGNAL_MANAGER_ADDED), once core's device exists.
+  entity-category: done
+  entity-device-class:
+    status: done
+    comment: "Where one fits: the last-event sensor is an enum; no event device
+      class fits the clean events."
+  entity-disabled-by-default:
+    status: done
+    comment: The diagnostic sensor of the live timeline events is disabled by default; the other entities are what a user wants.
+  entity-translations: done
+  exception-translations:
+    status: done
+    comment: The not-ready message of the setup is translated (exceptions in strings.json).
+  icon-translations:
+    status: done
+    comment: icons.json gives every entity an icon, and the last-event sensor one for two states.
+  reconfiguration-flow:
+    status: exempt
+    comment: The entry holds nothing to configure; all settings are options.
+  repair-issues:
+    status: done
+    comment: A repair issue asks for the core Roborock integration while it is missing or disabled.
+  stale-devices:
+    status: exempt
+    comment: Core's Roborock integration owns the devices and removes them.
+  # Platinum
+  async-dependency:
+    status: done
+    comment: python-roborock is async.
+  inject-websession:
+    status: exempt
+    comment: No HTTP client of its own; requests go over core's python-roborock connection.
+  strict-typing:
+    status: done
+    comment: mypy strict.

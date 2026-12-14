@@ -14,12 +14,20 @@ saves its photo.
 If core has not registered the vacuum's device yet, the entities are added as
 soon as it does.
 
+The entities are unavailable while the vacuum is unavailable in Home Assistant
+(core's entities of the vacuum show `unavailable` too, after core's updates
+failed for a while). Meanwhile nothing is read from the robot. When the vacuum
+is back, the entities show their last values again; a clean recorded just as
+the vacuum went unavailable fires "Clean finished" then (unless Home Assistant
+restarted or the integration was reloaded meanwhile), and the steps of the
+clean timeline come with the first read after the return.
+
 | Entity | Name | What it is |
 | --- | --- | --- |
 | `event.<vacuum>_clean_finished` | Clean finished | Fires one event for every newly recorded clean. |
 | `event.<vacuum>_clean_timeline` | Clean timeline | Fires one event for every new step of the clean timeline. |
 | `sensor.<vacuum>_last_clean_event` | Last clean event | The type of the latest step. |
-| `sensor.<vacuum>_live_timeline_events` | Live timeline events | Diagnostic: how many steps the timeline holds. |
+| `sensor.<vacuum>_live_timeline_events` | Live timeline events | Diagnostic: how many steps the timeline holds. Disabled by default. |
 
 The entity ids are shown for an English system; with another server language,
 such as Polish, they can differ.
@@ -70,7 +78,14 @@ When it fires:
   an event typed `interrupted` can belong to a clean the history shows as
   `completed`.
 - The cleans the robot already listed when the history was first created fire
-  nothing, and neither does a record that was in the history before.
+  nothing, and neither does a record that was in the history before. A vacuum
+  that had never cleaned when the history was created starts with none, so its
+  first clean fires. That needs the core integration to have read the vacuum's
+  clean summary with no cleans listed, a count of 0 and a total cleaning time
+  of 0. Otherwise (no cleans listed but a count or time above 0, for example
+  after the history was deleted in the Roborock app, a summary without the
+  list, or one that could not be read) that first clean counts as already there
+  and fires nothing.
 - A clean that finished while Home Assistant or this integration was not running
   fires when its record is read. Several such cleans are read one per update of
   the core integration, oldest first, so their events arrive in the order the
@@ -115,8 +130,12 @@ the timeline is empty. Attributes:
 
 ## Live timeline events (sensor)
 
-A diagnostic sensor: the number of steps the timeline holds. It shows 0 while
-the timeline is empty, and is unknown on a robot without a live timeline. Its
+A diagnostic sensor: the number of steps the timeline holds. It is disabled by
+default for vacuums added from now on; a vacuum that already has it keeps it
+enabled. To enable it, open the vacuum's device page, open the entities that
+are not shown ("+1 entity not shown"), select "Live timeline events" and switch
+on "Enabled" (or find it in Settings > Devices & services > Entities, with the
+filter showing disabled entities). It shows 0 while the timeline is empty, and is unknown on a robot without a live timeline. Its
 attribute `supports_live` is the same as above.
 
 ## Event types
@@ -210,8 +229,9 @@ not an integer or does not fit in 64 bits (signed) is left out.
 
 - The timeline is read when the core Roborock integration updates the vacuum,
   while a clean runs. The integration has no timers of its own.
-- Reads are limited by the option "Live refresh interval": at most one per
-  vacuum per interval (give or take a second), plus one right after a clean and
+- Reads follow core's updates, at least 15 seconds apart per vacuum (give or
+  take a second; core updates a cleaning vacuum every 15 seconds on a local
+  connection and every 30 on a cloud one), plus one right after a clean and
   one when reading stops. A long timeline can take several requests in one
   read.
 - After the clean it keeps reading while the dock finishes (emptying, mop
@@ -248,6 +268,10 @@ These are about the timeline entities; for finished cleans see
   are not fired again.
 - If Home Assistant starts after a clean ended but while the dock is still
   working, nothing is read.
+- While the vacuum is unavailable in Home Assistant the timeline is not read.
+  If it comes back during the clean or the dock work, reading goes on; steps
+  that happened meanwhile are fired then, as one batch. If it comes back later,
+  one read takes the end of the clean, unless a new clean has started by then.
 - The "Clean timeline" entity does not repeat steps when the robot briefly ends
   and resumes a clean, or still reports the previous clean when the next one
   starts. Right after a [start](#when-a-clean-starts) the robot may still answer
@@ -331,14 +355,21 @@ How the history is filled:
   timelines of the records already stored are filled in the same way, behind new
   cleans and second reads, without any event. Only cleans the robot still lists
   get one.
+- For the clean that just ended, its steps do not wait for this: until the next
+  clean or a restart, a client that opens it gets those the integration already
+  holds from [reading the timeline](#when-the-timeline-is-read), in memory only.
 - A timeline is kept only as a whole. One without steps is kept too and not
   asked again.
 - A request that fails while reading after a clean has not ended is not
   counted. That record is not asked again until the dock work is over, and then
   without waiting.
 - A record the robot fails to deliver is asked again after 30 minutes at the
-  earliest, at most three more times until Home Assistant restarts. The same
-  applies to a timeline, counted apart: the record stays as it is.
+  earliest, three more times. After that it is asked every 6 hours while the
+  robot lists it. The same applies to a timeline, counted apart: the record
+  stays as it is. Opening a clean on the card asks its missing steps sooner,
+  and a client that asks for a record by its id asks for that record: at most
+  every 30 minutes, never for the clean in progress, and for steps not while
+  the dock still works after a clean.
 - The history tells cleans that are new from those that are not. The ones the
   robot already listed when the history was first created are not new; a clean
   that finishes later is, also if it finished while Home Assistant was not
@@ -375,24 +406,35 @@ Maps of past cleans:
 
 - With the option "Keep maps of past cleans" on (the default), the integration
   also keeps the map of each finished clean: the floor plan as the robot drew it
-  then, with the cleaned path and the obstacle pins. It asks the robot for it
-  after the record of a clean that is new in this Home Assistant run (a clean
-  that finished while it was running, or while it was stopped, when the history
-  existed already; never the cleans the robot listed when the history was
-  first created) was read for good, as the last request of an update from the core integration (one
-  per vacuum and update, never while a clean or the dock works, and after the
-  timeline, the history and the photos). Cleans older than that are not read
-  back. Only the read-only `get_clean_record_map` is sent. A
+  then, with the cleaned path and the obstacle pins. It asks the robot for the
+  maps of the cleans in the history that the robot still lists and that have none
+  yet, newest first, once a clean's record was read for good, as the last request of an update
+  from the core integration (one map per vacuum and update, never while a clean
+  or the dock works, and after the timeline, the photos and the history). So
+  after a restart, an update or a first installation the missing maps come in the
+  background, one at a time; it does not need the steps of a clean. A clean the robot no longer lists gets no map (one already kept stays). Only the read-only
+  `get_clean_record_map` is sent. A
   client may also ask for the map of a clean it opens
   ([`record_map`](websocket.md#roborock_dashboardrecord_map)); the card does so
   once for a clean you select in History whose record, as first read, reports its
-  map as `pending` (not for one that reports `unavailable`, as with the option
-  off), and shows
-  [the map of the clean](card.md#map-of-the-clean) above its details.
-- A robot that does not answer a map request gets no more of them until Home
-  Assistant restarts. A restart or a reload of the integration (any change of the options) between
-  a clean and the read of its map leaves that clean without a map until a client
-  asks for it with a `record_map` request.
+  map as `pending`, not for one that reports `unavailable`, as with the option
+  off, and shows
+  [the map of the clean](card.md#map-of-the-clean) above its details. For a
+  clean that just ended this works also while the dock works, once the
+  integration has read the end of its task: an earlier open is refused, and the
+  clean has to be opened again.
+- A map the robot does not answer for is asked again later, after a pause when several requests in a row get no answer
+  ([When the robot does not answer](photos.md#when-the-robot-does-not-answer)),
+  and after its second time behind the other cleans, so that it does not hold
+  their maps back.
+  A clean's map is given up when its request times out a second time and the
+  cloud connection was seen working in between (a photo came, or Home
+  Assistant got a new map of the vacuum), for a vacuum that has kept or received
+  other maps; one with none gets no more map requests then, until Home
+  Assistant restarts. (With the installed library an error answer of the robot
+  to a map request, also that it does not know it, arrives as no answer.) A restart or a reload of the integration (any change of
+  the options) between a clean and the read of its map does not lose it: the
+  map still comes in the background while the robot lists the clean.
 - A map is a picture of your home. The pictures are in the `roborock_dashboard`
   folder of the Home Assistant configuration (`maps/<hash>/<id>.png`, the hash
   made from the vacuum id), listed in `.storage/roborock_dashboard.maps.<hash>`
@@ -423,7 +465,6 @@ Dashboard). Changing an option reloads the integration.
 | Option | Range | Default | What it does |
 | --- | --- | --- | --- |
 | Cleans to keep per vacuum | 10 to 1000 cleans | 30 | Number of past cleans kept in the [clean history](#clean-history) of each vacuum. |
-| Live refresh interval | 5 to 120 seconds | 15 | Minimum seconds between live clean timeline reads while the vacuum cleans. It also applies while the dock finishes; the exceptions are listed under [When the timeline is read](#when-the-timeline-is-read). |
-| Save obstacle photos | on or off | off | Keeps the photos your vacuum takes of obstacles and pets on this Home Assistant, also in its backups. They are camera pictures of your home. Only the photos of the map in use are saved, one per update from the core integration, after the timeline and the history; turning it off keeps what was saved until it expires. A photo you [select on the map](photos.md#a-photo-from-the-map) is asked for and shown also with this off, but not saved. See [Obstacle photos](photos.md). |
+| Save obstacle photos | on or off | off | Keeps the photos your vacuum takes of obstacles and pets on this Home Assistant, also in its backups. They are camera pictures of your home. Only the photos of the map in use are saved, one at a time, after the timeline and before the clean history and maps; turning it off keeps what was saved until it expires. A photo you [select on the map](photos.md#a-photo-from-the-map) is asked for and shown also with this off, but not saved. See [Obstacle photos](photos.md). |
 | Keep photos for | 1 to 90 days | 7 | Days until a saved photo is deleted. At most 500 photos outside [favorites](photos.md#favorites-and-delete) per vacuum are kept; favorites do not expire. Removing the integration deletes all of them. |
 | Keep maps of past cleans | on or off | on | Reads and keeps the floor plan of each finished clean, with its path and obstacle pins, on this Home Assistant, also in its backups. Off: no map is read or stored; maps already kept stay and are removed together with their cleans. See [Maps of past cleans](#clean-history). |

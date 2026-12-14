@@ -134,7 +134,7 @@ async def test_options_change_is_logged_once_with_explicit_values(
     ]
     assert messages == [
         f"Options of {entry.entry_id} changed "
-        "(retention_cleans=50, live_refresh_seconds=15, "
+        "(retention_cleans=50, "
         "save_obstacle_photos=False, photo_retention_days=7); reloading"
     ]
     assert _debug(caplog, "retention_cleans=50")
@@ -225,7 +225,7 @@ async def test_secrets_are_never_logged(
     assert len(entry.runtime_data[0].history.records()) == 1
     assert _debug(caplog, "...ABCD: fetching record 1700000002")
     assert _debug(caplog, "timeline of record 1700000002 fetched, 1 steps")
-    assert _debug(caplog, "record 1700000001 failed (attempt 1 of 4)")
+    assert _debug(caplog, "record 1700000001 failed (attempt 1)")
     api.command.send.reset_mock()
     secret_page = page(0, 2)
     secret_page["events"][0]["e"] = json.dumps({"1": secrets[5], "2": 6})
@@ -241,7 +241,7 @@ async def test_secrets_are_never_logged(
     with patch.object(hass.http, "async_register_static_paths", AsyncMock()):
         await async_register_card(hass)
         await hass.config_entries.options.async_configure(
-            flow["flow_id"], {"retention_cleans": 20, "live_refresh_seconds": 30}
+            flow["flow_id"], {"retention_cleans": 20}
         )
         await hass.async_block_till_done()
     assert await hass.config_entries.async_unload(entry.entry_id)

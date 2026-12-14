@@ -1,0 +1,251 @@
+"""Core's Roborock integration on python-roborock's simulated vacuum.
+
+The `simulated` fixture (tests/integration/conftest.py) sets up core's real
+`roborock` entry on `tests.sim.SimulatedVacuum` and ours on top of it. These
+tests pin that the setup works, that only read-only commands reach the robot,
+and that a library or core change that breaks the simulation fails at once,
+naming what broke, instead of hanging.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import struct
+from datetime import timedelta
+from http import HTTPStatus
+from pathlib import Path
+
+import pytest
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
+from pytest_homeassistant.common import async_fire_time_changed
+from roborock.devices import device_manager
+from roborock.exceptions import RoborockException
+from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
+from roborock.roborock_typing import RoborockCommand
+from roborock.testing import V1VacuumSimulator
+
+from custom_components.roborock_dashboard.manager import async_get_managers
+from tests.sim.commands import READ_ONLY, check_received
+from tests.sim.core import SEAMS, Simulated
+from tests.sim.house import OFFICE
+from tests.sim.script import RoomSettings, Script
+from tests.sim.vacuum import SIMULATOR_MEMBERS, SimulatedVacuum
+from tests.sim.websocket import within
+
+pytestmark = pytest.mark.timeout(30)
+
+
+@pytest.fixture
+def hass_config_dir(tmp_path: Path) -> str:
+    # The files of saved photos and kept maps go here, their index into the
+    # test's own storage: a folder shared by the tests would hold files of an
+    # earlier test without their index (the `simulated` fixture checks it).
+    return str(tmp_path)
+
+
+PNG = b"\x89PNG\r\n\x1a\n"
+
+# The id of the first request of a test: python-roborock counts its request
+# ids in a process-wide counter (the first is 10001 % 32767 + 10000), which
+# the fixture starts anew.
+FIRST_REQUEST_ID = 20001
+
+
+async def test_core_sets_up_on_the_simulator(
+    hass: HomeAssistant, simulated: Simulated, hass_client
+) -> None:
+    assert simulated.core_entry.state is ConfigEntryState.LOADED
+    assert simulated.entry.state is ConfigEntryState.LOADED
+    vacuum = hass.states.get(simulated.vacuum_entity_id)
+    assert vacuum is not None
+    assert vacuum.state == "docked"
+    picture = hass.states.get(simulated.map_entity_id)
+    assert picture is not None
+    client = await hass_client()
+    response = await client.get(f"/api/image_proxy/{simulated.map_entity_id}")
+    assert response.status == HTTPStatus.OK
+    assert (await response.read()).startswith(PNG)
+    managers = async_get_managers(hass)
+    assert [m.coordinator for m in managers] == [simulated.coordinator]
+
+
+async def test_only_read_only_commands(
+    hass: HomeAssistant, simulated: Simulated, freezer: FrozenDateTimeFactory
+) -> None:
+    # A robot that has not cleaned yet: core reads no record, ours none either.
+    assert simulated.vacuum.clean_summary.records == []
+    assert not any(m == "get_clean_record" for m, _ in simulated.vacuum.sent)
+    # One clean: core's polls and ours (the record and its timeline).
+    script = Script(hass, simulated, freezer)
+    await script.start([OFFICE], RoomSettings(fan_power=3, water_level=2, route=1))
+    await script.enter(OFFICE)
+    await script.room_done(OFFICE)
+    await script.finish()
+    await script.dock()
+    sent = [method for method, _ in simulated.vacuum.sent]
+    assert [m for m in sent if m not in READ_ONLY] == []
+    assert simulated.vacuum.unknown_commands() == []
+    assert {"get_status", "get_map_v1", "get_clean_summary"} <= set(sent)
+    record_id = script.record_id
+    assert ("get_clean_record", [record_id]) in simulated.vacuum.sent
+    timeline = {"begin": record_id, "type": 0, "id": 0, "from": 0}
+    assert ("get_clean_detail", timeline) in simulated.vacuum.sent
+
+
+async def test_unkept_record_is_refused(simulated: Simulated) -> None:
+    trait = simulated.coordinator.properties_api.clean_summary
+    with pytest.raises(RoborockException, match="param error"):
+        await trait.get_clean_record(1765100000)
+
+
+def test_seams_exist() -> None:
+    missing = [name for name in SEAMS if not hasattr(device_manager, name)]
+    assert missing == [], (
+        f"roborock.devices.device_manager has no {', '.join(missing)}: the "
+        "simulated vacuum cannot replace core's channel or web API"
+    )
+    simulator = V1VacuumSimulator()
+    absent = [name for name in SIMULATOR_MEMBERS if not hasattr(simulator, name)]
+    assert absent == [], (
+        f"V1VacuumSimulator has no {', '.join(absent)}, which tests/sim uses"
+    )
+
+
+def test_seams_name_what_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.sim import core  # noqa: PLC0415 - the module under test
+
+    monkeypatch.delattr(device_manager, "create_web_api_wrapper")
+    with pytest.raises(AssertionError, match="create_web_api_wrapper"):
+        core.check_seams()
+
+
+async def test_unknown_command_fails(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Listed as read only, so that only the check for unknown commands fails.
+    monkeypatch.setitem(READ_ONLY, "get_test_only_method", frozenset({"ours"}))
+    vacuum = SimulatedVacuum()
+    vacuum.connect()
+    channel = vacuum.v1_channel
+    unsubscribe = await channel.subscribe(lambda message: None)
+    try:
+        with pytest.raises(RoborockException, match="Method not found"):
+            await channel.rpc_channel.send_command("get_test_only_method")
+    finally:
+        unsubscribe()
+        vacuum.close()
+    assert vacuum.unknown_commands() == ["get_test_only_method"]
+    with pytest.raises(
+        AssertionError, match=r"does not know \['get_test_only_method'\]"
+    ):
+        check_received(vacuum)
+
+
+async def test_unreadable_request_fails(hass: HomeAssistant) -> None:
+    vacuum = SimulatedVacuum()
+    vacuum.connect()
+    try:
+        # A payload in an encoding the simulator cannot read, and one without
+        # a payload, which carries no request and is not counted.
+        unreadable = RoborockMessage(
+            protocol=RoborockMessageProtocol.RPC_REQUEST, payload=b"\x00not json"
+        )
+        await vacuum.mqtt_channel.publish(unreadable)
+        await vacuum.mqtt_channel.publish(
+            RoborockMessage(protocol=RoborockMessageProtocol.RPC_REQUEST)
+        )
+    finally:
+        vacuum.close()
+    assert vacuum.undecoded == [unreadable]
+    assert vacuum.sent == []
+    with pytest.raises(AssertionError, match="could not read 1 request"):
+        check_received(vacuum)
+
+
+async def test_unanswered_request_times_out(
+    hass: HomeAssistant, simulated: Simulated, freezer: FrozenDateTimeFactory
+) -> None:
+    # Answered on the RPC channel only: the map channel waits for map bytes
+    # that never come, as from a robot that keeps no maps of past cleans.
+    simulated.vacuum.handle("get_clean_record_map", lambda params: "ok")
+    map_content = simulated.coordinator.properties_api.map_content
+    # Not a task of hass: async_block_till_done would wait for it for good.
+    request = asyncio.ensure_future(
+        map_content.rpc_channel.send_command(
+            RoborockCommand.GET_CLEAN_RECORD_MAP, params={"start_time": 1765100000}
+        )
+    )
+    await hass.async_block_till_done()
+    assert not request.done()
+    assert ("get_clean_record_map", {"start_time": 1765100000}) in (
+        simulated.vacuum.sent
+    )
+    freezer.tick(timedelta(seconds=11))
+    async_fire_time_changed(hass)
+    with pytest.raises(RoborockException, match="timed out"):
+        await request
+    assert simulated.vacuum.unknown_commands() == []
+
+
+async def test_answer_map_frames_bytes_as_a_map(simulated: Simulated) -> None:
+    vacuum = simulated.vacuum
+    data = vacuum.build_map_bytes()
+    vacuum.answer_map("get_clean_record_map", lambda params: data)
+    channel = simulated.coordinator.properties_api.map_content.rpc_channel
+    answer = await channel.send_command(
+        RoborockCommand.GET_CLEAN_RECORD_MAP, params={"start_time": 1765100000}
+    )
+    assert answer == data
+    assert vacuum.sent[-1] == ("get_clean_record_map", {"start_time": 1765100000})
+
+
+async def test_answer_blob_frames_bytes_as_a_photo(simulated: Simulated) -> None:
+    picture = PNG + b"made-up picture"
+    # One block of type 3 (the picture): type, header size, payload size.
+    block = struct.pack("<HHI", 3, 8, len(picture)) + picture
+    asked: list[object] = []
+
+    def build(params: object) -> bytes:
+        asked.append(params)
+        return block
+
+    simulated.vacuum.answer_blob("get_photo", build)
+    trait = simulated.coordinator.properties_api.obstacle_photos
+    photo = await trait.get_photo("made_up_photo_1")
+    assert photo.image_content == picture
+    methods = [m for m, _ in simulated.vacuum.sent]
+    assert methods[-2:] == ["get_random_pkey", "get_photo"]
+    (params,) = asked
+    assert params["data_filter"] == {"img_id": "made_up_photo_1", "type": 1}
+
+
+@pytest.mark.parametrize("run", [1, 2])
+async def test_two_setups_in_one_session(
+    hass: HomeAssistant, simulated: Simulated, run: int
+) -> None:
+    # A smoke test: the second of two setups in one session (same device id)
+    # has its entities too, and its requests the same ids as the first: the
+    # fixture starts python-roborock's request counter anew for each test.
+    assert hass.states.get(simulated.vacuum_entity_id) is not None
+    assert hass.states.get(simulated.map_entity_id) is not None
+    assert len(simulated.entry.runtime_data) == 1
+    assert simulated.vacuum.request_ids[0] == FIRST_REQUEST_ID
+
+
+async def test_entity_ids(hass: HomeAssistant, simulated: Simulated) -> None:
+    assert simulated.vacuum_entity_id == "vacuum.demo_robot"
+    assert simulated.map_entity_id == "image.demo_robot_downstairs"
+    assert hass.states.get("vacuum.demo_robot") is not None
+    assert hass.states.get("image.demo_robot_downstairs") is not None
+
+
+async def test_wait_in_vain_says_what_it_waited_for(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    # The loop's clock is frozen, so the limit is kept by a thread's timer.
+    never = asyncio.Event()
+    with pytest.raises(AssertionError, match=r"waited 0\.05 s in vain for a sign"):
+        await within(never.wait(), lambda: "a sign", seconds=0.05)
+    assert await within(asyncio.sleep(0, "done"), lambda: "a sleep") == "done"

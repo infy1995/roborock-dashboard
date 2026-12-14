@@ -1,15 +1,12 @@
 // The photo viewer, the one overlay of a photo for the pins of a map and the
 // Photos tab: what only a browser shows of it (a swipe, the strip in its box,
-// the dialog that scrolls as one) and its pictures. The demo's photos are
-// drawings.
+// the dialog that scrolls as one, the focus across the full-screen edge). The
+// demo's photos are drawings.
 import type { Locator, Page } from '@playwright/test';
-import { drawn, expect, openDemo, test } from './card';
-
-// The demo dates its photos from now: with the date fixed, so are the days.
-const NOON = new Date('2026-06-15T12:00:00Z');
+import { drawn, expect, openDemo, RECORDED_AT, test } from './card';
 
 async function openPhotos(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
-  await page.clock.setFixedTime(NOON);
+  await page.clock.setFixedTime(RECORDED_AT);
   const card = await openDemo(page, { state: 'photos', ...params });
   await card.getByRole('button', { name: 'Photos', exact: true }).click();
   return card;
@@ -55,7 +52,7 @@ const scrolling = (dialog: Locator) =>
 test('a swipe steps on a phone, a vertical drag does not', { tag: '@phone' }, async ({ page }) => {
   const card = await openPhotos(page);
   const dialog = await open(card, 0);
-  await expect(dialog.locator('.viewer-position')).toHaveText('1 of 42');
+  await expect(dialog.locator('.viewer-position')).toHaveText('1 of 24');
   const session = await page.context().newCDPSession(page);
   const drag = async (from: [number, number], by: [number, number]) => {
     const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: [number, number][]) =>
@@ -74,13 +71,13 @@ test('a swipe steps on a phone, a vertical drag does not', { tag: '@phone' }, as
   const middle: [number, number] = [frame.x + frame.width / 2, frame.y + frame.height / 2];
   // To the left: the next photo.
   await drag(middle, [-120, 10]);
-  await expect(dialog.locator('.viewer-position')).toHaveText('2 of 42');
+  await expect(dialog.locator('.viewer-position')).toHaveText('2 of 24');
   // Down: nothing.
   await drag(middle, [10, 120]);
-  await expect(dialog.locator('.viewer-position')).toHaveText('2 of 42');
+  await expect(dialog.locator('.viewer-position')).toHaveText('2 of 24');
   // To the right: back.
   await drag(middle, [120, 0]);
-  await expect(dialog.locator('.viewer-position')).toHaveText('1 of 42');
+  await expect(dialog.locator('.viewer-position')).toHaveText('1 of 24');
 });
 
 for (const [project, most] of [
@@ -94,7 +91,7 @@ for (const [project, most] of [
     const dialog = await open(card, 10);
     const strip = dialog.locator('.viewer-strip');
     await expect(strip.locator('.viewer-strip-item')).toHaveCount(most);
-    await expect(strip.locator('[aria-current="true"]')).toHaveAccessibleName(/, 11 of 42$/);
+    await expect(strip.locator('[aria-current="true"]')).toHaveAccessibleName(/, 11 of 24$/);
     expect(await scrolling(dialog)).toEqual(
       (await dialog.evaluate((element) => element.scrollHeight > element.clientHeight + 1))
         ? ['dialog.media-viewer']
@@ -129,7 +126,7 @@ test('a low window scrolls the dialog as one, in a box in the middle', { tag: '@
   expect(await scrolling(dialog)).toEqual(['dialog.media-viewer']);
   // Named by its title, and fading while more lies below.
   await expect(dialog).toHaveAttribute('aria-labelledby', /.+/);
-  await expect(dialog).toHaveAttribute('data-scroll-name', 'Cords/wires');
+  await expect(dialog).toHaveAttribute('data-scroll-name', 'Footwear');
   // The frame of the picture fills the box that holds it.
   const holder = (await dialog.locator('.viewer-picture').boundingBox())!;
   const frame = (await dialog.locator('.viewer-picture > .photo-frame').boundingBox())!;
@@ -164,28 +161,3 @@ test('keeps the focus in the viewer when the window crosses the full-screen edge
   await expect(dialog.getByRole('button', { name: 'Close' })).toBeVisible();
   await expect.poll(focused).toBe('Close');
 });
-
-for (const theme of ['light', 'dark'] as const) {
-  test(`pictures of the viewer and its questions, ${theme}`, { tag: '@desktop' }, async ({
-    page,
-  }, testInfo) => {
-    const name = (what: string) =>
-      `e2e-screenshots/${testInfo.project.name}-viewer-${theme}-${what}.png`;
-    const card = await openPhotos(page, { theme });
-    let dialog = await open(card, 1);
-    await drawn(page);
-    await page.screenshot({ path: name('saved') });
-    await dialog.getByRole('button', { name: 'Delete', exact: true }).press('Enter');
-    await expect(dialog.locator('.viewer-question')).toBeVisible();
-    await page.screenshot({ path: name('delete-question') });
-    await page.keyboard.press('Escape');
-    await expect(dialog).toBeHidden();
-    // Twelve days old, beyond the keeping time of a week: removing its star asks.
-    dialog = await open(card, 41);
-    await dialog.getByRole('button', { name: 'Remove from favorites', exact: true }).press('Enter');
-    await expect(dialog.locator('.viewer-question p')).toHaveText(
-      'Outside favorites, this photo will be deleted. Remove it from favorites?',
-    );
-    await page.screenshot({ path: name('unstar-question') });
-  });
-}

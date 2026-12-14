@@ -30,12 +30,12 @@ def test_a_changed_card_needs_a_browser_test(path):
 
 
 def test_a_changed_browser_test_passes():
-    assert check_e2e.check([], [*CARD, "card/e2e/states.spec.ts"]) is None
+    assert check_e2e.check([], [*CARD, "card/e2e/zoom.spec.ts"]) is None
 
 
 @pytest.mark.parametrize(
     "path",
-    ["e2e/states.spec.ts", "card/e2e-screenshots/a.png", "card/playwright.config.ts"],
+    ["e2e/zoom.spec.ts", "card/e2e-screenshots/a.png", "card/playwright.config.ts"],
 )
 def test_only_files_of_the_browser_tests_count(path):
     assert check_e2e.check([], [*CARD, path]) is not None
@@ -84,7 +84,7 @@ def _inputs(tmp_path, labels, files, author="someone"):
 
 
 def test_main_passes_with_a_browser_test(tmp_path):
-    files = [*CARD, "card/e2e/states.spec.ts"]
+    files = [*CARD, "card/e2e/zoom.spec.ts"]
     assert check_e2e.main(_inputs(tmp_path, [], files)) == 0
 
 
