@@ -115,7 +115,7 @@
       "width": 1440,
       "height": 900,
       "stage": "later",
-      "later": "The rooms of a running room clean in colour and the other rooms dimmed on the map; read-only, only while a room clean runs; the room in the state pill (Cleaning · Hallway).",
+      "later": "The rooms of a running room clean in colour and the other rooms dimmed on the map; read-only, only while a room clean runs; the Clean section first in List (Suction, Water, Pause, End and go to the dock) and the room in the state pill (Cleaning · Hallway).",
       "demo": null
     },
     {

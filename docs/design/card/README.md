@@ -29,7 +29,7 @@ The map, in "Now" and in "History", is drawn straight on the card, with no
 panel of its own behind it and no frame radius; its zoom pill sits inside it. A box of the zones that scrolls fades out over its
 last 24 px, to what lies behind it, while more lies below it; a board draws
 that (a mask on the scrolling region) exactly where its own region holds more
-than it shows, as it stands: the list of `now-cleaning-wide` (with the
+than it shows, as it stands: the list of `now-cleaning-wide` and `now-cleaning-rooms-wide` (with the
 controls' Clean section of a later stage), `now-cleaning-medium`,
 `now-no-map-medium`, `now-docked-wide`, `now-docked-zones-wide`,
 `now-docked-medium` and `now-docked-cramped-medium`, the timeline of
@@ -90,7 +90,8 @@ the card does not have them yet, so a comparison skips them:
   in `now-docked-wide`, `now-docked-medium`, `now-docked-cramped-medium` and
   `now-docked-zones-wide`, and in its running form (Suction, Water, Pause, End
   and go to the dock) in `now-cleaning-wide`, `now-cleaning-medium`,
-  `now-cleaning-section-wide` and `now-no-map-medium`;
+  `now-cleaning-section-wide`, `now-cleaning-rooms-wide` and
+  `now-no-map-medium`;
   `now-controls-states-wide`, `now-paused-phone` and
   `now-zones-fullscreen-phone` as a whole;
 - the room being cleaned in the state pill ("Cleaning · Hallway"), on every
@@ -135,7 +136,9 @@ redraws a board only for a state it adds.
   While a clean runs or is paused, What to clean is hidden, the rows are the
   ones the robot takes during a clean (Suction, Water), Pause or Resume stands
   where Clean stood and "End and go to the dock" where To the dock stood.
-- **A phone and a narrow card** (`now-*-phone`, `now-cleaning-section-narrow`):
+- **A phone and a narrow card** (`now-docked-phone`, `now-docked-zones-phone`,
+  `now-cleaning-phone`, `now-paused-phone`, `now-no-map-phone`,
+  `now-cleaning-section-narrow`):
   the action row stands right under the map (under the No map notice without
   one): Clean and a round To the dock, or Pause or Resume and "End and go to the
   dock". The Clean section follows it: What to clean while docked or idle, and
@@ -144,8 +147,9 @@ redraws a board only for a state it adds.
 - **The station**: its buttons (Empty the bin, Wash the mop, Dry the mop, and
   the Stop of the one that runs) are the last row of the Dock section, at
   every width, only where core has the dock's switch.
-- **The map**: Rooms makes a tap on a room choose it, numbered in order, on the
-  map in its place at every width. Zones draws the zones on the map in its
+- **The map**: Rooms makes a tap on a room choose it, on the map in its place at
+  every width; where the robot cleans rooms in a chosen order, each chosen room
+  gets its number, otherwise the chosen rooms are only marked. Zones draws the zones on the map in its
   place on wide and medium screens (`now-docked-zones-wide`); on a phone the
   map in the tab shows them read-only with Edit zones, which opens the map full
   screen to draw them (`now-zones-fullscreen-phone`).
@@ -186,6 +190,7 @@ guard.
 | [now-cleaning-phone](now-cleaning-phone.html) | Now on a phone | 390 wide | `cleaning`, card | now |
 | [now-cleaning-section-narrow](now-cleaning-section-narrow.html) | Now in a narrow section of a dashboard | 1440 wide page, card 500 wide | `cleaning`, card, 500 px wide in a 900 px window | now |
 | [now-cleaning-section-wide](now-cleaning-section-wide.html) | Now in a wide section of a dashboard, medium arrangement | 1440×1487, card 1200 wide | `cleaning`, card, 1200 px wide in a 900 px window; the card view in a wide section uses the medium arrangement | now |
+| [now-paused-phone](now-paused-phone.html) | Now paused, phone | 390 wide | none | later |
 | [now-no-map-medium](now-no-map-medium.html) | Now without a map, medium layout | 900×1000 | `no-map`, panel | now |
 | [now-no-map-phone](now-no-map-phone.html) | Now without a map, phone | 390 wide | `no-map`, card | now |
 | [now-docked-wide](now-docked-wide.html) | Now, docked | 1440×900 | `long-clean`, panel | now |
@@ -195,7 +200,6 @@ guard.
 | [now-docked-zones-wide](now-docked-zones-wide.html) | Now docked, zones | 1440×900 | `long-clean`, panel | now |
 | [now-docked-zones-phone](now-docked-zones-phone.html) | Now docked, zones, phone | 390 wide | `long-clean`, card | now |
 | [now-cleaning-rooms-wide](now-cleaning-rooms-wide.html) | Now, cleaning, the rooms of the clean | 1440×900 | none | later |
-| [now-paused-phone](now-paused-phone.html) | Now paused, phone | 390 wide | none | later |
 | [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 390×844 | none | later |
 | [now-zones-fullscreen-phone](now-zones-fullscreen-phone.html) | Zones, full screen on a phone | 390×844 | none | later |
 | [now-controls-states-wide](now-controls-states-wide.html) | Now, the states of the controls | 1440 wide | none | later |
