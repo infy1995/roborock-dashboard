@@ -42,7 +42,7 @@ class DashboardEntity(Entity):
     @property
     def available(self) -> bool:
         """Available exactly when core's entities of the vacuum are."""
-        return self._manager.core_available
+        return self._manager.entities_available
 
     async def async_added_to_hass(self) -> None:
         """Listen until the entity is removed."""

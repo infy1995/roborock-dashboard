@@ -701,17 +701,23 @@ holds back the history, photo and past map requests, and its opposite is
 `VacuumManager.core_available` (any other value counts as available, as for
 those gates): the vacuum is available, as core's own `CoordinatorEntity`
 entities of it are, and live reads may start. Every
-`DashboardEntity` reports `core_available` as its `available` (read live, so an
-entity added during an outage is unavailable at once) and registers one
-availability hook, `add_availability_listener`. The manager calls the hooks from
-`_on_update`, inside its `try`, only when `core_available` changed since the
-last update (taken at the start, so the first update is no change), with one
-debug line each way; core calls its listeners on each such flip. Each entity then
-writes its state. On the flip to unavailable, before the hooks, the manager
-abandons the live read in flight (`_abandon_live_read`, as a new clean does):
-nothing of it counts as handled in `HandledEvents`, its throttle slot is given
-back, and if it was the closing read (`_refresh_final`) `final_pending` is set
-again. Its steps therefore come as one batch with the first read after the
+`DashboardEntity` reports `entities_available` as its `available` and registers
+one availability hook, `add_availability_listener`. The manager calls the hooks
+from `_on_update`, inside its `try`, only when `core_available` changed since the
+last update (taken at the start, so the first update is no change, and an
+entity added during an outage is unavailable at once), with one debug line each
+way; core calls its listeners on each such flip. Each entity then writes its
+state. `entities_available` is that value as last seen, not the live flag: the
+flag can turn `False` without a listener call (a failed refresh that overlapped
+a device push, whose notification core suppresses as the flag was `False` when
+it started), and core's entities keep showing the vacuum as available until the
+next call. Ours do the same, so no state is written as `unavailable` that no hook
+undoes, and a held record is never left behind by a return that is no observed
+change. Live reads still use the live flag. On the flip to unavailable, before
+the hooks, the manager abandons the live read in flight (`_abandon_live_read`,
+as a new clean does): nothing of it counts as handled in `HandledEvents`, its
+throttle slot is given back, and if it was the closing read (`_refresh_final`)
+`final_pending` is set again. Its steps therefore come as one batch with the first read after the
 return, for "Clean timeline" and the sensors alike, and no live event reaches
 an entity while unavailable. A history request is not abandoned: a record that
 arrives then is held by "Clean finished" in memory (lost on a restart or a

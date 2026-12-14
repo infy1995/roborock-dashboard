@@ -366,3 +366,29 @@ async def test_a_read_that_already_finished_is_not_abandoned(
     assert not manager._activity.final_pending
     assert "abandoned" not in caplog.text
     manager._task = None
+
+
+async def test_a_silent_failure_neither_holds_a_record_nor_writes_unavailable(
+    hass: HomeAssistant, make_roborock_entry
+) -> None:
+    """A failed refresh that overlapped a device push calls no listener.
+
+    Core's coordinator then reads as failed while its entities, and ours, still
+    show the vacuum as available, until the next update calls the listeners.
+    """
+    core, manager = await _setup(hass, make_roborock_entry)
+    changes = async_capture_events(hass, EVENT_STATE_CHANGED)
+    core.last_update_success = False  # no listener is called
+    # A record of a request in flight, and the steps of a read in flight.
+    manager.history._notify((_record(BASE),), False)
+    manager._notify((room_event(CleanTimelineEventType.segment_enter, 7, BASE),))
+    await hass.async_block_till_done()
+    assert not manager.core_available  # no live read starts meanwhile
+    set_update_success(core, True)  # the next success calls the listeners
+    await hass.async_block_till_done()
+
+    assert STATE_UNAVAILABLE not in {c.data["new_state"].state for c in changes}
+    states = _states(hass)
+    assert states["clean_finished"].attributes["record_id"] == BASE
+    assert states["clean_timeline"].attributes["event_type"] == "segment_enter"
+    assert STATE_UNAVAILABLE not in {s.state for s in states.values()}

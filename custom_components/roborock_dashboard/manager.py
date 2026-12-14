@@ -149,8 +149,8 @@ class VacuumManager:
         self._listeners: list[LiveListener] = []
         self._availability_listeners: list[Callable[[bool], None]] = []
         # ``core_available`` as last seen, so that the entities hear of a change
-        # only; ``None`` before the start.
-        self._was_available: bool | None = None
+        # only; taken again at the start.
+        self._was_available = self.core_available
         self._unsubscribe_updates: Callable[[], None] | None = None
         self._stopped = False
         # The one refresh in flight, if any (a request per vacuum at a time).
@@ -466,6 +466,20 @@ class VacuumManager:
         gates: an odd value never holds back what the history still reads.
         """
         return read_attr(self.coordinator, "last_update_success") is not False
+
+    @property
+    def entities_available(self) -> bool:
+        """Whether the vacuum's entities are available.
+
+        That is ``core_available`` as last seen: when the manager was made, at
+        its start and on each core update. Core's entities write their state
+        only when the coordinator calls its listeners, and so do the
+        availability hooks. The flag can change without such a call (a failed
+        refresh that overlapped a device push), so the entities follow what was
+        seen: every state they write agrees with the last one written, and a
+        record held during an outage is always fired by the change that ends it.
+        """
+        return self._was_available
 
     def add_availability_listener(
         self, listener: Callable[[bool], None]
