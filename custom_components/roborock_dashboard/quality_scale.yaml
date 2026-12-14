@@ -4,10 +4,11 @@ rules:
     status: exempt
     comment: The integration has no actions.
   appropriate-polling:
-    status: todo
-    comment: Reads start on core's coordinator updates and have no timer of their own,
-      but the minimum time between live reads is an option (Live refresh
-      interval); the rule wants an interval chosen by the developer.
+    status: done
+    comment: Reads follow core's coordinator updates (every 15 s on a local connection,
+      30 s on a cloud one, while a clean runs), and have no timer of their own.
+      While a clean runs and the dock works after it they are at least 15 s
+      apart, apart from one read when the clean ends and one when reading stops.
   brands:
     status: done
     comment: The icons and logos are in the brand folder of the integration.

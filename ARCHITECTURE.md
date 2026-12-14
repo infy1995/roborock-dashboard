@@ -117,11 +117,12 @@ timeline. The first other answer ends that check, so the clean's own task end
 counts.
 
 During a clean and in the tail after it, it asks its source for the live
-timeline, throttled by the option "Live refresh interval". The tail lasts until
-the robot has shown no dock activity for `LIVE_TAIL_QUIET_SECONDS`, at most
-`LIVE_TAIL_MAX_SECONDS` after the clean. One read right after the clean and one
-when the tail ends skip the throttle. The manager has no timers of its own, so
-the tail also ends on a coordinator update.
+timeline at core's pace, at least `LIVE_INTERVAL_SECONDS` (15 s) apart. The
+tail lasts until the robot has shown no dock activity for
+`LIVE_TAIL_QUIET_SECONDS`, at most `LIVE_TAIL_MAX_SECONDS` after the clean.
+One read right after the clean and one when the tail ends skip the throttle.
+The manager has no timers of its own, so the tail also ends on a coordinator
+update.
 
 A read started in the tail also decides the history gate: it opens if the
 timeline holds a `task_end` that was not among the events known when the clean
