@@ -25,10 +25,13 @@ LIVE_TAIL_MAX_SECONDS = 900
 # A clean seen from the state only (core has not set ``in_cleaning`` yet) is
 # dropped when it stays paused or in error this long after it last cleaned.
 STATE_CLEAN_PAUSE_MAX_SECONDS = 120
-# A failed clean record request: how long to wait before asking for that record
-# again, and how many times it is asked again in one Home Assistant run.
+# A failed clean record or timeline request: how long to wait before asking for
+# it again, and how many times it is asked again before it is given up.
 RECORD_RETRY_SECONDS = 1800
 RECORD_MAX_RETRIES = 3
+# A record or timeline given up is asked again in the background this long after
+# its last failure, while the robot lists it; a client's open asks it sooner.
+RECORD_GIVEN_UP_RETRY_SECONDS = 21600
 HISTORY_SAVE_DELAY = 10
 # A live timeline read that is due waits for the history request in flight up
 # to this long after the request started; then the request yields to it.

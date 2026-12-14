@@ -20,15 +20,21 @@ _LOGGER = logging.getLogger(f"{__package__}.history")
 class HistoryCache:
     """The cached records of one vacuum, their timelines and what is known of ids.
 
-    ``given_up`` tells which ids are not requested any more.
+    ``given_up`` tells which ids failed too often, which ``complete`` leaves
+    out; ``resting`` which of them are not requested in the background now.
     """
 
     def __init__(
-        self, duid: str, retention: int, given_up: Callable[[int], bool]
+        self,
+        duid: str,
+        retention: int,
+        given_up: Callable[[int], bool],
+        resting: Callable[[int], bool],
     ) -> None:
         self.duid = duid
         self.retention = retention
         self._given_up = given_up
+        self._resting = resting
         self.records: dict[int, CleanRecordDetail] = {}
         # Ids that are never announced. None until a history exists: the ids the
         # robot lists first become the silent backlog.
@@ -73,7 +79,10 @@ class HistoryCache:
         return len(set(listed) - set(self.wanted(listed)) - self.records.keys())
 
     def fill_pending(self, missing: list[int]) -> bool:
-        """Whether one of the missing ids belongs to the silent backlog."""
+        """Whether one of the missing ids belongs to the silent backlog.
+
+        A given-up id does not count, also once it is asked again later.
+        """
         known = self.known or set()
         return any(i in known and not self._given_up(i) for i in missing)
 
@@ -83,7 +92,7 @@ class HistoryCache:
         First those to be announced, oldest first, then the silent ones, newest
         first.
         """
-        missing = [i for i in self.missing(listed) if not self._given_up(i)]
+        missing = [i for i in self.missing(listed) if not self._resting(i)]
         known = self.known or set()
         news = [i for i in reversed(missing) if i not in known]
         return news + [i for i in missing if i in known]
@@ -94,7 +103,7 @@ class HistoryCache:
         Like every request, one needs the robot to list the id now.
         """
         again = self.reread.intersection(listed)
-        return [i for i in sorted(again) if not self._given_up(i)]
+        return [i for i in sorted(again) if not self._resting(i)]
 
     def drop_unlisted(self, listed: list[int]) -> bool:
         """Forget second reads of records the robot no longer lists."""

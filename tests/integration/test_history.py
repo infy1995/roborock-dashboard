@@ -503,7 +503,6 @@ async def test_failing_id_is_retried_after_thirty_minutes_three_times(
     source = FakeRecords(*ids(2))
     source.failing = {BASE + 2}
     history = await load(hass, source)
-    calls = listen(history)
     assert await history.async_fetch_next() is None
     await history.async_fetch_next()  # the next id is not held up
     assert source.calls == [BASE + 2, BASE + 1]
@@ -513,11 +512,54 @@ async def test_failing_id_is_retried_after_thirty_minutes_three_times(
         clock.now += 1
         await history.async_fetch_next()
     assert source.calls.count(BASE + 2) == 4  # the first try and three retries
-    clock.now += 100_000
+    assert f"record {BASE + 2} failed (attempt 4): TimeoutError" in caplog.text
+    assert "SECRET" not in caplog.text
+    assert DUID not in caplog.text
+    assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
+    await history.async_stop()
+
+
+async def test_a_given_up_record_is_asked_again_every_six_hours(
+    hass: HomeAssistant, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    source = FakeRecords(*ids(2))
+    source.failing = {BASE + 2}
+    history = await load(hass, source)
+    calls = listen(history)
+    changes: list[bool] = []
+    history.add_change_listener(lambda: changes.append(history.complete))
+    await drain(history, 2)
+    for _ in range(3):
+        clock.now += 1800
+        await drain(history, 2)
+    assert source.calls.count(BASE + 2) == 4
+    assert history.complete
+    assert changes == [False, True]  # the other record, then complete
+    caplog.clear()
+    # Not before six hours after the last failure, however many updates come.
+    clock.now += 21599
     await drain(history)
     assert source.calls.count(BASE + 2) == 4
-    assert calls == [([BASE + 1], True)]
-    assert f"record {BASE + 2} failed (attempt 4 of 4): TimeoutError" in caplog.text
+    assert history_log(caplog) == []
+    clock.now += 1
+    assert history.complete  # also while it is due again
+    await drain(history)
+    assert source.calls.count(BASE + 2) == 5  # one request, then six hours again
+    assert history.complete
+    assert changes == [False, True]
+    assert history_log(caplog) == [
+        f": record {BASE + 2} was given up; asking again",
+        f": fetching record {BASE + 2}",
+        f": record {BASE + 2} failed (attempt 5): TimeoutError",
+        f": giving up on record {BASE + 2} after 5 attempts; it is asked again in "
+        "6 hours at the earliest, or when a client opens it",
+    ]
+    clock.now += 21600
+    source.failing = set()
+    await drain(history)
+    assert source.calls.count(BASE + 2) == 6
+    assert calls == [([BASE + 1], True), ([BASE + 2], True)]
+    assert hass.data[record_retries_module.FAILURES][KEY] == {}
     assert "SECRET" not in caplog.text
     assert DUID not in caplog.text
     assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
@@ -1482,7 +1524,7 @@ async def test_retries_and_giving_up_are_logged_once(
     await drain(history, 5)
     assert history_log(caplog) == [
         f": fetching record {BASE}",
-        f": record {BASE} failed (attempt 1 of 4): TimeoutError",
+        f": record {BASE} failed (attempt 1): TimeoutError",
         f": record {BASE} will be asked again in 30 minutes at the earliest",
         ": 1 records pending, fetch waits: waiting for retry",
     ]
@@ -1494,8 +1536,9 @@ async def test_retries_and_giving_up_are_logged_once(
     await drain(history, 5)
     assert history_log(caplog) == [
         f": fetching record {BASE}",
-        f": record {BASE} failed (attempt 4 of 4): TimeoutError",
-        f": giving up on record {BASE} after 4 attempts until Home Assistant restarts",
+        f": record {BASE} failed (attempt 4): TimeoutError",
+        f": giving up on record {BASE} after 4 attempts; it is asked again in 6 hours "
+        "at the earliest, or when a client opens it",
         ": first fill finished, 0 cached",
     ]
     await history.async_stop()
@@ -1687,9 +1730,40 @@ async def test_a_wait_is_logged_again_after_nothing_was_pending(
         await history.async_ensure(BASE)
         clock.now += 1800
     caplog.clear()
-    assert await history.async_ensure(BASE) is None
     history.async_note_wait("clean begin unknown")  # a given up record is not pending
-    assert history_log(caplog) == [f": record {BASE} not requested: given up"]
+    assert history_log(caplog) == []
+    await history.async_stop()
+
+
+async def test_an_open_asks_a_given_up_record_once_before_six_hours(
+    hass: HomeAssistant, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    source = FakeRecords(BASE)
+    source.failing = {BASE}
+    history = await load(hass, source)
+    for _ in range(4):
+        await history.async_ensure(BASE)
+        clock.now += 1800
+    assert source.calls == [BASE] * 4
+    assert history.complete
+    caplog.clear()
+    assert await history.async_ensure(BASE) is None
+    assert source.calls == [BASE] * 5
+    # The retry delay still holds for the next open.
+    assert await history.async_ensure(BASE) is None
+    assert source.calls == [BASE] * 5
+    assert history_log(caplog) == [
+        f": record {BASE} was given up; asking again",
+        f": fetching record {BASE}",
+        f": record {BASE} failed (attempt 5): TimeoutError",
+        f": giving up on record {BASE} after 5 attempts; it is asked again in 6 hours "
+        "at the earliest, or when a client opens it",
+        f": record {BASE} not requested: waiting for retry",
+    ]
+    clock.now += 1800
+    source.failing = set()
+    assert await history.async_ensure(BASE) is not None
+    assert hass.data[record_retries_module.FAILURES][KEY] == {}
     await history.async_stop()
 
 
@@ -1956,7 +2030,56 @@ async def test_a_failed_early_request_waits_for_the_dock_and_costs_nothing(
         await history.async_fetch_next()
         clock.now += 1800
     assert source.calls.count(BASE + 1) == 4
-    assert "attempt 1 of 4" in caplog.text
+    assert "attempt 1)" in caplog.text
+    await history.async_stop()
+
+
+async def test_a_given_up_record_due_again_waits_for_the_end_of_the_dock_work(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    source = FakeRecords(BASE)
+    source.failing = {BASE}
+    history = await load(hass, source)
+    for _ in range(4):
+        await history.async_fetch_next()
+        clock.now += 1800
+    assert source.calls == [BASE] * 4
+    clock.now += 21600
+    # Due again, but not asked while the dock works ...
+    for _ in range(3):
+        assert await history.async_fetch_next(early=True) is None
+        clock.now += 60
+    assert source.calls == [BASE] * 4
+    # ... then once after it, and not again for six hours.
+    await drain(history, 5)
+    clock.now += 600
+    await drain(history, 5)
+    assert source.calls == [BASE] * 5
+    await history.async_stop()
+
+
+@pytest.mark.usefixtures("existing")
+async def test_a_given_up_second_read_is_asked_again_after_six_hours(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    source = FakeRecords(BASE)
+    history = await load(hass, source)
+    assert await history.async_fetch_next(early=True) is not None  # news, early
+    source.failing = {BASE}
+    for _ in range(4):
+        await history.async_fetch_next()
+        clock.now += 1800
+    assert source.calls == [BASE] * 5  # the early read and four second reads
+    assert history.get(BASE) is not None
+    assert not history.is_final(BASE)
+    clock.now += 21600 - 1800 - 1
+    await drain(history, 5)
+    assert source.calls == [BASE] * 5
+    clock.now += 1
+    source.failing = set()
+    await drain(history, 5)
+    assert source.calls == [BASE] * 6
+    assert history.is_final(BASE)
     await history.async_stop()
 
 

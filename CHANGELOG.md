@@ -53,6 +53,12 @@ changes bump the minor version.
   themselves; another clean's map when it is opened again. Selecting an
   obstacle whose photo did not come now says that the vacuum is busy, not that
   there is no photo: try again later.
+- **A clean whose record or steps could not be read is asked again every six
+  hours.** Before, after four failed tries it was not asked again until Home
+  Assistant restarted. Now the history asks it again six hours after the last
+  failure, as long as the robot still lists the clean. Opening a clean on the
+  card asks its steps again sooner: at most every 30 minutes, not for the clean
+  in progress and not while the dock still works after a clean.
 
 ### Fixed
 

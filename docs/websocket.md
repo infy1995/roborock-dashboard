@@ -204,7 +204,7 @@ null):
 | --- | --- |
 | `ready` | The timeline was read. It may have no steps. |
 | `pending` | Not read yet. Also while the robot's list of past cleans is empty or cannot be read. |
-| `unavailable` | It will not be read: the record is not kept in the history, the robot's list no longer holds it, or reading it was given up after four failed attempts until Home Assistant restarts. |
+| `unavailable` | It will not be read, as the record is not kept in the history or the robot's list no longer holds it; or not soon, as reading it failed four times in a row: it is asked again 6 hours after the last failure, or when a client opens the record with `fetch`. |
 | `unsupported` | The robot reports no [timelines of past cleans](entities.md#robot-support). |
 
 A stored timeline stays `ready`, whatever the robot lists or supports now. A
@@ -248,8 +248,9 @@ Nothing is requested while:
   or past timeline, whether asked by the history or by a client;
 - the last update of the core Roborock integration failed;
 - the record, or the timeline, failed before and its retry is not due (30
-  minutes), or it was given up after four failed attempts until Home Assistant
-  restarts (records and timelines are counted apart);
+  minutes after the last failure; records and timelines are counted apart;
+  one given up after four failed attempts in a row is asked here too, without
+  the 6 hours after which the integration asks it again by itself);
 - the integration is starting or stopping.
 
 A stored record is then answered as it is. For one that is not stored, the

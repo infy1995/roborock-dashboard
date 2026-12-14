@@ -225,7 +225,7 @@ async def test_secrets_are_never_logged(
     assert len(entry.runtime_data[0].history.records()) == 1
     assert _debug(caplog, "...ABCD: fetching record 1700000002")
     assert _debug(caplog, "timeline of record 1700000002 fetched, 1 steps")
-    assert _debug(caplog, "record 1700000001 failed (attempt 1 of 4)")
+    assert _debug(caplog, "record 1700000001 failed (attempt 1)")
     api.command.send.reset_mock()
     secret_page = page(0, 2)
     secret_page["events"][0]["e"] = json.dumps({"1": secrets[5], "2": 6})

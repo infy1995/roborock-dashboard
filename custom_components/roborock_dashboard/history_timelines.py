@@ -41,13 +41,17 @@ class HistoryTimelines:
         cached = self._cache.records.keys() - self._cache.timelines.keys()
         return sorted(cached.intersection(listed), reverse=True)
 
-    def pending(self, listed: list[int]) -> list[int]:
-        """Return the missing ones that will still be requested, newest first."""
-        return [i for i in self.missing(listed) if not self.retries.given_up(i)]
+    def pending(self, listed: list[int], now: float) -> list[int]:
+        """Return the missing ones the background still requests, newest first.
+
+        A given-up one counts again once its long wait is over.
+        """
+        return [i for i in self.missing(listed) if not self.retries.resting(i, now)]
 
     def due(self, listed: list[int], now: float) -> list[int]:
         """Return the pending ones that may be requested now, newest first."""
-        return [i for i in self.pending(listed) if not self.retries.blocked(i, now)]
+        pending = self.pending(listed, now)
+        return [i for i in pending if not self.retries.blocked(i, now)]
 
     def add(self, record_id: int, events: Iterable[CleanTimelineEvent]) -> None:
         """Take the whole timeline of a cached record; it may have no steps."""

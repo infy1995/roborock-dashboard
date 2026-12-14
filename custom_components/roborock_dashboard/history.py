@@ -48,7 +48,8 @@ class CleanHistory:
 
     A new record read while the dock was still working ("early") is read once
     more after that work, when no missing record is due; one that waits for its
-    retry or is given up does not hold it back.
+    retry, or is given up and resting, does not hold it back. A given-up record
+    is not asked while the dock works, also when it is due again.
 
     On a robot that supports it, the timeline of each listed record is read too,
     once and never while the dock works; ``history_jobs.py`` has the order of all
@@ -62,7 +63,12 @@ class CleanHistory:
         self.duid = duid
         self.source = source
         self._retries = RecordRetries(hass, history_store_key(duid), duid)
-        self._cache = HistoryCache(duid, retention, self._retries.given_up)
+        self._cache = HistoryCache(
+            duid,
+            retention,
+            self._retries.given_up,
+            lambda i: self._retries.resting(i, time.monotonic()),
+        )
         self._timelines = HistoryTimelines(
             hass, history_store_key(duid), duid, self._cache
         )
@@ -207,11 +213,36 @@ class CleanHistory:
         return self._cache.timelines.get(record_id)
 
     def wants_timeline(self, record_id: int) -> bool:
-        """Whether the timeline of this cached record is still to be read."""
-        return record_id in self._timelines.pending(self._timeline_listed())
+        """Whether the background still reads the timeline of this cached record.
+
+        A given-up timeline is wanted again once its long wait is over.
+        """
+        pending = self._timelines.pending(self._timeline_listed(), time.monotonic())
+        return record_id in pending
+
+    def timeline_askable(self, record_id: int) -> bool:
+        """Whether a client's open may ask for the timeline of this cached record.
+
+        Any listed record without its timeline, also a given-up one.
+        """
+        return record_id in self._timelines.missing(self._timeline_listed())
+
+    def waits_for_retry(self, record_id: int) -> bool:
+        """Whether what an open of this id would ask waits for its retry delay.
+
+        That is the timeline of a cached record, else the record. Checked
+        before an open abandons another request, so that a refused open
+        abandons nothing.
+        """
+        cached = record_id in self._cache.records
+        retries = self._timelines.retries if cached else self._retries
+        return retries.waiting(record_id, time.monotonic())
 
     def timeline_given_up(self, record_id: int) -> bool:
-        """Whether a failed timeline is not requested again in this run."""
+        """Whether a failed timeline failed too often to be read in the usual turn.
+
+        It is asked again in the background after a long wait, or when opened.
+        """
         return self._timelines.retries.given_up(record_id)
 
     @property
@@ -318,7 +349,9 @@ class CleanHistory:
         again = 0 if early else len(self._allowed(self._rereads(), before, skip))
         timelines = len(
             self._allowed(
-                self._timelines.pending(self._timeline_listed()), before, skip
+                self._timelines.pending(self._timeline_listed(), time.monotonic()),
+                before,
+                skip,
             )
         )
         if early and not count:
@@ -404,8 +437,9 @@ class CleanHistory:
         timeline with another, both under the same lock. For a cached record only
         a timeline not read yet is fetched. Nothing is sent if the history is not
         ready, another request of it is in flight, the robot does not list the
-        id, the id is given up or waiting for its retry, or (``early``: the dock
-        still works) it waits for the end of that work, as every timeline does.
+        id, the id waits for its retry delay, or (``early``: the dock still
+        works) it waits for the end of that work, as every timeline does. A
+        given-up id is asked without its long wait: a client opened it.
         As with ``async_fetch_next``, the caller decides whether the vacuum is
         free. None only without a record (refused, failed or abandoned): a
         timeline that is refused or fails leaves the record.
@@ -478,11 +512,10 @@ class CleanHistory:
             reason = f"{self.request_kind} request in flight"
         elif not self.is_listed(record_id):
             reason = "not listed by the robot"
-        elif retries.given_up(record_id):
-            reason = "given up"
         elif dock is not None:
             reason = dock
-        elif retries.blocked(record_id, time.monotonic()):
+        # A given-up id is asked when a client opens it, without its long wait.
+        elif retries.waiting(record_id, time.monotonic()):
             reason = "waiting for retry"
         return reason
 
@@ -518,10 +551,19 @@ class CleanHistory:
         return [i for i in ids if (before is None or i < before) and i not in skip]
 
     def _due_pending(self, early: bool) -> list[int]:
-        """Return the pending ids that may be asked at this stage."""
+        """Return the pending ids that may be asked at this stage.
+
+        While the dock works, a given-up id waits for the end of that work even
+        when it is due again: an early failure counts nothing and would leave
+        it due at once afterwards.
+        """
         pending = self._cache.pending(self.listed_ids())
         if early:
-            return [i for i in pending if not self._retries.failed_early(i)]
+            return [
+                i
+                for i in pending
+                if not self._retries.failed_early(i) and not self._retries.given_up(i)
+            ]
         return pending
 
     def _rereads(self) -> list[int]:
@@ -560,6 +602,7 @@ class CleanHistory:
             self._retries.end_early_wait(record_id)
         # A cached record is only ever asked for to read it again.
         again = record_id in self._cache.records
+        self._retries.note_asked_again(record_id)
         _LOGGER.debug(
             "History of %s: reading record %s again after the dock work"
             if again
@@ -597,6 +640,7 @@ class CleanHistory:
         """Read the timeline of a cached record; the caller holds the lock."""
         begin = self._cache.records[record_id].begin
         self._progress.request_sent()
+        self._timelines.retries.note_asked_again(record_id)
         _LOGGER.debug(
             "History of %s: fetching timeline of record %s",
             short_id(self.duid),

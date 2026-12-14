@@ -984,11 +984,17 @@ class VacuumManager:
         a live read it yields to, a forced one or a stop abandons it. A cached record is
         returned whatever becomes of its timeline. None if the record cannot be
         had now. Raises ``RecordNotListed`` for an id that is neither cached nor
-        listed. The id of the clean in progress is never requested.
+        listed. The id of the clean in progress is never requested. A record or
+        timeline given up is asked too, once per call, without its long wait.
         """
         short = short_id(self.duid)
         if (record := self.history.get(record_id)) is not None:
-            if self.history.wants_timeline(record_id):
+            # An open may ask a given-up timeline; a re-read does not mention it.
+            if (
+                self.history.timeline_askable(record_id)
+                if fetch
+                else self.history.wants_timeline(record_id)
+            ):
                 # No past timeline while the dock works, though a record may be.
                 reason = (
                     (self._on_demand_blocker(record_id) or self._dock_work())
@@ -1023,9 +1029,19 @@ class VacuumManager:
 
         Checked before any request: ``async_ensure`` takes no ``before`` or
         ``skip``. ``skip`` does not apply on demand: a user may ask for any id
-        older than the clean in progress.
+        older than the clean in progress. The retry delay is checked here too,
+        so that an open the history would refuse abandons no other request.
         """
-        return self._in_progress(record_id) or self._record_blocker()
+        return (
+            self._in_progress(record_id)
+            or self._record_blocker()
+            or self._retry_wait(record_id)
+        )
+
+    def _retry_wait(self, record_id: int) -> str | None:
+        if self.history.waits_for_retry(record_id):
+            return "waiting for retry"
+        return None
 
     def _dock_work(self) -> str | None:
         return "the dock still works" if self._activity.in_tail else None
