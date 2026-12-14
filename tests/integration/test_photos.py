@@ -24,6 +24,7 @@ from custom_components.roborock_dashboard.const import (
     CONF_PHOTO_KEYS,
     CONF_SAVE_PHOTOS,
     DOMAIN,
+    HISTORY_YIELD_SECONDS,
     PHOTO_TURN_SECONDS,
 )
 from custom_components.roborock_dashboard.history_file import history_store_key
@@ -73,6 +74,7 @@ from tests.photo_robot import (
 from tests.timeline_helpers import BASE
 
 PACKAGE = "custom_components.roborock_dashboard"
+PHOTOS = [f"photo {photo_id}" for photo_id in IDS]
 PAUSED = f"Photo and map requests of {SHORT} paused for {{}} after {{}} timeouts"
 RESUMED = f"Photo and map requests of {SHORT} resumed: {{}}"
 PROBE = f"Photo and map requests of {SHORT}: the probe goes: {{}}"
@@ -124,8 +126,7 @@ async def test_one_job_per_photo(
 ) -> None:
     assert await setup.poll() == ["enabled"]
     assert setup.manager.photos.next_job() == ("photo", setup.robot.refs[0])
-    for photo_id in IDS:
-        assert await setup.poll() == [f"photo {photo_id}"]
+    assert await setup.poll() == PHOTOS
     # A saved photo gets no second job.
     assert setup.manager.photos.next_job() is None
     assert await setup.poll() == []
@@ -139,8 +140,8 @@ async def test_one_job_per_photo(
 async def test_a_failing_photo_does_not_hold_back_the_others(setup: Setup) -> None:
     setup.robot.errors["photo"] = [PhotoRefused("an error answer")]
     assert await setup.poll() == ["enabled"]
-    for index in (0, 1, 2, 0):  # the failed one again after the others
-        assert await setup.poll() == [f"photo {IDS[index]}"]
+    # The failed one again after the others.
+    assert await setup.poll() == [*PHOTOS, PHOTOS[0]]
     assert setup.store.knows(uid(0))
 
 
@@ -213,6 +214,22 @@ async def test_with_a_saved_photo_nothing_is_asked_for_the_tab(
     for _ in range(3):
         assert await setup.poll(seconds=700) == []
     assert TAB_QUESTION not in caplog.messages
+
+
+def failing_once(setup: Setup, result: Any):
+    """The store's next save raises or returns ``result``; later ones are real."""
+    add = setup.store.async_add
+    calls: list[None] = []
+
+    async def once(*args: Any) -> bool:
+        calls.append(None)
+        if len(calls) > 1:
+            return await add(*args)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    return patch.object(setup.store, "async_add", once)
 
 
 def pause_of(setup: Setup) -> RequestPause:
@@ -315,7 +332,7 @@ async def test_capture_off_asks_for_no_photo(
     assert heard == [True]
     setup.robot.enabled = True
     assert await setup.poll(seconds=601) == ["enabled"]
-    assert await setup.poll() == [f"photo {IDS[0]}"]
+    assert await setup.poll() == PHOTOS
     assert heard == [True, False]
     remove()
     remove()  # harmless again
@@ -347,7 +364,7 @@ async def test_a_failed_capture_check_is_asked_again_later(
     assert heard == []
     assert await setup.poll() == []
     assert await setup.poll(seconds=600) == ["enabled"]
-    assert await setup.poll() == [f"photo {IDS[0]}"]
+    assert await setup.poll() == PHOTOS
 
 
 async def test_a_capture_check_timeout_counts(setup: Setup) -> None:
@@ -365,8 +382,8 @@ async def test_a_success_between_timeouts_resets_the_count(setup: Setup) -> None
     setup.robot.errors["photo"] = [PhotoTimeout(), None, PhotoTimeout()]
     assert await setup.poll() == ["enabled"]
     assert await setup.poll() == [f"photo {IDS[0]}"]  # times out
-    assert await setup.poll() == [f"photo {IDS[1]}"]  # saved
-    assert await setup.poll() == [f"photo {IDS[2]}"]  # times out
+    # Saved, so the next goes at once and times out.
+    assert await setup.poll() == [f"photo {IDS[1]}", f"photo {IDS[2]}"]
     # The two that timed out wait for their turn again, and nothing pauses.
     assert await setup.poll() == []
     assert pause_of(setup).row == 1
@@ -440,8 +457,7 @@ async def test_a_photo_is_given_up_after_three_failures(
     setup.robot.refs = every[:1]
     setup.robot.errors["photo"] = [PhotoRefused("an error answer")] * 3
     assert await setup.poll() == ["enabled"]
-    for _ in range(3):
-        assert await setup.poll() == [f"photo {IDS[0]}"]
+    assert await setup.poll() == [PHOTOS[0]] * 3
     assert await setup.poll() == []
     failed = f"Obstacle photo of {SHORT} failed: code 49, PhotoRefused"
     assert caplog.messages.count(failed) == 3
@@ -450,7 +466,7 @@ async def test_a_photo_is_given_up_after_three_failures(
     # Nothing to fetch and no photo saved: asked for the Photos tab only.
     assert await setup.poll() == ["enabled"]
     setup.robot.refs = every
-    assert await setup.poll() == [f"photo {IDS[1]}"]
+    assert await setup.poll() == PHOTOS[1:]
 
 
 async def test_a_photo_that_cannot_be_written_counts_an_attempt(
@@ -459,14 +475,11 @@ async def test_a_photo_that_cannot_be_written_counts_an_attempt(
     """The robot answered: a failed write counts an attempt, as an error answer."""
     setup.robot.refs = setup.robot.refs[:2]
     assert await setup.poll() == ["enabled"]
-    with patch.object(PhotoStore, "async_add", AsyncMock(side_effect=OSError)):
-        assert await setup.poll() == [f"photo {IDS[0]}"]
+    with failing_once(setup, OSError()):
+        assert await setup.poll() == [PHOTOS[0], PHOTOS[1], PHOTOS[0]]
     assert f"Obstacle photo of {SHORT} failed: code 49, OSError" in caplog.messages
     assert AGAIN.format("5 min") not in caplog.messages
-    assert not setup.store.knows(uid(0))
     assert setup.hass.data[photos_module.PHOTO_RUN].attempts[VACUUM] == {uid(0): 1}
-    assert await setup.poll() == [f"photo {IDS[1]}"]
-    assert await setup.poll() == [f"photo {IDS[0]}"]
     assert setup.store.knows(uid(0))
 
 
@@ -476,18 +489,18 @@ async def test_a_photo_the_store_did_not_save_is_not_called_saved(
     setup.robot.errors["photo"] = [PhotoTimeout(), None, PhotoTimeout()]
     assert await setup.poll() == ["enabled"]
     assert await setup.poll() == [f"photo {IDS[0]}"]  # times out
-    with patch.object(PhotoStore, "async_add", AsyncMock(return_value=False)):
-        assert await setup.poll() == [f"photo {IDS[1]}"]
+    # Not saved, so asked again at once; that request times out.
+    with failing_once(setup, False):
+        assert await setup.poll() == [PHOTOS[1], PHOTOS[1]]
     not_saved = f"Obstacle photo of {SHORT} not saved: already known or no store"
     assert not_saved in caplog.messages
     saved = f"Obstacle photo of {SHORT} saved: code 49, accuracy None"
     assert saved not in caplog.messages
     # No attempt of that photo; the picture came, which ends the row of
-    # timeouts as a saved one does: a tap may be given it from memory.
+    # timeouts as a saved one does (else it would be two now): a tap may be
+    # given it from memory.
     run = setup.hass.data[photos_module.PHOTO_RUN]
     assert run.attempts[VACUUM] == {}
-    assert run.pauses[VACUUM].row == 0
-    assert await setup.poll() == [f"photo {IDS[1]}"]  # times out
     assert run.pauses[VACUUM].row == 1
 
 
@@ -497,16 +510,15 @@ async def test_a_photo_that_came_but_could_not_be_written_ends_the_timeouts(
     setup.robot.errors["photo"] = [PhotoTimeout(), None, PhotoTimeout()]
     assert await setup.poll() == ["enabled"]
     assert await setup.poll() == [f"photo {IDS[0]}"]  # times out
-    with patch.object(PhotoStore, "async_add", AsyncMock(side_effect=OSError)):
-        assert await setup.poll() == [f"photo {IDS[1]}"]
-    # The failed write counts an attempt of that photo, and the picture came.
+    with failing_once(setup, OSError()):
+        assert await setup.poll() == PHOTOS[1:]  # the next one times out
+    # The failed write counts an attempt of that photo, and the picture came,
+    # which ended the row: else it would be two now.
     run = setup.hass.data[photos_module.PHOTO_RUN]
     assert run.attempts[VACUUM] == {uid(1): 1}
     assert uid(1) not in run.pauses[VACUUM].photo_retries
-    assert run.pauses[VACUUM].row == 0
-    assert run.pauses[VACUUM].proofs == 1
-    assert await setup.poll() == [f"photo {IDS[2]}"]  # times out
     assert run.pauses[VACUUM].row == 1
+    assert run.pauses[VACUUM].proofs == 1
 
 
 async def test_expired_photo_on_the_map_is_not_fetched_again(
@@ -550,28 +562,24 @@ async def test_live_read_waits_for_the_photo_and_runs_after_it(
     assert await setup.poll(ACTIVE, seconds=5) == []
     assert await setup.poll(ACTIVE, seconds=25) == []  # 30 s: still waits
     assert caplog.messages.count(WAITS) == 1
-    assert await setup.release() == ["live"]
+    # The live read, then the next photo at once.
+    assert await setup.release() == ["live", *PHOTOS[1:]]
     assert setup.store.knows(uid(0))
 
 
-async def test_live_read_cancels_an_old_photo_job(
+async def test_live_read_waits_for_an_old_photo_job(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
+    """However old: the library ends the request, a photo abandoned may be lost."""
     assert await setup.poll() == ["enabled"]
     assert await setup.hold("photo") == [f"photo {IDS[0]}"]
-    assert await setup.poll(ACTIVE, seconds=31) == ["live"]
-    assert (
-        f"Abandoning the obstacle photo request of {SHORT}: timeline read"
-        in caplog.messages
-    )
-    assert f"Obstacle photo of {SHORT} yielded to the live timeline" in (
-        caplog.messages
-    )
-    # Not counted: asked again with the next update, after its live read.
-    assert "failed" not in caplog.text
-    assert await setup.release() == []
-    assert not setup.store.knows(uid(0))
-    assert await setup.poll(ACTIVE) == ["live", f"photo {IDS[0]}"]
+    assert await setup.poll(ACTIVE, seconds=HISTORY_YIELD_SECONDS + 1) == []
+    assert await setup.poll(ACTIVE, seconds=300) == []
+    assert setup.manager._photo_task is not None
+    assert caplog.messages.count(WAITS) == 1
+    assert not [m for m in caplog.messages if m.startswith("Abandoning")]
+    # The live read goes before the next photo.
+    assert await setup.release() == ["live", f"photo {IDS[1]}", f"photo {IDS[2]}"]
     assert setup.store.knows(uid(0))
 
 
@@ -625,21 +633,21 @@ async def test_forced_read_cancels_the_photo(
 
 
 async def test_photo_waits_for_live_and_history(setup: Setup) -> None:
-    assert await setup.poll() == ["enabled"]
+    refs, setup.robot.refs = setup.robot.refs, []
+    assert await setup.poll() == ["enabled"]  # for the Photos tab
     setup.robot.ids = [OLDER]
     assert await setup.hold("record") == [f"record {OLDER}"]
+    setup.robot.refs = refs[:1]
     assert await setup.poll(seconds=5) == []
-    # The history's end lets no photo start: it waits for the next update,
-    # which sends the history's next request first.
-    assert await setup.release() == []
-    assert await setup.poll() == [f"timeline {OLDER}"]
-    assert await setup.poll() == [f"photo {IDS[0]}"]
+    # The photo that waited goes when the history's request ends, and the
+    # history's next request after it.
+    assert await setup.release() == [PHOTOS[0], f"timeline {OLDER}"]
 
 
 async def test_photo_after_a_held_live_read(setup: Setup) -> None:
     assert await setup.poll() == ["enabled"]
     assert await setup.hold("live", values=ACTIVE) == ["live"]
-    assert await setup.release() == [f"photo {IDS[0]}"]
+    assert await setup.release() == PHOTOS
 
 
 async def test_no_photo_after_a_failed_live_read(
@@ -651,14 +659,13 @@ async def test_no_photo_after_a_failed_live_read(
     # The robot did not answer: no photo is put to it now.
     assert await setup.release() == []
     assert "Live timeline refresh of ...1234 failed: ValueError" in caplog.messages
-    assert await setup.poll(ACTIVE, seconds=5) == [f"photo {IDS[0]}"]
+    assert await setup.poll(ACTIVE, seconds=5) == PHOTOS
 
 
 async def test_photo_during_a_clean_after_the_timeline_read(setup: Setup) -> None:
     setup.robot.current = make_timeline(1, BASE)
     assert await setup.poll(ACTIVE) == ["live", "enabled"]
-    assert await setup.poll(ACTIVE) == ["live", f"photo {IDS[0]}"]
-    assert await setup.poll(ACTIVE, seconds=5) == [f"photo {IDS[1]}"]
+    assert await setup.poll(ACTIVE) == ["live", *PHOTOS]
 
 
 async def test_history_waits_for_the_photo(
@@ -669,7 +676,12 @@ async def test_history_waits_for_the_photo(
     setup.robot.ids = [OLDER]
     assert await setup.poll(seconds=5) == []
     assert "fetch waits: obstacle photo request in flight" in caplog.text
-    assert await setup.release() == [f"record {OLDER}"]
+    # The record goes after the last photo.
+    assert await setup.release() == [
+        f"photo {IDS[1]}",
+        f"photo {IDS[2]}",
+        f"record {OLDER}",
+    ]
 
 
 async def test_record_on_demand_cancels_the_photo_and_is_served(
@@ -698,15 +710,18 @@ async def test_an_open_during_the_retry_wait_abandons_no_photo(
     assert await setup.poll() == ["enabled"]
     setup.robot.ids = [OLDER]
     setup.robot.errors[kind] = [TimeoutError()]
+    refs, setup.robot.refs = setup.robot.refs, []  # no photo after the open
     # The open fails: the record, or the timeline after it.
     first = await setup.manager.async_get_record(OLDER)
     assert (first is None) == (kind == "record")
     assert setup.robot.requests[-1] == f"{kind} {OLDER}"
+    setup.robot.refs = refs
     setup.robot.held = {"photo"}
     setup.robot.gate = asyncio.Event()
     with patch.object(setup.manager.history, "async_next_due", return_value=None):
         assert await setup.poll() == [f"photo {IDS[0]}"]
     caplog.clear()
+    setup.robot.refs = refs[:1]  # no further photo after the one held
     # Opened again within 30 minutes: refused before anything is abandoned.
     second = await setup.manager.async_get_record(OLDER)
     assert (second is None) == (kind == "record")
@@ -740,7 +755,7 @@ async def test_a_broken_map_read_does_not_raise(
     assert "Status update" not in caplog.text
     setup.robot.map_error = None
     # The answer is still fresh.
-    assert await setup.poll() == [f"photo {IDS[0]}"]
+    assert await setup.poll() == PHOTOS
 
 
 async def test_a_failure_after_the_photo_is_logged(
@@ -887,17 +902,13 @@ async def test_logs_hold_no_photo_id(
     assert DUID not in caplog.text
 
 
-async def test_one_photo_per_update_also_after_a_waiting_live_read(
-    setup: Setup,
-) -> None:
+async def test_the_photos_go_on_after_a_waiting_live_read(setup: Setup) -> None:
     assert await setup.poll() == ["enabled"]
-    setup.robot.live_suspends = True
     setup.robot.current = make_timeline(1, BASE)
     assert await setup.hold("photo", values=ACTIVE) == ["live", f"photo {IDS[0]}"]
     setup.clock.now += 16  # the live throttle ends while the photo is asked
-    # The photo's end starts the live read; its end starts no second photo.
-    assert await setup.release() == ["live"]
-    assert await setup.poll(ACTIVE, seconds=5) == [f"photo {IDS[1]}"]
+    # The photo's end starts the live read; its end starts the next photo.
+    assert await setup.release() == ["live", f"photo {IDS[1]}", f"photo {IDS[2]}"]
 
 
 # Several vacuums of one account: one photo request of the run at a time.
@@ -914,7 +925,7 @@ async def test_a_second_vacuum_waits_for_the_first_photo_job(
     # The vacuum that waited goes first.
     assert await setup.poll() == []
     assert await second.poll() == ["enabled"]
-    assert await setup.poll() == [f"photo {IDS[0]}"]
+    assert await setup.poll() == PHOTOS
 
 
 async def test_a_waiter_that_is_gone_holds_nothing_back_for_long(
@@ -925,7 +936,7 @@ async def test_a_waiter_that_is_gone_holds_nothing_back_for_long(
     await second.manager.async_stop()
     assert await setup.release() == []
     assert await setup.poll(seconds=60) == []
-    assert await setup.poll(seconds=61) == [f"photo {IDS[0]}"]
+    assert await setup.poll(seconds=61) == PHOTOS
 
 
 async def test_a_stopped_photo_job_frees_the_request(
@@ -960,6 +971,7 @@ async def test_a_job_that_cannot_start_frees_the_request(
 
 async def test_the_pause_is_per_vacuum(setup: Setup, second: Setup) -> None:
     setup.robot.errors["photo"] = [PhotoTimeout()] * 3
+    second.robot.refs = second.robot.refs[:1]
     assert await setup.poll() == ["enabled"]
     assert await second.poll() == ["enabled"]
     for photo_id in IDS:
@@ -1332,8 +1344,7 @@ async def test_core_status_on_asks_no_question(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
     setup.robot.camera = CAMERA_ON
-    for index in range(3):
-        assert await setup.poll() == [f"photo {IDS[index]}"]
+    assert await setup.poll() == PHOTOS
     for _ in range(3):
         assert await setup.poll(seconds=700) == []
     assert "enabled" not in setup.robot.requests

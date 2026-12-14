@@ -22,10 +22,15 @@ not saved.
   only once that floor is the current map.
 - A photo that was not saved before the map lost it (with the next clean) cannot
   be had later, so saving has to be on beforehand.
-- One photo at a time, with the updates of the core Roborock integration and
-  after the timeline and the clean history, also while the vacuum cleans. A
+- One photo at a time, right after the timeline of the running clean and before
+  the clean history and the maps of past cleans, also while the vacuum cleans.
+  Once a photo arrived, the next one is asked at once, so that they are saved
+  before the next clean takes them away; after a request the robot did not
+  answer, the next waits for an update from the core Roborock integration. A
   photo you [select on the map](#a-photo-from-the-map) does not wait for an
-  update.
+  update; while photos are being saved one after another, a selection may be
+  answered with "busy", and that photo is saved shortly anyway, unless it is
+  waiting to be asked again because the robot did not answer for it in time.
 - The full picture of the robot's camera is saved.
 
 The pictures are read through the core Roborock integration over the Roborock

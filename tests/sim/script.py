@@ -674,7 +674,9 @@ class Script(CleanSteps):
 
         Its reads run as background tasks of the entry, which
         `async_block_till_done` does not wait for (and must not: the library
-        keeps background tasks that never end).
+        keeps background tasks that never end). A task that ended holds its slot
+        until its done callback ran, which may start the next request (photos go
+        one after another), so the slot counts, not whether the task is done.
         """
         manager = self.manager()
         for _ in range(20):
@@ -687,7 +689,7 @@ class Script(CleanSteps):
                     manager._photo_task,
                     manager._map_task,
                 )
-                if task is not None and not task.done()
+                if task is not None
             ]
             if not pending:
                 return

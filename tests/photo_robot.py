@@ -117,6 +117,9 @@ class Robot:
         return await self._answer("timeline", f"timeline {begin}", make_timeline(1))
 
     async def photo(self, photo_id: str) -> bytes:
+        # A real request suspends, so its task ends in a done callback: whether
+        # the store write after it suspends depends on a thread.
+        await asyncio.sleep(0)
         return await self._answer("photo", f"photo {photo_id}", PICTURE)
 
     async def photos_enabled(self) -> bool:
@@ -212,6 +215,7 @@ def uid(index: int) -> str:
 
 
 async def saved_first(setup: Setup) -> None:
-    """Ask the capture switch, then save the first photo."""
+    """Ask the capture switch, then save the first photo, then the only one."""
+    setup.robot.refs = setup.robot.refs[:1]
     assert await setup.poll() == ["enabled"]
     assert await setup.poll() == [f"photo {IDS[0]}"]

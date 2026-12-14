@@ -159,8 +159,9 @@ same coordinator listener, and right after a live timeline read that delivered,
 the manager calls `async_fetch_next` while something is due (`async_next_due`),
 the begin of a clean in progress is known (if one is), the tail is over or the
 history gate is open, no other request of that vacuum is in flight and core's
-last update succeeded. At most one history request, for a record or for the
-timeline of a cached record, is sent per core update.
+last update succeeded, and no [obstacle photo](#obstacle-photos) could start
+now (`obstacle photos first`, see there). At most one history request, for a
+record or for the timeline of a cached record, is sent per core update.
 
 A new clean does not cancel the history request in flight, and a scheduled live
 timeline read waits for it: `_schedule` returns nothing while the request is at
@@ -435,20 +436,51 @@ and one that waits keeps its place. A vacuum not refused again within
 `PHOTO_TURN_SECONDS` waits no more, so one that went away holds nothing back for
 longer.
 
-`_schedule_photos` is called on core updates after `_schedule_history`, and
-after a live timeline read that delivered, after the history; after a failed one
-the photo waits for the next core update, so that none is put to a robot that
-just did not answer. It starts a job only if the manager is not stopping, no
-live read, history request or photo request is in flight, no photo request was
-sent since the last core update (`_photo_sent`), core's last update did not fail
-and the claim of the run is free (see above); also during a clean and in the
-tail. A history request waits while a photo request runs
-(`obstacle photo request in flight`); the end of a photo request lets a waiting
-live read and the history go on, but the next photo waits for the next update,
-as it does after a history request. A due live read waits for the photo
-request while it is at most `HISTORY_YIELD_SECONDS` old (`_waits_for_photo`),
-and cancels an older one; a forced read, a record or timeline asked on demand
-and a stop cancel it at once. Cancelling clears the slot first.
+Photos go before the history and the maps, as the robot serves only those of its
+newest clean while records, timelines and maps stay readable as long as it lists
+the clean. `_schedule_photos` is called on core updates before
+`_schedule_history` (in a `try` of its own, so that nothing of the photos keeps
+the history back), after a live timeline read that delivered, when a history, map
+or photo request ends, and before the history in each case. After a failed live
+read the photo waits for the next core update, so that none is put to a robot
+that just did not answer. It starts a job only if the manager is not stopping,
+no live read, history, photo or map request of this vacuum is in flight, no
+photo went without an answer since the last core update (`_photo_unanswered`),
+core's last update did not fail and the claim of the run is free (see above);
+also during a clean and in the tail.
+
+Photos go one right after another. `_photo_done` starts a waiting live read
+first, then, if the robot answered the job (`PhotoCollector.last_answered`: a
+picture, none, an error answer or the answer to the capture question; a tap
+counts too), the next photo at once, then the history. An answered photo that
+was not kept (`PhotoRefused`, a failed write) may so be asked again at once, up
+to `PHOTO_MAX_ATTEMPTS`. After a request without an answer (a timeout or a
+failure on our side, also one that failed before it suspended) the next photo
+waits for the next core update (`_note_unanswered`), and the history goes on.
+The claim is released by a done callback added before `_photo_done`, so the next
+job can take it; another vacuum that waits for its turn gets it first.
+
+The history and the background map wait while a photo could start now
+(`_photo_could_start`: the gates above, the run's claim would be given to this
+vacuum, `PhotoRun.would_grant`, and `PhotoCollector.has_job`, which counts the
+photos and the capture question before a wanted photo, not the one asked for the
+Photos tab alone; an error of it counts as no photo). After an error in starting
+a photo or what follows one, none counts as startable until the next core update
+(`_photo_failed`), so that a photo that cannot start holds nothing back. While another
+vacuum holds the claim the history goes, and delays the photo by at most its
+one request. A record or timeline asked on demand does not check this. A
+history request also waits while a photo request runs
+(`obstacle photo request in flight`).
+
+A due live read waits for a photo request however old it is
+(`_waits_for_photo`) and never abandons it: a photo not fetched now may be lost,
+and the request ends by itself, as python-roborock's V1 `RpcChannel` ends each
+request after its `_TIMEOUT` (10 seconds, pinned in
+`tests/integration/test_core_compat.py`). A forced read, a record or timeline
+asked on demand and a stop cancel it at once. Cancelling clears the slot first.
+While photos go one after another a [tap](#a-tap-on-an-obstacle) is told `busy`;
+that only happens with saving on, so the tapped photo is fetched and saved
+shortly, unless it waits to be asked again after a timeout.
 
 On every core update the manager starts `async_expire` in the background,
 unless it still runs, whether saving is on or off: photos older than the option
@@ -506,10 +538,13 @@ counts none. A request that timed out answers `busy` (the robot did not answer),
 as the photo is asked again; an empty answer or an error answer `no_photo`. The
 collector's own jobs hold a picture they could not save in the
 same way, so a tap waiting for one gets it. The manager waits with
-`asyncio.wait`, so a caller that goes away cancels nothing. A live read, a
+`asyncio.wait`, so a caller that goes away cancels nothing. A forced read, a
 record on demand and a stop treat the task like any photo request; its waiters
-then get `busy` (`unavailable` at a stop). A tap counts as the photo request of
-this update, so the collector waits for the next one.
+then get `busy` (`unavailable` at a stop). A due live read waits for it. An
+answered tap lets the collector's next photo go at once, as a job of its own
+does; one without an answer lets it wait for the next core update. A tap, like
+any photo request, holds the background map back for the rest of its update
+(`_photo_sent`).
 
 Pictures in memory live in the collector: `PHOTO_HELD_SECONDS`, at most
 `PHOTO_HELD_MAX` per vacuum, old ones dropped at the next use (no timer) and all
@@ -529,7 +564,7 @@ most one photo or map job of all vacuums is in flight. A job never abandons
 another request; the same record asked twice shares one.
 
 In the background (`_schedule_past_maps`) it is the last job of a core update,
-after the live read, the history and the photos. It starts only when:
+after the live read, the photos and the history. It starts only when:
 
 - the record is one the history holds and final (`CleanHistory.map_candidates`:
   not waiting for its second read; news of this run or not, silent or not, so
@@ -541,7 +576,9 @@ after the live read, the history and the photos. It starts only when:
   again only when the count or the ids change. It does not depend on a
   record's timeline;
 - no other request of this vacuum is in flight or was sent since the last
-  update, nothing else is due (`async_next_due`), no clean or dock work is on, and core's last update did not fail;
+  update, no photo could start now (`_photo_could_start`, see [Obstacle
+  photos](#obstacle-photos)), nothing else is due (`async_next_due`), no clean
+  or dock work is on, and core's last update did not fail;
 - the vacuum's maps are not stopped and its requests not paused (or the step
   ended: then it is the probe), the robot and library support past maps
   (`supports_past_maps`), and the history and the map index are readable. A

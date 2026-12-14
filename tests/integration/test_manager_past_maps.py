@@ -26,7 +26,7 @@ from custom_components.roborock_dashboard.const import (
 )
 from custom_components.roborock_dashboard.history import CleanHistory
 from custom_components.roborock_dashboard.history_jobs import HistoryJob
-from custom_components.roborock_dashboard.manager import PastMapAnswer
+from custom_components.roborock_dashboard.manager import PastMapAnswer, VacuumManager
 from custom_components.roborock_dashboard.options import keep_past_maps
 from custom_components.roborock_dashboard.parsing import (
     CleanTimeline,
@@ -806,8 +806,7 @@ async def test_tap_gets_busy_while_a_map_job_runs(setup: Setup) -> None:
 
 @pytest.mark.parametrize("options", [{CONF_SAVE_PHOTOS: True}])
 async def test_photo_request_waits_while_a_map_job_runs(setup: Setup) -> None:
-    await news(setup, N1)
-    assert await setup.poll() == ["enabled"]  # the capture question comes first
+    await news(setup, N1)  # the capture question, for the tab, has gone already
     await hold_map(setup)
     give_photos(setup)  # a photo is wanted now
     assert await setup.poll() == []
@@ -815,9 +814,8 @@ async def test_photo_request_waits_while_a_map_job_runs(setup: Setup) -> None:
     assert run(setup).waiting == {}
     assert setup.manager._photo_task is None
     assert not [r for r in setup.robot.requests if r.startswith("photo")]
-    # Once the map is kept, the photo is asked in the next update.
-    await setup.release()
-    assert [r for r in await setup.poll() if r.startswith("photo")]
+    # Once the map is kept, the photos go at once.
+    assert await setup.release() == [f"photo {photo_id}" for photo_id in IDS]
 
 
 @pytest.mark.parametrize("options", [{CONF_SAVE_PHOTOS: True}])
@@ -825,7 +823,6 @@ async def test_map_job_does_not_start_while_a_photo_request_is_in_flight(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
     await news(setup, N1)
-    assert await setup.poll() == ["enabled"]
     give_photos(setup)
     requests = await setup.hold("photo")
     assert [r.startswith("photo") for r in requests] == [True]
@@ -1295,7 +1292,6 @@ async def test_open_when_the_robot_has_no_past_maps_or_the_index_is_unreadable(
 @pytest.mark.parametrize("options", [{CONF_SAVE_PHOTOS: True}])
 async def test_open_is_busy_while_a_photo_request_is_in_flight(setup: Setup) -> None:
     await news(setup, N1)
-    assert await setup.poll() == ["enabled"]
     give_photos(setup)
     assert [r.startswith("photo") for r in await setup.hold("photo")] == [True]
     answer = await asked(setup, OLD)
@@ -1810,3 +1806,14 @@ async def test_an_open_that_stopped_the_maps_is_unavailable(
     assert answer.reason == "maps stopped for this run"
     assert setup.manager._maps_stopped
     assert setup.robot.maps().count(N2) == 1 + sign
+
+
+@pytest.mark.parametrize("options", [{CONF_SAVE_PHOTOS: True}])
+async def test_no_map_starts_while_a_photo_is_due(setup: Setup) -> None:
+    await news(setup, N1)
+    give_photos(setup)
+    # A photo that could start but did not: the maps wait for it all the same.
+    with patch.object(VacuumManager, "_schedule_photos"):
+        no_map_requests(await setup.poll())
+    setup.robot.refs = []
+    assert await setup.poll() == [f"map {N1}"]

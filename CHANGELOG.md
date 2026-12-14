@@ -27,6 +27,12 @@ changes bump the minor version.
 
 ### Changed
 
+- **Obstacle photos are fetched first, one right after another.** The robot
+  keeps the photos of its newest clean only, so during a clean and right after
+  it they now go before the clean history and the maps of past cleans, and the
+  next one is asked as soon as one arrived. A routine's next clean is therefore
+  much less likely to take them away before they are saved; the history and
+  the maps follow.
 - **Whether the robot takes obstacle photos is read from what Home Assistant
   already has.** The setting of the Roborock app is read from the status that the
   core Roborock integration polls anyway, so the Photos tab follows it within a
