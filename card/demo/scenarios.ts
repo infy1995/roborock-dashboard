@@ -1,0 +1,211 @@
+/// <reference types="vite/client" />
+// The loader of the recorded scenarios (scenarios/, see its README): what the
+// integration sent on the simulated vacuum, moved to the demo's time.
+import type { Hass, HassEntity } from '../src/data/hass';
+
+interface Recorded {
+  request: Record<string, unknown>;
+}
+
+interface Snapshot {
+  instant: string;
+  vacuum: string;
+  entities: Record<
+    string,
+    { platform: string; translation_key: string | null; device: 'vacuum' | 'dock' }
+  >;
+  frames: {
+    states: Record<string, { state: string; attributes: HassEntity['attributes'] }>;
+    pictures: Record<string, string>;
+    events?: (Recorded & { event: unknown })[];
+    replies?: (Recorded & { result: unknown })[];
+  }[];
+}
+
+const FRAMES = import.meta.glob<Snapshot>('./scenarios/*/frames.json', {
+  eager: true,
+  import: 'default',
+});
+// As assets: the demo, the browser tests and the mockup guard serve them.
+const PICTURES = import.meta.glob<string>('./scenarios/*/*.{png,jpg}', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+});
+
+/**
+ * The scenarios of the demo that are recorded: the folder of the recording and
+ * the frames of it that "Next update" steps through.
+ */
+const SOURCES = {
+  cleaning: { folder: 'cleaning', frames: [0, 2] },
+  'more-steps': { folder: 'cleaning', frames: [0, 1] },
+  'long-clean': { folder: 'long-clean', frames: [0] },
+  'past-map': { folder: 'past-map', frames: [0] },
+  'new-clean': { folder: 'past-map', frames: [0, 1] },
+  'no-map': { folder: 'no-map', frames: [0, 1] },
+  photos: { folder: 'photos', frames: [0] },
+  obstacles: { folder: 'obstacles', frames: [0, 1, 2] },
+};
+export type RecordedScenario = keyof typeof SOURCES;
+export const RECORDED_SCENARIOS = Object.keys(SOURCES) as RecordedScenario[];
+export const isRecorded = (name: string): name is RecordedScenario => Object.hasOwn(SOURCES, name);
+
+/**
+ * Every field of a payload that holds a time, and is shifted by the gap between
+ * the instant of the recording and the demo's now: ISO text, or seconds. The
+ * state of an image entity is one too (the time of its picture).
+ */
+export const TIME_FIELDS = ['begin', 'end', 'time', 'seen'] as const;
+/**
+ * The fields that hold an id, which may be the time a clean began, as seconds:
+ * never shifted, or nothing would be found by them.
+ */
+export const ID_FIELDS = ['record_id', 'uid', 'id', 'key', 'task_id'] as const;
+
+/** A file of the recording, which a payload names where Home Assistant gave a link. */
+const FILE = /^(map-\d+|past-map-\d+|photo-[0-9a-f]+)\.(png|jpg)$/;
+
+export interface RecordedFrame {
+  states: Hass['states'];
+  /** The picture of an image entity. */
+  pictureUrl(entityId: string): string;
+  /** The answer of a command; throws for one the recording lacks. */
+  reply(request: object): unknown;
+  /** The first message of a subscription; throws for one the recording lacks. */
+  event(request: object): unknown;
+}
+
+export interface RecordedScenarioData {
+  folder: string;
+  vacuum: string;
+  entities: Hass['entities'];
+  devices: NonNullable<Hass['devices']>;
+  /** How many states "Next update" steps through. */
+  frames: number;
+  /** A step past the last one is the last one. */
+  frame(index: number): RecordedFrame;
+}
+
+/** A request as it is looked for: without its number and `fetch`, nor a `limit`. */
+function keyOf(request: object): string {
+  return JSON.stringify(
+    Object.entries(request)
+      .filter(([name]) => !['id', 'fetch', 'limit'].includes(name))
+      .sort(([a], [b]) => a.localeCompare(b)),
+  );
+}
+
+export function loadScenario(name: RecordedScenario, now: Date): RecordedScenarioData {
+  const { folder, frames } = SOURCES[name];
+  const snapshot = FRAMES[`./scenarios/${folder}/frames.json`];
+  const by = Math.round((now.getTime() - Date.parse(snapshot.instant)) / 1000);
+
+  const later = (iso: string) => new Date(Date.parse(iso) + by * 1000).toISOString();
+
+  function picture(file: string): string {
+    const url = PICTURES[`./scenarios/${folder}/${file}`];
+    if (!url) {
+      throw new Error(`the recorded scenario "${name}" has no picture ${file}`);
+    }
+    return url;
+  }
+
+  /** A copy of a payload in the demo's time, with its pictures as links. */
+  function moved(value: unknown, field = ''): unknown {
+    if (Array.isArray(value)) {
+      return value.map((item) => moved(item, field));
+    }
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, moved(item, key)]));
+    }
+    if ((TIME_FIELDS as readonly string[]).includes(field)) {
+      if (typeof value === 'number') {
+        return value + by;
+      }
+      return typeof value === 'string' ? later(value) : value;
+    }
+    return typeof value === 'string' && FILE.test(value) ? picture(value) : value;
+  }
+
+  function frame(index: number): RecordedFrame {
+    const source = frames[Math.min(index, frames.length - 1)];
+    const { states, pictures } = snapshot.frames[source];
+    // Events and replies are stored where first seen or changed: the latest one
+    // of the frames up to this one answers a request.
+    const upTo = snapshot.frames.slice(0, source + 1);
+    function find<T extends Recorded>(list: T[], request: object, kind: string): T {
+      const key = keyOf(request);
+      // `findLast` is newer than the library the card is typed with.
+      const found = [...list].reverse().find((item) => keyOf(item.request) === key);
+      if (!found) {
+        throw new Error(
+          `the recorded scenario "${name}" has no ${kind} for ${JSON.stringify(request)}`,
+        );
+      }
+      return found;
+    }
+    const pictureUrl = (entityId: string) => picture(pictures[entityId]);
+    return {
+      states: Object.fromEntries(
+        Object.entries(states).map(([id, { state, attributes }]) => [
+          id,
+          {
+            entity_id: id,
+            // A time: of a picture, or of the last event of an event entity.
+            state: /^\d{4}-\d\d-\d\dT/.test(state) ? later(state) : state,
+            attributes: pictures[id]
+              ? { ...attributes, entity_picture: pictureUrl(id) }
+              : attributes,
+          },
+        ]),
+      ),
+      pictureUrl,
+      reply: (request) =>
+        moved(
+          find(
+            upTo.flatMap((one) => one.replies ?? []),
+            request,
+            'reply',
+          ).result,
+        ),
+      event(request) {
+        const payload = moved(
+          find(
+            upTo.flatMap((one) => one.events ?? []),
+            request,
+            'event',
+          ).event,
+        ) as { records?: unknown[] };
+        const { limit } = request as { limit?: number };
+        // The history is recorded with the largest limit.
+        return payload.records && limit !== undefined
+          ? { ...payload, records: payload.records.slice(0, limit) }
+          : payload;
+      },
+    };
+  }
+
+  return {
+    folder,
+    vacuum: snapshot.vacuum,
+    entities: Object.fromEntries(
+      Object.entries(snapshot.entities).map(([id, { platform, translation_key, device }]) => [
+        id,
+        {
+          entity_id: id,
+          platform,
+          device_id: device === 'dock' ? 'demo-dock' : 'demo',
+          ...(translation_key !== null && { translation_key }),
+        },
+      ]),
+    ),
+    // Core names the dock after its vacuum: `<id>_dock`.
+    devices: {
+      demo: { identifiers: [['roborock', 'demo-robot']] },
+      'demo-dock': { identifiers: [['roborock', 'demo-robot_dock']] },
+    },
+    frames: frames.length,
+    frame,
+  };
+}

@@ -93,8 +93,8 @@ function thing(type: string, n: number): string {
 }
 
 /**
- * The one photo that is not 4:3 but 8:3, the 21st, so that the browser tests see
- * that the viewer shows a picture whole.
+ * The one photo of the made states that is not 4:3 but 8:3, the 21st, so that the
+ * browser tests see that the viewer shows a wide picture whole.
  */
 const WIDE_PHOTO = 21;
 
@@ -154,29 +154,4 @@ export const drawnPhoto = (type: string, n: number): string => drawing(type, n);
 export function photoLink(photo: Photo, round: number): string {
   const n = parseInt(photo.uid, 16);
   return `${drawing(photo.type, n)}#${round}`;
-}
-
-/** The uids of the saved photos of the obstacles on the demo's map ("Now"). */
-export const PIN_UIDS = { pet: demoUid(501), fabric: demoUid(502), hanger: demoUid(503) } as const;
-
-/**
- * The saved photos of the demo's map: those of the pet, the fabric and the
- * hanger, whose pins carry their uids; the pet waste of the shared pin is not
- * saved.
- */
-export function pinPhotos(now: number): Photo[] {
-  const kinds: [keyof typeof PIN_UIDS, number, number][] = [
-    ['pet', 49, 86],
-    ['fabric', 10, 69],
-    ['hanger', 67, 61],
-  ];
-  return kinds.map(([type, code, accuracy], index) => ({
-    uid: PIN_UIDS[type],
-    type,
-    code,
-    seen: now - 600 * (index + 1),
-    accuracy,
-    starred: false,
-    url: '',
-  }));
 }

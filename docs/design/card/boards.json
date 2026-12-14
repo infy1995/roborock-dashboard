@@ -164,7 +164,7 @@
       "stage": "now",
       "demo": [
         {
-          "state": "past-map",
+          "state": "idle",
           "view": "panel",
           "tab": "History",
           "click": ".record >> nth=5",

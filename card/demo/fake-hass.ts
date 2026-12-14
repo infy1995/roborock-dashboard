@@ -1,9 +1,9 @@
-// A stand-in for Home Assistant, fed from the websocket examples that the tests
-// of the integration and the card share. Everything here is synthetic.
-import historyExample from '../../tests/fixtures/websocket/history.json';
+// A stand-in for Home Assistant. Some states serve what the integration sent on
+// the simulated vacuum (scenarios.ts); the others are made here, on the live
+// websocket examples that the tests of the integration and the card share, and on
+// a past clean of the recordings. Everything here is synthetic.
 import activeExample from '../../tests/fixtures/websocket/live_active.json';
 import idleExample from '../../tests/fixtures/websocket/live_idle.json';
-import recordExample from '../../tests/fixtures/websocket/record.json';
 import {
   OBSTACLE_PHOTO,
   PHOTO_DELETE,
@@ -18,8 +18,6 @@ import type { Hass, HassConnection, HassEntity } from '../src/data/hass';
 import type {
   HistoryPayload,
   LivePayload,
-  MapObstacle,
-  MapObstacles,
   PastMapPayload,
   PastMapObstacle,
   Photo,
@@ -28,7 +26,8 @@ import type {
   RecordSummary,
   TimelineEvent,
 } from '../src/data/types';
-import { demoPhotos, demoUid, drawnPhoto, photoLink, PIN_UIDS, pinPhotos } from './photos';
+import { demoPhotos, demoUid, drawnPhoto, photoLink } from './photos';
+import { isRecorded, loadScenario } from './scenarios';
 
 export const SCENARIOS = {
   cleaning: 'Cleaning',
@@ -74,13 +73,6 @@ export const SCENARIOS = {
 };
 export type Scenario = keyof typeof SCENARIOS;
 
-/**
- * Whether the vacuum of a scenario has photos, saved or to come: also those of
- * the maps, whose pins show saved photos.
- */
-const hasPhotos = (scenario: Scenario) =>
-  scenario.startsWith('photos') || scenario === 'obstacles' || scenario === 'past-map';
-
 /** How long an answer takes, and how long a lost connection stays lost. */
 const ANSWER_MS = 150;
 const LOST_MS = 5000;
@@ -88,27 +80,64 @@ const LOST_MS = 5000;
 const VACUUM = 'vacuum.demo_robot';
 const OTHER = 'vacuum.other_brand';
 
-const history = historyExample as unknown as HistoryPayload;
 const active = activeExample as unknown as LivePayload;
 const idle = idleExample as unknown as LivePayload;
-const record = recordExample as unknown as RecordPayload;
 
-// The examples are dated 2023. The demo moves them, so that the newest clean
-// ended three hours ago and the running one began a minute longer ago than its
-// duration.
+/** The image entity the examples name as the map (`map_entity`). */
+const MAP = active.map_entity!;
+
 const now = Date.now();
-const pastShift = now - 3 * 3600_000 - Date.parse(history.records[0].end!);
+
+// The past cleans of the made states come from a recording: a whole-home clean
+// with many steps, which the newest of them is, and an interrupted one.
+const past = loadScenario('past-map', new Date(now)).frame(0);
+const listed = (
+  past.event({ type: SUBSCRIBE_HISTORY, entity_id: VACUUM }) as HistoryPayload
+).records;
+const whole = listed.find((item) => item.clean_type === 'all_zone')!;
+const interrupted = listed.find((item) => item.result === 'interrupted')!;
+const record: RecordPayload = {
+  ...(past.reply({
+    type: RECORD,
+    entity_id: VACUUM,
+    record_id: whole.record_id,
+  }) as RecordPayload),
+  map_entity: MAP,
+};
+
+// The demo moves them, so that the newest clean ended three hours ago and the
+// running one began a minute longer ago than its duration.
+const pastShift = now - 3 * 3600_000 - Date.parse(whole.end!);
 const liveShift = Math.round(now / 1000) - 60 - active.duration_s! - active.begin!;
 
 function moved(iso: string | null, by = pastShift): string | null {
   return iso === null ? null : new Date(Date.parse(iso) + by).toISOString();
 }
 
-const examples: RecordSummary[] = history.records.map((summary) => ({
-  ...summary,
-  begin: moved(summary.begin),
-  end: moved(summary.end),
-}));
+const DAY = 86_400_000;
+/** The newest clean, an interrupted one a day before it, and one of which nothing was reported. */
+const examples: RecordSummary[] = [
+  { ...whole, begin: moved(whole.begin), end: moved(whole.end) },
+  {
+    ...interrupted,
+    begin: moved(whole.begin, pastShift - DAY),
+    end: moved(whole.begin, pastShift - DAY + interrupted.duration_s! * 1000),
+  },
+  {
+    record_id: whole.record_id - 93_600,
+    begin: moved(whole.begin, pastShift - DAY - 7_200_000),
+    end: null,
+    duration_s: null,
+    area_m2: null,
+    cleaned_area_m2: null,
+    clean_times: null,
+    start_type: null,
+    clean_type: null,
+    finish_reason: null,
+    error: null,
+    result: 'interrupted',
+  },
+];
 
 // More cleans than the first page of the list, so that "Show older" appears.
 const older: RecordSummary[] = Array.from({ length: 21 }, (_, index) => {
@@ -193,75 +222,9 @@ const blank: RecordSummary = {
   result: 'completed',
 };
 
-/**
- * Obstacles on the drawn map (`MAP_SVG`), at made-up places in its picture of
- * 520 x 480: in the rooms, three close together that one pin holds until the map
- * is zoomed in, one at its top and one at each side. Their ids say how the photo
- * command answers for them (`obstacleAnswer`); those of the pet, the fabric and
- * the hanger are the uids of saved photos (`pinPhotos`), the pet waste is not saved.
- */
-const OBSTACLE_ITEMS: MapObstacle[] = [
-  { key: 'k-pet', id: PIN_UIDS.pet, type: 'pet', code: 49, accuracy: 86, x: 154, y: 160 },
-  { key: 'k-waste', id: 'demo-waste', type: 'pet_waste', code: 1, accuracy: 72, x: 166, y: 166 },
-  { key: 'k-wire', id: null, type: 'wire', code: 0, accuracy: null, x: 354, y: 140 },
-  { key: 'k-shoe', id: 'demo-busy', type: 'shoe', code: 2, accuracy: 91, x: 144, y: 300 },
-  { key: 'k-strip', id: 'demo-gone', type: 'power_strip', code: 5, accuracy: 77, x: 314, y: 370 },
-  { key: 'k-plant', id: 'demo-none', type: 'green_plant', code: 65, accuracy: 64, x: 364, y: 50 },
-  { key: 'k-fabric', id: PIN_UIDS.fabric, type: 'fabric', code: 10, accuracy: 69, x: 452, y: 250 },
-  { key: 'k-scale', id: 'demo-scale', type: 'scale', code: 9, accuracy: null, x: 264, y: 290 },
-  { key: 'k-hanger', id: PIN_UIDS.hanger, type: 'hanger', code: 67, accuracy: 61, x: 160, y: 150 },
-  {
-    key: 'k-chair',
-    id: 'demo-chair',
-    type: 'crossbar_furniture',
-    code: 26,
-    accuracy: 58,
-    x: 60,
-    y: 400,
-  },
-].map((item) => ({ ...item, x: item.x / 520, y: item.y / 480 }));
-const OBSTACLES: MapObstacles = { width: 520, height: 480, items: OBSTACLE_ITEMS };
-/** The obstacles after a second "Next update": the wire further up, at 354, 20. */
-const MOVED: MapObstacles = {
-  ...OBSTACLES,
-  items: OBSTACLE_ITEMS.map((item) => (item.key === 'k-wire' ? { ...item, y: 20 / 480 } : item)),
-};
-
-/** The answer of the photo command for an obstacle of the demo. */
-function obstacleAnswer(uid: string): { url: string } {
-  const refusals: Record<string, string> = {
-    'demo-busy': 'busy',
-    'demo-gone': 'unavailable',
-    'demo-none': 'no_photo',
-  };
-  const item = OBSTACLE_ITEMS.find((one) => one.id === uid);
-  if (!item) {
-    throw { code: 'not_found' };
-  }
-  if (refusals[uid]) {
-    throw { code: refusals[uid] };
-  }
-  return { url: drawnPhoto(item.type, OBSTACLE_ITEMS.indexOf(item)) };
-}
-
-/** `updated`: after "Next update"; `again`: after it was pressed twice. */
-function livePayload(scenario: Scenario, updated: boolean, again = false): LivePayload {
-  if (scenario === 'obstacles') {
-    // The next update: the clean is over, the obstacles stay. The one after:
-    // the wire was seen again further up, above the others.
-    return { ...(updated ? idle : cleaning), obstacles: again ? MOVED : OBSTACLES };
-  }
-  if (scenario === 'cleaning') {
-    // The next update: the clean is over.
-    return updated ? idle : cleaning;
-  }
-  if (scenario === 'more-steps') {
-    // The next update: one more step.
-    const last = cleaning.events.at(-1)!;
-    const added = { ...last, time: last.time + 30 };
-    return updated ? { ...cleaning, events: [...cleaning.events, added] } : cleaning;
-  }
-  if (scenario === 'no-map' || scenario === 'broken-map' || scenario === 'older-fails') {
+/** `updated`: after "Next update". */
+function livePayload(scenario: Scenario, updated: boolean): LivePayload {
+  if (scenario === 'broken-map' || scenario === 'older-fails') {
     return cleaning;
   }
   if (scenario === 'zone') {
@@ -285,28 +248,14 @@ function livePayload(scenario: Scenario, updated: boolean, again = false): LiveP
   return idle;
 }
 
-/** A clean that finished after the newest of the examples. */
-const added: RecordSummary = {
-  ...examples[0],
-  record_id: record.record_id + 3600,
-  begin: moved(examples[0].begin, 3600_000),
-  end: moved(examples[0].end, 3600_000),
-};
-
-/** `updated`: after "Next update". */
-function historyPayload(scenario: Scenario, limit: number, updated: boolean): HistoryPayload {
+function historyPayload(scenario: Scenario, limit: number): HistoryPayload {
   if (scenario === 'empty-history' || scenario === 'filling-empty') {
     return { records: [], total: 0, complete: scenario === 'empty-history' };
   }
   if (scenario === 'sparse') {
     return { records: [blank], total: 1, complete: true };
   }
-  const records =
-    scenario === 'first-fill'
-      ? examples
-      : scenario === 'new-clean' && updated
-        ? [added, ...allRecords]
-        : allRecords;
+  const records = scenario === 'first-fill' ? examples : allRecords;
   return {
     records: records.slice(0, limit),
     total: records.length,
@@ -352,9 +301,10 @@ function timeline(summary: RecordSummary): Partial<RecordPayload> {
 }
 
 /**
- * The map of a past clean ('MAP_SVG' is today's): a drawing of 800 x 600, with the
- * pins of obstacles that fit it, one with a saved photo and one without. Its
- * link is an inline picture, as the signed one of the integration is a link.
+ * The map of a past clean in the made states ('MAP_SVG' is today's): a drawing of
+ * 800 x 600, with the pins of obstacles that fit it, one with a saved photo and
+ * one without. Its link is an inline picture, as the signed one of the
+ * integration is a link.
  */
 const PAST_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">' +
@@ -382,8 +332,7 @@ function pastMapOf(scenario: Scenario): PastMapPayload {
   if (scenario === 'past-map-pending') {
     return { status: 'pending' };
   }
-  // Without the entity of today's map ('no-map') there is no fallback either.
-  return scenario === 'past-map-unavailable' || scenario === 'sparse' || scenario === 'no-map'
+  return scenario === 'past-map-unavailable' || scenario === 'sparse'
     ? { status: 'unavailable' }
     : PAST_READY;
 }
@@ -405,18 +354,12 @@ function baseRecord(scenario: Scenario, updated: boolean, id: number): RecordPay
   if (scenario === 'late-timeline' && !updated) {
     return { ...recordPayload('idle', false, id), timeline_status: 'pending', events: [] };
   }
-  const listed = scenario === 'new-clean' && updated ? [added, ...allRecords] : allRecords;
-  const summary = listed.find((item) => item.record_id === id);
+  const summary = allRecords.find((item) => item.record_id === id);
   if (!summary) {
     throw { code: 'not_found' };
   }
   if (id === record.record_id) {
-    // The steps of the running clean, for a last clean with more than fit, and
-    // with earlier steps to show before a newer clean comes.
-    const many = scenario === 'long-clean' || scenario === 'new-clean';
-    const steps = many ? events : record.events!;
-    const rooms = many ? { ...record.rooms, ...active.rooms } : record.rooms;
-    return { ...record, ...summary, rooms, events: stepsFrom(steps, summary.begin) };
+    return { ...record, ...summary, events: stepsFrom(record.events!, summary.begin) };
   }
   return {
     ...record,
@@ -437,9 +380,6 @@ function baseRecord(scenario: Scenario, updated: boolean, id: number): RecordPay
 function recordPayload(scenario: Scenario, updated: boolean, id: number): RecordPayload {
   return { ...baseRecord(scenario, updated, id), past_map: pastMapOf(scenario) };
 }
-
-/** The image entity the examples name as the map (`map_entity`). */
-const MAP = active.map_entity!;
 
 // A drawing that stands in for a map, as an inline picture: 392 x 400 inside a
 // picture of 520 x 480 that is transparent around it, which the card leaves out.
@@ -593,20 +533,42 @@ function formatState(entity: HassEntity, language: string): string {
 export function createFakeHass(scenario: Scenario, report: (text: string) => void) {
   let lost = false;
   let returns = 0;
-  let updated = false;
   /** How often "Next update" was pressed. */
   let updates = 0;
+  let updated = false;
   let refusedOlder = false;
-  /** The saved photos, which the card can star and delete. */
-  let photos: Photo[] = ['photos', 'photos-refused', 'photos-expired', 'photos-broken', 'past-map'].includes(
-    scenario,
-  )
+  const recorded = isRecorded(scenario) ? loadScenario(scenario, new Date(now)) : null;
+  /** The state of a recorded scenario that is shown. */
+  const frame = () => recorded!.frame(updates);
+  /** A recorded scenario holds the answer to a command or subscription of the card. */
+  function fromRecording(read: () => unknown): unknown {
+    try {
+      return read();
+    } catch (error) {
+      // A request the recording lacks is an error of the page, not a refusal.
+      console.error((error as Error).message);
+      report((error as Error).message);
+      throw error;
+    }
+  }
+  /** The photos of the made states, newest first. */
+  const made: Photo[] = ['photos-refused', 'photos-expired', 'photos-broken'].includes(scenario)
     ? demoPhotos(Math.round(now / 1000))
-    : scenario === 'obstacles'
-      ? pinPhotos(Math.round(now / 1000))
     : ['photos-unsupported', 'photos-off', 'photos-app-off'].includes(scenario)
       ? demoPhotos(Math.round(now / 1000)).slice(0, 1)
       : [];
+  /** What the card changed of the saved photos: a star, or null for a delete. */
+  const changes = new Map<string, boolean | null>();
+  const recordedPhotos = () =>
+    fromRecording(() =>
+      frame().event({ type: SUBSCRIBE_PHOTOS, entity_id: VACUUM }),
+    ) as PhotosPayload;
+  /** The saved photos, which the card can star and delete. */
+  function savedPhotos(): Photo[] {
+    return (recorded ? recordedPhotos().photos : made)
+      .filter((photo) => changes.get(photo.uid) !== null)
+      .map((photo) => ({ ...photo, starred: changes.get(photo.uid) ?? photo.starred }));
+  }
   /** Photo subscriptions so far: each one signs its links anew. */
   let photoRounds = 0;
   /** The subscriptions that were confirmed, to be told of an update. */
@@ -620,11 +582,17 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   const readable = scenario !== 'photos-unreadable';
   /** As the integration has it: saved photos, or photos that can come. */
   const photosTab = () =>
-    hasPhotos(scenario) &&
-    (photos.length > 0 || (supported && (!readable || (saving && !captureOff))));
+    scenario.startsWith('photos') &&
+    (savedPhotos().length > 0 || (supported && (!readable || (saving && !captureOff))));
 
   /** The list as one subscription sees it. */
   function photosPayload(round: number): PhotosPayload {
+    if (recorded) {
+      return {
+        ...recordedPhotos(),
+        photos: savedPhotos().map((photo) => ({ ...photo, url: `${photo.url}#${round}` })),
+      };
+    }
     return {
       supported,
       saving,
@@ -634,7 +602,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       max_unstarred: 500,
       // The links of the first list have expired in one scenario, and never load
       // in another: three pictures fail.
-      photos: photos.map((photo, index) => ({
+      photos: savedPhotos().map((photo, index) => ({
         ...photo,
         url:
           ((scenario === 'photos-expired' && round === 1) || scenario === 'photos-broken') &&
@@ -650,13 +618,10 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     if (scenario === 'photos-refused') {
       throw { code: 'unavailable' };
     }
-    if (!photos.some((photo) => photo.uid === uid)) {
+    if (!savedPhotos().some((photo) => photo.uid === uid)) {
       throw { code: 'not_found' };
     }
-    photos =
-      type === PHOTO_DELETE
-        ? photos.filter((photo) => photo.uid !== uid)
-        : photos.map((photo) => (photo.uid === uid ? { ...photo, starred } : photo));
+    changes.set(uid, type === PHOTO_DELETE ? null : starred);
     photoSubscribed.forEach((push) => push());
     report(`answered ${type}`);
     return null;
@@ -730,18 +695,21 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       const { type, limit = 50 } = message as { type: string; limit?: number };
       const round = type === SUBSCRIBE_PHOTOS ? ++photoRounds : 0;
       const push = () => {
-        const live = livePayload(scenario, updated, updates > 1);
-        const payload =
-          type === SUBSCRIBE_LIVE
-            ? // The battery drops with each return, to show that the card asked again.
-              {
-                ...live,
-                battery: live.battery === null ? null : live.battery - returns,
-                has_photos_tab: photosTab(),
-              }
-            : type === SUBSCRIBE_PHOTOS
-              ? photosPayload(round)
-              : historyPayload(scenario, limit, updated);
+        let payload: unknown;
+        if (type === SUBSCRIBE_PHOTOS) {
+          payload = photosPayload(round);
+        } else if (recorded) {
+          payload = fromRecording(() => frame().event(message));
+        } else if (type === SUBSCRIBE_LIVE) {
+          payload = { ...livePayload(scenario, updated), has_photos_tab: photosTab() };
+        } else {
+          payload = historyPayload(scenario, limit);
+        }
+        if (type === SUBSCRIBE_LIVE) {
+          // The battery drops with each return, to show that the card asked again.
+          const live = payload as LivePayload;
+          payload = { ...live, battery: live.battery === null ? null : live.battery - returns };
+        }
         callback(payload as T);
       };
       return answer(type, limit, () => {
@@ -762,8 +730,8 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     },
   };
 
-  /** A new object each time, as Home Assistant replaces `hass`. */
-  function hass(language: string): Hass {
+  /** What the made states tell of the vacuum, its map and core's entities. */
+  function madeStates(): Pick<Hass, 'states' | 'entities' | 'devices'> {
     const state =
       scenario === 'no-live' || livePayload(scenario, updated).active ? 'cleaning' : 'docked';
     const broken = scenario === 'broken-map' && !updated;
@@ -772,17 +740,15 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
         ...coreStates(state === 'cleaning', scenario, updated),
         [VACUUM]: { entity_id: VACUUM, state, attributes: { friendly_name: 'Demo robot' } },
         [OTHER]: { entity_id: OTHER, state, attributes: { friendly_name: 'Other vacuum' } },
-        ...(scenario !== 'no-map' && {
-          [MAP]: {
-            entity_id: MAP,
-            // The time of the picture: a new one has a new address.
-            state: new Date(updated ? now + 1000 : now).toISOString(),
-            attributes: {
-              friendly_name: 'Downstairs',
-              entity_picture: broken ? BROKEN_PICTURE : MAP_PICTURE,
-            },
+        [MAP]: {
+          entity_id: MAP,
+          // The time of the picture: a new one has a new address.
+          state: new Date(updated ? now + 1000 : now).toISOString(),
+          attributes: {
+            friendly_name: 'Downstairs',
+            entity_picture: broken ? BROKEN_PICTURE : MAP_PICTURE,
           },
-        }),
+        },
       },
       entities: {
         [VACUUM]: { entity_id: VACUUM, platform: 'roborock', device_id: 'demo' },
@@ -790,6 +756,15 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
         ...CORE_ENTITIES,
       },
       devices: DEVICES,
+    };
+  }
+
+  /** A new object each time, as Home Assistant replaces `hass`. */
+  function hass(language: string): Hass {
+    return {
+      ...(recorded
+        ? { states: frame().states, entities: recorded.entities, devices: recorded.devices }
+        : madeStates()),
       config: { components: loaded() ? ['roborock_dashboard'] : [] },
       language,
       formatEntityState: (entity) => formatState(entity, language),
@@ -804,9 +779,9 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           if (type === PHOTO_UPDATE || type === PHOTO_DELETE) {
             return changePhoto(type, uid, starred) as T;
           }
-          if (type === OBSTACLE_PHOTO) {
-            const answered = obstacleAnswer(uid) as T;
-            report(`answered ${type}`);
+          if (recorded) {
+            const answered = fromRecording(() => frame().reply(message)) as T;
+            report(`answered ${type}${record_id === undefined ? '' : ` ${record_id}`}`);
             return answered;
           }
           if (type === RECORD_MAP) {
@@ -816,6 +791,10 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             }
             report(`answered ${type} ${record_id}`);
             return PAST_READY as T;
+          }
+          if (type === OBSTACLE_PHOTO) {
+            // The made states have no pins of today's map.
+            throw { code: 'not_found' };
           }
           if (type !== RECORD) {
             throw { code: 'unknown_command' };

@@ -3,13 +3,14 @@
 import { expect, loadedMap, openDemo, setWidth, test } from './card';
 
 // The tests that compare heights use a card of 360 px, where the frame is below
-// its cap, so that a placeholder without the remembered ratio would differ.
+// its cap, so that a placeholder without the remembered ratio would differ. The
+// frame of core's picture, wider than it is high, is about 219 px there.
 
 test('the picture leaves the page while the card is out of view', async ({ page }) => {
   const card = await openDemo(page);
   await setWidth(page, 360);
   const frame = await loadedMap(card);
-  await expect.poll(async () => (await frame.boundingBox())!.height).toBeGreaterThan(300);
+  await expect.poll(async () => (await frame.boundingBox())!.height).toBeGreaterThan(210);
   const before = (await frame.boundingBox())!.height;
   await page.locator('#stage').evaluate((stage: HTMLElement) => (stage.style.marginTop = '3000px'));
   await expect(card.locator('img.map')).toHaveCount(0);
@@ -28,7 +29,7 @@ test('a card taken off the page and put back shows the map again', async ({ page
     element.remove();
     parent.append(element);
   });
-  await expect(card.locator('.this-clean-room')).toHaveText('Kitchen');
+  await expect(card.locator('.this-clean-room')).toHaveText('Hallway');
   await loadedMap(card);
 });
 
@@ -57,7 +58,7 @@ test('a lost connection holds the room of the map and keeps every step of the ti
   await page.clock.resume();
   await expect(next).toBeEnabled();
   // The demo's battery is one lower after a return: the new data has arrived.
-  await expect(card.getByText(/Battery 81\s?%/)).toBeVisible();
+  await expect(card.getByText(/Battery 64\s?%/)).toBeVisible();
   await loadedMap(card);
   await expect(card.locator('.steps .step')).toHaveCount(steps);
 });
