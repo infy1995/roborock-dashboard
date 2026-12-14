@@ -517,9 +517,10 @@ after the live read, the history and the photos. It starts only when:
   not waiting for its second read; news of this run or not, silent or not, so
   also after a restart), listed by the robot, with no map kept and not given up;
   the newest first. The robot's list and the retention bound them. A held record
-  that is not asked is logged once per record and reason (`_log_map_skips`: not
-  read for good yet, not listed by the robot; a list that cannot be read calls
-  none unlisted), again only when the reason changes. It does not depend on a
+  that is not asked is logged as one summary line per reason (`_log_map_skips`:
+  not read for good yet, not listed by the robot; a list that cannot be read
+  calls none unlisted) with the count and the newest and oldest id, written
+  again only when the count or the ids change. It does not depend on a
   record's timeline;
 - no other request of this vacuum is in flight or was sent since the last
   update, nothing else is due (`async_next_due`), no clean or dock work is on, and core's last update did not fail;
