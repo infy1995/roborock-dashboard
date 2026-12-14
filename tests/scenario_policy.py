@@ -21,15 +21,14 @@ from tests.sim.vacuum import DUID
 
 MAX_JSON_BYTES = 256 * 1024
 MAX_PICTURE_BYTES = 128 * 1024
-PICTURE_SUFFIXES = {".png", ".jpg"}
+# The bytes a picture of each suffix starts with.
+_SIGNATURES = {".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8\xff"}
 
 # The chunks of a PNG that carry no text, time or EXIF data.
 _PNG_CHUNKS = {b"IHDR", b"PLTE", b"tRNS", b"IDAT", b"IEND"}
-# A run of letters and digits this long is an id or a token (a Roborock device
-# id has 22); a plain word or number is not one.
-_ID_LIKE = re.compile(r"(?=[A-Za-z]*\d)(?=\d*[A-Za-z])[A-Za-z0-9]{16,}")
-# A device id that happens to have no digit: 22 letters.
-_LETTERS_ID = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]{22}(?![A-Za-z0-9])")
+# A whole run of letters and digits; `_is_id` says which of them are ids.
+_RUN = re.compile(r"[A-Za-z0-9]+")
+_HEX = re.compile(r"[0-9A-Fa-f]+")
 # What must not be there whatever its value: a signed link, an access token, a
 # web token or a MAC address.
 _FORBIDDEN = re.compile(
@@ -68,6 +67,18 @@ def _strings(value: Any) -> Iterator[str]:
         yield value
 
 
+def _is_id(run: str) -> bool:
+    """Whether a run of letters and digits is an id or a token.
+
+    From 16 characters on: letters mixed with digits, a hex value (also one
+    without a digit), or 22 letters (a Roborock device id without a digit). A
+    plain number or word is not one.
+    """
+    if len(run) < 16 or run.isdigit():
+        return False
+    return not run.isalpha() or len(run) == 22 or _HEX.fullmatch(run) is not None
+
+
 def _id_violations(text: str) -> Iterator[str]:
     allowed = made_up_ids()
     for string in _strings(json.loads(text)):
@@ -76,8 +87,8 @@ def _id_violations(text: str) -> Iterator[str]:
         for device in _DEVICE_ID.findall(string):
             if device not in _DEVICE_IDS:
                 yield f"an unknown device id: {device}"
-        for value in _ID_LIKE.findall(string) + _LETTERS_ID.findall(string):
-            if value not in allowed:
+        for value in _RUN.findall(string):
+            if _is_id(value) and value not in allowed:
                 yield f"an id that is not made up by the simulator: {value}"
 
 
@@ -119,11 +130,15 @@ def find_violations(root: Path) -> list[str]:
             if len(data) >= MAX_JSON_BYTES:
                 violations.append(f"{relative}: too large (limit {MAX_JSON_BYTES})")
             found = _id_violations(data.decode("utf-8"))
-        elif suffix in PICTURE_SUFFIXES:
+        elif suffix in _SIGNATURES:
             if len(data) >= MAX_PICTURE_BYTES:
                 violations.append(f"{relative}: too large (limit {MAX_PICTURE_BYTES})")
             check = _png_violations if suffix == ".png" else _jpeg_violations
-            found = check(data)
+            # The check of one format says nothing about a file of another.
+            if data.startswith(_SIGNATURES[suffix]):
+                found = check(data)
+            else:
+                found = iter([f"not a {suffix} picture"])
         else:
             violations.append(f"{relative}: file not allowed")
             continue

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -45,8 +46,9 @@ def test_the_made_up_ids_pass(tmp_path: Path) -> None:
         # A device id, in the shape of Roborock's, also as a key.
         "Ab3dEf6hIj9kLm2nOp5qRs",
         {"Ab3dEf6hIj9kLm2nOp5qRs": 1},
-        # One without a digit.
+        # One without a digit, and a hex one without.
         "AbCdEfGhIjKlMnOpQrStUv",
+        "abcdefabcdefabcdefab",
         "0123456789abcdef0123456789abcdef",
         "sim_other_0002",
         "SIM0000000002",
@@ -60,10 +62,22 @@ def test_other_ids_are_caught(tmp_path: Path, value: object) -> None:
     assert violation.startswith("cleaning/frames.json: ")
 
 
+def test_plain_numbers_and_timestamps_pass(tmp_path: Path) -> None:
+    value = ["12345678901234567890", "2026-12-07T19:05:47.002+00:00", "1796027402"]
+    assert _frames(tmp_path, value) == []
+
+
+def test_a_long_run_of_digits_is_read_once(tmp_path: Path) -> None:
+    """Looked at from each of its digits, this run takes minutes."""
+    started = time.perf_counter()
+    assert _frames(tmp_path, "1" * 200_000) == []
+    assert time.perf_counter() - started < 5
+
+
 def test_other_files_and_large_files_are_caught(tmp_path: Path) -> None:
     (tmp_path / "map.bin").write_bytes(b"")
     (tmp_path / "frames.json").write_text(json.dumps("x " * MAX_JSON_BYTES))
-    (tmp_path / "map.jpg").write_bytes(b"0" * MAX_PICTURE_BYTES)
+    (tmp_path / "map.jpg").write_bytes(b"\xff\xd8\xff" + b"0" * MAX_PICTURE_BYTES)
     violations = find_violations(tmp_path)
     assert [v.split(": ")[1].split(" (")[0] for v in violations] == [
         "too large",
@@ -76,6 +90,17 @@ def _picture(format_: str, **save: object) -> bytes:
     out = io.BytesIO()
     Image.new("RGB", (4, 4)).save(out, format=format_, **save)
     return out.getvalue()
+
+
+def test_a_picture_under_the_other_suffix_is_caught(tmp_path: Path) -> None:
+    text = PngImagePlugin.PngInfo()
+    text.add_text("Author", "someone")
+    (tmp_path / "png.jpg").write_bytes(_picture("PNG", pnginfo=text))
+    (tmp_path / "jpeg.png").write_bytes(_picture("JPEG", comment=b"hello"))
+    assert find_violations(tmp_path) == [
+        "jpeg.png: not a .png picture",
+        "png.jpg: not a .jpg picture",
+    ]
 
 
 def test_pictures_with_metadata_are_caught(tmp_path: Path) -> None:

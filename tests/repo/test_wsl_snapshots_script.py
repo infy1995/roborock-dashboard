@@ -86,6 +86,28 @@ def test_copies_the_recorded_folders_back(checkout: tuple[Path, Path]) -> None:
         "kept/frames.json": "recorded\n",
         "new/frames.json": "recorded\n",
     }
+    # The staged copy is gone.
+    assert [p.name for p in (repo / "card" / "demo").iterdir()] == ["scenarios"]
+
+
+def test_a_failed_copy_keeps_the_old_folders(
+    checkout: tuple[Path, Path], tmp_path: Path
+) -> None:
+    """The second folder does not copy: nothing is replaced, nothing is left."""
+    repo, home = checkout
+    before = _scenarios(repo)
+    cp = tmp_path / "bin" / "cp"
+    _write(
+        cp,
+        '#!/bin/sh\ncase "$*" in *scenarios/new/*) exit 9;; esac\nexec /bin/cp "$@"\n',
+    )
+    cp.chmod(0o755)
+
+    result = _run(repo, home, PATH=f"{cp.parent}{os.pathsep}{os.environ['PATH']}")
+
+    assert result.returncode == 9, result.stderr
+    assert _scenarios(repo) == before
+    assert [p.name for p in (repo / "card" / "demo").iterdir()] == ["scenarios"]
 
 
 def test_a_failed_run_copies_nothing(checkout: tuple[Path, Path]) -> None:
