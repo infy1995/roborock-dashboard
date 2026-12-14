@@ -358,11 +358,14 @@ the begin of the clean), the answer waits for it and the map is kept, when:
   still `pending`, as it may come later.
 
 A map asked before the record's second read that does not come (the robot
-answers with no map or not at all, or the request fails) is answered `busy` with
-`no map before the record's second read`: nothing is given up, no timeout is
-counted, and the integration asks again by itself once the clean is read for
-good. An error or empty answer still counts as an answer of the robot: it breaks
-the row of unanswered requests and ends a pause.
+answers with no map or not at all, the request fails, or the map cannot be kept)
+is answered `busy` with `no map before the record's second read`: nothing is
+given up, no timeout is counted, and the integration asks again by itself once
+the clean is read for good. An error or empty answer still counts as an answer
+of the robot: it breaks the row of unanswered requests and ends a pause. Two
+cases differ: a request abandoned by a live read or a stop is `busy` with
+`the request was abandoned`, and a robot that does not know the command stops
+the vacuum's maps, with the status `unavailable`.
 
 Requests are not queued, and a request in flight is never abandoned for this
 one, so ask again later. A request for the same clean that is already in flight
