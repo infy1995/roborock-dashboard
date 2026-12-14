@@ -28,6 +28,8 @@ _PNG_CHUNKS = {b"IHDR", b"PLTE", b"tRNS", b"IDAT", b"IEND"}
 # A run of letters and digits this long is an id or a token (a Roborock device
 # id has 22); a plain word or number is not one.
 _ID_LIKE = re.compile(r"(?=[A-Za-z]*\d)(?=\d*[A-Za-z])[A-Za-z0-9]{16,}")
+# A device id that happens to have no digit: 22 letters.
+_LETTERS_ID = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]{22}(?![A-Za-z0-9])")
 # What must not be there whatever its value: a signed link, an access token, a
 # web token or a MAC address.
 _FORBIDDEN = re.compile(
@@ -74,7 +76,7 @@ def _id_violations(text: str) -> Iterator[str]:
         for device in _DEVICE_ID.findall(string):
             if device not in _DEVICE_IDS:
                 yield f"an unknown device id: {device}"
-        for value in _ID_LIKE.findall(string):
+        for value in _ID_LIKE.findall(string) + _LETTERS_ID.findall(string):
             if value not in allowed:
                 yield f"an id that is not made up by the simulator: {value}"
 

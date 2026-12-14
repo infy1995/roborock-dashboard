@@ -45,6 +45,8 @@ def test_the_made_up_ids_pass(tmp_path: Path) -> None:
         # A device id, in the shape of Roborock's, also as a key.
         "Ab3dEf6hIj9kLm2nOp5qRs",
         {"Ab3dEf6hIj9kLm2nOp5qRs": 1},
+        # One without a digit.
+        "AbCdEfGhIjKlMnOpQrStUv",
         "0123456789abcdef0123456789abcdef",
         "sim_other_0002",
         "SIM0000000002",

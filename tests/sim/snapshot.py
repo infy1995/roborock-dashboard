@@ -1,8 +1,9 @@
 """Record what the card reads of a scenario, and compare it with the snapshot.
 
-A snapshot is a folder of `card/demo/scenarios/`: `frames.json` (per frame the
-entity states the card reads, the map pictures, the first message of each
-subscription and the answer of each command) and the pictures those name. Every
+A snapshot is a folder of `card/demo/scenarios/`: `frames.json` (the registry of
+the entities; per frame the entity states the card reads, the map pictures, and
+the first message of each subscription and the answer of each command where it is
+new or changed) and the pictures those name. Every
 value that differs from run to run, an access token or a signed link, is
 replaced by the name of the picture it leads to.
 
@@ -21,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from PIL import Image
 
@@ -102,6 +104,36 @@ def states_of(hass: HomeAssistant, simulated: Simulated) -> dict[str, Any]:
     return states
 
 
+def entities_of(
+    hass: HomeAssistant, simulated: Simulated, entity_ids: set[str]
+) -> dict[str, Any]:
+    """Return what the card reads of the registries for these entities.
+
+    Each entity's platform and translation key, and its device: the vacuum or
+    its dock, which core registers as `<id of the vacuum>_dock`.
+    """
+    registry = er.async_get(hass)
+    devices = dr.async_get(hass)
+    names = {
+        ("roborock", simulated.vacuum.duid): "vacuum",
+        ("roborock", f"{simulated.vacuum.duid}_dock"): "dock",
+    }
+    found: dict[str, Any] = {}
+    for entity_id in sorted(entity_ids):
+        entry = registry.async_get(entity_id)
+        assert entry, f"{entity_id} is not in the registry"
+        assert entry.device_id, f"{entity_id} has no device"
+        device = devices.async_get(entry.device_id)
+        assert device, f"{entity_id} has no device"
+        (name,) = [names[i] for i in device.identifiers if i in names]
+        found[entity_id] = {
+            "platform": entry.platform,
+            "translation_key": entry.translation_key,
+            "device": name,
+        }
+    return found
+
+
 @dataclass
 class Snapshot:
     """A recording of a scenario: the content of `frames.json` and the pictures."""
@@ -109,12 +141,14 @@ class Snapshot:
     frames: list[dict[str, Any]] = field(default_factory=list)
     pictures: dict[str, bytes] = field(default_factory=dict)
     vacuum: str = ""
+    entities: dict[str, Any] = field(default_factory=dict)
 
     def data(self) -> dict[str, Any]:
         return {
             "about": ABOUT,
             "instant": FROZEN_AT,
             "vacuum": self.vacuum,
+            "entities": self.entities,
             "frames": self.frames,
         }
 
@@ -136,6 +170,10 @@ class Recorder:
         self.ws_client = ws_client
         self.http_client = http_client
         self.snapshot = Snapshot(vacuum=simulated.vacuum_entity_id)
+        # The latest event and reply of each request, and the frame in which
+        # each pin was first seen.
+        self._latest: dict[str, Any] = {}
+        self._pins: dict[str, int] = {}
 
     async def record(self) -> None:
         """Record the next frame: what the card reads now."""
@@ -147,11 +185,29 @@ class Recorder:
         }
         for entity_id, name in frame["pictures"].items():
             frame["states"][entity_id]["attributes"]["entity_picture"] = name
+        entity_ids = set(self.snapshot.entities) | set(frame["states"])
+        self.snapshot.entities = entities_of(self.hass, self.simulated, entity_ids)
         live = await self._subscribe(frame, "subscribe_live")
         history = await self._subscribe(frame, "subscribe_history", limit=HISTORY_LIMIT)
         await self._subscribe(frame, "subscribe_photos")
-        await self._replies(frame, live, history)
+        await self._records(frame, history)
+        for item in (live["obstacles"] or {}).get("items", []):
+            if item["id"] is not None:
+                self._pins.setdefault(item["id"], len(self.snapshot.frames))
         self.snapshot.frames.append(frame)
+
+    async def tap_pins(self) -> None:
+        """Record the photo of every pin, after the last frame.
+
+        A tap changes the scenario (the integration asks the robot for a photo
+        that is not saved, and keeps it), so no frame is recorded after one. Each
+        answer goes into the frame in which its pin was first seen.
+        """
+        client = await self.ws_client()
+        for uid, index in self._pins.items():
+            frame = self.snapshot.frames[index]
+            await self._reply(client, frame, "obstacle_photo", uid=uid)
+        await client.close()
 
     async def _pictures(self) -> dict[str, str]:
         entity_id = self.simulated.map_entity_id
@@ -197,40 +253,42 @@ class Recorder:
         )
         event = await self._localize(message["event"])
         await client.close()
-        frame["events"].append({"request": request, "event": event})
+        self._keep(frame["events"], request, "event", event)
         result: dict[str, Any] = event
         return result
 
-    async def _replies(
-        self,
-        frame: dict[str, Any],
-        live: dict[str, Any],
-        history: dict[str, Any],
+    def _keep(
+        self, kept: list[dict[str, Any]], request: dict[str, Any], name: str, value: Any
     ) -> None:
-        """Record every command the card may send: a clean or a pin opened."""
+        """Store `value` of `request` in the frame only if it is new or changed."""
+        key = json.dumps(request, sort_keys=True)
+        if key not in self._latest or self._latest[key] != value:
+            self._latest[key] = value
+            kept.append({"request": request, name: value})
+
+    async def _reply(
+        self, client: Any, frame: dict[str, Any], command: str, **fields: Any
+    ) -> dict[str, Any]:
+        """Send a command and record its answer."""
+        request = self._request(command, **fields)
+        # `fetch: false` for a clean: the integration asks the robot for
+        # nothing. The card leaves `fetch` out of a request unless it is false,
+        # so it is no part of the request's key.
+        sent = request | ({"fetch": False} if "record_id" in fields else {})
+        answer = await self._send(client, sent)
+        assert answer["success"], (request, answer)
+        result: dict[str, Any] = await self._localize(answer["result"])
+        self._keep(frame["replies"], request, "result", result)
+        return result
+
+    async def _records(self, frame: dict[str, Any], history: dict[str, Any]) -> None:
+        """Record every clean the card may open."""
         client = await self.ws_client()
-
-        async def reply(command: str, **fields: Any) -> dict[str, Any]:
-            request = self._request(command, **fields)
-            # Without asking the robot: the recording changes nothing. The card
-            # leaves `fetch` out of a request unless it is false, so it is no
-            # part of the request's key.
-            sent = request | ({"fetch": False} if "record_id" in fields else {})
-            answer = await self._send(client, sent)
-            assert answer["success"], (request, answer)
-            result = await self._localize(answer["result"])
-            frame["replies"].append({"request": request, "result": result})
-            found: dict[str, Any] = result
-            return found
-
         for summary in history["records"]:
             record_id = summary["record_id"]
-            record = await reply("record", record_id=record_id)
+            record = await self._reply(client, frame, "record", record_id=record_id)
             if record["past_map"]["status"] == "pending":
-                await reply("record_map", record_id=record_id)
-        for item in (live["obstacles"] or {}).get("items", []):
-            if item["id"] is not None:
-                await reply("obstacle_photo", uid=item["id"])
+                await self._reply(client, frame, "record_map", record_id=record_id)
         await client.close()
 
     async def _localize(self, value: Any) -> Any:

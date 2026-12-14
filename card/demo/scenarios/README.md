@@ -14,9 +14,22 @@ what the integration sends or of core's map picture:
 values of the simulator, no pictures with metadata, `frames.json` under 256 KiB
 and each picture under 128 KiB.
 
-In `frames.json`, `instant` is the frozen time of the recording and `vacuum` the
-entity of the vacuum. Each frame has the entity `states` the card reads, the
-`pictures` of its image entities, the first message of each subscription
-(`events`) and the answer of each command (`replies`), each with its `request`
-without `id` and `fetch`. The history is recorded with the largest `limit`.
-A link in a payload is replaced by the name of the picture it led to.
+In `frames.json`, `instant` is the frozen time of the recording, `vacuum` the
+entity of the vacuum and `entities` what the card reads of the registries for
+every entity of the frames: its `platform`, its `translation_key` (or null) and
+its `device`, `vacuum` or `dock` (made-up names: the reader builds the devices,
+the dock's identifier being the vacuum's with `_dock`).
+
+Each frame has the entity `states` the card reads, the `pictures` of its image
+entities, the first message of each subscription (`events`) and the answer of
+each command (`replies`), each with its `request` without `id` and `fetch`. The
+history is recorded with the largest `limit`. A link in a payload is replaced by
+the name of the picture it led to.
+
+`states` and `pictures` are whole in every frame. An event or a reply is stored
+only in the frame where it first appears or changes: what a request answers in
+frame N is the latest one for it in frames 0 to N.
+
+The photo of each pin (`obstacle_photo`) is asked once, after the last frame,
+and stored in the frame where the pin first appears. Only successful answers are
+recorded: refusals stay hand-made in the demo.

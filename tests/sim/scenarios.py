@@ -8,7 +8,8 @@ boards of `docs/design/card/` where a robot could produce them; every value is
 made up.
 
 Frame 0 of every scenario ends at `FROZEN_AT` (the instant of the recordings);
-later frames are what the card is told by "Next update".
+later frames are what the card is told by "Next update". The pins are tapped
+once, after the last frame.
 """
 
 from __future__ import annotations
@@ -38,7 +39,7 @@ from tests.sim.house import (
     PET_WASTE,
     Obstacle,
 )
-from tests.sim.script import RoomSettings, Script
+from tests.sim.script import WHOLE_HOME, RoomSettings, Script
 from tests.sim.vacuum import SimulatedVacuum
 
 INSTANT = datetime.fromisoformat(FROZEN_AT)
@@ -94,7 +95,7 @@ def _robot(*, days: int = 0, board: bool = False, maps: bool = True) -> Simulate
     if not maps:
         vacuum.without_maps()
     if days:
-        build_history(vacuum, days)
+        build_history(vacuum, days, rooms=maps)
     if board:
         app_init = vacuum.app_init
         flags = app_init.new_feature_info_str
@@ -185,6 +186,10 @@ async def _finish(script: Script, freezer: FrozenDateTimeFactory) -> None:
     """The rest of the clean under way: its room, the dock, and the mop drying."""
     script.status.clean_percent = 100
     await script.room_done(HALLWAY)
+    await _to_the_dock(script)
+
+
+async def _to_the_dock(script: Script) -> None:
     await script.finish()
     await script.wash_mop()
     await script.empty_dust()
@@ -193,8 +198,34 @@ async def _finish(script: Script, freezer: FrozenDateTimeFactory) -> None:
     await script.dock()
 
 
+# The floor of the house, which a robot without a map cleans as one.
+_HOME_AREA = sum(map(HOUSE.area_mm2, HOUSE.rooms))
+
+
+async def _whole_home(script: Script, freezer: FrozenDateTimeFactory) -> None:
+    """A whole-home clean since 18:22, a robot without a map and so no rooms."""
+    await _fill(script)
+    await _at(script, freezer, INSTANT - timedelta(minutes=68))
+    script.pace = 100
+    await script.start([], _MAX, clean_type=WHOLE_HOME)
+    await script.wash_mop()
+    await script.cover(_HOME_AREA // 4)
+    await script.wash_mop()
+    script.status.clean_percent = 56
+    await script.cover(_HOME_AREA * 56 // 100 - _HOME_AREA // 4)
+    await _at(script, freezer, INSTANT)
+
+
+async def _finish_whole_home(script: Script, freezer: FrozenDateTimeFactory) -> None:
+    """The rest of the home, the dock, and the mop drying."""
+    script.status.clean_percent = 100
+    await script.cover(_HOME_AREA - script.area)
+    await _to_the_dock(script)
+
+
 def _cleaning_robot() -> SimulatedVacuum:
-    vacuum = _robot(days=8, board=True)
+    # More cleans than the card's page of 20: "Show older" is there.
+    vacuum = _robot(days=21, board=True)
     vacuum.status.dss = _DIRTY_TANK_FULL
     vacuum.map_state.obstacles = ()
     return vacuum
@@ -420,8 +451,8 @@ SCENARIOS: dict[str, Scenario] = {
     ),
     "no-map": Scenario(
         _no_map_robot,
-        _cleaning,
-        (Frame(_nothing), Frame(_finish)),
+        _whole_home,
+        (Frame(_nothing), Frame(_finish_whole_home)),
         options=SAVING,
     ),
     "photos": Scenario(

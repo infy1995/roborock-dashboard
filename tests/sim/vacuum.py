@@ -225,12 +225,14 @@ class SimulatedVacuum(V1VacuumSimulator):
         )
 
     def without_maps(self) -> None:
-        """Make this a robot that has no map and keeps none of its cleans.
+        """Make this a robot that has no map, so no rooms either.
 
-        It lists no map, so core makes no image entity; the map of a past clean
-        is answered with an empty one, which the integration takes as final.
+        It lists no map and no room, so core makes no image entity; the map of a
+        past clean is answered with an empty one, which the integration takes as
+        final.
         """
         self.has_map = False
+        self.rooms = []
         self.handle(
             "get_multi_maps_list",
             lambda params: [

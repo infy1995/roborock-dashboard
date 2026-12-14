@@ -96,6 +96,7 @@ async def test_snapshot_is_current(  # noqa: PLR0913, PLR0917 - fixtures
             # The instant of the recording: nothing of frame 0 is after it.
             assert datetime.now(INSTANT.tzinfo) == INSTANT
         await recorder.record()
+    await recorder.tap_pins()
 
     directory = SCENARIOS_DIR / name
     if UPDATE:

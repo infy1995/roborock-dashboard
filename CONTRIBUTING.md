@@ -148,10 +148,11 @@ before Home Assistant starts (`ROBOT_KEEPS` listed records, 22, made up, and
 older cleans counted in the summary only; the history takes them as its silent
 backlog and fills one request per core update). A clean is run
 with `tests/sim/script.py`: `Script(hass, simulated, freezer)` and its steps
-(`start`, `wash_mop`, `enter`, `room_done`, `recharge`, `finish`,
-`empty_dust`, `warn`, `dock`, and `clean` for a whole room clean), each of which moves the clock,
-refreshes core once (`dock` refreshes it `DOCKED_UPDATES` + 1 times) and waits
-for the integration's reads; the rooms, the obstacles and the map are those of
+(`start`, `wash_mop`, `enter`, `room_done`, `recharge`, `cover`
+(for a home without rooms), `finish`, `empty_dust`, `warn`, `dock`, and `clean`
+for a whole room clean), each of which moves the clock, refreshes core once
+(`dock` refreshes it `DOCKED_UPDATES` + 1 times) and waits for the
+integration's reads; the rooms, the obstacles and the map are those of
 `tests/sim/house.py` (`MapState.obstacles` replaces the house's on one map, as
 `HOUSE.moved()` does for the moving one), and the robot answers `get_photo` for
 their photos with drawings (`tests/sim/photos.py`), for any id: the library's

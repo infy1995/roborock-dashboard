@@ -177,6 +177,8 @@ class PastClean(CleanSteps):
         self._wash_steps()
         if plan.zone is not None:
             self._zone_steps(plan.zone)
+        elif not plan.rooms:
+            self._home_steps(sum(map(self.house.area_mm2, self.house.rooms)))
         for index, room in enumerate(plan.rooms):
             self._enter_steps(room)
             if stuck and index == len(plan.rooms) - 1:
@@ -206,8 +208,19 @@ class PastClean(CleanSteps):
         )
 
 
-def past_cleans(days: int) -> list[PastClean]:
-    """Return the cleans of the last `days` days, oldest first."""
+def _whole_home(plan: Plan) -> Plan:
+    """Return `plan` as a clean of the whole home, at the same time."""
+    return Plan(
+        plan.hour, plan.minute, start_type=plan.start_type, clean_type=WHOLE_HOME
+    )
+
+
+def past_cleans(days: int, *, rooms: bool = True) -> list[PastClean]:
+    """Return the cleans of the last `days` days, oldest first.
+
+    Without `rooms`, those of a robot with no map: the same times, each clean a
+    whole home with no room entered and no obstacle seen.
+    """
     assert days >= len(WEEK), f"a home's history needs a week, not {days} days"
     midnight = datetime.fromisoformat(FROZEN_AT).replace(hour=0, minute=0)
     cleans: list[PastClean] = []
@@ -215,13 +228,16 @@ def past_cleans(days: int) -> list[PastClean]:
         day = midnight - timedelta(days=ago)
         for plan in WEEK[ago % len(WEEK)]:
             begin = int(day.replace(hour=plan.hour, minute=plan.minute).timestamp())
-            clean = PastClean(begin, obstacles=ago == OBSTACLES_DAY)
-            clean.run(plan, stuck=ago == STUCK_DAY)
+            clean = PastClean(begin, obstacles=rooms and ago == OBSTACLES_DAY)
+            run = plan if rooms else _whole_home(plan)
+            clean.run(run, stuck=rooms and ago == STUCK_DAY)
             cleans.append(clean)
     return cleans
 
 
-def build_history(vacuum: SimulatedVacuum, days: int) -> list[int]:
+def build_history(
+    vacuum: SimulatedVacuum, days: int, *, rooms: bool = True
+) -> list[int]:
     """Give `vacuum` the past of a home over `days` days, before it is set up.
 
     Returns the ids of the records the robot lists, newest first: at most
@@ -229,7 +245,7 @@ def build_history(vacuum: SimulatedVacuum, days: int) -> list[int]:
     the last clean's timeline as its live one and its map as the current map.
     """
     assert not vacuum.records, "build_history() on a vacuum with records"
-    cleans = past_cleans(days)
+    cleans = past_cleans(days, rooms=rooms)
     kept = cleans[-ROBOT_KEEPS:]
     for clean in kept:
         vacuum.records[clean.record_id] = clean.record
