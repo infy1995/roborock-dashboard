@@ -81,6 +81,61 @@ card tap on a map obstacle -> websocket -> VacuumManager -> PhotoCollector
   -> PhotoStore, or memory -> signed link -> photo view (HTTP)
 ```
 
+### Writes to the vacuum
+
+Nothing writes yet: every request above only reads. This is the approved design
+of the writes, whose parts land with later pull requests, each of which turns
+its part here into what the code does. The rules are in
+[AGENTS.md](AGENTS.md#scope-and-safety), the card's side in
+[FRONTEND.md](FRONTEND.md#controls).
+
+There are two paths, both started by a user only: the first by a tap in the
+card, the second by a request of any signed-in websocket client, which the card
+is.
+
+```text
+start, pause, resume, to the dock, the station's actions:
+  card -> hass.callService -> core's vacuum entity and dock switches -> robot
+
+settings, passes, rooms, zones:
+  card -> websocket roborock_dashboard/control -> VacuumManager (control slot)
+       -> control module (allowlist, checks, command builders)
+       -> source.py -> core's properties_api.command.send -> robot
+```
+
+The first path is what Home Assistant's own vacuum card does: core sends the
+app's commands, refreshes its status and reports a robot that does not answer
+as a Home Assistant error. It adds no request of ours, so nothing of the
+integration's request rules changes for it.
+
+On the second path a control module of the integration holds the allowlist:
+every action with its command builder and its checks, and anything else is
+answered `not_allowed`. It validates and builds, `source.py` sends. The manager
+gets one control slot per vacuum for it:
+
+- the slot is taken as the request arrives, before any wait, and from then on
+  no read of ours starts for that vacuum;
+- a background history read is abandoned; a live read, a photo, a past map or a
+  record on demand is waited for, at most 5 s, else the answer is `busy`;
+- a second control, or one within 2 s of the last, is `busy`;
+- it takes no turn of the account-wide photo run;
+- the [pause of photo and map requests](#the-pause-of-photo-and-map-requests)
+  does not hold a control back, and neither its answer nor its timeout counts
+  there;
+- a success, also a partial one, asks one
+  `coordinator.async_request_refresh()`, a failure none.
+
+The answers are `ok`, `not_allowed`, `refused` with a reason, `busy`,
+`unavailable` (no such vacuum, not a V1 robot, or offline), `timeout` (the
+command may have been carried out, also after a failure of the library such as
+a publish that did not go out; it is not retried), `partial` (the first of two
+setting commands went through, the second did not) and `failed` (the robot's error answer, logged by its type).
+
+The settings are written as the Roborock app writes them (compared with the app
+plugin), which needs the app's rules per mode and model in `parsing/`, and our
+own `get_status` for the cleaning sequence (`seq_type`), which core's status
+lacks; when it is read is designed with the settings.
+
 ### Attaching
 
 Core creates its coordinators after its entry is loaded and announces each on a
@@ -1467,8 +1522,9 @@ the tests of the parsers in `tests/parsing/` need no instance.
 `tests/sim/` runs core's real Roborock integration on python-roborock's vacuum
 simulator (`roborock.testing`): `tests/sim/vacuum.py` extends
 `V1VacuumSimulator` with the commands core and we send (an unknown one gets an
-RPC error and is reported), `tests/sim/commands.py` lists the read-only commands
-it may receive, and `tests/sim/core.py` replaces only `create_v1_channel` and
+RPC error and is reported), `tests/sim/commands.py` lists the commands it may
+receive (the read-only ones and the allowed writes, none yet),
+and `tests/sim/core.py` replaces only `create_v1_channel` and
 `create_web_api_wrapper` of `roborock.devices.device_manager`, sets core's
 entry up unchanged and ours on top. `tests/sim/house.py` is the made-up house:
 seven rooms, the dock, the obstacles (most with a photo, placed for the cases

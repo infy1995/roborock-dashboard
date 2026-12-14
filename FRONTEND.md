@@ -492,6 +492,46 @@ What the card does today, in every panel:
   and the focus goes to its tile, and where the card became narrower meanwhile
   the focus goes to the tile of the photo shown last.
 
+## Controls
+
+The card has no controls yet. These are the rules of the controls, which the
+pull requests that add them keep; where each control stands is in
+[the boards' README](docs/design/card/README.md#the-controls).
+
+- **Two paths.** Start, pause, resume, to the dock and the station's actions
+  call core's services with `hass.callService`; settings, passes, rooms and
+  zones go through `roborock_dashboard/control`. The card writes to the vacuum
+  no other way.
+- **Only on a tap or a key.** Nothing is sent on mount, re-render, a push or a
+  reconnect, and nothing is sent again by itself.
+- **No question first.** Each button names what it does: "To the dock" while the
+  robot is idle, "End and go to the dock" while a clean runs or is paused, Clean
+  with what it cleans and, with several maps, the map. A setting applies when it
+  is chosen. A running clean can always be paused at once.
+- **Pending.** While a call of either path is pending, Clean, Resume, the
+  station's actions, What to clean and the settings are disabled; Pause and To
+  the dock (or "End and go to the dock") stay enabled, except the one whose own
+  call is pending: a pending button takes no second tap. A button stays pending
+  until the state of core or the setting changes, or 10 s after its call ends.
+  Pending lives in memory only: after a remount or a reconnect the buttons
+  follow core's state.
+- **The gates** follow the Roborock app. No Clean or Resume while the robot is
+  updating, building a map, emptying the bin, washing the mop, going to wash or
+  in error: during dock work Clean and To the dock stay, disabled; in error they
+  are hidden. Updating, building a map and an error dim What to clean and the
+  settings. To the dock is disabled while the robot is docked; while it returns
+  there is Pause only; while it goes to wash the running form stays, with Pause
+  and no Resume. Without any map only the whole home can be cleaned. A station
+  button is there only where core has the dock's switch and the robot is on the
+  dock.
+  The gates are for the user's sake: the integration checks its own command
+  again, and core and the robot check core's services.
+- **Notices.** A refusal, failure, timeout or partial change is a notice in the
+  warnings (rule 7) that names what may have happened. It is the only notice:
+  a service call asks the frontend for no toast of its own.
+- **Read-only dashboards.** Controls are shown by default; the card option
+  `controls: false` hides every one of them.
+
 ## Checking
 
 8. **One tree, every width.** One tree for every width; a change is checked at
