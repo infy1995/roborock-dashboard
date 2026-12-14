@@ -51,8 +51,35 @@ selecting one shows its photo.
   one that cannot be written.
 - The robot is asked one thing at a time. While it is busy with something else,
   the card says so and nothing is queued: try again.
-- A photo the robot does not answer for in time is not asked again until Home
-  Assistant restarts.
+- A photo the robot does not answer for in time is asked again later: select it
+  again, and with "Save obstacle photos" on the integration also asks for it by
+  itself (see below). A photo the robot says it does not have is not asked again
+  until Home Assistant restarts, nor one it answered with an error 3 times.
+
+## When the robot does not answer
+
+Sometimes the robot's cloud connection stops answering for a while. When three
+photo or map requests of a vacuum in a row get no answer, the integration pauses
+that vacuum's photo and map requests for 5 minutes, and then sends one request
+to try. If the robot answers, everything goes on as before; if not, the next
+pause is longer: 10, then 20, then 30 minutes at most, each time with one try.
+A new map of the vacuum in Home Assistant shows that the connection works again
+and ends a pause at once, once until the robot answers again; a new map that
+comes while the try is under way counts only if the try gets no answer. Other
+vacuums are not held back.
+
+- During a pause, selecting an obstacle, or opening a past clean, may be that one
+  try. Otherwise the card says that the vacuum is busy: try again later.
+- With "Save obstacle photos" on, a photo that did not come is asked again
+  after 5, 10, 20 and then every 30 minutes, as long as the obstacle is on the
+  current map. The robot keeps the photos of its newest clean only, so they come
+  back by themselves as long as no new clean has started. With it off, only
+  selecting the obstacle asks again.
+- A reload of the integration keeps the pause; a restart of Home Assistant
+  starts afresh.
+
+The log lines are in
+[Troubleshooting](troubleshooting.md#log-messages-to-look-for) (`paused for`).
 
 ## Where to see them
 

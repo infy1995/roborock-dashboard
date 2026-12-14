@@ -19,6 +19,7 @@ from .const import (
     DOMAIN,
     HISTORY_YIELD_SECONDS,
     LIVE_INTERVAL_SECONDS,
+    PAST_MAP_TIMEOUTS_TO_THE_BACK,
     ROBOROCK_DOMAIN,
     THROTTLE_SLACK_SECONDS,
 )
@@ -43,10 +44,12 @@ from .parsing import (
 from .past_map_store import PastMapStore, StoredMap
 from .photo_store import PhotoStore, vacuum_hash
 from .photos import PhotoCollector, unix_now
+from .request_pause import retry_delay
 from .source import (
     NO_MAP,
     CleanDataSource,
     MapRotated,
+    PastMapsRefused,
     PastMapsUnsupported,
     RawCommandSource,
     RobotTimeout,
@@ -188,6 +191,8 @@ class VacuumManager:
         self._maps_given_up = self.photos.maps_given_up
         # Why the map of a record was left unstored by the request that got it.
         self._maps_unkept: dict[int, str] = {}
+        # Records whose last map request got no answer, and why: asked again.
+        self._maps_silent: dict[int, str] = {}
         # Whether "switched off" was logged for the option as it stands.
         self._maps_off_logged = False
         # The deletion of expired photos, while it runs.
@@ -661,6 +666,8 @@ class VacuumManager:
             self._schedule()
             self.history.async_observe()
             self._schedule_history()
+            # A new map from the robot may end a pause of the photo requests.
+            self.photos.observe_core_map()
             self._schedule_photos()
             self._schedule_past_maps()
             self._start_expire()
@@ -829,7 +836,7 @@ class VacuumManager:
 
     @property
     def _maps_stopped(self) -> bool:
-        """Whether a map timeout stopped the maps of this vacuum for the run."""
+        """Whether the maps of this vacuum are stopped for the run (no past maps)."""
         return self.photos.maps_stopped
 
     def _forget_yielded(self) -> None:
@@ -1276,6 +1283,9 @@ class VacuumManager:
             return "unavailable", reason
         if (reason := self._tap_busy()) is not None:
             return "busy", reason
+        # During a pause only as its probe.
+        if (reason := self.photos.pause_blocker()) is not None:
+            return "busy", reason
         return None
 
     def _tap_busy(self) -> str | None:
@@ -1310,6 +1320,9 @@ class VacuumManager:
         if not self.photos.supported:
             # Found by this request, which then sent nothing.
             return self._tap_refused("unavailable", "library has another photo channel")
+        if (why := self.photos.unanswered(uid)) is not None:
+            # Asked again later, and at once by another tap.
+            return self._tap_refused("busy", why)
         return self._tap_refused("no_photo", "the robot gave none")
 
     def _photo_at_hand(self, uid: str) -> PhotoAnswer | None:
@@ -1413,20 +1426,49 @@ class VacuumManager:
             self.source.supports_past_maps
             and self.past_maps.readable
             and self.history.readable
-            and not self.photos.run_stopped
+            and self.photos.may_send()
         )
 
     def _next_past_map(self) -> int | None:
-        """The newest record that is due a map: news, final, none kept, not given up."""
-        return next(
+        """The newest record that is due a map: news, final, none kept, not given up.
+
+        A record whose request got no answer waits for its time to be asked
+        again (``retry_delay``), except for the probe of a pause; one without
+        an answer twice goes last, so that the next one is asked.
+        """
+        pause = self.photos.pause
+        now = time.monotonic()
+        retries = pause.map_retries
+        return min(
             (
                 record_id
                 for record_id in self.history.map_candidates()
                 if record_id not in self._maps_given_up
                 and self.past_maps.get(record_id) is None
                 and self.history.is_listed(record_id)
+                and (pause.paused or now >= retries.get(record_id, (0, now))[1])
             ),
-            None,
+            # ``min`` keeps the order of equals: the newest first.
+            key=lambda record_id: (
+                retries.get(record_id, (0, now))[0] >= PAST_MAP_TIMEOUTS_TO_THE_BACK
+            ),
+            default=None,
+        )
+
+    def _map_again(self, record_id: int, why: str) -> None:
+        """No answer: the record is asked again after the pause's steps."""
+        retries = self.photos.pause.map_retries
+        count = retries.get(record_id, (0, 0.0))[0] + 1
+        delay = retry_delay(count)
+        retries[record_id] = (count, time.monotonic() + delay)
+        self._maps_silent[record_id] = why
+        _LOGGER.debug(
+            "Past map of %s: record %s not answered (%d): %s, asked again in %s",
+            short_id(self.duid),
+            record_id,
+            count,
+            why,
+            f"{round(delay / 60)} min",
         )
 
     def _start_past_map(self, record_id: int, begin: int) -> asyncio.Task[None] | None:
@@ -1465,33 +1507,84 @@ class VacuumManager:
         short = short_id(self.duid)
         _LOGGER.debug("Past map of %s: fetching record %s", short, record_id)
         self._maps_unkept.pop(record_id, None)
+        self._maps_silent.pop(record_id, None)
+        pause = self.photos.pause
+        proofs = pause.proofs
+        probe = self.photos.start_request("past map")
         try:
             found = await self.source.record_map(begin)
+        except asyncio.CancelledError:
+            self.photos.give_back(probe)
+            raise
         except RobotTimeout:
-            # The robot may have no map for this record, or none at all: not
-            # asked again for this vacuum in this run.
-            self.photos.note_map_timeout()
-            _LOGGER.debug(
-                "Past maps of %s: maps stopped for this run: the robot did not answer",
-                short,
-            )
-            self._give_up_map(record_id, "the robot did not answer")
+            self._map_timed_out(record_id, proofs, probe)
             return
         except PastMapUnavailable as err:
-            self.photos.note_answer()  # the robot did answer
+            # An answer is final: this record has no map (also an error answer).
+            self.photos.note_answer(proof=False)
             self._give_up_map(record_id, f"no map: {err.reason}")
             return
+        except PastMapsRefused:
+            self.photos.note_answer(proof=False)
+            self._stop_maps("the robot does not know the command")
+            return
         except PastMapsUnsupported:
+            self.photos.give_back(probe)  # nothing was sent
             self._give_up_map(record_id, "not supported")
             return
         except Exception as err:
-            self._give_up_map(record_id, type(err).__name__)
+            # A failure of the library or the connection, no answer: only the
+            # robot's answer is final, so the record stays a candidate (after
+            # two such ends behind the others); it counts nothing towards the
+            # pause, and a probe starts its step again.
+            self.photos.note_no_outcome(probe)
+            self._map_again(record_id, f"the request failed: {type(err).__name__}")
             return
-        self.photos.note_answer()
+        self.photos.note_answer(proof=False)
+        pause.maps_received = True
+        pause.map_retries.pop(record_id, None)
         await self._keep_past_map(record_id, found)
+
+    def _map_timed_out(self, record_id: int, proofs: int, probe: bool) -> None:
+        """A map request timed out: asked again, or no map is taken to be there.
+
+        ``proofs``: the vacuum's signs that MQTT works when the request started.
+        A sign after the previous timeout (of the record, or of any map of the
+        vacuum) and before this request says that MQTT worked while the robot
+        kept silent about the map: a vacuum that has past maps (one kept, or
+        one received in this run) gives up the record, one without any stops
+        its maps for the run. Neither counts towards the pause; as a probe it
+        ends without an outcome for the pause (its step starts again).
+        Otherwise the record is asked again (``_map_again``) and the timeout
+        counts towards the pause.
+        """
+        pause = self.photos.pause
+        previous = pause.map_timeouts.get(record_id)
+        vacuum_previous = pause.map_timeout_proofs
+        timeouts = 1 if previous is None else previous[0] + 1
+        pause.map_timeouts[record_id] = (timeouts, pause.proofs)
+        pause.map_timeout_proofs = pause.proofs
+        if pause.maps_received or self.past_maps.count > 0:
+            if previous is not None and proofs > previous[1]:
+                self.photos.note_no_outcome(probe)
+                self._give_up_map(record_id, "the robot did not answer")
+                return
+        elif vacuum_previous is not None and proofs > vacuum_previous:
+            self.photos.note_no_outcome(probe)
+            self._stop_maps("map requests time out while the robot answers others")
+            return
+        self._map_again(record_id, "the robot did not answer")
+        self.photos.note_timeout()
+
+    def _stop_maps(self, reason: str) -> None:
+        self.photos.stop_maps()
+        _LOGGER.debug(
+            "Past maps of %s: stopped for this run: %s", short_id(self.duid), reason
+        )
 
     def _give_up_map(self, record_id: int, reason: str) -> None:
         self._maps_given_up[record_id] = reason
+        self.photos.pause.map_retries.pop(record_id, None)
         _LOGGER.debug(
             "Past map of %s: given up record %s: %s",
             short_id(self.duid),
@@ -1619,6 +1712,11 @@ class VacuumManager:
             return self._map_refused("unavailable", f"given up: {why}")
         if (why := self._maps_unkept.get(record_id)) is not None:
             return self._map_refused("unavailable", why)
+        if self._maps_stopped:
+            # This request stopped them (unknown_method, or silence on a sign).
+            return self._map_refused("unavailable", "maps stopped for this run")
+        if (why := self._maps_silent.get(record_id)) is not None:
+            return self._map_refused("busy", why)
         return self._map_refused("busy", "the request was abandoned")
 
     def _begin_of(self, record_id: int) -> int:
@@ -1663,8 +1761,6 @@ class VacuumManager:
             return f"given up: {why}"
         if self._maps_stopped:
             return "maps stopped for this run"
-        if self.photos.run_stopped:
-            return "photo requests stopped"
         if not self.history.readable:
             return "history not readable"
         if not self.past_maps.readable:
@@ -1684,7 +1780,8 @@ class VacuumManager:
             return "past map request for another record in flight"
         if not self.history.is_final(record_id):
             return "the record is read again after the dock work"
-        return None
+        # During a pause only as its probe.
+        return self.photos.pause_blocker()
 
     def _map_refused(self, status: PastMapStatus, reason: str) -> PastMapAnswer:
         _LOGGER.debug("Past map of %s: not requested: %s", short_id(self.duid), reason)

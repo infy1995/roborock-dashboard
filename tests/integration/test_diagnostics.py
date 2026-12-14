@@ -205,7 +205,8 @@ async def test_the_diagnostics_of_a_set_up_entry(
                     "supported": False,
                     "save": True,
                     "capture_off": False,
-                    "run_stopped": False,
+                    "pause_level": None,
+                    "pause_seconds_left": None,
                     "maps_stopped": False,
                     "has_saved": True,
                     "store_readable": True,
@@ -394,3 +395,15 @@ async def test_the_job_in_flight_names_the_kind(setup: Setup) -> None:
     with patch.object(manager, "_expire_task", pending):
         assert manager.job_in_flight == "photo expiry"
     pending.cancel()
+
+
+async def test_a_pause_shows_its_step_and_the_seconds_left(setup: Setup) -> None:
+    photos = setup.manager.photos
+    for _ in range(3):
+        photos.note_timeout()
+    setup.clock.now += 100
+    part = diagnostics_module._photos(setup.manager)
+    assert part["pause_level"] == 0
+    assert part["pause_seconds_left"] == 200
+    setup.clock.now += 300  # the step is over: its probe may go
+    assert diagnostics_module._photos(setup.manager)["pause_seconds_left"] == 0
