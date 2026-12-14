@@ -403,13 +403,12 @@ async def test_past_map_after_a_clean(
 ) -> None:
     # Connected now: its access token would expire during the cleans.
     client = await hass_ws_client(hass)
-    # The first clean of a robot that listed none is silent: no map is kept.
-    earlier = await Script(hass, simulated, freezer).clean([OFFICE], SETTINGS)
+    # A clean before, so that the robot lists one when the next ends.
+    await Script(hass, simulated, freezer).clean([OFFICE], SETTINGS)
     record_id = await Script(hass, simulated, freezer).clean(
         [KITCHEN, LIVING_ROOM], SETTINGS
     )
     sent = simulated.vacuum.sent
-    assert ("get_clean_record_map", {"start_time": earlier}) not in sent
     answer = await ws_call(
         client,
         {

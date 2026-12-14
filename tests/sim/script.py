@@ -90,7 +90,7 @@ WHOLE_HOME, ZONE, ROOMS = 1, 2, 3
 # on (python-roborock's RoborockFinishReason 56 and 32; the latter made up for
 # a clean that an error stopped).
 FINISHED, COULD_NOT_CONTINUE = 56, 32
-# The record of a routine's clean names where it came from (made up).
+# The sub-source of a routine's records: a code, as a robot's records carry it.
 ROUTINE_SUB_SOURCE = 823
 
 CHARGING = RoborockStateCode.charging
@@ -290,7 +290,11 @@ class CleanSteps:
             self._emit(SEGMENT_ENTER, {2: following})
 
     def _zone_steps(self, zone: Rect) -> None:
-        """Drive to a zone and clean it: no room is entered or started."""
+        """Drive to a zone and clean it: no room is entered or started.
+
+        The order (state 17, the drive, the zone) is made up: no zone clean's
+        timeline of a robot was seen.
+        """
         self._state(ZONED_CLEANING, BY_MCU)
         self._pass(20)
         self._drive(self.house.door(self.house.hallway))
@@ -302,8 +306,9 @@ class CleanSteps:
     def _stuck_steps(self, room: int, code: int) -> None:
         """Stop in the middle of `room` with error `code`; the task ends there.
 
-        Half the room is cleaned. The robot waits in the error state until the
-        task ends (made up: a person picks it up after a few minutes).
+        Half the room is cleaned. Made up, as no such timeline of a robot was
+        seen: the error (31), then the state change to error (12), then the end
+        of the task (12) after a few minutes, when a person picks it up.
         """
         settings = self._room_settings(room)
         area = self.house.area_mm2(room) // 2

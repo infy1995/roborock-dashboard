@@ -28,8 +28,7 @@ from custom_components.roborock_dashboard.const import CONF_SAVE_PHOTOS, DOMAIN
 from tests.live_helpers import IDLE, FakeCoordinator, FakeStatus, make_properties_api
 from tests.photo_robot import DUID, DUID_2, WALL, Robot, Setup
 from tests.sim.commands import check_received
-from tests.sim.core import Simulated, setup_simulated
-from tests.sim.history import FROZEN_AT
+from tests.sim.core import FROZEN_AT, Simulated, setup_simulated
 from tests.sim.vacuum import SimulatedVacuum
 from tests.sim.websocket import NoHeartbeat, Subscription
 

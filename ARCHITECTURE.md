@@ -1257,7 +1257,8 @@ clean adds its record, its timeline and its map to what the vacuum keeps and
 answers (it starts with no past cleans). `CleanSteps` there holds the steps
 of a clean without a clock of its own, so that `tests/sim/history.py`
 (`build_history`) writes the past of a home with the same steps straight into
-the vacuum before it is set up: three weeks of room cleans, full, zone and
+the vacuum before it is set up: the given number of days (the test builds
+`DAYS`) of room cleans, full, zone and
 error cleans and one with obstacles, each with its record, timeline and map, of
 which the robot lists the newest 22 (`ROBOT_KEEPS`, made up); a module
 overrides the `simulated_vacuum` fixture for it. `tests/sim/websocket.py` reads

@@ -22,6 +22,7 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
+from tests.sim.core import FROZEN_AT
 from tests.sim.house import (
     BATHROOM,
     BEDROOM,
@@ -47,10 +48,6 @@ from tests.sim.script import (
     RoomSettings,
 )
 from tests.sim.vacuum import SimulatedVacuum
-
-# The instant the simulated tests run at (the card's mockup guard uses it too):
-# the history ends before it.
-FROZEN_AT = "2026-12-07T19:30:00+00:00"
 
 # How many cleans the robot lists; older ones drop out of its list and it
 # forgets them. Made up: no hard limit is known, a Saros 10R listed 22. More
@@ -128,7 +125,8 @@ WEEK: dict[int, tuple[Plan, ...]] = {
 # and yesterday's full clean saw the house's obstacles.
 STUCK_DAY = 4
 OBSTACLES_DAY = 1
-# Rooms cleaned before the mop is washed again, in a clean of more rooms.
+# Rooms cleaned before the mop is washed again, in a clean of more rooms
+# (made up).
 ROOMS_PER_WASH = 2
 
 
