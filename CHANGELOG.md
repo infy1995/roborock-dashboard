@@ -15,6 +15,15 @@ changes bump the minor version.
   services > Roborock Dashboard (three dots menu), to attach to an issue. They
   hold no device ids, room names or photos.
 
+### Changed
+
+- **Icons for the entities.** The event and sensor entities of every vacuum now
+  have icons, and "Last clean event" shows a different one for the start of a
+  clean and for an error.
+- **"Live timeline events" is disabled by default.** It is a diagnostic count,
+  disabled for vacuums added from now on; switch it on in its entity settings
+  if you want it. A vacuum that already has it keeps it enabled.
+
 ### Fixed
 
 - The first clean of a vacuum that had never cleaned now fires "Clean

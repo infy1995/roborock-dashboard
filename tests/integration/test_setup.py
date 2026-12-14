@@ -474,6 +474,24 @@ def _entities_of(duid: str) -> list[str]:
     )
 
 
+async def test_live_timeline_events_sensor_is_disabled_by_default(
+    hass: HomeAssistant, make_roborock_entry
+) -> None:
+    core = make_roborock_entry([_coordinator("a")])
+    _register_core_device(hass, core, "a")
+    entry = await _setup_ours(hass)
+    registry = er.async_get(hass)
+    by_key = {
+        e.unique_id: e
+        for e in er.async_entries_for_config_entry(registry, entry.entry_id)
+    }
+    count = by_key[f"{DOMAIN}_a_live_timeline_events"]
+    assert count.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    assert hass.states.get(count.entity_id) is None
+    for key in ("clean_finished", "clean_timeline", "last_clean_event"):
+        assert by_key[f"{DOMAIN}_a_{key}"].disabled_by is None
+
+
 async def test_entities_added_for_manager_attached_later(
     hass: HomeAssistant, make_roborock_entry
 ) -> None:

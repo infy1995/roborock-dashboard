@@ -20,6 +20,9 @@ from .util import short_id
 
 _LOGGER = logging.getLogger(__name__)
 
+# Entities are pushed by the live clean and the history, with no update method.
+PARALLEL_UPDATES = 0
+
 EVENT_TYPES = [t.name for t in CleanTimelineEventType]
 
 
