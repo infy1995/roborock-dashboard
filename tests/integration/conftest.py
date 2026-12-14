@@ -67,11 +67,21 @@ def simulated_vacuum() -> SimulatedVacuum:
 
 
 @pytest.fixture
+def simulated_start() -> str:
+    """When Home Assistant starts, on the frozen clock: `FROZEN_AT`.
+
+    A test overrides it to start earlier, so that what it plays ends by then.
+    """
+    return FROZEN_AT
+
+
+@pytest.fixture
 async def simulated(  # noqa: PLR0913, PLR0917 - fixtures
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     monkeypatch: pytest.MonkeyPatch,
     simulated_options: dict[str, Any],
+    simulated_start: str,
     simulated_vacuum: SimulatedVacuum,
     tmp_path: Path,
 ) -> AsyncIterator[Simulated]:
@@ -91,7 +101,7 @@ async def simulated(  # noqa: PLR0913, PLR0917 - fixtures
     assert Path(hass.config.config_dir) == tmp_path, (
         "override hass_config_dir with tmp_path in the module of this test"
     )
-    freezer.move_to(FROZEN_AT)
+    freezer.move_to(simulated_start)
     # aiohttp's access log reads the local time zone offset, which freezegun's
     # frozen time lacks: each request the test client makes would log an
     # "Error in logging" TypeError. Requests are not what these tests check.

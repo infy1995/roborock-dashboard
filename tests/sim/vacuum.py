@@ -180,6 +180,8 @@ class SimulatedVacuum(V1VacuumSimulator):
             clean_summary=summary,
         )
         self.map_name = map_name
+        # False after `without_maps`: core makes no image entity.
+        self.has_map = True
         self.rooms: list[Room] = list(rooms)
         self.sent: list[tuple[str, Any]] = []
         # The ids of the requests in `sent`, in the same order.
@@ -221,6 +223,28 @@ class SimulatedVacuum(V1VacuumSimulator):
         self.answer_blob(
             "get_photo", lambda params: photo(params["data_filter"]["img_id"])
         )
+
+    def without_maps(self) -> None:
+        """Make this a robot that has no map, so no rooms either.
+
+        It lists no map and no room, so core makes no image entity; the map of a
+        past clean is answered with an empty one, which the integration takes as
+        final.
+        """
+        self.has_map = False
+        self.rooms = []
+        self.handle(
+            "get_multi_maps_list",
+            lambda params: [
+                {
+                    "max_multi_map": 4,
+                    "max_bak_map": 1,
+                    "multi_map_count": 0,
+                    "map_info": [],
+                }
+            ],
+        )
+        self.answer_map("get_clean_record_map", lambda params: b"")
 
     @property
     def in_cleaning(self) -> RoborockInCleaning:

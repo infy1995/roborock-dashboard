@@ -85,6 +85,7 @@ class Simulated:
     entry: ConfigEntry
     coordinator: Any
     vacuum_entity_id: str
+    # "" for a robot without a map, which gets no image entity of core's.
     map_entity_id: str
     patches: ExitStack = field(default_factory=ExitStack, repr=False)
 
@@ -191,7 +192,9 @@ async def setup_simulated(
             entry=entry,
             coordinator=coordinator,
             vacuum_entity_id=_entity_id(hass, core_entry, "vacuum"),
-            map_entity_id=_entity_id(hass, core_entry, "image"),
+            map_entity_id=(
+                _entity_id(hass, core_entry, "image") if vacuum.has_map else ""
+            ),
             patches=patches,
         )
     except BaseException:

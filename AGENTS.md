@@ -203,6 +203,10 @@ A change that adds behaviour must be understandable from a debug log.
 - What the integration sends and what the card sends and expects are pinned by
   the examples in `tests/fixtures/websocket/`, which both sides test against. A
   change of a command, a payload or a refusal code changes them.
+- The scenario snapshots in `card/demo/scenarios/` are what the integration
+  sends on the simulated vacuum. They are generated, never edited: a change that
+  alters them regenerates them with `scripts/wsl_snapshots.sh` in the same pull
+  request.
 - `ruff check .`, `ruff format --check .`, `mypy`,
   `python scripts/check_versions.py` and `python scripts/check_coverage.py`
   pass, and for the card `npm run verify` in `card/` (in WSL:
