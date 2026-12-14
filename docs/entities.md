@@ -221,8 +221,9 @@ not an integer or does not fit in 64 bits (signed) is left out.
 
 - The timeline is read when the core Roborock integration updates the vacuum,
   while a clean runs. The integration has no timers of its own.
-- Reads are limited by the option "Live refresh interval": at most one per
-  vacuum per interval (give or take a second), plus one right after a clean and
+- Reads follow core's updates, at least 15 seconds apart per vacuum (give or
+  take a second; core updates a cleaning vacuum every 15 seconds on a local
+  connection and every 30 on a cloud one), plus one right after a clean and
   one when reading stops. A long timeline can take several requests in one
   read.
 - After the clean it keeps reading while the dock finishes (emptying, mop
@@ -434,7 +435,6 @@ Dashboard). Changing an option reloads the integration.
 | Option | Range | Default | What it does |
 | --- | --- | --- | --- |
 | Cleans to keep per vacuum | 10 to 1000 cleans | 30 | Number of past cleans kept in the [clean history](#clean-history) of each vacuum. |
-| Live refresh interval | 5 to 120 seconds | 15 | Minimum seconds between live clean timeline reads while the vacuum cleans. It also applies while the dock finishes; the exceptions are listed under [When the timeline is read](#when-the-timeline-is-read). |
 | Save obstacle photos | on or off | off | Keeps the photos your vacuum takes of obstacles and pets on this Home Assistant, also in its backups. They are camera pictures of your home. Only the photos of the map in use are saved, one per update from the core integration, after the timeline and the history; turning it off keeps what was saved until it expires. A photo you [select on the map](photos.md#a-photo-from-the-map) is asked for and shown also with this off, but not saved. See [Obstacle photos](photos.md). |
 | Keep photos for | 1 to 90 days | 7 | Days until a saved photo is deleted. At most 500 photos outside [favorites](photos.md#favorites-and-delete) per vacuum are kept; favorites do not expire. Removing the integration deletes all of them. |
 | Keep maps of past cleans | on or off | on | Reads and keeps the floor plan of each finished clean, with its path and obstacle pins, on this Home Assistant, also in its backups. Off: no map is read or stored; maps already kept stay and are removed together with their cleans. See [Maps of past cleans](#clean-history). |

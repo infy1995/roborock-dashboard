@@ -4,9 +4,11 @@ import importlib
 import inspect
 import re
 from dataclasses import fields
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
+from homeassistant.components.roborock import const as core_const
 from homeassistant.components.roborock import image as image_module
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from roborock.devices.rpc import v1_channel
@@ -164,3 +166,10 @@ def test_library_summary_says_no_cleans_only_once_read(
     assert source.lists_no_cleans() is False
     merge_trait_values(trait, CleanSummaryConverter().convert(response))
     assert source.lists_no_cleans() is expected
+
+
+def test_core_updates_a_cleaning_vacuum_every_15_or_30_seconds() -> None:
+    # The live timeline is read at core's pace (LIVE_INTERVAL_SECONDS): the
+    # docs and the quality scale say so.
+    assert timedelta(seconds=15) == core_const.V1_LOCAL_IN_CLEANING_INTERVAL
+    assert timedelta(seconds=30) == core_const.V1_CLOUD_IN_CLEANING_INTERVAL

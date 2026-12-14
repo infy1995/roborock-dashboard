@@ -334,8 +334,8 @@ is unknown and "Live timeline events" shows 0 until the next clean.
 
 **Steps appear late, or dock steps are missing.** Some delay is normal. See
 [When the timeline is read](entities.md#when-the-timeline-is-read) and
-[the limitations](entities.md#between-cleans-restarts-and-limitations). A
-shorter "Live refresh interval" reads more often, but still only when core
+[the limitations](entities.md#between-cleans-restarts-and-limitations). The
+timeline is read at core's pace, at least 15 seconds apart, and only when core
 updates the vacuum.
 
 **Obstacle photos are not saved.** Turn on "Save obstacle photos" in the

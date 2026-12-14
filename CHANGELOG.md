@@ -17,6 +17,11 @@ changes bump the minor version.
 
 ### Changed
 
+- **The option "Live refresh interval" is removed.** The live timeline is read at
+  core's pace: while a clean runs and the dock works after it, at least 15
+  seconds apart (the old default), apart from one read when the clean ends and
+  one when reading stops. If you had chosen another value, it is now 15
+  seconds; a stored value is ignored.
 - **Icons for the entities.** The event and sensor entities of every vacuum now
   have icons, and "Last clean event" shows a different one for the start of a
   clean and for an error.

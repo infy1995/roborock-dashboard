@@ -18,6 +18,7 @@ from .activity import CleanActivity, read_attr
 from .const import (
     DOMAIN,
     HISTORY_YIELD_SECONDS,
+    LIVE_INTERVAL_SECONDS,
     ROBOROCK_DOMAIN,
     THROTTLE_SLACK_SECONDS,
 )
@@ -25,7 +26,6 @@ from .history import CleanHistory
 from .live import HandledEvents, LiveClean, current_room, status_fields
 from .options import (
     keep_past_maps,
-    live_interval,
     photo_days,
     retention,
     save_photos,
@@ -225,11 +225,6 @@ class VacuumManager:
             short_id(self.duid),
             self.source.supports_history,
         )
-
-    @property
-    def live_interval(self) -> int:
-        """Minimum seconds between live timeline requests, from the options."""
-        return live_interval(self.entry.options)
 
     @property
     def retention(self) -> int:
@@ -624,7 +619,8 @@ class VacuumManager:
         if (
             not (force or final)
             and self._last_refresh is not None
-            and now - self._last_refresh < self.live_interval - THROTTLE_SLACK_SECONDS
+            and now - self._last_refresh
+            < LIVE_INTERVAL_SECONDS - THROTTLE_SLACK_SECONDS
         ):
             return None
         # Before the throttle slot and the closing read are taken: a read that

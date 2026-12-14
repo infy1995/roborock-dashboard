@@ -8,13 +8,13 @@ ROBOROCK_DOMAIN = "roborock"
 STORAGE_VERSION = 1
 
 CONF_RETENTION = "retention_cleans"
-CONF_LIVE_INTERVAL = "live_refresh_seconds"
 DEFAULT_RETENTION = 30
 MIN_RETENTION = 10
 MAX_RETENTION = 1000
-DEFAULT_LIVE_INTERVAL = 15
-MIN_LIVE_INTERVAL = 5
-MAX_LIVE_INTERVAL = 120
+# Minimum seconds between live timeline reads. Core updates a cleaning vacuum
+# every 15 s on a local connection and every 30 s on a cloud one, and the reads
+# follow those updates.
+LIVE_INTERVAL_SECONDS = 15
 # Core polls at about the live interval; an update this much early still counts.
 THROTTLE_SLACK_SECONDS = 1.0
 # After a clean the dock keeps working. The timeline is read until the robot has

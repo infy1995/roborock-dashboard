@@ -8,7 +8,6 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.roborock_dashboard.const import (
     CONF_KEEP_PAST_MAPS,
-    CONF_LIVE_INTERVAL,
     CONF_PHOTO_DAYS,
     CONF_RETENTION,
     CONF_SAVE_PHOTOS,
@@ -71,7 +70,6 @@ async def test_options_flow_saves_values(hass: HomeAssistant) -> None:
 
     values = {
         CONF_RETENTION: 50,
-        CONF_LIVE_INTERVAL: 30,
         CONF_SAVE_PHOTOS: True,
         CONF_PHOTO_DAYS: 14,
         CONF_KEEP_PAST_MAPS: False,
@@ -90,7 +88,6 @@ async def test_options_flow_defaults(hass: HomeAssistant) -> None:
     defaults = {str(key): key.default() for key in result["data_schema"].schema}
     assert defaults == {
         CONF_RETENTION: 30,
-        CONF_LIVE_INTERVAL: 15,
         CONF_SAVE_PHOTOS: False,
         CONF_PHOTO_DAYS: 7,
         CONF_KEEP_PAST_MAPS: True,
@@ -100,7 +97,6 @@ async def test_options_flow_defaults(hass: HomeAssistant) -> None:
 async def test_options_flow_defaults_follow_saved_options(hass: HomeAssistant) -> None:
     saved = {
         CONF_RETENTION: 40,
-        CONF_LIVE_INTERVAL: 60,
         CONF_SAVE_PHOTOS: True,
         CONF_PHOTO_DAYS: 30,
         CONF_KEEP_PAST_MAPS: False,
@@ -109,6 +105,15 @@ async def test_options_flow_defaults_follow_saved_options(hass: HomeAssistant) -
     result = await hass.config_entries.options.async_init(entry.entry_id)
     defaults = {str(key): key.default() for key in result["data_schema"].schema}
     assert defaults == saved
+
+
+async def test_options_form_has_no_live_interval_field(hass: HomeAssistant) -> None:
+    # An old entry may still hold the removed option; the form does not offer it.
+    entry = await _options_entry(hass, {"live_refresh_seconds": 60})
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert "live_refresh_seconds" not in {str(k) for k in result["data_schema"].schema}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert "live_refresh_seconds" not in result["data"]
 
 
 async def test_options_form_has_the_photo_fields(hass: HomeAssistant) -> None:
@@ -131,7 +136,6 @@ async def test_options_form_has_the_photo_fields(hass: HomeAssistant) -> None:
     )
     assert result["data"] == {
         CONF_RETENTION: 30,
-        CONF_LIVE_INTERVAL: 15,
         CONF_SAVE_PHOTOS: False,
         CONF_PHOTO_DAYS: 90,
         CONF_KEEP_PAST_MAPS: True,
@@ -158,10 +162,8 @@ def test_photo_options_are_read_with_defaults_and_limits(
 @pytest.mark.parametrize(
     "values",
     [
-        {CONF_RETENTION: 5, CONF_LIVE_INTERVAL: 15},
-        {CONF_RETENTION: 1001, CONF_LIVE_INTERVAL: 15},
-        {CONF_RETENTION: 100, CONF_LIVE_INTERVAL: 4},
-        {CONF_RETENTION: 100, CONF_LIVE_INTERVAL: 121},
+        {CONF_RETENTION: 5},
+        {CONF_RETENTION: 1001},
     ],
 )
 async def test_options_flow_rejects_out_of_range(

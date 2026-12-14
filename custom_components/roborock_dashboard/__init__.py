@@ -25,10 +25,8 @@ from homeassistant.util.hass_dict import HassKey
 from .card import async_register_card
 from .const import (
     CONF_HISTORY_KEYS,
-    CONF_LIVE_INTERVAL,
     CONF_PHOTO_KEYS,
     CONF_RETENTION,
-    DEFAULT_LIVE_INTERVAL,
     DEFAULT_RETENTION,
     DOMAIN,
     ROBOROCK_DOMAIN,
@@ -348,11 +346,10 @@ async def _async_options_updated(
 ) -> None:
     """Reload so new options take effect."""
     _LOGGER.debug(
-        "Options of %s changed (retention_cleans=%s, live_refresh_seconds=%s, "
+        "Options of %s changed (retention_cleans=%s, "
         "save_obstacle_photos=%s, photo_retention_days=%s); reloading",
         entry.entry_id,
         entry.options.get(CONF_RETENTION, DEFAULT_RETENTION),
-        entry.options.get(CONF_LIVE_INTERVAL, DEFAULT_LIVE_INTERVAL),
         save_photos(entry.options),
         photo_days(entry.options),
     )

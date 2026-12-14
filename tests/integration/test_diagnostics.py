@@ -50,7 +50,6 @@ SERIAL = "FAKESERIAL123"
 ENTITY_SLUG = "fake_bedroom_vacuum"
 OPTIONS = {
     "retention_cleans": 30,
-    "live_refresh_seconds": 15,
     "save_obstacle_photos": False,
     "photo_retention_days": 7,
     "keep_past_maps": True,
