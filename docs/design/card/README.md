@@ -145,8 +145,9 @@ redraws a board only for a state it adds.
   Settings, which opens the settings sheet (`now-settings-sheet-phone`); while
   a clean runs Settings alone, the sheet offering Suction and Water.
 - **The settings** (`now-settings-sheet-phone`, `now-settings-wide`): Mode,
-  Suction, Water, Passes and Route offer the options the robot offers, read from
-  core's entities for that robot and for the chosen mode, never a fixed list:
+  Suction, Water, Passes and Route work as in the Roborock app: each offers the
+  options the robot offers for the chosen mode, never a fixed list, and what can
+  be changed during a clean is what the app lets change then:
   as many routes or suction levels as it has, wrapping onto more lines instead of
   shrinking; a choice the robot does not have is not shown, and a mode that
   decides them itself (SmartPlan, Custom) hides Suction, Water, Passes and
@@ -155,12 +156,16 @@ redraws a board only for a state it adds.
   time; on a phone they are in the sheet. A choice applies at once, with no
   Save.
 - **The station**: its buttons (Empty the bin, Wash the mop, Dry the mop) are
-  the last row of the Dock section, at every width, only where core has the
+  the last row of the Dock section, at every width, only with the robot on the
+  dock (hidden while it cleans), disabled while another call waits for the
+  robot, and only where core has the
   dock's switch. While an action runs, its button turns into its Stop (Stop
   emptying, Stop washing, Stop drying), which ends it. Only drying has a row
   above them, its time left, shown while it dries.
 - **The map**: Rooms makes a tap on a room choose it, on the map in its place at
-  every width; where the robot cleans rooms in a chosen order, each chosen room
+  every width, and the room names stand on the map, never in a list beside it.
+  Each room on the map is also reached with Tab and chosen with Enter or Space,
+  so the map is the one place to choose rooms. Where the robot cleans rooms in a chosen order, each chosen room
   gets its number, otherwise the chosen rooms are only marked. Zones draws the zones on the map in its
   place on wide and medium screens (`now-docked-zones-wide`); on a phone the
   map in the tab shows them read-only with Edit zones, which opens the map full
