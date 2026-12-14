@@ -141,8 +141,8 @@ rules:
     comment: The diagnostic sensor of the live timeline events is disabled by default; the other entities are what a user wants.
   entity-translations: done
   exception-translations:
-    status: todo
-    comment: The ConfigEntryNotReady message shown on the integration page is not translated.
+    status: done
+    comment: The not-ready message of the setup is translated (exceptions in strings.json).
   icon-translations:
     status: done
     comment: icons.json gives every entity an icon, and the last-event sensor one for two states.
@@ -150,8 +150,8 @@ rules:
     status: exempt
     comment: The entry holds nothing to configure; all settings are options.
   repair-issues:
-    status: todo
-    comment: No repair issue tells the user when the core Roborock integration is missing.
+    status: done
+    comment: A repair issue asks for the core Roborock integration while it is missing or disabled.
   stale-devices:
     status: exempt
     comment: Core's Roborock integration owns the devices and removes them.

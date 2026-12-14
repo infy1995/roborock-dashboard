@@ -62,6 +62,9 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | Message | Meaning |
 | --- | --- |
 | `No loaded core Roborock entry (1 found); setup will be retried` | The core Roborock integration is not loaded (yet). |
+| `Core Roborock integration missing; creating the repair issue` | No core Roborock entry exists, or all are disabled, so the [repair](#common-checks) is shown. Logged once, not on every retry. |
+| `Core Roborock entry loaded; deleting the repair issue` | A core Roborock entry is loaded, so the repair is removed. Not logged when Home Assistant had restored the issue as inactive after a restart. |
+| `Repair check after a core entry change failed: <error type>` | Checking the repair after a core Roborock entry was removed or changed failed; nothing else is affected. |
 | `Attached V1 coordinator ...ABCD of core entry <id>` | The integration picked up a vacuum. |
 | `Core entry <id> announced a <type> coordinator; not V1, ignored` | A device of core that does not use the V1 protocol; it gets no entities. |
 | `Core entry <id> is not loaded (<state>); waiting for its coordinators` | One core entry is not loaded; its vacuums appear once it is. |
@@ -319,6 +322,14 @@ tools). The messages marked as debug appear only if the console shows the
 
 **Setup stops with a message.** Set up the core Roborock integration first. Only
 one configuration of Roborock Dashboard is possible.
+
+**Settings > Repairs shows "The core Roborock integration is missing".** Roborock
+Dashboard reads your vacuums from the core Roborock integration, and none is set
+up or all are disabled. Set up the core Roborock integration, or enable it in
+Settings > Devices & services; Roborock Dashboard then loads by itself and the
+repair disappears. If the core integration is enabled but not loaded yet (for
+example at startup), no repair is shown. The repair also appears when you
+remove or disable the last core Roborock entry while Roborock Dashboard runs. It goes away when a core entry is loaded again.
 
 **No entities.** Check that the core Roborock integration is loaded and works,
 and that the vacuum uses the Roborock V1 protocol. The entities are on the

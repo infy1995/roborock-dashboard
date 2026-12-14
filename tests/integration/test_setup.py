@@ -1,4 +1,5 @@
 import asyncio
+import dataclasses
 import logging
 from types import SimpleNamespace
 from typing import Any
@@ -12,14 +13,16 @@ from homeassistant.components.roborock.coordinator import (
     RoborockDataUpdateCoordinator,
     RoborockDataUpdateCoordinatorA01,
 )
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.roborock_dashboard import CONFIG_SCHEMA
+from custom_components.roborock_dashboard import CONFIG_SCHEMA, async_setup_entry
 from custom_components.roborock_dashboard.const import DOMAIN
 from custom_components.roborock_dashboard.entity import async_get_core_device
 from custom_components.roborock_dashboard.history_file import history_store_key
@@ -829,3 +832,219 @@ async def test_no_deprecation_reports_for_this_integration(
         if f"Detected that custom integration '{DOMAIN}'" in record.getMessage()
     ]
     assert reports == []
+
+
+ISSUE_ID = "core_roborock_missing"
+
+
+def _core_issue(hass: HomeAssistant) -> ir.IssueEntry | None:
+    return ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_ID)
+
+
+async def test_no_core_entry_creates_a_repair_issue(hass: HomeAssistant) -> None:
+    entry = await _setup_ours(hass)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    issue = _core_issue(hass)
+    assert issue is not None
+    assert issue.is_fixable is False
+    assert issue.severity is ir.IssueSeverity.WARNING
+    assert issue.translation_key == ISSUE_ID
+    assert issue.translation_placeholders is None
+    assert issue.learn_more_url == (
+        "https://github.com/infy1995/roborock-dashboard#requirements"
+    )
+    assert issue.is_persistent is False
+    # Tied to our entry, so Home Assistant removes it with the entry.
+    assert hass.config_entries.async_get_entry(entry.entry_id) is not None
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _core_issue(hass) is None
+
+
+async def test_only_disabled_core_entries_create_a_repair_issue(
+    hass: HomeAssistant,
+) -> None:
+    MockConfigEntry(
+        domain="roborock",
+        state=ConfigEntryState.NOT_LOADED,
+        disabled_by=ConfigEntryDisabler.USER,
+    ).add_to_hass(hass)
+    entry = await _setup_ours(hass)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert _core_issue(hass) is not None
+
+
+async def test_enabled_unloaded_core_entry_creates_no_repair_issue(
+    hass: HomeAssistant, make_roborock_entry
+) -> None:
+    make_roborock_entry([], state=ConfigEntryState.NOT_LOADED)
+    MockConfigEntry(
+        domain="roborock",
+        state=ConfigEntryState.NOT_LOADED,
+        disabled_by=ConfigEntryDisabler.USER,
+    ).add_to_hass(hass)
+    entry = await _setup_ours(hass)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert _core_issue(hass) is None
+
+
+async def test_loaded_core_entry_deletes_the_repair_issue(
+    hass: HomeAssistant, make_roborock_entry, caplog: pytest.LogCaptureFixture
+) -> None:
+    entry = await _setup_ours(hass)
+    assert _core_issue(hass) is not None
+    make_roborock_entry([_coordinator("a")])
+    caplog.set_level(logging.DEBUG)
+    caplog.clear()
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    assert _core_issue(hass) is None
+    assert caplog.text.count("deleting the repair issue") == 1
+    # The issue stays gone, and a later setup logs nothing more about it.
+    caplog.clear()
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert "repair issue" not in caplog.text
+
+
+async def test_restored_inactive_issue_is_created_and_logged(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    # A non-persistent issue comes back from storage after a restart as inactive.
+    registry = ir.async_get(hass)
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        ISSUE_ID,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=ISSUE_ID,
+    )
+    issue = registry.issues[(DOMAIN, ISSUE_ID)]
+    registry.issues[(DOMAIN, ISSUE_ID)] = dataclasses.replace(issue, active=False)
+    caplog.set_level(logging.DEBUG)
+    await _setup_ours(hass)
+    assert caplog.text.count("creating the repair issue") == 1
+    restored = _core_issue(hass)
+    assert restored is not None
+    assert restored.active
+
+
+async def test_inactive_issue_is_deleted_silently(
+    hass: HomeAssistant, make_roborock_entry, caplog: pytest.LogCaptureFixture
+) -> None:
+    entry = await _setup_ours(hass)
+    registry = ir.async_get(hass)
+    issue = registry.issues[(DOMAIN, ISSUE_ID)]
+    registry.issues[(DOMAIN, ISSUE_ID)] = dataclasses.replace(issue, active=False)
+    make_roborock_entry([_coordinator("a")])
+    caplog.set_level(logging.DEBUG)
+    caplog.clear()
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _core_issue(hass) is None
+    assert "deleting the repair issue" not in caplog.text
+
+
+async def test_core_entry_without_vacuum_disabled_brings_the_repair(
+    hass: HomeAssistant, make_roborock_entry, caplog: pytest.LogCaptureFixture
+) -> None:
+    core = make_roborock_entry([])
+    entry = await _setup_ours(hass)
+    assert entry.state is ConfigEntryState.LOADED
+    assert _core_issue(hass) is None
+    caplog.set_level(logging.DEBUG)
+    await hass.config_entries.async_set_disabled_by(
+        core.entry_id, ConfigEntryDisabler.USER
+    )
+    await hass.async_block_till_done()
+    assert _core_issue(hass) is not None
+    assert caplog.text.count("creating the repair issue") == 1
+
+
+async def test_core_entry_without_vacuum_enabled_again_clears_the_repair(
+    hass: HomeAssistant, make_roborock_entry
+) -> None:
+    core = make_roborock_entry([])
+    await _setup_ours(hass)
+    await hass.config_entries.async_set_disabled_by(
+        core.entry_id, ConfigEntryDisabler.USER
+    )
+    await hass.async_block_till_done()
+    assert _core_issue(hass) is not None
+    object.__setattr__(core, "disabled_by", None)
+    core._async_set_state(hass, ConfigEntryState.LOADED, None)
+    await hass.async_block_till_done()
+    assert _core_issue(hass) is None
+
+
+async def test_core_entry_without_vacuum_removed_brings_the_repair(
+    hass: HomeAssistant, make_roborock_entry
+) -> None:
+    core = make_roborock_entry([])
+    await _setup_ours(hass)
+    assert _core_issue(hass) is None
+    await hass.config_entries.async_remove(core.entry_id)
+    await hass.async_block_till_done()
+    assert _core_issue(hass) is not None
+
+
+async def test_core_entry_update_with_another_enabled_keeps_no_repair(
+    hass: HomeAssistant, make_roborock_entry
+) -> None:
+    core = make_roborock_entry([])
+    make_roborock_entry([])
+    await _setup_ours(hass)
+    await hass.config_entries.async_set_disabled_by(
+        core.entry_id, ConfigEntryDisabler.USER
+    )
+    await hass.async_block_till_done()
+    assert _core_issue(hass) is None
+
+
+async def test_failed_repair_check_never_raises(
+    hass: HomeAssistant, make_roborock_entry, caplog: pytest.LogCaptureFixture
+) -> None:
+    core = make_roborock_entry([])
+    await _setup_ours(hass)
+    caplog.set_level(logging.DEBUG)
+    with patch(
+        "custom_components.roborock_dashboard.ir.async_create_issue",
+        side_effect=RuntimeError("x"),
+    ):
+        await hass.config_entries.async_set_disabled_by(
+            core.entry_id, ConfigEntryDisabler.USER
+        )
+        await hass.async_block_till_done()
+    assert "Repair check after a core entry change failed: RuntimeError" in caplog.text
+
+
+async def test_unload_keeps_the_repair_issue(hass: HomeAssistant) -> None:
+    entry = await _setup_ours(hass)
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _core_issue(hass) is not None
+
+
+async def test_repair_issue_is_logged_once_over_retries(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    entry = await _setup_ours(hass)
+    for _ in range(2):
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert caplog.text.count("creating the repair issue") == 1
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+
+
+async def test_not_ready_message_is_translated(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(domain=DOMAIN)
+    entry.add_to_hass(hass)
+    with pytest.raises(ConfigEntryNotReady) as raised:
+        await async_setup_entry(hass, entry)
+    assert raised.value.translation_domain == DOMAIN
+    assert raised.value.translation_key == "core_roborock_not_loaded"
+    await hass.config_entries.async_setup(entry.entry_id)
+    assert "core Roborock integration is not loaded yet" in str(entry.reason)

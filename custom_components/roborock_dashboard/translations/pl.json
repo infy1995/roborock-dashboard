@@ -53,6 +53,17 @@
       }
     }
   },
+  "exceptions": {
+    "core_roborock_not_loaded": {
+      "message": "Oficjalna integracja Roborock nie jest jeszcze załadowana. Roborock Dashboard próbuje dalej; jeśli jeszcze tego nie zrobiłeś, skonfiguruj lub włącz integrację Roborock."
+    }
+  },
+  "issues": {
+    "core_roborock_missing": {
+      "title": "Brakuje oficjalnej integracji Roborock",
+      "description": "Roborock Dashboard pobiera dane odkurzaczy z oficjalnej integracji Roborock, ale ta integracja nie jest skonfigurowana albo jest wyłączona. Skonfiguruj lub włącz integrację Roborock w menu Ustawienia > Urządzenia oraz usługi. Roborock Dashboard uruchomi się sam, gdy tylko zostanie załadowana, a ta naprawa zniknie."
+    }
+  },
   "entity": {
     "event": {
       "clean_finished": {
