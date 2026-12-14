@@ -149,7 +149,8 @@ redraws a board only for a state it adds.
   core's entities for that robot and for the chosen mode, never a fixed list:
   as many routes or suction levels as it has, wrapping onto more lines instead of
   shrinking; a choice the robot does not have is not shown, and a mode that
-  decides them itself (SmartPlan, Custom) shows those rows without a choice. On
+  decides them itself (SmartPlan, Custom) hides Suction, Water, Passes and
+  Route, which the card then never changes, and a line under Mode says so. On
   wide and medium screens a row opens its choice right under it, one row at a
   time; on a phone they are in the sheet. A choice applies at once, with no
   Save.
