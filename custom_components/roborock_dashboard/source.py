@@ -19,6 +19,7 @@ from roborock.protocols.v1_protocol import BlobResponse
 from roborock.roborock_message import RoborockMessage
 from roborock.roborock_typing import RoborockCommand
 
+from .activity import read_attr
 from .parsing import (
     CleanRecordDetail,
     CleanTimeline,
@@ -40,6 +41,8 @@ from .parsing import (
 _LOGGER = logging.getLogger(__name__)
 
 LARGE_PHOTO_TYPE = 0  # The app's large view; the library only asks for the small one.
+# Bit 10 of the status's camera_status: the app's obstacle photo setting.
+OBSTACLE_PHOTOS_BIT = 1 << 10
 LIVE_COMMAND = "get_rt_clean_detail"
 MAX_PAGES = 20
 NO_MAP = 63  # The map flag of "no map".
@@ -271,7 +274,29 @@ class CleanDataSource(Protocol):
     async def photos_enabled(self) -> bool:
         """Ask whether taking obstacle photos is switched on in the app.
 
-        One request. Errors as ``photo``.
+        One request. Bit 10 of the camera status (the library's
+        ``get_enabled``). Errors as ``photo``.
+        """
+        ...
+
+    def camera_status(self) -> int | None:
+        """The ``camera_status`` of core's status trait; no request.
+
+        ``None`` when the status has no such field or it is not an int. Bit 14 is
+        the pet photos.
+        """
+        ...
+
+    def capture_from_status(self) -> bool | None:
+        """Whether core's status says the robot takes obstacle photos; no request.
+
+        On when bit 10 (obstacle photos, the app's setting) of the status's
+        ``camera_status`` is set, as the Roborock app reads it, and as the question
+        ``photos_enabled`` does; off when it is clear. Bit 14 (the pet photos) is
+        not used.
+
+        ``None`` when the status has no such field (not an int, or no status): the
+        question ``photos_enabled`` is the fallback.
         """
         ...
 
@@ -665,3 +690,14 @@ class RawCommandSource:
         with _timeouts_told_apart():
             enabled: bool = await trait.get_enabled()
         return enabled
+
+    def camera_status(self) -> int | None:
+        # Public attributes of core's status trait, which every poll refreshes.
+        value = read_attr(read_attr(self._api, "status"), "camera_status")
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+    def capture_from_status(self) -> bool | None:
+        value = self.camera_status()
+        if value is None:
+            return None
+        return value & OBSTACLE_PHOTOS_BIT != 0

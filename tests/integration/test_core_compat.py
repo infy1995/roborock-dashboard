@@ -13,6 +13,7 @@ import pytest
 from homeassistant.components.roborock import const as core_const
 from homeassistant.components.roborock import image as image_module
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from roborock.data.v1.v1_containers import StatusV2
 from roborock.devices.rpc import v1_channel
 from roborock.devices.traits.v1 import PropertiesApi
 from roborock.devices.traits.v1.clean_summary import (
@@ -285,3 +286,12 @@ def test_library_photo_and_map_channels_drop_the_robot_s_error_answers(
     except RoborockException:
         decoded = None  # refused, logged by the library and dropped
     assert decoded is None
+
+
+def test_library_status_has_the_camera_status_the_capture_is_read_from() -> None:
+    # Core's status trait is a StatusV2 that every poll refreshes; the capture
+    # check reads its camera_status (bit 10) without a request.
+    by_name = {field.name: field for field in fields(StatusV2)}
+    assert "camera_status" in by_name, "the status lost camera_status"
+    assert "int" in str(by_name["camera_status"].type)
+    assert StatusV2().camera_status is None

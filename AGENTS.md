@@ -65,13 +65,17 @@ state of a board says so (FRONTEND rule 10).
   clean runs, one at a time, only after live reads and the history, and only with
   the option to save them on. The same
   holds for the question whether the robot takes photos (a setting of the
-  Roborock app), asked at most every 10 minutes: before photos are fetched, and
-  also when it alone decides the card's Photos tab (no photo saved, none to
-  fetch).
+  Roborock app). That is read first, without a request and whatever the
+  option, from the camera status of core's own status (bit 10), at the start
+  and with every core update. With no such status the question is the
+  fallback, asked only with saving on, at most every 10 minutes: before photos
+  are fetched, and also when it alone decides the card's Photos tab (no photo
+  saved, none to fetch). While the status answers, no question goes, and a
+  question already in flight never replaces it.
 - Photo and map requests that the robot leaves unanswered pause, per vacuum,
   instead of stopping: after 3 timeouts in a row of requests over MQTT (a photo,
-  a past map; the capture question only when both of its paths failed) with no
-  answer between them, that vacuum's photo and map requests wait 5, then 10, 20
+  a past map; the capture question, a fallback, only when both of its paths
+  failed) with no answer between them, that vacuum's photo and map requests wait 5, then 10, 20
   and at most 30 minutes, with one probe when a step ends: answered, all is
   normal again (any answer of the robot, an error answer too); timed out, the
   next step; failed on our side (no answer), the same step again. A tap or an

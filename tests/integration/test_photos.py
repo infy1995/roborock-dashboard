@@ -133,7 +133,7 @@ async def test_one_job_per_photo(
     assert setup.store.get(uid(0)).seen == int(WALL)
     assert caplog.messages.count(STATUS.format("on")) == 1
     assert f"Obstacle photo of {SHORT} saved: code 49, accuracy None" in caplog.messages
-    assert "Obstacle photo capture of ...1234: on" in caplog.messages
+    assert "Obstacle photo capture of ...1234: on (asked)" in caplog.messages
 
 
 async def test_a_failing_photo_does_not_hold_back_the_others(setup: Setup) -> None:
@@ -311,7 +311,7 @@ async def test_capture_off_asks_for_no_photo(
     assert await setup.poll(seconds=300) == []
     assert await setup.poll(seconds=300) == []  # 600 s: not more than that
     assert await setup.poll(seconds=1) == ["enabled"]  # still off
-    assert caplog.messages.count("Obstacle photo capture of ...1234: off") == 1
+    assert caplog.messages.count("Obstacle photo capture of ...1234: off (asked)") == 1
     assert heard == [True]
     setup.robot.enabled = True
     assert await setup.poll(seconds=601) == ["enabled"]
@@ -1316,3 +1316,187 @@ async def test_an_unreadable_map_keeps_a_photo_s_retry_but_not_its_wait(
     assert uid(0) in pause_of(setup).photo_retries  # kept for a readable map
     setup.robot.map_error = None
     assert await setup.poll() == [f"photo {IDS[0]}"]
+
+
+FROM_STATUS = "Obstacle photo capture of ...1234: {} (from core's status)"
+ASKED = "Obstacle photo capture of ...1234: {} (asked)"
+NO_CAMERA_STATUS = (
+    "Obstacle photo capture of ...1234: core's status has no camera status; "
+    "the question to the robot is the fallback"
+)
+CAMERA_ON = 28071
+CAMERA_OFF = 10663
+
+
+async def test_core_status_on_asks_no_question(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    setup.robot.camera = CAMERA_ON
+    for index in range(3):
+        assert await setup.poll() == [f"photo {IDS[index]}"]
+    for _ in range(3):
+        assert await setup.poll(seconds=700) == []
+    assert "enabled" not in setup.robot.requests
+    assert setup.manager.photos.capture_off is False
+    assert setup.manager.photos.capture_source == "status"
+    assert caplog.messages.count(FROM_STATUS.format("on")) == 1
+    assert NO_CAMERA_STATUS not in caplog.messages
+
+
+@pytest.mark.parametrize(
+    "camera", [CAMERA_OFF, 1, 0], ids=["app", "camera only", "zero"]
+)
+async def test_core_status_off_asks_nothing(
+    setup: Setup, caplog: pytest.LogCaptureFixture, camera: int
+) -> None:
+    setup.robot.camera = camera
+    heard: list[bool] = []
+    setup.manager.photos.add_listener(
+        lambda: heard.append(setup.manager.photos.capture_off)
+    )
+    for _ in range(3):
+        assert await setup.poll(seconds=700) == []
+    assert setup.manager.photos.capture_off is True
+    assert setup.manager.photos.capture_source == "status"
+    assert heard == [True]
+    assert caplog.messages.count(FROM_STATUS.format("off")) == 1
+
+
+async def test_a_change_of_the_core_status_is_told_and_logged_once(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    setup.robot.refs = []
+    heard: list[bool] = []
+    setup.manager.photos.add_listener(
+        lambda: heard.append(setup.manager.photos.capture_off)
+    )
+    for camera in (CAMERA_ON, CAMERA_ON, CAMERA_OFF, CAMERA_OFF, CAMERA_ON):
+        setup.robot.camera = camera
+        assert await setup.poll() == []
+    assert heard == [True, False]
+    assert caplog.messages.count(FROM_STATUS.format("on")) == 2
+    assert caplog.messages.count(FROM_STATUS.format("off")) == 1
+
+
+async def test_the_photos_tab_asks_nothing_while_core_status_answers(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    setup.robot.refs = []
+    setup.robot.camera = CAMERA_ON
+    for _ in range(3):
+        setup.manager.photos.note_timeout()
+    for _ in range(3):
+        assert await setup.poll(seconds=700) == []
+    assert TAB_QUESTION not in caplog.messages
+    # No answer was counted either: nothing was sent.
+    assert pause_of(setup).row == 3
+
+
+async def test_the_question_is_the_fallback_without_a_camera_status(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    setup.robot.camera = None
+    # Logged at the start, in this test's own log.
+    await setup.reload()
+    assert await setup.poll() == ["enabled"]
+    assert setup.manager.photos.capture_source == "question"
+    assert caplog.messages.count(NO_CAMERA_STATUS) == 1
+    assert caplog.messages.count(ASKED.format("on")) == 1
+    for _ in range(3):
+        await setup.poll(seconds=1)
+    assert caplog.messages.count(NO_CAMERA_STATUS) == 1
+
+
+async def test_a_status_that_turns_unknown_keeps_its_value_until_the_question(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    setup.robot.refs = []
+    await setup.reload()
+    assert await setup.poll() == ["enabled"]  # asked, nothing known by status
+    setup.robot.camera = CAMERA_OFF
+    assert await setup.poll(seconds=100) == []
+    assert setup.manager.photos.capture_off is True
+    setup.robot.camera = None
+    # Photos follow the last status value, and the question waits for its
+    # spacing since the last real ask.
+    assert await setup.poll(seconds=100) == []
+    assert setup.manager.photos.capture_off is True
+    assert setup.manager.photos.capture_source == "status"
+    # Logged when it first had none, and again when it turned unknown.
+    assert caplog.messages.count(NO_CAMERA_STATUS) == 2
+    assert await setup.poll(seconds=401) == ["enabled"]
+    assert setup.manager.photos.capture_off is False
+    assert setup.manager.photos.capture_source == "question"
+
+
+async def test_the_status_never_counts_for_the_pause(setup: Setup) -> None:
+    setup.robot.refs = []
+    setup.robot.camera = CAMERA_ON
+    for _ in range(3):
+        setup.manager.photos.note_timeout()
+    assert pause_of(setup).paused
+    pause = pause_of(setup).level
+    for _ in range(3):
+        assert await setup.poll(seconds=700) == []
+    assert pause_of(setup).paused
+    assert pause_of(setup).level == pause
+
+
+async def test_a_question_in_flight_does_not_replace_the_status(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    setup.robot.refs = []
+    assert await setup.hold("enabled") == ["enabled"]
+    # Core's status answers while the question is out; it says off, the robot
+    # says on.
+    setup.robot.camera = CAMERA_OFF
+    await setup.poll(seconds=1)
+    assert setup.manager.photos.capture_off is True
+    assert await setup.release() == []
+    assert setup.manager.photos.capture_off is True
+    assert setup.manager.photos.capture_source == "status"
+    assert ASKED.format("on") not in caplog.messages
+    assert pause_of(setup).row == 0
+
+
+async def test_a_question_in_flight_that_times_out_still_feeds_the_pause(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    setup.robot.refs = []
+    setup.robot.errors["enabled"] = [PhotoTimeout()]
+    assert await setup.hold("enabled") == ["enabled"]
+    setup.robot.camera = CAMERA_ON
+    await setup.poll(seconds=1)
+    assert await setup.release() == []
+    assert pause_of(setup).row == 1
+    assert setup.manager.photos.capture_off is False
+    assert setup.manager.photos.capture_source == "status"
+    assert "Obstacle photo capture of ...1234: PhotoTimeout" not in caplog.messages
+    # A failure other than a timeout changes nothing either.
+    setup.robot.errors["enabled"] = [ValueError()]
+    await setup.manager.photos.async_run(("enabled", None))
+    assert setup.manager.photos.capture_source == "status"
+    assert pause_of(setup).row == 1
+    assert "Obstacle photo capture of ...1234: ValueError" not in caplog.messages
+
+
+async def test_a_vacuum_without_photos_ignores_the_core_status(
+    setup: Setup,
+) -> None:
+    setup.robot.supports_photos = False
+    setup.robot.camera = CAMERA_OFF
+    assert await setup.poll() == []
+    assert setup.manager.photos.capture_off is False
+    assert setup.manager.photos.capture_source is None
+    assert setup.manager.photos.camera_status is None
+
+
+async def test_a_start_reads_the_core_status_before_the_first_update(
+    setup: Setup,
+) -> None:
+    setup.robot.camera = CAMERA_OFF
+    await setup.reload()
+    # No update yet: nothing asked, and the answer is known.
+    assert setup.robot.requests == []
+    assert setup.manager.photos.capture_off is True
+    assert setup.manager.photos.capture_source == "status"

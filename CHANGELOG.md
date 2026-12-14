@@ -21,6 +21,12 @@ changes bump the minor version.
 
 ### Changed
 
+- **Whether the robot takes obstacle photos is read from what Home Assistant
+  already has.** The setting of the Roborock app is read from the status that the
+  core Roborock integration polls anyway, so the Photos tab follows it within a
+  core poll (30 to 60 seconds when the robot is idle), and the robot is asked
+  one request less every 10 minutes. Only a robot whose status
+  lacks it is still asked.
 - **Missing maps of past cleans are fetched.** After updating or installing the
   integration, or after a restart, the missing maps of the cleans in the history that
   the robot still lists are fetched, one at a time while the robot is idle, with the

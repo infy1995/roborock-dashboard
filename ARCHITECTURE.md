@@ -317,15 +317,25 @@ channel, and during a [pause](#the-pause-of-photo-and-map-requests) until its
 step ends. A wanted photo is one of the current map that the store does not know
 (saved or deleted), that is not given up (`PHOTO_MAX_ATTEMPTS`) and whose time to
 be asked again after a timeout has come: the one that failed least, and among
-equals the first on the map. With one, the robot is asked first whether it takes photos
-(`"enabled"`), again after `PHOTO_CAPTURE_CHECK_SECONDS` (judged when a job is
-chosen; no timer); while that answer is no or unknown, no photo is asked.
+equals the first on the map. Whether the robot takes photos is read first from
+core's status, without a request: `observe_core_status`, called from the manager's
+update next to `observe_core_map` (only for a vacuum with photos), reads
+`capture_from_status()` (bit 10 of `camera_status`, the same bit as the library's
+`get_enabled()`; unknown when the status has none), sets the gate (`_enabled`)
+and the answer (`_answer`, behind `capture_off`, with `capture_source` `status`),
+tells the listeners on a change and logs it. It never counts as an answer or a
+timeout of a request. Only while the status is unknown, the robot is asked
+(`"enabled"`, the fallback), before a wanted photo and again after
+`PHOTO_CAPTURE_CHECK_SECONDS` since the last real ask (judged when a job is
+chosen; no timer); a status that turns unknown keeps its last value until then.
+While the gate is no or unknown, no photo is asked.
 Without a wanted photo there is no job, except that same question while no
-saved photo has its file: its answer alone then decides `has_photos_tab`
-(logged once when that starts). With saving off or an unreadable index nothing is
-asked. A failed question unsets the gate (`_enabled`) but keeps
-the last real answer (`_answer`, behind `capture_off`). Each job is one `async_run`,
-which never raises, and one job runs at a time: a photo takes two requests to
+saved photo has its file and the status is unknown: its answer alone then decides
+`has_photos_tab` (logged once when that starts). With saving off or an unreadable
+index nothing is asked by the question. A failed question unsets the gate
+(`_enabled`) but keeps the last real answer (`_answer`); a question in flight
+while the status answers changes neither (its timeout still counts for the
+pause). Each job is one `async_run`, which never raises, and one job runs at a time: a photo takes two requests to
 the robot (a key, then the picture), the capture check one. In a job the picture
 is saved with `async_add`, which says whether it did. Only the robot's answer
 is final: an empty answer (`PhotoMissing`, the robot has none) gives the photo up
@@ -351,7 +361,7 @@ most once in 30 minutes, `TIMEOUT_THRESHOLD` and `RESTART_COOLDOWN` of its
 so per account, and any success on it resets the count. `RequestPause` (one per
 vacuum in `PhotoRun.pauses`, so a reload keeps it and a restart clears it)
 counts the vacuum's requests whose path is MQTT that timed out in a row with no
-answer between them: a photo and a past map, and the capture question only when
+answer between them: a photo and a past map, and the capture question (the fallback) only when
 it timed out, as both of its paths (local first, then MQTT) failed. After
 `PAUSE_AFTER_TIMEOUTS` (3; the third may let the library restart the session)
 photo and map requests of that vacuum pause for the first of
@@ -363,7 +373,8 @@ ended by a failure of ours (the library or the connection, no answer), the same
 step starts again (`note_no_outcome`), so the probe is not sent again before it
 ends. The capture question is never the probe: its
 answer is no sign that MQTT works, so while the robot's last real answer was yes
-a photo goes without it, and when it is asked during a pause its answer ends
+a photo goes without it (also when core's status says the robot takes photos,
+which asks nothing), and when it is asked during a pause its answer ends
 nothing; the answer of the question for the Photos tab breaks the row outside a
 pause, as before. For the probe a photo need not wait for its own time to be asked again.
 A tap or an opened clean may be the probe of a step before it ends, once; after a
@@ -404,7 +415,7 @@ change, and nothing is copied). A new map during a step ends it at once, so the
 probe may go in the same update, once until a request is answered. One that
 comes while the probe is in flight is kept for its outcome: if the probe times
 out, it ends the next step at once. An answer of
-the capture question, or of a past map, is no sign.
+the capture question, or of a past map, is no sign, nor is core's status.
 
 Diagnostics show the step (`pause_level`) and the seconds left of it. At most one
 photo or map job of any vacuum is in flight in the run (`PhotoRun.claim`), so a
@@ -770,9 +781,9 @@ lost the file, and is then left out.
   a saved photo has its file; else, for a supported vacuum, while the index is
   unreadable (whether photos exist is not known, and the card can say so), or
   with the option on and not `capture_off`. It asks the robot nothing;
-  `capture_off` is the answer the collector already has, false until the robot
-  answered. An option change reloads the entry, and the subscriptions move to
-  the new manager. A star or delete that cannot be
+  `capture_off` is the answer the collector already has (from core's status, or
+  the question), false until it is known, also with saving off. An option
+  change reloads the entry, and the subscriptions move to the new manager. A star or delete that cannot be
   written to the index changes nothing; the listeners hear the old state again,
   for a subscription that began during the write.
 - The media source (`media_source.py`, the manifest depends on `media_source`)
@@ -843,7 +854,9 @@ one, else MQTT, then `get_photo`, which goes over core's cloud connection only.
 `photo` asks for the large picture (`get_photo` with `type` 0; the trait's own
 call asks for the small one) on the trait's channel, through the joining decoder
 below.
-`photos_enabled` asks whether taking such photos is switched on in the app. An
+`photos_enabled` asks whether taking such photos is switched on in the app (bit 10
+of the camera status); `capture_from_status` reads the same bit from core's
+status without a request, and `camera_status` its raw value. An
 unanswered request is raised as `PhotoTimeout`. A robot's error answer to
 `get_photo` (an expired id, say) probably looks like one as well, as the blob
 channel waits for a picture only; one that the library raises is `PhotoRefused`

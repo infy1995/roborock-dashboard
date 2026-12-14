@@ -579,6 +579,9 @@ class VacuumManager:
             map_entity=map_entity,
             obstacles=obstacles,
         )
+        # Sends nothing: what core's status says about the photos is known before
+        # the first update, so no question goes and the tab is right after a reload.
+        self.photos.observe_core_status()
         _LOGGER.debug("Manager for %s started", short_id(self.duid))
         if self.live.active:
             self._handled.baseline_pending = True
@@ -668,8 +671,10 @@ class VacuumManager:
             self._schedule()
             self.history.async_observe()
             self._schedule_history()
-            # A new map from the robot may end a pause of the photo requests.
+            # A new map from the robot may end a pause of the photo requests; the
+            # status says whether the robot takes photos (no request).
             self.photos.observe_core_map()
+            self.photos.observe_core_status()
             self._schedule_photos()
             self._schedule_past_maps()
             self._start_expire()

@@ -59,6 +59,8 @@ class Robot:
         self.current = CleanTimeline(None, [])
         self.refs = [ObstaclePhotoRef(photo_id, 49) for photo_id in IDS]
         self.enabled = True
+        # Core's camera status; ``None``: the status has none, so the question is asked.
+        self.camera: int | None = None
         self.map_error: Exception | None = None
         # Core's map response: another object is a new map from the robot.
         self.core_map: object | None = None
@@ -119,6 +121,14 @@ class Robot:
 
     async def photos_enabled(self) -> bool:
         return await self._answer("enabled", "enabled", self.enabled)
+
+    def camera_status(self) -> int | None:
+        return self.camera
+
+    def capture_from_status(self) -> bool | None:
+        if self.camera is None:
+            return None
+        return self.camera & 0x400 != 0
 
 
 class Setup:

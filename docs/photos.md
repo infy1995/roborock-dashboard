@@ -93,9 +93,10 @@ added to favorites and deleted too; a photo of "Now" that is shown but not saved
 says so there, and a pin of a past clean without a saved photo says "No photo". While no photo is saved, the tab is there only if
 photos can come: the vacuum supports them, "Save obstacle photos" is on, and
 obstacle photos are not known to be off in the Roborock app. To know that, the
-integration asks the robot about this setting while saving is on, no photo is
-saved and none is to be fetched, at most every 10 minutes and only with the
-updates of the core Roborock integration.
+integration reads this setting from the status that the core Roborock integration
+already has, with each of its updates. Only if that status lacks it does the
+integration ask the robot, while saving is on, no photo is saved and none is to
+be fetched, at most every 10 minutes.
 
 ### In the Media panel
 

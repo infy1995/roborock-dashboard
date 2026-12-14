@@ -374,7 +374,7 @@ only [`obstacle_photo`](#roborock_dashboardobstacle_photo) may.
 | --- | --- | --- |
 | `supported` | boolean | Whether the vacuum supports obstacle photos, and the installed Roborock library can ask for them. |
 | `saving` | boolean | Whether the option "Save obstacle photos" is on. |
-| `capture_off` | boolean | Whether the robot's last answer was that it takes no obstacle photos, a setting of the Roborock app. False until it has answered; it is asked only with saving on. A question that fails leaves the last answer. |
+| `capture_off` | boolean | Whether the robot takes no obstacle photos, a setting of the Roborock app. It is read from the status that core's Roborock integration already has (bit 10 of its camera status), with each of its updates, also with saving off; with no such status the robot is asked, only with saving on. False until it is known. A question that fails leaves the last answer. |
 | `readable` | boolean | False if the list of saved photos cannot be used; `photos` is then empty. |
 | `keep_days` | integer | The option "Keep photos for": unstarred photos older than this many days are deleted. |
 | `max_unstarred` | integer | The most unstarred photos kept (500); the oldest go first. |

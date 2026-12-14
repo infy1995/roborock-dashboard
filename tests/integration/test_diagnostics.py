@@ -205,6 +205,8 @@ async def test_the_diagnostics_of_a_set_up_entry(
                     "supported": False,
                     "save": True,
                     "capture_off": False,
+                    "capture_source": None,
+                    "camera_status": None,
                     "pause_level": None,
                     "pause_seconds_left": None,
                     "maps_stopped": False,
@@ -407,3 +409,25 @@ async def test_a_pause_shows_its_step_and_the_seconds_left(setup: Setup) -> None
     assert part["pause_seconds_left"] == 200
     setup.clock.now += 300  # the step is over: its probe may go
     assert diagnostics_module._photos(setup.manager)["pause_seconds_left"] == 0
+
+
+async def test_the_capture_shows_its_source_and_the_raw_camera_status(
+    setup: Setup,
+) -> None:
+    part = diagnostics_module._photos(setup.manager)
+    assert (part["capture_source"], part["camera_status"]) == (None, None)
+    # The question answers first: the status has no camera status.
+    assert await setup.poll() == ["enabled"]
+    part = diagnostics_module._photos(setup.manager)
+    assert (part["capture_source"], part["camera_status"]) == ("question", None)
+    # Bit 14, the pet photos, is in the number; the status wins once it has one.
+    setup.robot.camera = 28071
+    assert await setup.poll() == [f"photo {IDS[0]}"]
+    part = diagnostics_module._photos(setup.manager)
+    assert part["capture_off"] is False
+    assert (part["capture_source"], part["camera_status"]) == ("status", 28071)
+    setup.robot.camera = 10663
+    await setup.poll()
+    part = diagnostics_module._photos(setup.manager)
+    assert part["capture_off"] is True
+    assert part["camera_status"] == 10663

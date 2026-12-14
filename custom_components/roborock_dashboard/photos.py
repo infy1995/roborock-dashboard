@@ -101,6 +101,7 @@ PHOTO_RUN: HassKey[PhotoRun] = HassKey(f"{DOMAIN}_photo_run")
 
 # Core's map not looked at yet.
 _UNSEEN = object()
+_ONOFF = {True: "on", False: "off"}
 
 
 def unix_now() -> float:
@@ -151,13 +152,21 @@ class PhotoCollector:
         self._attempts = self._run.attempts.setdefault(self.vacuum, {})
         self.maps_given_up = self._run.maps_given_up.setdefault(self.vacuum, {})
         self._pause = self._run.pauses.setdefault(self.vacuum, RequestPause())
-        # Whether photos may be asked now: the robot's answer whether it takes
-        # photos, ``None`` after a question that failed; and when it was asked
-        # (``time.monotonic()``).
+        # Whether photos may be asked now: whether the robot takes photos (core's
+        # status, or the answer to the question), ``None`` after a question that
+        # failed; and when the question was last really asked
+        # (``time.monotonic()``). The status never sets ``_asked``.
         self._enabled: bool | None = None
         self._asked: float | None = None
-        # The robot's last real answer, which a failed question does not forget.
+        # The last answer, which a failed question does not forget, and where it
+        # came from (``status`` or ``question``). While core's status is known it
+        # is the status's; when the status turns unknown, photos follow its last
+        # value until the question answers.
         self._answer: bool | None = None
+        self._source: str | None = None
+        # What core's status said at the last update: on, off, ``None`` when it
+        # has no camera status; ``_UNSEEN`` before the first update.
+        self._from_status: bool | object | None = _UNSEEN
         # Whether the question is asked only for the Photos tab (logged on change).
         self._for_tab = False
         # What was last logged: the state, the capture answer, a map error.
@@ -196,9 +205,20 @@ class PhotoCollector:
     def capture_off(self) -> bool:
         """Whether the robot's last answer was that it takes no photos.
 
-        A setting of the Roborock app; false until it has been answered.
+        A setting of the Roborock app, read from core's status or asked; false
+        until it is known.
         """
         return self._answer is False
+
+    @property
+    def capture_source(self) -> str | None:
+        """Where ``capture_off`` comes from: ``status``, ``question``, or ``None``."""
+        return self._source
+
+    @property
+    def camera_status(self) -> int | None:
+        """The raw camera status of core's status trait, if it has one."""
+        return self.source.camera_status() if self.source.supports_photos else None
 
     @property
     def supported(self) -> bool:
@@ -298,6 +318,31 @@ class PhotoCollector:
         if self._pause.note_new_core_map(time.monotonic()):
             self._note_resumed("a new map from the robot")
 
+    def observe_core_status(self) -> None:
+        """Read whether the robot takes photos from core's status; sends nothing.
+
+        On when bit 10 of its camera status is set. While it answers, it
+        replaces what the question found, the listeners are told of a change, and
+        the question is not asked. It never counts for the pause: no request was
+        sent, and it is no sign that MQTT works.
+        """
+        if not self.source.supports_photos:
+            return
+        value = self.source.capture_from_status()
+        seen, self._from_status = self._from_status, value
+        if value is None:
+            if seen is not None:
+                self._note_capture(
+                    "core's status has no camera status; the question to the robot "
+                    "is the fallback"
+                )
+            return
+        before = self._known()
+        self._enabled = self._answer = value
+        self._source = "status"
+        self._tell(before)
+        self._note_capture(f"{_ONOFF[value]} (from core's status)")
+
     def _note_resumed(self, why: str) -> None:
         _LOGGER.debug("Photo and map requests of %s resumed: %s", self._short, why)
 
@@ -327,11 +372,14 @@ class PhotoCollector:
     def next_job(self) -> PhotoJob | None:
         """Return the job to run now, if any; sends nothing.
 
-        The capture question is asked before photos, and also when it alone
-        decides the Photos tab: no photo saved and none to fetch. During a pause
-        only when its step ended, and then a photo goes as the probe while the
-        robot's last real answer was yes, without the question first: its
-        answer is no sign that MQTT works.
+        The capture question is the fallback for a status that has no camera
+        status: asked before photos, and also when it alone decides the Photos
+        tab (no photo saved and none to fetch), at most every
+        ``PHOTO_CAPTURE_CHECK_SECONDS`` since it was last asked. While the status
+        answers, nothing is asked and photos follow it. During a pause only when
+        its step ended, and then a photo goes as the probe while the last answer
+        was yes, without the question first: its answer is no sign that MQTT
+        works.
         """
         status = self._state()
         self._note_status(status)
@@ -341,7 +389,13 @@ class PhotoCollector:
         probe_photo = paused and self._answer is True
         wanted = self._wanted(probe=paused)
         # Not while a photo of the map waits to be asked again: it is there.
-        for_tab = wanted is None and not self._waiting and not self.has_saved()
+        status_known = self._status_answers
+        for_tab = (
+            wanted is None
+            and not self._waiting
+            and not self.has_saved()
+            and not status_known
+        )
         if for_tab and not self._for_tab:
             _LOGGER.debug(
                 "Obstacle photo capture of %s is asked for the Photos tab: "
@@ -353,7 +407,7 @@ class PhotoCollector:
             return None
         if probe_photo and wanted is not None:
             return wanted
-        if (
+        if not status_known and (
             self._asked is None
             or time.monotonic() - self._asked > PHOTO_CAPTURE_CHECK_SECONDS
         ):
@@ -570,24 +624,40 @@ class PhotoCollector:
         try:
             enabled = await self.source.photos_enabled()
         except Exception as err:
+            self._asked = time.monotonic()
+            # Core's status may have answered while the question was out: it wins.
+            if self._status_answers:
+                if isinstance(err, PhotoTimeout):
+                    self.note_timeout()
+                return
             # No photo until it answers again; its last answer stands.
-            self._asked, self._enabled = time.monotonic(), None
+            self._enabled = None
             self._note_capture(type(err).__name__)
             if isinstance(err, PhotoTimeout):
                 # Both of its paths failed, the local one and MQTT.
                 self.note_timeout()
             return
-        # Asked only for the tab, it is asked while no photo is saved and none is
+        # The question is the fallback, for a status with no camera status. Asked
+        # only for the tab, it is asked while no photo is saved and none is
         # to be fetched, so no picture comes to break the row: its answer does,
         # outside a pause. It goes over the local connection first, so it is no
         # sign that MQTT works: it ends no pause, and asked before a photo it
         # breaks nothing, so that photos that keep timing out still pause.
         if self._for_tab and not self._pause.paused:
             self.note_answer(proof=False)
+        self._asked = time.monotonic()
+        if self._status_answers:
+            return
         known = self._known()
-        self._asked, self._enabled, self._answer = time.monotonic(), enabled, enabled
+        self._enabled = self._answer = enabled
+        self._source = "question"
         self._tell(known)
-        self._note_capture("on" if enabled else "off")
+        self._note_capture(f"{_ONOFF[enabled]} (asked)")
+
+    @property
+    def _status_answers(self) -> bool:
+        """Whether core's status says whether the robot takes photos."""
+        return self._from_status is not None and self._from_status is not _UNSEEN
 
     def _known(self) -> tuple[bool, bool]:
         """What the listeners are told of."""
