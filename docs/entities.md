@@ -19,7 +19,7 @@ soon as it does.
 | `event.<vacuum>_clean_finished` | Clean finished | Fires one event for every newly recorded clean. |
 | `event.<vacuum>_clean_timeline` | Clean timeline | Fires one event for every new step of the clean timeline. |
 | `sensor.<vacuum>_last_clean_event` | Last clean event | The type of the latest step. |
-| `sensor.<vacuum>_live_timeline_events` | Live timeline events | Diagnostic: how many steps the timeline holds. |
+| `sensor.<vacuum>_live_timeline_events` | Live timeline events | Diagnostic: how many steps the timeline holds. Disabled by default. |
 
 The entity ids are shown for an English system; with another server language,
 such as Polish, they can differ.
@@ -122,8 +122,12 @@ the timeline is empty. Attributes:
 
 ## Live timeline events (sensor)
 
-A diagnostic sensor: the number of steps the timeline holds. It shows 0 while
-the timeline is empty, and is unknown on a robot without a live timeline. Its
+A diagnostic sensor: the number of steps the timeline holds. It is disabled by
+default for vacuums added from now on; a vacuum that already has it keeps it
+enabled. To enable it, open the vacuum's device page, open the entities that
+are not shown ("+1 entity not shown"), select "Live timeline events" and switch
+on "Enabled" (or find it in Settings > Devices & services > Entities, with the
+filter showing disabled entities). It shows 0 while the timeline is empty, and is unknown on a robot without a live timeline. Its
 attribute `supports_live` is the same as above.
 
 ## Event types

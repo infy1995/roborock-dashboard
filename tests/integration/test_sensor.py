@@ -1,6 +1,7 @@
 from dataclasses import replace
 from unittest.mock import patch
 
+import pytest
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.const import STATE_UNKNOWN, EntityCategory
 from homeassistant.core import HomeAssistant
@@ -17,6 +18,9 @@ from tests.entity_helpers import entity_id, manager_of, setup_ours
 from tests.integration.test_setup import _coordinator
 from tests.live_helpers import make_properties_api, room_event, timeline_event
 from tests.timeline_helpers import BASE
+
+# The count sensor is disabled by default; these tests read its state.
+pytestmark = pytest.mark.usefixtures("entity_registry_enabled_by_default")
 
 LAST = "last_clean_event"
 COUNT = "live_timeline_events"

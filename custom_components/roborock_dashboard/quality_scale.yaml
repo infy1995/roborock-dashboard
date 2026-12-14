@@ -79,8 +79,8 @@ rules:
     status: todo
     comment: Nothing is logged once when a vacuum becomes unavailable and once when it is back.
   parallel-updates:
-    status: todo
-    comment: The platforms do not set PARALLEL_UPDATES.
+    status: done
+    comment: Both platforms set PARALLEL_UPDATES = 0; the entities are pushed and have no update method.
   reauthentication-flow:
     status: exempt
     comment: No account or credentials of its own; core's Roborock integration holds them.
@@ -136,15 +136,15 @@ rules:
     comment: "Where one fits: the last-event sensor is an enum; no event device
       class fits the clean events."
   entity-disabled-by-default:
-    status: todo
-    comment: The diagnostic sensor of the live timeline events is enabled by default.
+    status: done
+    comment: The diagnostic sensor of the live timeline events is disabled by default; the other entities are what a user wants.
   entity-translations: done
   exception-translations:
     status: todo
     comment: The ConfigEntryNotReady message shown on the integration page is not translated.
   icon-translations:
-    status: todo
-    comment: The entities have no icons in icons.json.
+    status: done
+    comment: icons.json gives every entity an icon, and the last-event sensor one for two states.
   reconfiguration-flow:
     status: exempt
     comment: The entry holds nothing to configure; all settings are options.

@@ -13,7 +13,7 @@ This is an early version. For every vacuum:
 - **Clean finished** event entity: fires once for every newly recorded clean.
 - **Clean timeline** event entity: fires for every step the robot reports.
 - **Last clean event** sensor: the type of the latest step.
-- **Live timeline events** sensor: diagnostic count of the steps.
+- **Live timeline events** sensor: diagnostic count of the steps (disabled by default).
 
 Also included is a dashboard card that shows the current clean with its steps
 and the map with the obstacles the vacuum saw, or the last clean while the

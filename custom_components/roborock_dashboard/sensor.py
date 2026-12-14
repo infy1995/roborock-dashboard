@@ -22,6 +22,9 @@ from .live import LiveClean
 from .manager import VacuumManager
 from .parsing import CleanTimelineEvent
 
+# Entities are pushed by the live clean and have no update method.
+PARALLEL_UPDATES = 0
+
 type Snapshot = tuple[Any, dict[str, Any]]
 
 
@@ -110,6 +113,7 @@ class LiveTimelineEventsSensor(_TimelineSensor):
     """How many events the live clean timeline holds."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
     _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, manager: VacuumManager, device: DeviceEntry) -> None:
