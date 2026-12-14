@@ -123,12 +123,13 @@ does today.
   with a margin (a tenth of that box) on every side; zooming in goes on from
   there, and the largest magnification on screen is 5 times that box (6.25
   times the map as drawn). A remembered zoom is a fraction of the whole map as
-  drawn. Pins keep their size, a twentieth of that box, and pins that lie
-  close join into groups. Where a pin lies at the edge of the map in a fixed
-  view, it may reach over the padding of the panel (`.fixed > .panel:has(.map-pin)`
-  only), so that its marker is not cut off; in the side column, which is at the
-  right edge of the card, its map is 8px narrower for that (`padding-inline-end`
-  of Stage), as the picture lies a little beyond the whole map.
+  drawn. Pins keep their size, a twentieth of that box, from 32 to 56px, and
+  pins that lie close join into groups. Where a pin lies at the edge of the map
+  in a fixed view, it may reach over the padding of the panel
+  (`.fixed > .panel:has(.map-pin)` only), so that its marker is not cut off; in
+  the side column, which is at the right edge of the card, its map is 8px
+  narrower for that (`padding-inline-end` of Stage), as the picture lies a
+  little beyond the whole map.
 - The three zoom buttons of the map are one pill inside the map, in the lower
   right corner of the full box the view fits the map in (not of the smaller map,
   nor of a view that is larger than that box), 8px from its edges, on every
@@ -246,7 +247,7 @@ does today.
   that wrap, in the same section. In a card too narrow for a chip (160px) each
   stays inside the section: its sides narrow from 14px (below a list of 250px),
   the count goes under the name, and the name wraps between words and after a
-  slash ("Cords/wires"); a phone of 320px and wider has a list of at least
+  slash ("Cords/wires"); a card of 320px and wider has a list of at least
   250px, so its chips keep the 14px sides. One 12px line under them says why no
   new photos come while some are listed (saving off, or the photos off in the
   Roborock app).

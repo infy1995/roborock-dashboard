@@ -85,7 +85,8 @@ Some boards show regions that come in a later stage. They are the target, but
 the card does not have them yet, so a comparison skips them:
 
 - the controls section (Clean, Whole home, Rooms, Zones, the settings, To the
-  dock): `now-docked-wide`, `now-docked-medium`, `now-docked-zones-wide`;
+  dock): `now-docked-wide`, `now-docked-medium`, `now-docked-cramped-medium`,
+  `now-docked-zones-wide`;
 - the rooms of a running room clean on the map (`now-cleaning-rooms-wide`): the
   clean's rooms in full colour and the other rooms dimmed as on the zones
   boards and the room cleaned now ringed in the primary colour (the robot's
@@ -94,15 +95,17 @@ the card does not have them yet, so a comparison skips them:
   also one started in the Roborock app; nothing dims for a whole-home, zone or
   spot clean;
 - the room choice on the map: `now-docked-wide`, `now-docked-medium`,
-  `now-docked-phone`;
+  `now-docked-cramped-medium`, `now-docked-phone`;
 - the zones on the map with Add zone: `now-docked-zones-wide`,
   `now-docked-zones-phone`;
 - the station buttons of the Dock section (Empty the bin, Wash the mop, Stop
   drying): every `now-docked-*` board;
 - with the controls (a later stage): the action buttons under the map, first
-  on a phone (Pause and To the dock in `now-cleaning-phone`, the start row and
-  the Clean section in `now-docked-phone` and `now-docked-zones-phone`), and
-  `now-settings-sheet-phone` as a whole (the settings sheet How to clean).
+  on a phone (Pause and To the dock in `now-cleaning-phone` and
+  `now-cleaning-section-narrow`, and under the notice in `now-no-map-phone`;
+  the start row and the Clean section in `now-docked-phone` and
+  `now-docked-zones-phone`), and `now-settings-sheet-phone` as a whole (the
+  settings sheet How to clean).
 
 [boards.json](boards.json) names them per board (`later`).
 
@@ -167,7 +170,7 @@ at least one photo, each with its count, under the label "Obstacle type", the
 kinds by name (the names the tiles use) and "Other" last, so that a button never
 moves as photos come; 40 px rows, on a phone 40 px chips that wrap onto as many
 lines as the kinds need (a row that scrolls sideways would be a scrolling box
-in the page). With saving on there is no note; where saving is off, or the
+in the page). No line says that saving is on; where saving is off, or the
 Roborock app's photos are off while photos are listed, one 12 px line stands
 under the filters. List is 340 px in three columns and 280 to 340 px at the
 side, as on Now and History. Where the filters are more than the window is high
