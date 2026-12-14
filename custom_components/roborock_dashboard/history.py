@@ -160,6 +160,10 @@ class CleanHistory:
 
     def listed_ids(self) -> list[int]:
         """Return the robot's list of past cleans; empty if it cannot be read."""
+        return self._read_listed() or []
+
+    def _read_listed(self) -> list[int] | None:
+        """Return the robot's list of past cleans; ``None`` if it cannot be read."""
         try:
             listed = self.source.record_ids()
         except Exception as err:
@@ -169,7 +173,7 @@ class CleanHistory:
                 _LOGGER.debug(
                     "Record list of %s unreadable: %s", short_id(self.duid), error
                 )
-            return []
+            return None
         self._logged_list_error = None
         return listed
 
@@ -272,7 +276,8 @@ class CleanHistory:
         if not self._ready:
             return
         if self._cache.known is None:
-            if listed := self.listed_ids():
+            listed = self._read_listed()
+            if listed:
                 self._cache.known = set(listed)
                 _LOGGER.debug(
                     "History of %s: new history, %d listed records form the "
@@ -281,8 +286,8 @@ class CleanHistory:
                     len(self._cache.known),
                 )
                 self._file.save()
-            # Not after a list that could not be read (its error is noted).
-            elif self._logged_list_error is None and self._lists_no_cleans():
+            # Not after a list that could not be read.
+            elif listed is not None and self._lists_no_cleans():
                 self._cache.known = set()
                 _LOGGER.debug(
                     "History of %s: new history, the robot lists no cleans, the "

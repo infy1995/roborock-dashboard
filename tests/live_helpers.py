@@ -111,7 +111,7 @@ def make_properties_api(
     api = SimpleNamespace(
         status=status if status is not None else FakeStatus(),
         command=SimpleNamespace(send=AsyncMock(return_value={})),
-        clean_summary=SimpleNamespace(records=None, clean_count=None),
+        clean_summary=SimpleNamespace(records=None, clean_count=None, clean_time=None),
         device_features=SimpleNamespace(
             is_clean_time_line_supported=live,
             is_clean_history_time_line_supported=False,

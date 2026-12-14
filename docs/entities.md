@@ -72,9 +72,12 @@ When it fires:
 - The cleans the robot already listed when the history was first created fire
   nothing, and neither does a record that was in the history before. A vacuum
   that had never cleaned when the history was created starts with none, so its
-  first clean fires. This needs the core integration to have read the vacuum's
-  list of cleans while it was empty; if it could not, that first clean counts
-  as already there and fires nothing.
+  first clean fires. That needs the core integration to have read the vacuum's
+  clean summary with no cleans listed, a count of 0 and a total cleaning time
+  of 0. Otherwise (no cleans listed but a count or time above 0, for example
+  after the history was deleted in the Roborock app, a summary without the
+  list, or one that could not be read) that first clean counts as already there
+  and fires nothing.
 - A clean that finished while Home Assistant or this integration was not running
   fires when its record is read. Several such cleans are read one per update of
   the core integration, oldest first, so their events arrive in the order the

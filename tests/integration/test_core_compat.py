@@ -4,12 +4,18 @@ import importlib
 import inspect
 import re
 from dataclasses import fields
+from types import SimpleNamespace
 
 import pytest
 from homeassistant.components.roborock import image as image_module
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from roborock.devices.rpc import v1_channel
 from roborock.devices.traits.v1 import PropertiesApi
+from roborock.devices.traits.v1.clean_summary import (
+    CleanSummaryConverter,
+    CleanSummaryTrait,
+)
+from roborock.devices.traits.v1.common import merge_trait_values
 from roborock.devices.traits.v1.home import HomeTrait
 from roborock.devices.traits.v1.map_content import MapContent, MapContentTrait
 from roborock.devices.traits.v1.obstacle_photos import (
@@ -19,6 +25,8 @@ from roborock.devices.traits.v1.obstacle_photos import (
 from roborock.roborock_message import RoborockMessageProtocol
 from roborock.roborock_typing import RoborockCommand
 from vacuum_map_parser_base.map_data import MapData
+
+from custom_components.roborock_dashboard.source import RawCommandSource
 
 coordinator_module = pytest.importorskip(
     "homeassistant.components.roborock.coordinator"
@@ -131,3 +139,28 @@ def test_library_offers_the_map_trait_as_the_past_map_read_uses_it() -> None:
         _ = unset.rpc_channel
     names = {field.name for field in fields(MapContent)}
     assert {"image_content", "map_data"} <= names
+
+
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        # A robot that has never cleaned, in both answers the library reads.
+        ([0, 0, 0, []], True),
+        ({"clean_time": 0, "clean_area": 0, "clean_count": 0, "records": []}, True),
+        # Cleaning time or a count without a listed clean (history deleted).
+        ([1200, 5_000_000, 0, []], False),
+        ([0, 0, 2, []], False),
+        # An answer without the list.
+        ({"clean_time": 0, "clean_count": 0}, False),
+    ],
+)
+def test_library_summary_says_no_cleans_only_once_read(
+    response: object, expected: bool
+) -> None:
+    # The empty backlog rests on these: core's trait starts with no fields set,
+    # and a read fills them in as the library converts the robot's answer.
+    trait = CleanSummaryTrait()
+    source = RawCommandSource(SimpleNamespace(clean_summary=trait))
+    assert source.lists_no_cleans() is False
+    merge_trait_values(trait, CleanSummaryConverter().convert(response))
+    assert source.lists_no_cleans() is expected

@@ -18,8 +18,8 @@ changes bump the minor version.
 ### Fixed
 
 - The first clean of a vacuum that had never cleaned now fires "Clean
-  finished", and until then the card's History says that there are no cleans
-  yet instead of loading older cleans.
+  finished", and until then the card says that there are no cleans yet instead
+  of loading them.
 
 ## [0.9.0] - 2026-12-12
 
