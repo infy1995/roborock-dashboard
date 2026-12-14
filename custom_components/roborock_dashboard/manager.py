@@ -110,7 +110,7 @@ class PastMapAnswer:
 class VacuumManager:
     """Owns the clean history of one vacuum, read from a core coordinator."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0915 - one statement per piece of the manager's state, each explained where it is set
         self,
         hass: HomeAssistant,
         entry: ConfigEntry,
@@ -147,10 +147,16 @@ class VacuumManager:
             **self._status_fields(), supports_live=self.source.supports_live
         )
         self._listeners: list[LiveListener] = []
+        self._availability_listeners: list[Callable[[bool], None]] = []
+        # ``core_available`` as last seen, so that the entities hear of a change
+        # only; ``None`` before the start.
+        self._was_available: bool | None = None
         self._unsubscribe_updates: Callable[[], None] | None = None
         self._stopped = False
         # The one refresh in flight, if any (a request per vacuum at a time).
         self._task: asyncio.Task[None] | None = None
+        # Whether that refresh is the closing read of a clean or its tail.
+        self._refresh_final = False
         # The history request in flight, if any; never alongside a refresh.
         self._history_task: asyncio.Task[Any] | None = None
         # When the history request in flight started (``time.monotonic()``),
@@ -450,6 +456,60 @@ class VacuumManager:
 
         return remove
 
+    @property
+    def core_available(self) -> bool:
+        """Whether the vacuum is available in Home Assistant.
+
+        Core's own entities of the vacuum are available exactly when its
+        coordinator's last update succeeded; ours follow the same flag, and no
+        live read starts without it. Only a failure counts, as for the other
+        gates: an odd value never holds back what the history still reads.
+        """
+        return read_attr(self.coordinator, "last_update_success") is not False
+
+    def add_availability_listener(
+        self, listener: Callable[[bool], None]
+    ) -> Callable[[], None]:
+        """Call ``listener(available)`` when ``core_available`` changes.
+
+        Only on a change, seen on a core update. Returns a function that removes
+        the listener again.
+        """
+        self._availability_listeners.append(listener)
+
+        def remove() -> None:
+            if listener in self._availability_listeners:
+                self._availability_listeners.remove(listener)
+
+        return remove
+
+    def _log_availability(self, available: bool) -> None:
+        if available:
+            _LOGGER.debug(
+                "Vacuum %s available again: entities available, live reads resumed",
+                short_id(self.duid),
+            )
+        else:
+            _LOGGER.debug(
+                "Vacuum %s unavailable: entities unavailable, live reads paused",
+                short_id(self.duid),
+            )
+
+    def _follow_availability(self) -> None:
+        """Tell the entities of a change of ``core_available``, if any."""
+        available = self.core_available
+        if available == self._was_available:
+            return
+        self._was_available = available
+        self._log_availability(available)
+        if not available:
+            self._abandon_live_read()
+        for listener in tuple(self._availability_listeners):
+            try:
+                listener(available)
+            except Exception:
+                _LOGGER.exception("An availability listener failed")
+
     async def async_start(self) -> None:
         """Load the history, then subscribe to core's updates.
 
@@ -476,6 +536,11 @@ class VacuumManager:
         await self.photos.async_expire(unix_now())
         if self._stopped:
             return
+        # Taken before the first update, so that it is no change; logged only
+        # when the vacuum starts unavailable.
+        self._was_available = self.core_available
+        if not self._was_available:
+            self._log_availability(False)
         self._unsubscribe_updates = self.coordinator.async_add_listener(self._on_update)
         supports_live = self.source.supports_live
         rooms = self._read_room_names()
@@ -535,6 +600,8 @@ class VacuumManager:
         self._history_sent = False
         self._photo_sent = False
         try:
+            # First, so that nothing that fails below keeps it from the entities.
+            self._follow_availability()
             # What may fail is read before the activity moves on.
             map_entity = self._read_map_entity()
             source_fields: dict[str, Any] = {
@@ -594,8 +661,9 @@ class VacuumManager:
         """Refresh the live timeline now, if the throttle and state allow it.
 
         The state allows it during a clean and in the tail after it. ``force``
-        skips the throttle and the state check, not the one-request limit or the
-        support check.
+        skips the throttle and the state check, not the one-request limit, the
+        support check or the vacuum's availability: nothing is read while the
+        vacuum is unavailable.
         """
         await self._wait_for(self._schedule(force))
 
@@ -611,6 +679,11 @@ class VacuumManager:
     def _schedule(self, force: bool = False) -> asyncio.Task[None] | None:
         """Decide synchronously whether to refresh and start at most one task."""
         if self._stopped or self._task is not None or not self.source.supports_live:
+            return None
+        # Like core's entities, the robot is likely unreachable. Before the
+        # throttle slot and the closing read are taken: a closing read stays due
+        # until the vacuum is back. Logged once, on the change of availability.
+        if not self.core_available:
             return None
         final = self._activity.final_pending
         if not (force or final or self.live.active or self._activity.in_tail):
@@ -632,6 +705,7 @@ class VacuumManager:
         ):
             return None
         self._last_refresh = now
+        self._refresh_final = final
         self._activity.final_pending = False
         # One request per vacuum at a time: a forced read, or one the history
         # request yielded to, abandons it.
@@ -759,6 +833,26 @@ class VacuumManager:
         task, self._task = self._task, None
         if task is not None:
             task.cancel()
+
+    def _abandon_live_read(self) -> None:
+        """The vacuum went unavailable: abandon the live read in flight, if any.
+
+        None of its steps count as handled, so they come with the first read
+        after the vacuum is back. A closing read stays due, and the throttle
+        slot is given back, so that read is not held back on the return.
+        """
+        # A read that already finished is left to its done callback.
+        if self._task is None or self._task.done():
+            return
+        self._cancel_refresh()
+        self._last_refresh = None
+        if self._refresh_final:
+            self._activity.final_pending = True
+        _LOGGER.debug(
+            "Live timeline read of %s abandoned: vacuum unavailable%s",
+            short_id(self.duid),
+            " (the closing read stays due)" if self._refresh_final else "",
+        )
 
     def _refresh_done(self, task: asyncio.Task[None]) -> None:
         # Not current once abandoned, even if the request had already finished.

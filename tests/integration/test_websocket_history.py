@@ -519,10 +519,14 @@ async def test_websocket_timeline_of_an_older_record_during_clean(
     features.is_clean_time_line_supported = True
     await cache_without_timeline(vacuum)
     vacuum.robot.timeline = page(0, 1, begin=BASE + 5000)
-    # The update that brings the begin may not read the timeline itself.
+    # The read that brings the begin may not read the timeline itself: the
+    # update finds the vacuum unavailable, and a forced read alone asks for
+    # no record.
     vacuum.manager.coordinator.last_update_success = False
     await vacuum.poll(**ACTIVE)
     vacuum.manager.coordinator.last_update_success = True
+    await vacuum.manager.async_refresh_live(force=True)
+    assert vacuum.manager.live.timeline.begin == BASE + 5000
     assert vacuum.robot.details == []
     vacuum.robot.steps = {BASE: 3}
     assert timeline_of(await record(vacuum)) == ("ready", 3)

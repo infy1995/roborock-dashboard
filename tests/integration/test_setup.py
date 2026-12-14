@@ -52,6 +52,7 @@ def _coordinator(
         duid_slug=fake.duid_slug,
         device_info=fake.device_info,
         properties_api=fake.properties_api,
+        last_update_success=fake.last_update_success,
         listeners=fake.listeners,
         async_add_listener=fake.async_add_listener,
         poll=fake.poll,

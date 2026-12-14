@@ -14,6 +14,14 @@ saves its photo.
 If core has not registered the vacuum's device yet, the entities are added as
 soon as it does.
 
+The entities are unavailable while the vacuum is unavailable in Home Assistant
+(core's entities of the vacuum show `unavailable` too, after core's updates
+failed for a while). Meanwhile nothing is read from the robot. When the vacuum
+is back, the entities show their last values again; a clean recorded just as
+the vacuum went unavailable fires "Clean finished" then (unless Home Assistant
+restarted or the integration was reloaded meanwhile), and the steps of the
+clean timeline come with the first read after the return.
+
 | Entity | Name | What it is |
 | --- | --- | --- |
 | `event.<vacuum>_clean_finished` | Clean finished | Fires one event for every newly recorded clean. |
@@ -260,6 +268,10 @@ These are about the timeline entities; for finished cleans see
   are not fired again.
 - If Home Assistant starts after a clean ended but while the dock is still
   working, nothing is read.
+- While the vacuum is unavailable in Home Assistant the timeline is not read.
+  If it comes back during the clean or the dock work, reading goes on; steps
+  that happened meanwhile are fired then, as one batch. If it comes back later,
+  one read takes the end of the clean, unless a new clean has started by then.
 - The "Clean timeline" entity does not repeat steps when the robot briefly ends
   and resumes a clean, or still reports the previous clean when the next one
   starts. Right after a [start](#when-a-clean-starts) the robot may still answer
