@@ -28,6 +28,12 @@ changes bump the minor version.
 - **"Live timeline events" is disabled by default.** It is a diagnostic count,
   disabled for vacuums added from now on; switch it on in its entity settings
   if you want it. A vacuum that already has it keeps it enabled.
+- **The entities follow the vacuum's availability.** While the vacuum is
+  unavailable in Home Assistant, the dashboard's entities are unavailable too
+  and nothing is read from the robot; when it is back they show their last
+  values again. An automation on an event entity without the condition that
+  skips a change from `unavailable` (as in the documented examples) now also
+  runs when the vacuum comes back.
 
 ### Fixed
 

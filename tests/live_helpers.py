@@ -95,6 +95,20 @@ class FakeCoordinator:
             update_callback()
 
 
+def set_update_success(coordinator: Any, ok: bool) -> None:
+    """End a core update as succeeded or failed, as core's coordinator does.
+
+    Its listeners are called after every success and on the flip to a failure,
+    never on a failure that follows a failure. Takes a ``FakeCoordinator`` or
+    the ``Mock`` of the entity tests (both keep the listeners in ``listeners``).
+    """
+    was_ok = coordinator.last_update_success
+    coordinator.last_update_success = ok
+    if ok or was_ok:
+        for update_callback in list(coordinator.listeners):
+            update_callback()
+
+
 def make_properties_api(
     status: FakeStatus | None = None,
     *,

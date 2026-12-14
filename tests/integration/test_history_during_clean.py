@@ -180,9 +180,10 @@ async def test_clean_in_progress_id_is_not_requested(
     setup.robot.ids = [OLDER, PREV, LATER]
     setup.robot.current = make_timeline(2, NOW)
     setup.core.last_update_success = False
-    assert await setup.poll(ACTIVE) == ["live"]
+    # The vacuum is unavailable: no live read, so the begin stays unknown.
+    assert await setup.poll(ACTIVE) == []
     assert (
-        "History of ...1234: 2 records pending, fetch waits: last core update failed"
+        "History of ...1234: 3 records pending, fetch waits: clean begin unknown"
         in caplog.messages
     )
     setup.core.last_update_success = True

@@ -71,14 +71,14 @@ rules:
     status: done
     comment: The flow only confirms; there is nothing to enter.
   entity-unavailable:
-    status: todo
-    comment: The entities never become unavailable; they should follow the availability of their vacuum.
+    status: done
+    comment: The entities are available exactly when core's entities of the vacuum are (the last update of its coordinator succeeded).
   integration-owner:
     status: done
     comment: codeowners in the manifest.
   log-when-unavailable:
-    status: todo
-    comment: Nothing is logged once when a vacuum becomes unavailable and once when it is back.
+    status: done
+    comment: Core's coordinator of the vacuum logs an error once when its updates fail and an info line once when they recover; we add one debug line each way per vacuum.
   parallel-updates:
     status: done
     comment: Both platforms set PARALLEL_UPDATES = 0; the entities are pushed and have no update method.

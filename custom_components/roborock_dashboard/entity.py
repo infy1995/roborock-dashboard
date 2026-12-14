@@ -39,9 +39,22 @@ class DashboardEntity(Entity):
         # create a second device of ours); the entity is linked to it instead.
         self.device_entry = device
 
+    @property
+    def available(self) -> bool:
+        """Available exactly when core's entities of the vacuum are."""
+        return self._manager.entities_available
+
     async def async_added_to_hass(self) -> None:
         """Listen until the entity is removed."""
         self.async_on_remove(self._subscribe())
+        self.async_on_remove(
+            self._manager.add_availability_listener(self._handle_availability)
+        )
+
+    @callback
+    def _handle_availability(self, available: bool) -> None:
+        """Write the state on a change of the vacuum's availability."""
+        self.async_write_ha_state()
 
     @abstractmethod
     @callback

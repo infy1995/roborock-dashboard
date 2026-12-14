@@ -42,8 +42,10 @@ automation:
   of attributes alone, such as renaming the entity, would send the last clean
   again.
 - The condition skips state changes that are not a new clean: the entity coming
-  back from `unavailable` with its last event after a restart or reload, and the
-  moments when it is added or removed.
+  back from `unavailable` with its last event after a restart or reload, or when
+  the vacuum is available again in Home Assistant, and the moments when it is
+  added or removed. A clean recorded while the vacuum was unavailable fires
+  after that, as its own state change.
 - To react only to one outcome, also require
   `trigger.to_state.attributes.event_type == 'interrupted'` (or `completed`).
 - The event comes shortly after the clean on robots whose live timeline reports
@@ -112,8 +114,9 @@ How it works:
 - The condition picks the type. Change `segment_enter` to any other value from
   the [event types](entities.md#event-types).
 - The other lines of the condition skip state changes that are not a new step.
-  After a restart or a reload the event entity comes back from `unavailable`
-  with its last event, which would otherwise run the automation again. They also
+  After a restart or a reload, and when the vacuum is available again in Home
+  Assistant, the event entity comes back from `unavailable` with its last
+  event, which would otherwise run the automation again. They also
   skip the moments when the entity is added or removed (no previous or no new
   state).
 - The message reads the attributes of the event. `segment_id` is the room number

@@ -55,6 +55,8 @@ class CleanTimelineEventEntity(LiveDashboardEntity, EventEntity):
     def _handle_live(
         self, live: LiveClean, events: tuple[CleanTimelineEvent, ...]
     ) -> None:
+        # No events come while the vacuum is unavailable: the manager abandons
+        # the read in flight when it goes, and starts none until it is back.
         if not events:
             return
         for event in events:
@@ -80,12 +82,18 @@ class CleanFinishedEventEntity(DashboardEntity, EventEntity):
     to catch up on fire in the order they happened. Only a record that had to be
     retried, or a newer one asked for over the websocket before its turn, breaks
     that order.
+
+    A record that arrives while the vacuum is unavailable (a request already in
+    flight when it went) is held and fired when the vacuum is back, so that no
+    event is lost in an unavailable state. Held records are kept in memory only:
+    a restart or a reload of the integration during the outage loses them.
     """
 
     _attr_event_types = [COMPLETED, INTERRUPTED]  # noqa: RUF012 - HA declares it per instance, so no ClassVar
 
     def __init__(self, manager: VacuumManager, device: DeviceEntry) -> None:
         super().__init__(manager, "clean_finished", device)
+        self._held: list[HistoryEntry] = []
 
     @callback
     def _subscribe(self) -> Callable[[], None]:
@@ -100,14 +108,47 @@ class CleanFinishedEventEntity(DashboardEntity, EventEntity):
                     short_id(self._manager.duid),
                     entry.record_id,
                 )
-                continue
-            event_type = entry.result
-            self._trigger_event(event_type, entry.summary())
-            # One state change per record, so automations see every one.
-            self.async_write_ha_state()
-            _LOGGER.debug(
-                "Clean finished of %s: record %s fired as %s",
-                short_id(self._manager.duid),
-                entry.record_id,
-                event_type,
-            )
+            elif not self.available:
+                self._held.append(entry)
+                _LOGGER.debug(
+                    "Clean finished of %s: record %s held until the vacuum is "
+                    "available",
+                    short_id(self._manager.duid),
+                    entry.record_id,
+                )
+            else:
+                self._fire(entry)
+
+    @callback
+    def _handle_availability(self, available: bool) -> None:
+        # Back with the last event first, so that an automation that skips the
+        # change from unavailable (as the documented one does) sees each held
+        # record as its own change.
+        super()._handle_availability(available)
+        if not available:
+            return
+        held, self._held = self._held, []
+        for entry in sorted(held, key=lambda item: item.begin_order):
+            # One record that fails must not take the others with it.
+            try:
+                self._fire(entry)
+            except Exception as err:
+                _LOGGER.debug(
+                    "Clean finished of %s: held record %s not fired: %s",
+                    short_id(self._manager.duid),
+                    entry.record_id,
+                    type(err).__name__,
+                )
+
+    @callback
+    def _fire(self, entry: HistoryEntry) -> None:
+        event_type = entry.result
+        self._trigger_event(event_type, entry.summary())
+        # One state change per record, so automations see every one.
+        self.async_write_ha_state()
+        _LOGGER.debug(
+            "Clean finished of %s: record %s fired as %s",
+            short_id(self._manager.duid),
+            entry.record_id,
+            event_type,
+        )

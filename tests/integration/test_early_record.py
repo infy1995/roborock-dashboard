@@ -373,14 +373,6 @@ async def test_a_failed_read_is_not_followed_by_a_record(setup: Setup) -> None:
     assert await setup.poll(IDLE) == [f"record {NEW}"]
 
 
-async def test_a_failed_core_update_holds_the_record_back(setup: Setup) -> None:
-    await setup.poll(ACTIVE)
-    setup.source.current = timeline(START, END)
-    setup.source.ids = [NEW]
-    setup.core.last_update_success = False
-    assert await setup.poll(RETURNING) == ["timeline"]
-
-
 @pytest.mark.parametrize("interruption", ["stop", "new clean"])
 async def test_nothing_is_sent_if_interrupted_between_the_read_and_the_record(
     setup: Setup, interruption: str

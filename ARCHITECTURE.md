@@ -36,7 +36,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `media_source.py` | The media source of the saved photos: their folders in Home Assistant's Media panel and the link a photo resolves to. |
 | `record_retries.py` | The failed requests, of records and of timelines apart: the retry delay and limit, and records that wait for the end of the dock work. |
 | `history_progress.py` | The log lines about how far a history is, written on change. |
-| `entity.py` | `DashboardEntity`, the base of the entities, linked to the vacuum device core registered, and `LiveDashboardEntity` for those following the live clean; adds the entities of each manager once that device exists. |
+| `entity.py` | `DashboardEntity`, the base of the entities, linked to the vacuum device core registered, available exactly when the vacuum is (writing its state on a change), and `LiveDashboardEntity` for those following the live clean; adds the entities of each manager once that device exists. |
 | `event.py` | The event entities: "Clean timeline", one event per new timeline step, and "Clean finished", one per clean newly added to the history. |
 | `sensor.py` | The "Last clean event" and "Live timeline events" sensors. |
 | `websocket.py` | The commands that serve the live clean and the clean history to the card, among them `record_map` and the `past_map` of a record ([docs/websocket.md](docs/websocket.md)). |
@@ -174,7 +174,12 @@ which `_history_limits` passes as `skip`, so the history does not ask that id
 again in the background until the robot is idle (no clean and no tail; a routine
 then does not ask the same long timeline in every clean). On demand it may still
 be asked. A forced read (`async_refresh_live(force=True)`) cancels the request
-at once and adds nothing to `_yielded`. `_yielded` is forgotten only on an update
+at once and adds nothing to `_yielded`. No read starts, forced or not, while
+the vacuum is unavailable (`core_available`, see the data source seam); the
+check comes before the throttle slot and the closing read are taken, so a
+closing read stays due until the vacuum is back; a read in flight when it goes
+is abandoned and, if it was the closing read, due again. Nothing outside the tests
+forces a read: the websocket never does. `_yielded` is forgotten only on an update
 where no clean and no tail is active, so idle gaps between the cleans of a routine
 without such an update keep the ids skipped.
 
@@ -690,6 +695,36 @@ obstacles and their photos `supports_photos`, `obstacle_photos`,
 reads core's status trait (through `activity.py` and `live.py`) and the
 coordinator's `last_update_success` itself, subscribes to the coordinator for
 its updates, and creates the `RawCommandSource`.
+
+`last_update_success` being `False` means the robot is likely unreachable. It
+holds back the history, photo and past map requests, and its opposite is
+`VacuumManager.core_available` (any other value counts as available, as for
+those gates): the vacuum is available, as core's own `CoordinatorEntity`
+entities of it are, and live reads may start. Every
+`DashboardEntity` reports `entities_available` as its `available` and registers
+one availability hook, `add_availability_listener`. The manager calls the hooks
+from `_on_update`, inside its `try`, only when `core_available` changed since the
+last update (taken at the start, so the first update is no change, and an
+entity added during an outage is unavailable at once), with one debug line each
+way; core calls its listeners on each such flip. Each entity then writes its
+state. `entities_available` is that value as last seen, not the live flag: the
+flag can turn `False` without a listener call (a failed refresh that overlapped
+a device push, whose notification core suppresses as the flag was `False` when
+it started), and core's entities keep showing the vacuum as available until the
+next call. Ours do the same, so no state is written as `unavailable` that no hook
+undoes, and a held record is never left behind by a return that is no observed
+change. Live reads still use the live flag. On the flip to unavailable, before
+the hooks, the manager abandons the live read in flight (`_abandon_live_read`,
+as a new clean does): nothing of it counts as handled in `HandledEvents`, its
+throttle slot is given back, and if it was the closing read (`_refresh_final`)
+`final_pending` is set again. Its steps therefore come as one batch with the first read after the
+return, for "Clean timeline" and the sensors alike, and no live event reaches
+an entity while unavailable. A history request is not abandoned: a record that
+arrives then is held by "Clean finished" in memory (lost on a restart or a
+reload) and fired when the vacuum is back, each in its own `try`, after the
+entity first wrote its old state, so that an automation that skips the change
+from `unavailable` still sees it. No event is ever written as an unavailable
+state.
 
 `room_names` names the rooms of the current map, for the live clean;
 `rooms_of_map` those of one cached map, for a past clean, which may be of another
