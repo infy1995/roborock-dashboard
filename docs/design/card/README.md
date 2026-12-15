@@ -110,7 +110,8 @@ the card does not have them yet, so a comparison skips them:
   position on the map, which may lag a map refresh and can be wrong in a
   hallway), read-only (no order numbers, no tap), only while a room clean runs,
   also one started in the Roborock app; nothing dims for a whole-home, zone or
-  spot clean;
+  spot clean. The ring is the robot's position, while the state pill names the
+  room of the clean's current step, so the two may differ;
 - the room choice on the map: `now-docked-wide`, `now-docked-medium`,
   `now-docked-cramped-medium`, `now-docked-phone`;
 - the zones on the map with Add zone: `now-docked-zones-wide`; on a phone the
