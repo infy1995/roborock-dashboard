@@ -11,11 +11,13 @@ examples where they are made (test_websocket*.py).
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Mapping
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, get_args
 
+import probatio
 import pytest
 from homeassistant.core import HomeAssistant
 
@@ -29,6 +31,8 @@ from custom_components.roborock_dashboard.control import (
     RefusalReason,
 )
 from custom_components.roborock_dashboard.manager import PastMapStatus, PhotoError
+from custom_components.roborock_dashboard.source import NO_MAP
+from custom_components.roborock_dashboard.websocket import CONTROL_FIELDS
 from tests.integration.test_websocket import _setup
 
 COMMANDS = json.loads(
@@ -160,7 +164,13 @@ async def test_a_control_of_the_card_sends_nothing_yet(
     answer = await _send(client, REQUESTS[name], entity)
 
     assert answer["result"] == COMMANDS["answers"]["control"]["examples"]["not_allowed"]
-    send.assert_not_called()
+    # Reads of ours may go meanwhile; nothing that writes.
+    writes = [
+        call.args[0]
+        for call in send.call_args_list
+        if not str(call.args[0]).startswith("get_")
+    ]
+    assert writes == []
 
 
 async def test_a_control_of_no_vacuum_is_unavailable(
@@ -199,7 +209,59 @@ async def test_a_control_answers_with_the_rule_s_outcome(
     assert seen == [
         {"map": request["map"], "zones": request["zones"], "repeat": request["repeat"]}
     ]
-    core.runtime_data.v1[0].properties_api.command.send.assert_not_called()
+    send = core.runtime_data.v1[0].properties_api.command.send
+    assert [
+        c.args[0] for c in send.call_args_list if c.args[0] == "app_zoned_clean"
+    ] == []
+
+
+# The bounds of each action, at their limits.
+SETTING = {"setting": "fan", "option": "balanced"}
+ROOMS = {"map": 0, "segments": [16], "repeat": 1}
+ZONES = {"map": 0, "zones": [[0.1, 0.2, 0.4, 0.5]], "repeat": 1}
+
+
+@pytest.mark.parametrize(
+    ("action", "fields"),
+    [
+        ("set_setting", SETTING | {"option": "x" * 64}),
+        ("set_setting", SETTING | {"setting": "passes", "option": "2"}),
+        ("rooms", ROOMS | {"segments": list(range(32, 0, -1))}),
+        ("rooms", ROOMS | {"map": NO_MAP - 1, "repeat": 3}),
+        ("zones", ZONES | {"zones": [[0, 0, 1, 1]] * 5, "repeat": 3}),
+        # Geometry is the rows' to check (too_small, outside_map), not the schema's.
+        ("zones", ZONES | {"zones": [[0.5, 0.5, 0.5, 0.5], [0.9, 0.9, 0.1, 0.1]]}),
+    ],
+)
+def test_the_schema_takes_each_action_up_to_its_limits(
+    action: str, fields: dict[str, Any]
+) -> None:
+    assert CONTROL_FIELDS[action](fields) == {
+        key: ([[float(x) for x in zone] for zone in value] if key == "zones" else value)
+        for key, value in fields.items()
+    }
+
+
+@pytest.mark.parametrize(
+    ("action", "fields"),
+    [
+        ("set_setting", SETTING | {"option": "x" * 65}),
+        ("set_setting", SETTING | {"extra": 1}),
+        ("rooms", ROOMS | {"map": NO_MAP}),
+        ("rooms", ROOMS | {"map": 2**31}),
+        ("rooms", ROOMS | {"segments": list(range(1, 34))}),
+        ("rooms", ROOMS | {"extra": 1}),
+        ("zones", ZONES | {"zones": [[0.1, 0.2, 0.4, math.nan]]}),
+        ("zones", ZONES | {"zones": [[0.1, 0.2, 0.4, math.inf]]}),
+        ("zones", ZONES | {"zones": [[0, 0, 1, 1]] * 6}),
+        ("zones", ZONES | {"segments": [16]}),
+    ],
+)
+def test_the_schema_refuses_each_action_beyond_its_limits(
+    action: str, fields: dict[str, Any]
+) -> None:
+    with pytest.raises(probatio.Invalid):
+        CONTROL_FIELDS[action](fields)
 
 
 def test_the_codes_of_a_map_refusal_are_the_listed_ones() -> None:

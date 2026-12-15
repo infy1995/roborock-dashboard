@@ -153,9 +153,21 @@ async def async_control(
         _LOGGER.debug("Control %s of %s: not allowed", action, short)
         return ControlResult("not_allowed")
     progress = _Progress()
-    answer = await manager.async_control(
-        lambda: _async_run(manager, rule, data, progress)
-    )
+    try:
+        answer = await manager.async_control(
+            lambda: _async_run(manager, rule, data, progress)
+        )
+    except Exception as err:
+        # Never raised into the websocket: what went out may have been done.
+        code: ControlCode = "timeout" if progress.sent else "unavailable"
+        _LOGGER.debug(
+            "Control %s of %s: %s (an error: %s)",
+            action,
+            short,
+            code,
+            type(err).__name__,
+        )
+        return ControlResult(code)
     if not isinstance(answer, ControlSlotRefusal):
         return answer
     if answer.code == "unavailable" and progress.sent:
@@ -193,6 +205,40 @@ async def _async_run(
     """
     action = rule.action
     short = short_id(manager.duid)
+    commands = _build(manager, rule, data)
+    if isinstance(commands, ControlResult):
+        return commands
+    done = 0
+    for name, params in commands:
+        progress.sent = True
+        outcome = await _async_send(manager, action, name, params)
+        if outcome is not None:
+            break
+        done += 1
+    else:
+        _read_back(manager, action)
+        _LOGGER.debug("Control %s of %s: ok", action, short)
+        return ControlResult("ok")
+    if done == 0:
+        return ControlResult(outcome)
+    _read_back(manager, action)
+    _LOGGER.debug(
+        "Control %s of %s: partial (%d of %d sent, then %s)",
+        action,
+        short,
+        done,
+        len(commands),
+        outcome,
+    )
+    return ControlResult("partial")
+
+
+def _build(
+    manager: VacuumManager, rule: CommandRule, data: Mapping[str, object]
+) -> list[RobotCommand] | ControlResult:
+    """The commands of a rule, or why nothing goes; never raises."""
+    action = rule.action
+    short = short_id(manager.duid)
     try:
         context = _context(manager)
     except Exception as err:
@@ -204,40 +250,61 @@ async def _async_run(
         )
         return ControlResult("unavailable")
     try:
-        commands = rule.build(context, data)
+        built: object = rule.build(context, data)
     except ControlRefused as err:
         _LOGGER.debug("Control %s of %s: refused (%s)", action, short, err.reason)
         return ControlResult("refused", err.reason)
-    if not commands or any(name not in rule.sends for name, _ in commands):
-        # A row may send only what it names; a build that makes nothing or more
-        # is a mistake of the row, and nothing goes.
+    except Exception as err:
+        # A mistake of the row: nothing goes. The type only, no request data.
+        _LOGGER.debug(
+            "Control %s of %s: not allowed (build failed: %s)",
+            action,
+            short,
+            type(err).__name__,
+        )
+        return ControlResult("not_allowed")
+    commands = _well_formed(built, rule.sends)
+    if commands is None:
+        # A row may send only what it names; a build that makes nothing, more
+        # or something that is no command is a mistake of the row: nothing goes.
         _LOGGER.debug(
             "Control %s of %s: not allowed (built outside its rule)", action, short
         )
         return ControlResult("not_allowed")
-    done = 0
-    for name, params in commands:
-        progress.sent = True
-        outcome = await _async_send(manager, action, name, params)
-        if outcome is not None:
-            break
-        done += 1
-    else:
+    return commands
+
+
+def _well_formed(built: object, sends: frozenset[str]) -> list[RobotCommand] | None:
+    """The commands of a build, if it is a list of what its row may send."""
+    if not isinstance(built, list) or not built:
+        return None
+    commands: list[RobotCommand] = []
+    for item in built:
+        if not (isinstance(item, tuple) and len(item) == 2):  # noqa: PLR2004 - a pair
+            return None
+        name, params = item
+        if not (isinstance(name, str) and name in sends):
+            return None
+        if not isinstance(params, (list, dict)):
+            return None
+        commands.append((name, params))
+    return commands
+
+
+def _read_back(manager: VacuumManager, action: str) -> None:
+    """Ask core for one read-back; a failure changes no answer."""
+    short = short_id(manager.duid)
+    try:
         manager.request_refresh()
-        _LOGGER.debug("Control %s of %s: ok, read back asked", action, short)
-        return ControlResult("ok")
-    if done == 0:
-        return ControlResult(outcome)
-    manager.request_refresh()
-    _LOGGER.debug(
-        "Control %s of %s: partial (%d of %d sent, then %s)",
-        action,
-        short,
-        done,
-        len(commands),
-        outcome,
-    )
-    return ControlResult("partial")
+    except Exception as err:
+        _LOGGER.debug(
+            "Control %s of %s: read back not asked: %s",
+            action,
+            short,
+            type(err).__name__,
+        )
+        return
+    _LOGGER.debug("Control %s of %s: read back asked", action, short)
 
 
 async def _async_send(

@@ -31,6 +31,7 @@ from .parsing import CleanTimelineEvent, MapObstacles, obstacle_type
 from .past_map_store import StoredMap
 from .past_map_view import past_map_url
 from .photo_view import photo_url
+from .source import NO_MAP
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -576,7 +577,8 @@ def _ids(value: list[int]) -> list[int]:
 
 # The fields of each action, bounded; a field of another action is refused.
 _REPEAT = probatio.All(_integer, probatio.Range(min=1, max=3))
-_MAP = probatio.All(_integer, probatio.Range(min=0))
+# A map flag: 63 is the robot's "no map" (``NO_MAP``), so a real one is below.
+_MAP = probatio.All(_integer, probatio.Range(min=0, max=NO_MAP - 1))
 CONTROL_FIELDS: dict[str, probatio.Schema] = {
     "set_setting": probatio.Schema(
         {

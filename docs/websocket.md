@@ -533,10 +533,13 @@ is sent.
 | `action` | Its other fields |
 | --- | --- |
 | `set_setting` | `setting`: `mode`, `fan`, `water`, `route` or `passes`; `option`: a text of 1 to 64 characters. |
-| `rooms` | `map`: the map flag, an integer from 0; `segments`: 1 to 32 room ids, each from 1 to 32, each once, in the order to clean; `repeat`: the passes, 1 to 3. |
+| `rooms` | `map`: the map flag, an integer from 0 to 62 (63 is the robot's "no map"); `segments`: 1 to 32 room ids, each from 1 to 32, each once, in the order to clean; `repeat`: the passes, 1 to 3. |
 | `zones` | `map`: as for `rooms`; `zones`: 1 to 5 zones, each `[x1, y1, x2, y2]` as fractions from 0 to 1 of the map's picture; `repeat`: as for `rooms`. |
 
 A field of another action, or one out of these bounds, is `invalid_format`.
+The schema does not judge a zone's shape: one with its corners swapped or with
+no area passes it, and is for the allowlist's row of `zones` to refuse
+(`too_small`, `outside_map`).
 
 Every answer is a result with a `code`, also a refusal, so that it needs no
 message:
@@ -548,10 +551,10 @@ message:
 | `code` | When |
 | --- | --- |
 | `ok` | All the commands of the control went through. Core is asked to read the vacuum again, once. |
-| `not_allowed` | The action is not in the allowlist. Nothing was sent. |
+| `not_allowed` | The action is not in the allowlist, or its row built no command it may send (a mistake of the row). Nothing was sent. |
 | `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `locked`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small` or `outside_map`. Nothing was sent. |
 | `busy` | Another control of this vacuum is in flight or ended less than 2 seconds ago, or a read of the integration (a live timeline read, a photo, a past map or a record asked on demand) was still in flight after 5 seconds. Nothing was sent. |
-| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed, the robot's features cannot be read, or the integration is stopping before anything was sent. |
+| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited), the robot's features cannot be read, or the integration is stopping or failed before anything was sent. |
 | `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent: it may have been carried out. It is not sent again. |
 | `partial` | The first of two commands went through and a later one did not. Core is asked to read the vacuum again, once. |
 | `failed` | The robot answered with an error. |

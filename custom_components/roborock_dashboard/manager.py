@@ -2109,6 +2109,10 @@ class VacuumManager:
         except BaseException:
             self._control_release()
             raise
+        if reason is None and not self.core_available:
+            # Core lost the vacuum while the control waited: nothing is sent.
+            self._control_release()
+            return ControlSlotRefusal("unavailable", "last core update failed")
         if reason is not None:
             self._control_release()
             code: Literal["busy", "unavailable"] = (
