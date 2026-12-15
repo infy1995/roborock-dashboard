@@ -537,9 +537,8 @@ is sent.
 | `zones` | `map`: as for `rooms`; `zones`: 1 to 5 zones, each `[x1, y1, x2, y2]` as fractions from 0 to 1 of the map's picture; `repeat`: as for `rooms`. |
 
 A field of another action, or one out of these bounds, is `invalid_format`.
-The schema does not judge a zone's shape: one with its corners swapped or with
-no area passes it, and is for the allowlist's row of `zones` to refuse
-(`too_small`, `outside_map`).
+The schema does not judge a zone's geometry: the order of its corners, its size
+and whether it lies inside the map are left to the allowlist's row of `zones`.
 
 Every answer is a result with a `code`, also a refusal, so that it needs no
 message:

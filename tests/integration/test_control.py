@@ -877,6 +877,26 @@ async def test_a_caller_that_goes_away_while_waiting_frees_the_slot(
     assert setup.robot.sent == []
 
 
+async def test_a_cancellation_inside_the_slot_is_not_answered(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A stop cancels the task: it propagates, never an unavailable or a timeout."""
+    allow("app_segment_clean")
+
+    async def cancelled(_job: object) -> object:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(setup.manager, "async_control", cancelled)
+    with pytest.raises(asyncio.CancelledError):
+        await async_control(setup.manager, "rooms", DATA)
+
+    assert setup.robot.sent == []
+    assert not [m for m in caplog.messages if m.startswith("Control rooms of")]
+
+
 async def test_a_control_that_cannot_start_frees_the_slot(
     setup: Setup,
     allow: Callable[..., CommandRule],

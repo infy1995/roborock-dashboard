@@ -1906,3 +1906,4 @@ async def test_a_map_that_ends_while_a_control_waits_starts_no_photo(
     requests = setup.robot.requests
     assert requests[requests.index(f"map {N1}") + 1 :] == ["control app_segment_clean"]
     await setup.settle()
+    assert requests[requests.index(f"map {N1}") + 1 :] == ["control app_segment_clean"]
