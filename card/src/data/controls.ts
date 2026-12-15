@@ -65,6 +65,13 @@ const dock = (disabled = false): ControlButton => ({ kind: 'dock', disabled });
 const end = (): ControlButton => ({ kind: 'end', disabled: false });
 
 /**
+ * Whether the vacuum is paused in a clean. Core reports a paused return to the
+ * dock as paused as well, and no clean is open then.
+ */
+export const pausedClean = (vacuum: string, live: Pick<LiveState, 'active'>): boolean =>
+  vacuum === 'paused' && live.active;
+
+/**
  * The buttons core's state of the vacuum (and the robot's finer state, and
  * whether a clean is open) gives, by the gates of the Roborock app: no Clean or
  * Resume while the robot updates, or works at its dock; Pause and the way to
@@ -99,7 +106,7 @@ export function controlState(vacuum: string, live: LiveState): ControlButtons {
     case 'paused':
       // Core reports a paused return as paused as well; without a clean open
       // there is nothing to end, and Resume goes on to the dock.
-      return { main: resume(), dock: live.active ? end() : null };
+      return { main: resume(), dock: pausedClean(vacuum, live) ? end() : null };
     case 'returning':
       return { main: pause(), dock: null };
     default:

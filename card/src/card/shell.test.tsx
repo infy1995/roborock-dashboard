@@ -237,6 +237,12 @@ describe('shell', () => {
       expect(root.querySelector('header .state-pill')!.textContent).toBe(`Paused · ${room}`);
     });
 
+    it('says the plain state in a paused return to the dock, which no clean is open in', async () => {
+      // Core reports a paused return as paused too; the live data has no open clean then.
+      expect(await pill('paused', { active: false }, 'Paused')).toBe('Paused');
+      expect(await pill('paused', { active: false, room_id: 16 }, 'Paused')).toBe('Paused');
+    });
+
     it('says the plain state in a paused zone clean and in a paused clean without a room', async () => {
       expect(await pill('paused', { room_id: 41, events: [] }, 'Paused')).toBe('Paused');
       expect(await pill('paused', { room_id: null }, 'Paused')).toBe('Paused');
