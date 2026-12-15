@@ -244,10 +244,12 @@ export function useControls(
   const [failure, setFailure] = useState<(Moment & { text: string }) | null>(null);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const counter = useRef(0);
-  // The calls that have started and not yet settled, set at once (a second tap
-  // before the next render finds the buttons as they were).
-  const started = useRef(new Set<PressKind>());
-  const settled = (kind: PressKind) => started.current.delete(kind);
+  // The calls that have started and not yet settled, by id, set at once (a second
+  // tap before the next render finds the buttons as they were). `seen` holds the
+  // ids a render has shown: one that is started and seen but no longer holding
+  // was dropped by a change of state, and holds nothing back.
+  const started = useRef(new Map<number, PressKind>());
+  const seen = useRef(new Set<number>());
   useEffect(
     () => () => {
       timers.current.forEach(clearTimeout);
@@ -264,14 +266,6 @@ export function useControls(
     // What no longer holds goes for good, so that it does not come back with the state.
     setCalls((old) => (old.every(callHolds) ? old : old.filter(callHolds)));
     setFailure((old) => (old && !holds(old, now) ? null : old));
-    // A call that no longer holds frees its button (core's state moved on while
-    // the call was still out), so that a tap on a button that looks free is never
-    // dropped unseen; only calls started in this very tick are held back.
-    started.current.forEach((kind) => {
-      if (!calls.some((call) => call.kind === kind && callHolds(call))) {
-        started.current.delete(kind);
-      }
-    });
     // The robot's finer state that fills in after a call was made is adopted once, so that a later change of it ends the call.
     if (now.live !== '') {
       setCalls((old) =>
@@ -303,8 +297,9 @@ export function useControls(
     disabled: button.disabled || busy,
   }));
 
-  const latest = useRef({ buttons, stationButtons, station, hass, entityId, now, t, calls });
-  latest.current = { buttons, stationButtons, station, hass, entityId, now, t, calls };
+  const latest = useRef({ buttons, stationButtons, station, hass, entityId, now, t, calls, callHolds });
+  latest.current = { buttons, stationButtons, station, hass, entityId, now, t, calls, callHolds };
+  calls.forEach((call) => seen.current.add(call.id));
 
   const press = (pressed: PressKind) => {
     const now = latest.current;
@@ -317,12 +312,23 @@ export function useControls(
     }
     // Pause and the way to the dock wait only for their own call; every other button for any.
     const own = pressed === 'pause' || pressed === 'dock' || pressed === 'end';
-    if (own ? started.current.has(pressed) : started.current.size > 0) {
+    // A call holds a tap back while it is out and, once a render has shown it,
+    // while it still holds; a call that core's state moved on from frees its
+    // button, as the button looks free then.
+    const holding = [...started.current].filter(([id]) => {
+      const call = now.calls.find((one) => one.id === id);
+      const blocks = call ? now.callHolds(call) : !seen.current.has(id);
+      if (!blocks) {
+        started.current.delete(id);
+      }
+      return blocks;
+    });
+    if (own ? holding.some(([, kind]) => kind === pressed) : holding.length > 0) {
       return;
     }
-    started.current.add(pressed);
     const running = action && 'running' in there ? there.running : undefined;
     const mine: Call = { ...now.now, id: ++counter.current, kind: pressed, was: running };
+    started.current.set(mine.id, pressed);
     setFailure(null);
     setCalls((old) => [...old, mine]);
     const target = action ? now.station.find((one) => one.action === action)!.entityId : now.entityId;
@@ -335,7 +341,7 @@ export function useControls(
     const drop = () => setCalls((old) => old.filter((call) => call.id !== mine.id));
     (action ? callSwitch(now.hass, target, !running) : callVacuum(now.hass, target, SERVICE_OF[pressed as ButtonKind])).then(
       () => {
-        settled(pressed);
+        started.current.delete(mine.id);
         console.debug('roborock-dashboard-card: control %s: answered', pressed);
         const timer = setTimeout(() => {
           timers.current.delete(timer);
@@ -345,7 +351,7 @@ export function useControls(
       },
       (error: unknown) => {
         const [text, why] = noticeOf(error, pressed, running === true, now.t);
-        settled(pressed);
+        started.current.delete(mine.id);
         console.debug('roborock-dashboard-card: control %s: failed (%s)', pressed, why);
         // Nothing is sent again; the buttons follow core's state.
         const alive = latest.current.calls.some((call) => call.id === mine.id);

@@ -642,6 +642,35 @@ describe('useControls: the station', () => {
     expect(callService.mock.calls[1].slice(0, 2)).toEqual(['switch', 'turn_off']);
   });
 
+  it('keeps the guard of a call B when an older call A of the same button settles after B started', async () => {
+    let settleA!: () => void;
+    callService.mockReturnValueOnce(new Promise<void>((resolve) => (settleA = resolve)));
+    callService.mockReturnValue(new Promise(() => {}));
+    const target = await mount(<Probe hass={hass} state="docked" live={docked} station={switches()} />);
+    await press('empty');
+    // Core's switch moved on, which drops A; the button is free, and B is Stop.
+    await act(() => render(<Probe hass={hass} state="docked" live={docked} station={switches('empty')} />, target));
+    // B is tapped, A settles, and B is tapped again before anything is drawn: B still holds it back.
+    await act(async () => {
+      latest!.press('empty');
+      settleA();
+      await Promise.resolve();
+      latest!.press('empty');
+    });
+    expect(callService).toHaveBeenCalledTimes(2);
+  });
+
+  it('frees a button at once when its call was dropped, with no render between', async () => {
+    callService.mockReturnValue(new Promise(() => {}));
+    const target = await mount(<Probe hass={hass} state="docked" live={docked} station={switches()} />);
+    await press('wash');
+    await act(() => render(<Probe hass={hass} state="docked" live={docked} station={switches('wash')} />, target));
+    await act(async () => {
+      latest!.press('wash');
+    });
+    expect(callService.mock.calls.map((call) => call[1])).toEqual(['turn_on', 'turn_off']);
+  });
+
   it('disables the station while Clean is pending, which the state then ends', async () => {
     callService.mockReturnValue(new Promise(() => {}));
     await mount(<Probe hass={hass} state="docked" live={docked} station={switches()} />);
