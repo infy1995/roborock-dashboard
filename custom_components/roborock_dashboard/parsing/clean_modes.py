@@ -26,7 +26,11 @@ from enum import StrEnum
 from typing import Final, Literal, TypeVar, cast
 
 from roborock import CleaningMode, CleanRoutes, VacuumModes, WaterModes
-from roborock.data.code_mappings import RoborockModeEnum, RoborockProductNickname
+from roborock.data.code_mappings import (
+    SHORT_MODEL_TO_ENUM,
+    RoborockModeEnum,
+    RoborockProductNickname,
+)
 from roborock.roborock_typing import RoborockCommand
 
 __all__ = [
@@ -74,6 +78,7 @@ __all__ = [
     "is_mode_customized",
     "is_smart_mode_set",
     "parse_clean_sequence",
+    "product_nickname",
 ]
 
 
@@ -737,6 +742,17 @@ SOFT_CLEAN_MODE_MODELS: Final = frozenset(
         RoborockProductNickname.RUBYSE,
     }
 )
+
+
+def product_nickname(model: str | None) -> RoborockProductNickname | None:
+    """The library's nickname of a product model (``roborock.vacuum.a144``).
+
+    ``None`` for a model the library does not list (it would take it for a
+    Pearl Plus) or without one.
+    """
+    if not model:
+        return None
+    return SHORT_MODEL_TO_ENUM.get(model.rsplit(".", 1)[-1])
 
 
 # Ours: the app's rules that the library does not model. Vac then mop is no

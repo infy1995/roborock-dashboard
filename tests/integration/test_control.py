@@ -1,7 +1,7 @@
 """The control command: the allowlist, the control slot and the answers.
 
-Nothing is in the allowlist yet, so most tests register a stub rule of their
-own; which robot commands the real rows send is pinned by their own tests.
+Most tests register a stub rule of their own; which robot commands the real
+rows send is pinned by their own tests (``test_control_settings.py``).
 """
 
 from __future__ import annotations
@@ -35,6 +35,9 @@ from custom_components.roborock_dashboard.control import (
     async_control,
 )
 from custom_components.roborock_dashboard.parsing import ObstaclePhotoRef
+from custom_components.roborock_dashboard.parsing.clean_modes import (
+    CleanModeFeatures,
+)
 from custom_components.roborock_dashboard.source import (
     ControlAnswerError,
     ControlFeatures,
@@ -123,21 +126,29 @@ def later(setup: Setup) -> None:
 # The allowlist
 
 
-def test_the_allowlist_is_empty() -> None:
-    """Nothing is allowed yet; each row comes with its own pull request."""
-    assert dict(COMMANDS) == {}
+def test_the_allowlist() -> None:
+    """The rows allowed so far; each row comes with its own pull request."""
+    assert sorted(COMMANDS) == ["set_setting"]
+    assert all(action == rule.action for action, rule in COMMANDS.items())
     assert isinstance(COMMANDS, MappingProxyType)
     # The robot commands the rows may send, and so the writes of ours the
-    # simulated vacuum takes, written out here: C7 and every later row adds
-    # its commands to this literal list, so a new write is a visible edit.
-    ours: list[str] = []
+    # simulated vacuum takes, written out here: every row adds its commands to
+    # this literal list, so a new write is a visible edit.
+    ours: list[str] = [
+        "app_set_clean_sequence_type",
+        "set_clean_motor_mode",
+        "set_clean_repeat_times",
+        "set_custom_mode",
+        "set_mop_mode",
+        "set_water_box_custom_mode",
+    ]
     assert sorted(name for rule in COMMANDS.values() for name in rule.sends) == ours
     assert sorted(CONTROL_WRITES) == ours
     assert sorted(name for name, who in WRITES.items() if "ours" in who) == ours
 
 
-@pytest.mark.parametrize("action", ["set_setting", "rooms", "zones", "app_stop"])
-async def test_with_nothing_registered_every_action_is_not_allowed_and_nothing_is_sent(
+@pytest.mark.parametrize("action", ["rooms", "zones", "app_stop"])
+async def test_an_action_without_a_row_is_not_allowed_and_nothing_is_sent(
     setup: Setup, caplog: pytest.LogCaptureFixture, action: str
 ) -> None:
     before = list(setup.robot.requests)
@@ -201,7 +212,7 @@ async def test_a_refusal_of_the_rule_sends_nothing(
     assert context.features == setup.robot.control_features
     assert context.status is setup.core.properties_api.status
     assert context.map_flag is None
-    assert context.cleaning is None
+    assert context.sequence is None
 
 
 async def test_a_context_that_cannot_be_read_is_unavailable(
@@ -1077,19 +1088,50 @@ async def test_the_source_tells_a_timeout_and_the_robot_s_answer_apart(
 
 
 def test_the_source_reads_the_features_of_the_controls() -> None:
+    flags = {field.name: True for field in dataclasses.fields(CleanModeFeatures)}
+    source = RawCommandSource(
+        _api(AsyncMock(), **flags, feature_info=[111, 114, 118]), "roborock.x.a144"
+    )
+    assert source.features() == ControlFeatures(
+        segment_clean_options=True,
+        # The Saros 10R has the custom mode and no gentle suction.
+        clean_modes=dataclasses.replace(
+            CleanModeFeatures(**flags), is_soft_clean_mode_supported=False
+        ),
+        model="roborock.x.a144",
+    )
+
+
+@pytest.mark.parametrize(
+    ("model", "custom", "soft"),
+    [
+        # The models of the library's pull request 1055 that core's release
+        # does not list: no custom mode, and the gentle suction.
+        ("roborock.vacuum.a144", True, False),
+        ("roborock.vacuum.a19", False, True),
+        # A model the library does not know, or none: the library's own value.
+        ("roborock.vacuum.zz9", "library", "library"),
+        (None, "library", "library"),
+    ],
+)
+@pytest.mark.parametrize("library", [True, False])
+def test_the_model_lists_decide_the_custom_and_the_gentle_mode(
+    model: str | None, custom: object, soft: object, library: bool
+) -> None:
     source = RawCommandSource(
         _api(
             AsyncMock(),
-            is_shake_mop_set_supported=True,
-            is_clean_count_setting_supported=True,
-            feature_info=[111, 114, 118],
-        )
+            is_custom_mode_supported=library,
+            is_soft_clean_mode_supported=library,
+        ),
+        model,
     )
-    assert source.features() == ControlFeatures(
-        shake_mop_set=True,
-        clean_count_setting=True,
-        segment_clean_options=True,
-        clean_motor_mode=True,
+    found = source.features().clean_modes
+    assert found.is_custom_mode_supported is (
+        library if custom == "library" else custom
+    )
+    assert found.is_soft_clean_mode_supported is (
+        library if soft == "library" else soft
     )
 
 
@@ -1108,8 +1150,5 @@ def test_the_source_reads_the_features_of_the_controls() -> None:
 def test_only_true_and_listed_ints_count_as_features(features: dict[str, Any]) -> None:
     source = RawCommandSource(_api(AsyncMock(), **features))
     assert source.features() == ControlFeatures(
-        shake_mop_set=False,
-        clean_count_setting=False,
-        segment_clean_options=False,
-        clean_motor_mode=False,
+        segment_clean_options=False, clean_modes=CleanModeFeatures(), model=None
     )

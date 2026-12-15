@@ -14,5 +14,19 @@
   },
   "map_entity": "image.saros_10r_downstairs",
   "obstacles": null,
-  "events": []
+  "events": [],
+  "cleaning": {
+    "mode": "smart_mode",
+    "modes": [
+      "custom",
+      "smart_mode",
+      "vac_then_mop",
+      "vacuum",
+      "mop",
+      "vac_and_mop"
+    ],
+    "settings": [],
+    "passes_stored": true,
+    "editable": false
+  }
 }

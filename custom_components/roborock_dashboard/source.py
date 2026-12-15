@@ -37,6 +37,13 @@ from .parsing import (
     parse_timeline_page,
     past_map_from_content,
 )
+from .parsing.clean_modes import (
+    CUSTOM_MODE_UNSUPPORTED_MODELS,
+    SOFT_CLEAN_MODE_MODELS,
+    CleanModeFeatures,
+    parse_clean_sequence,
+    product_nickname,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -108,17 +115,17 @@ class ControlAnswerError(Exception):
 class ControlFeatures:
     """What the robot reports of the features the controls depend on; no request.
 
-    The names follow the Roborock app. ``shake_mop_set``: bit 18 of the robot's
-    new features (``isShakeMopSetSupported``); ``clean_count_setting``: the robot
-    stores the passes (``isCleanCountSettingSupported``); ``segment_clean_options``
-    and ``clean_motor_mode``: robot features 114 and 118 (the app's
-    ``isSupportFeature``), members of ``feature_info``.
+    ``segment_clean_options``: robot feature 114 (the app's ``isSupportFeature``),
+    a member of ``feature_info``. ``clean_modes``: the features of the cleaning
+    settings, under the library's names (robot feature 118 for
+    ``is_set_clean_motor_mode_supported``, the model lists of
+    ``parsing/clean_modes.py`` for the custom and the gentle mode). ``model``:
+    the product model (``roborock.vacuum.a144``), ``None`` when core has none.
     """
 
-    shake_mop_set: bool
-    clean_count_setting: bool
     segment_clean_options: bool
-    clean_motor_mode: bool
+    clean_modes: CleanModeFeatures
+    model: str | None
 
 
 # Robot features (the app's ``isSupportFeature``), listed in ``feature_info``.
@@ -337,6 +344,14 @@ class CleanDataSource(Protocol):
         """The features the controls depend on, as the library read them; no request."""
         ...
 
+    async def clean_sequence(self) -> int | None:
+        """Read the robot's cleaning sequence (``seq_type``) with ``get_status``.
+
+        ``None`` when the answer has none. Read-only; raises ``RobotTimeout``
+        without an answer and the library's error otherwise.
+        """
+        ...
+
     async def async_send(
         self, command: str, params: list[Any] | dict[str, Any]
     ) -> object:
@@ -460,8 +475,10 @@ def _incomplete(begin: int, reason: str) -> TimelineIncomplete:
 class RawCommandSource:
     """Reads clean data through core's Roborock properties and command channel."""
 
-    def __init__(self, properties_api: Any) -> None:
+    def __init__(self, properties_api: Any, model: str | None = None) -> None:
+        """``model``: the product model as core registered it, if known."""
         self._api = properties_api
+        self._model = model
 
     @property
     def supports_live(self) -> bool:
@@ -762,16 +779,30 @@ class RawCommandSource:
             if isinstance(listed, list)
             else set()
         )
-        return ControlFeatures(
-            shake_mop_set=getattr(features, "is_shake_mop_set_supported", False)
-            is True,
-            clean_count_setting=getattr(
-                features, "is_clean_count_setting_supported", False
+        flags = {
+            field.name: getattr(features, field.name, False) is True
+            for field in fields(CleanModeFeatures)
+        }
+        flags["is_set_clean_motor_mode_supported"] = FEATURE_CLEAN_MOTOR_MODE in robot
+        nickname = product_nickname(self._model)
+        if nickname is not None:
+            # The model lists of the library's pull request 1055; the release
+            # core ships lists fewer models.
+            flags["is_custom_mode_supported"] = (
+                nickname not in CUSTOM_MODE_UNSUPPORTED_MODELS
             )
-            is True,
+            flags["is_soft_clean_mode_supported"] = nickname in SOFT_CLEAN_MODE_MODELS
+        return ControlFeatures(
             segment_clean_options=FEATURE_SEGMENT_CLEAN_OPTIONS in robot,
-            clean_motor_mode=FEATURE_CLEAN_MOTOR_MODE in robot,
+            clean_modes=CleanModeFeatures(**flags),
+            model=self._model,
         )
+
+    async def clean_sequence(self) -> int | None:
+        # Our own read of the status: core's status has no ``seq_type``.
+        with _timeouts_told_apart():
+            response: object = await self._api.command.send(RoborockCommand.GET_STATUS)
+        return parse_clean_sequence(response)
 
     async def async_send(
         self, command: str, params: list[Any] | dict[str, Any]

@@ -26,7 +26,10 @@ import {
 } from './client';
 import {
   CONTROL,
+  READ_CLEANING,
+  readCleaning,
   sendControl,
+  type CleaningRead,
   type ControlAnswer,
   type ControlCall,
   type ControlCode,
@@ -200,7 +203,11 @@ describe('the control command', () => {
 
   const { control: answers } = commands.answers;
   const calls: [ControlCall, object][] = [
-    [{ action: 'set_setting', setting: 'fan', option: 'balanced' }, requests.control_set_setting],
+    [{ action: 'set_setting', setting: 'fan', option: '102' }, requests.control_set_setting],
+    [
+      { action: 'set_setting', setting: 'mode', option: 'vac_and_mop', last: { fan: 103, water: 230, route: 304 } },
+      requests.control_set_mode,
+    ],
     [{ action: 'rooms', map: 0, segments: [17, 16], repeat: 1 }, requests.control_rooms],
     [
       {
@@ -257,6 +264,30 @@ describe('the control command', () => {
     expect(refused).toEqual(answers.examples.refused);
     // The integration answers every outcome; only a malformed request is an error.
     expect(errors.control).toEqual([]);
+  });
+
+  it('reads the cleaning settings as the integration expects', async () => {
+    const { read_cleaning: read } = commands.answers;
+    const callWS = vi.fn<(message: object) => Promise<unknown>>(() => Promise.resolve(read.example));
+    const hass = fakeHass({ callWS: callWS as never });
+    expect(await readCleaning(hass, VACUUM)).toEqual(read.example);
+    expect(callWS.mock.calls.map(([message]) => message)).toEqual([requests.read_cleaning]);
+    expect(READ_CLEANING).toBe(requests.read_cleaning.type);
+    // Typed without a cast: `npm run typecheck` fails when the card misses one.
+    const reads: Record<CleaningRead, true> = {
+      ok: true,
+      fresh: true,
+      not_needed: true,
+      busy: true,
+      unavailable: true,
+      timeout: true,
+      failed: true,
+    };
+    expect(Object.keys(reads)).toEqual(read.reads);
+    expect(errors.read_cleaning).toEqual([]);
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const lost = fakeHass({ callWS: (() => Promise.reject(3)) as never });
+    expect(await readCleaning(lost, VACUUM)).toEqual({ code: 'rejected', error: 'connection_lost' });
   });
 
   it('passes the answer of the integration on as it is', async () => {

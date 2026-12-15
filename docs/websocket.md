@@ -11,7 +11,9 @@ Assistant, `obstacle_photo`, which may ask the robot for a photo and, with
 saving on, saves it, and `record_map`, which may ask the robot for the map of a
 past clean and, with "Keep maps of past cleans" on, keeps it. Only
 [`control`](#roborock_dashboardcontrol) may change something on the vacuum, and
-only what its allowlist holds, which is nothing yet.
+only what its allowlist holds: the cleaning settings and the passes.
+[`read_cleaning`](#roborock_dashboardread_cleaning) asks the robot only for its
+cleaning sequence, which it reads and changes nothing.
 
 | Command | What it returns |
 | --- | --- |
@@ -26,7 +28,8 @@ only what its allowlist holds, which is nothing yet.
 | [`roborock_dashboard/photo_update`](#roborock_dashboardphoto_update) | Nothing; it stars or unstars a photo (adds it to favorites or removes it). |
 | [`roborock_dashboard/photo_delete`](#roborock_dashboardphoto_delete) | Nothing; it deletes a photo. |
 | [`roborock_dashboard/obstacle_photo`](#roborock_dashboardobstacle_photo) | A link to the photo of an obstacle on the map. |
-| [`roborock_dashboard/control`](#roborock_dashboardcontrol) | The answer to a control of the vacuum; nothing is allowed yet. |
+| [`roborock_dashboard/control`](#roborock_dashboardcontrol) | The answer to a control of the vacuum: a cleaning setting or the passes. |
+| [`roborock_dashboard/read_cleaning`](#roborock_dashboardread_cleaning) | The cleaning settings, once the robot's cleaning sequence is read. |
 
 ## Input
 
@@ -74,6 +77,7 @@ request of this vacuum finds that the library cannot ask for photos (for
 | `map_entity` | string or null | The entity id of core's image entity of the current map, for example `image.saros_10r_downstairs`; null when it is unknown: no current map, a map core has no record of, or an image entity that is not registered (a renamed map), disabled, not loaded or that of another map (see [troubleshooting](troubleshooting.md#log-messages-to-look-for)). |
 | `obstacles` | object or null | The obstacles on the current map, placed on the picture of `map_entity`, see below; null when they cannot be placed: no map entity, no map or picture of it, a rotated map, or they cannot be read. A failed read of the same map as before (the same `map_entity`) sends the previous obstacles again instead, so a value does not prove that the latest read succeeded. |
 | `events` | list | The steps of the timeline, in the order the robot sends them. |
+| `cleaning` | object or null | The cleaning settings as the Roborock app offers them, see [below](#cleaning-settings); null until core reports the robot's suction. |
 
 `obstacles`:
 
@@ -107,6 +111,27 @@ Each item of `events`:
 | `type` | string | An [event type](entities.md#event-types); `unknown` for a type this version does not know. |
 | `raw_type` | integer | The type number the robot sent. |
 | `values` | object | The integer [raw fields](entities.md#raw-fields), keyed by field number as a string. Battery (`"1"`) and room number (`"2"`) are here. |
+
+### Cleaning settings
+
+`cleaning`, as the Roborock app shows the settings of a clean (compared with the
+app plugin). Every value is the robot's own code; the card names them.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `mode` | string or null | The mode the robot is in: `custom`, `smart_mode` (SmartPlan), `vac_then_mop`, `vacuum`, `mop` or `vac_and_mop`; null when it cannot be told. On a robot with vac then mop that is every mode but SmartPlan and custom, until its cleaning sequence is read (see [`read_cleaning`](#roborock_dashboardread_cleaning)). |
+| `modes` | list | The modes the robot offers, in the order the card shows them (the order above); empty on a robot without a mop. |
+| `settings` | list | The settings that can be changed in `mode`, each `{key, current, options}`; empty in SmartPlan and custom, which set them themselves, and while `mode` is null on a robot with a mop. |
+| `passes_stored` | boolean | Whether the robot keeps the passes. Where it does not, the card keeps them and sends them with a room or zone clean. |
+| `editable` | boolean | Whether a [control](#roborock_dashboardcontrol) may change them: only on the models whose rules were checked against the app and the robot (the Saros 10R so far). Otherwise they are shown read-only. |
+
+Each item of `settings`:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `key` | string | `fan` (suction), `water`, `route` or `passes`, in this order. |
+| `current` | integer or null | The robot's code now: suction 101 to 110, water 200 to 250, route 300 to 306, or the passes; null for passes the robot does not keep. |
+| `options` | list | The codes the mode offers, in the app's order. Water on a robot with the water slider is its 30 steps, 221 to 250. |
 
 The payload holds no device ids and no raw device data. `state`, `battery`,
 `area_m2` and `duration_s` come from the status core holds; for a robot without
@@ -527,18 +552,84 @@ resume, the way to the dock and the station's actions are not here: the card
 calls the core Roborock integration's own services for them. The integration
 checks each control itself against its allowlist, as any signed-in client can
 send one, and sends only the robot commands of the allowlist's row. The
-allowlist is empty for now: every action is answered `not_allowed` and nothing
-is sent.
+allowlist holds `set_setting`; `rooms` and `zones` are answered `not_allowed`
+and send nothing.
 
 | `action` | Its other fields |
 | --- | --- |
-| `set_setting` | `setting`: `mode`, `fan`, `water`, `route` or `passes`; `option`: a text of 1 to 64 characters. |
+| `set_setting` | `setting`: `mode`, `fan`, `water`, `route` or `passes`; `option`: a text of 1 to 64 characters; `last`: optional, for `mode` only, the suction, water and route that the card kept from the last time the user chose them (`{"fan": 103, "water": 230, "route": 304}`, each optional: suction 101 to 110, water 200 to 250, route 300 to 306). |
 | `rooms` | `map`: the map flag, an integer from 0 to 62 (63 is the robot's "no map"); `segments`: 1 to 32 room ids, each from 1 to 32, each once, in the order to clean; `repeat`: the passes, 1 to 3. |
 | `zones` | `map`: as for `rooms`; `zones`: 1 to 5 zones, each `[x1, y1, x2, y2]` as fractions from 0 to 1 of the map's picture; `repeat`: as for `rooms`. |
 
 A field of another action, or one out of these bounds, is `invalid_format`.
 The schema does not judge a zone's geometry: the order of its corners, its size
 and whether it lies inside the map are left to the allowlist's row of `zones`.
+
+### `set_setting`
+
+```json
+{"id": 11, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "set_setting", "setting": "mode", "option": "vac_and_mop", "last": {"fan": 103, "water": 230, "route": 304}}
+```
+
+The settings go as the Roborock app sends them (compared with the app plugin).
+`option` is a code of `options` of the setting in the [live
+payload](#cleaning-settings) (`"103"`), the passes (`"2"`), or for `mode` one
+of `modes` (`"vacuum"`).
+
+| `setting` | What the robot gets |
+| --- | --- |
+| `fan` | `set_custom_mode` with the code. |
+| `water` | `set_water_box_custom_mode` with the code. |
+| `route` | `set_mop_mode` with the code. |
+| `passes` | `set_clean_repeat_times` with the passes; only on a robot that keeps them. |
+| `mode` | The mode's suction, water and route at once: SmartPlan's and custom's own codes; for the others the `last` values, else the current ones, where the mode offers them, else its defaults (balanced, the middle water, standard). A robot with the shake mop gets `set_clean_motor_mode` with all three, one with the newer motor command `set_clean_motor_mode` with suction and water and then `set_mop_mode`, any other `set_custom_mode`, `set_water_box_custom_mode` and `set_mop_mode`. Entering or leaving vac then mop sends only `app_set_clean_sequence_type`, with the sequence, the three values and, into vac then mop, one pass. |
+
+A control on a robot with vac then mop first reads its cleaning sequence (one
+`get_status`, read-only) unless it was read in the last 10 seconds; when that
+read gets no answer the control is `unavailable` and sends nothing. The commands
+of one control go one after the other, each only after the robot answered the
+one before.
+
+It is `refused` with these reasons, and sends nothing:
+
+| `reason` | When |
+| --- | --- |
+| `locked` | The model is not one whose rules were checked (`editable` false): its settings are read-only. |
+| `robot_busy` | The robot updates, builds a map, is in error, offline, shutting down, locked, driven by hand or by remote, going to a spot, in a voice call or stopping the air drying, its state is unknown, core has no suction of it yet, or its cleaning sequence cannot be told. |
+| `not_offered` | The option is not one of those the current mode offers, the mode is not offered, the setting is not changed in this mode (all in SmartPlan and custom, more than one pass in vac then mop), or the robot does not keep the passes. |
+
+A setting may change during a clean, a pause and the station's work, as in the
+app.
+
+## `roborock_dashboard/read_cleaning`
+
+```json
+{"id": 12, "type": "roborock_dashboard/read_cleaning", "entity_id": "vacuum.my_vacuum"}
+```
+
+Asks for the cleaning settings with the robot's cleaning sequence (vac then
+mop or not), which core's status does not hold. The card sends it as it shows
+the settings. On a robot with vac then mop the integration reads it with one
+`get_status` (read-only), unless it was read in the last 10 seconds; it waits
+for a request of its own in flight, like a control, but abandons none and is
+not counted in the 2 seconds between controls. A change is also pushed to the
+live subscribers.
+
+```json
+{"read": "ok", "cleaning": {"mode": "vac_and_mop", "modes": ["custom", "smart_mode", "vac_then_mop", "vacuum", "mop", "vac_and_mop"], "settings": [], "passes_stored": true, "editable": true}}
+```
+
+`cleaning` is as in the [live payload](#cleaning-settings); `read` is one of:
+
+| `read` | When |
+| --- | --- |
+| `ok` | The sequence was read. |
+| `fresh` | It was read in the last 10 seconds; nothing was asked. |
+| `not_needed` | The robot has no vac then mop; nothing was asked. |
+| `busy` | A control or another read of the vacuum was in flight, or a request of the integration still was after 5 seconds. Nothing was asked. |
+| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed, its features cannot be read, or the integration is stopping. |
+| `timeout` | The robot did not answer. |
+| `failed` | The robot answered with an error, or the request failed. |
 
 Every answer is a result with a `code`, also a refusal, so that it needs no
 message:
@@ -551,9 +642,9 @@ message:
 | --- | --- |
 | `ok` | All the commands of the control went through. Core is asked to read the vacuum again, once. |
 | `not_allowed` | The action is not in the allowlist, or its row built no command it may send (a mistake of the row). Nothing was sent. |
-| `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `locked`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small` or `outside_map`. Nothing was sent. |
+| `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `locked`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small` or `outside_map` (those of `set_setting`: [above](#set_setting)). Nothing was sent. |
 | `busy` | Another control of this vacuum is in flight or ended less than 2 seconds ago, or a read of the integration (a live timeline read, a photo, a past map or a record asked on demand) was still in flight after 5 seconds. Nothing was sent. |
-| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited), the robot's features cannot be read, or the integration is stopping or failed before anything was sent. |
+| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited), the robot's features or its cleaning sequence cannot be read, or the integration is stopping or failed before anything was sent. |
 | `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent: it may have been carried out. It is not sent again. |
 | `partial` | The first of two commands went through and a later one did not. Core is asked to read the vacuum again, once. |
 | `failed` | The robot answered with an error. |
@@ -580,9 +671,9 @@ by itself, on an update, a reconnect or a reload.
 
 `record_map` has its own [codes](#roborock_dashboardrecord_map): it answers
 `unavailable` for a vacuum that is not loaded, like `obstacle_photo`,
-`photo_update` and `photo_delete`. `control` answers with a result for every
-outcome, also for a vacuum that is not loaded; only `invalid_format` is an
-error of it.
+`photo_update` and `photo_delete`. `control` and `read_cleaning` answer with a
+result for every outcome, also for a vacuum that is not loaded; only
+`invalid_format` is an error of them.
 
 The [debug log](troubleshooting.md#log-messages-to-look-for) says why a record
 or its timeline was not read, and why a photo change was refused.

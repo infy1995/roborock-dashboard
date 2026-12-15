@@ -8,11 +8,13 @@ from collections.abc import Callable
 from dataclasses import fields
 from datetime import timedelta
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.components.roborock import const as core_const
 from homeassistant.components.roborock import image as image_module
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from roborock.data.code_mappings import RoborockProductNickname
 from roborock.data.v1.v1_containers import StatusV2
 from roborock.device_features import DeviceFeatures
 from roborock.devices.rpc import v1_channel
@@ -48,13 +50,20 @@ from vacuum_map_parser_base.map_data import MapData
 
 from custom_components.roborock_dashboard import source as source_module
 from custom_components.roborock_dashboard.const import PAUSE_AFTER_TIMEOUTS
+from custom_components.roborock_dashboard.manager import device_model
+from custom_components.roborock_dashboard.parsing.clean_modes import (
+    CUSTOM_MODE_UNSUPPORTED_MODELS,
+    SOFT_CLEAN_MODE_MODELS,
+    CleanModeFeatures,
+    product_nickname,
+)
 from custom_components.roborock_dashboard.source import (
     FEATURE_CLEAN_MOTOR_MODE,
     FEATURE_SEGMENT_CLEAN_OPTIONS,
-    ControlFeatures,
     RawCommandSource,
     robot_answered,
 )
+from tests.live_helpers import core_device_info
 
 coordinator_module = pytest.importorskip(
     "homeassistant.components.roborock.coordinator"
@@ -344,9 +353,43 @@ def test_library_reads_the_features_the_controls_depend_on() -> None:
         product_nickname=None,
     )
     source = RawCommandSource(SimpleNamespace(device_features=features))
-    assert source.features() == ControlFeatures(
-        shake_mop_set=True,
-        clean_count_setting=True,
-        segment_clean_options=True,
-        clean_motor_mode=True,
-    )
+    found = source.features()
+    assert found.segment_clean_options is True
+    assert found.clean_modes.is_shake_mop_set_supported is True
+    assert found.clean_modes.is_clean_count_setting_supported is True
+    assert found.clean_modes.is_set_clean_motor_mode_supported is True
+
+
+def test_library_has_the_features_of_the_cleaning_settings() -> None:
+    # ``features()`` reads each field of ``CleanModeFeatures`` by the library's
+    # name: all but feature 118 (read from the feature list, above) are public
+    # fields of the library's features, set when core sets the device up.
+    library = {field.name for field in fields(DeviceFeatures)}
+    ours = {field.name for field in fields(CleanModeFeatures)}
+    assert ours - library == {"is_set_clean_motor_mode_supported"}
+    # The model lists are read by the nickname of a short model name, and the
+    # Saros 10R is one the library knows.
+    assert product_nickname("roborock.vacuum.a144") is RoborockProductNickname.CORALPRO
+    assert {
+        m.name for m in CUSTOM_MODE_UNSUPPORTED_MODELS | SOFT_CLEAN_MODE_MODELS
+    } <= {n.name for n in RoborockProductNickname}
+
+
+def test_core_registers_the_product_model() -> None:
+    # The model of ``ControlFeatures`` is the ``model`` of core's device info,
+    # its product's model name.
+    info = core_device_info("a")
+    assert info.model == "roborock.vacuum.test"
+    assert device_model(SimpleNamespace(device_info=info)) == "roborock.vacuum.test"
+    assert device_model(SimpleNamespace(device_info=None)) is None
+    assert device_model(SimpleNamespace()) is None
+
+
+async def test_the_status_command_answers_with_the_cleaning_sequence() -> None:
+    # Our own ``get_status`` goes over core's command channel; the library
+    # sends it without parameters and gives back the decoded answer.
+    assert RoborockCommand.GET_STATUS == "get_status"
+    send = AsyncMock(return_value=[{"state": 8, "seq_type": 1}])
+    source = RawCommandSource(SimpleNamespace(command=SimpleNamespace(send=send)))
+    assert await source.clean_sequence() == 1
+    send.assert_awaited_once_with(RoborockCommand.GET_STATUS)

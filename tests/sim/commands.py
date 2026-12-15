@@ -39,8 +39,8 @@ CORE_WRITES: dict[str, frozenset[Writer]] = {
     "app_pause": CORE_ON_TAP,
     "app_charge": CORE_ON_TAP,
 }
-# Ours: exactly what the rows of the allowlist (`control.COMMANDS`) may send;
-# none yet.
+# Ours: exactly what the rows of the allowlist (`control.COMMANDS`) may send
+# (written out in `test_control.py`, so that a new one is a visible edit).
 CONTROL_WRITES: dict[str, frozenset[Writer]] = {
     name: OURS_WRITE for rule in COMMANDS.values() for name in rule.sends
 }
@@ -51,7 +51,8 @@ WRITES: dict[str, frozenset[Writer]] = {
 
 READ_ONLY: dict[str, frozenset[Sender]] = {
     # Core: the coordinator's setup and polls, the home and map traits.
-    "get_status": CORE,
+    # Ours too: the cleaning sequence (`seq_type`), which core's status lacks.
+    "get_status": BOTH,
     "get_consumable": CORE,
     "get_dnd_timer": CORE,
     "get_clean_summary": CORE,

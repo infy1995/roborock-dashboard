@@ -16,6 +16,7 @@ from homeassistant.helpers.entity_platform import async_get_platforms
 
 from .activity import CleanActivity, read_attr
 from .const import (
+    CONFIRMED_MODELS,
     CONTROL_SPACING_SECONDS,
     CONTROL_WAIT_SECONDS,
     DOMAIN,
@@ -23,10 +24,17 @@ from .const import (
     LIVE_INTERVAL_SECONDS,
     PAST_MAP_TIMEOUTS_TO_THE_BACK,
     ROBOROCK_DOMAIN,
+    SEQUENCE_FRESH_SECONDS,
     THROTTLE_SLACK_SECONDS,
 )
 from .history import CleanHistory
-from .live import HandledEvents, LiveClean, current_room, status_fields
+from .live import (
+    HandledEvents,
+    LiveClean,
+    cleaning_values,
+    current_room,
+    status_fields,
+)
 from .options import (
     keep_past_maps,
     photo_days,
@@ -43,6 +51,7 @@ from .parsing import (
     PastMapUnavailable,
     photo_uid,
 )
+from .parsing.clean_modes import CleaningSettings, get_cleaning_settings
 from .past_map_store import PastMapStore, StoredMap
 from .photo_store import PhotoStore, vacuum_hash
 from .photos import PhotoCollector, unix_now
@@ -109,6 +118,22 @@ class ControlSlotRefusal:
     reason: str
 
 
+# The answer of a read of the cleaning sequence for the card: ``ok`` (read),
+# ``fresh`` (read a moment ago), ``not_needed`` (the model has no vac then mop),
+# ``busy`` and ``unavailable`` as for a control, ``timeout`` and ``failed``
+# (no answer, or the robot's error answer).
+type SequenceRead = Literal[
+    "ok", "fresh", "not_needed", "busy", "unavailable", "timeout", "failed"
+]
+
+
+def device_model(coordinator: Any) -> str | None:
+    """The product model core registered the vacuum with, if it has one."""
+    # Home Assistant's device info is a dataclass: its attribute, not a key.
+    model = getattr(getattr(coordinator, "device_info", None), "model", None)
+    return model if isinstance(model, str) and model else None
+
+
 @dataclass(frozen=True)
 class PastMapAnswer:
     """Where the map of a past clean stands: kept, to be fetched, or not to come.
@@ -146,7 +171,9 @@ class VacuumManager:
         self.entry = entry
         self.coordinator = coordinator
         self.duid: str = coordinator.duid
-        self.source: CleanDataSource = RawCommandSource(coordinator.properties_api)
+        self.source: CleanDataSource = RawCommandSource(
+            coordinator.properties_api, device_model(coordinator)
+        )
         self.history = CleanHistory(hass, self.duid, self.source, self.retention)
         self._past_maps_loaded = past_map_store is not None
         self.past_maps = past_map_store or PastMapStore(hass, vacuum_hash(self.duid))
@@ -163,6 +190,12 @@ class VacuumManager:
             lambda: photo_days(self.entry.options),
         )
         self._activity = CleanActivity()
+        # The robot's cleaning sequence (``seq_type``), from our own status read
+        # or a control that changed it; when it was last read
+        # (``time.monotonic()``); what was last logged of the settings.
+        self._clean_sequence: int | None = None
+        self._sequence_read: float | None = None
+        self._cleaning_logged: tuple[str | None, bool] | str | None = None
         self.live = LiveClean(
             **self._status_fields(), supports_live=self.source.supports_live
         )
@@ -235,6 +268,9 @@ class VacuumManager:
         # control ended (``time.monotonic()``), for the spacing of controls.
         self._control_task: asyncio.Task[Any] | None = None
         self._control_ended: float | None = None
+        # What holds the slot: a control, or a read of the cleaning sequence for
+        # the card (which is not spaced and abandons nothing).
+        self._control_kind = "control"
         # Set when an attempt starts, so failed attempts are throttled too.
         self._last_refresh: float | None = None
         # Whether the timeline request in flight delivered a timeline.
@@ -287,7 +323,138 @@ class VacuumManager:
             self.coordinator.properties_api.status,
             activity.was_active,
             activity.unconfirmed,
+        ) | {"cleaning": self._cleaning()}
+
+    def _cleaning(self) -> CleaningSettings | None:
+        """The cleaning settings as the card shows them, from core's status.
+
+        No request: the features as the library read them, the values of core's
+        status and the cleaning sequence last read. Logged on change: the mode
+        and whether it may be changed, never the values.
+        """
+        short = short_id(self.duid)
+        try:
+            features = self.source.features()
+            fan, water, route, repeat = cleaning_values(
+                self.coordinator.properties_api.status
+            )
+            shown = get_cleaning_settings(
+                features.clean_modes,
+                "",
+                fan_power=fan,
+                water_box_mode=water,
+                mop_mode=route,
+                repeat=repeat,
+                seq_type=self._clean_sequence,
+            )
+        except Exception as err:  # as in a core update: log, never raise
+            error = type(err).__name__
+            if self._cleaning_logged != error:
+                self._cleaning_logged = error
+                _LOGGER.debug("Cleaning settings of %s not read: %s", short, error)
+            return None
+        if shown is not None:
+            shown = replace(shown, editable=features.model in CONFIRMED_MODELS)
+        logged = None if shown is None else (shown.mode, shown.editable)
+        if logged != self._cleaning_logged:
+            self._cleaning_logged = logged
+            if shown is None:
+                _LOGGER.debug("Cleaning settings of %s: none in the status", short)
+            else:
+                _LOGGER.debug(
+                    "Cleaning settings of %s: mode %s, %s",
+                    short,
+                    shown.mode or "not known",
+                    "editable" if shown.editable else "read-only",
+                )
+        return shown
+
+    @property
+    def clean_sequence(self) -> int | None:
+        """The cleaning sequence if read within ``SEQUENCE_FRESH_SECONDS``."""
+        read = self._sequence_read
+        if read is None or time.monotonic() - read >= SEQUENCE_FRESH_SECONDS:
+            return None
+        return self._clean_sequence
+
+    def note_clean_sequence(self, seq_type: int | None) -> None:
+        """Take the cleaning sequence: read from the robot, or set by a control.
+
+        ``None`` makes it unknown (no ``seq_type`` in the answer, or a control
+        that may or may not have changed it). The card hears of a change of its
+        settings.
+        """
+        self._clean_sequence = seq_type
+        self._sequence_read = None if seq_type is None else time.monotonic()
+        cleaning = self._cleaning()
+        if cleaning != self.live.cleaning:
+            self.live = replace(self.live, cleaning=cleaning)
+            self._notify(())
+
+    async def async_read_clean_sequence(self) -> int | None:
+        """Read the cleaning sequence with our own ``get_status``; take it.
+
+        For a caller in the control slot only. Raises what the source raises.
+        """
+        short = short_id(self.duid)
+        try:
+            seq_type = await self.source.clean_sequence()
+        except Exception as err:
+            _LOGGER.debug(
+                "Cleaning sequence of %s not read: %s", short, type(err).__name__
+            )
+            raise
+        _LOGGER.debug(
+            "Cleaning sequence of %s read: %s",
+            short,
+            "none in the answer" if seq_type is None else seq_type,
         )
+        self.note_clean_sequence(seq_type)
+        return seq_type
+
+    async def async_read_cleaning(self) -> SequenceRead:
+        """Read the cleaning sequence for the card, on a client's request.
+
+        Only for a model with vac then mop, and not again within
+        ``SEQUENCE_FRESH_SECONDS``: one ``get_status``, in the control slot (so
+        that no other request of ours is in flight), without the spacing of
+        controls and without abandoning a history request. Never raises.
+        """
+        short = short_id(self.duid)
+        try:
+            features = self.source.features()
+        except Exception as err:
+            _LOGGER.debug(
+                "Cleaning sequence of %s not asked: features not read: %s",
+                short,
+                type(err).__name__,
+            )
+            return "unavailable"
+        if not features.clean_modes.is_clean_then_mop_mode_supported:
+            return "not_needed"
+        if self.clean_sequence is not None:
+            return "fresh"
+
+        async def read() -> SequenceRead:
+            try:
+                await self.async_read_clean_sequence()
+            except RobotTimeout:
+                return "timeout"
+            except Exception:
+                return "failed"
+            return "ok"
+
+        try:
+            answer = await self.async_control(read, kind="cleaning sequence read")
+        except Exception as err:
+            _LOGGER.debug(
+                "Cleaning sequence of %s not read: %s", short, type(err).__name__
+            )
+            return "unavailable"
+        if isinstance(answer, ControlSlotRefusal):
+            _LOGGER.debug("Cleaning sequence of %s not asked: %s", short, answer.reason)
+            return answer.code
+        return answer
 
     def _observe_clean(self, now: float) -> bool:
         """Let the activity take the status; log what concerns a clean's start.
@@ -918,7 +1085,7 @@ class VacuumManager:
         first, also while it waits for a read in flight.
         """
         if self._control_pending:
-            return "control"
+            return self._control_kind
         # The capture question holds the photo slot without a photo uid.
         photo = "capture question" if self._photo_uid is None else "obstacle photo"
         history = "history on demand" if self._history_on_demand else "history"
@@ -2084,7 +2251,7 @@ class VacuumManager:
         return PastMapAnswer(status, reason)
 
     async def async_control[T](
-        self, job: Callable[[], Coroutine[Any, Any, T]]
+        self, job: Callable[[], Coroutine[Any, Any, T]], *, kind: str = "control"
     ) -> T | ControlSlotRefusal:
         """Run a user's control in the control slot of this vacuum.
 
@@ -2099,13 +2266,23 @@ class VacuumManager:
         control counts in it: the job sends through the source, never through
         the photo collector. A caller
         that goes away while the job runs leaves it running; a stop cancels it.
+
+        ``kind``: another job than a control (the card's read of the cleaning
+        sequence) holds the slot the same way, but is not spaced from a control,
+        does not space the next one and abandons no history request.
         """
-        if (refusal := self._control_refusal()) is not None:
+        control = kind == "control"
+        if (refusal := self._control_refusal(spaced=control)) is not None:
             return refusal
         self._control_pending = True
+        self._control_kind = kind
         try:
             abandoned: asyncio.Task[Any] | None = None
-            if self._history_task is not None and not self._history_on_demand:
+            if (
+                control
+                and self._history_task is not None
+                and not self._history_on_demand
+            ):
                 abandoned = self._history_task
                 self._cancel_history("control")
             reason = await self._control_wait(abandoned)
@@ -2144,7 +2321,7 @@ class VacuumManager:
             return ControlSlotRefusal("unavailable", "stopping")
         return task.result()
 
-    def _control_refusal(self) -> ControlSlotRefusal | None:
+    def _control_refusal(self, *, spaced: bool = True) -> ControlSlotRefusal | None:
         """Why a control may not take the slot now, if anything."""
         if self._stopped:
             return ControlSlotRefusal("unavailable", "stopping")
@@ -2153,7 +2330,11 @@ class VacuumManager:
         if self._control_pending:
             return ControlSlotRefusal("busy", "another control in flight")
         ended = self._control_ended
-        if ended is not None and time.monotonic() - ended < CONTROL_SPACING_SECONDS:
+        if (
+            spaced
+            and ended is not None
+            and time.monotonic() - ended < CONTROL_SPACING_SECONDS
+        ):
             return ControlSlotRefusal(
                 "busy", f"within {CONTROL_SPACING_SECONDS} s of the last control"
             )
@@ -2203,7 +2384,9 @@ class VacuumManager:
     def _control_release(self) -> None:
         """Free the control slot (once per control); what waited for it starts now."""
         self._control_pending = False
-        self._control_ended = time.monotonic()
+        if self._control_kind == "control":
+            self._control_ended = time.monotonic()
+        self._control_kind = "control"
         if not self._stopped:
             self._control_done()
 

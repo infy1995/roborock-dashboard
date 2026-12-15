@@ -22,6 +22,9 @@ from custom_components.roborock_dashboard.parsing import (
     ObstaclePhotoRef,
     photo_uid,
 )
+from custom_components.roborock_dashboard.parsing.clean_modes import (
+    CleanModeFeatures,
+)
 from custom_components.roborock_dashboard.photo_store import (
     PhotoStore,
     vacuum_hash,
@@ -75,11 +78,12 @@ class Robot:
         # The writes of a control that reached the robot, with their parameters.
         self.sent: list[tuple[str, object]] = []
         self.control_features = ControlFeatures(
-            shake_mop_set=False,
-            clean_count_setting=False,
             segment_clean_options=False,
-            clean_motor_mode=False,
+            clean_modes=CleanModeFeatures(),
+            model=None,
         )
+        # The cleaning sequence (``seq_type``) our own status read answers with.
+        self.sequence: int | None = 0
 
     def record_ids(self) -> list[int]:
         return sorted(self.ids, reverse=True)
@@ -144,6 +148,9 @@ class Robot:
 
     def features(self) -> ControlFeatures:
         return self.control_features
+
+    async def clean_sequence(self) -> int | None:
+        return await self._answer("sequence", "sequence", self.sequence)
 
     def camera_status(self) -> int | None:
         return self.camera

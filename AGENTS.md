@@ -63,7 +63,8 @@ state of a board says so (FRONTEND rule 10).
   (`set_custom_mode` suction, `set_water_box_custom_mode` water, `set_mop_mode`
   route, `set_clean_repeat_times` passes); a mode button with the whole set
   (`set_clean_motor_mode`, on a model that does not take it `set_custom_mode`
-  then `set_water_box_custom_mode`), except that entering or leaving vac then
+  then `set_water_box_custom_mode`, and the route with `set_mop_mode` where
+  the shake mop does not carry it), except that entering or leaving vac then
   mop sends only `app_set_clean_sequence_type`; rooms with `app_segment_clean`
   and zones with `app_zoned_clean`.
 - No second connection and no account or credentials of our own: reads and
