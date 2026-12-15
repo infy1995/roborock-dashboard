@@ -95,9 +95,6 @@ the card does not have them yet, so a comparison skips them:
   and the station buttons, and `now-zones-fullscreen-phone` as a whole. The
   buttons (Clean, Pause, Resume, To the dock, End and go to the dock, their
   pending form, the notice and `controls: false`) are built and compared;
-- the room being cleaned in the state pill ("Cleaning · Hallway"), on every
-  `now-cleaning-*` board; the pill of a paused clean says just "Paused", and
-  without a map (`now-no-map-*`) it names no room;
 - the rooms of a running room clean on the map (`now-cleaning-rooms-wide`): the
   clean's rooms in full colour and the other rooms dimmed as on the zones
   boards and the room cleaned now ringed in the primary colour (the robot's

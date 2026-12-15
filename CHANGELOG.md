@@ -11,6 +11,9 @@ changes bump the minor version.
 
 ### Added
 
+- **The state shows the room being cleaned**, as in "Cleaning · Kitchen", where
+  the core Roborock integration's "Current room" sensor names one. It is the
+  robot's position as of the last map refresh.
 - **Start, pause, resume and send the vacuum to the dock from the card.** The
   Clean section of Now has the buttons, which call the core Roborock
   integration's own vacuum services only when you tap them; nothing is sent by

@@ -198,6 +198,68 @@ describe('shell', () => {
     expect(root.querySelector('header .state-pill')!.textContent).toBe(long);
   });
 
+  describe('the room in the pill', () => {
+    // Core's current room sensor, found by its translation key on the vacuum's device.
+    const withRoom = (state: string | null): Partial<Hass> => {
+      const base = fakeHass();
+      if (state === null) {
+        return {};
+      }
+      return {
+        entities: {
+          ...base.entities,
+          [VACUUM]: { entity_id: VACUUM, platform: 'roborock', device_id: 'robot' },
+          'sensor.room': {
+            entity_id: 'sensor.room',
+            platform: 'roborock',
+            device_id: 'robot',
+            translation_key: 'current_room',
+          },
+        },
+        devices: { robot: { identifiers: [['roborock', 'robot-one']] } },
+        states: {
+          ...base.states,
+          'sensor.room': { entity_id: 'sensor.room', state, attributes: {} },
+        },
+      };
+    };
+    const pill = async (state: string, room: string | null, text = 'Cleaning') => {
+      const { root } = await show(both, withRoom(room), { state, stateText: text });
+      return root.querySelector('header .state-pill')!.textContent;
+    };
+
+    it('names the room while cleaning', async () => {
+      expect(await pill('cleaning', 'Kitchen')).toBe('Cleaning · Kitchen');
+    });
+
+    it('starts the state with a capital letter before the room', async () => {
+      expect(await pill('cleaning', 'Kitchen', 'sprzątanie')).toBe('Sprzątanie · Kitchen');
+    });
+
+    it.each(['unknown', 'unavailable', ''])('says the plain state when the room is %j', async (room) => {
+      expect(await pill('cleaning', room)).toBe('Cleaning');
+    });
+
+    it('says the plain state without the sensor', async () => {
+      expect(await pill('cleaning', null)).toBe('Cleaning');
+    });
+
+    it.each([
+      ['paused', 'Paused'],
+      ['returning', 'Returning'],
+      ['docked', 'Docked'],
+      ['idle', 'Idle'],
+      ['error', 'Error'],
+    ])('keeps the plain state while %s, though the sensor names a room', async (state, text) => {
+      expect(await pill(state, 'Kitchen', text)).toBe(text);
+    });
+
+    it('keeps a long room name whole', async () => {
+      const long = 'The room of the long name that goes on and on and on for a while '.repeat(3).trim();
+      expect(await pill('cleaning', long)).toBe(`Cleaning · ${long}`);
+    });
+  });
+
   it('shows the battery the live data reports, and a dash without one', async () => {
     const { root, fake } = await show(both);
     expect(root.querySelector('.name')?.textContent).toBe('Robot');

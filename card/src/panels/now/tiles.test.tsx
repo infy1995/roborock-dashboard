@@ -14,6 +14,7 @@ const active = liveActive as unknown as LivePayload;
 /** Everything core can tell. */
 const ALL: VacuumFacts = {
   progress: '45 %',
+  room: 'Kitchen',
   progressValue: 45,
   charging: true,
   station: [],

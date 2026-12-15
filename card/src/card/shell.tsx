@@ -144,6 +144,13 @@ export function Shell(props: {
   const history = useHistory(hass, entityId, limit, retries);
   const ready = live.status === 'ready' ? live.data : null;
   const facts = vacuumFacts(hass, entityId);
+  // The room is where the robot is, so it names what is cleaned only while it cleans: a paused
+  // robot stands where it stopped, a returning one is on its way, and a docked one is at the dock.
+  const stateWords = capitalize(props.stateText);
+  const pillText =
+    props.state === 'cleaning' && facts.room
+      ? t('header.state_room', { state: stateWords, room: facts.room })
+      : stateWords;
   const buttons = useControls(
     hass,
     entityId,
@@ -241,7 +248,7 @@ export function Shell(props: {
       <header>
         <div class="name">{props.name}</div>
         <Chip class="state-pill" tone={toneOf(props.state)} dot={props.state === 'docked' ? 'success' : true}>
-          {capitalize(props.stateText)}
+          {pillText}
         </Chip>
         {live.status === 'ready' && (
           <div

@@ -54,6 +54,7 @@ const ALL: Value[] = [
   ['total_cleaning_count', '321'],
   ['total_cleaning_area', '4567', 'm²'],
   ['total_cleaning_time', '89', 'h'],
+  ['current_room', 'Kitchen'],
 ];
 
 let debug: ReturnType<typeof vi.spyOn>;
@@ -94,6 +95,7 @@ describe('vacuum facts', () => {
     expect(facts(ALL)).toEqual({
       progress: '45 %',
       progressValue: 45,
+      room: 'Kitchen',
       charging: null,
       station: [],
       // The time shows only while core's switch says the dock dries (there is none here).
@@ -436,9 +438,9 @@ describe('vacuum facts', () => {
     const hass = home(ALL);
     vacuumFacts(hass, VACUUM);
     vacuumFacts({ ...hass }, VACUUM);
-    expect(logged()).toEqual(['roborock-dashboard-card: values of core found: %s of 16 16']);
+    expect(logged()).toEqual(['roborock-dashboard-card: values of core found: %s of 17 17']);
     vacuumFacts({ ...hass, states: {} }, VACUUM);
-    expect(logged().at(-1)).toBe('roborock-dashboard-card: values of core found: %s of 16 0');
+    expect(logged().at(-1)).toBe('roborock-dashboard-card: values of core found: %s of 17 0');
     expect(logged()).toHaveLength(2);
   });
 
@@ -577,5 +579,25 @@ describe('the time of drying', () => {
     for (const state of ['off', 'unknown', 'unavailable', null]) {
       expect(drying(state)).toBeNull();
     }
+  });
+});
+
+describe('the room being cleaned', () => {
+  const room = (state: string, more: Partial<Hass> = {}) =>
+    facts([['current_room', state]], more).room;
+
+  it('is the name the current room sensor of core gives, as it is (not a translated state)', () => {
+    expect(room('Hallway')).toBe('Hallway');
+  });
+
+  it('is none while the sensor is unknown, unavailable or blank, or there is no sensor', () => {
+    for (const state of ['unknown', 'unavailable', '', '  ']) {
+      expect(room(state)).toBeNull();
+    }
+    expect(facts([]).room).toBeNull();
+  });
+
+  it('is the sensor of this vacuum, not of another', () => {
+    expect(facts([['current_room', 'Study', undefined, 'other']]).room).toBeNull();
   });
 });

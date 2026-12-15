@@ -7,7 +7,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The rows of the Clean section (Suction, Water) and the room in the state pill (Cleaning · Hallway), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
+      "later": "The rows of the Clean section (Suction, Water), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -16,7 +16,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The rows of the Clean section (Suction, Water) and the room in the state pill (Cleaning · Hallway), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
+      "later": "The rows of the Clean section (Suction, Water), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -25,7 +25,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The Clean section with Settings below the action row, and the room in the state pill (Cleaning · Hallway), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
+      "later": "The Clean section with Settings below the action row, with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "cleaning", "view": "card" }]
     },
     {
@@ -34,7 +34,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "The Clean section with Settings below the action row, and the room in the state pill (Cleaning · Hallway), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
+      "later": "The Clean section with Settings below the action row, with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "cleaning", "view": "card", "width": 500, "window": 900 }]
     },
     {
@@ -43,7 +43,7 @@
       "width": 1440,
       "height": 1312,
       "stage": "now",
-      "later": "The rows of the Clean section (Suction, Water) and the room in the state pill (Cleaning · Hallway), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
+      "later": "The rows of the Clean section (Suction, Water), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "cleaning", "view": "card", "width": 1200, "window": 900 }]
     },
     {
@@ -115,7 +115,7 @@
       "width": 1440,
       "height": 900,
       "stage": "later",
-      "later": "The rooms of a running room clean in colour and the other rooms dimmed on the map; read-only, only while a room clean runs; the rows of the Clean section (Suction, Water) and the room in the state pill (Cleaning · Hallway). In total is no longer on Now: it moved to the top of History (a later stage).",
+      "later": "The rooms of a running room clean in colour and the other rooms dimmed on the map; read-only, only while a room clean runs; the rows of the Clean section (Suction, Water). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": null
     },
     {
