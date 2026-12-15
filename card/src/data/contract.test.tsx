@@ -24,6 +24,14 @@ import {
   subscribePhotos,
   updatePhoto,
 } from './client';
+import {
+  CONTROL,
+  sendControl,
+  type ControlAnswer,
+  type ControlCall,
+  type ControlCode,
+  type RefusalReason,
+} from './controls';
 import { usePastMap, type PastMapView } from './hooks';
 import type {
   HistoryPayload,
@@ -184,6 +192,91 @@ describe('the requests', () => {
     const hass = fakeHass({ callWS: (() => Promise.reject(obstaclePhoto.error)) as never });
     vi.spyOn(console, 'debug').mockImplementation(() => {});
     expect(await requestObstaclePhoto(hass, VACUUM, UID)).toEqual({ code: obstaclePhoto.error.code });
+  });
+});
+
+describe('the control command', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const { control: answers } = commands.answers;
+  const calls: [ControlCall, object][] = [
+    [{ action: 'set_setting', setting: 'fan', option: 'balanced' }, requests.control_set_setting],
+    [{ action: 'rooms', map: 0, segments: [17, 16], repeat: 1 }, requests.control_rooms],
+    [
+      {
+        action: 'zones',
+        map: 0,
+        zones: [
+          [0.1, 0.2, 0.4, 0.5],
+          [0.5, 0.5, 1, 1],
+        ],
+        repeat: 2,
+      },
+      requests.control_zones,
+    ],
+  ];
+
+  it('sends each action as the integration expects', async () => {
+    const callWS = vi.fn<(message: object) => Promise<unknown>>(() => Promise.resolve(answers.examples.not_allowed));
+    const hass = fakeHass({ callWS: callWS as never });
+    for (const [call] of calls) {
+      expect(await sendControl(hass, VACUUM, call)).toEqual({ code: 'not_allowed' });
+    }
+    expect(callWS.mock.calls.map(([message]) => message)).toEqual(calls.map(([, request]) => request));
+    expect(CONTROL).toBe(requests.control_rooms.type);
+  });
+
+  it('knows every answer code and refusal reason of the integration', () => {
+    // Typed without a cast: `npm run typecheck` fails when the card misses a code.
+    const codes: Record<ControlCode, true> = {
+      ok: true,
+      not_allowed: true,
+      refused: true,
+      busy: true,
+      unavailable: true,
+      timeout: true,
+      partial: true,
+      failed: true,
+    };
+    const reasons: Record<RefusalReason, true> = {
+      map_changed: true,
+      locked: true,
+      not_offered: true,
+      custom_per_room: true,
+      robot_busy: true,
+      too_many: true,
+      too_small: true,
+      outside_map: true,
+    };
+    expect(Object.keys(codes)).toEqual(answers.codes);
+    expect(Object.keys(reasons)).toEqual(answers.reasons);
+    const refused: ControlAnswer = {
+      code: 'refused',
+      reason: answers.examples.refused.reason as RefusalReason,
+    };
+    expect(refused).toEqual(answers.examples.refused);
+    // The integration answers every outcome; only a malformed request is an error.
+    expect(errors.control).toEqual([]);
+  });
+
+  it('passes the answer of the integration on as it is', async () => {
+    const hass = fakeHass({ callWS: (() => Promise.resolve(answers.examples.refused)) as never });
+    expect(await sendControl(hass, VACUUM, calls[1][0])).toEqual(answers.examples.refused);
+  });
+
+  it('reports a control that Home Assistant rejected by its code only', async () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const hass = fakeHass({
+      callWS: (() => Promise.reject({ code: 'invalid_format', message: 'extra keys not allowed' })) as never,
+    });
+    expect(await sendControl(hass, VACUUM, calls[1][0])).toEqual({ code: 'rejected', error: 'invalid_format' });
+    const lost = fakeHass({ callWS: (() => Promise.reject(3)) as never });
+    expect(await sendControl(lost, VACUUM, calls[1][0])).toEqual({ code: 'rejected', error: 'connection_lost' });
+    // Neither the vacuum nor what was asked is logged.
+    expect(debug.mock.calls).toEqual([
+      ['roborock-dashboard-card: %s failed: %s', CONTROL, 'invalid_format'],
+      ['roborock-dashboard-card: %s failed: %s', CONTROL, 'connection_lost'],
+    ]);
   });
 });
 
