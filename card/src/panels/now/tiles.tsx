@@ -7,7 +7,7 @@ import type { Controls } from '../../data/controls';
 import type { Part, VacuumFacts, Warning } from '../../data/facts';
 import type { LivePayload } from '../../data/types';
 import { formatTime } from '../../format/dates';
-import { isArea, roomName, withAreaNames } from '../../format/labels';
+import { cleanTarget } from '../../format/labels';
 import { capitalize, DASH, formatArea, formatDuration } from '../../format/values';
 import type { Translate } from '../../i18n';
 import { FactList, PartRow, Stat, StatGrid } from '../../ui/blocks';
@@ -21,10 +21,8 @@ import { sayOnChange } from '../../ui/said';
  * clean (as the Roborock app does), or else the state of the vacuum.
  */
 export function cleanHeadline(live: LivePayload, state: string | null, t: Translate): string {
-  const rooms = withAreaNames(live.rooms, live.events, t);
-  const inArea = live.room_id !== null && isArea(live.room_id, live.rooms);
-  const headline = inArea ? t('now.zone_cleaning') : roomName(live.room_id, rooms, t);
-  return headline ?? capitalize(state ?? DASH);
+  const { zone, room } = cleanTarget(live, t);
+  return (zone ? t('now.zone_cleaning') : room) ?? capitalize(state ?? DASH);
 }
 
 /**

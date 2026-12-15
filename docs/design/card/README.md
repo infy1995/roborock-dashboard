@@ -80,6 +80,16 @@ Each board has a stage, in the table below and in [boards.json](boards.json):
 - `redesign`: the approved target, being built; the card does not show it yet;
 - `later`: a later stage.
 
+## State pill
+
+The state pill names the room of the clean's current step, the room that the
+headline of "This clean" names ("Cleaning · Hallway"), only while the vacuum
+cleans or a clean is paused ("Paused · Hallway"), with the clean open. A zone
+clean, a clean without a room in its live data, a returning, docked, idle or
+failed vacuum, and a state that outlives its clean (cleaning, or a paused return
+to the dock, after the clean ended) say the plain state. The recorded no-map demo has no room in its live data, so its pill
+and its headline are plain there: that is the recorded data, not a rule.
+
 ## Later stages
 
 Some boards show regions that come in a later stage. They are the target, but
@@ -95,16 +105,14 @@ the card does not have them yet, so a comparison skips them:
   and the station buttons, and `now-zones-fullscreen-phone` as a whole. The
   buttons (Clean, Pause, Resume, To the dock, End and go to the dock, their
   pending form, the notice and `controls: false`) are built and compared;
-- the room being cleaned in the state pill ("Cleaning · Hallway"), on every
-  `now-cleaning-*` board; the pill of a paused clean says just "Paused", and
-  without a map (`now-no-map-*`) it names no room;
 - the rooms of a running room clean on the map (`now-cleaning-rooms-wide`): the
   clean's rooms in full colour and the other rooms dimmed as on the zones
   boards and the room cleaned now ringed in the primary colour (the robot's
   position on the map, which may lag a map refresh and can be wrong in a
   hallway), read-only (no order numbers, no tap), only while a room clean runs,
   also one started in the Roborock app; nothing dims for a whole-home, zone or
-  spot clean;
+  spot clean. The ring is the robot's position, while the state pill names the
+  room of the clean's current step, so the two may differ;
 - the room choice on the map: `now-docked-wide`, `now-docked-medium`,
   `now-docked-cramped-medium`, `now-docked-phone`;
 - the zones on the map with Add zone: `now-docked-zones-wide`; on a phone the

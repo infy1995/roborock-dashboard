@@ -1,11 +1,12 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { deletePhoto, requestObstaclePhoto, updatePhoto } from '../data/client';
-import { mapName, useControls } from '../data/controls';
+import { mapName, roomShown, useControls } from '../data/controls';
 import { vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, usePastMap, usePhotos, useRecord } from '../data/hooks';
 import { PhotoChanges } from '../data/photo-changes';
+import { cleanTarget } from '../format/labels';
 import { capitalize, formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
 import { BatteryIcon, LOW_BATTERY } from '../ui/battery';
@@ -144,6 +145,11 @@ export function Shell(props: {
   const history = useHistory(hass, entityId, limit, retries);
   const ready = live.status === 'ready' ? live.data : null;
   const facts = vacuumFacts(hass, entityId);
+  // The room of the clean's current step, the one "This clean" names: only while a clean is open and
+  // the vacuum cleans or is paused (not after the clean ended), and none in a zone clean.
+  const room = ready && roomShown(props.state, ready) ? cleanTarget(ready, t).room : null;
+  const stateWords = capitalize(props.stateText);
+  const pillText = room ? t('header.state_room', { state: stateWords, room }) : stateWords;
   const buttons = useControls(
     hass,
     entityId,
@@ -241,7 +247,7 @@ export function Shell(props: {
       <header>
         <div class="name">{props.name}</div>
         <Chip class="state-pill" tone={toneOf(props.state)} dot={props.state === 'docked' ? 'success' : true}>
-          {capitalize(props.stateText)}
+          {pillText}
         </Chip>
         {live.status === 'ready' && (
           <div

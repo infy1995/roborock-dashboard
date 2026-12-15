@@ -6,6 +6,8 @@ import {
   callSwitch,
   callVacuum,
   mapName,
+  pausedClean,
+  roomShown,
   stationState,
   controlState,
   PENDING_MS,
@@ -57,6 +59,36 @@ describe('controlState', () => {
       dock: 'return_to_base',
       end: 'return_to_base',
     });
+  });
+});
+
+describe('pausedClean', () => {
+  it.each([
+    ['paused', true, true],
+    // A paused return after the clean ended: no clean is open.
+    ['paused', false, false],
+    ['cleaning', true, false],
+    ['returning', true, false],
+    ['docked', false, false],
+    ['idle', true, false],
+  ])('%s with active %s is %s', (state, active, expected) => {
+    expect(pausedClean(state, { active })).toBe(expected);
+  });
+});
+
+describe('roomShown', () => {
+  it.each([
+    ['cleaning', true, true],
+    // Core ended the clean and still says cleaning.
+    ['cleaning', false, false],
+    ['paused', true, true],
+    ['paused', false, false],
+    ['returning', true, false],
+    ['docked', true, false],
+    ['idle', false, false],
+    ['error', true, false],
+  ])('%s with active %s is %s', (state, active, expected) => {
+    expect(roomShown(state, { active })).toBe(expected);
   });
 });
 
@@ -660,7 +692,7 @@ describe('useControls: the station', () => {
     expect(callService).toHaveBeenCalledTimes(2);
   });
 
-  it('frees a button at once when its call was dropped, with no render between', async () => {
+  it('frees a button for a new tap when the state dropped its call before it settled', async () => {
     callService.mockReturnValue(new Promise(() => {}));
     const target = await mount(<Probe hass={hass} state="docked" live={docked} station={switches()} />);
     await press('wash');

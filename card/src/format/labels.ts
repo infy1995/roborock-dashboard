@@ -1,6 +1,6 @@
 // The texts of rooms, errors and timeline steps. A code without a text is shown
 // as its number.
-import type { TimelineEvent } from '../data/types';
+import type { LivePayload, TimelineEvent } from '../data/types';
 import { hasMessage, type Translate } from '../i18n';
 // The names of python-roborock's `RoborockErrorCode`, keyed by code.
 import errorCodes from './error_codes.json';
@@ -55,6 +55,22 @@ export function withAreaNames(
       : t('format.area');
   }
   return names;
+}
+
+/**
+ * What the clean that runs works on now, from the room of its current step: a
+ * zone (a zone clean has no room to name) or the name of the room, else neither.
+ * The headline of "This clean" and the state pill both say it, so they agree.
+ */
+export function cleanTarget(
+  live: Pick<LivePayload, 'room_id' | 'rooms' | 'events'>,
+  t: Translate,
+): { zone: boolean; room: string | null } {
+  const rooms = withAreaNames(live.rooms, live.events, t);
+  if (live.room_id !== null && isArea(live.room_id, live.rooms)) {
+    return { zone: true, room: null };
+  }
+  return { zone: false, room: roomName(live.room_id, rooms, t) };
 }
 
 export function errorName(code: number, t: Translate): string {
