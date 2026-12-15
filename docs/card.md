@@ -94,8 +94,20 @@ names what it does.
 | Building a map | Pause |
 | Error | no button; the section says "Clean comes back when the error is cleared." and the error stands in the warnings |
 
-A button waits (a ring turns in it) until the state of the vacuum changes, or
-10 seconds after the call ended. While one waits, Clean and Resume are off; Pause
+The Dock section has a button for each action of the dock where the core
+integration has its switch and it answers: **Empty the bin**, **Wash the mop**
+and **Dry the mop**. They show only while the robot rests on its dock and no
+clean is open, and are off while it updates or builds a map, as Clean is. A tap turns core's switch (`switch.turn_on`) on, and while the dock
+does it the button reads **Stop emptying**, **Stop washing** or **Stop drying**
+and turns the switch off. The time left of drying shows beside them only while the dock dries (its
+switch is on). The state of each is the switch's own, which core
+refreshes after a call and then on its own schedule. Emptying the bin is noisy:
+the card asks nothing first, so tap it when you mean to.
+
+A button waits (a ring turns in it) until the state of the vacuum (for a button
+of the Dock, its switch) changes, or
+10 seconds after the call ended. While one waits, Clean, Resume and the Dock's
+buttons are off; Pause
 and the way to the dock stay on, so a running clean can always be stopped at
 once. If the vacuum does not confirm, a notice in the warnings says what may have
 happened ("The vacuum didn't confirm pausing; it may have done it."): the card
@@ -197,13 +209,13 @@ and in a unit the card does not know, it is worded as Home Assistant words it.
 
 "Now" shows what the core Roborock integration's own entities tell about the
 vacuum and its dock in sections of their own: "This clean" while it cleans, the
-Dock, the parts and the totals. They change nothing on the vacuum; there are no
-buttons in them.
+Dock, the parts and the totals. They change nothing on the vacuum; only the Dock
+has buttons, the dock's actions (see [Controls](#controls)).
 
 | Section | While the vacuum cleans | Between cleans |
 | --- | --- | --- |
 | This clean | The room, how far the clean is, its area and duration | – |
-| Dock | – | Time left of drying the mop, while it dries |
+| Dock | – | Time left of drying the mop, while it dries; the buttons of the dock's actions (see [Controls](#controls)) |
 | Parts | Time left of each part | The same |
 | In total | The number of cleans, the area and the time | The same |
 

@@ -460,6 +460,18 @@
   "controls.failed_pause": "Robot nie potwierdził wstrzymania; mógł je wykonać.",
   "controls.failed_dock": "Robot nie potwierdził powrotu do stacji; mógł go wykonać.",
   "controls.failed_plain": "Nie udało się wysłać polecenia.",
+  "controls.empty": "Opróżnij pojemnik",
+  "controls.wash": "Umyj mop",
+  "controls.dry": "Susz mop",
+  "controls.stop_empty": "Zatrzymaj opróżnianie",
+  "controls.stop_wash": "Zatrzymaj mycie",
+  "controls.stop_dry": "Zatrzymaj suszenie",
+  "controls.failed_empty": "Stacja nie potwierdziła opróżnienia pojemnika; mogła je wykonać.",
+  "controls.failed_wash": "Stacja nie potwierdziła mycia mopa; mogła je wykonać.",
+  "controls.failed_dry": "Stacja nie potwierdziła suszenia mopa; mogła je wykonać.",
+  "controls.failed_stop_empty": "Stacja nie potwierdziła zatrzymania opróżniania; mogła je wykonać.",
+  "controls.failed_stop_wash": "Stacja nie potwierdziła zatrzymania mycia; mogła je wykonać.",
+  "controls.failed_stop_dry": "Stacja nie potwierdziła zatrzymania suszenia; mogła je wykonać.",
   "editor.controls": "Pokaż przyciski sterowania",
   "controls.error": "Sprzątanie wróci, gdy błąd zostanie usunięty."
 }

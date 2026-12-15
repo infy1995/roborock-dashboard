@@ -6,6 +6,7 @@ import { createTranslator } from '../../i18n';
 import { PhotoChanges } from '../../data/photo-changes';
 import { mount, noFacts, texts } from '../../testing/fake-hass';
 import { ICONS } from '../../ui/icons';
+import { controlState, stationState, type Controls, type StationAction } from '../../data/controls';
 import { cleanHeadline, Parts, Station, ThisClean, Warnings } from './tiles';
 
 const active = liveActive as unknown as LivePayload;
@@ -15,6 +16,7 @@ const ALL: VacuumFacts = {
   progress: '45 %',
   progressValue: 45,
   charging: true,
+  station: [],
   drying: '1.5 h',
   warnings: [{ key: 'dirty_water_full' }, { error: 'vacuum', text: 'Wheels jammed' }],
   parts: [
@@ -105,18 +107,96 @@ describe('the parts', () => {
   });
 });
 
+/** The controls of a docked vacuum whose switches are on or off as given (by action). */
+function stationControls(on: StationAction[] = [], more: Partial<Controls> = {}): Controls {
+  const live = { state: null, active: false };
+  const switches = (['empty', 'wash', 'dry'] as const).map((action) => ({
+    action,
+    entityId: `switch.${action}`,
+    on: on.includes(action),
+  }));
+  return {
+    buttons: controlState('docked', live),
+    station: stationState('docked', live, switches),
+    pending: new Set(),
+    busy: false,
+    blocked: false,
+    notice: null,
+    press: vi.fn(),
+    ...more,
+  };
+}
+const actions = (root: ParentNode) =>
+  [...root.querySelectorAll<HTMLElement>('.station-action')].map((node) => node.textContent);
+
 describe('the station', () => {
+  it('has a button for each switch of core, and Stop for the one that runs', async () => {
+    const station = (controls: Controls, language = 'en') =>
+      mount(<Station drying={null} controls={controls} t={createTranslator(language)} />);
+    let root = await station(stationControls());
+    expect(actions(root)).toEqual(['Empty the bin', 'Wash the mop', 'Dry the mop']);
+    expect(rows(root)).toEqual([]);
+    root = await station(stationControls(['empty']));
+    expect(actions(root)).toEqual(['Stop emptying', 'Wash the mop', 'Dry the mop']);
+    root = await station(stationControls(['wash']));
+    expect(actions(root)).toEqual(['Empty the bin', 'Stop washing', 'Dry the mop']);
+    root = await station(stationControls(['dry']), 'pl');
+    expect(actions(root)).toEqual(['Opróżnij pojemnik', 'Umyj mop', 'Zatrzymaj suszenie']);
+    expect(root.querySelectorAll('.station-action.station-stop')).toHaveLength(1);
+  });
+
+  it('shows the time left only while the mop dries, beside the buttons', async () => {
+    const root = await mount(<Station drying="1.5 h" controls={stationControls(['dry'])} t={createTranslator('en')} />);
+    expect(rows(root)).toEqual([['Mop drying', '1.5 h left']]);
+    expect(actions(root)).toEqual(['Empty the bin', 'Wash the mop', 'Stop drying']);
+  });
+
+  it('draws only the switches that core has', async () => {
+    const controls = stationControls();
+    controls.station = controls.station.filter((one) => one.action === 'dry');
+    expect(actions(await mount(<Station drying={null} controls={controls} t={createTranslator('en')} />))).toEqual([
+      'Dry the mop',
+    ]);
+  });
+
+  it('is left out with no button and no drying, or where the controls are hidden', async () => {
+    expect((await mount(<Station drying={null} controls={stationControls([], { station: [] })} t={createTranslator('en')} />)).innerHTML).toBe('');
+    expect((await mount(<Station drying={null} controls={null} t={createTranslator('en')} />)).innerHTML).toBe('');
+    const hidden = await mount(<Station drying="1.5 h" controls={null} t={createTranslator('en')} />);
+    expect(actions(hidden)).toEqual([]);
+    expect(rows(hidden)).toEqual([['Mop drying', '1.5 h left']]);
+  });
+
+  it('presses the action that was tapped', async () => {
+    const controls = stationControls(['dry']);
+    const root = await mount(<Station drying={null} controls={controls} t={createTranslator('en')} />);
+    root.querySelectorAll<HTMLButtonElement>('.station-action').forEach((button) => button.click());
+    expect(vi.mocked(controls.press).mock.calls.map(([kind]) => kind)).toEqual(['empty', 'wash', 'dry']);
+  });
+
+  it('marks what waits, and never disables a button natively', async () => {
+    const controls = stationControls([], { pending: new Set(['wash' as const]), busy: true });
+    controls.station = controls.station.map((one) => ({ ...one, disabled: true }));
+    const root = await mount(<Station drying={null} controls={controls} t={createTranslator('en')} />);
+    const [empty, wash] = root.querySelectorAll<HTMLButtonElement>('.station-action');
+    expect(wash.getAttribute('aria-busy')).toBe('true');
+    expect(wash.querySelector('.control-spinner')).not.toBeNull();
+    expect(empty.getAttribute('aria-disabled')).toBe('true');
+    expect(empty.getAttribute('aria-busy')).toBeNull();
+    expect(root.querySelector('[disabled]')).toBeNull();
+  });
+
   it('says how long the mop still dries, in English and Polish', async () => {
-    let root = await mount(<Station drying="1.5 h" t={createTranslator('en')} />);
+    let root = await mount(<Station drying="1.5 h" controls={null} t={createTranslator('en')} />);
     expect(title(root)).toBe('Dock');
     expect(rows(root)).toEqual([['Mop drying', '1.5 h left']]);
     expect(root.querySelector('.station')!.classList.contains('part-station')).toBe(true);
-    root = await mount(<Station drying="1.5 h" t={createTranslator('pl')} />);
+    root = await mount(<Station drying="1.5 h" controls={null} t={createTranslator('pl')} />);
     expect(rows(root)).toEqual([['Suszenie mopa', 'zostało 1.5 h']]);
   });
 
   it('is left out while the mop does not dry', async () => {
-    expect((await mount(<Station drying={null} t={createTranslator('en')} />)).innerHTML).toBe('');
+    expect((await mount(<Station drying={null} controls={null} t={createTranslator('en')} />)).innerHTML).toBe('');
   });
 });
 

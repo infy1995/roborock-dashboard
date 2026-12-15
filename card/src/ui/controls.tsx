@@ -1,8 +1,9 @@
 // The Clean section of "Now": the buttons that start, pause, resume and send the
 // vacuum to the dock (data/controls.ts). One tree for every width: on a phone it
 // is the row under the map (the stylesheet sets it apart), elsewhere the first
-// block of List after the warnings.
-import type { ButtonKind, ControlButton, Controls } from '../data/controls';
+// block of List after the warnings. The station's buttons (empty, wash, dry and
+// their Stop) are drawn by the same button, in the Dock section.
+import type { ButtonKind, ControlButton, Controls, StationAction, StationButton } from '../data/controls';
 import type { MessageKey, Translate } from '../i18n';
 import { Icon } from './icon';
 import type { IconName } from './icons';
@@ -18,12 +19,50 @@ const ICON_OF: Record<ButtonKind, IconName> = {
 };
 
 /** A button waits for core's state: a ring that turns where its icon stood. */
-function Spinner() {
+function Spinner({ size = 20 }: { size?: number }) {
   return (
-    <svg class="icon control-spinner" viewBox="0 0 24 24" width={20} height={20} aria-hidden="true">
+    <svg class="icon control-spinner" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
       <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-opacity=".3" stroke-width="2.5" />
       <path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
     </svg>
+  );
+}
+
+/** The one button of the card's controls: its icon (a ring while it waits), its name, and what a tap does. */
+function ActionButton({
+  class: className,
+  icon,
+  size = 20,
+  label,
+  disabled,
+  pending,
+  name,
+  onPress,
+}: {
+  class: string;
+  icon: IconName;
+  size?: number;
+  label: string;
+  disabled: boolean;
+  pending: boolean;
+  /** A name of its own where the label is hidden (To the dock on a phone). */
+  name?: string;
+  onPress(): void;
+}) {
+  // A button is never `disabled`: that would take the focus away from the one
+  // that was just pressed. The tap of a disabled one does nothing.
+  return (
+    <button
+      type="button"
+      class={className}
+      aria-disabled={disabled || undefined}
+      aria-busy={pending || undefined}
+      aria-label={name}
+      onClick={onPress}
+    >
+      {pending ? <Spinner size={size} /> : <Icon name={icon} size={size} />}
+      <span class="control-label">{label}</span>
+    </button>
   );
 }
 
@@ -41,20 +80,41 @@ function ControlButtonView({
   t: Translate;
 }) {
   const main = button.kind === 'clean' || button.kind === 'resume' || button.kind === 'pause';
-  // A button is never `disabled`: that would take the focus away from the one
-  // that was just pressed. The tap of a disabled one does nothing.
   return (
-    <button
-      type="button"
+    <ActionButton
       class={`control ${main ? 'control-main' : 'control-secondary'} control-${button.kind}`}
-      aria-disabled={button.disabled || undefined}
-      aria-busy={pending || undefined}
-      aria-label={button.kind === 'dock' ? t('controls.dock') : undefined}
-      onClick={() => controls.press(button.kind)}
-    >
-      {pending ? <Spinner /> : <Icon name={ICON_OF[button.kind]} size={20} />}
-      <span class="control-label">{label}</span>
-    </button>
+      icon={ICON_OF[button.kind]}
+      label={label}
+      disabled={button.disabled}
+      pending={pending}
+      name={button.kind === 'dock' ? t('controls.dock') : undefined}
+      onPress={() => controls.press(button.kind)}
+    />
+  );
+}
+
+const STATION_ICON: Record<StationAction, IconName> = { empty: 'dustEmpty', wash: 'mopWash', dry: 'mopDry' };
+
+/**
+ * The station's buttons: Empty the bin, Wash the mop, Dry the mop, each turning
+ * into its Stop while the dock does it. Placed by the Dock section of Now.
+ */
+export function StationButtons({ buttons, controls, t }: { buttons: readonly StationButton[]; controls: Controls; t: Translate }) {
+  return (
+    <div class="station-actions">
+      {buttons.map((button) => (
+        <ActionButton
+          key={button.action}
+          class={`control control-secondary station-action${button.running ? ' station-stop' : ''}`}
+          icon={button.running ? 'stop' : STATION_ICON[button.action]}
+          size={18}
+          label={t(`controls.${button.running ? 'stop_' : ''}${button.action}` satisfies MessageKey)}
+          disabled={button.disabled}
+          pending={controls.pending.has(button.action)}
+          onPress={() => controls.press(button.action)}
+        />
+      ))}
+    </div>
   );
 }
 

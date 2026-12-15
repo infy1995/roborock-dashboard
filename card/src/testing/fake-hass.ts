@@ -105,6 +105,7 @@ export function noFacts(): VacuumFacts {
     progress: null,
     progressValue: null,
     charging: null,
+    station: [],
     drying: null,
     warnings: [],
     parts: [],

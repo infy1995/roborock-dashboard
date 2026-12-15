@@ -63,7 +63,12 @@ def core_keys() -> frozenset[str]:
     source = (ROOT / "card" / "src" / "data" / "facts.ts").read_text(encoding="utf-8")
     found = re.search(r"const KEYS = \[(.*?)\] as const;", source, re.DOTALL)
     assert found, "card/src/data/facts.ts has no list KEYS"
-    return frozenset(re.findall(r"'(\w+)'", found[1]))
+    # Core's switches of the dock, which the card finds by their keys too.
+    switches = re.search(r"const SWITCHES\b.*?= \[(.*?)\n\];", source, re.DOTALL)
+    assert switches, "card/src/data/facts.ts has no list SWITCHES"
+    return frozenset(re.findall(r"'(\w+)'", found[1])) | frozenset(
+        re.findall(r"key: '(\w+)'", switches[1])
+    )
 
 
 def states_of(hass: HomeAssistant, simulated: Simulated) -> dict[str, Any]:

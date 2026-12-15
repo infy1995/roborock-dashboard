@@ -34,10 +34,12 @@ import {
   mdiSigma,
   mdiStar,
   mdiStarOutline,
+  mdiStop,
   mdiTimelineClockOutline,
   mdiTimerOutline,
   mdiTrayArrowUp,
   mdiWater,
+  mdiWeatherWindy,
   mdiWrenchOutline,
 } from '@mdi/js';
 
@@ -56,6 +58,9 @@ export const ICONS = {
   timeline: mdiTimelineClockOutline,
   mopWash: mdiWater,
   dustEmpty: mdiTrayArrowUp,
+  // The station's third action, and the Stop of each of its actions.
+  mopDry: mdiWeatherWindy,
+  stop: mdiStop,
   station: mdiHomeImportOutline,
   warning: mdiAlertOutline,
   // A specific case of a warning (FRONTEND rule 11), in the warning colour.

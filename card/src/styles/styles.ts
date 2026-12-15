@@ -517,10 +517,10 @@ ol, ul {
   padding: 8px;
   border-radius: 8px;
 }
-.cleans .record[aria-current], .photo-filter[aria-pressed='true'] {
+.cleans .record[aria-current], .photo-filter[aria-pressed='true'], .station-action.station-stop {
   background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-section));
 }
-.cleans .record[aria-current] time, .photo-filter[aria-pressed='true'],
+.cleans .record[aria-current] time, .photo-filter[aria-pressed='true'], .station-action.station-stop,
 .photo-filter[aria-pressed='true'] .photo-filter-count {
   color: var(--rr-primary-ink-strong);
 }
@@ -1787,6 +1787,28 @@ dialog > .viewer {
   .control-spinner {
     animation: none;
   }
+}
+/* The Dock section's buttons (empty the bin, wash the mop, dry the mop, and the
+   Stop of the one that runs) are \`.control-secondary\` pills (\`aria-disabled\`,
+   never \`disabled\`) of 40px and 13px that wrap, as on the boards; the Stop takes
+   the look of a pressed chip (above), its border kept so that it is as wide as
+   the others. */
+.station-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+/* Both selectors out-rank the 52px of a phone's \`.control\` further down. */
+.station-action.control,
+:is(.narrow, .split) .station-action.control {
+  height: 40px;
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.station-action.station-stop {
+  border-color: transparent;
 }
 :is(.narrow, .split) .part-controls {
   padding: 0;

@@ -18,7 +18,7 @@ import { useObstacleView } from '../../ui/use-obstacle-view';
 import { CleanSteps, stepsKey } from './current-clean';
 import { LastClean } from './last-clean';
 import { earlierCleans, PreviousCleans, Totals } from './recent';
-import { Parts, partsToShow, Station, ThisClean, Warnings } from './tiles';
+import { Parts, partsToShow, Station, stationShown, ThisClean, Warnings } from './tiles';
 
 /**
  * Tells the stylesheet, from the sizes of the boxes, what it cannot know itself,
@@ -197,7 +197,7 @@ function NowZones(
   const noMap = picture === null || failed;
 
   const shows = [
-    cleaning ? 'this clean' : data.facts.drying !== null && 'station',
+    cleaning ? 'this clean' : stationShown(data.facts.drying, data.controls) && 'station',
     partsToShow(data.facts.parts).length > 0 && 'parts',
     earlier.length > 0 && 'before that',
     Object.values(data.facts.totals).some((value) => value !== null) && 'totals',
@@ -230,7 +230,7 @@ function NowZones(
           {cleaning ? (
             <ThisClean live={live} facts={data.facts} state={data.stateText} t={t} language={language} />
           ) : (
-            <Station drying={data.facts.drying} t={t} />
+            <Station drying={data.facts.drying} controls={data.controls} t={t} />
           )}
           {before('a')}
           <Parts parts={data.facts.parts} t={t} language={language} />

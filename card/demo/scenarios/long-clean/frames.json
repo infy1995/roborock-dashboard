@@ -24,6 +24,9 @@
   "sensor.demo_robot_total_cleaning_count": {"platform": "roborock", "translation_key": "total_cleaning_count", "device": "vacuum"},
   "sensor.demo_robot_total_cleaning_time": {"platform": "roborock", "translation_key": "total_cleaning_time", "device": "vacuum"},
   "sensor.demo_robot_vacuum_error": {"platform": "roborock", "translation_key": "vacuum_error", "device": "vacuum"},
+  "switch.demo_robot_dock_dust_emptying": {"platform": "roborock", "translation_key": "dust_emptying", "device": "dock"},
+  "switch.demo_robot_dock_mop_drying": {"platform": "roborock", "translation_key": "mop_drying", "device": "dock"},
+  "switch.demo_robot_dock_mop_washing": {"platform": "roborock", "translation_key": "mop_washing", "device": "dock"},
   "vacuum.demo_robot": {"platform": "roborock", "translation_key": "roborock", "device": "vacuum"}
  },
  "frames": [
@@ -53,6 +56,9 @@
     "sensor.demo_robot_total_cleaning_count": {"state": "215", "attributes": {"friendly_name": "Demo robot Total cleaning count"}},
     "sensor.demo_robot_total_cleaning_time": {"state": "187.452777777778", "attributes": {"friendly_name": "Demo robot Total cleaning time", "unit_of_measurement": "h", "device_class": "duration"}},
     "sensor.demo_robot_vacuum_error": {"state": "none", "attributes": {"friendly_name": "Demo robot Vacuum error", "device_class": "enum"}},
+    "switch.demo_robot_dock_dust_emptying": {"state": "off", "attributes": {"friendly_name": "Demo robot Dock Dust emptying"}},
+    "switch.demo_robot_dock_mop_drying": {"state": "unknown", "attributes": {"friendly_name": "Demo robot Dock Mop drying"}},
+    "switch.demo_robot_dock_mop_washing": {"state": "off", "attributes": {"friendly_name": "Demo robot Dock Mop washing"}},
     "vacuum.demo_robot": {"state": "docked", "attributes": {"friendly_name": "Demo robot"}}
    },
    "pictures": {"image.demo_robot_downstairs": "map-0.png"},
