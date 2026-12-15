@@ -494,8 +494,10 @@ What the card does today, in every panel:
 
 ## Controls
 
-The card has no controls yet. These are the rules of the controls, which the
-pull requests that add them keep; where each control stands is in
+The card has the controls of the first path (start, pause, resume and the way to
+the dock, `card/src/ui/controls.tsx` and `card/src/data/controls.ts`); the
+station's buttons, settings, rooms and zones come in later pull requests. These
+are the rules of the controls, which the pull requests that add them keep; where each control stands is in
 [the boards' README](docs/design/card/README.md#the-controls).
 
 - **Two paths.** Start, pause, resume, to the dock and the station's actions

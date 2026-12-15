@@ -24,9 +24,18 @@ BOTH: frozenset[Sender] = CORE | OURS
 
 type Writer = Literal["core on tap", "ours"]
 
-# The writes that may reach the robot (AGENTS.md, Scope and safety): none yet.
-# The change that first sends a write adds it here.
-WRITES: dict[str, frozenset[Writer]] = {}
+# The writes that may reach the robot (AGENTS.md, Scope and safety). The card
+# calls core's `vacuum.start`, `vacuum.pause` and `vacuum.return_to_base` on a
+# user's tap, which core sends as these (`vacuum.start` sends the resume
+# commands of a paused zone or room clean instead; they join when a test of the
+# card's tap reaches them). A change that sends another write adds it here, and
+# to the allowlist it belongs to.
+CORE_ON_TAP: frozenset[Writer] = frozenset({"core on tap"})
+WRITES: dict[str, frozenset[Writer]] = {
+    "app_start": CORE_ON_TAP,
+    "app_pause": CORE_ON_TAP,
+    "app_charge": CORE_ON_TAP,
+}
 
 READ_ONLY: dict[str, frozenset[Sender]] = {
     # Core: the coordinator's setup and polls, the home and map traits.

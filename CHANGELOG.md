@@ -9,6 +9,14 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Added
+
+- **Start, pause, resume and send the vacuum to the dock from the card.** The
+  Clean section of Now has the buttons, which call the core Roborock
+  integration's own vacuum services only when you tap them; nothing is sent by
+  an update or a reconnect. While a clean runs or is paused, "End and go to the
+  dock" ends it. The card option `controls: false` hides every control.
+
 ## [0.10.0] - 2026-12-14
 
 ### Added

@@ -4,7 +4,8 @@
 
 Home Assistant custom integration and dashboard card for your Roborock vacuums,
 built on the core Roborock integration. It needs no extra cloud account or
-credentials and never changes anything on your vacuum.
+credentials. The card starts, pauses and resumes a clean and sends the vacuum to
+the dock through core's own services when you tap, and changes nothing else.
 
 ## What you get
 

@@ -68,6 +68,8 @@ export const SCENARIOS = {
   'photos-broken': 'Photos: pictures that do not load',
   'photos-unsupported': 'Photos: one left, on a vacuum that sends none',
   obstacles: 'Obstacles on the map',
+  paused: 'Paused, the buttons resume or end the clean',
+  'control-fails': 'Controls: the vacuum does not confirm a call',
   warnings: 'Many warnings, gone after the next update',
   'long-clean': 'Resting, the last clean with many steps',
 };
@@ -238,6 +240,9 @@ function livePayload(scenario: Scenario, updated: boolean): LivePayload {
   if (scenario === 'sparse') {
     // The next update: when the clean began.
     return updated ? { ...sparse, begin: cleaning.begin } : sparse;
+  }
+  if (scenario === 'paused') {
+    return { ...cleaning, state: 'paused' };
   }
   if (scenario === 'no-live') {
     // It keeps the steps, which the card must not show without live support, so
@@ -530,13 +535,19 @@ function formatState(entity: HassEntity, language: string): string {
   return STATE_TEXTS[language]?.[entity.state] ?? entity.state;
 }
 
-export function createFakeHass(scenario: Scenario, report: (text: string) => void) {
+/**
+ * `changed` is called when the fake changes by itself (core answering a tap of a
+ * control), so that the page gives the card a new `hass`.
+ */
+export function createFakeHass(scenario: Scenario, report: (text: string) => void, changed: () => void = () => {}) {
   let lost = false;
   let returns = 0;
   /** How often "Next update" was pressed. */
   let updates = 0;
   let updated = false;
   let refusedOlder = false;
+  /** The state a tap of a control put the vacuum in: core's own answer to it. */
+  let controlled: string | null = null;
   const recorded = isRecorded(scenario) ? loadScenario(scenario, new Date(now)) : null;
   /** The state of a recorded scenario that is shown. */
   const frame = () => recorded!.frame(updates);
@@ -733,7 +744,13 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   /** What the made states tell of the vacuum, its map and core's entities. */
   function madeStates(): Pick<Hass, 'states' | 'entities' | 'devices'> {
     const state =
-      scenario === 'no-live' || livePayload(scenario, updated).active ? 'cleaning' : 'docked';
+      scenario === 'paused'
+        ? 'paused'
+        : scenario === 'control-fails'
+          ? 'idle'
+          : scenario === 'no-live' || livePayload(scenario, updated).active
+            ? 'cleaning'
+            : 'docked';
     const broken = scenario === 'broken-map' && !updated;
     return {
       states: {
@@ -761,13 +778,29 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
 
   /** A new object each time, as Home Assistant replaces `hass`. */
   function hass(language: string): Hass {
+    const base = recorded
+      ? { states: frame().states, entities: recorded.entities, devices: recorded.devices }
+      : madeStates();
+    const own = base.states[VACUUM];
     return {
-      ...(recorded
-        ? { states: frame().states, entities: recorded.entities, devices: recorded.devices }
-        : madeStates()),
+      ...base,
+      states:
+        controlled !== null && own ? { ...base.states, [VACUUM]: { ...own, state: controlled } } : base.states,
       config: { components: loaded() ? ['roborock_dashboard'] : [] },
       language,
       formatEntityState: (entity) => formatState(entity, language),
+      callService(domain, service) {
+        return answer('call_service', 0, () => {
+          if (scenario === 'control-fails') {
+            // Core's own words for a robot that does not answer.
+            throw { code: 'home_assistant_error', message: `Error while calling ${service}` };
+          }
+          report(`answered ${domain}.${service}`);
+          controlled = service === 'start' ? 'cleaning' : service === 'pause' ? 'paused' : 'returning';
+          // Core reads its status a moment later.
+          setTimeout(changed);
+        });
+      },
       callWS<T>(message: object) {
         const { type, record_id, uid, starred } = message as {
           type: string;

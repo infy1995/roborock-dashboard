@@ -104,12 +104,20 @@ const hassOf = (connection: ReturnType<typeof createFakeHass>) => ({
 
 /** A new card and a new connection: each state starts afresh. */
 function start(): void {
-  const created = createFakeHass(switches.state.value as Scenario, (text) => {
-    // A card that was replaced has nothing more to say.
-    if (created === fake) {
-      log.textContent = text;
-    }
-  });
+  const created = createFakeHass(
+    switches.state.value as Scenario,
+    (text) => {
+      // A card that was replaced has nothing more to say.
+      if (created === fake) {
+        log.textContent = text;
+      }
+    },
+    () => {
+      if (created === fake) {
+        card.hass = hassOf(created);
+      }
+    },
+  );
   fake = created;
   lost = false;
   log.textContent = '';

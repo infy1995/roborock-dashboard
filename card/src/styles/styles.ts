@@ -1700,6 +1700,9 @@ dialog > .viewer {
 :is(.narrow, .split) .zones .zone-stage > * {
   order: 1;
 }
+:is(.narrow, .split) .zones .part-controls {
+  order: 2;
+}
 :is(.narrow, .split) .zones .part-this-clean {
   order: 2;
 }
@@ -1720,6 +1723,99 @@ dialog > .viewer {
 }
 :is(.narrow, .split) .zones .part-totals {
   order: 8;
+}
+/* The Clean section: the buttons that start, pause, resume and send the vacuum
+   to the dock. A button is never \`disabled\` (that would take its focus away),
+   so the stylesheet draws \`aria-disabled\`, and \`aria-busy\` for the one whose call
+   waits. In List the buttons are stacked, 48px and 44px high; on a phone they
+   are a row of 52px under the map, with To the dock a round icon beside Clean. */
+.control-row {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: 999px;
+  text-align: center;
+}
+.control-main {
+  height: 48px;
+  background: var(--primary-color);
+  color: #0b0b0b;
+  font-weight: 500;
+}
+.control-secondary {
+  height: 44px;
+  border: 1px solid var(--divider-color, var(--secondary-text-color));
+  color: var(--primary-text-color);
+}
+.control[aria-disabled="true"] {
+  cursor: default;
+}
+.control-main[aria-disabled="true"] {
+  background: var(--rr-tile);
+  color: var(--disabled-text-color, var(--secondary-text-color));
+}
+.control-secondary[aria-disabled="true"] {
+  color: var(--disabled-text-color, var(--secondary-text-color));
+}
+/* What waits keeps its look, only dimmer, with a ring that turns. */
+.control-main[aria-busy="true"] {
+  background: color-mix(in srgb, var(--primary-color) 45%, transparent);
+  color: #0b0b0b;
+}
+.control-spinner {
+  animation: control-turn 1s linear infinite;
+}
+@keyframes control-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .control-spinner {
+    animation: none;
+  }
+}
+:is(.narrow, .split) .part-controls {
+  padding: 0;
+  background: none;
+}
+/* The head is for assistive technology there: the row stands by itself. */
+:is(.narrow, .split) .part-controls > .section-head {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+:is(.narrow, .split) .control-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+:is(.narrow, .split) .control-row.has-dock {
+  grid-template-columns: minmax(0, 1fr) 52px;
+}
+:is(.narrow, .split) .control-row.has-end {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+:is(.narrow, .split) .control {
+  height: 52px;
+}
+/* To the dock is only its icon on a phone; its name stays for assistive technology. */
+:is(.narrow, .split) .control-dock .control-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 /* "This clean": the room and the share, 24px, a bar of the share, the tiles. */
 .this-clean-headline {

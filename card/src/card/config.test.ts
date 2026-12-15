@@ -23,6 +23,7 @@ describe('config', () => {
         required: true,
         selector: { entity: { domain: 'vacuum', integration: 'roborock' } },
       },
+      { name: 'controls', selector: { boolean: {} } },
     ]);
   });
 
@@ -37,5 +38,27 @@ describe('config', () => {
   it('starts a new card with the first Roborock vacuum', () => {
     expect(stubConfig(fakeHass())).toEqual({ entity: 'vacuum.robot' });
     expect(stubConfig(fakeHass({ entities: {} }))).toEqual({});
+  });
+});
+
+describe('the controls option', () => {
+  it('is kept only when it is false', () => {
+    expect(parseConfig({ type: 'x', entity: 'vacuum.robot', controls: false })).toEqual({
+      type: 'x',
+      entity: 'vacuum.robot',
+      controls: false,
+    });
+    for (const controls of [true, 'false', 0, null, undefined]) {
+      expect(parseConfig({ type: 'x', controls })).toEqual({ type: 'x' });
+    }
+  });
+
+  it('is offered in the editor with a label in the language of the page', () => {
+    const { schema, computeLabel } = configForm();
+    expect(schema.at(-1)).toEqual({ name: 'controls', selector: { boolean: {} } });
+    expect(computeLabel({ name: 'controls' })).toBe('Show the controls');
+    document.documentElement.lang = 'pl';
+    expect(computeLabel({ name: 'controls' })).toBe('Pokaż przyciski sterowania');
+    document.documentElement.lang = '';
   });
 });

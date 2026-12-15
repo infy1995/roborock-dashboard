@@ -156,7 +156,12 @@ async def test_write_outside_the_allowlist_fails(
     finally:
         unsubscribe()
         vacuum.close()
-    assert WRITES == {}
+    # Only the three that core sends for the card's start, pause and dock.
+    assert {
+        "app_start": frozenset({"core on tap"}),
+        "app_pause": frozenset({"core on tap"}),
+        "app_charge": frozenset({"core on tap"}),
+    } == WRITES
     with pytest.raises(AssertionError, match=r"reached the robot: \['app_stop'\]"):
         check_received(vacuum)
     # A write that is listed passes.

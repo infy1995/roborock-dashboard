@@ -24,8 +24,10 @@ type: custom:roborock-dashboard-card
 entity: vacuum.my_vacuum
 ```
 
-`entity` is the only setting. A card added with an earlier version has none and
-asks you to choose a vacuum.
+`entity` is the one setting you need. A card added with an earlier version has
+none and asks you to choose a vacuum. `controls: false` hides every control (see
+[Controls](#controls)), for a dashboard that only shows; the card editor has the
+same switch, "Show the controls".
 
 ## Look
 
@@ -70,6 +72,34 @@ clean (the details) on the right.
 
 Without a map, the line "No map" stands where the map was and the timeline or
 the last clean takes the rest of that column.
+
+### Controls
+
+The first block of the list after the warnings (on a phone a row right under the
+map) is "Clean". It starts, pauses and resumes a clean and sends the vacuum to
+the dock by calling the core integration's own services, `vacuum.start`,
+`vacuum.pause` and `vacuum.return_to_base`, as Home Assistant's vacuum card
+does. Nothing is sent until you tap a button, and no button asks a question: each
+names what it does.
+
+| State | Buttons |
+| --- | --- |
+| Docked | Clean: whole home (with several maps, the map: "Clean: whole home, Ground floor"); To the dock, off |
+| Idle away from the dock | Clean; To the dock |
+| Cleaning | Pause; End and go to the dock, which ends the clean |
+| Paused | Resume; End and go to the dock |
+| Returning to the dock | Pause (Resume goes on to the dock where core reports a pause) |
+| Updating, emptying the bin, washing the mop | Clean and To the dock, off |
+| Error | none; the error stands in the warnings |
+
+A button waits (a ring turns in it) until the state of the vacuum changes, or
+10 seconds after the call ended. While one waits, Clean and Resume are off; Pause
+and the way to the dock stay on, so a running clean can always be stopped at
+once. If the vacuum does not confirm, a notice in the warnings says what may have
+happened ("The vacuum didn't confirm pausing; it may have done it."): the card
+sends nothing again, so look at the vacuum or its app before you tap once more.
+The card stays as the state of the vacuum says; core reads it every 15 to 30
+seconds, so a button may take that long to change.
 
 ### Warnings
 
@@ -717,5 +747,5 @@ Settings > Dashboards > Resources.
 Features arrive in later versions. Planned, not available yet:
 
 - reset buttons for the parts (from the core integration) and more statistics;
-- later, controls (cleaning modes, dock and other settings), each as its own
-  reviewed step.
+- later, more controls (the dock's actions, cleaning modes, rooms and zones),
+  each as its own reviewed step.

@@ -26,6 +26,7 @@ import {
   mdiImageMultipleOutline,
   mdiInformationOutline,
   mdiMinus,
+  mdiPause,
   mdiPlay,
   mdiPlayCircleOutline,
   mdiPlus,
@@ -49,6 +50,7 @@ export const ICONS = {
   // What a clean has.
   currentClean: mdiPlayCircleOutline,
   start: mdiPlay,
+  pause: mdiPause,
   area: mdiFloorPlan,
   time: mdiTimerOutline,
   timeline: mdiTimelineClockOutline,

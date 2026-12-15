@@ -30,8 +30,12 @@ const look = (panel: Element) => {
     'padding-left',
     'padding-right',
   ];
+  // The action row of a phone (the Clean section without its frame, as its board
+  // draws it) is a row of buttons there, not a section.
   const sections = [...panel.querySelectorAll('section, .section')].filter(
-    (element) => element.getClientRects().length > 0,
+    (element) =>
+      element.getClientRects().length > 0 &&
+      !(element.matches('.part-controls') && getComputedStyle(element).paddingTop === '0px'),
   );
   // A frame of its own: four visible borders on what is not a section.
   const OWN = ['button', '.map-view', '.map-pin', '.photo-tile', '.photo-frame', 'dialog'];

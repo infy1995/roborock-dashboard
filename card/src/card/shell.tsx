@@ -1,6 +1,7 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { deletePhoto, requestObstaclePhoto, updatePhoto } from '../data/client';
+import { mapName, useControls } from '../data/controls';
 import { vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, usePastMap, usePhotos, useRecord } from '../data/hooks';
@@ -86,6 +87,8 @@ export function Shell(props: {
   memory?: CardMemory;
   /** True while `hass` is the one held when the card was detached. */
   held?: boolean;
+  /** False hides every control (the card option `controls: false`); shown by default. */
+  controls?: boolean;
   /** True where the card is the whole of a panel view. */
   panel?: boolean;
   /** True while the card is shown in the card editor or picker. */
@@ -139,6 +142,15 @@ export function Shell(props: {
   });
   const live = useLive(hass, entityId);
   const history = useHistory(hass, entityId, limit, retries);
+  const ready = live.status === 'ready' ? live.data : null;
+  const buttons = useControls(
+    hass,
+    entityId,
+    props.state,
+    { state: ready?.state ?? null, active: ready?.active ?? false },
+    t,
+  );
+  const map = mapName(hass, entityId, ready?.map_entity);
 
   const data: DashboardData = {
     live,
@@ -173,6 +185,13 @@ export function Shell(props: {
     pastMapShape: memory.pastMapShape,
     pastMapZoom: memory.pastMapZoom,
     entityId,
+    controls:
+      props.controls === false
+        ? null
+        : {
+            ...buttons,
+            cleanLabel: map === null ? t('controls.clean') : t('controls.clean_map', { map }),
+          },
     photoChanges: photoChangesOf(memory, entityId),
   };
   // The open panel is never taken away from the user.

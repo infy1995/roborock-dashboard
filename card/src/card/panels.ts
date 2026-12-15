@@ -1,6 +1,7 @@
 // The panels of the card. A new panel is a folder under panels/ and an entry
 // here; panels get their data ready and never see `hass`.
 import type { FunctionComponent } from 'preact';
+import type { Controls } from '../data/controls';
 import type { VacuumFacts } from '../data/facts';
 import type { Loadable, PastMapView } from '../data/hooks';
 import type { PhotoChanges } from '../data/photo-changes';
@@ -19,6 +20,9 @@ import type { Form } from '../ui/form';
 import type { Picture, ShapeMemory } from '../ui/map-picture';
 import type { IconName } from '../ui/icons';
 import type { ZoomMemory } from '../ui/zoom-store';
+
+/** The controls of the vacuum, with the text of Clean (what it cleans, the map where there are several). */
+export type PanelControls = Controls & { cleanLabel: string };
 
 export type PanelId = 'now' | 'history' | 'photos';
 
@@ -45,6 +49,8 @@ export interface DashboardData {
    * it (once), which may make it ask the robot.
    */
   usePastMap(recordId: number, past: PastMapPayload | undefined, ask: boolean): PastMapView;
+  /** The controls; null (or missing) where the card option `controls: false` hides them. */
+  controls?: PanelControls | null;
   /** The vacuum the card shows, which what is kept by clean is kept under. */
   entityId: string;
   /**
