@@ -7,6 +7,7 @@ import {
   callVacuum,
   mapName,
   pausedClean,
+  roomShown,
   stationState,
   controlState,
   PENDING_MS,
@@ -72,6 +73,22 @@ describe('pausedClean', () => {
     ['idle', true, false],
   ])('%s with active %s is %s', (state, active, expected) => {
     expect(pausedClean(state, { active })).toBe(expected);
+  });
+});
+
+describe('roomShown', () => {
+  it.each([
+    ['cleaning', true, true],
+    // Core ended the clean and still says cleaning.
+    ['cleaning', false, false],
+    ['paused', true, true],
+    ['paused', false, false],
+    ['returning', true, false],
+    ['docked', true, false],
+    ['idle', false, false],
+    ['error', true, false],
+  ])('%s with active %s is %s', (state, active, expected) => {
+    expect(roomShown(state, { active })).toBe(expected);
   });
 });
 

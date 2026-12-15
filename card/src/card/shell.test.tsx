@@ -242,6 +242,12 @@ describe('shell', () => {
       expect(await pill('paused', { active: true, room_id: 16 }, 'Paused')).toBe('Paused · Kitchen');
     });
 
+    it('says the plain state when the state reads cleaning but no clean is open, whatever room is left', async () => {
+      // Core ended the clean and still says cleaning: the room is the ended clean's.
+      expect(await pill('cleaning', { active: false, room_id: 16 })).toBe('Cleaning');
+      expect(await pill('cleaning', { active: true, room_id: 16 })).toBe('Cleaning · Kitchen');
+    });
+
     it('says the plain state in a paused return after the clean ended (no clean open)', async () => {
       // Core reports a paused return as paused too; the live data has no open clean then.
       expect(await pill('paused', { active: false }, 'Paused')).toBe('Paused');

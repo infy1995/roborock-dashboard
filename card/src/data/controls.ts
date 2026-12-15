@@ -73,6 +73,14 @@ export const pausedClean = (vacuum: string, live: Pick<LiveState, 'active'>): bo
   vacuum === 'paused' && live.active;
 
 /**
+ * Whether the state pill may name the room of the clean: while it cleans or is
+ * paused, with the clean open. The room is the one of the open clean's timeline
+ * and outlives it until the next update, so it is not named once the clean ended.
+ */
+export const roomShown = (vacuum: string, live: Pick<LiveState, 'active'>): boolean =>
+  (vacuum === 'cleaning' && live.active) || pausedClean(vacuum, live);
+
+/**
  * The buttons core's state of the vacuum (and the robot's finer state, and
  * whether a clean is open) gives, by the gates of the Roborock app: no Clean or
  * Resume while the robot updates, or works at its dock; Pause and the way to

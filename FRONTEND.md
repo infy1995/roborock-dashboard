@@ -189,11 +189,12 @@ does today.
   13px: the primary tint while it cleans or returns, the warning tint for an
   error, otherwise neutral with a dot, green while docked; the row wraps, so a
   long state takes a line of its own and is never cut; while it cleans or a
-  clean is paused, and the live data names a room, the state is "Cleaning · Kitchen" or
-  "Paused · Kitchen", the room of "This clean" through the one helper
+  clean is paused with the clean open (`active`), and the live data names a room,
+  the state is "Cleaning · Kitchen" or "Paused · Kitchen", the room of "This clean" through the one helper
   `cleanTarget`; no room without one in the live data, never in a zone clean, nor
-  when returning, docked, idle or in error, nor when a pause follows a
-  clean that has ended, as a paused return to the dock does) and the battery at the
+  when returning, docked, idle or in error, nor once the
+  clean has ended, though the state still reads cleaning or paused, as a paused
+  return to the dock does; the helper `roomShown` decides) and the battery at the
   right, drawn and then its percent (the word "Battery" is for assistive
   technology only; the text turns to the warning ink at 20% and below). A docked
   "Now" (between cleans) has no heading of the state: the pill says it. The tabs are 44px high; on

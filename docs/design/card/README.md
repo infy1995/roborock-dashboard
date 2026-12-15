@@ -84,10 +84,10 @@ Each board has a stage, in the table below and in [boards.json](boards.json):
 
 The state pill names the room of the clean's current step, the room that the
 headline of "This clean" names ("Cleaning · Hallway"), only while the vacuum
-cleans or a clean is paused ("Paused · Hallway"). A zone clean, a clean without a room
-in its live data, and a returning, docked, idle or failed vacuum, and a paused return after the
-clean ended, say the plain
-state. The recorded no-map demo has no room in its live data, so its pill
+cleans or a clean is paused ("Paused · Hallway"), with the clean open. A zone
+clean, a clean without a room in its live data, a returning, docked, idle or
+failed vacuum, and a state that outlives its clean (cleaning, or a paused return
+to the dock, after the clean ended) say the plain state. The recorded no-map demo has no room in its live data, so its pill
 and its headline are plain there: that is the recorded data, not a rule.
 
 ## Later stages
