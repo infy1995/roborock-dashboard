@@ -1799,8 +1799,9 @@ dialog > .viewer {
   gap: 8px;
   margin-top: 4px;
 }
-.station-action,
-:is(.narrow, .split) .station-action {
+/* Both selectors out-rank the 52px of a phone's \`.control\` further down. */
+.station-action.control,
+:is(.narrow, .split) .station-action.control {
   height: 40px;
   gap: 6px;
   font-size: 13px;

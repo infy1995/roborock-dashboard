@@ -619,12 +619,27 @@ describe('useControls: the station', () => {
   });
 
   it('drops a pending call of the station when the vacuum leaves the dock', async () => {
-    callService.mockReturnValue(new Promise(() => {}));
     const target = await mount(<Probe hass={hass} state="docked" live={docked} station={switches()} />);
     await press('dry');
+    await flush();
     expect(latest!.busy).toBe(true);
     await act(() => render(<Probe hass={hass} state="returning" live={{ state: 'returning_home', active: false }} station={switches()} />, target));
     expect([...latest!.pending]).toEqual([]);
+  });
+
+  it('never drops a tap on a button that looks free: core was quicker than the call', async () => {
+    callService.mockReturnValue(new Promise(() => {}));
+    const target = await mount(<Probe hass={hass} state="docked" live={docked} station={switches()} />);
+    await press('empty');
+    // Still held back while its call waits.
+    await press('empty');
+    expect(callService).toHaveBeenCalledTimes(1);
+    await act(() => render(<Probe hass={hass} state="docked" live={docked} station={switches('empty')} />, target));
+    // The switch changed before the call settled: the button is free, and its tap is Stop, sent.
+    expect(shown(latest!)).toEqual(['empty (running)', 'wash', 'dry']);
+    await press('empty');
+    expect(callService).toHaveBeenCalledTimes(2);
+    expect(callService.mock.calls[1].slice(0, 2)).toEqual(['switch', 'turn_off']);
   });
 
   it('disables the station while Clean is pending, which the state then ends', async () => {

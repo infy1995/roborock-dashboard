@@ -801,10 +801,24 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       ? { states: frame().states, entities: recorded.entities, devices: recorded.devices }
       : madeStates();
     const own = base.states[VACUUM];
+    // A recording holds the dock's switches as they were; a tap changes the ones it touched.
+    const touched = recorded
+      ? Object.entries(base.entities).flatMap(([id, entry]) =>
+          entry.translation_key && dock.has(entry.translation_key) && base.states[id]
+            ? [[id, dock.get(entry.translation_key)!] as const]
+            : [],
+        )
+      : [];
+    const states = {
+      ...base.states,
+      ...Object.fromEntries(
+        touched.map(([id, on]) => [id, { ...base.states[id]!, state: on ? 'on' : 'off' }]),
+      ),
+    };
     return {
       ...base,
       states:
-        controlled !== null && own ? { ...base.states, [VACUUM]: { ...own, state: controlled } } : base.states,
+        controlled !== null && own ? { ...states, [VACUUM]: { ...own, state: controlled } } : states,
       config: { components: loaded() ? ['roborock_dashboard'] : [] },
       language,
       formatEntityState: (entity) => formatState(entity, language),
@@ -816,8 +830,10 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           }
           report(`answered ${domain}.${service}`);
           if (domain === 'switch') {
-            const key = DOCK_SWITCHES.find((one) => switchId(one) === target?.entity_id);
-            if (key) {
+            // The switch is found through the scenario's own registry (a recording has other ids).
+            const id = [target?.entity_id].flat()[0] ?? '';
+            const key = (recorded ? recorded.entities : DOCK_SWITCH_ENTITIES)[id]?.translation_key;
+            if (key && (DOCK_SWITCHES as readonly string[]).includes(key)) {
               dock.set(key, service === 'turn_on');
             }
             setTimeout(changed);

@@ -247,6 +247,7 @@ export function useControls(
   // The calls that have started and not yet settled, set at once (a second tap
   // before the next render finds the buttons as they were).
   const started = useRef(new Set<PressKind>());
+  const settled = (kind: PressKind) => started.current.delete(kind);
   useEffect(
     () => () => {
       timers.current.forEach(clearTimeout);
@@ -263,6 +264,14 @@ export function useControls(
     // What no longer holds goes for good, so that it does not come back with the state.
     setCalls((old) => (old.every(callHolds) ? old : old.filter(callHolds)));
     setFailure((old) => (old && !holds(old, now) ? null : old));
+    // A call that no longer holds frees its button (core's state moved on while
+    // the call was still out), so that a tap on a button that looks free is never
+    // dropped unseen; only calls started in this very tick are held back.
+    started.current.forEach((kind) => {
+      if (!calls.some((call) => call.kind === kind && callHolds(call))) {
+        started.current.delete(kind);
+      }
+    });
     // The robot's finer state that fills in after a call was made is adopted once, so that a later change of it ends the call.
     if (now.live !== '') {
       setCalls((old) =>
@@ -326,7 +335,7 @@ export function useControls(
     const drop = () => setCalls((old) => old.filter((call) => call.id !== mine.id));
     (action ? callSwitch(now.hass, target, !running) : callVacuum(now.hass, target, SERVICE_OF[pressed as ButtonKind])).then(
       () => {
-        started.current.delete(pressed);
+        settled(pressed);
         console.debug('roborock-dashboard-card: control %s: answered', pressed);
         const timer = setTimeout(() => {
           timers.current.delete(timer);
@@ -336,7 +345,7 @@ export function useControls(
       },
       (error: unknown) => {
         const [text, why] = noticeOf(error, pressed, running === true, now.t);
-        started.current.delete(pressed);
+        settled(pressed);
         console.debug('roborock-dashboard-card: control %s: failed (%s)', pressed, why);
         // Nothing is sent again; the buttons follow core's state.
         const alive = latest.current.calls.some((call) => call.id === mine.id);

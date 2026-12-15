@@ -4,7 +4,7 @@
 // Details that does not fit, and text that keeps to its box. Where the zones
 // stand is in zones.spec.ts; what each block holds is in the unit tests.
 import type { Locator, Page } from '@playwright/test';
-import { drawn, expect, loadedMap, openDemo, shot, sticking, test } from './card';
+import { drawn, expect, loadedMap, openDemo, setNarrow, shot, sticking, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the times.
 const NOON = new Date('2026-06-15T12:00:00Z');
@@ -325,4 +325,38 @@ test('on a phone the action buttons sit right under the map and are not covered'
     expect(hit).toBe(true);
   }
   expect(await sideways(page)).toBe(false);
+});
+
+test('the station buttons are 40 px high on a phone and a wide card, uncovered, and keep the focus when one turns into Stop', async ({
+  page,
+}) => {
+  const card = await openDemo(page, { state: 'idle' });
+  const buttons = card.locator('.station-action');
+  await expect(buttons).toHaveCount(3);
+  for (const narrow of [false, true]) {
+    if (narrow) {
+      await setNarrow(page, card);
+    }
+    for (const control of await buttons.all()) {
+      await control.scrollIntoViewIfNeeded();
+      // Not the 52 px of the phone's Clean, and so on one line.
+      expect((await box(control)).height).toBe(40);
+      // What a touch at its middle hits is the button, once the scroll has settled.
+      await expect
+        .poll(() =>
+          control.evaluate((button) => {
+            const { x, y, width, height } = button.getBoundingClientRect();
+            const top = (button.getRootNode() as ShadowRoot).elementFromPoint(x + width / 2, y + height / 2);
+            return top === button || button.contains(top);
+          }),
+        )
+        .toBe(true);
+    }
+    expect(await sideways(page)).toBe(false);
+  }
+  // Drying is on in this state: Stop drying; Wash the mop turns into its Stop on a tap.
+  await expect(buttons.nth(2)).toHaveText('Stop drying');
+  await buttons.nth(1).click();
+  await expect(buttons.nth(1)).toHaveText('Stop washing');
+  await expect(buttons.nth(1)).toBeFocused();
 });
