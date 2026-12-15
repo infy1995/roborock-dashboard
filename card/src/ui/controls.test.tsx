@@ -10,7 +10,7 @@ function controlsOf(
   live: LiveState = { state: null, active: false },
   more: Partial<Controls> = {},
 ): Controls {
-  return { buttons: controlState(state, live), pending: null, busy: false, notice: null, press: vi.fn(), ...more };
+  return { buttons: controlState(state, live), pending: new Set(), busy: false, blocked: state === 'error', notice: null, press: vi.fn(), ...more };
 }
 
 const show = (controls: Controls, clean = 'Clean: whole home') =>
@@ -38,11 +38,17 @@ describe('controls section', () => {
   ] as const)('draws %s %j as %j', async (state, live, expected) => {
     const root = await show(controlsOf(state, live));
     expect(labels(root)).toEqual(expected);
-    expect(root.querySelector('.control-row')?.className).toContain(expected.length === 2 ? 'has-end' : '');
+    expect(root.querySelector('.control-row')?.classList.contains('has-end')).toBe(expected.length === 2);
   });
 
-  it('draws nothing in an error', async () => {
+  it('draws no button in an error, and says when Clean comes back', async () => {
     const root = await show(controlsOf('error'));
+    expect(root.querySelector('.control')).toBeNull();
+    expect(root.querySelector('.control-note')?.textContent).toBe('Clean comes back when the error is cleared.');
+  });
+
+  it('draws nothing where the state is not known', async () => {
+    const root = await show(controlsOf('unavailable'));
     expect(root.querySelector('.controls')).toBeNull();
   });
 
@@ -61,7 +67,7 @@ describe('controls section', () => {
   });
 
   it('marks the pending button busy with a ring in place of its icon', async () => {
-    const controls = controlsOf('idle', undefined, { pending: 'clean', busy: true });
+    const controls = controlsOf('idle', undefined, { pending: new Set(['clean' as const]), busy: true });
     controls.buttons.main!.disabled = true;
     const root = await show(controls);
     const [main, dock] = root.querySelectorAll<HTMLButtonElement>('.control');

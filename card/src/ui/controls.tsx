@@ -66,7 +66,12 @@ function ControlButtonView({
 export function ControlsSection({ controls, clean, t }: { controls: Controls; clean: string; t: Translate }) {
   const { main, dock } = controls.buttons;
   if (!main && !dock) {
-    return null;
+    // In an error nothing can start: the section stays, and says when Clean comes back.
+    return controls.blocked ? (
+      <Section class="controls part-controls" icon="start" title={t('controls.title')}>
+        <p class="control-note">{t('controls.error')}</p>
+      </Section>
+    ) : null;
   }
   const text = (button: ControlButton): string =>
     button.kind === 'clean' ? clean : t(`controls.${button.kind}` satisfies MessageKey);
@@ -77,7 +82,7 @@ export function ControlsSection({ controls, clean, t }: { controls: Controls; cl
           <ControlButtonView
             key="main"
             button={main}
-            pending={controls.pending === main.kind}
+            pending={controls.pending.has(main.kind)}
             label={text(main)}
             controls={controls}
             t={t}
@@ -87,7 +92,7 @@ export function ControlsSection({ controls, clean, t }: { controls: Controls; cl
           <ControlButtonView
             key="dock"
             button={dock}
-            pending={controls.pending === dock.kind}
+            pending={controls.pending.has(dock.kind)}
             label={text(dock)}
             controls={controls}
             t={t}

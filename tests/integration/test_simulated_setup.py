@@ -275,3 +275,22 @@ async def test_wait_in_vain_says_what_it_waited_for(
     with pytest.raises(AssertionError, match=r"waited 0\.05 s in vain for a sign"):
         await within(never.wait(), lambda: "a sign", seconds=0.05)
     assert await within(asyncio.sleep(0, "done"), lambda: "a sleep") == "done"
+
+
+async def test_core_services_of_the_card_reach_the_robot(
+    hass: HomeAssistant, simulated: Simulated
+) -> None:
+    """The three services the card calls send the writes listed as `core on tap`.
+
+    Nothing of ours writes (``test_only_read_only_commands`` holds every command
+    of a whole clean to the reads), so these names reach the robot only through
+    core's own services, on a user's tap.
+    """
+    target = {"entity_id": simulated.vacuum_entity_id}
+    sent = simulated.vacuum.sent
+    assert not any(m in WRITES for m, _ in sent)
+    await hass.services.async_call("vacuum", "start", target, blocking=True)
+    await hass.services.async_call("vacuum", "return_to_base", target, blocking=True)
+    methods = [method for method, _ in sent if method in WRITES]
+    assert methods == ["app_start", "app_charge"]
+    check_received(simulated.vacuum)

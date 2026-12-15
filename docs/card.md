@@ -90,7 +90,9 @@ names what it does.
 | Paused | Resume; End and go to the dock |
 | Returning to the dock | Pause (Resume goes on to the dock where core reports a pause) |
 | Updating, emptying the bin, washing the mop | Clean and To the dock, off |
-| Error | none; the error stands in the warnings |
+| On its way to wash the mop | Pause; End and go to the dock |
+| Building a map | Pause |
+| Error | no button; the section says "Clean comes back when the error is cleared." and the error stands in the warnings |
 
 A button waits (a ring turns in it) until the state of the vacuum changes, or
 10 seconds after the call ended. While one waits, Clean and Resume are off; Pause
@@ -98,8 +100,8 @@ and the way to the dock stay on, so a running clean can always be stopped at
 once. If the vacuum does not confirm, a notice in the warnings says what may have
 happened ("The vacuum didn't confirm pausing; it may have done it."): the card
 sends nothing again, so look at the vacuum or its app before you tap once more.
-The card stays as the state of the vacuum says; core reads it every 15 to 30
-seconds, so a button may take that long to change.
+The buttons follow the state that core reports, which it refreshes after a call
+and then on its own schedule, so a button may take a little while to change.
 
 ### Warnings
 

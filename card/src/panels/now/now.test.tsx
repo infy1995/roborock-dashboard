@@ -831,8 +831,9 @@ describe('the controls in Now', () => {
   const withControls = (state: string, notice: string | null = null): Partial<DashboardData> => ({
     controls: {
       buttons: controlState(state, { state: null, active: state === 'cleaning' }),
-      pending: null,
+      pending: new Set(),
       busy: false,
+      blocked: false,
       notice,
       press: vi.fn(),
       cleanLabel: 'Clean: whole home',

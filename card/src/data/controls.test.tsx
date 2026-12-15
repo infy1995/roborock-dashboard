@@ -114,20 +114,20 @@ describe('useControls', () => {
     await press('clean');
     expect(callService).toHaveBeenCalledTimes(1);
     expect(callService.mock.calls[0].slice(0, 2)).toEqual(['vacuum', 'start']);
-    expect(latest!.pending).toBe('clean');
+    expect([...latest!.pending]).toEqual(['clean']);
     await press('clean');
     expect(callService).toHaveBeenCalledTimes(1);
     await act(() => render(<Probe hass={hass} state="cleaning" live={{ state: 'cleaning', active: true }} />, target));
-    expect(latest!.pending).toBeNull();
+    expect([...latest!.pending]).toEqual([]);
   });
 
   it('is pending 10 s after the call ends if the state does not change', async () => {
     await mount(<Probe hass={hass} state="idle" />);
     await press('clean');
     await act(async () => void (await vi.advanceTimersByTimeAsync(PENDING_MS - 1)));
-    expect(latest!.pending).toBe('clean');
+    expect([...latest!.pending]).toEqual(['clean']);
     await act(async () => void (await vi.advanceTimersByTimeAsync(1)));
-    expect(latest!.pending).toBeNull();
+    expect([...latest!.pending]).toEqual([]);
   });
 
   it('does not count the time of a call that has not ended', async () => {
@@ -135,14 +135,14 @@ describe('useControls', () => {
     await mount(<Probe hass={hass} state="idle" />);
     await press('clean');
     await act(async () => void (await vi.advanceTimersByTimeAsync(PENDING_MS * 3)));
-    expect(latest!.pending).toBe('clean');
+    expect([...latest!.pending]).toEqual(['clean']);
   });
 
   it('never disables Pause or the dock button of a pending call of another button', async () => {
     callService.mockReturnValue(new Promise(() => {}));
     await mount(<Probe hass={hass} state="cleaning" live={{ state: 'cleaning', active: true }} />);
     await press('end');
-    expect(latest!.pending).toBe('end');
+    expect([...latest!.pending]).toEqual(['end']);
     const { main, dock } = latest!.buttons;
     expect(main).toMatchObject({ kind: 'pause', disabled: false });
     // Its own call is pending: no second tap.
@@ -162,7 +162,7 @@ describe('useControls', () => {
     callService.mockReturnValue(new Promise(() => {}));
     await mount(<Probe hass={hass} state="returning" live={{ state: 'returning_home', active: false }} />);
     await press('pause');
-    expect(latest!.pending).toBe('pause');
+    expect([...latest!.pending]).toEqual(['pause']);
     expect(latest!.buttons.main!.disabled).toBe(true);
   });
 
@@ -172,7 +172,7 @@ describe('useControls', () => {
     await press('clean');
     await flush();
     expect(latest!.notice).toBe("The vacuum didn't confirm starting; it may have done it.");
-    expect(latest!.pending).toBeNull();
+    expect([...latest!.pending]).toEqual([]);
     await act(async () => void (await vi.advanceTimersByTimeAsync(PENDING_MS * 3)));
     expect(callService).toHaveBeenCalledTimes(1);
   });
@@ -195,7 +195,8 @@ describe('useControls', () => {
     await mount(<Probe hass={hass} state="idle" />);
     await press('clean');
     await flush();
-    expect(latest!.notice).toBe("Couldn't send: Entity is unavailable");
+    // Core's English words are not shown to a Polish user: the notice is plain.
+    expect(latest!.notice).toBe("Couldn't send the command.");
   });
 
   it('gives a plain notice for an error without a message', async () => {
@@ -271,5 +272,106 @@ describe('mapName', () => {
     expect(mapName(hass, VACUUM, 'image.b')).toBe('Robot');
     expect(mapName(hass, VACUUM, null)).toBeNull();
     expect(mapName(hass, VACUUM, 'image.missing')).toBeNull();
+  });
+});
+
+describe('useControls with calls in flight together', () => {
+  let callService: ReturnType<typeof vi.fn>;
+  let hass: Hass;
+  const running = { state: 'cleaning', active: true };
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    callService = vi.fn();
+    hass = fakeHass({ callService: callService as Hass['callService'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  it('keeps End pending while Pause is tapped, so it is not sent twice, and shows its failure', async () => {
+    let rejectEnd!: (error: unknown) => void;
+    callService.mockReturnValueOnce(new Promise((_, reject) => (rejectEnd = reject)));
+    callService.mockReturnValue(new Promise(() => {}));
+    await mount(<Probe hass={hass} state="cleaning" live={running} />);
+    await press('end');
+    await press('pause');
+    expect([...latest!.pending].sort()).toEqual(['end', 'pause']);
+    expect(latest!.buttons.dock).toMatchObject({ kind: 'end', disabled: true });
+    await press('end');
+    expect(callService.mock.calls.map((call) => call[1])).toEqual(['return_to_base', 'pause']);
+    rejectEnd({ message: 'Error while calling return_to_base' });
+    await flush();
+    expect(latest!.notice).toBe("The vacuum didn't confirm going to the dock; it may have done it.");
+    expect([...latest!.pending]).toEqual(['pause']);
+  });
+
+  it('ends each call on its own 10 s after it ended, and clears no timer of a later call', async () => {
+    callService.mockResolvedValue(undefined);
+    await mount(<Probe hass={hass} state="cleaning" live={running} />);
+    await press('end');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(PENDING_MS - 2000)));
+    await press('pause');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
+    expect([...latest!.pending]).toEqual(['pause']);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(PENDING_MS - 2000)));
+    expect([...latest!.pending]).toEqual([]);
+  });
+
+  it('does not bring a pending call back when the state returns to where it was', async () => {
+    callService.mockReturnValue(new Promise(() => {}));
+    const target = await mount(<Probe hass={hass} state="idle" />);
+    await press('clean');
+    await act(() => render(<Probe hass={hass} state="cleaning" live={running} />, target));
+    await act(() => render(<Probe hass={hass} state="idle" />, target));
+    expect([...latest!.pending]).toEqual([]);
+    expect(latest!.buttons.main!.disabled).toBe(false);
+  });
+
+  it('keeps a pending call apart for another finer state of the robot', async () => {
+    callService.mockReturnValue(new Promise(() => {}));
+    const target = await mount(<Probe hass={hass} state="docked" live={{ state: 'charging', active: false }} />);
+    await press('clean');
+    await act(() => render(<Probe hass={hass} state="docked" live={{ state: 'emptying_the_bin', active: false }} />, target));
+    expect([...latest!.pending]).toEqual([]);
+  });
+
+  it('leaves no timer behind when the card goes', async () => {
+    callService.mockResolvedValue(undefined);
+    const target = await mount(<Probe hass={hass} state="idle" />);
+    await press('clean');
+    await flush();
+    expect(vi.getTimerCount()).toBe(1);
+    await act(() => render(null, target));
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    { error: { code: 3 } },
+    { message: 'Connection lost' },
+  ])('says a call over a lost connection may have been carried out: %j', async (error) => {
+    callService.mockRejectedValue(error);
+    await mount(<Probe hass={hass} state="idle" />);
+    await press('clean');
+    await flush();
+    expect(latest!.notice).toBe("The vacuum didn't confirm starting; it may have done it.");
+  });
+
+  it('reports an error state as blocked', async () => {
+    await mount(<Probe hass={hass} state="error" />);
+    expect(latest!.blocked).toBe(true);
+  });
+});
+
+describe('mapName of another device', () => {
+  it('counts only the maps of the vacuum own device', () => {
+    const entry = (id: string, device_id: string) => ({ entity_id: id, platform: 'roborock', device_id });
+    const hass = fakeHass({
+      entities: { [VACUUM]: entry(VACUUM, 'd'), 'image.a': entry('image.a', 'd'), 'image.x': entry('image.x', 'other') },
+      states: { 'image.a': { entity_id: 'image.a', state: 'x', attributes: { friendly_name: 'Attic' } } },
+    });
+    expect(mapName(hass, VACUUM, 'image.a')).toBeNull();
   });
 });

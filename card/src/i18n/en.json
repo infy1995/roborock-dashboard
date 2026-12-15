@@ -459,7 +459,7 @@
   "controls.failed_start": "The vacuum didn't confirm starting; it may have done it.",
   "controls.failed_pause": "The vacuum didn't confirm pausing; it may have done it.",
   "controls.failed_dock": "The vacuum didn't confirm going to the dock; it may have done it.",
-  "controls.failed_other": "Couldn't send: {reason}",
   "controls.failed_plain": "Couldn't send the command.",
-  "editor.controls": "Show the controls"
+  "editor.controls": "Show the controls",
+  "controls.error": "Clean comes back when the error is cleared."
 }

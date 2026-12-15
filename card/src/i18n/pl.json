@@ -459,7 +459,7 @@
   "controls.failed_start": "Robot nie potwierdził uruchomienia; mógł je wykonać.",
   "controls.failed_pause": "Robot nie potwierdził wstrzymania; mógł je wykonać.",
   "controls.failed_dock": "Robot nie potwierdził powrotu do stacji; mógł go wykonać.",
-  "controls.failed_other": "Nie udało się wysłać: {reason}",
   "controls.failed_plain": "Nie udało się wysłać polecenia.",
-  "editor.controls": "Pokaż przyciski sterowania"
+  "editor.controls": "Pokaż przyciski sterowania",
+  "controls.error": "Sprzątanie wróci, gdy błąd zostanie usunięty."
 }

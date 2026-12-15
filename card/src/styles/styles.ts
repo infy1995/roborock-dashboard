@@ -124,7 +124,9 @@ header {
   font-weight: 500;
 }
 /* The word that only assistive technology reads. */
-.visually-hidden {
+.visually-hidden,
+:is(.narrow, .split) .part-controls > .section-head,
+:is(.narrow, .split) .control-dock .control-label {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1065,7 +1067,7 @@ dialog > .viewer {
 }
 /* The filters of Photos on a phone are pills too, the small variant
    (photos-phone): 13px, 14px at the sides, 6px between name and count. */
-.pill, :is(.narrow, .split) .photo-filter {
+.pill, :is(.narrow, .split) .photo-filter, .control {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1734,25 +1736,27 @@ dialog > .viewer {
   flex-direction: column;
   gap: 12px;
 }
+/* The box of a pill (see \`.pill\`), centred, with 12px at both sides. */
 .control {
-  display: inline-flex;
-  align-items: center;
   justify-content: center;
-  box-sizing: border-box;
-  gap: 8px;
   padding: 0 12px;
-  border-radius: 999px;
   text-align: center;
+}
+/* The note of a section where nothing can start. */
+.control-note {
+  margin: 0;
+  color: var(--secondary-text-color);
 }
 .control-main {
   height: 48px;
+  border-color: transparent;
   background: var(--primary-color);
   color: #0b0b0b;
   font-weight: 500;
 }
+/* The pill's own 1px divider border. */
 .control-secondary {
   height: 44px;
-  border: 1px solid var(--divider-color, var(--secondary-text-color));
   color: var(--primary-text-color);
 }
 .control[aria-disabled="true"] {
@@ -1787,14 +1791,7 @@ dialog > .viewer {
   padding: 0;
   background: none;
 }
-/* The head is for assistive technology there: the row stands by itself. */
-:is(.narrow, .split) .part-controls > .section-head {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
+/* The head is for assistive technology there (\`.visually-hidden\`): the row stands by itself. */
 :is(.narrow, .split) .control-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1809,14 +1806,7 @@ dialog > .viewer {
 :is(.narrow, .split) .control {
   height: 52px;
 }
-/* To the dock is only its icon on a phone; its name stays for assistive technology. */
-:is(.narrow, .split) .control-dock .control-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
+/* To the dock is only its icon on a phone (\`.visually-hidden\`); its name stays for assistive technology. */
 /* "This clean": the room and the share, 24px, a bar of the share, the tiles. */
 .this-clean-headline {
   display: flex;

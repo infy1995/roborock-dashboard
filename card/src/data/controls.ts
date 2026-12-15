@@ -106,10 +106,12 @@ export function callVacuum(hass: Hass, entityId: string, service: Service): Prom
 export interface Controls {
   /** The buttons with the pending calls applied. */
   buttons: ControlButtons;
-  /** The button whose call waits for core's state, if any. */
-  pending: ButtonKind | null;
+  /** The buttons whose call waits for core's state. */
+  pending: ReadonlySet<ButtonKind>;
   /** Whether any call is pending. */
   busy: boolean;
+  /** Whether the vacuum is in an error: no button, and the section says when Clean comes back. */
+  blocked: boolean;
   /** What a refused, failed or unconfirmed call may have done, until the state changes or the next tap. */
   notice: string | null;
   /** The tap of a button: ignored where the button is not there or is disabled. */
@@ -118,6 +120,8 @@ export interface Controls {
 
 /** Core's own answer to a robot that did not confirm: "Error while calling ...". */
 const UNCONFIRMED = /^Error while calling/;
+/** The code with which the websocket library rejects a call over a lost connection. */
+const CONNECTION_LOST = 3;
 
 const FAILED_KEY = {
   clean: 'controls.failed_start',
@@ -127,22 +131,36 @@ const FAILED_KEY = {
   end: 'controls.failed_dock',
 } as const;
 
+/**
+ * What a rejected call says. A robot that did not confirm and a connection that
+ * was lost while the call was in flight may both have carried it out: the
+ * notice says so. Any other error is a plain failure, without core's English
+ * words; the kind of it goes to the log.
+ */
 function noticeOf(error: unknown, kind: ButtonKind, t: Translate): [string, string] {
-  const message = (error as { message?: unknown } | null | undefined)?.message;
+  const { message, error: inner } = (error ?? {}) as { message?: unknown; error?: { code?: unknown } };
   if (typeof message === 'string' && UNCONFIRMED.test(message)) {
     return [t(FAILED_KEY[kind]), 'unconfirmed'];
   }
-  if (typeof message === 'string' && message !== '') {
-    return [t('controls.failed_other', { reason: message }), 'refused'];
+  if (inner?.code === CONNECTION_LOST || (typeof message === 'string' && /connection lost/i.test(message))) {
+    return [t(FAILED_KEY[kind]), 'connection lost'];
   }
-  return [t('controls.failed_plain'), 'no reason'];
+  return [t('controls.failed_plain'), typeof message === 'string' && message !== '' ? 'refused' : 'no reason'];
+}
+
+interface Call {
+  id: number;
+  kind: ButtonKind;
+  key: string;
 }
 
 /**
  * The controls of one vacuum. A button stays pending until the state of the
  * vacuum changes, or `PENDING_MS` after its call ended; while any call is
  * pending Clean and Resume are disabled, and Pause and the way to the dock stay
- * enabled except the one whose own call is pending. It lives in memory only.
+ * enabled except the one whose own call is pending. Each call has its own
+ * pending, its own timer and its own failure, so that two calls in flight
+ * never hide one another. It lives in memory only.
  */
 export function useControls(
   hass: Hass,
@@ -151,27 +169,31 @@ export function useControls(
   live: LiveState,
   t: Translate,
 ): Controls {
-  // The state the pending call or the notice belongs to: when it changes they go.
+  // The state the pending calls and the notice belong to: when it changes they go.
   const key = `${state}/${live.state ?? ''}`;
-  const [pending, setPending] = useState<{ kind: ButtonKind; key: string } | null>(null);
+  const [calls, setCalls] = useState<Call[]>([]);
   const [failure, setFailure] = useState<{ text: string; key: string } | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  // Which call a late answer or timer belongs to.
-  const call = useRef(0);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const counter = useRef(0);
+  useEffect(
+    () => () => {
+      timers.current.forEach(clearTimeout);
+    },
+    [],
+  );
+  useEffect(() => setCalls((old) => (old.every((call) => call.key === key) ? old : old.filter((call) => call.key === key))), [key]);
 
-  const kind = pending && pending.key === key ? pending.kind : null;
+  const kinds = new Set(calls.filter((call) => call.key === key).map((call) => call.kind));
   const base = controlState(state, live);
-  const busy = kind !== null;
+  const busy = kinds.size > 0;
   const buttons: ControlButtons = {
     main: base.main && {
       ...base.main,
-      disabled:
-        base.main.kind === 'pause' ? kind === 'pause' : base.main.disabled || busy,
+      disabled: base.main.kind === 'pause' ? kinds.has('pause') : base.main.disabled || busy,
     },
     dock: base.dock && {
       ...base.dock,
-      disabled: base.dock.disabled || kind === 'dock' || kind === 'end',
+      disabled: base.dock.disabled || kinds.has('dock') || kinds.has('end'),
     },
   };
 
@@ -184,38 +206,36 @@ export function useControls(
     if (!there || there.disabled) {
       return;
     }
-    const mine = ++call.current;
-    clearTimeout(timer.current);
+    const mine: Call = { id: ++counter.current, kind: pressed, key: now.key };
     setFailure(null);
-    setPending({ kind: pressed, key: now.key });
+    setCalls((old) => [...old, mine]);
     const service = SERVICE_OF[pressed];
     console.debug('roborock-dashboard-card: control %s: calling vacuum.%s', pressed, service);
-    const ended = () => {
-      if (call.current === mine) {
-        timer.current = setTimeout(() => setPending(null), PENDING_MS);
-      }
-    };
+    const drop = () => setCalls((old) => old.filter((call) => call.id !== mine.id));
     callVacuum(now.hass, now.entityId, service).then(
       () => {
         console.debug('roborock-dashboard-card: control %s: answered', pressed);
-        ended();
+        const timer = setTimeout(() => {
+          timers.current.delete(timer);
+          drop();
+        }, PENDING_MS);
+        timers.current.add(timer);
       },
       (error: unknown) => {
         const [text, why] = noticeOf(error, pressed, now.t);
         console.debug('roborock-dashboard-card: control %s: failed (%s)', pressed, why);
-        if (call.current === mine) {
-          // Nothing is sent again; the buttons follow core's state.
-          setPending(null);
-          setFailure({ text, key: now.key });
-        }
+        // Nothing is sent again; the buttons follow core's state.
+        drop();
+        setFailure({ text, key: now.key });
       },
     );
   };
 
   return {
     buttons,
-    pending: kind,
+    pending: kinds,
     busy,
+    blocked: state === 'error',
     notice: failure && failure.key === key ? failure.text : null,
     press,
   };
