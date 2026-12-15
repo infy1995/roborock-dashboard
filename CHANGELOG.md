@@ -11,7 +11,8 @@ changes bump the minor version.
 
 ### Added
 
-- **The state shows the room being cleaned**, as in "Cleaning · Kitchen": the
+- **The state shows the room being cleaned**, also while paused, as in
+  "Cleaning · Kitchen" or "Paused · Kitchen": the
   room of the clean's current step, the same that "This clean" names. A zone clean
   shows no room.
 - **Start, pause, resume and send the vacuum to the dock from the card.** The

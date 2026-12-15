@@ -145,9 +145,9 @@ export function Shell(props: {
   const history = useHistory(hass, entityId, limit, retries);
   const ready = live.status === 'ready' ? live.data : null;
   const facts = vacuumFacts(hass, entityId);
-  // The room of the clean's current step, the one "This clean" names: only while it cleans (a
-  // paused robot's step is not what it cleans now), and none in a zone clean.
-  const room = props.state === 'cleaning' && ready ? cleanTarget(ready, t).room : null;
+  // The room of the clean's current step, the one "This clean" names: only while it cleans or is
+  // paused, and none in a zone clean.
+  const room = (props.state === 'cleaning' || props.state === 'paused') && ready ? cleanTarget(ready, t).room : null;
   const stateWords = capitalize(props.stateText);
   const pillText = room ? t('header.state_room', { state: stateWords, room }) : stateWords;
   const buttons = useControls(

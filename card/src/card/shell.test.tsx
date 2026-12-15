@@ -229,6 +229,20 @@ describe('shell', () => {
       }
     });
 
+    it('names the room of a paused clean too, as the headline does', async () => {
+      expect(await pill('paused', {}, 'Paused')).toBe('Paused · Kitchen');
+      const { root, fake } = await show(PANELS, {}, { state: 'paused', stateText: 'Paused' });
+      await settle(() => fake.latest('live').send({ ...liveActive, room_id: 17 }));
+      const room = root.querySelector('.this-clean-room')!.textContent;
+      expect(root.querySelector('header .state-pill')!.textContent).toBe(`Paused · ${room}`);
+    });
+
+    it('says the plain state in a paused zone clean and in a paused clean without a room', async () => {
+      expect(await pill('paused', { room_id: 41, events: [] }, 'Paused')).toBe('Paused');
+      expect(await pill('paused', { room_id: null }, 'Paused')).toBe('Paused');
+      expect(await pill('paused', null, 'Paused')).toBe('Paused');
+    });
+
     it('says the plain state in a zone clean, which the headline calls Zone cleaning', async () => {
       expect(await pill('cleaning', { room_id: 41, events: [] })).toBe('Cleaning');
     });
@@ -239,7 +253,6 @@ describe('shell', () => {
     });
 
     it.each([
-      ['paused', 'Paused'],
       ['returning', 'Returning'],
       ['docked', 'Docked'],
       ['idle', 'Idle'],
