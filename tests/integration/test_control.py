@@ -460,6 +460,9 @@ async def test_a_control_s_timeout_does_not_count_in_the_request_pause(
     setup: Setup, allow: Callable[..., CommandRule]
 ) -> None:
     allow("app_segment_clean")
+    # Core's status says the robot takes photos: no photo request of ours is
+    # due, so what the controls do is all that could touch the pause.
+    assert await setup.poll() == []
     pause = setup.manager.photos.pause
     # One timeout of a photo already in the row: a control's timeout would make
     # it two, and an answer would break it.
@@ -581,6 +584,89 @@ async def test_a_background_history_read_is_abandoned(
     assert fill.cancelling() or fill.cancelled()
     assert f"Abandoning the record request of {SHORT}: control" in caplog.messages
     await setup.release()
+
+
+async def test_the_control_goes_only_once_the_abandoned_read_is_cancelled(
+    setup: Setup, allow: Callable[..., CommandRule], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Never two requests of ours at once: the history read cleans up first."""
+    allow("app_segment_clean")
+    setup.robot.ids = [OLDER]
+    assert await setup.hold("record") == [f"record {OLDER}"]
+    fill = setup.manager._history_task
+    assert fill is not None
+    robot_send = setup.robot.async_send
+    read_done: list[bool] = []
+
+    async def checked(command: str, params: Any) -> object:
+        read_done.append(fill.done())
+        return await robot_send(command, params)
+
+    monkeypatch.setattr(setup.robot, "async_send", checked)
+
+    assert await send(setup) == ControlResult("ok")
+
+    assert read_done == [True]
+    await setup.release()
+
+
+async def test_an_abandoned_read_that_does_not_end_makes_the_control_busy(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setattr(manager_module, "CONTROL_WAIT_SECONDS", 0.05)
+    allow("app_segment_clean")
+    gate = asyncio.Event()
+
+    async def stubborn() -> None:
+        try:
+            await asyncio.sleep(3600)
+        except asyncio.CancelledError:
+            await gate.wait()  # its own request is slow to be cancelled
+
+    read = asyncio.ensure_future(stubborn())
+    await steps()
+    setup.manager._history_task = read
+
+    assert await send(setup) == ControlResult("busy")
+
+    assert setup.robot.sent == []
+    assert setup.manager._history_task is None
+    assert (
+        LINE.format("rooms", "busy (abandoned history request in flight)")
+        in caplog.messages
+    )
+    gate.set()
+    await read
+
+
+async def test_core_lost_while_the_control_waited_too_long_is_unavailable(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Not busy: once core lost the vacuum, the read still in flight is moot."""
+    monkeypatch.setattr(manager_module, "CONTROL_WAIT_SECONDS", 0.05)
+    allow("app_segment_clean")
+    gate = asyncio.Event()
+    read = asyncio.ensure_future(gate.wait())
+    setup.manager._photo_task = read
+    waiting = started(setup)
+    await steps()
+
+    set_update_success(setup.core, False)
+
+    assert await waiting == ControlResult("unavailable")
+    assert setup.robot.sent == []
+    assert (
+        LINE.format("rooms", "unavailable (last core update failed)") in caplog.messages
+    )
+    gate.set()
+    await read
+    setup.manager._photo_task = None
 
 
 @pytest.mark.parametrize(
@@ -745,10 +831,10 @@ async def test_no_photo_starts_on_an_update_while_a_control_is_in_flight(
 
     assert await setup.poll() == []
 
-    await setup.release()
+    # The photos were due all along: they go as the slot is freed, one by one,
+    # without waiting for core's next update.
+    assert await setup.release() == [f"photo {photo_id}" for photo_id in IDS]
     assert await control_task == ControlResult("ok")
-    # The photos were due all along: the next update asks for them, one by one.
-    assert await setup.poll() == [f"photo {photo_id}" for photo_id in IDS]
 
 
 async def test_a_photo_that_ends_while_a_control_waits_chains_no_photo(
@@ -767,14 +853,15 @@ async def test_a_photo_that_ends_while_a_control_waits_chains_no_photo(
     setup.robot.gate = None
     setup.robot.held = set()
     assert await waiting == ControlResult("ok")
+    await setup.settle()
 
+    # The control went right after the photo; the next photos only after it,
+    # as the slot was freed.
     requests = setup.robot.requests
     assert requests[requests.index(f"photo {IDS[0]}") + 1 :] == [
-        "control app_segment_clean"
+        "control app_segment_clean",
+        *(f"photo {photo_id}" for photo_id in IDS[1:]),
     ]
-    await setup.settle()
-    # The next photos wait for core's next update.
-    assert await setup.poll() == [f"photo {photo_id}" for photo_id in IDS[1:]]
 
 
 async def test_a_vacuum_lost_while_the_control_waits_is_unavailable(
@@ -922,14 +1009,28 @@ async def test_the_requests_after_a_control_that_fail_are_logged(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """Each is logged on its own; one that fails holds the next ones not back."""
     allow("app_segment_clean")
-    monkeypatch.setattr(setup.manager, "_schedule_history", lambda: 1 / 0)
+    called: list[str] = []
+
+    def broken(name: str) -> Callable[..., None]:
+        def run(*_args: Any) -> None:
+            called.append(name)
+            raise ZeroDivisionError
+
+        return run
+
+    for name in ("_schedule", "_schedule_photos", "_schedule_history"):
+        monkeypatch.setattr(setup.manager, name, broken(name))
 
     assert await send(setup) == ControlResult("ok")
-    assert (
-        f"Requests of {SHORT} after the control skipped: ZeroDivisionError"
-        in caplog.messages
-    )
+    assert called == ["_schedule", "_schedule_photos", "_schedule_history"]
+    for kind in ("Live timeline read", "Obstacle photo request", "History request"):
+        assert (
+            f"{kind} of {SHORT} after the control skipped: ZeroDivisionError"
+            in caplog.messages
+        )
+    setup.manager._photo_failed = False
 
 
 # The source

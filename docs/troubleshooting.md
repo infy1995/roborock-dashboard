@@ -14,8 +14,9 @@ logger:
 
 Debug logging of the `roborock` library (for example the one turned on for the
 core Roborock integration) writes the robot's photo ids and the keys of the
-photo requests into the log. Treat such a log as private: do not attach it to an
-issue.
+photo requests into the log, and also the parameters of each command the
+integration sends to the vacuum on a control (such as the rooms or zones to
+clean). Treat such a log as private: do not attach it to an issue.
 
 ## Download diagnostics
 
@@ -181,7 +182,7 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Obstacle photo request of ...ABCD not sent: library has another photo channel` | The library found at once that it cannot ask for photos, so nothing was sent: the update may still send another request, and a tap abandons no request of the history. |
 | `Obstacle photo tap of ...ABCD: not found, not on the current map` | The obstacle left the map before it was asked for. |
 | `Control <action> of ...ABCD: not allowed` | A [control](websocket.md#roborock_dashboardcontrol) asked for an action that is not in the allowlist (none is yet); nothing was sent. `not allowed (built outside its rule)`: a row of the allowlist made no command, one it does not name or something that is no command; `not allowed (build failed: <error type>)`: the row failed. Nothing was sent. |
-| `Control <action> of ...ABCD: busy (<reason>)` | The control was not sent: `another control in flight`, `within 2 s of the last control`, or a read of the integration that was still in flight after 5 seconds (`live timeline read in flight`, `record on demand in flight`, `obstacle photo request in flight`, `past map request in flight`). |
+| `Control <action> of ...ABCD: busy (<reason>)` | The control was not sent: `another control in flight`, `within 2 s of the last control`, or a read of the integration that was still in flight after 5 seconds (`live timeline read in flight`, `record on demand in flight`, `abandoned history request in flight` (a background history read the control cancelled, whose request was not cancelled in time), `obstacle photo request in flight`, `past map request in flight`). After a control, `Live timeline read of ...ABCD after the control skipped: <error type>` and the same for `Obstacle photo request` and `History request` say that a request due then could not start. |
 | `Control <action> of ...ABCD: unavailable (<reason>)` | The control was not sent: `stopping`, `last core update failed` (also when it failed while the control waited), `not started: <error type>` or `features not read: <error type>`. |
 | `Control <action> of ...ABCD: refused (<reason>)` | The allowlist's row refused the control (`robot_busy`, `map_changed`, ...); nothing was sent. |
 | `Control <action> of ...ABCD: sent (<command>)` | One command of the control went through. |

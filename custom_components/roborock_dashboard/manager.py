@@ -2103,13 +2103,15 @@ class VacuumManager:
             return refusal
         self._control_pending = True
         try:
+            abandoned: asyncio.Task[Any] | None = None
             if self._history_task is not None and not self._history_on_demand:
+                abandoned = self._history_task
                 self._cancel_history("control")
-            reason = await self._control_wait()
+            reason = await self._control_wait(abandoned)
         except BaseException:
             self._control_release()
             raise
-        if reason is None and not self.core_available:
+        if not self._stopped and not self.core_available:
             # Core lost the vacuum while the control waited: nothing is sent.
             self._control_release()
             return ControlSlotRefusal("unavailable", "last core update failed")
@@ -2156,11 +2158,18 @@ class VacuumManager:
             )
         return None
 
-    def _control_waits_for(self) -> dict[str, asyncio.Task[Any]]:
-        """The requests in flight that a control waits for, by kind."""
+    def _control_waits_for(
+        self, abandoned: asyncio.Task[Any] | None = None
+    ) -> dict[str, asyncio.Task[Any]]:
+        """The requests in flight that a control waits for, by kind.
+
+        ``abandoned``: the background history request the control cancelled,
+        waited for until its own request is cancelled too.
+        """
         reads: tuple[tuple[str, asyncio.Task[Any] | None], ...] = (
             ("live timeline read", self._task),
             ("record on demand", self._history_task),
+            ("abandoned history request", abandoned),
             ("obstacle photo request", self._photo_task),
             ("past map request", self._map_task),
         )
@@ -2168,7 +2177,9 @@ class VacuumManager:
             kind: task for kind, task in reads if task is not None and not task.done()
         }
 
-    async def _control_wait(self) -> str | None:
+    async def _control_wait(
+        self, abandoned: asyncio.Task[Any] | None = None
+    ) -> str | None:
         """Wait for the reads in flight, bounded; ``None`` once none is left.
 
         Else why not: the first kind still in flight, or ``stopping``. Measured
@@ -2176,7 +2187,7 @@ class VacuumManager:
         """
         loop = asyncio.get_running_loop()
         end = loop.time() + CONTROL_WAIT_SECONDS
-        while not self._stopped and (pending := self._control_waits_for()):
+        while not self._stopped and (pending := self._control_waits_for(abandoned)):
             left = end - loop.time()
             if left <= 0:
                 return f"{next(iter(pending))} in flight"
@@ -2196,16 +2207,33 @@ class VacuumManager:
             self._control_done()
 
     def _control_done(self) -> None:
-        """A live read that is due, or the closing read, and the history go on.
+        """A live read that is due (or the closing read), a photo and the history go on.
 
-        At once, not with the next core update; photos and past maps wait for it.
+        At once, not with the next core update, in that order and under their
+        own gates; past maps wait for it.
         """
         try:
             self._schedule()
+        except Exception as err:  # as in a core update: log, never raise
+            _LOGGER.debug(
+                "Live timeline read of %s after the control skipped: %s",
+                short_id(self.duid),
+                type(err).__name__,
+            )
+        try:
+            self._schedule_photos()
+        except Exception as err:  # as in a core update: log, never raise
+            self._photo_failed = True
+            _LOGGER.debug(
+                "Obstacle photo request of %s after the control skipped: %s",
+                short_id(self.duid),
+                type(err).__name__,
+            )
+        try:
             self._schedule_history()
         except Exception as err:  # as in a core update: log, never raise
             _LOGGER.debug(
-                "Requests of %s after the control skipped: %s",
+                "History request of %s after the control skipped: %s",
                 short_id(self.duid),
                 type(err).__name__,
             )

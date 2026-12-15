@@ -559,7 +559,8 @@ message:
 | `failed` | The robot answered with an error. |
 
 While a control is in flight the integration starts no request of its own for
-that vacuum: a background request of the history is abandoned for it, the
+that vacuum: a background request of the history is abandoned for it (and the
+control goes only once that request is cancelled), the
 reads named under `busy` are waited for, and a record or a past map asked on
 demand, or a photo asked for an obstacle on the map, is refused meanwhile (`unavailable`,
 `busy` and `busy`). Nothing of a control counts towards the pause of photo and

@@ -1902,8 +1902,11 @@ async def test_a_map_that_ends_while_a_control_waits_starts_no_photo(
     setup.robot.gate = None
     setup.robot.held = set()
     assert await waiting == ControlResult("ok")
-
-    requests = setup.robot.requests
-    assert requests[requests.index(f"map {N1}") + 1 :] == ["control app_segment_clean"]
     await setup.settle()
-    assert requests[requests.index(f"map {N1}") + 1 :] == ["control app_segment_clean"]
+
+    # The control went right after the map; the photos only after it.
+    requests = setup.robot.requests
+    assert requests[requests.index(f"map {N1}") + 1 :] == [
+        "control app_segment_clean",
+        *(f"photo {photo_id}" for photo_id in IDS),
+    ]

@@ -133,18 +133,20 @@ vacuum for it (`VacuumManager.async_control`):
   `_record_blocker` (and so the history, a record on demand and a user's past
   map open), the photo gates, `_schedule_past_maps` and `_tap_busy` see it, so
   the done callbacks of the reads that end meanwhile start nothing;
-- a background history read is abandoned; a live read, a photo (background or
-  tap), a past map or a record on demand is waited for, at most
-  `CONTROL_WAIT_SECONDS` (5 s, on the event loop's clock), else the answer is
-  `busy`;
+- a background history read is abandoned and waited for until its own request
+  is cancelled too; it, a live read, a photo (background or tap), a past map or
+  a record on demand is waited for, at most `CONTROL_WAIT_SECONDS` (5 s, on the
+  event loop's clock), else the answer is `busy`; core that failed meanwhile
+  makes it `unavailable`, whatever was still in flight;
 - a second control, or one within `CONTROL_SPACING_SECONDS` (2 s) of the end of
   the last, is `busy`;
 - the commands run as a task of their own: a caller that goes away leaves them
   running, `async_stop` cancels them (a command not sent is dropped, one that
   was sent is not waited for and is answered `timeout`); `job_in_flight` says
   `control` while the slot is taken;
-- when it ends, `_control_done` lets a due live read (also the closing read)
-  and the history go at once, without waiting for core's next update;
+- when it ends, `_control_done` lets a due live read (also the closing read),
+  then a due photo and then the history go at once, each under its own gates,
+  without waiting for core's next update;
 - it takes no turn of the account-wide photo run;
 - the [pause of photo and map requests](#the-pause-of-photo-and-map-requests)
   does not hold a control back, and neither its answer nor its timeout counts
