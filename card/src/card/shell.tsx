@@ -125,7 +125,7 @@ export function Shell(props: {
   }, [fixed]);
   const latest = useRef(hass);
   latest.current = hass;
-  const [, reconnected] = useState(0);
+  const [epoch, reconnected] = useState(0);
   useEffect(() => {
     const onReady = () => {
       memory.stale = latest.current.states;
@@ -149,6 +149,7 @@ export function Shell(props: {
     props.state,
     { state: ready?.state ?? null, active: ready?.active ?? false },
     t,
+    epoch,
   );
   const map = mapName(hass, entityId, ready?.map_entity);
 

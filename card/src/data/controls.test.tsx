@@ -37,6 +37,9 @@ describe('controlState', () => {
     ['cleaning', 'mapping', false, ['pause', null]],
     ['error', 'error', false, [null, null]],
     ['unavailable', null, false, [null, null]],
+    // A stale live state of a vacuum that core now calls unavailable gives no button.
+    ['unavailable', 'going_to_wash_the_mop', true, [null, null]],
+    ['unavailable', 'mapping', false, [null, null]],
     ['unknown', null, false, [null, null]],
   ] as const)('%s / %s / active %s gives %j', (state, live, active, expected) => {
     expect(kinds(state, live, active)).toEqual(expected);
@@ -75,12 +78,14 @@ function Probe({
   hass,
   state,
   live = { state: null, active: false },
+  epoch = 0,
 }: {
   hass: Hass;
   state: string;
   live?: { state: string | null; active: boolean };
+  epoch?: number;
 }) {
-  latest = useControls(hass, VACUUM, state, live, t);
+  latest = useControls(hass, VACUUM, state, live, t, epoch);
   return null;
 }
 
@@ -373,5 +378,87 @@ describe('mapName of another device', () => {
       states: { 'image.a': { entity_id: 'image.a', state: 'x', attributes: { friendly_name: 'Attic' } } },
     });
     expect(mapName(hass, VACUUM, 'image.a')).toBeNull();
+  });
+});
+
+describe('useControls: what a change of state or of the connection keeps', () => {
+  let callService: ReturnType<typeof vi.fn>;
+  let hass: Hass;
+  const running = { state: 'cleaning', active: true };
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    callService = vi.fn();
+    hass = fakeHass({ callService: callService as Hass['callService'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  it('keeps Pause pending when the first live snapshot only fills in the same state', async () => {
+    callService.mockReturnValue(new Promise(() => {}));
+    const target = await mount(<Probe hass={hass} state="cleaning" />);
+    await press('pause');
+    await act(() => render(<Probe hass={hass} state="cleaning" live={running} />, target));
+    expect([...latest!.pending]).toEqual(['pause']);
+    await press('pause');
+    expect(callService).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears a pending call when the connection is ready again', async () => {
+    callService.mockResolvedValue(undefined);
+    const target = await mount(<Probe hass={hass} state="idle" />);
+    await press('clean');
+    await flush();
+    expect([...latest!.pending]).toEqual(['clean']);
+    await act(() => render(<Probe hass={hass} state="idle" epoch={1} />, target));
+    expect([...latest!.pending]).toEqual([]);
+    expect(latest!.buttons.main!.disabled).toBe(false);
+  });
+
+  it('keeps a pending call over a render that is no reconnect', async () => {
+    callService.mockReturnValue(new Promise(() => {}));
+    const target = await mount(<Probe hass={hass} state="idle" />);
+    await press('clean');
+    await act(() => render(<Probe hass={hass} state="idle" />, target));
+    expect([...latest!.pending]).toEqual(['clean']);
+  });
+
+  it('does not show an old failure when the vacuum comes back to the state it failed in', async () => {
+    callService.mockRejectedValue({ message: 'Error while calling start' });
+    const target = await mount(<Probe hass={hass} state="idle" />);
+    await press('clean');
+    await flush();
+    expect(latest!.notice).not.toBeNull();
+    await act(() => render(<Probe hass={hass} state="docked" />, target));
+    expect(latest!.notice).toBeNull();
+    await act(() => render(<Probe hass={hass} state="idle" />, target));
+    expect(latest!.notice).toBeNull();
+  });
+
+  it('drops a failure that settles after the vacuum left the state of its call', async () => {
+    let rejectCall!: (error: unknown) => void;
+    callService.mockReturnValue(new Promise((_, reject) => (rejectCall = reject)));
+    const target = await mount(<Probe hass={hass} state="idle" />);
+    await press('clean');
+    await act(() => render(<Probe hass={hass} state="docked" />, target));
+    await act(() => render(<Probe hass={hass} state="idle" />, target));
+    rejectCall({ message: 'Error while calling start' });
+    await flush();
+    expect(latest!.notice).toBeNull();
+  });
+
+  it('shows a failure that settles in the state of its call while another button is pending', async () => {
+    let rejectEnd!: (error: unknown) => void;
+    callService.mockReturnValueOnce(new Promise((_, reject) => (rejectEnd = reject)));
+    callService.mockReturnValue(new Promise(() => {}));
+    await mount(<Probe hass={hass} state="cleaning" live={running} />);
+    await press('end');
+    await press('pause');
+    rejectEnd({ message: 'Error while calling return_to_base' });
+    await flush();
+    expect(latest!.notice).not.toBeNull();
   });
 });

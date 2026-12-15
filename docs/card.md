@@ -25,9 +25,9 @@ entity: vacuum.my_vacuum
 ```
 
 `entity` is the one setting you need. A card added with an earlier version has
-none and asks you to choose a vacuum. `controls: false` hides every control (see
-[Controls](#controls)), for a dashboard that only shows; the card editor has the
-same switch, "Show the controls".
+none and asks you to choose a vacuum. `controls: false` hides every control of the vacuum (see
+[Controls](#controls)); saved photos can still be starred and deleted. The card
+editor has the same switch, "Show the controls".
 
 ## Look
 
@@ -87,7 +87,7 @@ names what it does.
 | Docked | Clean: whole home (with several maps, the map: "Clean: whole home, Ground floor"); To the dock, off |
 | Idle away from the dock | Clean; To the dock |
 | Cleaning | Pause; End and go to the dock, which ends the clean |
-| Paused | Resume; End and go to the dock |
+| Paused | Resume; End and go to the dock (only Resume when no clean is open, or while the robot's own state has not arrived) |
 | Returning to the dock | Pause (Resume goes on to the dock where core reports a pause) |
 | Updating, emptying the bin, washing the mop | Clean and To the dock, off |
 | On its way to wash the mop | Pause; End and go to the dock |

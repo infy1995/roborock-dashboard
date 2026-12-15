@@ -280,7 +280,7 @@ async def test_wait_in_vain_says_what_it_waited_for(
 async def test_core_services_of_the_card_reach_the_robot(
     hass: HomeAssistant, simulated: Simulated
 ) -> None:
-    """The three services the card calls send the writes listed as `core on tap`.
+    """The three services the card calls (start, pause, return to base) send the writes listed as `core on tap`.
 
     Nothing of ours writes (``test_only_read_only_commands`` holds every command
     of a whole clean to the reads), so these names reach the robot only through
@@ -289,8 +289,11 @@ async def test_core_services_of_the_card_reach_the_robot(
     target = {"entity_id": simulated.vacuum_entity_id}
     sent = simulated.vacuum.sent
     assert not any(m in WRITES for m, _ in sent)
+    # The simulator has no handler for a pause of its own: a plain answer, as a robot gives.
+    simulated.vacuum.handle("app_pause", lambda params: "ok")
     await hass.services.async_call("vacuum", "start", target, blocking=True)
+    await hass.services.async_call("vacuum", "pause", target, blocking=True)
     await hass.services.async_call("vacuum", "return_to_base", target, blocking=True)
     methods = [method for method, _ in sent if method in WRITES]
-    assert methods == ["app_start", "app_charge"]
+    assert methods == ["app_start", "app_pause", "app_charge"]
     check_received(simulated.vacuum)

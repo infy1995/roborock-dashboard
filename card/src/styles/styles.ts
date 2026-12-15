@@ -1769,11 +1769,7 @@ dialog > .viewer {
 .control-secondary[aria-disabled="true"] {
   color: var(--disabled-text-color, var(--secondary-text-color));
 }
-/* What waits keeps its look, only dimmer, with a ring that turns. */
-.control-main[aria-busy="true"] {
-  background: color-mix(in srgb, var(--primary-color) 45%, transparent);
-  color: #0b0b0b;
-}
+/* What waits keeps its look, the same ink on the same fill (4.5:1), with a ring that turns. */
 .control-spinner {
   animation: control-turn 1s linear infinite;
 }

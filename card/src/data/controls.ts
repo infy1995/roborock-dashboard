@@ -66,7 +66,9 @@ const end = (): ControlButton => ({ kind: 'end', disabled: false });
  */
 export function controlState(vacuum: string, live: LiveState): ControlButtons {
   const name = live.state;
-  if (vacuum === 'error') {
+  // No button where nothing can start, and none for a vacuum core cannot reach,
+  // whatever stale live state is still held.
+  if (vacuum === 'error' || vacuum === 'unavailable') {
     return { main: null, dock: null };
   }
   // Building a map can be paused, and nothing else.
@@ -148,10 +150,24 @@ function noticeOf(error: unknown, kind: ButtonKind, t: Translate): [string, stri
   return [t('controls.failed_plain'), typeof message === 'string' && message !== '' ? 'refused' : 'no reason'];
 }
 
-interface Call {
+/** The state a call or a failure was made in: it belongs to it until core's state changes or the connection is ready again. */
+interface Moment {
+  state: string;
+  /** The robot's finer state, '' while the live payload has not come (it may still fill in). */
+  live: string;
+  epoch: number;
+}
+
+interface Call extends Moment {
   id: number;
   kind: ButtonKind;
-  key: string;
+}
+
+/** Whether the moment still holds: the same core state and connection, and the same finer state unless it was not yet known. */
+function holds(moment: Moment, now: Moment): boolean {
+  return (
+    moment.state === now.state && moment.epoch === now.epoch && (moment.live === '' || moment.live === now.live)
+  );
 }
 
 /**
@@ -168,11 +184,14 @@ export function useControls(
   state: string,
   live: LiveState,
   t: Translate,
+  epoch = 0,
 ): Controls {
-  // The state the pending calls and the notice belong to: when it changes they go.
-  const key = `${state}/${live.state ?? ''}`;
+  // The state the pending calls and the notice belong to: when core's state
+  // changes, or the connection is ready again, they go; a live payload that only
+  // fills in the same state does not end them.
+  const now: Moment = { state, live: live.state ?? '', epoch };
   const [calls, setCalls] = useState<Call[]>([]);
-  const [failure, setFailure] = useState<{ text: string; key: string } | null>(null);
+  const [failure, setFailure] = useState<(Moment & { text: string }) | null>(null);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const counter = useRef(0);
   useEffect(
@@ -181,9 +200,14 @@ export function useControls(
     },
     [],
   );
-  useEffect(() => setCalls((old) => (old.every((call) => call.key === key) ? old : old.filter((call) => call.key === key))), [key]);
+  const moment = `${now.state}/${now.live}/${now.epoch}`;
+  useEffect(() => {
+    // What no longer holds goes for good, so that it does not come back with the state.
+    setCalls((old) => (old.every((call) => holds(call, now)) ? old : old.filter((call) => holds(call, now))));
+    setFailure((old) => (old && !holds(old, now) ? null : old));
+  }, [moment]);
 
-  const kinds = new Set(calls.filter((call) => call.key === key).map((call) => call.kind));
+  const kinds = new Set(calls.filter((call) => holds(call, now)).map((call) => call.kind));
   const base = controlState(state, live);
   const busy = kinds.size > 0;
   const buttons: ControlButtons = {
@@ -197,8 +221,8 @@ export function useControls(
     },
   };
 
-  const latest = useRef({ buttons, hass, entityId, key, t });
-  latest.current = { buttons, hass, entityId, key, t };
+  const latest = useRef({ buttons, hass, entityId, now, t, calls });
+  latest.current = { buttons, hass, entityId, now, t, calls };
 
   const press = (pressed: ButtonKind) => {
     const now = latest.current;
@@ -206,7 +230,7 @@ export function useControls(
     if (!there || there.disabled) {
       return;
     }
-    const mine: Call = { id: ++counter.current, kind: pressed, key: now.key };
+    const mine: Call = { ...now.now, id: ++counter.current, kind: pressed };
     setFailure(null);
     setCalls((old) => [...old, mine]);
     const service = SERVICE_OF[pressed];
@@ -225,8 +249,13 @@ export function useControls(
         const [text, why] = noticeOf(error, pressed, now.t);
         console.debug('roborock-dashboard-card: control %s: failed (%s)', pressed, why);
         // Nothing is sent again; the buttons follow core's state.
+        const alive = latest.current.calls.some((call) => call.id === mine.id);
         drop();
-        setFailure({ text, key: now.key });
+        // Only where it was made: a call that was dropped meanwhile (the vacuum left
+        // its state, or the connection came back) says nothing now.
+        if (alive) {
+          setFailure({ ...mine, text });
+        }
       },
     );
   };
@@ -236,7 +265,7 @@ export function useControls(
     pending: kinds,
     busy,
     blocked: state === 'error',
-    notice: failure && failure.key === key ? failure.text : null,
+    notice: failure && holds(failure, now) ? failure.text : null,
     press,
   };
 }
