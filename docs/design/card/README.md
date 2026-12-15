@@ -80,11 +80,13 @@ Each board has a stage, in the table below and in [boards.json](boards.json):
 - `redesign`: the approved target, being built; the card does not show it yet;
 - `later`: a later stage.
 
-## Later stages
+## State pill
 
 The state pill names a room only while the vacuum cleans ("Cleaning · Hallway"
 on the `now-cleaning-*` boards, built): without a map (`now-no-map-*`) it names
 no room, as core has no position then, and a paused clean says just "Paused".
+
+## Later stages
 
 Some boards show regions that come in a later stage. They are the target, but
 the card does not have them yet, so a comparison skips them:
