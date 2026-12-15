@@ -1030,6 +1030,7 @@ async def test_the_requests_after_a_control_that_fail_are_logged(
             f"{kind} of {SHORT} after the control skipped: ZeroDivisionError"
             in caplog.messages
         )
+    assert setup.manager._photo_failed
     setup.manager._photo_failed = False
 
 

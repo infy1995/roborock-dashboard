@@ -2091,12 +2091,13 @@ class VacuumManager:
         One control at a time, and the next only ``CONTROL_SPACING_SECONDS``
         after the last ended. The slot is taken as the control arrives, before
         any wait: from then on no read of ours starts. A background history
-        request is abandoned; a live read, a photo (background or tap), a past
-        map or a record on demand is waited for, at most
-        ``CONTROL_WAIT_SECONDS`` (a wait on the user's request, not a timer),
-        else the answer is ``busy``. The pause of photo and map requests does
-        not hold a control back, and nothing of a control counts in it: the job
-        sends through the source, never through the photo collector. A caller
+        request is abandoned, and the control waits for it to end; a live read,
+        a photo (background or tap), a past map or a record on demand is waited
+        for, all within the same ``CONTROL_WAIT_SECONDS`` budget (a wait on the
+        user's request, not a timer), else the answer is ``busy``. The pause of
+        photo and map requests does not hold a control back, and nothing of a
+        control counts in it: the job sends through the source, never through
+        the photo collector. A caller
         that goes away while the job runs leaves it running; a stop cancels it.
         """
         if (refusal := self._control_refusal()) is not None:
