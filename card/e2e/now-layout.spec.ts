@@ -89,7 +89,7 @@ for (const state of ['idle', 'cleaning'] as const) {
   test(`Polish at 360 px does not scroll sideways, ${state}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 360, height: 800 });
     const card = await open(page, { lang: 'pl', state });
-    await expect(card.locator('.zone-list h3').first()).toHaveText(
+    await expect(card.locator(state === 'idle' ? '.zone-list .part-station h3' : '.zone-list .part-this-clean h3')).toHaveText(
       state === 'idle' ? 'Stacja' : /^To sprzątanie, od /,
     );
     expect(await sideways(page)).toBe(false);
@@ -299,4 +299,30 @@ test('the cleans before the last one keep the result icon on the right of a long
   );
   // The icon at the right edge, after the day and time and the text, the time on one line.
   expect(place).toEqual(place.map(() => [0, true, true, true, true]));
+});
+
+test('on a phone the action buttons sit right under the map and are not covered', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const card = await open(page, { state: 'cleaning' });
+  const map = await box(card.locator('.map-frame').first());
+  const row = card.locator('.control-row');
+  const place = await box(row);
+  // Right under the map, before "This clean", and as wide as the card.
+  expect(place.y).toBeGreaterThanOrEqual(map.y + map.height);
+  expect(place.y - (map.y + map.height)).toBeLessThanOrEqual(24);
+  expect(place.y).toBeLessThan((await box(card.locator('.part-this-clean'))).y);
+  // Each button is what a touch at its middle hits, and none is shorter than 44 px.
+  for (const control of await card.locator('.control').all()) {
+    const { x, y, width, height } = await box(control);
+    expect(height).toBeGreaterThanOrEqual(44);
+    const hit = await control.evaluate(
+      (button, [px, py]) => {
+        const top = (button.getRootNode() as ShadowRoot).elementFromPoint(px, py);
+        return top === button || button.contains(top);
+      },
+      [x + width / 2, y + height / 2],
+    );
+    expect(hit).toBe(true);
+  }
+  expect(await sideways(page)).toBe(false);
 });

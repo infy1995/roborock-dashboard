@@ -123,10 +123,13 @@ const warningName = (warning: Warning) => ('key' in warning ? warning.key : `${w
 /** The warnings, first in List (above the map on a phone). Nothing without one. */
 export function Warnings({
   warnings,
+  notices = [],
   t,
   memory,
 }: {
   warnings: readonly Warning[];
+  /** What a control that was refused or failed may have done (data/controls.ts). */
+  notices?: readonly string[];
   t: Translate;
   /** What the card keeps of the vacuum, with which what was logged is kept. */
   memory: object;
@@ -135,7 +138,7 @@ export function Warnings({
   useEffect(() => {
     sayOnChange(memory, 'roborock-dashboard-card: warnings shown: %s', said);
   }, [said, memory]);
-  if (warnings.length === 0) {
+  if (warnings.length === 0 && notices.length === 0) {
     return null;
   }
   return (
@@ -152,6 +155,12 @@ export function Warnings({
             </li>
           );
         })}
+        {notices.map((text) => (
+          <li key={text} role="status">
+            <Icon name="warning" size={20} />
+            <span>{text}</span>
+          </li>
+        ))}
       </ul>
     </Section>
   );

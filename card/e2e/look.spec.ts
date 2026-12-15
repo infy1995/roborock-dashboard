@@ -30,8 +30,16 @@ const look = (panel: Element) => {
     'padding-left',
     'padding-right',
   ];
+  // The action row of a phone (the Clean section without its frame, as its board
+  // draws it) is a row of buttons there, not a section.
+  // It has no frame either: a border on it would not be caught below.
+  const phoneRowBorders = [...panel.querySelectorAll('.part-controls')]
+    .filter((element) => getComputedStyle(element).paddingTop === '0px')
+    .map((element) => getComputedStyle(element).borderTopWidth + getComputedStyle(element).borderBottomWidth);
   const sections = [...panel.querySelectorAll('section, .section')].filter(
-    (element) => element.getClientRects().length > 0,
+    (element) =>
+      element.getClientRects().length > 0 &&
+      !(element.matches('.part-controls') && getComputedStyle(element).paddingTop === '0px'),
   );
   // A frame of its own: four visible borders on what is not a section.
   const OWN = ['button', '.map-view', '.map-pin', '.photo-tile', '.photo-frame', 'dialog'];
@@ -48,6 +56,7 @@ const look = (panel: Element) => {
   });
   return {
     count: sections.length,
+    phoneRowBorders,
     radius: [...new Set(sections.map((element) => getComputedStyle(element).borderTopLeftRadius))],
     framed: framed.map((element) => `${element.tagName}.${element.className}`),
     // A section element is the shared one.
@@ -154,6 +163,7 @@ for (const [state, theme] of [
       // No border and 16px of padding, in every section, the warnings too.
       expect(seen.frames[0], name).toBe('0px 0px 0px 0px none 12px 16px 16px 16px');
       expect(seen.framed, name).toEqual([]);
+      expect(seen.phoneRowBorders.filter((width) => width !== '0px0px'), name).toEqual([]);
       // One fill: the card's colour mixed a little towards its text.
       expect(seen.fills, name).toEqual([seen.section]);
       // ... and stands apart from the card, in light and dark: at least 1.1:1.

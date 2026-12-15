@@ -1,4 +1,5 @@
 import { render } from 'preact';
+import { act } from 'preact/test-utils';
 import commands from '../../../tests/fixtures/websocket/commands.json';
 import historyExample from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
@@ -1088,5 +1089,69 @@ describe('shell and the map of a past clean', () => {
     expect(memory.pastMapZoom).toEqual({ places: new Map(), volatile: true });
     expect(memory.pastMapShape).toEqual({});
     expect(memories.every((one) => one.pastMapShape === data.pastMapShape)).toBe(true);
+  });
+});
+
+describe('the controls of the shell', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function Probe({ data }: PanelProps) {
+    return (
+      <div>
+        <p>{data.controls ? data.controls.cleanLabel : 'no controls'}</p>
+        <i>{data.controls ? [...data.controls.pending].join() : ''}</i>
+        <button onClick={() => data.controls?.press('pause')}>press</button>
+      </div>
+    );
+  }
+  const probe: PanelDef[] = [{ id: 'now', titleKey: 'panel.now', icon: 'now', component: Probe }];
+
+  async function mountWith(more: { controls?: boolean; state?: string; hass?: Partial<Hass> }) {
+    const callService = vi.fn().mockResolvedValue(undefined);
+    const fake = fakeConnection();
+    const hass = fakeHass({ callService, connection: fake.connection, ...more.hass });
+    const root = await mount(
+      <Shell
+        hass={hass}
+        entityId={VACUUM}
+        name="Robot"
+        state={more.state ?? 'cleaning'}
+        stateText="Cleaning"
+        panels={probe}
+        t={createTranslator('en')}
+        {...(more.controls === undefined ? {} : { controls: more.controls })}
+      />,
+    );
+    return { root, callService, fake };
+  }
+
+  it('gives the panels the controls, and calls nothing until a tap', async () => {
+    const { root, callService } = await mountWith({});
+    expect(texts(root, '.panel p')).toEqual(['Clean: whole home']);
+    expect(callService).not.toHaveBeenCalled();
+    await act(() => button(root, 'press')!.click());
+    expect(callService).toHaveBeenCalledExactlyOnceWith('vacuum', 'pause', {}, { entity_id: VACUUM }, false);
+  });
+
+  it('ends a pending call when the connection is ready again', async () => {
+    const { root, callService, fake } = await mountWith({});
+    await act(() => button(root, 'press')!.click());
+    expect(texts(root, '.panel i')).toEqual(['pause']);
+    await settle(fake.reconnect);
+    expect(texts(root, '.panel i')).toEqual(['']);
+    expect(callService).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives none with the card option controls: false', async () => {
+    const { root, callService } = await mountWith({ controls: false });
+    expect(texts(root, '.panel p')).toEqual(['no controls']);
+    await act(() => button(root, 'press')!.click());
+    // A panel cannot press what it was not given.
+    expect(callService).not.toHaveBeenCalled();
   });
 });

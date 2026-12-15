@@ -494,8 +494,10 @@ What the card does today, in every panel:
 
 ## Controls
 
-The card has no controls yet. These are the rules of the controls, which the
-pull requests that add them keep; where each control stands is in
+The card has the controls of the first path (start, pause, resume and the way to
+the dock, `card/src/ui/controls.tsx` and `card/src/data/controls.ts`); the
+station's buttons, settings, rooms and zones come in later pull requests. These
+are the rules of the controls, which the pull requests that add them keep; where each control stands is in
 [the boards' README](docs/design/card/README.md#the-controls).
 
 - **Two paths.** Start, pause, resume, to the dock and the station's actions
@@ -518,7 +520,7 @@ pull requests that add them keep; where each control stands is in
 - **The gates** follow the Roborock app. No Clean or Resume while the robot is
   updating, building a map, emptying the bin, washing the mop, going to wash or
   in error: during dock work Clean and To the dock stay, disabled; in error they
-  are hidden. Updating, building a map and an error dim What to clean and the
+  are hidden, and the section says when Clean comes back. Updating, building a map and an error dim What to clean and the
   settings. To the dock is disabled while the robot is docked; while it returns
   there is Pause only; while it goes to wash the running form stays, with Pause
   and no Resume. Without any map only the whole home can be cleaned. A station

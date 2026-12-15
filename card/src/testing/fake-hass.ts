@@ -93,6 +93,7 @@ export function fakeHass(overrides: Partial<Hass> = {}): Hass {
     language: 'en',
     formatEntityState: ({ state }) => state.charAt(0).toUpperCase() + state.slice(1),
     callWS: vi.fn() as Hass['callWS'],
+    callService: vi.fn(() => Promise.resolve()) as Hass['callService'],
     connection: fakeConnection().connection,
     ...overrides,
   };

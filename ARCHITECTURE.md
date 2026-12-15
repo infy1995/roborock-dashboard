@@ -83,9 +83,10 @@ card tap on a map obstacle -> websocket -> VacuumManager -> PhotoCollector
 
 ### Writes to the vacuum
 
-Nothing writes yet: every request above only reads. This is the approved design
-of the writes, whose parts land with later pull requests, each of which turns
-its part here into what the code does. The rules are in
+The requests above only read. The first path of the writes is built (the card's
+start, pause, resume and the way to the dock); the second is the approved
+design, whose parts land with later pull requests, each of which turns its part
+here into what the code does. The rules are in
 [AGENTS.md](AGENTS.md#scope-and-safety), the card's side in
 [FRONTEND.md](FRONTEND.md#controls).
 
@@ -103,7 +104,11 @@ settings, passes, rooms, zones:
        -> source.py -> core's properties_api.command.send -> robot
 ```
 
-The first path is what Home Assistant's own vacuum card does: core sends the
+The first path is what Home Assistant's own vacuum card does (in the card,
+`card/src/data/controls.ts`: `useControls` calls `hass.callService` on a tap
+only, with `notifyOnError: false` so that the only notice is ours, in the
+warnings, and the buttons wait for core's state; `card/src/ui/controls.tsx`
+draws them): core sends the
 app's commands, refreshes its status and reports a robot that does not answer
 as a Home Assistant error. It adds no request of ours, so nothing of the
 integration's request rules changes for it.

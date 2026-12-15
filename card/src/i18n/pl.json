@@ -448,5 +448,18 @@
   "part.dock_brush": "Szczotka stacji",
   "part.strainer": "Sitko stacji",
   "part.used_of": "zużycie {used} h z {life} h",
-  "part.replace": "Do wymiany"
+  "part.replace": "Do wymiany",
+  "controls.title": "Sprzątanie",
+  "controls.clean": "Sprzątaj: cały dom",
+  "controls.clean_map": "Sprzątaj: cały dom, {map}",
+  "controls.pause": "Wstrzymaj",
+  "controls.resume": "Wznów",
+  "controls.dock": "Do stacji",
+  "controls.end": "Zakończ i wróć do stacji",
+  "controls.failed_start": "Robot nie potwierdził uruchomienia; mógł je wykonać.",
+  "controls.failed_pause": "Robot nie potwierdził wstrzymania; mógł je wykonać.",
+  "controls.failed_dock": "Robot nie potwierdził powrotu do stacji; mógł go wykonać.",
+  "controls.failed_plain": "Nie udało się wysłać polecenia.",
+  "editor.controls": "Pokaż przyciski sterowania",
+  "controls.error": "Sprzątanie wróci, gdy błąd zostanie usunięty."
 }

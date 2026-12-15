@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import type { PanelProps } from '../../card/panels';
 import type { RecordSummary } from '../../data/types';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
+import { ControlsSection } from '../../ui/controls';
 import { MapPicture } from '../../ui/map-picture';
 import { NoMapLine } from '../../ui/no-map-line';
 import { ErrorNotice, Notice } from '../../ui/notice';
@@ -219,7 +220,13 @@ function NowZones(
       list={
         <>
           {/* Always there, so that a warning that comes or goes moves nothing after it in the tree. */}
-          <Warnings warnings={data.facts.warnings} t={t} memory={data.photoChanges} />
+          <Warnings
+            warnings={data.facts.warnings}
+            notices={data.controls?.notice ? [data.controls.notice] : []}
+            t={t}
+            memory={data.photoChanges}
+          />
+          {data.controls && <ControlsSection controls={data.controls} clean={data.controls.cleanLabel} t={t} />}
           {cleaning ? (
             <ThisClean live={live} facts={data.facts} state={data.stateText} t={t} language={language} />
           ) : (

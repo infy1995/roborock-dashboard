@@ -124,7 +124,9 @@ header {
   font-weight: 500;
 }
 /* The word that only assistive technology reads. */
-.visually-hidden {
+.visually-hidden,
+:is(.narrow, .split) .part-controls > .section-head,
+:is(.narrow, .split) .control-dock .control-label {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1065,7 +1067,7 @@ dialog > .viewer {
 }
 /* The filters of Photos on a phone are pills too, the small variant
    (photos-phone): 13px, 14px at the sides, 6px between name and count. */
-.pill, :is(.narrow, .split) .photo-filter {
+.pill, :is(.narrow, .split) .photo-filter, .control {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1700,6 +1702,9 @@ dialog > .viewer {
 :is(.narrow, .split) .zones .zone-stage > * {
   order: 1;
 }
+:is(.narrow, .split) .zones .part-controls {
+  order: 2;
+}
 :is(.narrow, .split) .zones .part-this-clean {
   order: 2;
 }
@@ -1721,6 +1726,90 @@ dialog > .viewer {
 :is(.narrow, .split) .zones .part-totals {
   order: 8;
 }
+/* The Clean section: the buttons that start, pause, resume and send the vacuum
+   to the dock. A button is never \`disabled\` (that would take its focus away),
+   so the stylesheet draws \`aria-disabled\`, and \`aria-busy\` for the one whose call
+   waits. In List the buttons are stacked, 48px and 44px high; on a phone they
+   are a row of 52px under the map, with To the dock a round icon beside Clean. */
+.control-row {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* The box of a pill (see \`.pill\`), centred, with 12px at both sides. */
+.control {
+  justify-content: center;
+  padding: 0 12px;
+  text-align: center;
+}
+/* The note of a section where nothing can start. */
+.control-note {
+  margin: 0;
+  color: var(--secondary-text-color);
+}
+.control-main {
+  height: 48px;
+  border-color: transparent;
+  background: var(--primary-color);
+  color: #0b0b0b;
+  font-weight: 500;
+}
+/* The pill's own 1px divider border. */
+.control-secondary {
+  height: 44px;
+  color: var(--primary-text-color);
+}
+.control[aria-disabled="true"] {
+  cursor: default;
+}
+.control-main[aria-disabled="true"] {
+  background: var(--rr-tile);
+  color: var(--disabled-text-color, var(--secondary-text-color));
+}
+.control-secondary[aria-disabled="true"] {
+  color: var(--disabled-text-color, var(--secondary-text-color));
+}
+/* What waits keeps its look, the same ink on the same solid fill (4.5:1; it also
+   carries aria-disabled, which this overrides), with a ring that turns. */
+.control-main[aria-busy="true"] {
+  background: var(--primary-color);
+  color: #0b0b0b;
+}
+.control-spinner {
+  animation: control-turn 1s linear infinite;
+}
+@keyframes control-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .control-spinner {
+    animation: none;
+  }
+}
+:is(.narrow, .split) .part-controls {
+  padding: 0;
+  background: none;
+}
+/* The head is for assistive technology there (\`.visually-hidden\`): the row stands by itself. */
+:is(.narrow, .split) .control-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+:is(.narrow, .split) .control-row.has-dock {
+  grid-template-columns: minmax(0, 1fr) 52px;
+}
+/* The main button takes what its name needs (at least 112px), the end button the rest,
+   so that "End and go to the dock" stays on one line down to 360px. */
+:is(.narrow, .split) .control-row.has-end {
+  grid-template-columns: minmax(112px, auto) minmax(0, 1fr);
+}
+:is(.narrow, .split) .control {
+  height: 52px;
+}
+/* To the dock is only its icon on a phone (\`.visually-hidden\`); its name stays for assistive technology. */
 /* "This clean": the room and the share, 24px, a bar of the share, the tiles. */
 .this-clean-headline {
   display: flex;

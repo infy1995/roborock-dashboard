@@ -3,6 +3,7 @@ import history from '../../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
 import type { DashboardData, Nav, PanelProps } from '../../card/panels';
+import { controlState } from '../../data/controls';
 import type { VacuumFacts } from '../../data/facts';
 import { PhotoChanges } from '../../data/photo-changes';
 import type { HistoryPayload, LivePayload, RecordSummary, TimelineEvent } from '../../data/types';
@@ -102,7 +103,7 @@ async function show(
 
 const headline = (root: ParentNode) => root.querySelector('.this-clean-room')?.textContent;
 const labels = (root: ParentNode) => texts(root, '.step-label');
-const BLOCKS = ['now-warnings', 'this-clean', 'station', 'previous-cleans', 'parts', 'totals', 'map-frame', 'no-map', 'steps', 'last-clean'];
+const BLOCKS = ['now-warnings', 'controls', 'this-clean', 'station', 'previous-cleans', 'parts', 'totals', 'map-frame', 'no-map', 'steps', 'last-clean'];
 /** The classes that name the blocks of each zone, in the order of the page. */
 const zones = (root: ParentNode) =>
   ['list', 'stage', 'details'].map((zone) =>
@@ -823,5 +824,50 @@ describe('what the zones tell the stylesheet', () => {
     expect([list(zones).classList.contains('crowded'), details(zones).classList.contains('cramped')]).toEqual([false, false]);
     expect(list(zones).style.getPropertyValue('--warnings-room')).toBe('');
     expect(zones.style.getPropertyValue('--details-floor')).toBe('');
+  });
+});
+
+describe('the controls in Now', () => {
+  const withControls = (state: string, notice: string | null = null): Partial<DashboardData> => ({
+    controls: {
+      buttons: controlState(state, { state: null, active: state === 'cleaning' }),
+      pending: new Set(),
+      busy: false,
+      blocked: false,
+      notice,
+      press: vi.fn(),
+      cleanLabel: 'Clean: whole home',
+    },
+  });
+
+  it('puts the Clean section first in List, right after the warnings', async () => {
+    const facts = { ...noFacts(), warnings: [{ key: 'dirty_water_full' } as const] };
+    const { root } = await show({ ...withControls('docked'), facts }, {}, 'en', { form: 'wide' });
+    expect(zones(root)[0].slice(0, 3)).toEqual(['now-warnings', 'controls', 'this-clean']);
+  });
+
+  it('draws no Clean section where the option hides the controls, or the card has none', async () => {
+    for (const controls of [null, undefined]) {
+      const { root } = await show({ controls });
+      expect(root.querySelector('.controls')).toBeNull();
+    }
+  });
+
+  it('shows a notice of a control in the warnings, first in List, and nothing without one', async () => {
+    const { root } = await show(withControls('idle', "The vacuum didn't confirm starting; it may have done it."));
+    const first = root.querySelector('.zone-list')!.firstElementChild!;
+    expect(first.classList.contains('now-warnings')).toBe(true);
+    expect(texts(first, 'li')).toEqual(["The vacuum didn't confirm starting; it may have done it."]);
+    expect(first.querySelector('li')?.getAttribute('role')).toBe('status');
+    const calm = await show(withControls('idle'));
+    expect(calm.root.querySelector('.now-warnings')).toBeNull();
+  });
+
+  it('puts the notice after the warnings of core, in the same group', async () => {
+    const { root } = await show({
+      ...withControls('idle', 'Notice'),
+      facts: { ...noFacts(), warnings: [{ key: 'dirty_water_full' }] },
+    });
+    expect(texts(root, '.now-warnings li')).toEqual(['Dirty water tank full', 'Notice']);
   });
 });

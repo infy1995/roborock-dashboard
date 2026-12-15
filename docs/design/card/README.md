@@ -85,15 +85,16 @@ Each board has a stage, in the table below and in [boards.json](boards.json):
 Some boards show regions that come in a later stage. They are the target, but
 the card does not have them yet, so a comparison skips them:
 
-- the controls, placed as [The controls](#the-controls) below says: the Clean
-  section of List (Clean, Whole home, Rooms, Zones, the settings, To the dock)
-  in `now-docked-wide`, `now-docked-medium`, `now-docked-cramped-medium` and
-  `now-docked-zones-wide`, and in its running form (Suction, Water, Pause, End
-  and go to the dock) in `now-cleaning-wide`, `now-cleaning-medium`,
-  `now-cleaning-section-wide`, `now-cleaning-rooms-wide` and
-  `now-no-map-medium`;
-  `now-controls-states-wide`, `now-paused-phone` and
-  `now-zones-fullscreen-phone` as a whole;
+- the rest of the controls, placed as [The controls](#the-controls) below says:
+  What to clean (Whole home, Rooms, Zones) and the setting rows (Suction,
+  Water, Mode, Passes and route) of the Clean section in `now-docked-wide`,
+  `now-docked-medium`, `now-docked-cramped-medium` and `now-docked-zones-wide`,
+  and Suction and Water in its running form in `now-cleaning-wide`,
+  `now-cleaning-medium`, `now-cleaning-section-wide`, `now-cleaning-rooms-wide`
+  and `now-no-map-medium`; `now-controls-states-wide` as far as it draws these
+  and the station buttons, and `now-zones-fullscreen-phone` as a whole. The
+  buttons (Clean, Pause, Resume, To the dock, End and go to the dock, their
+  pending form, the notice and `controls: false`) are built and compared;
 - the room being cleaned in the state pill ("Cleaning · Hallway"), on every
   `now-cleaning-*` board; the pill of a paused clean says just "Paused", and
   without a map (`now-no-map-*`) it names no room;
@@ -111,13 +112,11 @@ the card does not have them yet, so a comparison skips them:
   editing full screen in `now-zones-fullscreen-phone`;
 - the station buttons of the Dock section (Empty the bin, Wash the mop, Stop
   drying): every `now-docked-*` board;
-- with the controls (a later stage): the action buttons under the map, first
-  on a phone, and the Clean section right below them (Pause and End and go to
-  the dock, then Settings, in `now-cleaning-phone`,
-  `now-cleaning-section-narrow` and `now-paused-phone` with Resume, and under
-  the notice in `now-no-map-phone`; the start row and the Clean section in
-  `now-docked-phone` and `now-docked-zones-phone`), and
-  `now-settings-sheet-phone` as a whole (the settings sheet How to clean).
+- with the later controls: on a phone, Settings and What to clean below the
+  action row (`now-cleaning-phone`, `now-cleaning-section-narrow`,
+  `now-paused-phone`, `now-no-map-phone`, `now-docked-phone` and
+  `now-docked-zones-phone`), and `now-settings-sheet-phone` as a whole (the
+  settings sheet How to clean).
 
 ## The controls
 
@@ -212,7 +211,7 @@ guard.
 | [now-cleaning-phone](now-cleaning-phone.html) | Now on a phone | 390 wide | `cleaning`, card | now |
 | [now-cleaning-section-narrow](now-cleaning-section-narrow.html) | Now in a narrow section of a dashboard | 1440 wide page, card 500 wide | `cleaning`, card, 500 px wide in a 900 px window | now |
 | [now-cleaning-section-wide](now-cleaning-section-wide.html) | Now in a wide section of a dashboard, medium arrangement | 1440×1312, card 1200 wide | `cleaning`, card, 1200 px wide in a 900 px window; the card view in a wide section uses the medium arrangement | now |
-| [now-paused-phone](now-paused-phone.html) | Now paused, phone | 390 wide | none | later |
+| [now-paused-phone](now-paused-phone.html) | Now paused, phone | 390 wide | `paused`, card | now |
 | [now-no-map-medium](now-no-map-medium.html) | Now without a map, medium layout | 900×1000 | `no-map`, panel | now |
 | [now-no-map-phone](now-no-map-phone.html) | Now without a map, phone | 390 wide | `no-map`, card | now |
 | [now-docked-wide](now-docked-wide.html) | Now, docked | 1440×900 | `long-clean`, panel | now |

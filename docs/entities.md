@@ -5,8 +5,11 @@ entities are added to the vacuum's device page. Area, time and battery of the
 current or last clean stay with the entities of the core integration; these show
 what the robot reports step by step, and each clean that finished with its
 record. The integration keeps those records in a
-[clean history](#clean-history). It never changes anything on your vacuum. The
-only changes it makes are to what Home Assistant saved: any signed-in user can
+[clean history](#clean-history). It changes nothing on your vacuum by itself: the
+[card](card.md#controls) starts, pauses and resumes a clean and sends the vacuum
+to the dock only when you tap a button, through the core integration's own
+services. The only changes the integration makes are to what Home Assistant
+saved: any signed-in user can
 add [obstacle photos](photos.md) to favorites, remove them and delete them, and
 with saving on, [selecting an obstacle on the map](photos.md#a-photo-from-the-map)
 saves its photo.

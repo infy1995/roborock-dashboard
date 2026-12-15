@@ -57,7 +57,7 @@ function Card({
   preview: boolean;
 }) {
   const t = createTranslator(hass.language);
-  const { entity } = config;
+  const { entity, controls } = config;
   const vacuum = entity ? vacuumView(hass, entity) : null;
   return (
     <>
@@ -78,6 +78,7 @@ function Card({
             t={t}
             memory={memory}
             held={held}
+            controls={controls !== false}
             panel={panel}
             preview={preview}
           />
