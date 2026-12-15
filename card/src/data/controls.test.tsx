@@ -450,6 +450,16 @@ describe('useControls: what a change of state or of the connection keeps', () =>
     expect(latest!.notice).toBeNull();
   });
 
+  it('ends a call made before the live payload came when the finer state then changes', async () => {
+    callService.mockReturnValue(new Promise(() => {}));
+    const target = await mount(<Probe hass={hass} state="docked" />);
+    await press('clean');
+    await act(() => render(<Probe hass={hass} state="docked" live={{ state: 'charging', active: false }} />, target));
+    expect([...latest!.pending]).toEqual(['clean']);
+    await act(() => render(<Probe hass={hass} state="docked" live={{ state: 'emptying_the_bin', active: false }} />, target));
+    expect([...latest!.pending]).toEqual([]);
+  });
+
   it('shows a failure that settles in the state of its call while another button is pending', async () => {
     let rejectEnd!: (error: unknown) => void;
     callService.mockReturnValueOnce(new Promise((_, reject) => (rejectEnd = reject)));

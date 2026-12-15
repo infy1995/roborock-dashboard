@@ -100,6 +100,7 @@ and the way to the dock stay on, so a running clean can always be stopped at
 once. If the vacuum does not confirm, a notice in the warnings says what may have
 happened ("The vacuum didn't confirm pausing; it may have done it."): the card
 sends nothing again, so look at the vacuum or its app before you tap once more.
+The notice goes when the vacuum's state changes or the connection comes back.
 The buttons follow the state that core reports, which it refreshes after a call
 and then on its own schedule, so a button may take a little while to change.
 

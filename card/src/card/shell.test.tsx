@@ -1104,6 +1104,7 @@ describe('the controls of the shell', () => {
     return (
       <div>
         <p>{data.controls ? data.controls.cleanLabel : 'no controls'}</p>
+        <i>{data.controls ? [...data.controls.pending].join() : ''}</i>
         <button onClick={() => data.controls?.press('pause')}>press</button>
       </div>
     );
@@ -1112,7 +1113,8 @@ describe('the controls of the shell', () => {
 
   async function mountWith(more: { controls?: boolean; state?: string; hass?: Partial<Hass> }) {
     const callService = vi.fn().mockResolvedValue(undefined);
-    const hass = fakeHass({ callService, ...more.hass });
+    const fake = fakeConnection();
+    const hass = fakeHass({ callService, connection: fake.connection, ...more.hass });
     const root = await mount(
       <Shell
         hass={hass}
@@ -1125,7 +1127,7 @@ describe('the controls of the shell', () => {
         {...(more.controls === undefined ? {} : { controls: more.controls })}
       />,
     );
-    return { root, callService };
+    return { root, callService, fake };
   }
 
   it('gives the panels the controls, and calls nothing until a tap', async () => {
@@ -1134,6 +1136,15 @@ describe('the controls of the shell', () => {
     expect(callService).not.toHaveBeenCalled();
     await act(() => button(root, 'press')!.click());
     expect(callService).toHaveBeenCalledExactlyOnceWith('vacuum', 'pause', {}, { entity_id: VACUUM }, false);
+  });
+
+  it('ends a pending call when the connection is ready again', async () => {
+    const { root, callService, fake } = await mountWith({});
+    await act(() => button(root, 'press')!.click());
+    expect(texts(root, '.panel i')).toEqual(['pause']);
+    await settle(fake.reconnect);
+    expect(texts(root, '.panel i')).toEqual(['']);
+    expect(callService).toHaveBeenCalledTimes(1);
   });
 
   it('gives none with the card option controls: false', async () => {

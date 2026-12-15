@@ -114,7 +114,7 @@ export interface Controls {
   busy: boolean;
   /** Whether the vacuum is in an error: no button, and the section says when Clean comes back. */
   blocked: boolean;
-  /** What a refused, failed or unconfirmed call may have done, until the state changes or the next tap. */
+  /** What a refused, failed or unconfirmed call may have done, until the state changes, the connection is ready again, or the next tap. */
   notice: string | null;
   /** The tap of a button: ignored where the button is not there or is disabled. */
   press(kind: ButtonKind): void;
@@ -205,6 +205,15 @@ export function useControls(
     // What no longer holds goes for good, so that it does not come back with the state.
     setCalls((old) => (old.every((call) => holds(call, now)) ? old : old.filter((call) => holds(call, now))));
     setFailure((old) => (old && !holds(old, now) ? null : old));
+    // The robot's finer state that fills in after a call was made is adopted once, so that a later change of it ends the call.
+    if (now.live !== '') {
+      setCalls((old) =>
+        old.some((call) => call.live === '')
+          ? old.map((call) => (call.live === '' && holds(call, now) ? { ...call, live: now.live } : call))
+          : old,
+      );
+      setFailure((old) => (old && old.live === '' && holds(old, now) ? { ...old, live: now.live } : old));
+    }
   }, [moment]);
 
   const kinds = new Set(calls.filter((call) => holds(call, now)).map((call) => call.kind));
