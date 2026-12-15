@@ -6,6 +6,7 @@ import {
   callSwitch,
   callVacuum,
   mapName,
+  pausedClean,
   stationState,
   controlState,
   PENDING_MS,
@@ -57,6 +58,20 @@ describe('controlState', () => {
       dock: 'return_to_base',
       end: 'return_to_base',
     });
+  });
+});
+
+describe('pausedClean', () => {
+  it.each([
+    ['paused', true, true],
+    // A paused return after the clean ended: no clean is open.
+    ['paused', false, false],
+    ['cleaning', true, false],
+    ['returning', true, false],
+    ['docked', false, false],
+    ['idle', true, false],
+  ])('%s with active %s is %s', (state, active, expected) => {
+    expect(pausedClean(state, { active })).toBe(expected);
   });
 });
 

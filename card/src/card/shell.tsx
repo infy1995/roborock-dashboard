@@ -146,7 +146,7 @@ export function Shell(props: {
   const ready = live.status === 'ready' ? live.data : null;
   const facts = vacuumFacts(hass, entityId);
   // The room of the clean's current step, the one "This clean" names: only while it cleans or a
-  // clean is paused (not a paused return to the dock), and none in a zone clean.
+  // clean is paused (not a paused return after the clean ended), and none in a zone clean.
   const room =
     ready && (props.state === 'cleaning' || pausedClean(props.state, ready)) ? cleanTarget(ready, t).room : null;
   const stateWords = capitalize(props.stateText);

@@ -192,7 +192,8 @@ does today.
   clean is paused, and the live data names a room, the state is "Cleaning · Kitchen" or
   "Paused · Kitchen", the room of "This clean" through the one helper
   `cleanTarget`; no room without one in the live data, never in a zone clean, nor
-  when returning (also a paused return), docked, idle or in error) and the battery at the
+  when returning, docked, idle or in error, nor when a pause follows a
+  clean that has ended, as a paused return to the dock does) and the battery at the
   right, drawn and then its percent (the word "Battery" is for assistive
   technology only; the text turns to the warning ink at 20% and below). A docked
   "Now" (between cleans) has no heading of the state: the pill says it. The tabs are 44px high; on

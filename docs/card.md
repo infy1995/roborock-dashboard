@@ -39,8 +39,9 @@ is docked; a long state takes a line of its own and is not cut. While the vacuum
 cleans or a clean is paused, the pill names the room of the clean's current step, as in
 "Cleaning · Kitchen" or "Paused · Kitchen", the same room that "This clean"
 names; it is not where the robot stands. A zone clean has no room to name, so
-the pill stays plain, as it does while the vacuum returns (also a paused
-return) or is docked, and without a room. At 20% and below the battery takes your theme's
+the pill stays plain, as it does while the vacuum returns or is docked, after
+a clean has ended (a paused return to the dock), and without a room. A pause
+within an open clean, also on the way to the dock, still names its room. At 20% and below the battery takes your theme's
 warning colour, and it shows a bolt while the core Roborock integration's
 "Charging" sensor says the vacuum charges. Without a level it shows "–" and an
 empty icon. Each tab has an icon before its name; on a phone the tabs share the

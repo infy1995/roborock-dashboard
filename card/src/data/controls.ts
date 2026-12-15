@@ -65,8 +65,9 @@ const dock = (disabled = false): ControlButton => ({ kind: 'dock', disabled });
 const end = (): ControlButton => ({ kind: 'end', disabled: false });
 
 /**
- * Whether the vacuum is paused in a clean. Core reports a paused return to the
- * dock as paused as well, and no clean is open then.
+ * Whether the vacuum is paused with a clean open. Core reports a paused return
+ * to the dock as paused as well: with the clean still open (a low battery, a tap
+ * on the dock) it counts, and after the clean ended (no clean open) it does not.
  */
 export const pausedClean = (vacuum: string, live: Pick<LiveState, 'active'>): boolean =>
   vacuum === 'paused' && live.active;

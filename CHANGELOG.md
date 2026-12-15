@@ -14,7 +14,7 @@ changes bump the minor version.
 - **The state shows the room being cleaned**, also while paused, as in
   "Cleaning · Kitchen" or "Paused · Kitchen": the
   room of the clean's current step, the same that "This clean" names. A zone clean
-  and a paused return to the dock show no room.
+  and a paused return after the clean ended show no room.
 - **Start, pause, resume and send the vacuum to the dock from the card.** The
   Clean section of Now has the buttons, which call the core Roborock
   integration's own vacuum services only when you tap them; nothing is sent by
