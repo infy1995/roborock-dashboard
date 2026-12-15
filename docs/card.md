@@ -36,12 +36,10 @@ at the right, its battery level as a percent with an icon that fills with it.
 The pill is in your theme's primary colour while the vacuum cleans or returns,
 in its warning colour for an error and quiet otherwise, with a green dot while it
 is docked; a long state takes a line of its own and is not cut. While the vacuum
-cleans (also a zone or spot clean), the pill names the room it is in, as in
-"Cleaning · Kitchen", where the core Roborock integration's "Current room" sensor
-names one. That is the robot's position as of the last refresh of the map, so it
-lags a little and can name the wrong room in a hallway or a doorway. Paused,
-returning and docked show the plain state: a paused robot's position is where it
-stopped, not what it cleans. At 20% and below the battery takes your theme's
+cleans, the pill names the room of the clean's current step, as in "Cleaning · Kitchen", the
+same room that "This clean" names; it is not where the robot stands. A zone or
+spot clean has no room to name, so the pill stays plain, as it does while the
+vacuum is paused, returning or docked, and without a room. At 20% and below the battery takes your theme's
 warning colour, and it shows a bolt while the core Roborock integration's
 "Charging" sensor says the vacuum charges. Without a level it shows "–" and an
 empty icon. Each tab has an icon before its name; on a phone the tabs share the

@@ -446,8 +446,6 @@ const CORE_VALUES: readonly [key: string, dock: boolean, unit: string | null, re
   ['total_cleaning_count', false, null, '318', '318'],
   ['total_cleaning_area', false, 'm²', '4512', '4512'],
   ['total_cleaning_time', false, 'h', '152.5', '152.5'],
-  // Core's enum sensor of the room the robot is in; unknown when it has no position.
-  ['current_room', false, null, 'unknown', 'Hallway'],
 ];
 const coreId = (key: string) => `sensor.demo_robot_${key}`;
 const CORE_ENTITIES: Hass['entities'] = Object.fromEntries(
@@ -811,41 +809,14 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             : [],
         )
       : [];
-    // The core version of the recordings has no sensor of the current room: the demo adds
-    // one, naming a room only while the vacuum cleans, as the tap left it (the recording is not
-    // edited). Without a map core has no position, so the no-map recording has no room.
-    const roomOf = recorded && scenario !== 'no-map' ? base.entities[VACUUM]?.device_id : undefined;
-    const room =
-      roomOf !== undefined && !Object.values(base.entities).some((e) => e.translation_key === 'current_room')
-        ? {
-            entities: {
-              ...base.entities,
-              [coreId('current_room')]: {
-                entity_id: coreId('current_room'),
-                platform: 'roborock',
-                device_id: roomOf,
-                translation_key: 'current_room',
-              },
-            },
-            states: {
-              [coreId('current_room')]: {
-                entity_id: coreId('current_room'),
-                state: (controlled ?? own?.state) === 'cleaning' ? 'Hallway' : 'unknown',
-                attributes: {},
-              },
-            },
-          }
-        : null;
     const states = {
       ...base.states,
-      ...room?.states,
       ...Object.fromEntries(
         touched.map(([id, on]) => [id, { ...base.states[id]!, state: on ? 'on' : 'off' }]),
       ),
     };
     return {
       ...base,
-      ...(room ? { entities: room.entities } : {}),
       states:
         controlled !== null && own ? { ...states, [VACUUM]: { ...own, state: controlled } } : states,
       config: { components: loaded() ? ['roborock_dashboard'] : [] },

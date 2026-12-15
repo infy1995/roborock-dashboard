@@ -189,7 +189,8 @@ does today.
   13px: the primary tint while it cleans or returns, the warning tint for an
   error, otherwise neutral with a dot, green while docked; the row wraps, so a
   long state takes a line of its own and is never cut; while it cleans, and the
-  sensor of core names a room, the state is "Cleaning · Kitchen", never when
+  live data names a room, the state is "Cleaning · Kitchen", the room of "This
+  clean" through the one helper `cleanTarget`; never in a zone clean, nor when
   paused, returning or docked) and the battery at the
   right, drawn and then its percent (the word "Battery" is for assistive
   technology only; the text turns to the warning ink at 20% and below). A docked

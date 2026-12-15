@@ -82,9 +82,9 @@ Each board has a stage, in the table below and in [boards.json](boards.json):
 
 ## State pill
 
-The state pill names a room only while the vacuum cleans ("Cleaning · Hallway"
+The state pill names the room of the clean's current step, as "This clean" does, only while the vacuum cleans ("Cleaning · Hallway"
 on the `now-cleaning-*` boards, built): without a map (`now-no-map-*`) it names
-no room, as core has no position then, and a paused clean says just "Paused".
+no room, as there is no clean step to name, and a paused clean says just "Paused".
 
 ## Later stages
 

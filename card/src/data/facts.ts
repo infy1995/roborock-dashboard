@@ -40,8 +40,6 @@ export interface VacuumFacts {
   progress: string | null;
   /** The share of the clean done as the same sensor's number, for a bar; null without one. */
   progressValue: number | null;
-  /** The room core's current room sensor names (the robot's position, as of its last map); null without one. */
-  room: string | null;
   /** Whether the battery charges (or is full on the dock), as core's sensor of it says; null without one. */
   charging: boolean | null;
   /** Core's dock switches that exist and answer, in the order of the buttons. */
@@ -71,7 +69,6 @@ const KEYS = [
   'total_cleaning_count',
   'total_cleaning_area',
   'total_cleaning_time',
-  'current_room',
 ] as const;
 type CoreKey = (typeof KEYS)[number];
 
@@ -236,7 +233,7 @@ export function vacuumFacts(hass: Hass, entityId: string): VacuumFacts {
   }
   log(
     'count',
-    found ? 'roborock-dashboard-card: values of core found: %s of 17' : null,
+    found ? 'roborock-dashboard-card: values of core found: %s of 16' : null,
     values.size,
   );
 
@@ -334,8 +331,6 @@ export function vacuumFacts(hass: Hass, entityId: string): VacuumFacts {
   return {
     progress: words('clean_percent'),
     progressValue: number('clean_percent'),
-    // The name of a room as it is: it is no state of an enum to be translated.
-    room: values.get('current_room')?.state.trim() || null,
     charging,
     station,
     drying: drying ? words('mop_drying_remaining_time') : null,

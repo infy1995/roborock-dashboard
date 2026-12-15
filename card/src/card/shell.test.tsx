@@ -5,7 +5,7 @@ import historyExample from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import type { Hass } from '../data/hass';
-import type { PastMapPayload } from '../data/types';
+import type { LivePayload, PastMapPayload } from '../data/types';
 import { createTranslator } from '../i18n';
 import {
   button,
@@ -167,7 +167,7 @@ describe('shell', () => {
     expect(pill.classList.contains('chip')).toBe(true);
     // The dot beside the words is decoration.
     expect(pill.querySelector('.chip-dot')!.getAttribute('aria-hidden')).toBe('true');
-    await settle(() => fake.latest('live').send({ battery: 82 }));
+    await settle(() => fake.latest('live').send({ ...liveIdle, battery: 82 }));
     const battery = root.querySelector('header .battery')!;
     // The word is for assistive technology; what shows is the percent.
     expect(battery.querySelector('.visually-hidden')?.textContent).toBe('Battery ');
@@ -199,48 +199,42 @@ describe('shell', () => {
   });
 
   describe('the room in the pill', () => {
-    // Core's current room sensor, found by its translation key on the vacuum's device.
-    const withRoom = (state: string | null): Partial<Hass> => {
-      const base = fakeHass();
-      if (state === null) {
-        return {};
+    // The room the live data says the clean works in, as "This clean" names it.
+    const pill = async (
+      state: string,
+      live: Partial<LivePayload> | null,
+      text = 'Cleaning',
+    ) => {
+      const { root, fake } = await show(both, {}, { state, stateText: text });
+      if (live !== null) {
+        await settle(() => fake.latest('live').send({ ...liveActive, ...live }));
       }
-      return {
-        entities: {
-          ...base.entities,
-          [VACUUM]: { entity_id: VACUUM, platform: 'roborock', device_id: 'robot' },
-          'sensor.room': {
-            entity_id: 'sensor.room',
-            platform: 'roborock',
-            device_id: 'robot',
-            translation_key: 'current_room',
-          },
-        },
-        devices: { robot: { identifiers: [['roborock', 'robot-one']] } },
-        states: {
-          ...base.states,
-          'sensor.room': { entity_id: 'sensor.room', state, attributes: {} },
-        },
-      };
-    };
-    const pill = async (state: string, room: string | null, text = 'Cleaning') => {
-      const { root } = await show(both, withRoom(room), { state, stateText: text });
       return root.querySelector('header .state-pill')!.textContent;
     };
 
-    it('names the room while cleaning', async () => {
-      expect(await pill('cleaning', 'Kitchen')).toBe('Cleaning · Kitchen');
+    it('names the room of the clean while cleaning', async () => {
+      expect(await pill('cleaning', {})).toBe('Cleaning · Kitchen');
     });
 
     it('starts the state with a capital letter before the room', async () => {
-      expect(await pill('cleaning', 'Kitchen', 'sprzątanie')).toBe('Sprzątanie · Kitchen');
+      expect(await pill('cleaning', {}, 'sprzątanie')).toBe('Sprzątanie · Kitchen');
     });
 
-    it.each(['unknown', 'unavailable', ''])('says the plain state when the room is %j', async (room) => {
-      expect(await pill('cleaning', room)).toBe('Cleaning');
+    it('names the room as the headline of "This clean" does, also by number', async () => {
+      for (const live of [{ room_id: 17 }, { room_id: 40, rooms: {} }]) {
+        const { root, fake } = await show(PANELS, {}, { state: 'cleaning', stateText: 'Cleaning' });
+        await settle(() => fake.latest('live').send({ ...liveActive, ...live }));
+        const room = root.querySelector('.this-clean-room')!.textContent;
+        expect(root.querySelector('header .state-pill')!.textContent).toBe(`Cleaning · ${room}`);
+      }
     });
 
-    it('says the plain state without the sensor', async () => {
+    it('says the plain state in a zone clean, which the headline calls Zone cleaning', async () => {
+      expect(await pill('cleaning', { room_id: 41, events: [] })).toBe('Cleaning');
+    });
+
+    it('says the plain state without a room, or before the live data came', async () => {
+      expect(await pill('cleaning', { room_id: null })).toBe('Cleaning');
       expect(await pill('cleaning', null)).toBe('Cleaning');
     });
 
@@ -250,13 +244,13 @@ describe('shell', () => {
       ['docked', 'Docked'],
       ['idle', 'Idle'],
       ['error', 'Error'],
-    ])('keeps the plain state while %s, though the sensor names a room', async (state, text) => {
-      expect(await pill(state, 'Kitchen', text)).toBe(text);
+    ])('keeps the plain state while %s, though the live data names a room', async (state, text) => {
+      expect(await pill(state, {}, text)).toBe(text);
     });
 
     it('keeps a long room name whole', async () => {
       const long = 'The room of the long name that goes on and on and on for a while '.repeat(3).trim();
-      expect(await pill('cleaning', long)).toBe(`Cleaning · ${long}`);
+      expect(await pill('cleaning', { rooms: { '16': long } })).toBe(`Cleaning · ${long}`);
     });
   });
 
@@ -264,13 +258,13 @@ describe('shell', () => {
     const { root, fake } = await show(both);
     expect(root.querySelector('.name')?.textContent).toBe('Robot');
     expect(root.querySelector('.battery')).toBeNull();
-    await settle(() => fake.latest('live').send({ battery: 82 }));
+    await settle(() => fake.latest('live').send({ ...liveIdle, battery: 82 }));
     expect(root.querySelector('.battery')?.textContent).toBe('Battery 82%');
     // The icon beside it is decoration, filled to the level.
     expect(root.querySelector('.battery svg')?.getAttribute('aria-hidden')).toBe('true');
     expect(root.querySelector('.battery .battery-level')).not.toBeNull();
     expect(root.querySelector('.battery .battery-bolt')).toBeNull();
-    await settle(() => fake.latest('live').send({ battery: null }));
+    await settle(() => fake.latest('live').send({ ...liveIdle, battery: null }));
     expect(root.querySelector('.battery')?.textContent).toBe('Battery –');
     expect(root.querySelector('.battery .battery-level')).toBeNull();
   });
@@ -287,7 +281,7 @@ describe('shell', () => {
     [null, false],
   ])('marks the battery as low at 20%% and below only (%s)', async (level, low) => {
     const { root, fake } = await show(both);
-    await settle(() => fake.latest('live').send({ battery: level }));
+    await settle(() => fake.latest('live').send({ ...liveIdle, battery: level }));
     expect(root.querySelector('header .battery')!.classList.contains('low')).toBe(low);
   });
 
@@ -304,7 +298,7 @@ describe('shell', () => {
         [id]: { entity_id: id, state: 'on', attributes: { device_class: 'battery_charging' } },
       },
     });
-    await settle(() => fake.latest('live').send({ battery: 82 }));
+    await settle(() => fake.latest('live').send({ ...liveIdle, battery: 82 }));
     expect(root.querySelector('.battery .battery-bolt')).not.toBeNull();
   });
 });

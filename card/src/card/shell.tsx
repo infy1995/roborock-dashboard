@@ -6,6 +6,7 @@ import { vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, usePastMap, usePhotos, useRecord } from '../data/hooks';
 import { PhotoChanges } from '../data/photo-changes';
+import { cleanTarget } from '../format/labels';
 import { capitalize, formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
 import { BatteryIcon, LOW_BATTERY } from '../ui/battery';
@@ -144,13 +145,11 @@ export function Shell(props: {
   const history = useHistory(hass, entityId, limit, retries);
   const ready = live.status === 'ready' ? live.data : null;
   const facts = vacuumFacts(hass, entityId);
-  // The room is where the robot is, so it names what is cleaned only while it cleans: a paused
-  // robot stands where it stopped, a returning one is on its way, and a docked one is at the dock.
+  // The room of the clean's current step, the one "This clean" names: only while it cleans (a
+  // paused robot's step is not what it cleans now), and none in a zone clean.
+  const room = props.state === 'cleaning' && ready ? cleanTarget(ready, t).room : null;
   const stateWords = capitalize(props.stateText);
-  const pillText =
-    props.state === 'cleaning' && facts.room
-      ? t('header.state_room', { state: stateWords, room: facts.room })
-      : stateWords;
+  const pillText = room ? t('header.state_room', { state: stateWords, room }) : stateWords;
   const buttons = useControls(
     hass,
     entityId,
