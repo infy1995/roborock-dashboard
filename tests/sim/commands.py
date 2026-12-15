@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
 
+from custom_components.roborock_dashboard.control import COMMANDS
+
 if TYPE_CHECKING:
     from tests.sim.vacuum import SimulatedVacuum
 
@@ -31,10 +33,20 @@ type Writer = Literal["core on tap", "ours"]
 # card's tap reaches them). A change that sends another write adds it here, and
 # to the allowlist it belongs to.
 CORE_ON_TAP: frozenset[Writer] = frozenset({"core on tap"})
-WRITES: dict[str, frozenset[Writer]] = {
+OURS_WRITE: frozenset[Writer] = frozenset({"ours"})
+CORE_WRITES: dict[str, frozenset[Writer]] = {
     "app_start": CORE_ON_TAP,
     "app_pause": CORE_ON_TAP,
     "app_charge": CORE_ON_TAP,
+}
+# Ours: exactly what the rows of the allowlist (`control.COMMANDS`) may send;
+# none yet.
+CONTROL_WRITES: dict[str, frozenset[Writer]] = {
+    name: OURS_WRITE for rule in COMMANDS.values() for name in rule.sends
+}
+WRITES: dict[str, frozenset[Writer]] = {
+    name: CORE_WRITES.get(name, frozenset()) | CONTROL_WRITES.get(name, frozenset())
+    for name in CORE_WRITES.keys() | CONTROL_WRITES.keys()
 }
 
 READ_ONLY: dict[str, frozenset[Sender]] = {

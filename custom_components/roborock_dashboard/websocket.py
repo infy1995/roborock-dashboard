@@ -15,6 +15,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import MAX_RETENTION, ROBOROCK_DOMAIN, SIGNAL_MANAGER_ADDED
+from .control import ACTIONS, SETTING_KEYS, ControlResult, async_control
 from .history import CleanHistory
 from .history_entry import HistoryEntry
 from .links import SignedLinks, connection_links
@@ -30,6 +31,7 @@ from .parsing import CleanTimelineEvent, MapObstacles, obstacle_type
 from .past_map_store import StoredMap
 from .past_map_view import past_map_url
 from .photo_view import photo_url
+from .source import NO_MAP
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -39,6 +41,11 @@ COMMAND_HISTORY = "roborock_dashboard/history"
 COMMAND_SUBSCRIBE_HISTORY = "roborock_dashboard/subscribe_history"
 COMMAND_RECORD = "roborock_dashboard/record"
 COMMAND_RECORD_MAP = "roborock_dashboard/record_map"
+COMMAND_CONTROL = "roborock_dashboard/control"
+# Room ids go up to 32 on a Roborock map (the app's ``MAX_BLOCK_NO``), and the
+# app sends at most five zones at once.
+MAX_ROOM_ID = 32
+MAX_ZONES = 5
 
 DEFAULT_HISTORY_LIMIT = 50
 ERR_UNAVAILABLE = "unavailable"
@@ -544,6 +551,111 @@ async def ws_record_map(
     connection.send_result(msg["id"], past_map_payload(manager, record_id, links))
 
 
+def _fraction(value: object) -> float:
+    """A fraction of the map's picture, 0 to 1; a boolean or a text is none."""
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not 0 <= value <= 1
+    ):
+        raise probatio.Invalid("not a fraction from 0 to 1")
+    return float(value)
+
+
+def _integer(value: object) -> int:
+    """An integer; a boolean, a text or a float is none."""
+    if type(value) is not int:
+        raise probatio.Invalid("not an integer")
+    return value
+
+
+def _ids(value: list[int]) -> list[int]:
+    if len(set(value)) != len(value):
+        raise probatio.Invalid("a room twice")
+    return value
+
+
+# The fields of each action, bounded; a field of another action is refused.
+_REPEAT = probatio.All(_integer, probatio.Range(min=1, max=3))
+# A map flag: 63 is the robot's "no map" (``NO_MAP``), so a real one is below.
+_MAP = probatio.All(_integer, probatio.Range(min=0, max=NO_MAP - 1))
+CONTROL_FIELDS: dict[str, probatio.Schema] = {
+    "set_setting": probatio.Schema(
+        {
+            probatio.Required("setting"): probatio.In(SETTING_KEYS),
+            probatio.Required("option"): probatio.All(
+                str, probatio.Length(min=1, max=64)
+            ),
+        }
+    ),
+    "rooms": probatio.Schema(
+        {
+            probatio.Required("map"): _MAP,
+            probatio.Required("segments"): probatio.All(
+                [probatio.All(_integer, probatio.Range(min=1, max=MAX_ROOM_ID))],
+                probatio.Length(min=1, max=MAX_ROOM_ID),
+                _ids,
+            ),
+            probatio.Required("repeat"): _REPEAT,
+        }
+    ),
+    "zones": probatio.Schema(
+        {
+            probatio.Required("map"): _MAP,
+            probatio.Required("zones"): probatio.All(
+                [probatio.ExactSequence([_fraction] * 4)],
+                probatio.Length(min=1, max=MAX_ZONES),
+            ),
+            probatio.Required("repeat"): _REPEAT,
+        }
+    ),
+}
+# What every control has; the rest is the action's.
+_CONTROL_BASE = ("id", "type", "entity_id", "action")
+
+
+def _control_fields(msg: dict[str, Any]) -> dict[str, Any]:
+    """Check the fields of the message's action with that action's schema."""
+    fields = {key: value for key, value in msg.items() if key not in _CONTROL_BASE}
+    checked: dict[str, Any] = CONTROL_FIELDS[msg["action"]](fields)
+    return {key: msg[key] for key in _CONTROL_BASE if key in msg} | checked
+
+
+@websocket_api.websocket_command(
+    probatio.All(
+        probatio.Schema(
+            {
+                probatio.Required("type"): COMMAND_CONTROL,
+                probatio.Required("entity_id"): cv.entity_id,
+                probatio.Required("action"): probatio.In(ACTIONS),
+            },
+            extra=probatio.ALLOW_EXTRA,
+        ),
+        _control_fields,
+    )
+)
+@websocket_api.async_response
+async def ws_control(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Answer a user's control of a vacuum: checked against the allowlist.
+
+    Every answer is a result with its code (``ok`` and the refusals alike), so
+    that the card tells them apart without reading a message. Only a malformed
+    request is an error (Home Assistant's ``invalid_format``).
+    """
+    manager = _find_manager(hass, msg["entity_id"])
+    if manager is None:
+        _LOGGER.debug("control of %s: no vacuum found", msg["entity_id"])
+        connection.send_result(msg["id"], ControlResult("unavailable").payload())
+        return
+    data = {key: value for key, value in msg.items() if key not in _CONTROL_BASE}
+    result = await async_control(manager, msg["action"], data)
+    connection.send_result(msg["id"], result.payload())
+
+
 @callback
 def async_register_commands(hass: HomeAssistant) -> None:
     """Register the commands (once per Home Assistant start)."""
@@ -553,3 +665,4 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_subscribe_history)
     websocket_api.async_register_command(hass, ws_record)
     websocket_api.async_register_command(hass, ws_record_map)
+    websocket_api.async_register_command(hass, ws_control)

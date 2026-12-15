@@ -1,0 +1,1115 @@
+"""The control command: the allowlist, the control slot and the answers.
+
+Nothing is in the allowlist yet, so most tests register a stub rule of their
+own; which robot commands the real rows send is pinned by their own tests.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import copy
+import dataclasses
+import logging
+from collections.abc import Callable, Mapping
+from pathlib import Path
+from types import MappingProxyType, SimpleNamespace
+from typing import Any
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+from roborock.exceptions import RoborockException, RoborockTimeout
+
+from custom_components.roborock_dashboard import control
+from custom_components.roborock_dashboard import manager as manager_module
+from custom_components.roborock_dashboard.const import (
+    CONTROL_SPACING_SECONDS,
+    CONTROL_WAIT_SECONDS,
+)
+from custom_components.roborock_dashboard.control import (
+    COMMANDS,
+    CommandRule,
+    ControlCode,
+    ControlContext,
+    ControlRefused,
+    ControlResult,
+    async_control,
+)
+from custom_components.roborock_dashboard.parsing import ObstaclePhotoRef
+from custom_components.roborock_dashboard.source import (
+    ControlAnswerError,
+    ControlFeatures,
+    ControlTimeout,
+    RawCommandSource,
+    RobotTimeout,
+)
+from tests.live_helpers import ACTIVE, IDLE, make_timeline, set_update_success
+from tests.photo_robot import IDS, OLDER, SHORT, Setup
+from tests.sim.commands import CONTROL_WRITES, WRITES
+from tests.timeline_helpers import BASE
+
+PACKAGE = "custom_components.roborock_dashboard"
+LINE = "Control {} of " + SHORT + ": {}"
+# A waiting test fails, rather than hangs, when nothing answers.
+ANSWER_SECONDS = 5
+DATA = {"map": 0, "segments": [16], "repeat": 1}
+
+
+@pytest.fixture(autouse=True)
+def debug_logs(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG, logger=PACKAGE)
+
+
+@pytest.fixture
+def hass_config_dir(tmp_path: Path) -> str:
+    """Photos a test saves go to its own folder, never into the repository."""
+    return str(tmp_path)
+
+
+@pytest.fixture(autouse=True)
+def quiet(setup: Setup) -> None:
+    """No photo on the map and the capture read from the status: no photo requests."""
+    setup.robot.refs = []
+    setup.robot.camera = 0x400
+
+
+@pytest.fixture
+def allow(monkeypatch: pytest.MonkeyPatch) -> Callable[..., CommandRule]:
+    """Put a stub rule for ``rooms`` into the allowlist that sends these commands."""
+
+    def allow_(*commands: str, action: str = "rooms") -> CommandRule:
+        rule = CommandRule(
+            action=action,
+            sends=frozenset(commands),
+            build=lambda _context, _data: [(name, [1]) for name in commands],
+        )
+        monkeypatch.setattr(control, "COMMANDS", MappingProxyType({action: rule}))
+        return rule
+
+    return allow_
+
+
+async def steps() -> None:
+    for _ in range(10):
+        await asyncio.sleep(0)
+
+
+async def send(
+    setup: Setup, action: str = "rooms", data: Mapping[str, object] = DATA
+) -> ControlResult:
+    async with asyncio.timeout(ANSWER_SECONDS):
+        return await async_control(setup.manager, action, data)
+
+
+def started(setup: Setup, action: str = "rooms") -> asyncio.Task[ControlResult]:
+    return asyncio.ensure_future(send(setup, action))
+
+
+def sent(setup: Setup) -> list[str]:
+    return [name for name, _ in setup.robot.sent]
+
+
+def held_control(setup: Setup) -> asyncio.Task[ControlResult]:
+    """A control whose command stays in flight until ``setup.release``."""
+    setup.robot.held = {"control"}
+    setup.robot.gate = asyncio.Event()
+    return started(setup)
+
+
+def later(setup: Setup) -> None:
+    """Move the clock past the spacing of controls."""
+    setup.clock.now += CONTROL_SPACING_SECONDS
+
+
+# The allowlist
+
+
+def test_the_allowlist_is_empty() -> None:
+    """Nothing is allowed yet; each row comes with its own pull request."""
+    assert dict(COMMANDS) == {}
+    assert isinstance(COMMANDS, MappingProxyType)
+    # The robot commands the rows may send, and so the writes of ours the
+    # simulated vacuum takes, written out here: C7 and every later row adds
+    # its commands to this literal list, so a new write is a visible edit.
+    ours: list[str] = []
+    assert sorted(name for rule in COMMANDS.values() for name in rule.sends) == ours
+    assert sorted(CONTROL_WRITES) == ours
+    assert sorted(name for name, who in WRITES.items() if "ours" in who) == ours
+
+
+@pytest.mark.parametrize("action", ["set_setting", "rooms", "zones", "app_stop"])
+async def test_with_nothing_registered_every_action_is_not_allowed_and_nothing_is_sent(
+    setup: Setup, caplog: pytest.LogCaptureFixture, action: str
+) -> None:
+    before = list(setup.robot.requests)
+
+    assert await send(setup, action) == ControlResult("not_allowed")
+
+    assert setup.robot.requests == before
+    assert setup.robot.sent == []
+    assert setup.core.refreshes == 0
+    assert LINE.format(action, "not allowed") in caplog.messages
+    # No slot was taken: the next control is not spaced.
+    assert setup.manager._control_ended is None
+
+
+async def test_a_rule_that_builds_a_command_outside_its_own_is_not_sent(
+    setup: Setup, allow: Callable[..., CommandRule], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rule = allow("app_segment_clean")
+    sneaky = dataclasses.replace(rule, build=lambda _c, _d: [("app_stop", [])])
+    monkeypatch.setattr(control, "COMMANDS", MappingProxyType({"rooms": sneaky}))
+
+    assert await send(setup) == ControlResult("not_allowed")
+    assert setup.robot.sent == []
+
+
+async def test_a_rule_that_builds_nothing_sends_nothing(
+    setup: Setup, allow: Callable[..., CommandRule], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rule = allow("app_segment_clean")
+    empty = dataclasses.replace(rule, build=lambda _c, _d: [])
+    monkeypatch.setattr(control, "COMMANDS", MappingProxyType({"rooms": empty}))
+
+    assert await send(setup) == ControlResult("not_allowed")
+    assert setup.robot.sent == []
+
+
+async def test_a_refusal_of_the_rule_sends_nothing(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    seen: list[ControlContext] = []
+
+    def refuse(context: ControlContext, data: Mapping[str, object]) -> list[Any]:
+        seen.append(context)
+        raise ControlRefused("robot_busy")
+
+    rule = dataclasses.replace(allow("app_segment_clean"), build=refuse)
+    monkeypatch.setattr(control, "COMMANDS", MappingProxyType({"rooms": rule}))
+
+    result = await send(setup)
+
+    assert result == ControlResult("refused", "robot_busy")
+    assert result.payload() == {"code": "refused", "reason": "robot_busy"}
+    assert setup.robot.sent == []
+    assert setup.core.refreshes == 0
+    assert LINE.format("rooms", "refused (robot_busy)") in caplog.messages
+    # The rule sees the robot as core reports it, and nothing more.
+    (context,) = seen
+    assert context.features == setup.robot.control_features
+    assert context.status is setup.core.properties_api.status
+    assert context.map_flag is None
+    assert context.cleaning is None
+
+
+async def test_a_context_that_cannot_be_read_is_unavailable(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    allow("app_segment_clean")
+    monkeypatch.setattr(setup.robot, "features", lambda: 1 / 0)
+
+    assert await send(setup) == ControlResult("unavailable")
+    assert setup.robot.sent == []
+    assert (
+        LINE.format("rooms", "unavailable (features not read: ZeroDivisionError)")
+        in caplog.messages
+    )
+
+
+def test_the_payload_of_an_answer_has_its_code_and_a_refusal_its_reason() -> None:
+    assert ControlResult("ok").payload() == {"code": "ok"}
+    assert ControlResult("refused", "map_changed").payload() == {
+        "code": "refused",
+        "reason": "map_changed",
+    }
+
+
+# Success and failures
+
+
+async def test_success_asks_one_refresh(
+    setup: Setup, allow: Callable[..., CommandRule], caplog: pytest.LogCaptureFixture
+) -> None:
+    allow("app_segment_clean")
+
+    assert await send(setup) == ControlResult("ok")
+    await setup.settle()
+
+    assert setup.robot.sent == [("app_segment_clean", [1])]
+    assert setup.core.refreshes == 1
+    assert LINE.format("rooms", "sent (app_segment_clean)") in caplog.messages
+    assert LINE.format("rooms", "read back asked") in caplog.messages
+    assert LINE.format("rooms", "ok") in caplog.messages
+
+
+async def test_a_read_back_that_cannot_be_asked_leaves_the_answer(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    allow("app_segment_clean")
+    monkeypatch.setattr(setup.manager, "request_refresh", Mock(side_effect=OSError))
+
+    assert await send(setup) == ControlResult("ok")
+
+    assert sent(setup) == ["app_segment_clean"]
+    assert LINE.format("rooms", "read back not asked: OSError") in caplog.messages
+
+
+async def test_a_partial_control_keeps_its_answer_when_the_read_back_fails(
+    setup: Setup, allow: Callable[..., CommandRule], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allow("set_custom_mode", "set_water_box_custom_mode")
+    setup.robot.errors["control"] = [None, ControlAnswerError("RoborockException")]
+    monkeypatch.setattr(setup.manager, "request_refresh", Mock(side_effect=OSError))
+
+    assert await send(setup) == ControlResult("partial")
+
+
+@pytest.mark.parametrize(
+    "built",
+    [
+        "app_segment_clean",
+        [("app_segment_clean",)],
+        [["app_segment_clean", [1]]],
+        [("app_segment_clean", "16")],
+        [(16, [1])],
+        [("app_segment_clean", [1]), None],
+        None,
+    ],
+)
+async def test_a_malformed_build_sends_nothing(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    built: object,
+) -> None:
+    rule = dataclasses.replace(allow("app_segment_clean"), build=lambda _c, _d: built)
+    monkeypatch.setattr(control, "COMMANDS", MappingProxyType({"rooms": rule}))
+
+    assert await send(setup) == ControlResult("not_allowed")
+    assert setup.robot.sent == []
+    assert (
+        LINE.format("rooms", "not allowed (built outside its rule)") in caplog.messages
+    )
+
+
+async def test_a_build_that_raises_sends_nothing_and_logs_the_type_only(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def broken(_context: ControlContext, data: Mapping[str, object]) -> list[Any]:
+        raise KeyError(f"secret {data['segments']}")
+
+    rule = dataclasses.replace(allow("app_segment_clean"), build=broken)
+    monkeypatch.setattr(control, "COMMANDS", MappingProxyType({"rooms": rule}))
+
+    assert await send(setup, data={"segments": ["SECRET-ROOM"]}) == ControlResult(
+        "not_allowed"
+    )
+    assert setup.robot.sent == []
+    assert LINE.format("rooms", "not allowed (build failed: KeyError)") in (
+        caplog.messages
+    )
+    assert "SECRET-ROOM" not in caplog.text
+
+
+@pytest.mark.parametrize("case", [(False, "unavailable"), (True, "timeout")])
+async def test_an_error_of_the_slot_is_an_answer_not_a_raise(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    case: tuple[bool, ControlCode],
+) -> None:
+    """Whether a command went out first decides the answer."""
+    sent_first, code = case
+    allow("app_segment_clean")
+    manager_control = setup.manager.async_control
+
+    async def failing(job: Callable[[], Any]) -> Any:
+        if sent_first:
+            await manager_control(job)
+        raise RuntimeError("SECRET")
+
+    monkeypatch.setattr(setup.manager, "async_control", failing)
+
+    assert await send(setup) == ControlResult(code)
+    assert LINE.format("rooms", f"{code} (an error: RuntimeError)") in caplog.messages
+    assert "SECRET" not in caplog.text
+
+
+async def test_a_failed_read_back_is_logged_and_the_answer_stays(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    allow("app_segment_clean")
+    monkeypatch.setattr(
+        setup.core, "async_request_refresh", AsyncMock(side_effect=RuntimeError)
+    )
+
+    assert await send(setup) == ControlResult("ok")
+    await setup.settle()
+
+    assert (
+        f"Read back of {SHORT} after the control failed: RuntimeError"
+        in caplog.messages
+    )
+
+
+async def test_a_timeout_answers_timeout_and_is_not_retried(
+    setup: Setup, allow: Callable[..., CommandRule], caplog: pytest.LogCaptureFixture
+) -> None:
+    allow("app_segment_clean")
+    setup.robot.errors["control"] = [ControlTimeout("a control request timed out")]
+
+    assert await send(setup) == ControlResult("timeout")
+    await setup.settle()
+    later(setup)
+    await setup.poll()
+
+    assert sent(setup) == ["app_segment_clean"]
+    assert setup.core.refreshes == 0
+    assert LINE.format("rooms", "timeout (the robot did not answer)") in caplog.messages
+
+
+async def test_a_library_failure_answers_timeout(
+    setup: Setup, allow: Callable[..., CommandRule], caplog: pytest.LogCaptureFixture
+) -> None:
+    """A publish that failed: whether it reached the robot is unknown."""
+    allow("app_segment_clean")
+    setup.robot.errors["control"] = [
+        RoborockException("Failed to publish MQTT message: no route")
+    ]
+
+    assert await send(setup) == ControlResult("timeout")
+
+    assert setup.core.refreshes == 0
+    assert (
+        LINE.format("rooms", "timeout (the request failed: RoborockException)")
+        in caplog.messages
+    )
+    # Nothing of the library's message.
+    assert "no route" not in caplog.text
+
+
+async def test_the_robot_s_error_answer_is_failed_logged_by_type(
+    setup: Setup, allow: Callable[..., CommandRule], caplog: pytest.LogCaptureFixture
+) -> None:
+    allow("app_segment_clean")
+    setup.robot.errors["control"] = [ControlAnswerError("RoborockInvalidStatus")]
+
+    assert await send(setup) == ControlResult("failed")
+    await setup.settle()
+
+    assert setup.core.refreshes == 0
+    assert LINE.format("rooms", "failed (RoborockInvalidStatus)") in caplog.messages
+
+
+@pytest.mark.parametrize(
+    ("error", "outcome"),
+    [
+        (ControlTimeout("a control request timed out"), "timeout"),
+        (ControlAnswerError("RoborockException"), "failed"),
+    ],
+)
+async def test_two_commands_second_fails_is_partial_and_a_refresh(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    caplog: pytest.LogCaptureFixture,
+    error: Exception,
+    outcome: str,
+) -> None:
+    allow("set_custom_mode", "set_water_box_custom_mode")
+    setup.robot.errors["control"] = [None, error]
+
+    assert await send(setup) == ControlResult("partial")
+    await setup.settle()
+
+    assert sent(setup) == ["set_custom_mode", "set_water_box_custom_mode"]
+    assert setup.core.refreshes == 1
+    assert LINE.format("rooms", "sent (set_custom_mode)") in caplog.messages
+    assert (
+        LINE.format("rooms", f"partial (1 of 2 sent, then {outcome})")
+        in caplog.messages
+    )
+
+
+async def test_the_first_of_two_failing_sends_nothing_more(
+    setup: Setup, allow: Callable[..., CommandRule]
+) -> None:
+    allow("set_custom_mode", "set_water_box_custom_mode")
+    setup.robot.errors["control"] = [ControlTimeout("a control request timed out")]
+
+    assert await send(setup) == ControlResult("timeout")
+    assert sent(setup) == ["set_custom_mode"]
+
+
+async def test_a_control_s_timeout_does_not_count_in_the_request_pause(
+    setup: Setup, allow: Callable[..., CommandRule]
+) -> None:
+    allow("app_segment_clean")
+    # Core's status says the robot takes photos: no photo request of ours is
+    # due, so what the controls do is all that could touch the pause.
+    assert await setup.poll() == []
+    pause = setup.manager.photos.pause
+    # One timeout of a photo already in the row: a control's timeout would make
+    # it two, and an answer would break it.
+    pause.note_timeout(setup.clock.now)
+    before = copy.deepcopy(vars(pause))
+    assert before["row"] == 1
+    for _ in range(3):
+        setup.robot.errors["control"] = [ControlTimeout("a control request timed out")]
+        assert await send(setup) == ControlResult("timeout")
+        later(setup)
+    assert vars(pause) == before
+    # Nor is an answer a proof that breaks the row.
+    assert await send(setup) == ControlResult("ok")
+    assert vars(pause) == before
+
+
+async def test_a_paused_vacuum_still_takes_a_control(
+    setup: Setup, allow: Callable[..., CommandRule]
+) -> None:
+    allow("app_segment_clean")
+    pause = setup.manager.photos.pause
+    for _ in range(3):
+        pause.note_timeout(setup.clock.now)
+    assert pause.paused
+
+    assert await send(setup) == ControlResult("ok")
+
+
+async def test_nothing_is_sent_on_an_update_a_reconnect_or_a_reload(
+    setup: Setup, allow: Callable[..., CommandRule]
+) -> None:
+    allow("app_segment_clean")
+    await setup.poll()
+    await setup.poll(ACTIVE)
+    set_update_success(setup.core, False)
+    set_update_success(setup.core, True)
+    await setup.settle()
+    await setup.reload()
+    await setup.poll()
+
+    assert setup.robot.sent == []
+    assert setup.core.refreshes == 0
+
+
+# Who may be asked
+
+
+async def test_an_unavailable_vacuum_is_unavailable(
+    setup: Setup, allow: Callable[..., CommandRule], caplog: pytest.LogCaptureFixture
+) -> None:
+    allow("app_segment_clean")
+    set_update_success(setup.core, False)
+
+    assert await send(setup) == ControlResult("unavailable")
+    assert setup.robot.sent == []
+    assert (
+        LINE.format("rooms", "unavailable (last core update failed)") in caplog.messages
+    )
+
+
+async def test_a_stopped_manager_is_unavailable(
+    setup: Setup, allow: Callable[..., CommandRule]
+) -> None:
+    allow("app_segment_clean")
+    await setup.manager.async_stop()
+
+    assert await send(setup) == ControlResult("unavailable")
+    assert setup.robot.sent == []
+
+
+# The slot
+
+
+async def test_a_second_control_within_2_s_is_busy(
+    setup: Setup, allow: Callable[..., CommandRule], caplog: pytest.LogCaptureFixture
+) -> None:
+    assert CONTROL_SPACING_SECONDS == 2
+    allow("app_segment_clean")
+    assert await send(setup) == ControlResult("ok")
+
+    setup.clock.now += CONTROL_SPACING_SECONDS - 0.5
+    assert await send(setup) == ControlResult("busy")
+    assert LINE.format("rooms", "busy (within 2 s of the last control)") in (
+        caplog.messages
+    )
+    setup.clock.now += 0.5
+    assert await send(setup) == ControlResult("ok")
+    assert sent(setup) == ["app_segment_clean"] * 2
+
+
+async def test_a_control_while_another_is_in_flight_is_busy(
+    setup: Setup, allow: Callable[..., CommandRule], caplog: pytest.LogCaptureFixture
+) -> None:
+    allow("app_segment_clean")
+    first = held_control(setup)
+    await steps()
+    assert setup.manager.job_in_flight == "control"
+
+    assert await send(setup) == ControlResult("busy")
+    assert LINE.format("rooms", "busy (another control in flight)") in caplog.messages
+
+    await setup.release()
+    assert await first == ControlResult("ok")
+    assert sent(setup) == ["app_segment_clean"]
+    assert setup.manager.job_in_flight is None
+
+
+async def test_a_background_history_read_is_abandoned(
+    setup: Setup, allow: Callable[..., CommandRule], caplog: pytest.LogCaptureFixture
+) -> None:
+    allow("app_segment_clean")
+    setup.robot.ids = [OLDER]
+    assert await setup.hold("record") == [f"record {OLDER}"]
+    fill = setup.manager._history_task
+    assert fill is not None
+
+    assert await send(setup) == ControlResult("ok")
+
+    assert fill.cancelling() or fill.cancelled()
+    assert f"Abandoning the record request of {SHORT}: control" in caplog.messages
+    await setup.release()
+
+
+async def test_the_control_goes_only_once_the_abandoned_read_is_cancelled(
+    setup: Setup, allow: Callable[..., CommandRule], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Never two requests of ours at once: the history read cleans up first."""
+    allow("app_segment_clean")
+    setup.robot.ids = [OLDER]
+    assert await setup.hold("record") == [f"record {OLDER}"]
+    fill = setup.manager._history_task
+    assert fill is not None
+    robot_send = setup.robot.async_send
+    read_done: list[bool] = []
+
+    async def checked(command: str, params: Any) -> object:
+        read_done.append(fill.done())
+        return await robot_send(command, params)
+
+    monkeypatch.setattr(setup.robot, "async_send", checked)
+
+    assert await send(setup) == ControlResult("ok")
+
+    assert read_done == [True]
+    await setup.release()
+
+
+async def test_an_abandoned_read_that_does_not_end_makes_the_control_busy(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setattr(manager_module, "CONTROL_WAIT_SECONDS", 0.05)
+    allow("app_segment_clean")
+    gate = asyncio.Event()
+
+    async def stubborn() -> None:
+        try:
+            await asyncio.sleep(3600)
+        except asyncio.CancelledError:
+            await gate.wait()  # its own request is slow to be cancelled
+
+    read = asyncio.ensure_future(stubborn())
+    await steps()
+    setup.manager._history_task = read
+
+    assert await send(setup) == ControlResult("busy")
+
+    assert setup.robot.sent == []
+    assert setup.manager._history_task is None
+    assert (
+        LINE.format("rooms", "busy (abandoned history request in flight)")
+        in caplog.messages
+    )
+    gate.set()
+    await read
+
+
+async def test_core_lost_while_the_control_waited_too_long_is_unavailable(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Not busy: once core lost the vacuum, the read still in flight is moot."""
+    monkeypatch.setattr(manager_module, "CONTROL_WAIT_SECONDS", 0.05)
+    allow("app_segment_clean")
+    gate = asyncio.Event()
+    read = asyncio.ensure_future(gate.wait())
+    setup.manager._photo_task = read
+    waiting = started(setup)
+    await steps()
+
+    set_update_success(setup.core, False)
+
+    assert await waiting == ControlResult("unavailable")
+    assert setup.robot.sent == []
+    assert (
+        LINE.format("rooms", "unavailable (last core update failed)") in caplog.messages
+    )
+    gate.set()
+    await read
+    setup.manager._photo_task = None
+
+
+@pytest.mark.parametrize(
+    ("slot", "kind"),
+    [
+        ("_task", "live timeline read"),
+        ("_photo_task", "obstacle photo request"),
+        ("_map_task", "past map request"),
+        ("_history_task", "record on demand"),
+    ],
+)
+async def test_a_read_in_flight_is_waited_for_then_busy(  # noqa: PLR0913, PLR0917 - fixtures and parameters
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    slot: str,
+    kind: str,
+) -> None:
+    """A read the control must not abandon: waited for, at most for a while."""
+    assert CONTROL_WAIT_SECONDS == 5
+    monkeypatch.setattr(manager_module, "CONTROL_WAIT_SECONDS", 0.05)
+    allow("app_segment_clean")
+    manager = setup.manager
+    gate = asyncio.Event()
+    read = asyncio.ensure_future(gate.wait())
+    setattr(manager, slot, read)
+    manager._history_on_demand = slot == "_history_task"
+
+    assert await send(setup) == ControlResult("busy")
+
+    assert not read.done()
+    assert setup.robot.sent == []
+    assert LINE.format("rooms", f"busy ({kind} in flight)") in caplog.messages
+    gate.set()
+    await read
+    setattr(manager, slot, None)
+    manager._history_on_demand = False
+    # A control that waited and gave up is spaced like any other.
+    assert await send(setup) == ControlResult("busy")
+    later(setup)
+    assert await send(setup) == ControlResult("ok")
+
+
+@pytest.mark.parametrize("slot", ["_task", "_photo_task", "_map_task"])
+async def test_a_read_that_ends_in_time_lets_the_control_go(
+    setup: Setup, allow: Callable[..., CommandRule], slot: str
+) -> None:
+    allow("app_segment_clean")
+    gate = asyncio.Event()
+    read = asyncio.ensure_future(gate.wait())
+    setattr(setup.manager, slot, read)
+    waiting = started(setup)
+    await steps()
+    assert not waiting.done()
+    assert setup.robot.sent == []
+
+    gate.set()
+    assert await waiting == ControlResult("ok")
+    setattr(setup.manager, slot, None)
+
+
+async def test_a_live_read_is_waited_for_and_starts_nothing_after_it(
+    setup: Setup, allow: Callable[..., CommandRule], caplog: pytest.LogCaptureFixture
+) -> None:
+    """The read's done callback sees the slot taken and starts no request."""
+    allow("app_segment_clean")
+    setup.robot.ids = [OLDER]
+    setup.robot.current = make_timeline(1, BASE)
+    assert await setup.hold("live", values=ACTIVE) == ["live"]
+    waiting = started(setup)
+    await steps()
+    assert not waiting.done()
+    assert setup.manager.job_in_flight == "control"
+
+    setup.robot.gate.set()
+    setup.robot.gate = None
+    setup.robot.held = set()
+    assert await waiting == ControlResult("ok")
+
+    # The read answered; the record that was due waited for the control.
+    requests = setup.robot.requests
+    assert requests[requests.index("live") + 1] == "control app_segment_clean"
+    assert any("control in flight" in message for message in caplog.messages), (
+        caplog.messages
+    )
+    await setup.settle()
+
+
+async def test_no_read_starts_while_a_control_is_in_flight(
+    setup: Setup, allow: Callable[..., CommandRule]
+) -> None:
+    allow("app_segment_clean")
+    setup.robot.ids = [OLDER]
+    setup.robot.current = make_timeline(1, BASE)
+    control_task = held_control(setup)
+    await steps()
+
+    assert await setup.poll(ACTIVE) == []
+    assert await setup.poll(ACTIVE, seconds=60) == []
+    assert await setup.poll(IDLE, seconds=60) == []
+
+    await setup.release()
+    assert await control_task == ControlResult("ok")
+
+
+async def test_after_a_control_the_due_live_read_starts_without_a_core_update(
+    setup: Setup, allow: Callable[..., CommandRule]
+) -> None:
+    allow("app_segment_clean")
+    setup.robot.current = make_timeline(1, BASE)
+    assert await setup.poll(ACTIVE) == ["live"]
+    control_task = held_control(setup)
+    await steps()
+    # Due by the throttle, but held back by the control.
+    assert await setup.poll(ACTIVE, seconds=30) == []
+
+    assert await setup.release() == ["live"]
+    assert await control_task == ControlResult("ok")
+
+
+async def test_a_record_on_demand_and_a_past_map_open_are_told_busy(
+    setup: Setup, allow: Callable[..., CommandRule], caplog: pytest.LogCaptureFixture
+) -> None:
+    allow("app_segment_clean")
+    setup.robot.ids = [OLDER]
+    assert await setup.poll() == [f"record {OLDER}"]
+    assert await setup.poll() == [f"timeline {OLDER}"]
+    newer = OLDER + 3000
+    setup.robot.ids = [newer, OLDER]
+    control_task = held_control(setup)
+    await steps()
+    # The robot lists the newer one now; the update asks nothing.
+    assert await setup.poll() == []
+
+    assert await setup.manager.async_get_record(newer) is None
+    assert (
+        f"Record {newer} of {SHORT} not requested: control in flight" in caplog.messages
+    )
+    setup.robot.supports_past_maps = True
+    answer = await setup.manager.async_past_map(OLDER)
+    assert (answer.status, answer.reason) == ("busy", "control in flight")
+    assert setup.robot.requests[-1] == "control app_segment_clean"
+
+    setup.robot.supports_past_maps = False
+    await setup.release()
+    assert await control_task == ControlResult("ok")
+
+
+def photos_due(setup: Setup) -> None:
+    """Opt in: the map holds obstacle photos, which are saved (the option is on)."""
+    setup.robot.refs = [ObstaclePhotoRef(photo_id, 49) for photo_id in IDS]
+
+
+async def test_no_photo_starts_on_an_update_while_a_control_is_in_flight(
+    setup: Setup, allow: Callable[..., CommandRule]
+) -> None:
+    allow("app_segment_clean")
+    photos_due(setup)
+    control_task = held_control(setup)
+    await steps()
+
+    assert await setup.poll() == []
+
+    # The photos were due all along: they go as the slot is freed, one by one,
+    # without waiting for core's next update.
+    assert await setup.release() == [f"photo {photo_id}" for photo_id in IDS]
+    assert await control_task == ControlResult("ok")
+
+
+async def test_a_photo_that_ends_while_a_control_waits_chains_no_photo(
+    setup: Setup, allow: Callable[..., CommandRule]
+) -> None:
+    """The photo's done callback sees the slot taken: the control goes next."""
+    allow("app_segment_clean")
+    photos_due(setup)
+    assert await setup.hold("photo") == [f"photo {IDS[0]}"]
+    waiting = started(setup)
+    await steps()
+    assert not waiting.done()
+
+    assert setup.robot.gate is not None
+    setup.robot.gate.set()
+    setup.robot.gate = None
+    setup.robot.held = set()
+    assert await waiting == ControlResult("ok")
+    await setup.settle()
+
+    # The control went right after the photo; the next photos only after it,
+    # as the slot was freed.
+    requests = setup.robot.requests
+    assert requests[requests.index(f"photo {IDS[0]}") + 1 :] == [
+        "control app_segment_clean",
+        *(f"photo {photo_id}" for photo_id in IDS[1:]),
+    ]
+
+
+async def test_a_vacuum_lost_while_the_control_waits_is_unavailable(
+    setup: Setup, allow: Callable[..., CommandRule], caplog: pytest.LogCaptureFixture
+) -> None:
+    """Core's update fails while a live read holds the control: nothing is sent."""
+    allow("app_segment_clean")
+    assert await setup.hold("live", values=ACTIVE) == ["live"]
+    waiting = started(setup)
+    await steps()
+    assert not waiting.done()
+
+    set_update_success(setup.core, False)
+    assert setup.robot.gate is not None
+    setup.robot.gate.set()  # the live read ends: the control would go now
+    setup.robot.gate = None
+    setup.robot.held = set()
+
+    assert await waiting == ControlResult("unavailable")
+    assert setup.robot.sent == []
+    assert setup.manager.job_in_flight is None
+    assert (
+        LINE.format("rooms", "unavailable (last core update failed)") in caplog.messages
+    )
+
+
+async def test_a_tap_is_told_busy_while_a_control_is_in_flight(
+    setup: Setup, allow: Callable[..., CommandRule]
+) -> None:
+    allow("app_segment_clean")
+    control_task = held_control(setup)
+    await steps()
+
+    assert setup.manager._tap_busy() == "control in flight"
+
+    await setup.release()
+    assert await control_task == ControlResult("ok")
+
+
+async def test_stop_cancels_a_waiting_control(
+    setup: Setup, allow: Callable[..., CommandRule], caplog: pytest.LogCaptureFixture
+) -> None:
+    allow("app_segment_clean")
+    assert await setup.hold("live", values=ACTIVE) == ["live"]
+    waiting = started(setup)
+    await steps()
+
+    setup.robot.gate.set()  # the read ends with the stop anyway
+    await setup.manager.async_stop()
+
+    assert await waiting == ControlResult("unavailable")
+    assert setup.robot.sent == []
+    assert LINE.format("rooms", "unavailable (stopping)") in caplog.messages
+
+
+async def test_stop_does_not_wait_for_a_sent_control(
+    setup: Setup, allow: Callable[..., CommandRule], caplog: pytest.LogCaptureFixture
+) -> None:
+    """A command that went out may have been carried out: timeout, not unavailable."""
+    allow("app_segment_clean")
+    control_task = held_control(setup)
+    await steps()
+    assert sent(setup) == ["app_segment_clean"]
+
+    async with asyncio.timeout(ANSWER_SECONDS):
+        await setup.manager.async_stop()
+
+    assert await control_task == ControlResult("timeout")
+    assert setup.core.refreshes == 0
+    assert LINE.format("rooms", "timeout (stopped after sending)") in caplog.messages
+
+
+async def test_a_caller_that_goes_away_leaves_the_control_running(
+    setup: Setup, allow: Callable[..., CommandRule]
+) -> None:
+    allow("app_segment_clean")
+    control_task = held_control(setup)
+    await steps()
+    control_task.cancel()
+    await steps()
+    assert setup.manager.job_in_flight == "control"
+
+    await setup.release()
+    assert setup.manager.job_in_flight is None
+    assert setup.core.refreshes == 1
+
+
+async def test_a_caller_that_goes_away_while_waiting_frees_the_slot(
+    setup: Setup, allow: Callable[..., CommandRule]
+) -> None:
+    allow("app_segment_clean")
+    assert await setup.hold("live", values=ACTIVE) == ["live"]
+    waiting = started(setup)
+    await steps()
+    waiting.cancel()
+    await steps()
+
+    assert setup.manager.job_in_flight == "live timeline"
+    await setup.release()
+    assert setup.robot.sent == []
+
+
+async def test_a_cancellation_inside_the_slot_is_not_answered(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A stop cancels the task: it propagates, never an unavailable or a timeout."""
+    allow("app_segment_clean")
+
+    async def cancelled(_job: object) -> object:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(setup.manager, "async_control", cancelled)
+    with pytest.raises(asyncio.CancelledError):
+        await async_control(setup.manager, "rooms", DATA)
+
+    assert setup.robot.sent == []
+    assert not [m for m in caplog.messages if m.startswith("Control rooms of")]
+
+
+async def test_a_control_that_cannot_start_frees_the_slot(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    allow("app_segment_clean")
+    monkeypatch.setattr(
+        setup.entry, "async_create_background_task", Mock(side_effect=RuntimeError)
+    )
+    assert await send(setup) == ControlResult("unavailable")
+    assert setup.robot.sent == []
+    assert setup.manager.job_in_flight is None
+    assert (
+        LINE.format("rooms", "unavailable (not started: RuntimeError)")
+        in caplog.messages
+    )
+
+
+async def test_the_requests_after_a_control_that_fail_are_logged(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Each is logged on its own; one that fails holds the next ones not back."""
+    allow("app_segment_clean")
+    called: list[str] = []
+
+    def broken(name: str) -> Callable[..., None]:
+        def run(*_args: Any) -> None:
+            called.append(name)
+            raise ZeroDivisionError
+
+        return run
+
+    for name in ("_schedule", "_schedule_photos", "_schedule_history"):
+        monkeypatch.setattr(setup.manager, name, broken(name))
+
+    assert await send(setup) == ControlResult("ok")
+    assert called == ["_schedule", "_schedule_photos", "_schedule_history"]
+    for kind in ("Live timeline read", "Obstacle photo request", "History request"):
+        assert (
+            f"{kind} of {SHORT} after the control skipped: ZeroDivisionError"
+            in caplog.messages
+        )
+    assert setup.manager._photo_failed
+    setup.manager._photo_failed = False
+
+
+# The source
+
+
+def _api(send: AsyncMock, **features: Any) -> SimpleNamespace:
+    return SimpleNamespace(
+        command=SimpleNamespace(send=send),
+        device_features=SimpleNamespace(**features),
+    )
+
+
+async def test_the_source_sends_over_core_s_command_channel() -> None:
+    send = AsyncMock(return_value=["ok"])
+    source = RawCommandSource(_api(send))
+
+    assert await source.async_send("app_segment_clean", [16]) == ["ok"]
+    send.assert_awaited_once_with("app_segment_clean", [16])
+
+
+@pytest.mark.parametrize(
+    ("error", "raised"),
+    [
+        (RoborockException("Command timed out after 10.0s"), ControlTimeout),
+        (RoborockTimeout("timed out"), ControlTimeout),
+        (RoborockException({"code": -10007, "message": "invalid status"}), None),
+        (RoborockException("Failed to publish MQTT message: x"), RoborockException),
+    ],
+)
+async def test_the_source_tells_a_timeout_and_the_robot_s_answer_apart(
+    error: Exception, raised: type[Exception] | None
+) -> None:
+    source = RawCommandSource(_api(AsyncMock(side_effect=error)))
+    with pytest.raises(raised or ControlAnswerError) as caught:
+        await source.async_send("app_segment_clean", [16])
+    assert type(caught.value) is (raised or ControlAnswerError)
+    if raised is None:
+        # The type only: the robot's message may hold anything.
+        assert str(caught.value) == "RoborockException"
+    if raised is ControlTimeout:
+        assert issubclass(ControlTimeout, RobotTimeout)
+        assert str(caught.value) == "a control request timed out"
+
+
+def test_the_source_reads_the_features_of_the_controls() -> None:
+    source = RawCommandSource(
+        _api(
+            AsyncMock(),
+            is_shake_mop_set_supported=True,
+            is_clean_count_setting_supported=True,
+            feature_info=[111, 114, 118],
+        )
+    )
+    assert source.features() == ControlFeatures(
+        shake_mop_set=True,
+        clean_count_setting=True,
+        segment_clean_options=True,
+        clean_motor_mode=True,
+    )
+
+
+@pytest.mark.parametrize(
+    "features",
+    [
+        {},
+        {
+            "is_shake_mop_set_supported": 1,
+            "is_clean_count_setting_supported": "yes",
+            "feature_info": "114,118",
+        },
+        {"feature_info": [True, 114.0, "118"]},
+    ],
+)
+def test_only_true_and_listed_ints_count_as_features(features: dict[str, Any]) -> None:
+    source = RawCommandSource(_api(AsyncMock(), **features))
+    assert source.features() == ControlFeatures(
+        shake_mop_set=False,
+        clean_count_setting=False,
+        segment_clean_options=False,
+        clean_motor_mode=False,
+    )

@@ -82,6 +82,12 @@ PHOTO_TURN_SECONDS = 120
 PHOTO_HELD_SECONDS = 60
 PHOTO_HELD_MAX = 4
 
+# A control (a user's request that writes to the vacuum) waits at most this long
+# for a read of ours in flight, and is answered ``busy`` after that; a vacuum
+# takes the next control only this long after the last one ended.
+CONTROL_WAIT_SECONDS = 5
+CONTROL_SPACING_SECONDS = 2
+
 CARD_URL = f"/{DOMAIN}/roborock-dashboard-card.js"
 
 # Core Roborock announces each coordinator it adds on this signal, formatted

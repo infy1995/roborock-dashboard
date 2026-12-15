@@ -9,8 +9,9 @@ connection; none needs an administrator. They only read, except
 `photo_update` and `photo_delete`, which change the photos saved in Home
 Assistant, `obstacle_photo`, which may ask the robot for a photo and, with
 saving on, saves it, and `record_map`, which may ask the robot for the map of a
-past clean and, with "Keep maps of past cleans" on, keeps it. No command changes
-anything on the vacuum.
+past clean and, with "Keep maps of past cleans" on, keeps it. Only
+[`control`](#roborock_dashboardcontrol) may change something on the vacuum, and
+only what its allowlist holds, which is nothing yet.
 
 | Command | What it returns |
 | --- | --- |
@@ -25,6 +26,7 @@ anything on the vacuum.
 | [`roborock_dashboard/photo_update`](#roborock_dashboardphoto_update) | Nothing; it stars or unstars a photo (adds it to favorites or removes it). |
 | [`roborock_dashboard/photo_delete`](#roborock_dashboardphoto_delete) | Nothing; it deletes a photo. |
 | [`roborock_dashboard/obstacle_photo`](#roborock_dashboardobstacle_photo) | A link to the photo of an obstacle on the map. |
+| [`roborock_dashboard/control`](#roborock_dashboardcontrol) | The answer to a control of the vacuum; nothing is allowed yet. |
 
 ## Input
 
@@ -514,6 +516,57 @@ The message of an error is `No photo of this obstacle now: <reason>`, with a
 reason of the [`Obstacle photo tap`](troubleshooting.md#log-messages-to-look-for)
 log lines.
 
+## `roborock_dashboard/control`
+
+```json
+{"id": 10, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "rooms", "map": 0, "segments": [17, 16], "repeat": 1}
+```
+
+A user's control of the vacuum: settings, passes, rooms and zones. Start, pause,
+resume, the way to the dock and the station's actions are not here: the card
+calls the core Roborock integration's own services for them. The integration
+checks each control itself against its allowlist, as any signed-in client can
+send one, and sends only the robot commands of the allowlist's row. The
+allowlist is empty for now: every action is answered `not_allowed` and nothing
+is sent.
+
+| `action` | Its other fields |
+| --- | --- |
+| `set_setting` | `setting`: `mode`, `fan`, `water`, `route` or `passes`; `option`: a text of 1 to 64 characters. |
+| `rooms` | `map`: the map flag, an integer from 0 to 62 (63 is the robot's "no map"); `segments`: 1 to 32 room ids, each from 1 to 32, each once, in the order to clean; `repeat`: the passes, 1 to 3. |
+| `zones` | `map`: as for `rooms`; `zones`: 1 to 5 zones, each `[x1, y1, x2, y2]` as fractions from 0 to 1 of the map's picture; `repeat`: as for `rooms`. |
+
+A field of another action, or one out of these bounds, is `invalid_format`.
+The schema does not judge a zone's geometry: the order of its corners, its size
+and whether it lies inside the map are left to the allowlist's row of `zones`.
+
+Every answer is a result with a `code`, also a refusal, so that it needs no
+message:
+
+```json
+{"code": "refused", "reason": "robot_busy"}
+```
+
+| `code` | When |
+| --- | --- |
+| `ok` | All the commands of the control went through. Core is asked to read the vacuum again, once. |
+| `not_allowed` | The action is not in the allowlist, or its row built no command it may send (a mistake of the row). Nothing was sent. |
+| `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `locked`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small` or `outside_map`. Nothing was sent. |
+| `busy` | Another control of this vacuum is in flight or ended less than 2 seconds ago, or a read of the integration (a live timeline read, a photo, a past map or a record asked on demand) was still in flight after 5 seconds. Nothing was sent. |
+| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited), the robot's features cannot be read, or the integration is stopping or failed before anything was sent. |
+| `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent: it may have been carried out. It is not sent again. |
+| `partial` | The first of two commands went through and a later one did not. Core is asked to read the vacuum again, once. |
+| `failed` | The robot answered with an error. |
+
+While a control is in flight the integration starts no request of its own for
+that vacuum: a background request of the history is abandoned for it (and the
+control goes only once that request is cancelled), the
+reads named under `busy` are waited for, and a record or a past map asked on
+demand, or a photo asked for an obstacle on the map, is refused meanwhile (`unavailable`,
+`busy` and `busy`). Nothing of a control counts towards the pause of photo and
+map requests, and a pause does not hold it back. A control is never sent again
+by itself, on an update, a reconnect or a reload.
+
 ## Errors
 
 | Code | When |
@@ -523,11 +576,13 @@ log lines.
 | `unavailable` ("Record not available now; try again later") | `record` only: the record is not stored and cannot be read now, or `fetch` is false (see above). |
 | `not_found` ("no such photo") | `photo_update` and `photo_delete` only: there is no saved photo with this `uid`. |
 | `unavailable` ("the index is unreadable", "the index was not written" or "Vacuum not found") | `photo_update` and `photo_delete` only: the list of saved photos cannot be used or written, or the vacuum is not loaded or `entity_id` matches none. Nothing was changed. |
-| `invalid_format` | The request is malformed, for example `entity_id` is missing or not an entity id (Home Assistant's standard check), `limit` is out of range, `record_id` is not an integer, `fetch` or `starred` is not a boolean or `uid` is not 20 lowercase hexadecimal digits. |
+| `invalid_format` | The request is malformed, for example `entity_id` is missing or not an entity id (Home Assistant's standard check), `limit` is out of range, `record_id` is not an integer, `fetch` or `starred` is not a boolean, `uid` is not 20 lowercase hexadecimal digits, or a [`control`](#roborock_dashboardcontrol) has another `action` or fields outside those of its action. |
 
 `record_map` has its own [codes](#roborock_dashboardrecord_map): it answers
 `unavailable` for a vacuum that is not loaded, like `obstacle_photo`,
-`photo_update` and `photo_delete`.
+`photo_update` and `photo_delete`. `control` answers with a result for every
+outcome, also for a vacuum that is not loaded; only `invalid_format` is an
+error of it.
 
 The [debug log](troubleshooting.md#log-messages-to-look-for) says why a record
 or its timeline was not read, and why a photo change was refused.

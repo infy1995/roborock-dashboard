@@ -15,7 +15,11 @@ go to the dock call the core integration's `vacuum.start`, `vacuum.pause` and
 Stop turn its dock switches (`dust_emptying`, `mop_washing`, `mop_drying`) on
 or off with `switch.turn_on` and `switch.turn_off`, as Home Assistant's own
 cards do (the card option `controls: false` hides them). Nothing is sent by an update, a timer, a
-reconnect or a retry. Besides that, the only changes it makes are to what Home
+reconnect or a retry. The integration also has a websocket command for settings,
+rooms and zones (`roborock_dashboard/control`), which any signed-in user can
+call: the integration checks each request itself against an allowlist and
+sends only what that holds, and the allowlist is empty for now, so it sends
+nothing. Besides that, the only changes it makes are to what Home
 Assistant saved: any signed-in user can add saved
 obstacle photos to favorites, remove them from favorites and delete them. Any
 signed-in user can also make it ask a vacuum for the photo of an obstacle on its

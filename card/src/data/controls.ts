@@ -2,9 +2,11 @@
 // resume and the way to the dock, as calls of core's own vacuum services, and the
 // station's actions, as calls of core's own dock switches. Only
 // a tap or a key sends anything (`press`); a mount, a re-render, a push or a
-// reconnect never does, and nothing is sent again by itself.
+// reconnect never does, and nothing is sent again by itself. The second path,
+// the integration's control command, is `sendControl`, which nothing calls yet.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Translate } from '../i18n';
+import { failed } from './client';
 import type { StationAction, StationSwitch } from './facts';
 import type { Hass } from './hass';
 
@@ -152,6 +154,72 @@ export function stationState(vacuum: string, live: LiveState, switches: readonly
 /** Turns one of core's dock switches on or off; the frontend's own toast is not asked for. */
 export function callSwitch(hass: Hass, entityId: string, on: boolean): Promise<unknown> {
   return hass.callService('switch', on ? 'turn_on' : 'turn_off', {}, { entity_id: entityId }, false);
+}
+
+/** The integration's control command: the second path of the writes (settings, passes, rooms, zones). */
+export const CONTROL = 'roborock_dashboard/control';
+
+/** The settings a control may change, named as the integration names them. */
+export type SettingKey = 'mode' | 'fan' | 'water' | 'route' | 'passes';
+
+/**
+ * One control, with the fields of its action as the integration checks them.
+ * `map` is the map flag the request was made on; zones are fractions (0 to 1)
+ * of the map's picture as `[x1, y1, x2, y2]`, which the integration converts.
+ */
+export type ControlCall =
+  | { action: 'set_setting'; setting: SettingKey; option: string }
+  | { action: 'rooms'; map: number; segments: number[]; repeat: number }
+  | { action: 'zones'; map: number; zones: [number, number, number, number][]; repeat: number };
+
+/** The answer of the integration to a control (docs/websocket.md). */
+export type ControlCode =
+  | 'ok'
+  | 'not_allowed'
+  | 'refused'
+  | 'busy'
+  | 'unavailable'
+  | 'timeout'
+  | 'partial'
+  | 'failed';
+
+/** Why the allowlist's row refused a control; only with `refused`. */
+export type RefusalReason =
+  | 'map_changed'
+  | 'locked'
+  | 'not_offered'
+  | 'custom_per_room'
+  | 'robot_busy'
+  | 'too_many'
+  | 'too_small'
+  | 'outside_map';
+
+export interface ControlAnswer {
+  code: ControlCode;
+  reason?: RefusalReason;
+}
+
+/**
+ * A control the integration never answered: Home Assistant rejected the message
+ * (`error` is its code, such as `invalid_format` or `unknown_command`), or the
+ * connection was lost on the way (`connection_lost`), when it may have been
+ * carried out all the same.
+ */
+export interface ControlRejected {
+  code: 'rejected';
+  error: string;
+}
+
+/**
+ * Sends one control on a user's request, once; nothing sends it again. Resolves
+ * to the integration's answer, or to why there was none. The vacuum and what
+ * was asked are not logged.
+ */
+export function sendControl(hass: Hass, entityId: string, call: ControlCall): Promise<ControlAnswer | ControlRejected> {
+  return hass.callWS<ControlAnswer>({ type: CONTROL, entity_id: entityId, ...call }).then(
+    (answer) => answer,
+    (error: unknown) => ({ code: 'rejected' as const, error: failed(CONTROL, error) }),
+  );
 }
 
 /** What a tap can name: a button of the vacuum, or an action of the station. */

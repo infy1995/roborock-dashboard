@@ -8,7 +8,7 @@ import threading
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from pathlib import Path
-from types import SimpleNamespace
+from types import MappingProxyType, SimpleNamespace
 from typing import Any
 from unittest.mock import Mock, PropertyMock, patch
 
@@ -16,6 +16,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.roborock_dashboard import control
 from custom_components.roborock_dashboard import past_map_store as store_module
 from custom_components.roborock_dashboard import photos as photos_module
 from custom_components.roborock_dashboard.const import (
@@ -23,6 +24,11 @@ from custom_components.roborock_dashboard.const import (
     CONF_SAVE_PHOTOS,
     DOMAIN,
     HISTORY_YIELD_SECONDS,
+)
+from custom_components.roborock_dashboard.control import (
+    CommandRule,
+    ControlResult,
+    async_control,
 )
 from custom_components.roborock_dashboard.history import CleanHistory
 from custom_components.roborock_dashboard.history_jobs import HistoryJob
@@ -1839,3 +1845,68 @@ async def test_a_photo_that_cannot_follow_a_map_holds_no_history_back(
         f"Obstacle photo request of {SHORT} after the past map request skipped: "
         "RuntimeError" in caplog.messages
     )
+
+
+# A user's control holds the vacuum: no map, and no photo after one.
+
+
+def allow_rooms(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A stub row of the allowlist; nothing real is allowed yet."""
+    rule = CommandRule(
+        "rooms",
+        frozenset({"app_segment_clean"}),
+        lambda _c, _d: [("app_segment_clean", [1])],
+    )
+    monkeypatch.setattr(control, "COMMANDS", MappingProxyType({"rooms": rule}))
+
+
+def control_started(setup: Setup) -> asyncio.Task[ControlResult]:
+    data = {"map": 0, "segments": [16], "repeat": 1}
+    return asyncio.ensure_future(async_control(setup.manager, "rooms", data))
+
+
+async def test_no_map_starts_on_an_update_while_a_control_is_in_flight(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allow_rooms(monkeypatch)
+    await news(setup, N1)
+    setup.robot.held = {"control"}
+    setup.robot.gate = asyncio.Event()
+    held = control_started(setup)
+    await steps()
+
+    no_map_requests(await setup.poll())
+
+    await setup.release()
+    assert await held == ControlResult("ok")
+    # The map was due all along: the next update asks for it.
+    assert await setup.poll() == [f"map {N1}"]
+
+
+@pytest.mark.parametrize("options", [{CONF_SAVE_PHOTOS: True}])
+async def test_a_map_that_ends_while_a_control_waits_starts_no_photo(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The map's done callback sees the slot taken: the control goes next."""
+    allow_rooms(monkeypatch)
+    setup.robot.camera = 0x400  # core's status: the robot takes photos
+    await news(setup, N1)
+    await hold_map(setup)
+    give_photos(setup)
+    waiting = control_started(setup)
+    await steps()
+    assert not waiting.done()
+
+    assert setup.robot.gate is not None
+    setup.robot.gate.set()
+    setup.robot.gate = None
+    setup.robot.held = set()
+    assert await waiting == ControlResult("ok")
+    await setup.settle()
+
+    # The control went right after the map; the photos only after it.
+    requests = setup.robot.requests
+    assert requests[requests.index(f"map {N1}") + 1 :] == [
+        "control app_segment_clean",
+        *(f"photo {photo_id}" for photo_id in IDS),
+    ]

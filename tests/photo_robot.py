@@ -26,6 +26,7 @@ from custom_components.roborock_dashboard.photo_store import (
     PhotoStore,
     vacuum_hash,
 )
+from custom_components.roborock_dashboard.source import ControlFeatures
 from tests.live_helpers import IDLE, FakeCoordinator, make_timeline
 from tests.timeline_helpers import BASE
 
@@ -71,6 +72,14 @@ class Robot:
         self.held: set[str] = set()
         self.gate: asyncio.Event | None = None
         self.live_suspends = False
+        # The writes of a control that reached the robot, with their parameters.
+        self.sent: list[tuple[str, object]] = []
+        self.control_features = ControlFeatures(
+            shake_mop_set=False,
+            clean_count_setting=False,
+            segment_clean_options=False,
+            clean_motor_mode=False,
+        )
 
     def record_ids(self) -> list[int]:
         return sorted(self.ids, reverse=True)
@@ -124,6 +133,17 @@ class Robot:
 
     async def photos_enabled(self) -> bool:
         return await self._answer("enabled", "enabled", self.enabled)
+
+    async def async_send(
+        self, command: str, params: list[Any] | dict[str, Any]
+    ) -> object:
+        # A real request suspends, as a photo does.
+        await asyncio.sleep(0)
+        self.sent.append((command, params))
+        return await self._answer("control", f"control {command}", ["ok"])
+
+    def features(self) -> ControlFeatures:
+        return self.control_features
 
     def camera_status(self) -> int | None:
         return self.camera

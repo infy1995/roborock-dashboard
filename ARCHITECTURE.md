@@ -21,7 +21,8 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate. It sends nothing and does not log. |
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, and which timeline events are new. |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, and the switch "Keep maps of past cleans", on unless it is false. |
-| `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel. |
+| `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`). |
+| `control.py` | The control command of the second path of the writes: the allowlist `COMMANDS` (empty: nothing may be written yet), its rows (`CommandRule`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
 | `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: sending one request at a time (a record or its timeline), by the fill or on demand, second reads of early records and notifying listeners. |
 | `history_jobs.py` | The order of the requests: which record or timeline comes next. |
 | `history_cache.py` | `HistoryCache`, the records, their timelines, silent ids and second reads held in memory: which ids belong in it, the request order of missing records and pruning. |
@@ -40,7 +41,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `entity.py` | `DashboardEntity`, the base of the entities, linked to the vacuum device core registered, available exactly when the vacuum is (writing its state on a change), and `LiveDashboardEntity` for those following the live clean; adds the entities of each manager once that device exists. |
 | `event.py` | The event entities: "Clean timeline", one event per new timeline step, and "Clean finished", one per clean newly added to the history. |
 | `sensor.py` | The "Last clean event" and "Live timeline events" sensors. |
-| `websocket.py` | The commands that serve the live clean and the clean history to the card, among them `record_map` and the `past_map` of a record ([docs/websocket.md](docs/websocket.md)). |
+| `websocket.py` | The commands that serve the live clean and the clean history to the card, among them `record_map` and the `past_map` of a record, and `control` with one schema per action ([docs/websocket.md](docs/websocket.md)). |
 | `card.py` | Serves the built card bundle and registers it as a dashboard resource, or as an extra JavaScript URL with YAML-mode resources. |
 | `config_flow.py` | The confirm-only config flow and the options flow. |
 | `const.py` | Domain, option names, defaults and limits, timing constants and signal names. |
@@ -84,9 +85,11 @@ card tap on a map obstacle -> websocket -> VacuumManager -> PhotoCollector
 ### Writes to the vacuum
 
 The requests above only read. The first path of the writes is built (the card's
-start, pause, resume, the way to the dock and the station's actions); the second is the approved
-design, whose parts land with later pull requests, each of which turns its part
-here into what the code does. The rules are in
+start, pause, resume, the way to the dock and the station's actions). Of the
+second, the command, the control slot and the allowlist are built, and the
+allowlist is empty: every action is answered `not_allowed` and nothing is sent.
+Its rows (settings, passes, rooms, zones) land with later pull requests, each of
+which turns its part here into what the code does. The rules are in
 [AGENTS.md](AGENTS.md#scope-and-safety), the card's side in
 [FRONTEND.md](FRONTEND.md#controls).
 
@@ -113,28 +116,52 @@ app's commands, refreshes its status and reports a robot that does not answer
 as a Home Assistant error. It adds no request of ours, so nothing of the
 integration's request rules changes for it.
 
-On the second path a control module of the integration holds the allowlist:
-every action with its command builder and its checks, and anything else is
-answered `not_allowed`. It validates and builds, `source.py` sends. The manager
-gets one control slot per vacuum for it:
+On the second path `control.py` holds the allowlist `COMMANDS`: each row
+(`CommandRule`) has its action, the robot commands it may send (`sends`) and
+its builder, which checks the request against a `ControlContext` (the robot's
+features from `source.features()`, core's status, the current map) and returns
+the commands in order or raises `ControlRefused`. Anything else is answered
+`not_allowed` at once, without the slot, and so is a build that makes no
+command or one the row does not name. It validates and builds; `source.py`
+sends (`async_send`, over core's public `properties_api.command.send`). The
+websocket command checks each action's fields with a schema of its own
+(`CONTROL_FIELDS` of `websocket.py`). The manager gets one control slot per
+vacuum for it (`VacuumManager.async_control`):
 
-- the slot is taken as the request arrives, before any wait, and from then on
-  no read of ours starts for that vacuum;
-- a background history read is abandoned; a live read, a photo, a past map or a
-  record on demand is waited for, at most 5 s, else the answer is `busy`;
-- a second control, or one within 2 s of the last, is `busy`;
+- the slot (`_control_pending`) is taken as the request arrives, before any
+  wait, and from then on no read of ours starts for that vacuum: `_schedule`,
+  `_record_blocker` (and so the history, a record on demand and a user's past
+  map open), the photo gates, `_schedule_past_maps` and `_tap_busy` see it, so
+  the done callbacks of the reads that end meanwhile start nothing;
+- a background history read is abandoned and waited for until its own request
+  is cancelled too; it, a live read, a photo (background or tap), a past map or
+  a record on demand is waited for, at most `CONTROL_WAIT_SECONDS` (5 s, on the
+  event loop's clock), else the answer is `busy`; core that failed meanwhile
+  makes it `unavailable`, whatever was still in flight;
+- a second control, or one within `CONTROL_SPACING_SECONDS` (2 s) of the end of
+  the last, is `busy`;
+- the commands run as a task of their own: a caller that goes away leaves them
+  running, `async_stop` cancels them (a command not sent is dropped, one that
+  was sent is not waited for and is answered `timeout`); `job_in_flight` says
+  `control` while the slot is taken;
+- when it ends, `_control_done` lets a due live read (also the closing read),
+  then a due photo and then the history go at once, each under its own gates,
+  without waiting for core's next update;
 - it takes no turn of the account-wide photo run;
 - the [pause of photo and map requests](#the-pause-of-photo-and-map-requests)
   does not hold a control back, and neither its answer nor its timeout counts
-  there;
+  there: the commands go through the source, never through the photo
+  collector;
 - a success, also a partial one, asks one
-  `coordinator.async_request_refresh()`, a failure none.
+  `coordinator.async_request_refresh()` in the background, a failure none.
 
-The answers are `ok`, `not_allowed`, `refused` with a reason, `busy`,
-`unavailable` (no such vacuum, not a V1 robot, or offline), `timeout` (the
-command may have been carried out, also after a failure of the library such as
-a publish that did not go out; it is not retried), `partial` (the first of two
-setting commands went through, the second did not) and `failed` (the robot's error answer, logged by its type).
+The answers are results with a `code`: `ok`, `not_allowed`, `refused` with a
+`reason`, `busy`, `unavailable` (no such vacuum, not a V1 robot, or offline),
+`timeout` (`ControlTimeout`: the command may have been carried out, also after
+a failure of the library such as a publish that did not go out; it is not
+retried), `partial` (the first of two setting commands went through, the second
+did not) and `failed` (`ControlAnswerError`, the robot's error answer, logged
+by its type).
 
 The settings are written as the Roborock app writes them (compared with the app
 plugin), which needs the app's rules per mode and model in `parsing/`, and our
@@ -1528,7 +1555,8 @@ the tests of the parsers in `tests/parsing/` need no instance.
 simulator (`roborock.testing`): `tests/sim/vacuum.py` extends
 `V1VacuumSimulator` with the commands core and we send (an unknown one gets an
 RPC error and is reported), `tests/sim/commands.py` lists the commands it may
-receive (the read-only ones and the allowed writes, none yet),
+receive (the read-only ones and the allowed writes: core's on a user's tap,
+and ours, taken from the allowlist of `control.py`, none yet),
 and `tests/sim/core.py` replaces only `create_v1_channel` and
 `create_web_api_wrapper` of `roborock.devices.device_manager`, sets core's
 entry up unchanged and ours on top. `tests/sim/house.py` is the made-up house:

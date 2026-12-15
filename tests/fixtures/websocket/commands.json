@@ -55,9 +55,53 @@
       "type": "roborock_dashboard/obstacle_photo",
       "entity_id": "vacuum.robot",
       "uid": "00000000000000000001"
+    },
+    "control_set_setting": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_setting",
+      "setting": "fan",
+      "option": "balanced"
+    },
+    "control_rooms": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "rooms",
+      "map": 0,
+      "segments": [17, 16],
+      "repeat": 1
+    },
+    "control_zones": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "zones",
+      "map": 0,
+      "zones": [[0.1, 0.2, 0.4, 0.5], [0.5, 0.5, 1, 1]],
+      "repeat": 2
+    }
+  },
+  "answers": {
+    "control": {
+      "codes": ["ok", "not_allowed", "refused", "busy", "unavailable", "timeout", "partial", "failed"],
+      "reasons": [
+        "map_changed",
+        "locked",
+        "not_offered",
+        "custom_per_room",
+        "robot_busy",
+        "too_many",
+        "too_small",
+        "outside_map"
+      ],
+      "examples": {
+        "ok": { "code": "ok" },
+        "not_allowed": { "code": "not_allowed" },
+        "refused": { "code": "refused", "reason": "robot_busy" }
+      }
     }
   },
   "errors": {
+    "control": [],
     "record": ["not_found", "unavailable"],
     "record_map": ["busy", "not_found", "unavailable"],
     "photo_update": ["not_found", "unavailable"],

@@ -9,7 +9,8 @@ record. The integration keeps those records in a
 [card](card.md#controls) starts, pauses and resumes a clean, sends the vacuum
 to the dock and starts or stops the dock's emptying, mop washing and mop drying
 only when you tap a button, through the core integration's own
-services and switches. The only changes the integration makes are to what Home Assistant
+services and switches. Its own [control command](websocket.md#roborock_dashboardcontrol),
+for settings, rooms and zones later, allows nothing yet. The only changes the integration makes are to what Home Assistant
 saved: any signed-in user can
 add [obstacle photos](photos.md) to favorites, remove them and delete them, and
 with saving on, [selecting an obstacle on the map](photos.md#a-photo-from-the-map)

@@ -14,8 +14,9 @@ logger:
 
 Debug logging of the `roborock` library (for example the one turned on for the
 core Roborock integration) writes the robot's photo ids and the keys of the
-photo requests into the log. Treat such a log as private: do not attach it to an
-issue.
+photo requests into the log, and also the parameters of each command the
+integration sends to the vacuum on a control (such as the rooms or zones to
+clean). Treat such a log as private: do not attach it to an issue.
 
 ## Download diagnostics
 
@@ -180,6 +181,17 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Obstacle photo tap of ...ABCD: unavailable, <reason>` | `stopping`, `the map cannot be read: <error type>`, `not started: <error type>`, `last core update failed`, `robot has no obstacle photos` or `library has another photo channel`. |
 | `Obstacle photo request of ...ABCD not sent: library has another photo channel` | The library found at once that it cannot ask for photos, so nothing was sent: the update may still send another request, and a tap abandons no request of the history. |
 | `Obstacle photo tap of ...ABCD: not found, not on the current map` | The obstacle left the map before it was asked for. |
+| `Control <action> of ...ABCD: not allowed` | A [control](websocket.md#roborock_dashboardcontrol) asked for an action that is not in the allowlist (none is yet); nothing was sent. `not allowed (built outside its rule)`: a row of the allowlist made no command, one it does not name or something that is no command; `not allowed (build failed: <error type>)`: the row failed. Nothing was sent. |
+| `Control <action> of ...ABCD: busy (<reason>)` | The control was not sent: `another control in flight`, `within 2 s of the last control`, or a read of the integration that was still in flight after 5 seconds (`live timeline read in flight`, `record on demand in flight`, `abandoned history request in flight` (a background history read the control cancelled, whose request was not cancelled in time), `obstacle photo request in flight`, `past map request in flight`). After a control, `Live timeline read of ...ABCD after the control skipped: <error type>` and the same for `Obstacle photo request` and `History request` say that a request due then could not start. |
+| `Control <action> of ...ABCD: unavailable (<reason>)` | The control was not sent: `stopping`, `last core update failed` (also when it failed while the control waited), `not started: <error type>` or `features not read: <error type>`. |
+| `Control <action> of ...ABCD: refused (<reason>)` | The allowlist's row refused the control (`robot_busy`, `map_changed`, ...); nothing was sent. |
+| `Control <action> of ...ABCD: sent (<command>)` | One command of the control went through. |
+| `Control <action> of ...ABCD: ok` | All its commands went through. Before it, `read back asked`: core reads the vacuum again once (also after `partial`); `read back not asked: <error type>` and `Read back of ...ABCD after the control failed: <error type>` say that this read could not be asked or failed. |
+| `Control <action> of ...ABCD: <timeout or unavailable> (an error: <error type>)` | An unexpected error ended the control; `timeout` when a command had gone out (it may have been carried out). |
+| `Control <action> of ...ABCD: timeout (<reason>)` | A command may have been carried out, and is not sent again: `the robot did not answer`, `the request failed: <error type>` (a failure of the library or the connection, delivery unknown) or `stopped after sending` (the integration stopped while it waited for the answer). |
+| `Control <action> of ...ABCD: failed (<error type>)` | The robot answered a command with an error; only the type is logged. |
+| `Control <action> of ...ABCD: partial (<n> of <m> sent, then <timeout or failed>)` | The first commands went through, a later one did not; core reads the vacuum again once. |
+| `Abandoning the <kind> request of ...ABCD: control` | A control abandoned a request of the history that ran in the background; it is asked again later. While a control is in flight, the history waits with the reason `control in flight`, and so do a record and a past map asked on demand and a photo tap. |
 | `Obstacle photo of ...ABCD failed: code <code>, <error type>` | A photo could not be read or written (a selected photo that came but could not be written is only `held in memory`). An answer is final: `PhotoMissing` (an empty answer: the robot has none) gives it up at once; `PhotoRefused` (the robot's error answer, or an answer that cannot be read) is tried 3 times in a Home Assistant run and ends a row of timeouts; `PhotoTimeout` (no answer) and a failure in Home Assistant or the library (no connection, say) are asked again later and never given up (see the next lines); `PhotosUnsupported` counts no try and stops photo requests for the run. `PhotoTimeout` is also what the robot's refusal of a photo (an expired one, say) probably looks like, and an answer the decoder refuses looks the same: the Roborock library then logs `Exception while decoding message` (with debug logging for `roborock`). |
 | `Obstacle photo of ...ABCD asked again in <time> while it is on the map: code <code>` | The photo's request timed out. It is asked again after 5, 10, 20 and then every 30 minutes from its last timeout (the first two with its own times, `5 min` and `10 min`), as long as it is on the current map; a selection asks for it at once. |
 | `Obstacle photo of ...ABCD given up: code <code>` | The robot has none of this photo, or answered with an error 3 times; it is not asked again until Home Assistant restarts. |

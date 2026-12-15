@@ -75,6 +75,11 @@ class FakeCoordinator:
         self.last_update_success = True
         self.listeners: list[Callable[[], None]] = []
         self.unsubscribed = 0
+        # How often a refresh was asked for (core's read-back after a control).
+        self.refreshes = 0
+
+    async def async_request_refresh(self) -> None:
+        self.refreshes += 1
 
     def async_add_listener(
         self, update_callback: Callable[[], None], context: Any = None
