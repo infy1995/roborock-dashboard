@@ -459,6 +459,16 @@ const CORE_ENTITIES: Hass['entities'] = Object.fromEntries(
     },
   ]),
 );
+/** Core's switches of the dock, by translation key, as the made states have them (the recordings have none). */
+const DOCK_SWITCHES = ['dust_emptying', 'mop_washing', 'mop_drying'] as const;
+const switchId = (key: string) => `switch.demo_robot_${key}`;
+const DOCK_SWITCH_ENTITIES: Hass['entities'] = Object.fromEntries(
+  DOCK_SWITCHES.map((key) => [
+    switchId(key),
+    { entity_id: switchId(key), platform: 'roborock', device_id: 'demo-dock', translation_key: key },
+  ]),
+);
+
 /** Every warning there is: each water warning and an error of the vacuum and the dock. */
 const ALL_WARNINGS: Record<string, string> = {
   vacuum_error: 'main_brush_jammed',
@@ -548,6 +558,8 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   let refusedOlder = false;
   /** The state a tap of a control put the vacuum in: core's own answer to it. */
   let controlled: string | null = null;
+  /** What the dock does, by switch: the mop dries at first, as the sensor of its time says. */
+  const dock = new Map<string, boolean>([['mop_drying', scenario !== 'sparse']]);
   const recorded = isRecorded(scenario) ? loadScenario(scenario, new Date(now)) : null;
   /** The state of a recorded scenario that is shown. */
   const frame = () => recorded!.frame(updates);
@@ -755,6 +767,12 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     return {
       states: {
         ...coreStates(state === 'cleaning', scenario, updated),
+        ...Object.fromEntries(
+          DOCK_SWITCHES.map((key) => [
+            switchId(key),
+            { entity_id: switchId(key), state: dock.get(key) ? 'on' : 'off', attributes: {} },
+          ]),
+        ),
         [VACUUM]: { entity_id: VACUUM, state, attributes: { friendly_name: 'Demo robot' } },
         [OTHER]: { entity_id: OTHER, state, attributes: { friendly_name: 'Other vacuum' } },
         [MAP]: {
@@ -771,6 +789,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
         [VACUUM]: { entity_id: VACUUM, platform: 'roborock', device_id: 'demo' },
         [OTHER]: { entity_id: OTHER, platform: 'other', device_id: 'other' },
         ...CORE_ENTITIES,
+        ...DOCK_SWITCH_ENTITIES,
       },
       devices: DEVICES,
     };
@@ -789,13 +808,21 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       config: { components: loaded() ? ['roborock_dashboard'] : [] },
       language,
       formatEntityState: (entity) => formatState(entity, language),
-      callService(domain, service) {
+      callService(domain, service, _data, target) {
         return answer('call_service', 0, () => {
           if (scenario === 'control-fails') {
             // Core's own words for a robot that does not answer.
             throw { code: 'home_assistant_error', message: `Error while calling ${service}` };
           }
           report(`answered ${domain}.${service}`);
+          if (domain === 'switch') {
+            const key = DOCK_SWITCHES.find((one) => switchId(one) === target?.entity_id);
+            if (key) {
+              dock.set(key, service === 'turn_on');
+            }
+            setTimeout(changed);
+            return;
+          }
           controlled = service === 'start' ? 'cleaning' : service === 'pause' ? 'paused' : 'returning';
           // Core reads its status a moment later.
           setTimeout(changed);

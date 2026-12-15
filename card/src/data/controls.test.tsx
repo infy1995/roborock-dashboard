@@ -3,15 +3,19 @@ import { act } from 'preact/test-utils';
 import { createTranslator } from '../i18n';
 import { fakeHass, mount, VACUUM } from '../testing/fake-hass';
 import {
+  callSwitch,
   callVacuum,
   mapName,
+  stationState,
   controlState,
   PENDING_MS,
   SERVICE_OF,
   useControls,
   type ButtonKind,
   type Controls,
+  type StationAction,
 } from './controls';
+import type { StationSwitch } from './facts';
 import type { Hass } from './hass';
 
 const kinds = (state: string, live: string | null = null, active = false) => {
@@ -79,18 +83,20 @@ function Probe({
   state,
   live = { state: null, active: false },
   epoch = 0,
+  station = [],
 }: {
   hass: Hass;
   state: string;
   live?: { state: string | null; active: boolean };
   epoch?: number;
+  station?: StationSwitch[];
 }) {
-  latest = useControls(hass, VACUUM, state, live, t, epoch);
+  latest = useControls(hass, VACUUM, state, live, t, epoch, station);
   return null;
 }
 
 const flush = () => act(async () => void (await vi.advanceTimersByTimeAsync(0)));
-const press = (kind: ButtonKind) => act(() => latest!.press(kind));
+const press = (kind: ButtonKind | StationAction) => act(() => latest!.press(kind));
 
 describe('useControls', () => {
   let callService: ReturnType<typeof vi.fn>;
@@ -470,5 +476,253 @@ describe('useControls: what a change of state or of the connection keeps', () =>
     rejectEnd({ message: 'Error while calling return_to_base' });
     await flush();
     expect(latest!.notice).not.toBeNull();
+  });
+});
+
+const SWITCHES: StationSwitch[] = [
+  { action: 'empty', entityId: 'switch.dust', on: false },
+  { action: 'wash', entityId: 'switch.wash', on: false },
+  { action: 'dry', entityId: 'switch.dry', on: false },
+];
+const switches = (...on: StationAction[]): StationSwitch[] =>
+  SWITCHES.map((one) => ({ ...one, on: on.includes(one.action) }));
+const shown = (controls: Controls) =>
+  controls.station.map((one) => `${one.action}${one.running ? ' (running)' : ''}${one.disabled ? ' (off)' : ''}`);
+
+describe('callSwitch', () => {
+  it('turns a switch on or off, with the target and no toast of its own', async () => {
+    const callService = vi.fn().mockResolvedValue(undefined);
+    const hass = fakeHass({ callService });
+    await callSwitch(hass, 'switch.dust', true);
+    await callSwitch(hass, 'switch.dust', false);
+    expect(callService.mock.calls).toEqual([
+      ['switch', 'turn_on', {}, { entity_id: 'switch.dust' }, false],
+      ['switch', 'turn_off', {}, { entity_id: 'switch.dust' }, false],
+    ]);
+  });
+});
+
+describe('stationState', () => {
+  it('gives a button for each switch, and a Stop where it runs, at the dock', () => {
+    expect(stationState('docked', { state: null, active: false }, switches('dry'))).toEqual([
+      { action: 'empty', running: false, disabled: false },
+      { action: 'wash', running: false, disabled: false },
+      { action: 'dry', running: true, disabled: false },
+    ]);
+  });
+
+  it.each([
+    ['cleaning', true],
+    ['docked', true],
+    ['idle', false],
+    ['returning', false],
+    ['paused', false],
+    ['error', false],
+    ['unavailable', false],
+  ] as const)('gives none in %s with a clean open %s', (state, active) => {
+    expect(stationState(state, { state: null, active }, switches())).toEqual([]);
+  });
+
+  it('gives none without a switch, and the switches that there are', () => {
+    expect(stationState('docked', { state: null, active: false }, [])).toEqual([]);
+    expect(stationState('docked', { state: null, active: false }, [SWITCHES[2]]).map((one) => one.action)).toEqual(['dry']);
+  });
+
+  it.each(['updating', 'mapping'])('disables the buttons, as Clean is, while the robot is %s', (name) => {
+    expect(stationState('docked', { state: name, active: false }, switches('dry')).map((one) => one.disabled)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  it('keeps the buttons while the dock works', () => {
+    expect(
+      stationState('docked', { state: 'emptying_the_bin', active: false }, switches('empty')).map((one) => one.running),
+    ).toEqual([true, false, false]);
+  });
+});
+
+describe('useControls: the station', () => {
+  let callService: ReturnType<typeof vi.fn>;
+  let hass: Hass;
+  const docked = { state: null, active: false };
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    callService = vi.fn().mockResolvedValue(undefined);
+    hass = fakeHass({ callService: callService as Hass['callService'] });
+    latest = null;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  it('has no button without a switch', async () => {
+    await mount(<Probe hass={hass} state="docked" live={docked} />);
+    expect(latest!.station).toEqual([]);
+  });
+
+  it('is hidden while the vacuum cleans, and away from the dock', async () => {
+    const target = await mount(<Probe hass={hass} state="cleaning" live={{ state: 'cleaning', active: true }} station={switches()} />);
+    expect(latest!.station).toEqual([]);
+    await act(() => render(<Probe hass={hass} state="idle" live={docked} station={switches()} />, target));
+    expect(latest!.station).toEqual([]);
+    await act(() => render(<Probe hass={hass} state="docked" live={docked} station={switches()} />, target));
+    expect(shown(latest!)).toEqual(['empty', 'wash', 'dry']);
+  });
+
+  it('turns a switch that is off on', async () => {
+    await mount(<Probe hass={hass} state="docked" live={docked} station={switches()} />);
+    await press('wash');
+    expect(callService).toHaveBeenCalledExactlyOnceWith('switch', 'turn_on', {}, { entity_id: 'switch.wash' }, false);
+    expect([...latest!.pending]).toEqual(['wash']);
+  });
+
+  it('shows Stop for a switch that is on and turns it off', async () => {
+    await mount(<Probe hass={hass} state="docked" live={docked} station={switches('dry')} />);
+    expect(shown(latest!)).toEqual(['empty', 'wash', 'dry (running)']);
+    await press('dry');
+    expect(callService).toHaveBeenCalledExactlyOnceWith('switch', 'turn_off', {}, { entity_id: 'switch.dry' }, false);
+  });
+
+  it('is pending until its switch changes, or 10 s after the call ended', async () => {
+    const target = await mount(<Probe hass={hass} state="docked" live={docked} station={switches()} />);
+    await press('empty');
+    expect([...latest!.pending]).toEqual(['empty']);
+    await act(() => render(<Probe hass={hass} state="docked" live={docked} station={switches('empty')} />, target));
+    expect([...latest!.pending]).toEqual([]);
+    expect(shown(latest!)).toEqual(['empty (running)', 'wash', 'dry']);
+    await press('wash');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(PENDING_MS)));
+    expect([...latest!.pending]).toEqual([]);
+  });
+
+  it('keeps a pending call when another switch changes', async () => {
+    const target = await mount(<Probe hass={hass} state="docked" live={docked} station={switches()} />);
+    await press('wash');
+    await act(() => render(<Probe hass={hass} state="docked" live={docked} station={switches('dry')} />, target));
+    expect([...latest!.pending]).toEqual(['wash']);
+  });
+
+  it('disables every station button, and Clean, while a call is pending, but not Pause or the dock', async () => {
+    callService.mockReturnValue(new Promise(() => {}));
+    await mount(<Probe hass={hass} state="docked" live={docked} station={switches()} />);
+    await press('empty');
+    expect(shown(latest!)).toEqual(['empty (off)', 'wash (off)', 'dry (off)']);
+    expect(latest!.buttons.main).toMatchObject({ kind: 'clean', disabled: true });
+    expect(latest!.busy).toBe(true);
+    await press('wash');
+    expect(callService).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a pending call of the station when the vacuum leaves the dock', async () => {
+    callService.mockReturnValue(new Promise(() => {}));
+    const target = await mount(<Probe hass={hass} state="docked" live={docked} station={switches()} />);
+    await press('dry');
+    expect(latest!.busy).toBe(true);
+    await act(() => render(<Probe hass={hass} state="returning" live={{ state: 'returning_home', active: false }} station={switches()} />, target));
+    expect([...latest!.pending]).toEqual([]);
+  });
+
+  it('disables the station while Clean is pending, which the state then ends', async () => {
+    callService.mockReturnValue(new Promise(() => {}));
+    await mount(<Probe hass={hass} state="docked" live={docked} station={switches()} />);
+    await press('clean');
+    expect(shown(latest!)).toEqual(['empty (off)', 'wash (off)', 'dry (off)']);
+  });
+
+  it('stays disabled in the hook while the robot updates', async () => {
+    await mount(<Probe hass={hass} state="docked" live={{ state: 'updating', active: false }} station={switches()} />);
+    expect(shown(latest!)).toEqual(['empty (off)', 'wash (off)', 'dry (off)']);
+    await press('empty');
+    expect(callService).not.toHaveBeenCalled();
+  });
+
+  it('sends one call for two taps in the same tick, of a station button and of Clean', async () => {
+    callService.mockReturnValue(new Promise(() => {}));
+    await mount(<Probe hass={hass} state="docked" live={docked} station={switches()} />);
+    await act(() => {
+      latest!.press('empty');
+      latest!.press('empty');
+      latest!.press('wash');
+      latest!.press('clean');
+    });
+    expect(callService).toHaveBeenCalledTimes(1);
+    expect(callService.mock.calls[0][1]).toBe('turn_on');
+  });
+
+  it('sends one call for two taps of Clean in the same tick, and one of Pause', async () => {
+    callService.mockReturnValue(new Promise(() => {}));
+    const target = await mount(<Probe hass={hass} state="idle" />);
+    await act(() => {
+      latest!.press('clean');
+      latest!.press('clean');
+    });
+    expect(callService).toHaveBeenCalledTimes(1);
+    await act(() => render(<Probe hass={hass} state="cleaning" live={{ state: 'cleaning', active: true }} />, target));
+    await act(() => {
+      latest!.press('pause');
+      latest!.press('pause');
+      latest!.press('end');
+    });
+    // Pause and the way to the dock are not held back by another call, only by their own.
+    expect(callService.mock.calls.map((call) => call[1])).toEqual(['start', 'pause', 'return_to_base']);
+  });
+
+  it('takes a tap again once its call has ended in an error', async () => {
+    callService.mockRejectedValueOnce({ message: 'Error while calling start' });
+    await mount(<Probe hass={hass} state="idle" />);
+    await press('clean');
+    await flush();
+    await press('clean');
+    expect(callService).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a tap where there is no such button', async () => {
+    await mount(<Probe hass={hass} state="docked" live={docked} station={[SWITCHES[0]]} />);
+    await press('dry');
+    await press('wash');
+    expect(callService).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['empty', false, "The dock didn't confirm emptying the bin; it may have done it."],
+    ['wash', false, "The dock didn't confirm washing the mop; it may have done it."],
+    ['dry', false, "The dock didn't confirm drying the mop; it may have done it."],
+    ['empty', true, "The dock didn't confirm stopping the emptying; it may have done it."],
+    ['wash', true, "The dock didn't confirm stopping the washing; it may have done it."],
+    ['dry', true, "The dock didn't confirm stopping the drying; it may have done it."],
+  ] as const)('names what %s may have done (running %s)', async (action, running, notice) => {
+    callService.mockRejectedValue({ code: 'home_assistant_error', message: 'Error while calling turn_on' });
+    await mount(<Probe hass={hass} state="docked" live={docked} station={switches(...(running ? [action] : []))} />);
+    await press(action);
+    await flush();
+    expect(latest!.notice).toBe(notice);
+    expect([...latest!.pending]).toEqual([]);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(PENDING_MS * 3)));
+    expect(callService).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the plain notice for any other error', async () => {
+    callService.mockRejectedValue({ code: 'service_validation_error', message: 'Entity is unavailable' });
+    await mount(<Probe hass={hass} state="docked" live={docked} station={switches()} />);
+    await press('empty');
+    await flush();
+    expect(latest!.notice).toBe("Couldn't send the command.");
+  });
+
+  it('calls nothing on mount, re-render or reconnect, and logs no id', async () => {
+    const debug = vi.mocked(console.debug);
+    const target = await mount(<Probe hass={hass} state="docked" live={docked} station={switches()} />);
+    await act(() => render(<Probe hass={{ ...hass }} state="docked" live={docked} station={switches()} epoch={1} />, target));
+    expect(callService).not.toHaveBeenCalled();
+    await press('empty');
+    await flush();
+    const lines = JSON.stringify(debug.mock.calls);
+    expect(lines).toContain('control %s: calling switch.%s","empty","turn_on"');
+    expect(lines).not.toMatch(/switch\.dust|vacuum\.robot/);
   });
 });

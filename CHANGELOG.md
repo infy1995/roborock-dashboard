@@ -16,6 +16,12 @@ changes bump the minor version.
   integration's own vacuum services only when you tap them; nothing is sent by
   an update or a reconnect. While a clean runs or is paused, "End and go to the
   dock" ends it. The card option `controls: false` hides every control.
+- **Empty the bin, wash the mop and dry the mop from the card.** The Dock
+  section of Now has a button for each action where the core Roborock
+  integration has the dock's switch, while the robot rests on its dock. It turns
+  that switch on when you tap it, and the button becomes "Stop emptying",
+  "Stop washing" or "Stop drying" while the dock does it. The time left of drying
+  shows while the dock dries.
 
 ## [0.10.0] - 2026-12-14
 

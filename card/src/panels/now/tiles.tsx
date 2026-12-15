@@ -3,6 +3,7 @@
 // warnings. Only what is there: a value that is not reported is left out, and
 // so is a block with nothing in it. Nothing here changes anything on the vacuum.
 import { useEffect } from 'preact/hooks';
+import type { Controls } from '../../data/controls';
 import type { Part, VacuumFacts, Warning } from '../../data/facts';
 import type { LivePayload } from '../../data/types';
 import { formatTime } from '../../format/dates';
@@ -10,6 +11,7 @@ import { isArea, roomName, withAreaNames } from '../../format/labels';
 import { capitalize, DASH, formatArea, formatDuration } from '../../format/values';
 import type { Translate } from '../../i18n';
 import { FactList, PartRow, Stat, StatGrid } from '../../ui/blocks';
+import { StationButtons } from '../../ui/controls';
 import { Icon } from '../../ui/icon';
 import { Section } from '../../ui/section';
 import { sayOnChange } from '../../ui/said';
@@ -78,14 +80,33 @@ export function ThisClean({
   );
 }
 
-/** The dock while the vacuum rests: how long the mop still dries, while it does. */
-export function Station({ drying, t }: { drying: string | null; t: Translate }) {
-  if (drying === null) {
+/** Whether the Dock section has anything to show: the mop drying, or a button of the station. */
+export const stationShown = (drying: string | null, controls: Controls | null | undefined) =>
+  drying !== null || (controls?.station.length ?? 0) > 0;
+
+/**
+ * The dock while the vacuum rests: how long the mop still dries, while it does,
+ * and the buttons of its actions (Empty the bin, Wash the mop, Dry the mop, each
+ * with its Stop) where core has their switches and the controls are on.
+ */
+export function Station({
+  drying,
+  controls,
+  t,
+}: {
+  drying: string | null;
+  controls: Controls | null | undefined;
+  t: Translate;
+}) {
+  if (!stationShown(drying, controls)) {
     return null;
   }
   return (
     <Section class="station part-station" icon="station" title={t('tiles.station')}>
-      <FactList rows={[[t('tiles.drying'), t('tiles.left', { value: drying })]]} />
+      {drying !== null && <FactList rows={[[t('tiles.drying'), t('tiles.left', { value: drying })]]} />}
+      {controls && controls.station.length > 0 && (
+        <StationButtons buttons={controls.station} controls={controls} t={t} />
+      )}
     </Section>
   );
 }

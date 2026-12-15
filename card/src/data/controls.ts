@@ -1,10 +1,14 @@
 // The controls of the vacuum on the first path of the writes: start, pause,
-// resume and the way to the dock, as calls of core's own vacuum services. Only
+// resume and the way to the dock, as calls of core's own vacuum services, and the
+// station's actions, as calls of core's own dock switches. Only
 // a tap or a key sends anything (`press`); a mount, a re-render, a push or a
 // reconnect never does, and nothing is sent again by itself.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Translate } from '../i18n';
+import type { StationAction, StationSwitch } from './facts';
 import type { Hass } from './hass';
+
+export type { StationAction } from './facts';
 
 export type Service = 'start' | 'pause' | 'return_to_base';
 /** What a button is: Clean and Resume start, End and go to the dock and To the dock return. */
@@ -20,6 +24,9 @@ export interface ControlButtons {
   main: ControlButton | null;
   dock: ControlButton | null;
 }
+
+/** The actions of the station, which a tap names as itself. */
+const ACTIONS: readonly StationAction[] = ['empty', 'wash', 'dry'];
 
 /** The service each button calls; these three are all the card calls on this path. */
 export const SERVICE_OF: Readonly<Record<ButtonKind, Service>> = {
@@ -105,11 +112,42 @@ export function callVacuum(hass: Hass, entityId: string, service: Service): Prom
   return hass.callService('vacuum', service, {}, { entity_id: entityId }, false);
 }
 
+/** A button of the station: its action, whether it is Stop (the dock does it now) and whether it waits. */
+export interface StationButton {
+  action: StationAction;
+  running: boolean;
+  disabled: boolean;
+}
+
+/**
+ * The station's buttons, one for each switch core has, where the vacuum rests on
+ * its dock and no clean is open: nowhere else can the dock be told to empty,
+ * wash or dry. Pending calls are applied by `useControls`.
+ */
+export function stationState(vacuum: string, live: LiveState, switches: readonly StationSwitch[]): StationButton[] {
+  if (vacuum !== 'docked' || live.active) {
+    return [];
+  }
+  // As Clean is: the robot refuses while it updates or builds a map.
+  const blocked = live.state === 'updating' || live.state === 'mapping';
+  return switches.map(({ action, on }) => ({ action, running: on, disabled: blocked }));
+}
+
+/** Turns one of core's dock switches on or off; the frontend's own toast is not asked for. */
+export function callSwitch(hass: Hass, entityId: string, on: boolean): Promise<unknown> {
+  return hass.callService('switch', on ? 'turn_on' : 'turn_off', {}, { entity_id: entityId }, false);
+}
+
+/** What a tap can name: a button of the vacuum, or an action of the station. */
+export type PressKind = ButtonKind | StationAction;
+
 export interface Controls {
   /** The buttons with the pending calls applied. */
   buttons: ControlButtons;
+  /** The buttons of the station with the pending calls applied. */
+  station: readonly StationButton[];
   /** The buttons whose call waits for core's state. */
-  pending: ReadonlySet<ButtonKind>;
+  pending: ReadonlySet<PressKind>;
   /** Whether any call is pending. */
   busy: boolean;
   /** Whether the vacuum is in an error: no button, and the section says when Clean comes back. */
@@ -117,7 +155,7 @@ export interface Controls {
   /** What a refused, failed or unconfirmed call may have done, until the state changes, the connection is ready again, or the next tap. */
   notice: string | null;
   /** The tap of a button: ignored where the button is not there or is disabled. */
-  press(kind: ButtonKind): void;
+  press(kind: PressKind): void;
 }
 
 /** Core's own answer to a robot that did not confirm: "Error while calling ...". */
@@ -131,6 +169,14 @@ const FAILED_KEY = {
   pause: 'controls.failed_pause',
   dock: 'controls.failed_dock',
   end: 'controls.failed_dock',
+  empty: 'controls.failed_empty',
+  wash: 'controls.failed_wash',
+  dry: 'controls.failed_dry',
+} as const;
+const FAILED_STOP_KEY = {
+  empty: 'controls.failed_stop_empty',
+  wash: 'controls.failed_stop_wash',
+  dry: 'controls.failed_stop_dry',
 } as const;
 
 /**
@@ -139,13 +185,14 @@ const FAILED_KEY = {
  * notice says so. Any other error is a plain failure, without core's English
  * words; the kind of it goes to the log.
  */
-function noticeOf(error: unknown, kind: ButtonKind, t: Translate): [string, string] {
+function noticeOf(error: unknown, kind: PressKind, stopping: boolean, t: Translate): [string, string] {
+  const key = stopping && kind in FAILED_STOP_KEY ? FAILED_STOP_KEY[kind as StationAction] : FAILED_KEY[kind];
   const { message, error: inner } = (error ?? {}) as { message?: unknown; error?: { code?: unknown } };
   if (typeof message === 'string' && UNCONFIRMED.test(message)) {
-    return [t(FAILED_KEY[kind]), 'unconfirmed'];
+    return [t(key), 'unconfirmed'];
   }
   if (inner?.code === CONNECTION_LOST || (typeof message === 'string' && /connection lost/i.test(message))) {
-    return [t(FAILED_KEY[kind]), 'connection lost'];
+    return [t(key), 'connection lost'];
   }
   return [t('controls.failed_plain'), typeof message === 'string' && message !== '' ? 'refused' : 'no reason'];
 }
@@ -160,7 +207,9 @@ interface Moment {
 
 interface Call extends Moment {
   id: number;
-  kind: ButtonKind;
+  kind: PressKind;
+  /** For a call of the station: whether its switch was on when the call was made. */
+  was?: boolean;
 }
 
 /** Whether the moment still holds: the same core state and connection, and the same finer state unless it was not yet known. */
@@ -173,8 +222,8 @@ function holds(moment: Moment, now: Moment): boolean {
 /**
  * The controls of one vacuum. A button stays pending until the state of the
  * vacuum changes, or `PENDING_MS` after its call ended; while any call is
- * pending Clean and Resume are disabled, and Pause and the way to the dock stay
- * enabled except the one whose own call is pending. Each call has its own
+ * pending Clean, Resume and the station's buttons are disabled, and Pause and
+ * the way to the dock stay enabled except the one whose own call is pending. Each call has its own
  * pending, its own timer and its own failure, so that two calls in flight
  * never hide one another. It lives in memory only.
  */
@@ -185,6 +234,7 @@ export function useControls(
   live: LiveState,
   t: Translate,
   epoch = 0,
+  station: readonly StationSwitch[] = [],
 ): Controls {
   // The state the pending calls and the notice belong to: when core's state
   // changes, or the connection is ready again, they go; a live payload that only
@@ -194,6 +244,9 @@ export function useControls(
   const [failure, setFailure] = useState<(Moment & { text: string }) | null>(null);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const counter = useRef(0);
+  // The calls that have started and not yet settled, set at once (a second tap
+  // before the next render finds the buttons as they were).
+  const started = useRef(new Set<PressKind>());
   useEffect(
     () => () => {
       timers.current.forEach(clearTimeout);
@@ -201,9 +254,14 @@ export function useControls(
     [],
   );
   const moment = `${now.state}/${now.live}/${now.epoch}`;
+  // A call of the station also ends when its own switch changes (or goes).
+  const switches = new Map(station.map((one) => [one.action as PressKind, one.on]));
+  const dock = station.map((one) => `${one.action}${one.on ? 1 : 0}`).join(',');
+  const callHolds = (call: Call) =>
+    holds(call, now) && (call.was === undefined || switches.get(call.kind) === call.was);
   useEffect(() => {
     // What no longer holds goes for good, so that it does not come back with the state.
-    setCalls((old) => (old.every((call) => holds(call, now)) ? old : old.filter((call) => holds(call, now))));
+    setCalls((old) => (old.every(callHolds) ? old : old.filter(callHolds)));
     setFailure((old) => (old && !holds(old, now) ? null : old));
     // The robot's finer state that fills in after a call was made is adopted once, so that a later change of it ends the call.
     if (now.live !== '') {
@@ -214,9 +272,9 @@ export function useControls(
       );
       setFailure((old) => (old && old.live === '' && holds(old, now) ? { ...old, live: now.live } : old));
     }
-  }, [moment]);
+  }, [moment, dock]);
 
-  const kinds = new Set(calls.filter((call) => holds(call, now)).map((call) => call.kind));
+  const kinds = new Set(calls.filter(callHolds).map((call) => call.kind));
   const base = controlState(state, live);
   const busy = kinds.size > 0;
   const buttons: ControlButtons = {
@@ -230,23 +288,45 @@ export function useControls(
     },
   };
 
-  const latest = useRef({ buttons, hass, entityId, now, t, calls });
-  latest.current = { buttons, hass, entityId, now, t, calls };
+  // Every button waits while any call does.
+  const stationButtons = stationState(state, live, station).map((button) => ({
+    ...button,
+    disabled: button.disabled || busy,
+  }));
 
-  const press = (pressed: ButtonKind) => {
+  const latest = useRef({ buttons, stationButtons, station, hass, entityId, now, t, calls });
+  latest.current = { buttons, stationButtons, station, hass, entityId, now, t, calls };
+
+  const press = (pressed: PressKind) => {
     const now = latest.current;
-    const there = [now.buttons.main, now.buttons.dock].find((button) => button?.kind === pressed);
+    const action = ACTIONS.find((name) => name === pressed);
+    const there = action
+      ? now.stationButtons.find((button) => button.action === action)
+      : [now.buttons.main, now.buttons.dock].find((button) => button?.kind === pressed);
     if (!there || there.disabled) {
       return;
     }
-    const mine: Call = { ...now.now, id: ++counter.current, kind: pressed };
+    // Pause and the way to the dock wait only for their own call; every other button for any.
+    const own = pressed === 'pause' || pressed === 'dock' || pressed === 'end';
+    if (own ? started.current.has(pressed) : started.current.size > 0) {
+      return;
+    }
+    started.current.add(pressed);
+    const running = action && 'running' in there ? there.running : undefined;
+    const mine: Call = { ...now.now, id: ++counter.current, kind: pressed, was: running };
     setFailure(null);
     setCalls((old) => [...old, mine]);
-    const service = SERVICE_OF[pressed];
-    console.debug('roborock-dashboard-card: control %s: calling vacuum.%s', pressed, service);
+    const target = action ? now.station.find((one) => one.action === action)!.entityId : now.entityId;
+    const service = action ? (running ? 'turn_off' : 'turn_on') : SERVICE_OF[pressed as ButtonKind];
+    console.debug(
+      `roborock-dashboard-card: control %s: calling ${action ? 'switch' : 'vacuum'}.%s`,
+      pressed,
+      service,
+    );
     const drop = () => setCalls((old) => old.filter((call) => call.id !== mine.id));
-    callVacuum(now.hass, now.entityId, service).then(
+    (action ? callSwitch(now.hass, target, !running) : callVacuum(now.hass, target, SERVICE_OF[pressed as ButtonKind])).then(
       () => {
+        started.current.delete(pressed);
         console.debug('roborock-dashboard-card: control %s: answered', pressed);
         const timer = setTimeout(() => {
           timers.current.delete(timer);
@@ -255,7 +335,8 @@ export function useControls(
         timers.current.add(timer);
       },
       (error: unknown) => {
-        const [text, why] = noticeOf(error, pressed, now.t);
+        const [text, why] = noticeOf(error, pressed, running === true, now.t);
+        started.current.delete(pressed);
         console.debug('roborock-dashboard-card: control %s: failed (%s)', pressed, why);
         // Nothing is sent again; the buttons follow core's state.
         const alive = latest.current.calls.some((call) => call.id === mine.id);
@@ -271,6 +352,7 @@ export function useControls(
 
   return {
     buttons,
+    station: stationButtons,
     pending: kinds,
     busy,
     blocked: state === 'error',

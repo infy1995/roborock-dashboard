@@ -27,12 +27,23 @@ export type Warning =
   | { key: WarningKey }
   /** `low`: the robot's own error of a low battery, which has an icon of its own. */
   | { error: 'vacuum' | 'dock'; text: string; low?: true };
+/** What the dock can be told to do, each with core's switch for it. */
+export type StationAction = 'empty' | 'wash' | 'dry';
+/** One of core's dock switches that the dock has and that answers. */
+export interface StationSwitch {
+  action: StationAction;
+  entityId: string;
+  /** Whether the dock is doing it now. */
+  on: boolean;
+}
 export interface VacuumFacts {
   progress: string | null;
   /** The share of the clean done as the same sensor's number, for a bar; null without one. */
   progressValue: number | null;
   /** Whether the battery charges (or is full on the dock), as core's sensor of it says; null without one. */
   charging: boolean | null;
+  /** Core's dock switches that exist and answer, in the order of the buttons. */
+  station: StationSwitch[];
   /** The time left of drying the mop, only while there is some. */
   drying: string | null;
   warnings: Warning[];
@@ -91,6 +102,13 @@ const WARNINGS: readonly { key: WarningKey; from: CoreKey }[] = [
   { key: 'water_shortage', from: 'water_shortage' },
   { key: 'clean_water_empty', from: 'clean_box_empty' },
   { key: 'dirty_water_full', from: 'dirty_box_full' },
+];
+
+/** Core's switches of the dock, by translation key, in the order of the buttons. */
+const SWITCHES: readonly { action: StationAction; key: string }[] = [
+  { action: 'empty', key: 'dust_emptying' },
+  { action: 'wash', key: 'mop_washing' },
+  { action: 'dry', key: 'mop_drying' },
 ];
 
 /** The error sensors, each with its own word for no error. */
@@ -285,7 +303,26 @@ export function vacuumFacts(hass: Hass, entityId: string): VacuumFacts {
     }
   }
 
-  const drying = Number(values.get('mop_drying_remaining_time')?.state) > 0;
+  // A switch is there when the dock has it and it answers; the state is what the dock does.
+  const station: StationSwitch[] = [];
+  for (const { action, key } of SWITCHES) {
+    const id = found?.ids.get(key);
+    const state = id?.startsWith('switch.') ? hass.states[id]?.state : undefined;
+    if (id && (state === 'on' || state === 'off')) {
+      station.push({ action, entityId: id, on: state === 'on' });
+    }
+  }
+  log(
+    'station',
+    station.length > 0 ? 'roborock-dashboard-card: station switches of core: %s' : null,
+    station.map((one) => one.action).join(', '),
+  );
+
+  // The time left shows only while core's switch says the dock dries: the same
+  // moment its button reads Stop drying.
+  const drying =
+    Number(values.get('mop_drying_remaining_time')?.state) > 0 &&
+    station.find((one) => one.action === 'dry')?.on === true;
   // Core's sensor of charging has a device class instead of a translation key.
   const charger = found?.untitled
     .map((id) => hass.states[id])
@@ -295,6 +332,7 @@ export function vacuumFacts(hass: Hass, entityId: string): VacuumFacts {
     progress: words('clean_percent'),
     progressValue: number('clean_percent'),
     charging,
+    station,
     drying: drying ? words('mop_drying_remaining_time') : null,
     warnings,
     parts,

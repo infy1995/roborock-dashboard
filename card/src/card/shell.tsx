@@ -143,6 +143,7 @@ export function Shell(props: {
   const live = useLive(hass, entityId);
   const history = useHistory(hass, entityId, limit, retries);
   const ready = live.status === 'ready' ? live.data : null;
+  const facts = vacuumFacts(hass, entityId);
   const buttons = useControls(
     hass,
     entityId,
@@ -150,6 +151,7 @@ export function Shell(props: {
     { state: ready?.state ?? null, active: ready?.active ?? false },
     t,
     epoch,
+    facts.station,
   );
   const map = mapName(hass, entityId, ready?.map_entity);
 
@@ -157,7 +159,7 @@ export function Shell(props: {
     live,
     history,
     stateText: props.stateText,
-    facts: vacuumFacts(hass, entityId),
+    facts,
     loadMore: () => setLimit((old) => Math.min(old + HISTORY_PAGE, HISTORY_MAX)),
     retryMore: () => setRetries((old) => old + 1),
     useRecord: (recordId, ask) => {

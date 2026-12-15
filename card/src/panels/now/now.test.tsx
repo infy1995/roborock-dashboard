@@ -41,6 +41,7 @@ const FULL_FACTS: VacuumFacts = {
   ...noFacts(),
   progress: '45 %',
   progressValue: 45,
+  station: [],
   drying: '40 min',
   warnings: [{ key: 'dirty_water_full' }],
   parts: [{ key: 'filter', percent: 93, used: 12, life: 150, left: 0.92, text: null, overdue: false }],
@@ -831,6 +832,7 @@ describe('the controls in Now', () => {
   const withControls = (state: string, notice: string | null = null): Partial<DashboardData> => ({
     controls: {
       buttons: controlState(state, { state: null, active: state === 'cleaning' }),
+      station: [],
       pending: new Set(),
       busy: false,
       blocked: false,
@@ -844,6 +846,15 @@ describe('the controls in Now', () => {
     const facts = { ...noFacts(), warnings: [{ key: 'dirty_water_full' } as const] };
     const { root } = await show({ ...withControls('docked'), facts }, {}, 'en', { form: 'wide' });
     expect(zones(root)[0].slice(0, 3)).toEqual(['now-warnings', 'controls', 'this-clean']);
+  });
+
+  it('draws the Dock section for the station buttons alone, with no drying', async () => {
+    const controls = withControls('docked').controls!;
+    const station = [{ action: 'empty' as const, running: false, disabled: false }];
+    const { root } = await show({ controls: { ...controls, station }, facts: noFacts(), live: ready(idle) }, {}, 'en', { form: 'wide' });
+    expect(root.querySelector('.station')).not.toBeNull();
+    expect(texts(root, '.station-action')).toEqual(['Empty the bin']);
+    expect(zones(root)[0].slice(0, 2)).toEqual(['controls', 'station']);
   });
 
   it('draws no Clean section where the option hides the controls, or the card has none', async () => {

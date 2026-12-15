@@ -95,7 +95,9 @@ describe('vacuum facts', () => {
       progress: '45 %',
       progressValue: 45,
       charging: null,
-      drying: '1.5 h',
+      station: [],
+      // The time shows only while core's switch says the dock dries (there is none here).
+      drying: null,
       warnings: [
         { key: 'water_shortage' },
         { key: 'clean_water_empty' },
@@ -492,5 +494,88 @@ describe('vacuum facts', () => {
     vacuumFacts({ ...hass, devices: {} }, VACUUM);
     vacuumFacts({ ...hass, entities: {} }, VACUUM);
     expect(JSON.stringify(debug.mock.calls)).not.toMatch(/robot|sensor\.|vacuum\./);
+  });
+});
+
+/** A switch of core on the dock (or the vacuum), by translation key. */
+function withSwitches(switches: [key: string, state: string, device?: string, domain?: string][], values: Value[] = []) {
+  const hass = home(values);
+  switches.forEach(([key, state, device = 'dock', domain = 'switch'], index) => {
+    const id = `${domain}.dock_switch_${index}`;
+    hass.entities[id] = { entity_id: id, platform: 'roborock', device_id: device, translation_key: key };
+    hass.states[id] = { entity_id: id, state, attributes: {} };
+  });
+  return hass;
+}
+
+describe('the switches of the station', () => {
+  it('are core\'s three dock switches, in the order of the buttons, with what they are doing', () => {
+    const hass = withSwitches([
+      ['mop_drying', 'on'],
+      ['dust_emptying', 'off'],
+      ['mop_washing', 'off'],
+    ]);
+    expect(vacuumFacts(hass, VACUUM).station).toEqual([
+      { action: 'empty', entityId: 'switch.dock_switch_1', on: false },
+      { action: 'wash', entityId: 'switch.dock_switch_2', on: false },
+      { action: 'dry', entityId: 'switch.dock_switch_0', on: true },
+    ]);
+  });
+
+  it('are only the ones the dock has and that answer', () => {
+    const hass = withSwitches([
+      ['dust_emptying', 'unavailable'],
+      ['mop_washing', 'unknown'],
+      ['mop_drying', 'on'],
+    ]);
+    expect(vacuumFacts(hass, VACUUM).station.map(({ action }) => action)).toEqual(['dry']);
+    expect(vacuumFacts(home([]), VACUUM).station).toEqual([]);
+  });
+
+  it('are not a sensor of the same key, nor another vacuum\'s', () => {
+    const hass = withSwitches([
+      ['dust_emptying', 'off', 'dock', 'sensor'],
+      ['mop_washing', 'off', 'other_dock'],
+      ['mop_drying', 'off', 'robot', 'switch'],
+    ]);
+    expect(vacuumFacts(hass, VACUUM).station.map(({ action }) => action)).toEqual(['dry']);
+  });
+
+  it('are logged once by what they are, without an id', () => {
+    const hass = withSwitches([
+      ['dust_emptying', 'off'],
+      ['mop_drying', 'on'],
+    ]);
+    vacuumFacts(hass, VACUUM);
+    vacuumFacts(hass, VACUUM);
+    expect(logged().filter((line) => line.includes('station switches'))).toEqual([
+      'roborock-dashboard-card: station switches of core: %s empty, dry',
+    ]);
+    // A change is logged again.
+    const off = { ...hass, states: { ...hass.states, 'switch.dock_switch_1': { entity_id: 'switch.dock_switch_1', state: 'unavailable', attributes: {} } } };
+    vacuumFacts(off, VACUUM);
+    expect(logged().filter((line) => line.includes('station switches'))).toEqual([
+      'roborock-dashboard-card: station switches of core: %s empty, dry',
+      'roborock-dashboard-card: station switches of core: %s empty',
+    ]);
+  });
+});
+
+describe('the time of drying', () => {
+  const time: Value[] = [['mop_drying_remaining_time', '1.5', 'h', 'dock']];
+  const drying = (state: string | null) =>
+    vacuumFacts(withSwitches(state === null ? [] : [['mop_drying', state]], time), VACUUM).drying;
+
+  it('shows while the dry switch is on and time is left', () => {
+    expect(drying('on')).toBe('1.5 h');
+    expect(
+      vacuumFacts(withSwitches([['mop_drying', 'on']], [['mop_drying_remaining_time', '0', 'h', 'dock']]), VACUUM).drying,
+    ).toBeNull();
+  });
+
+  it('does not show while the switch is off, unknown, unavailable or missing', () => {
+    for (const state of ['off', 'unknown', 'unavailable', null]) {
+      expect(drying(state)).toBeNull();
+    }
   });
 });

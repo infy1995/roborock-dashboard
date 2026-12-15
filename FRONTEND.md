@@ -495,8 +495,8 @@ What the card does today, in every panel:
 ## Controls
 
 The card has the controls of the first path (start, pause, resume and the way to
-the dock, `card/src/ui/controls.tsx` and `card/src/data/controls.ts`); the
-station's buttons, settings, rooms and zones come in later pull requests. These
+the dock and the station's actions, `card/src/ui/controls.tsx` and
+`card/src/data/controls.ts`); settings, rooms and zones come in later pull requests. These
 are the rules of the controls, which the pull requests that add them keep; where each control stands is in
 [the boards' README](docs/design/card/README.md#the-controls).
 
@@ -524,8 +524,15 @@ are the rules of the controls, which the pull requests that add them keep; where
   settings. To the dock is disabled while the robot is docked; while it returns
   there is Pause only; while it goes to wash the running form stays, with Pause
   and no Resume. Without any map only the whole home can be cleaned. A station
-  button is there only where core has the dock's switch and the robot is on the
-  dock.
+  button is there only where core has the dock's switch and it answers (not
+  `unavailable` or `unknown`), while the robot rests on its dock (core's state
+  Docked) and no clean is open; it is the Dock section's own pill of 13px (the
+  boards' `now-docked-*`), and the same button as Clean and Pause draws it. While
+  its switch is on the button is its Stop ("Stop emptying", "Stop washing",
+  "Stop drying", in the primary tint) and turns the switch off. They are
+  disabled (as Clean is) while the robot updates or builds a map. There is no
+  "Mop drying off" row: the time left shows only while the dry switch is on, the
+  moment its button reads "Stop drying".
   The gates are for the user's sake: the integration checks its own command
   again, and core and the robot check core's services.
 - **Notices.** A refusal, failure, timeout or partial change is a notice in the

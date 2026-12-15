@@ -1147,6 +1147,45 @@ describe('the controls of the shell', () => {
     expect(callService).toHaveBeenCalledTimes(1);
   });
 
+  it("gives the panels the buttons of core's dock switches, which turn on at a tap", async () => {
+    const switchId = 'switch.robot_dust_emptying';
+    const hass: Partial<Hass> = {
+      entities: {
+        [VACUUM]: { entity_id: VACUUM, platform: 'roborock', device_id: 'robot' },
+        [switchId]: { entity_id: switchId, platform: 'roborock', device_id: 'dock', translation_key: 'dust_emptying' },
+      },
+      devices: {
+        robot: { identifiers: [['roborock', 'duid']] },
+        dock: { identifiers: [['roborock', 'duid_dock']] },
+      },
+      states: {
+        ...fakeHass().states,
+        [VACUUM]: { entity_id: VACUUM, state: 'docked', attributes: { friendly_name: 'Robot' } },
+        [switchId]: { entity_id: switchId, state: 'off', attributes: {} },
+      },
+    };
+    function Dock({ data }: PanelProps) {
+      return <button onClick={() => data.controls?.press('empty')}>{data.controls?.station.length ?? 0}</button>;
+    }
+    const fake = fakeConnection();
+    const callService = vi.fn().mockResolvedValue(undefined);
+    const root = await mount(
+      <Shell
+        hass={fakeHass({ ...hass, callService, connection: fake.connection })}
+        entityId={VACUUM}
+        name="Robot"
+        state="docked"
+        stateText="Docked"
+        panels={[{ id: 'now', titleKey: 'panel.now', icon: 'now', component: Dock }]}
+        t={createTranslator('en')}
+      />,
+    );
+    expect(root.querySelector('.panel button')!.textContent).toBe('1');
+    expect(callService).not.toHaveBeenCalled();
+    await act(() => button(root, '1')!.click());
+    expect(callService).toHaveBeenCalledExactlyOnceWith('switch', 'turn_on', {}, { entity_id: switchId }, false);
+  });
+
   it('gives none with the card option controls: false', async () => {
     const { root, callService } = await mountWith({ controls: false });
     expect(texts(root, '.panel p')).toEqual(['no controls']);

@@ -23,6 +23,7 @@ const ready = <T,>(data: T) => ({ status: 'ready' as const, data });
 /** Everything core can tell: the station, the parts, the warnings and the totals. */
 const facts: VacuumFacts = {
   ...noFacts(),
+  station: [],
   drying: '1.5 h',
   warnings: [{ key: 'dirty_water_full' }],
   parts: [{ key: 'filter', percent: 93, used: 1234, life: 150, left: 0.922, text: null, overdue: false }],

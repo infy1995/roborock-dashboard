@@ -460,6 +460,18 @@
   "controls.failed_pause": "The vacuum didn't confirm pausing; it may have done it.",
   "controls.failed_dock": "The vacuum didn't confirm going to the dock; it may have done it.",
   "controls.failed_plain": "Couldn't send the command.",
+  "controls.empty": "Empty the bin",
+  "controls.wash": "Wash the mop",
+  "controls.dry": "Dry the mop",
+  "controls.stop_empty": "Stop emptying",
+  "controls.stop_wash": "Stop washing",
+  "controls.stop_dry": "Stop drying",
+  "controls.failed_empty": "The dock didn't confirm emptying the bin; it may have done it.",
+  "controls.failed_wash": "The dock didn't confirm washing the mop; it may have done it.",
+  "controls.failed_dry": "The dock didn't confirm drying the mop; it may have done it.",
+  "controls.failed_stop_empty": "The dock didn't confirm stopping the emptying; it may have done it.",
+  "controls.failed_stop_wash": "The dock didn't confirm stopping the washing; it may have done it.",
+  "controls.failed_stop_dry": "The dock didn't confirm stopping the drying; it may have done it.",
   "editor.controls": "Show the controls",
   "controls.error": "Clean comes back when the error is cleared."
 }
