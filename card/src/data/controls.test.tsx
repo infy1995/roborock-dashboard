@@ -660,7 +660,7 @@ describe('useControls: the station', () => {
     expect(callService).toHaveBeenCalledTimes(2);
   });
 
-  it('frees a button at once when its call was dropped, with no render between', async () => {
+  it('frees a button for a new tap when the state dropped its call before it settled', async () => {
     callService.mockReturnValue(new Promise(() => {}));
     const target = await mount(<Probe hass={hass} state="docked" live={docked} station={switches()} />);
     await press('wash');
