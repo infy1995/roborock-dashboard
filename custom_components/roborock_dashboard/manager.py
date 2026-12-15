@@ -16,6 +16,8 @@ from homeassistant.helpers.entity_platform import async_get_platforms
 
 from .activity import CleanActivity, read_attr
 from .const import (
+    CONTROL_SPACING_SECONDS,
+    CONTROL_WAIT_SECONDS,
     DOMAIN,
     HISTORY_YIELD_SECONDS,
     LIVE_INTERVAL_SECONDS,
@@ -90,6 +92,21 @@ type PastMapStatus = Literal["ready", "pending", "unavailable", "busy"]
 
 # The one reason of an answer that the card is told: the option is off.
 REASON_SAVING_OFF = "saving off"
+
+# Why reads of ours wait, or a request on demand is refused: a control holds
+# the vacuum.
+REASON_CONTROL = "control in flight"
+
+
+@dataclass(frozen=True)
+class ControlSlotRefusal:
+    """Why a control did not run: the slot was busy, or the vacuum is not there.
+
+    ``reason`` is for the log; never an id.
+    """
+
+    code: Literal["busy", "unavailable"]
+    reason: str
 
 
 @dataclass(frozen=True)
@@ -211,6 +228,13 @@ class VacuumManager:
         self._maps_off_logged = False
         # The deletion of expired photos, while it runs.
         self._expire_task: asyncio.Task[None] | None = None
+        # The control slot: taken as a user's control arrives, before it waits
+        # for a read in flight, so that no read of ours starts until it ends.
+        self._control_pending = False
+        # The control's own job once it runs (its commands), and when the last
+        # control ended (``time.monotonic()``), for the spacing of controls.
+        self._control_task: asyncio.Task[Any] | None = None
+        self._control_ended: float | None = None
         # Set when an attempt starts, so failed attempts are throttled too.
         self._last_refresh: float | None = None
         # Whether the timeline request in flight delivered a timeline.
@@ -758,7 +782,14 @@ class VacuumManager:
 
     def _schedule(self, force: bool = False) -> asyncio.Task[None] | None:
         """Decide synchronously whether to refresh and start at most one task."""
-        if self._stopped or self._task is not None or not self.source.supports_live:
+        # A control holds the vacuum: what is due stays due (also the throttle
+        # slot and the closing read), and starts when the control ends.
+        if (
+            self._stopped
+            or self._control_pending
+            or self._task is not None
+            or not self.source.supports_live
+        ):
             return None
         # Like core's entities, the robot is likely unreachable. Before the
         # throttle slot and the closing read are taken: a closing read stays due
@@ -883,8 +914,11 @@ class VacuumManager:
     def job_in_flight(self) -> str | None:
         """The kind of request or job of this vacuum under way, for diagnostics.
 
-        Only the kind: never the record or the photo it is for.
+        Only the kind: never the record or the photo it is for. A control comes
+        first, also while it waits for a read in flight.
         """
+        if self._control_pending:
+            return "control"
         # The capture question holds the photo slot without a photo uid.
         photo = "capture question" if self._photo_uid is None else "obstacle photo"
         history = "history on demand" if self._history_on_demand else "history"
@@ -983,6 +1017,9 @@ class VacuumManager:
         """
         if self._stopped:
             return "stopping"
+        # Also a record on demand and a user's past map open, which go through here.
+        if self._control_pending:
+            return REASON_CONTROL
         if self._activity.was_active and self._clean_begin is None:
             return "clean begin unknown"
         if self._activity.waits_for_dock:
@@ -1215,6 +1252,7 @@ class VacuumManager:
         """Whether this vacuum may send a photo request now, the run's job aside."""
         return not (
             self._stopped
+            or self._control_pending
             or self._task is not None
             or self._history_task is not None
             or self._photo_task is not None
@@ -1416,8 +1454,10 @@ class VacuumManager:
             return "busy", reason
         return None
 
-    def _tap_busy(self) -> str | None:
+    def _tap_busy(self) -> str | None:  # noqa: PLR0911 - one return per reason
         """Which request of this vacuum a tap may not abandon, if any."""
+        if self._control_pending:
+            return REASON_CONTROL
         if self._task is not None:
             return "timeline request in flight"
         if self._history_task is not None:
@@ -1551,7 +1591,8 @@ class VacuumManager:
         if self._stopped or not self._maps_on():
             return
         if (
-            self._task is not None
+            self._control_pending
+            or self._task is not None
             or self._history_task is not None
             or self._photo_task is not None
             or self._map_task is not None
@@ -2042,6 +2083,149 @@ class VacuumManager:
         _LOGGER.debug("Past map of %s: not requested: %s", short_id(self.duid), reason)
         return PastMapAnswer(status, reason)
 
+    async def async_control[T](
+        self, job: Callable[[], Coroutine[Any, Any, T]]
+    ) -> T | ControlSlotRefusal:
+        """Run a user's control in the control slot of this vacuum.
+
+        One control at a time, and the next only ``CONTROL_SPACING_SECONDS``
+        after the last ended. The slot is taken as the control arrives, before
+        any wait: from then on no read of ours starts. A background history
+        request is abandoned; a live read, a photo (background or tap), a past
+        map or a record on demand is waited for, at most
+        ``CONTROL_WAIT_SECONDS`` (a wait on the user's request, not a timer),
+        else the answer is ``busy``. The pause of photo and map requests does
+        not hold a control back, and nothing of a control counts in it: the job
+        sends through the source, never through the photo collector. A caller
+        that goes away while the job runs leaves it running; a stop cancels it.
+        """
+        if (refusal := self._control_refusal()) is not None:
+            return refusal
+        self._control_pending = True
+        try:
+            if self._history_task is not None and not self._history_on_demand:
+                self._cancel_history("control")
+            reason = await self._control_wait()
+        except BaseException:
+            self._control_release()
+            raise
+        if reason is not None:
+            self._control_release()
+            code: Literal["busy", "unavailable"] = (
+                "unavailable" if self._stopped else "busy"
+            )
+            return ControlSlotRefusal(code, reason)
+        run = job()
+        try:
+            task = self.entry.async_create_background_task(
+                self.hass, run, f"{DOMAIN} control {short_id(self.duid)}"
+            )
+        except Exception as err:
+            run.close()
+            self._control_release()
+            return ControlSlotRefusal(
+                "unavailable", f"not started: {type(err).__name__}"
+            )
+        if task.done():
+            self._control_release()
+        else:
+            self._control_task = task
+            task.add_done_callback(self._control_finished)
+        # Waiting this way, a caller that goes away leaves the control running.
+        await asyncio.wait({task})
+        if task.cancelled():
+            return ControlSlotRefusal("unavailable", "stopping")
+        return task.result()
+
+    def _control_refusal(self) -> ControlSlotRefusal | None:
+        """Why a control may not take the slot now, if anything."""
+        if self._stopped:
+            return ControlSlotRefusal("unavailable", "stopping")
+        if not self.core_available:
+            return ControlSlotRefusal("unavailable", "last core update failed")
+        if self._control_pending:
+            return ControlSlotRefusal("busy", "another control in flight")
+        ended = self._control_ended
+        if ended is not None and time.monotonic() - ended < CONTROL_SPACING_SECONDS:
+            return ControlSlotRefusal(
+                "busy", f"within {CONTROL_SPACING_SECONDS} s of the last control"
+            )
+        return None
+
+    def _control_waits_for(self) -> dict[str, asyncio.Task[Any]]:
+        """The requests in flight that a control waits for, by kind."""
+        reads: tuple[tuple[str, asyncio.Task[Any] | None], ...] = (
+            ("live timeline read", self._task),
+            ("record on demand", self._history_task),
+            ("obstacle photo request", self._photo_task),
+            ("past map request", self._map_task),
+        )
+        return {
+            kind: task for kind, task in reads if task is not None and not task.done()
+        }
+
+    async def _control_wait(self) -> str | None:
+        """Wait for the reads in flight, bounded; ``None`` once none is left.
+
+        Else why not: the first kind still in flight, or ``stopping``. Measured
+        on the event loop's clock, not the manager's.
+        """
+        loop = asyncio.get_running_loop()
+        end = loop.time() + CONTROL_WAIT_SECONDS
+        while not self._stopped and (pending := self._control_waits_for()):
+            left = end - loop.time()
+            if left <= 0:
+                return f"{next(iter(pending))} in flight"
+            await asyncio.wait(set(pending.values()), timeout=left)
+        return "stopping" if self._stopped else None
+
+    def _control_finished(self, task: asyncio.Task[Any]) -> None:
+        if self._control_task is task:
+            self._control_task = None
+        self._control_release()
+
+    def _control_release(self) -> None:
+        """Free the control slot (once per control); what waited for it starts now."""
+        self._control_pending = False
+        self._control_ended = time.monotonic()
+        if not self._stopped:
+            self._control_done()
+
+    def _control_done(self) -> None:
+        """A live read that is due, or the closing read, and the history go on.
+
+        At once, not with the next core update; photos and past maps wait for it.
+        """
+        try:
+            self._schedule()
+            self._schedule_history()
+        except Exception as err:  # as in a core update: log, never raise
+            _LOGGER.debug(
+                "Requests of %s after the control skipped: %s",
+                short_id(self.duid),
+                type(err).__name__,
+            )
+
+    def request_refresh(self) -> None:
+        """Ask core to read the vacuum again, once, after a control went through.
+
+        Core's own refresh, in the background; a failure is logged by its type.
+        """
+
+        async def refresh() -> None:
+            try:
+                await self.coordinator.async_request_refresh()
+            except Exception as err:
+                _LOGGER.debug(
+                    "Read back of %s after the control failed: %s",
+                    short_id(self.duid),
+                    type(err).__name__,
+                )
+
+        self.entry.async_create_background_task(
+            self.hass, refresh(), f"{DOMAIN} control read back {short_id(self.duid)}"
+        )
+
     def _start_expire(self) -> None:
         """Delete the expired photos in the background, unless that runs."""
         if self._expire_task is not None:
@@ -2179,6 +2363,11 @@ class VacuumManager:
         self._cancel_history("stop")
         self._cancel_photo("stop")
         self._cancel_map("stop")
+        # A control's command that is not sent yet is dropped; one that was sent
+        # is not waited for (its answer would change nothing here).
+        control, self._control_task = self._control_task, None
+        if control is not None:
+            control.cancel()
         if expire is not None:
             expire.cancel()
         self.photos.clear_held()

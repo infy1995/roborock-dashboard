@@ -140,8 +140,9 @@ see [ARCHITECTURE.md](ARCHITECTURE.md#tests)). Its clock is frozen at
 on the simulated core entry: a test updates core with
 `coordinator.async_refresh()`, so a core poll that arrives while one of our
 requests runs is not exercised. A new command core or the integration sends
-goes into `tests/sim/commands.py` (`READ_ONLY`, or for a write of the allowlist
-`WRITES`, see [AGENTS.md](AGENTS.md#scope-and-safety)) with an answer in
+goes into `tests/sim/commands.py` (`READ_ONLY`, or for a write `WRITES`: core's
+on a tap by hand, ours taken from the `sends` of the rows of `control.COMMANDS`,
+see [AGENTS.md](AGENTS.md#scope-and-safety)) with an answer in
 `tests/sim/vacuum.py`. The robot starts with no past cleans, unless a module
 overrides the `simulated_vacuum` fixture with one that
 `tests/sim/history.py` `build_history(vacuum, days)` gave the past of a home
@@ -344,8 +345,9 @@ The critical modules are those where a bug costs most or shows least:
 
 - Python, strict: `photo_view.py` (serves photos without Home Assistant's auth
   check), `websocket_photos.py` (signed links, the user's changes of saved
-  photos), `util.py` (`short_id`, which keeps device ids out of logs) and
-  `diagnostics.py` (the download a user attaches to a public issue).
+  photos), `util.py` (`short_id`, which keeps device ids out of logs),
+  `diagnostics.py` (the download a user attaches to a public issue) and
+  `control.py` (the allowlist of what may be written to a vacuum).
 - Python, critical: setup and unload (`__init__.py`), the state of the robot
   and the request gates (`manager.py`, `live.py`, `activity.py`,
   `record_retries.py`, `options.py`), the one door to `python-roborock`

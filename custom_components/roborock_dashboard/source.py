@@ -3,7 +3,7 @@
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import fields, replace
+from dataclasses import dataclass, fields, replace
 from typing import Any, Protocol
 
 from roborock.data.v1.v1_code_mappings import RoborockDockTypeCode
@@ -91,6 +91,39 @@ class RobotTimeout(Exception):
 
 class PhotoTimeout(RobotTimeout):
     """A request about the obstacle photos was not answered in time."""
+
+
+class ControlTimeout(RobotTimeout):
+    """A control command was not answered in time: it may have been carried out."""
+
+
+class ControlAnswerError(Exception):
+    """The robot answered a control command with an error.
+
+    The message is the type of the library's error, never what the robot sent.
+    """
+
+
+@dataclass(frozen=True)
+class ControlFeatures:
+    """What the robot reports of the features the controls depend on; no request.
+
+    The names follow the Roborock app. ``shake_mop_set``: bit 18 of the robot's
+    new features (``isShakeMopSetSupported``); ``clean_count_setting``: the robot
+    stores the passes (``isCleanCountSettingSupported``); ``segment_clean_options``
+    and ``clean_motor_mode``: robot features 114 and 118 (the app's
+    ``isSupportFeature``), members of ``feature_info``.
+    """
+
+    shake_mop_set: bool
+    clean_count_setting: bool
+    segment_clean_options: bool
+    clean_motor_mode: bool
+
+
+# Robot features (the app's ``isSupportFeature``), listed in ``feature_info``.
+FEATURE_SEGMENT_CLEAN_OPTIONS = 114
+FEATURE_CLEAN_MOTOR_MODE = 118
 
 
 class TimelineIncomplete(Exception):
@@ -297,6 +330,23 @@ class CleanDataSource(Protocol):
 
         ``None`` when the status has no such field (not an int, or no status): the
         question ``photos_enabled`` is the fallback.
+        """
+        ...
+
+    def features(self) -> ControlFeatures:
+        """The features the controls depend on, as the library read them; no request."""
+        ...
+
+    async def async_send(
+        self, command: str, params: list[Any] | dict[str, Any]
+    ) -> object:
+        """Send one control command over core's command channel; return the answer.
+
+        Only for a command of the allowlist of ``control.py``, which builds it.
+        ``ControlTimeout`` is raised if it is not answered in time (it may have
+        been carried out), ``ControlAnswerError`` for the robot's error answer
+        (``robot_answered``); other errors, failures of the library or the
+        connection, pass through. Nothing of the answer is logged.
         """
         ...
 
@@ -701,3 +751,37 @@ class RawCommandSource:
         if value is None:
             return None
         return value & OBSTACLE_PHOTOS_BIT != 0
+
+    def features(self) -> ControlFeatures:
+        # Public fields of the library's features, read when core set the device
+        # up; pinned in ``test_core_compat.py``. ``type``: a boolean is no feature.
+        features = self._api.device_features
+        listed = getattr(features, "feature_info", None)
+        robot = (
+            {item for item in listed if type(item) is int}
+            if isinstance(listed, list)
+            else set()
+        )
+        return ControlFeatures(
+            shake_mop_set=getattr(features, "is_shake_mop_set_supported", False)
+            is True,
+            clean_count_setting=getattr(
+                features, "is_clean_count_setting_supported", False
+            )
+            is True,
+            segment_clean_options=FEATURE_SEGMENT_CLEAN_OPTIONS in robot,
+            clean_motor_mode=FEATURE_CLEAN_MOTOR_MODE in robot,
+        )
+
+    async def async_send(
+        self, command: str, params: list[Any] | dict[str, Any]
+    ) -> object:
+        with _timeouts_told_apart(ControlTimeout, "control"):
+            try:
+                response: object = await self._api.command.send(command, params)
+            except RoborockException as err:
+                if not robot_answered(err):
+                    raise
+                # Only the type: the message may hold what the robot sent.
+                raise ControlAnswerError(type(err).__name__) from err
+        return response

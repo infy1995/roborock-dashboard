@@ -14,12 +14,14 @@ from homeassistant.components.roborock import const as core_const
 from homeassistant.components.roborock import image as image_module
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from roborock.data.v1.v1_containers import StatusV2
+from roborock.device_features import DeviceFeatures
 from roborock.devices.rpc import v1_channel
 from roborock.devices.traits.v1 import PropertiesApi
 from roborock.devices.traits.v1.clean_summary import (
     CleanSummaryConverter,
     CleanSummaryTrait,
 )
+from roborock.devices.traits.v1.command import CommandTrait
 from roborock.devices.traits.v1.common import merge_trait_values
 from roborock.devices.traits.v1.home import HomeTrait
 from roborock.devices.traits.v1.map_content import MapContent, MapContentTrait
@@ -47,6 +49,9 @@ from vacuum_map_parser_base.map_data import MapData
 from custom_components.roborock_dashboard import source as source_module
 from custom_components.roborock_dashboard.const import PAUSE_AFTER_TIMEOUTS
 from custom_components.roborock_dashboard.source import (
+    FEATURE_CLEAN_MOTOR_MODE,
+    FEATURE_SEGMENT_CLEAN_OPTIONS,
+    ControlFeatures,
     RawCommandSource,
     robot_answered,
 )
@@ -303,3 +308,45 @@ def test_library_status_has_the_camera_status_the_capture_is_read_from() -> None
     assert "camera_status" in by_name, "the status lost camera_status"
     assert "int" in str(by_name["camera_status"].type)
     assert StatusV2().camera_status is None
+
+
+def test_library_sends_a_control_over_the_public_command_trait() -> None:
+    # ``async_send`` hands a control command to core's ``properties_api.command``
+    # as it is: no trait state is changed, core's refresh reads it back.
+    assert "command" in PropertiesApi.__annotations__
+    send = CommandTrait.send
+    assert inspect.iscoroutinefunction(send)
+    assert list(inspect.signature(send).parameters) == ["self", "command", "params"]
+    assert "self._rpc_channel.send_command(command, params=params)" in (
+        inspect.getsource(send)
+    )
+
+
+def test_library_reads_the_features_the_controls_depend_on() -> None:
+    # ``features()`` reads these public fields of the robot's features; their
+    # bits are the app's (C0 of the controls plan): the shake mop is bit 18 of
+    # the robot's new features, the stored passes bit 30 of the last 8 hex
+    # digits of the new feature string, and 114 and 118 are members of the
+    # robot's feature list (the app's ``isSupportFeature``).
+    by_name = {field.name: field for field in fields(DeviceFeatures)}
+    assert by_name["is_shake_mop_set_supported"].metadata == {
+        "robot_new_features": 1 << 18
+    }
+    assert by_name["is_clean_count_setting_supported"].metadata == {
+        "new_feature_str_mask": (1 << 30, 8)
+    }
+    assert "list[int]" in str(by_name["feature_info"].type)
+    assert (FEATURE_SEGMENT_CLEAN_OPTIONS, FEATURE_CLEAN_MOTOR_MODE) == (114, 118)
+    features = DeviceFeatures.from_feature_flags(
+        new_feature_info=1 << 18,
+        new_feature_info_str="40000000",
+        feature_info=[FEATURE_SEGMENT_CLEAN_OPTIONS, FEATURE_CLEAN_MOTOR_MODE],
+        product_nickname=None,
+    )
+    source = RawCommandSource(SimpleNamespace(device_features=features))
+    assert source.features() == ControlFeatures(
+        shake_mop_set=True,
+        clean_count_setting=True,
+        segment_clean_options=True,
+        clean_motor_mode=True,
+    )
