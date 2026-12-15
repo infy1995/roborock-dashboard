@@ -812,8 +812,9 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
         )
       : [];
     // The core version of the recordings has no sensor of the current room: the demo adds
-    // one, naming a room only while the vacuum cleans (the recording is not edited).
-    const roomOf = recorded ? base.entities[VACUUM]?.device_id : undefined;
+    // one, naming a room only while the vacuum cleans, as the tap left it (the recording is not
+    // edited). Without a map core has no position, so the no-map recording has no room.
+    const roomOf = recorded && scenario !== 'no-map' ? base.entities[VACUUM]?.device_id : undefined;
     const room =
       roomOf !== undefined && !Object.values(base.entities).some((e) => e.translation_key === 'current_room')
         ? {
@@ -829,7 +830,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             states: {
               [coreId('current_room')]: {
                 entity_id: coreId('current_room'),
-                state: own?.state === 'cleaning' ? 'Hallway' : 'unknown',
+                state: (controlled ?? own?.state) === 'cleaning' ? 'Hallway' : 'unknown',
                 attributes: {},
               },
             },
