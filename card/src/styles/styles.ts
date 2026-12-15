@@ -1800,8 +1800,10 @@ dialog > .viewer {
 :is(.narrow, .split) .control-row.has-dock {
   grid-template-columns: minmax(0, 1fr) 52px;
 }
+/* The main button takes what its name needs (at least 112px), the end button the rest,
+   so that "End and go to the dock" stays on one line down to 360px. */
 :is(.narrow, .split) .control-row.has-end {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-columns: minmax(112px, auto) minmax(0, 1fr);
 }
 :is(.narrow, .split) .control {
   height: 52px;
