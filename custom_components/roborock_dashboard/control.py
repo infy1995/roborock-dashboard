@@ -93,6 +93,8 @@ type RefusalReason = Literal[
     "outside_map",
 ]
 
+# The settings a ``partial`` answer names (the card's ``ControlSetting``).
+type PartialSetting = Literal["fan", "water", "route"]
 type Params = list[object] | dict[str, object]
 type RobotCommand = tuple[str, Params]
 
@@ -312,8 +314,8 @@ class ControlResult:
 
     code: ControlCode
     reason: RefusalReason | None = None
-    applied: tuple[SettingKey, ...] = ()
-    unconfirmed: tuple[SettingKey, ...] = ()
+    applied: tuple[PartialSetting, ...] = ()
+    unconfirmed: tuple[PartialSetting, ...] = ()
 
     def payload(self) -> dict[str, object]:
         """The answer as the websocket sends it.
@@ -446,26 +448,26 @@ async def _async_run(
 
 
 # What a command writes, by the parameter that carries it or by its own name.
-_PARAM_KEYS: Final[dict[str, SettingKey]] = {
+_PARAM_KEYS: Final[dict[str, PartialSetting]] = {
     "fan_power": "fan",
     "water_box_mode": "water",
     "mop_mode": "route",
 }
-_COMMAND_KEYS: Final[dict[str, SettingKey]] = {
+_COMMAND_KEYS: Final[dict[str, PartialSetting]] = {
     "set_custom_mode": "fan",
     "set_water_box_custom_mode": "water",
     "set_mop_mode": "route",
 }
 
 
-def _settings_of(commands: list[RobotCommand]) -> tuple[SettingKey, ...]:
+def _settings_of(commands: list[RobotCommand]) -> tuple[PartialSetting, ...]:
     """The settings the commands write, in the card's order, none twice.
 
     Read from the parameters a command carries (a motor mode command holds
     suction and water, and a route only when it has one), never from the
     command's name alone.
     """
-    found: set[SettingKey] = set()
+    found: set[PartialSetting] = set()
     for name, params in commands:
         if name in _COMMAND_KEYS:
             found.add(_COMMAND_KEYS[name])

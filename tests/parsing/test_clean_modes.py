@@ -548,6 +548,17 @@ def test_unknown_sequence_with_vacuum_or_mop_values_gives_no_rows() -> None:
     assert unknown_mode(999, 225, 300).settings == ()
 
 
+def test_a_model_without_a_route_setting_gets_no_empty_route_row_while_unknown() -> (
+    None
+):
+    shown = unknown_mode(
+        104, 225, 300, features(is_clean_route_setting_supported=False)
+    )
+
+    assert [row.key for row in shown.settings] == ["fan", "water", "passes"]
+    assert shown.settings[-1].options == ()
+
+
 def test_a_known_mode_is_unchanged() -> None:
     known = get_cleaning_settings(
         SAROS_10R,

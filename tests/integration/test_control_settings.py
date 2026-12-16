@@ -691,6 +691,9 @@ async def test_the_live_payload_shows_the_settings_once_the_sequence_is_read(
         ("route", 300, True),
         ("passes", 1, False),
     ]
+    line = f"Cleaning settings of {SHORT}: mode not known, rows shown for display only"
+    # Logged once, when the saros fixture's poll showed them.
+    assert [r.getMessage() for r in caplog.get_records("setup")].count(line) == 1
     pushed: list[LiveClean] = []
     saros.manager.add_live_listener(lambda live, _fired: pushed.append(live))
 

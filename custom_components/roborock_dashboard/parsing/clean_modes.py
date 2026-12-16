@@ -1094,15 +1094,21 @@ def get_cleaning_settings(  # noqa: PLR0913 - the robot's values, by name
     ):
         # Display only: a control is still checked by ``get_setting_options``,
         # which offers nothing in an unknown mode.
+        # As below: a row without options is dropped, except the passes, which
+        # show their value and cannot be changed yet.
         rows = tuple(
             SettingRow(
                 key,
                 values[key],
-                ()
-                if key == "passes"
-                else tuple(get_setting_options(key, "vac_and_mop", features, region)),
+                () if key == "passes" else tuple(shown_options),
             )
             for key in SETTING_ORDER
+            if (
+                shown_options := get_setting_options(
+                    key, "vac_and_mop", features, region
+                )
+            )
+            or key == "passes"
         )
     else:
         rows = tuple(
