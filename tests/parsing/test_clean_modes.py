@@ -39,6 +39,7 @@ from custom_components.roborock_dashboard.parsing.clean_modes import (
     get_reported_special_mode,
     get_setting_options,
     get_water_mode_name,
+    is_unresolvable_water_level,
     parse_clean_status,
 )
 
@@ -810,3 +811,35 @@ def test_mop_only_needs_the_tab() -> None:
     assert get_mop_only_vacuum_mode(SAROS_10R) == VacuumModes.OFF
     with pytest.raises(CleanModeUnsupported):
         get_mop_only_vacuum_mode(features(is_pure_clean_mop_supported=False))
+
+
+@pytest.mark.parametrize(
+    ("code", "changes", "unresolvable"),
+    [
+        # A slider model pushes the old levels, which its slider cannot name.
+        (201, {}, True),
+        (202, {}, True),
+        (203, {}, True),
+        (208, {}, True),
+        (205, {}, True),
+        # Off, custom, smart mode, smart water and the slider stay.
+        (200, {}, False),
+        (204, {}, False),
+        (209, {}, False),
+        (210, {}, False),
+        (221, {}, False),
+        (235, {}, False),
+        (250, {}, False),
+        (None, {}, False),
+        # The custom water flow only where the model has it.
+        (207, {"is_custom_water_box_distance_supported": False}, True),
+        (207, {"is_custom_water_box_distance_supported": True}, False),
+        # A model without the slider names its levels.
+        (202, {"is_water_slide_mode_supported": False}, False),
+    ],
+)
+def test_an_old_water_level_is_unresolvable_only_on_a_slider_model(
+    code: int | None, changes: dict[str, bool], unresolvable: bool
+) -> None:
+    features = dataclasses.replace(SAROS_10R, **changes)
+    assert is_unresolvable_water_level(code, features) is unresolvable

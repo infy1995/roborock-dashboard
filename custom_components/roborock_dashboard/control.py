@@ -39,6 +39,7 @@ from .parsing.clean_modes import (
     get_mode_button_commands,
     get_setting_options,
     has_vac_then_mop,
+    is_unresolvable_water_level,
 )
 from .source import ControlAnswerError, ControlFeatures, ControlTimeout
 from .util import short_id
@@ -142,6 +143,14 @@ class ControlRefused(Exception):
 
 class SequenceNeeded(Exception):
     """A rule needs the robot's cleaning sequence, which is not known now."""
+
+
+class WaterNeeded(SequenceNeeded):
+    """A rule needs the robot's water: core's status holds an old level.
+
+    The same read as for the sequence (our own ``get_status``). Goes with
+    ``is_unresolvable_water_level`` when core ships python-roborock 7.29.1.
+    """
 
 
 class AlreadySet(Exception):
@@ -248,10 +257,11 @@ def _build_set_setting(
     option that the current mode does not offer (``not_offered``). Allowed
     during a clean, a pause and the dock's work. What needs no robot is checked
     before the cleaning sequence is asked for. The values are those of our own
-    ``get_status`` when it was just asked, else core's. The vac then mop button
-    sends nothing (``AlreadySet``) only when that answer shows the robot in vac
-    then mop; any other mode button always sends, also the mode the robot
-    seems to be in (the same values again change nothing).
+    ``get_status`` when it was just asked, else core's; a mode button reads the
+    robot first while core's water is an old level (``WaterNeeded``). The vac
+    then mop button sends nothing (``AlreadySet``) only when that answer shows
+    the robot in vac then mop; any other mode button always sends, also the
+    mode the robot seems to be in (the same values again change nothing).
     """
     features = context.features.clean_modes
     setting = cast(str, data["setting"])
@@ -262,6 +272,15 @@ def _build_set_setting(
     if has_vac_then_mop(features) and sequence is None:
         raise SequenceNeeded
     answer = context.answer
+    if (
+        setting == "mode"
+        and answer is None
+        and is_unresolvable_water_level(water, features)
+    ):
+        # Core's status holds an old level the robot pushed, not its water: a
+        # mode button would keep the wrong step (a single setting does not use
+        # the water, and the mode is told the same). Read the robot first.
+        raise WaterNeeded
     if answer is not None:
         fan, water, route = answer.fan_power, answer.water_box_mode, answer.mop_mode
         if fan is None:
@@ -597,6 +616,14 @@ def _built(
     except ControlRefused as err:
         _LOGGER.debug("Control %s of %s: refused (%s)", action, short, err.reason)
         return ControlResult("refused", err.reason)
+    except WaterNeeded:
+        _LOGGER.debug(
+            "Control %s of %s: reads the robot's status first (core's water is "
+            "an old level)",
+            action,
+            short,
+        )
+        return _READ_FIRST
     except SequenceNeeded:
         _LOGGER.debug(
             "Control %s of %s: reads the cleaning sequence first", action, short

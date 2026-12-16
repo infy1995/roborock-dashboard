@@ -55,9 +55,13 @@ state of a board says so (FRONTEND rule 10).
   the settings or of core's vacuum state the card sees, on a user's tap on the
   mode not read yet, and while a user's tap waits for it, our own `get_status`
   for the cleaning
-  sequence (`seq_type`, vac then mop), which core's status lacks: no timer, at
+  sequence (`seq_type`, vac then mop), which core's status lacks, and for the
+  water of a mode button while core's status holds an old level that a slider
+  model pushed: no timer, at
   most one per vacuum every 10 s, answered or not, in the control slot, and
-  gone once core ships a `python-roborock` that reads it. Writes are only the
+  gone once core ships a `python-roborock` that reads it (the water: 7.29.1,
+  which drops such a push; until then the card shows the water seen before
+  instead of that level). Writes are only the
   allowlisted commands of `control.py`, each pinned with its builder in
   `tests/integration/test_control.py` and `tests/sim/commands.py`. A new write
   command or a new action needs the owner's yes on its row and its

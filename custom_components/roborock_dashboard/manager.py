@@ -55,6 +55,7 @@ from .parsing.clean_modes import (
     CleanStatus,
     get_cleaning_settings,
     has_vac_then_mop,
+    is_unresolvable_water_level,
 )
 from .past_map_store import PastMapStore, StoredMap
 from .photo_store import PhotoStore, vacuum_hash
@@ -77,6 +78,8 @@ _LOGGER = logging.getLogger(__name__)
 _NOT_TO_FETCH = "the client asked for no request"
 
 type LiveListener = Callable[[LiveClean, tuple[CleanTimelineEvent, ...]], None]
+# Suction, water, route and passes codes, as ``cleaning_values`` reads them.
+type ShownCodes = tuple[int | None, int | None, int | None, int | None]
 
 
 class RecordNotListed(LookupError):
@@ -203,6 +206,11 @@ class VacuumManager:
         # cleaning values of its answer until a control may have changed them.
         self._status_asked: float | None = None
         self._status_values: CleanStatus | None = None
+        # Display only, never what a control decides from: the suction, water,
+        # route and passes codes the card shows, from our own answer or core's
+        # last successful update, whichever came last (``None``: core's now).
+        self._shown_codes: ShownCodes | None = None
+        self._water_untrusted: str | None = None
         self._cleaning_logged: tuple[str | None, bool] | str | None = None
         self.live = LiveClean(
             **self._status_fields(), supports_live=self.source.supports_live
@@ -336,27 +344,16 @@ class VacuumManager:
     def _cleaning(self) -> CleaningSettings | None:
         """The cleaning settings as the card shows them.
 
-        No request: the features as the library read them, the values of our
-        own ``get_status`` while it is current (``clean_status``), else core's
-        status, as a control decides, and the cleaning sequence last read.
-        Logged on change: the mode. Never the
-        values.
+        No request: the features as the library read them, the values shown
+        (``_take_shown_codes``: our own last answer or core's last successful
+        update, whichever came last; before either, core's status now) and the
+        cleaning sequence last read. Display only: a control decides from its
+        own source. Logged on change: the mode. Never the values.
         """
         short = short_id(self.duid)
         try:
             features = self.source.features()
-            fan, water, route, repeat = cleaning_values(
-                self.coordinator.properties_api.status
-            )
-            answer = self.clean_status
-            if answer is not None:
-                # Our own answer is newer than core's status: as a control decides.
-                fan, water, route = (
-                    answer.fan_power,
-                    answer.water_box_mode,
-                    answer.mop_mode,
-                )
-                repeat = answer.repeat if answer.repeat is not None else repeat
+            fan, water, route, repeat = self._shown_values()
             shown = get_cleaning_settings(
                 features.clean_modes,
                 "",
@@ -387,6 +384,55 @@ class VacuumManager:
                     else "",
                 )
         return shown
+
+    def _shown_values(self) -> ShownCodes:
+        """The codes the card shows; before any source was taken, core's now."""
+        if self._shown_codes is not None:
+            return self._shown_codes
+        return self._trusted_codes(
+            cleaning_values(self.coordinator.properties_api.status), "core's status"
+        )
+
+    def _take_shown_codes(self, codes: ShownCodes, source: str) -> None:
+        """Take the codes the card shows from a newer source; display only."""
+        self._shown_codes = self._trusted_codes(codes, source)
+
+    def _trusted_codes(self, codes: ShownCodes, source: str) -> ShownCodes:
+        """The codes of a source as the card may show them.
+
+        A water code that a slider model cannot name (an old level it pushes
+        after a change: ``is_unresolvable_water_level``) is not the robot's
+        water: the water shown before stays, or none is shown. Logged on change.
+        """
+        fan, water, route, repeat = codes
+        untrusted: str | None = None
+        try:
+            features = self.source.features().clean_modes
+        except Exception:  # as in a core update: log, never raise
+            features = None  # the settings log their own failure
+        if features is not None and is_unresolvable_water_level(water, features):
+            before = None if self._shown_codes is None else self._shown_codes[1]
+            if before is None or is_unresolvable_water_level(before, features):
+                water, untrusted = None, "not known"
+            else:
+                water, untrusted = before, "the water shown before is kept"
+        if untrusted != self._water_untrusted:
+            self._water_untrusted = untrusted
+            if untrusted is not None:
+                _LOGGER.debug(
+                    "Water of %s in %s is an old level the slider cannot name: %s",
+                    short_id(self.duid),
+                    source,
+                    untrusted,
+                )
+        return (fan, water, route, repeat)
+
+    def _refresh_cleaning(self) -> None:
+        """Build the settings again; the card hears of a change only."""
+        cleaning = self._cleaning()
+        if cleaning != self.live.cleaning:
+            self.live = replace(self.live, cleaning=cleaning)
+            self._notify(())
 
     @property
     def clean_sequence(self) -> int | None:
@@ -429,10 +475,7 @@ class VacuumManager:
         """
         self._clean_sequence = seq_type
         self._sequence_read = None if seq_type is None else time.monotonic()
-        cleaning = self._cleaning()
-        if cleaning != self.live.cleaning:
-            self.live = replace(self.live, cleaning=cleaning)
-            self._notify(())
+        self._refresh_cleaning()
 
     async def async_read_clean_status(self) -> CleanStatus:
         """Read the cleaning sequence and values with our own ``get_status``.
@@ -458,6 +501,15 @@ class VacuumManager:
             "none in the answer" if answer.seq_type is None else answer.seq_type,
         )
         self._status_values = answer
+        self._take_shown_codes(
+            (
+                answer.fan_power,
+                answer.water_box_mode,
+                answer.mop_mode,
+                answer.repeat if answer.repeat is not None else self._shown_values()[3],
+            ),
+            "the status answer",
+        )
         self.note_clean_sequence(answer.seq_type)
         return answer
 
@@ -921,11 +973,16 @@ class VacuumManager:
     def _core_status_is_newest(self) -> None:
         """After a successful core update its status is the newest source.
 
-        The values of our own answer give way to it; the sequence and the time
-        of the last read stay.
+        The values of our own answer give way to it, for a control and on the
+        card (where a plain water level of a slider model does not count); the
+        sequence and the time of the last read stay.
         """
         if self.coordinator.last_update_success:
             self._status_values = None
+            self._take_shown_codes(
+                cleaning_values(self.coordinator.properties_api.status),
+                "core's status",
+            )
 
     @callback
     def _on_update(self) -> None:

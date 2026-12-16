@@ -1316,3 +1316,172 @@ async def test_the_card_s_read_after_core_failed_is_unavailable(
         f"Cleaning sequence of {SHORT} not asked: last core update failed"
         in caplog.messages
     )
+
+
+# The water of a slider model: an old level that the robot pushes (the rule of
+# python-roborock 7.29.1, which core does not ship yet)
+
+
+def water_shown(setup: Setup) -> int | None:
+    cleaning = setup.manager.live.cleaning
+    assert cleaning is not None
+    # None: no water row (the mode is not known without it).
+    return {row.key: row.current for row in cleaning.settings}.get("water")
+
+
+def untrusted_line(source: str, what: str) -> str:
+    return (
+        f"Water of {SHORT} in {source} is an old level the slider cannot name: {what}"
+    )
+
+
+KEPT = untrusted_line("core's status", "the water shown before is kept")
+
+
+# The modes that show water on the Saros: (suction, route, sequence).
+WATER_MODES = {
+    "vac_and_mop": (104, 300, 0),
+    "mop": (105, 300, 0),
+    "vac_then_mop": (104, 300, 1),
+}
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("vac_and_mop", "fan", "102", "vac_and_mop"),
+        ("vac_and_mop", "route", "304", "vac_and_mop"),
+        ("vac_and_mop", "mode", "mop", "mop"),
+        ("vac_and_mop", "mode", "vac_then_mop", "vac_then_mop"),
+        ("mop", "route", "304", "mop"),
+        ("mop", "mode", "vac_and_mop", "vac_and_mop"),
+        ("mop", "mode", "vac_then_mop", "vac_then_mop"),
+        ("vac_then_mop", "fan", "102", "vac_then_mop"),
+        ("vac_then_mop", "route", "304", "vac_then_mop"),
+        ("vac_then_mop", "mode", "mop", "mop"),
+        ("vac_then_mop", "mode", "vac_and_mop", "vac_and_mop"),
+    ],
+)
+async def test_in_every_mode_with_water_a_pushed_old_level_keeps_the_step(
+    saros: Setup,
+    caplog: pytest.LogCaptureFixture,
+    case: tuple[str, str, str, str],
+) -> None:
+    start, setting, option, after = case
+    # As on the Saros 10R: step 15 (235), which our own answer also says;
+    # after any send the robot pushes 202 until core's next status read.
+    fan, route, sequence = WATER_MODES[start]
+    values = {"fan_power": fan, "water_box_mode": 235, "mop_mode": route}
+    saros.robot.sequence = sequence
+    saros.robot.status_values = values
+    await saros.poll(VAC_AND_MOP | values, seconds=0)
+    assert await send(saros, setting, option) == ControlResult("ok")
+
+    fan, route, sequence = WATER_MODES[after]
+    saros.robot.sequence = sequence
+    saros.manager.note_clean_sequence(sequence)
+    values = {"fan_power": fan, "water_box_mode": 235, "mop_mode": route}
+    await saros.poll(VAC_AND_MOP | values | {"water_box_mode": 202}, seconds=0)
+    await saros.poll(VAC_AND_MOP | values | {"water_box_mode": 202}, seconds=0)
+
+    assert water_shown(saros) == 235
+    assert saros.manager.live.cleaning is not None
+    assert saros.manager.live.cleaning.mode == after
+    assert caplog.messages.count(KEPT) == 1
+
+    # The card's read and the push show the same: the robot's step.
+    pushed: list[LiveClean] = []
+    saros.manager.add_live_listener(lambda live, _fired: pushed.append(live))
+    saros.robot.status_values = values | {"mop_mode": 304}
+    saros.clock.now += 10
+    assert await saros.manager.async_read_cleaning() == "ok"
+    assert water_shown(saros) == 235
+    assert pushed[-1].cleaning == saros.manager.live.cleaning
+
+    # Core's next status read carries the robot's step again.
+    await saros.poll(VAC_AND_MOP | values | {"water_box_mode": 240}, seconds=0)
+    assert water_shown(saros) == 240
+
+
+async def test_the_robot_s_answer_replaces_and_outlasts_a_pushed_old_level(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    setup.robot.control_features = saros_features()
+    setup.robot.sequence = 0
+    # Nothing known before: the water is not shown rather than guessed.
+    await setup.poll(VAC_AND_MOP | {"water_box_mode": 202})
+    assert water_shown(setup) is None
+    assert setup.manager.live.cleaning is not None
+    assert setup.manager.live.cleaning.mode is None
+    assert untrusted_line("core's status", "not known") in caplog.messages
+
+    setup.robot.status_values = {
+        "fan_power": 104,
+        "water_box_mode": 235,
+        "mop_mode": 300,
+    }
+    assert await setup.manager.async_read_cleaning() == "ok"
+    assert water_shown(setup) == 235
+
+    # It stays past the 10 s and a later push of the level.
+    await setup.poll(VAC_AND_MOP | {"water_box_mode": 202}, seconds=60)
+    assert water_shown(setup) == 235
+    assert setup.manager.live.cleaning is not None
+    assert setup.manager.live.cleaning.mode == "vac_and_mop"
+
+
+async def test_a_model_without_the_slider_shows_its_level(
+    saros: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    saros.robot.control_features = saros_features(is_water_slide_mode_supported=False)
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 202}, seconds=0)
+    assert water_shown(saros) == 202
+    assert KEPT not in caplog.messages
+
+
+async def test_a_level_taken_without_features_is_not_kept_later(
+    saros: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken() -> ControlFeatures:
+        raise ZeroDivisionError
+
+    monkeypatch.setattr(saros.robot, "features", broken)
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 202}, seconds=0)
+    monkeypatch.undo()
+    # The level taken while the rule could not be told is no water to keep.
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 203}, seconds=0)
+
+    assert water_shown(saros) is None
+
+
+async def test_a_mode_button_reads_the_robot_while_core_shows_an_old_level(
+    saros: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The robot is at step 18 (238); core shows the level it pushed.
+    saros.robot.status_values = {
+        "fan_power": 104,
+        "water_box_mode": 238,
+        "mop_mode": 300,
+    }
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 202}, seconds=0)
+    saros.manager.note_clean_sequence(0)
+
+    assert await send(saros, "mode", "mop") == ControlResult("ok")
+    # The mode keeps the robot's own step, not the level's 235.
+    assert saros.robot.sent == [motor(105, 238, 300)]
+    assert reads(saros) == ["sequence"]
+    assert (
+        LINE.format("reads the robot's status first (core's water is an old level)")
+        in caplog.messages
+    )
+
+
+async def test_a_single_setting_needs_no_read_for_an_old_level(
+    saros: Setup,
+) -> None:
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 202}, seconds=0)
+    saros.manager.note_clean_sequence(0)
+
+    assert await send(saros, "fan", "102") == ControlResult("ok")
+    assert saros.robot.sent == [("set_custom_mode", [102])]
+    assert reads(saros) == []

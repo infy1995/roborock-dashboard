@@ -591,7 +591,16 @@ integration asks that `get_status` at most once per vacuum in 10 seconds,
 answered or not: a control that needs it sooner after a read that brought none
 is `busy`. The mode and the values a control goes by are those of the newest
 source: that answer until core's next successful update or a control's send, else core's
-status; the card shows the same. The vac then mop button answers `ok` and sends
+status. The `cleaning` of the live payload shows the values of that answer or
+of core's last successful update, whichever came last, also after a send and
+past the 10 seconds; `read_cleaning` answers the same `cleaning` that the push
+carries. A robot with the water slider pushes an old water level (201-203,
+208) after a change of any setting, in every mode with water, which core
+keeps until its next status read: `cleaning` then keeps the water shown before
+(no water row and no mode if none was seen), and a mode button first reads
+the robot's status (as for the sequence, within the same 10 seconds limit).
+This goes when Home Assistant ships python-roborock 7.29.1, which drops such a
+push. The vac then mop button answers `ok` and sends
 nothing, with no read-back, when that answer (not core's status) shows the
 robot in vac then mop already, as the app does; every other mode button always
 sends, also for the mode the robot seems to be in. The commands

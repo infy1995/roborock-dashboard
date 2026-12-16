@@ -56,7 +56,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/past_map.py` | The map of a past clean: `PastMap` (its PNG and the obstacles placed on it, none for a rotated map), `past_map_from_content` which builds it from the library's parsed `MapContent`, and `PastMapUnavailable` with the reasons `empty` and `unparseable`. |
 | `parsing/map_file.py` | The container of the robot's map file: `split_map_file` reads its header and cuts it into `MapBlock`s with every length bounded, and keeps the blocks before any damage (`MapFile.truncated`). Nothing uses it yet. |
 | `parsing/map_blocks.py` | The blocks of the map file with a known layout, decoded into typed records in millimetres (`decode_map` gives a `MapData`): the grid with its cell kinds, room boxes and the one conversion from millimetres to cells (`MapGrid`, `classify_cell`, `to_cells`), the carpet flags, the positions, paths, zones, walls and obstacles, and the smaller blocks. A block that does not fit its layout, a repeated one that is superseded and every block without a decoder stay as raw bytes in `MapData.raw`, a misfit with a `Problem` that names a fixed reason (`length`, `header`, `size`, or `records` for more than `MAX_RECORDS` of them) and never any bytes. Nothing uses it yet: the integration neither reads the map file nor calls `decode_map`. |
-| `parsing/clean_modes.py` | The Roborock app's rules of the cleaning settings: the library-shaped part with the names, signatures and codes of python-roborock's pull requests 1055 and 1064 (implemented from the app's rules; it goes once core ships a python-roborock with them) and ours on top: the modes the card shows (`get_app_mode`, with vac then mop from the robot's `seq_type`), the options of each setting (`get_setting_options`), what a mode button writes (`get_mode_button_codes`, `get_mode_button_commands`), the settings of the live payload (`get_cleaning_settings`) and the sequence of a `get_status` answer. |
+| `parsing/clean_modes.py` | The Roborock app's rules of the cleaning settings: the library-shaped part with the names, signatures and codes of python-roborock's pull requests 1055 and 1064 (implemented from the app's rules; it goes once core ships a python-roborock with them) and ours on top: the modes the card shows (`get_app_mode`, with vac then mop from the robot's `seq_type`), the options of each setting (`get_setting_options`), what a mode button writes (`get_mode_button_codes`, `get_mode_button_commands`), the settings of the live payload (`get_cleaning_settings`), the sequence of a `get_status` answer and the old water level a slider model pushes (`is_unresolvable_water_level`, the rule of python-roborock 7.29.1; it goes when core ships it). |
 | `parsing/blob.py` | A blob decoder that joins the 300 and 301 frames of a large obstacle photo, with limits on size and on unfinished responses (`create_blob_response_decoder`). |
 
 Besides the code: `manifest.json` (dependencies and the one place of the
@@ -201,10 +201,21 @@ keeps it (`note_clean_sequence`), on a robot with vac then mop only
 manager), never on an update or a timer, and at most once per vacuum within
 `SEQUENCE_FRESH_SECONDS`, answered or not (`status_asked_recently`: the time of
 each attempt is kept). The suction, water, route and passes of that answer
-(`clean_status`) stand for core's, in a control and in the card's settings
-(`_cleaning`), within those seconds until a control sends something
-(`forget_clean_values`) or core's next successful update (`_on_update`): the
-newest source decides.
+(`clean_status`) stand for core's in a control within those seconds until a
+control sends something (`forget_clean_values`) or core's next successful
+update (`_on_update`): the newest source decides.
+
+The card's settings (`_cleaning`) show their own copy (`_shown_codes`, display
+only): the codes of our answer or of core's last successful update, whichever
+came last, with no time limit and untouched by a send. A slider model pushes an
+old water level (201-203, 208) after a change, which core's pinned
+`python-roborock` stores until its next poll (7.29.1, pull request 1067, drops
+such a push): `is_unresolvable_water_level` of `parsing/clean_modes.py` tells it, the
+card keeps the water shown before (none if nothing was seen), and a mode button
+reads the robot first (`WaterNeeded`, the same read as the sequence), since it
+would keep the wrong step. Both go when core ships 7.29.1. Suction is pushed
+right and the route is never pushed: core's next poll brings a route changed in
+the app.
 
 - a control of a setting that needs it reads it inside its slot first (the row
   raises `SequenceNeeded`, the runner reads and builds again), unless it was
@@ -220,9 +231,11 @@ newest source decides.
 - a sequence command that went through sets it; one without an answer or with
   an error leaves it unknown until it is read again.
 
-`LiveClean.cleaning` (`CleaningSettings`) is worked out on each core update,
-from the features, core's status (`cleaning_values` of `live.py`) and the last
-sequence, and sent as `cleaning` of the live payload.
+`LiveClean.cleaning` (`CleaningSettings`) is worked out on each core update and
+after each answer of ours (`_refresh_cleaning`, which pushes only a change),
+from the features, the shown codes above (`cleaning_values` of `live.py` for
+core's) and the last sequence, and sent as `cleaning` of the live payload;
+`read_cleaning` answers that same `cleaning`.
 
 ### Attaching
 
