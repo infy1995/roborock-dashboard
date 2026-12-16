@@ -1293,7 +1293,12 @@ describe('the cleaning settings of the shell', () => {
   });
 
   const READ = 'roborock_dashboard/read_cleaning';
-  async function showSettings(controls?: boolean, state = 'docked', panels: readonly PanelDef[] = PANELS) {
+  async function showSettings(
+    controls?: boolean,
+    state = 'docked',
+    panels: readonly PanelDef[] = PANELS,
+    live: object = liveActive,
+  ) {
     const fake = fakeConnection();
     const calls: { type: string }[] = [];
     const hass = fakeHass({
@@ -1316,7 +1321,7 @@ describe('the cleaning settings of the shell', () => {
       />,
     );
     // The live example has Vac followed by Mop: the card reads its mode while the rows show.
-    await settle(() => fake.latest('live').send({ ...liveActive, active: false, state: 'charging' }));
+    await settle(() => fake.latest('live').send({ ...live, active: false, state: 'charging' }));
     return { root, calls };
   }
 
@@ -1347,6 +1352,18 @@ describe('the cleaning settings of the shell', () => {
     expect(await shown('docked')).toEqual(['vac_then_mop']);
     expect(await shown('unavailable')).toEqual(['no settings']);
     expect(await shown('unknown')).toEqual(['no settings']);
+  });
+
+  it('a tap on the dimmed Mode row reads once', async () => {
+    const active = liveActive as unknown as LivePayload;
+    const unknown = { ...active, cleaning: { ...active.cleaning!, mode: null } };
+    const { root, calls } = await showSettings(undefined, 'docked', PANELS, unknown);
+    const reads = () => calls.filter((call) => call.type === READ).length;
+    // Once as the rows came on screen; its answer was busy, so the mode stays unread.
+    expect(reads()).toBe(1);
+    expect(texts(root, '.setting-line')).toEqual(["The vacuum hasn't told the mode yet."]);
+    await settle(() => root.querySelector<HTMLButtonElement>('button.setting-row')!.click());
+    expect(reads()).toBe(2);
   });
 
   it('a mode button sends the values of the last regular mode', async () => {

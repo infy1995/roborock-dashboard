@@ -480,6 +480,33 @@ describe('useCleaningRead', () => {
     expect(view!.reading()).toBeNull();
   });
 
+  it('a tap on the dimmed Mode row reads once', async () => {
+    const { ws } = await start({ live: liveOf(saros({ mode: null })) });
+    await answer(ws.calls[0], { read: 'busy', cleaning: null });
+    // Nothing more by itself after a busy answer.
+    expect(reads(ws.calls)).toBe(1);
+    await act(() => view!.ask());
+    expect(reads(ws.calls)).toBe(2);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: cleaning read: asked by a tap');
+    // A second tap while that read is in flight sends nothing.
+    await act(() => view!.ask());
+    expect(reads(ws.calls)).toBe(2);
+    await answer(ws.calls[1], { read: 'timeout', cleaning: null });
+    expect(reads(ws.calls)).toBe(2);
+  });
+
+  it('a tap asks nothing where the card reads nothing', async () => {
+    const off = await start({ visible: false, live: liveOf(saros({ mode: null })) });
+    await act(() => view!.ask());
+    expect(reads(off.ws.calls)).toBe(0);
+    const disabled = await start({ enabled: false, live: liveOf(saros({ mode: null })) });
+    await act(() => view!.ask());
+    expect(reads(disabled.ws.calls)).toBe(0);
+    const pending = await start({ busy: true, live: liveOf(saros({ mode: null })) });
+    await act(() => view!.ask());
+    expect(reads(pending.ws.calls)).toBe(0);
+  });
+
   it('an answer after the card went is dropped', async () => {
     const { ws, target } = await start();
     await act(() => render(null, target));

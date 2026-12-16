@@ -646,7 +646,8 @@ by itself, on an update, a reconnect or a reload.
 Asks for the cleaning settings with the robot's cleaning sequence (vac then
 mop or not), which core's status does not hold. The card sends it on a robot
 with vac then mop only, while it shows the settings: when they come on screen,
-on a change of the settings or of core's vacuum state that it sees, never while
+on a change of the settings or of core's vacuum state that it sees, and on a
+user's tap on the mode it does not know yet, never while
 a control of its own is pending and never two at once. On a robot with vac then mop the integration reads it with one
 `get_status` (read-only), unless it was asked in the last 10 seconds, answered
 or not; it waits

@@ -146,7 +146,9 @@ not show the settings yet.
   which changes nothing): when they come on screen, when a setting changes and
   when core's state of the vacuum changes. Until the vacuum has told the mode,
   Mode shows a dash and "The vacuum hasn't told the mode yet.", it and the
-  passes cannot be changed, and the other rows work. A tap while that read runs
+  passes cannot be changed, and the other rows work. A tap on Mode or on that
+  line asks the vacuum once more; if it answers busy or not at all, Mode stays
+  as it was: tap again a little later. A tap while that read runs
   waits for it and is then sent once. A tap right after "The vacuum hasn't told
   the mode yet." or while another open card reads the mode may be told the
   vacuum is busy: tap again. A mode changed in the app that changes no value

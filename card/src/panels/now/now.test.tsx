@@ -844,6 +844,7 @@ describe('the controls in Now', () => {
       cleanLabel: 'Clean: whole home',
       cleaning: null,
       settingsShown: vi.fn(),
+      askMode: vi.fn(),
     },
   });
 

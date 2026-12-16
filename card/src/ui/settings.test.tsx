@@ -215,6 +215,37 @@ describe('the setting rows', () => {
     expect(controls.choose).toHaveBeenCalledExactlyOnceWith('route', '304');
   });
 
+  it('a tap on the dimmed Mode row or its line asks the vacuum for the mode', async () => {
+    const asked = vi.fn();
+    const unknown = withRow(saros({ mode: null }), 'passes', { options: [] });
+    target = await mount(<SettingRows cleaning={unknown} controls={controlsOf()} t={t} onAskMode={asked} />);
+    await open(target, 'Mode');
+    expect(asked).toHaveBeenCalledTimes(1);
+    await act(() => target.querySelector<HTMLElement>('.setting-line')!.click());
+    expect(asked).toHaveBeenCalledTimes(2);
+    // Not while the rows wait, and not for a dimmed row of another setting.
+    await act(() =>
+      render(
+        <SettingRows cleaning={unknown} controls={controlsOf('docked', undefined, { settingsDisabled: true })} t={t} onAskMode={asked} />,
+        target,
+      ),
+    );
+    await open(target, 'Mode');
+    await act(() => target.querySelector<HTMLElement>('.setting-line')!.click());
+    expect(asked).toHaveBeenCalledTimes(2);
+  });
+
+  it("a known mode, SmartPlan's line and a read-only vacuum ask nothing", async () => {
+    const asked = vi.fn();
+    const root = await mount(
+      <SettingRows cleaning={saros({ mode: 'smart_mode', settings: [] })} controls={controlsOf()} t={t} onAskMode={asked} />,
+    );
+    await act(() => root.querySelector<HTMLElement>('.setting-line')!.click());
+    await act(() => render(<SettingRows cleaning={saros({ mode: null, editable: false })} controls={controlsOf()} t={t} onAskMode={asked} />, root));
+    await act(() => root.querySelector<HTMLElement>('.setting-line')!.click());
+    expect(asked).not.toHaveBeenCalled();
+  });
+
   it('SmartPlan shows Mode with its line', async () => {
     const root = await show(saros({ mode: 'smart_mode', settings: [] }));
     expect(texts(root, '.setting-label')).toEqual(['Mode']);

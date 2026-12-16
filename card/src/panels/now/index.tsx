@@ -232,6 +232,7 @@ function NowZones(
               clean={data.controls.cleanLabel}
               cleaning={data.controls.cleaning}
               onShown={data.controls.settingsShown}
+              onAskMode={data.controls.askMode}
               t={t}
             />
           )}

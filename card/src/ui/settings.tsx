@@ -221,18 +221,22 @@ function rowValue(row: SettingRow, pending: PendingSetting | null): string {
  * staying on the row. The rows wait (dimmed) while the robot refuses settings
  * and while any call is pending; the pending one shows its new value with the
  * ring. A read-only vacuum (`editable: false`) shows the values only. `onShown`
- * hears whether the rows can be seen, which lets the card read the mode.
+ * hears whether the rows can be seen, which lets the card read the mode;
+ * `onAskMode` a tap on the Mode row, or the line under it, while the vacuum has
+ * not told the mode, which asks it once more.
  */
 export function SettingRows({
   cleaning,
   controls,
   t,
   onShown,
+  onAskMode,
 }: {
   cleaning: CleaningPayload;
   controls: Controls;
   t: Translate;
   onShown?: (shown: boolean) => void;
+  onAskMode?: () => void;
 }) {
   const view = settingRows(cleaning, t);
   const box = useRef<HTMLDivElement>(null);
@@ -266,6 +270,12 @@ export function SettingRows({
 
   const pending = controls.pendingSetting;
   const disabled = controls.settingsDisabled;
+  // The mode not read yet: a tap on its row or line asks the vacuum once more (not while the rows wait).
+  const askMode = () => {
+    if (view.mode === 'unknown' && view.editable && !disabled) {
+      onAskMode?.();
+    }
+  };
   return (
     <div class="setting-rows" ref={box}>
       {view.rows.map((row) => {
@@ -303,6 +313,8 @@ export function SettingRows({
                 onClick={() => {
                   if (!off) {
                     setOpen(isOpen ? null : row.id);
+                  } else if (row.id === 'mode') {
+                    askMode();
                   }
                 }}
               >
@@ -315,7 +327,12 @@ export function SettingRows({
                 <span />
               </div>
             )}
-            {row.id === 'mode' && view.line !== null && <p class={`setting-line${disabled ? ' dim' : ''}`}>{view.line}</p>}
+            {row.id === 'mode' && view.line !== null && (
+              // A tap on the line asks as the row does; the row is what the keyboard reaches.
+              <p class={`setting-line${disabled ? ' dim' : ''}`} onClick={askMode}>
+                {view.line}
+              </p>
+            )}
             {isOpen && (
               <div class="setting-choice">
                 {row.groups.map((group) => (

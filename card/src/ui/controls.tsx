@@ -128,7 +128,7 @@ export function StationButtons({ buttons, controls, t }: { buttons: readonly Sta
  * error the rows stay, dimmed, and the section says when Clean comes back.
  * `clean` is the text of Clean, which names what it cleans and the map where
  * there are several; `cleaning` the settings to show, and `onShown` hears
- * whether their rows can be seen.
+ * whether their rows can be seen, `onAskMode` a tap on the mode not read yet.
  */
 export function ControlsSection({
   controls,
@@ -136,15 +136,17 @@ export function ControlsSection({
   t,
   cleaning = null,
   onShown,
+  onAskMode,
 }: {
   controls: Controls;
   clean: string;
   t: Translate;
   cleaning?: CleaningPayload | null;
   onShown?: (shown: boolean) => void;
+  onAskMode?: () => void;
 }) {
   const { main, dock } = controls.buttons;
-  const rows = cleaning && <SettingRows cleaning={cleaning} controls={controls} t={t} onShown={onShown} />;
+  const rows = cleaning && <SettingRows cleaning={cleaning} controls={controls} t={t} onShown={onShown} onAskMode={onAskMode} />;
   if (!main && !dock) {
     // In an error nothing can start: the section stays, and says when Clean comes back.
     return controls.blocked ? (

@@ -592,14 +592,16 @@ are the rules of the controls, which the pull requests that add them keep; where
 - **The unknown mode.** On a robot with Vac followed by Mop whose mode is not
   read (`mode` null), Mode is a dash, dimmed and closed, with the line "The
   vacuum hasn't told the mode yet."; rows with no options are dimmed; the others
-  work. Mode null on a robot without Vac followed by Mop is a dash, enabled,
+  work. A tap on Mode or on its line (not while the rows wait) asks the read
+  once more (`ask`), under its gates; a busy, unavailable or timed-out answer
+  leaves Mode as it was and sends nothing more. Mode null on a robot without Vac followed by Mop is a dash, enabled,
   nothing pressed, no line.
 - **The card's read of the mode** (`useCleaningRead`): only while the rows are
   on screen (`useVisible`) and `modes` has Vac followed by Mop; once when they
   come on screen, then on a change of the values of the live `cleaning` that
-  the last answer did not bring, or of core's vacuum entity (`last_updated`).
-  Never on a re-render or another live payload, never with a call of either
-  path pending, never in an error, without a state of the vacuum or with
+  the last answer did not bring, or of core's vacuum entity (`last_updated`),
+  and on a user's tap on the unknown mode. Never on a re-render or another live
+  payload, never with a call of either path pending, never in an error, without a state of the vacuum or with
   `controls: false`, at most one in flight. An answer's `cleaning` is shown
   until the next live payload; one of another vacuum is dropped. A tap while
   it runs waits for it and is sent once when it settles, whatever its answer:

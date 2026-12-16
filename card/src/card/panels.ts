@@ -32,6 +32,8 @@ export type PanelControls = Controls & {
   cleanLabel: string;
   cleaning: CleaningPayload | null;
   settingsShown(shown: boolean): void;
+  /** A tap on the mode not read yet: the card asks the vacuum once more. */
+  askMode(): void;
 };
 
 export type PanelId = 'now' | 'history' | 'photos';

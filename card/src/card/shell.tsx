@@ -230,6 +230,7 @@ export function Shell(props: {
             cleanLabel: map === null ? t('controls.clean') : t('controls.clean_map', { map }),
             cleaning,
             settingsShown: setSettingsOnScreen,
+            askMode: read.ask,
           },
     photoChanges: photoChangesOf(memory, entityId),
   };
