@@ -35,9 +35,16 @@ from custom_components.roborock_dashboard.manager import (
     PhotoError,
     SequenceRead,
 )
+from custom_components.roborock_dashboard.parsing.clean_modes import (
+    get_cleaning_settings,
+)
 from custom_components.roborock_dashboard.source import NO_MAP
-from custom_components.roborock_dashboard.websocket import CONTROL_FIELDS
+from custom_components.roborock_dashboard.websocket import (
+    CONTROL_FIELDS,
+    cleaning_payload,
+)
 from tests.integration.test_websocket import _setup
+from tests.parsing.test_clean_modes import SAROS_10R
 
 COMMANDS = json.loads(
     (Path(__file__).parents[1] / "fixtures" / "websocket" / "commands.json").read_text(
@@ -160,7 +167,15 @@ def test_the_answers_of_a_control_are_the_listed_ones() -> None:
     for code, example in answers["examples"].items():
         assert example["code"] == code
         reason = example.get("reason")
-        assert ControlResult(code, reason).payload() == example
+        assert (
+            ControlResult(
+                code,
+                reason,
+                tuple(example.get("applied", ())),
+                tuple(example.get("unconfirmed", ())),
+            ).payload()
+            == example
+        )
 
 
 @pytest.mark.parametrize(
@@ -299,6 +314,23 @@ def test_the_answers_of_a_cleaning_read_are_the_listed_ones() -> None:
         get_args(SequenceRead.__value__)
     )
     assert ERRORS["read_cleaning"] == []
+
+
+def test_the_cleaning_example_of_an_unknown_mode_is_what_the_integration_builds() -> (
+    None
+):
+    example = COMMANDS["answers"]["read_cleaning"]["example_mode_unknown"]
+    shown = get_cleaning_settings(
+        SAROS_10R,
+        "",
+        fan_power=104,
+        water_box_mode=225,
+        mop_mode=300,
+        repeat=1,
+        seq_type=None,
+    )
+
+    assert cleaning_payload(shown) == example["cleaning"]
 
 
 async def test_a_cleaning_read_answers_as_the_example(

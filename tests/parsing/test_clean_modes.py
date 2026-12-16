@@ -73,14 +73,15 @@ def features(**changes: bool) -> CleanModeFeatures:
 # The modes
 
 
-def test_the_saros_offers_every_mode_in_the_card_s_order() -> None:
+def test_modes_come_in_the_app_s_tab_order() -> None:
+    # SmartPlan, Vac followed by Mop, Vac & Mop, Mop, Vacuum, Customize.
     assert get_app_modes(SAROS_10R) == [
-        "custom",
         "smart_mode",
         "vac_then_mop",
-        "vacuum",
-        "mop",
         "vac_and_mop",
+        "mop",
+        "vacuum",
+        "custom",
     ]
     assert tuple(get_app_modes(SAROS_10R)) == APP_MODE_ORDER
 
@@ -88,20 +89,18 @@ def test_the_saros_offers_every_mode_in_the_card_s_order() -> None:
 @pytest.mark.parametrize(
     ("changes", "expected"),
     [
-        ({"is_clean_then_mop_mode_supported": False}, ["custom", "smart_mode"]),
-        ({"is_smart_clean_mode_set_supported": False}, ["custom", "vac_then_mop"]),
+        ({"is_clean_then_mop_mode_supported": False}, ["smart_mode"]),
+        ({"is_smart_clean_mode_set_supported": False}, ["vac_then_mop"]),
         ({"is_custom_mode_supported": False}, ["smart_mode", "vac_then_mop"]),
     ],
 )
 def test_a_mode_the_model_lacks_is_not_offered(
     changes: dict[str, bool], expected: list[str]
 ) -> None:
-    assert get_app_modes(features(**changes)) == [
-        *expected,
-        "vacuum",
-        "mop",
-        "vac_and_mop",
-    ]
+    modes = get_app_modes(features(**changes))
+    assert modes == [*expected, "vac_and_mop", "mop", "vacuum"] + (
+        [] if "is_custom_mode_supported" in changes else ["custom"]
+    )
 
 
 def test_a_model_without_a_mop_has_no_modes() -> None:
@@ -508,6 +507,68 @@ def test_smartplan_shows_no_rows() -> None:
     )
     assert shown is not None
     assert (shown.mode, shown.settings) == ("smart_mode", ())
+
+
+def unknown_mode(
+    fan: int, water: int, route: int, model: CleanModeFeatures = SAROS_10R
+) -> CleaningSettings:
+    shown = get_cleaning_settings(
+        model,
+        "",
+        fan_power=fan,
+        water_box_mode=water,
+        mop_mode=route,
+        repeat=2,
+        seq_type=None,
+    )
+    assert shown is not None
+    assert shown.mode is None
+    return shown
+
+
+def test_unknown_sequence_with_vac_and_mop_values_gives_the_rows_of_vac_and_mop() -> (
+    None
+):
+    # Fan, water and route as Vac & Mop has them, the passes without options.
+    shown = unknown_mode(104, 225, 300)
+
+    assert shown.settings == (
+        SettingRow("fan", 104, (101, 102, 103, 104)),
+        SettingRow("water", 225, tuple(SLIDER)),
+        SettingRow("route", 300, (300, 304)),
+        SettingRow("passes", 2, ()),
+    )
+    assert shown.modes == APP_MODE_ORDER
+
+
+def test_unknown_sequence_with_vacuum_or_mop_values_gives_no_rows() -> None:
+    assert unknown_mode(102, 200, 300).settings == ()  # water off: Vacuum
+    assert unknown_mode(105, 235, 300).settings == ()  # 105: Mop
+    # A value that is none of the library's: no mode, no rows.
+    assert unknown_mode(999, 225, 300).settings == ()
+
+
+def test_a_known_mode_is_unchanged() -> None:
+    known = get_cleaning_settings(
+        SAROS_10R,
+        "",
+        fan_power=104,
+        water_box_mode=225,
+        mop_mode=300,
+        repeat=1,
+        seq_type=1,
+    )
+    assert known is not None
+    assert known.mode == "vac_then_mop"
+    assert known.settings == (
+        SettingRow("fan", 104, (101, 102, 103, 104)),
+        SettingRow("water", 225, tuple(SLIDER)),
+        SettingRow("route", 300, (300, 304)),
+        SettingRow("passes", 1, (1,)),
+    )
+    # What a control is checked against is the same while the mode is unknown:
+    # nothing is offered.
+    assert options(None) == {}
 
 
 def test_without_stored_passes_the_passes_have_no_current_value() -> None:

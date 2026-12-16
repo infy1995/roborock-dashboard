@@ -107,12 +107,28 @@
       "examples": {
         "ok": { "code": "ok" },
         "not_allowed": { "code": "not_allowed" },
-        "refused": { "code": "refused", "reason": "robot_busy" }
+        "refused": { "code": "refused", "reason": "robot_busy" },
+        "partial": { "code": "partial", "applied": ["fan"], "unconfirmed": ["water", "route"] }
       }
     },
     "read_cleaning": {
       "reads": ["ok", "fresh", "not_needed", "busy", "unavailable", "timeout", "failed"],
-      "example": { "read": "not_needed", "cleaning": null }
+      "example": { "read": "not_needed", "cleaning": null },
+      "example_mode_unknown": {
+        "read": "fresh",
+        "cleaning": {
+          "mode": null,
+          "modes": ["smart_mode", "vac_then_mop", "vac_and_mop", "mop", "vacuum", "custom"],
+          "settings": [
+            { "key": "fan", "current": 104, "options": [101, 102, 103, 104] },
+            { "key": "water", "current": 225, "options": [221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250] },
+            { "key": "route", "current": 300, "options": [300, 304] },
+            { "key": "passes", "current": 1, "options": [] }
+          ],
+          "passes_stored": true,
+          "editable": true
+        }
+      }
     }
   },
   "errors": {

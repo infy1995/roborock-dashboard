@@ -204,7 +204,14 @@ export type RefusalReason =
 export interface ControlAnswer {
   code: ControlCode;
   reason?: RefusalReason;
+  /** With `partial`: the settings whose command went through. */
+  applied?: ControlSetting[];
+  /** With `partial`: the settings whose command did not, or was not sent. */
+  unconfirmed?: ControlSetting[];
 }
+
+/** A setting a `partial` answer names (`mode` is never one of them). */
+export type ControlSetting = Exclude<SettingKey, 'mode' | 'passes'>;
 
 /**
  * A control the integration never answered: Home Assistant rejected the message

@@ -861,7 +861,7 @@
       ],
       "cleaning": {
        "mode": "vacuum",
-       "modes": ["custom", "vacuum", "mop", "vac_and_mop"],
+       "modes": ["vac_and_mop", "mop", "vacuum", "custom"],
        "settings": [{"key": "fan", "current": 102, "options": [101, 102, 103, 104, 108]}, {"key": "passes", "current": null, "options": [1, 2]}],
        "passes_stored": false,
        "editable": true
@@ -1258,7 +1258,7 @@
       ],
       "cleaning": {
        "mode": "vacuum",
-       "modes": ["custom", "vacuum", "mop", "vac_and_mop"],
+       "modes": ["vac_and_mop", "mop", "vacuum", "custom"],
        "settings": [{"key": "fan", "current": 102, "options": [101, 102, 103, 104, 108]}, {"key": "passes", "current": null, "options": [1, 2]}],
        "passes_stored": false,
        "editable": true
@@ -1484,7 +1484,7 @@
       ],
       "cleaning": {
        "mode": "vacuum",
-       "modes": ["custom", "vacuum", "mop", "vac_and_mop"],
+       "modes": ["vac_and_mop", "mop", "vacuum", "custom"],
        "settings": [{"key": "fan", "current": 102, "options": [101, 102, 103, 104, 108]}, {"key": "passes", "current": null, "options": [1, 2]}],
        "passes_stored": false,
        "editable": true

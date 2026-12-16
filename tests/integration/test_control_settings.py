@@ -311,7 +311,9 @@ async def test_a_partial_mode_button_is_partial_and_read_back(
         ControlTimeout("a control request timed out"),
     ]
 
-    assert await send(saros, "mode", "vacuum") == ControlResult("partial")
+    assert await send(saros, "mode", "vacuum") == ControlResult(
+        "partial", applied=("fan",), unconfirmed=("water", "route")
+    )
     await saros.settle()
 
     # The first went, the second did not answer, the third was not sent.
@@ -321,6 +323,89 @@ async def test_a_partial_mode_button_is_partial_and_read_back(
     ]
     assert saros.core.refreshes == 1
     assert LINE.format("partial (1 of 3 sent, then timeout)") in caplog.messages
+
+
+async def test_a_motor_mode_button_whose_set_mop_mode_times_out_answers_partial(
+    saros: Setup,
+) -> None:
+    saros.robot.control_features = saros_features(
+        is_clean_then_mop_mode_supported=False,
+        is_shake_mop_set_supported=False,
+    )
+    # SmartPlan's route, which the button resets: motor mode, then the route.
+    await saros.poll(VAC_AND_MOP | {"mop_mode": 306})
+    saros.robot.errors["control"] = [
+        None,
+        ControlTimeout("a control request timed out"),
+    ]
+
+    result = await send(saros, "mode", "vacuum")
+
+    assert result == ControlResult(
+        "partial", applied=("fan", "water"), unconfirmed=("route",)
+    )
+    assert result.payload() == {
+        "code": "partial",
+        "applied": ["fan", "water"],
+        "unconfirmed": ["route"],
+    }
+    assert [name for name, _ in saros.robot.sent] == [
+        "set_clean_motor_mode",
+        "set_mop_mode",
+    ]
+
+
+async def test_a_three_command_button_that_stops_after_the_first_names_the_rest(
+    saros: Setup,
+) -> None:
+    saros.robot.control_features = saros_features(
+        is_clean_then_mop_mode_supported=False,
+        is_shake_mop_set_supported=False,
+        is_set_clean_motor_mode_supported=False,
+    )
+    await saros.poll(VAC_AND_MOP | {"mop_mode": 306})
+    saros.robot.errors["control"] = [None, ControlAnswerError("RoborockException")]
+
+    assert await send(saros, "mode", "vacuum") == ControlResult(
+        "partial", applied=("fan",), unconfirmed=("water", "route")
+    )
+
+
+async def test_a_button_that_sends_no_route_never_names_it(saros: Setup) -> None:
+    saros.robot.control_features = saros_features(
+        is_clean_then_mop_mode_supported=False,
+        is_shake_mop_set_supported=False,
+        is_set_clean_motor_mode_supported=False,
+    )
+    # The standard route stays: two commands, suction and water.
+    await saros.poll(VAC_AND_MOP)
+    saros.robot.errors["control"] = [None, ControlAnswerError("RoborockException")]
+
+    result = await send(saros, "mode", "vacuum")
+
+    assert result == ControlResult("partial", applied=("fan",), unconfirmed=("water",))
+    assert [name for name, _ in saros.robot.sent] == [
+        "set_custom_mode",
+        "set_water_box_custom_mode",
+    ]
+
+
+async def test_a_single_setting_with_the_mode_unknown_after_the_read_is_still_refused(
+    saros: Setup,
+) -> None:
+    # The sequence is read (vac and mop), but the robot reports a suction no
+    # mode knows: the mode stays unknown. The card may show rows for it; a
+    # control is checked against the options of a known mode only.
+    saros.robot.status_values = {
+        "fan_power": 999,
+        "water_box_mode": 225,
+        "mop_mode": 300,
+    }
+
+    assert await send(saros, "fan", "102") == ControlResult("refused", "not_offered")
+    later(saros)
+    assert await send(saros, "water", "230") == ControlResult("refused", "not_offered")
+    assert saros.robot.sent == []
 
 
 async def test_the_commands_of_one_control_go_one_after_the_other(
@@ -597,8 +682,15 @@ async def test_the_live_payload_shows_the_settings_once_the_sequence_is_read(
 ) -> None:
     cleaning = saros.manager.live.cleaning
     assert cleaning is not None
-    # Before the read only SmartPlan and custom could be told.
-    assert (cleaning.mode, cleaning.settings, cleaning.editable) == (None, (), True)
+    # Before the read only SmartPlan and custom could be told: the mode is
+    # unknown, and the rows of Vac & Mop show for display, the passes with none.
+    assert (cleaning.mode, cleaning.editable) == (None, True)
+    assert [(row.key, row.current, bool(row.options)) for row in cleaning.settings] == [
+        ("fan", 104, True),
+        ("water", 225, True),
+        ("route", 300, True),
+        ("passes", 1, False),
+    ]
     pushed: list[LiveClean] = []
     saros.manager.add_live_listener(lambda live, _fired: pushed.append(live))
 

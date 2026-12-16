@@ -6,6 +6,7 @@ import commands from '../../../tests/fixtures/websocket/commands.json';
 import history from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
+import liveModeUnknown from '../../../tests/fixtures/websocket/live_mode_unknown.json';
 import obstaclePhoto from '../../../tests/fixtures/websocket/obstacle_photo.json';
 import pastMaps from '../../../tests/fixtures/websocket/past_map.json';
 import photos from '../../../tests/fixtures/websocket/photos.json';
@@ -33,6 +34,7 @@ import {
   type ControlAnswer,
   type ControlCall,
   type ControlCode,
+  type ControlSetting,
   type RefusalReason,
 } from './controls';
 import { usePastMap, type PastMapView } from './hooks';
@@ -96,7 +98,7 @@ describe('the payload examples', () => {
     expect(pins.map((pin) => pin.photo_uid)).toEqual(['00000000000000000001', null, '00000000000000000002']);
     expect(pins[0].photo_url).toContain(`/${pins[0].photo_uid}?`);
     expect(pins.map((pin) => pin.photo_url === null)).toEqual([false, true, true]);
-    const live: Required<LivePayload>[] = [liveActive, liveIdle].map((payload) => ({
+    const live: Required<LivePayload>[] = [liveActive, liveIdle, liveModeUnknown].map((payload) => ({
       ...payload,
       events: steps(payload.events),
     }));
@@ -108,7 +110,7 @@ describe('the payload examples', () => {
     };
     const saved: PhotosPayload = photos;
     expect([live.length, list.records.length, one.record_id, saved.photos.length]).toEqual([
-      2,
+      3,
       history.records.length,
       record.record_id,
       photos.photos.length,
@@ -287,6 +289,29 @@ describe('the control command', () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
     const lost = fakeHass({ callWS: (() => Promise.reject(3)) as never });
     expect(await readCleaning(lost, VACUUM)).toEqual({ code: 'rejected', error: 'connection_lost' });
+  });
+
+  it('the card renders the unknown-mode live fixture', () => {
+    // The rows of Vac & Mop with no mode: typed as the card reads them, the passes without options.
+    const live: Required<LivePayload> = { ...liveModeUnknown, events: [] };
+    const { cleaning } = live;
+    expect(cleaning?.mode).toBeNull();
+    expect(cleaning?.modes).toEqual(liveActive.cleaning.modes);
+    expect(cleaning?.settings.map(({ key }) => key)).toEqual(['fan', 'water', 'route', 'passes']);
+    expect(cleaning?.settings.map(({ options }) => options.length > 0)).toEqual([true, true, true, false]);
+    // The same rows as the example of a read.
+    expect(commands.answers.read_cleaning.example_mode_unknown.cleaning).toEqual(cleaning);
+  });
+
+  it('the card reads applied and unconfirmed from commands.json', async () => {
+    const { partial } = commands.answers.control.examples;
+    const callWS = vi.fn<(message: object) => Promise<unknown>>(() => Promise.resolve(partial));
+    const hass = fakeHass({ callWS: callWS as never });
+    const answer = (await sendControl(hass, VACUUM, calls[1][0])) as ControlAnswer;
+    expect(answer).toEqual({ code: 'partial', applied: ['fan'], unconfirmed: ['water', 'route'] });
+    // `npm run typecheck` fails when ControlAnswer lacks either list.
+    const named: ControlSetting[] = [...(answer.applied ?? []), ...(answer.unconfirmed ?? [])];
+    expect(named).toEqual(['fan', 'water', 'route']);
   });
 
   it('passes the answer of the integration on as it is', async () => {
