@@ -598,7 +598,9 @@ just set. It has no 10 seconds limit. Once a control's commands went through
 once, in one push with the sequence. Each of them stays until our next answer,
 until core shows a new value of that setting, or at the latest until core's
 second update after the send (normally its read-back): the first update, a push
-that changed only another setting, keeps it. `read_cleaning` answers the same
+that changed only another setting, keeps it. If the second update comes before
+a delayed read-back, a value the robot did take can show core's old one until
+that read-back arrives. `read_cleaning` answers the same
 `cleaning` that the push carries. A robot with the water slider pushes an old water level (201-203,
 208) after a change of any setting, in every mode with water, which core
 keeps until its next status read: `cleaning` then keeps the water shown before

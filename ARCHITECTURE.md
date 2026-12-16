@@ -215,7 +215,10 @@ setting, or at the second successful core update after the send
 (`HELD_CORE_UPDATES`: the robot's push of another setting comes first, the next
 is normally core's read-back, which HA's debouncer may delay up to 10 s; a count
 of updates, not a timer, so a value the robot did not take never sticks, also
-on a model the card never reads). A slider model pushes an
+on a model the card never reads). If a second core update comes before a
+delayed read-back (a mode button sends 2-3 commands, and HA may delay the
+read-back by up to 10 s), the hold ends and the card shows core's old value
+until that read-back arrives. A slider model pushes an
 old water level (201-203, 208) after a change, which core's pinned
 `python-roborock` stores until its next poll (7.29.1, pull request 1067, drops
 such a push): `is_unresolvable_water_level` of `parsing/clean_modes.py` tells it, the
