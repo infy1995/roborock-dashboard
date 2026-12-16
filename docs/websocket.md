@@ -608,37 +608,6 @@ It is `refused` with these reasons, and sends nothing:
 A setting may change during a clean, a pause and the station's work, as in the
 app.
 
-## `roborock_dashboard/read_cleaning`
-
-```json
-{"id": 12, "type": "roborock_dashboard/read_cleaning", "entity_id": "vacuum.my_vacuum"}
-```
-
-Asks for the cleaning settings with the robot's cleaning sequence (vac then
-mop or not), which core's status does not hold. The card sends it as it shows
-the settings. On a robot with vac then mop the integration reads it with one
-`get_status` (read-only), unless it was asked in the last 10 seconds, answered
-or not; it waits
-for a request of its own in flight, like a control, but abandons none and is
-not counted in the 2 seconds between controls. A change is also pushed to the
-live subscribers.
-
-```json
-{"read": "ok", "cleaning": {"mode": "vac_and_mop", "modes": ["custom", "smart_mode", "vac_then_mop", "vacuum", "mop", "vac_and_mop"], "settings": [], "passes_stored": true, "editable": true}}
-```
-
-`cleaning` is as in the [live payload](#cleaning-settings); `read` is one of:
-
-| `read` | When |
-| --- | --- |
-| `ok` | The sequence was read. |
-| `fresh` | It was asked in the last 10 seconds, answered or not; nothing was asked now. |
-| `not_needed` | The robot has no vac then mop; nothing was asked. |
-| `busy` | A control or another read of the vacuum was in flight, or a request of the integration still was after 5 seconds. Nothing was asked. |
-| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed, its features cannot be read, or the integration is stopping. |
-| `timeout` | The robot did not answer. |
-| `failed` | The robot answered with an error, or the request failed. |
-
 Every answer is a result with a `code`, also a refusal, so that it needs no
 message:
 
@@ -665,6 +634,37 @@ demand, or a photo asked for an obstacle on the map, is refused meanwhile (`unav
 `busy` and `busy`). Nothing of a control counts towards the pause of photo and
 map requests, and a pause does not hold it back. A control is never sent again
 by itself, on an update, a reconnect or a reload.
+
+## `roborock_dashboard/read_cleaning`
+
+```json
+{"id": 12, "type": "roborock_dashboard/read_cleaning", "entity_id": "vacuum.my_vacuum"}
+```
+
+Asks for the cleaning settings with the robot's cleaning sequence (vac then
+mop or not), which core's status does not hold. The card sends it as it shows
+the settings. On a robot with vac then mop the integration reads it with one
+`get_status` (read-only), unless it was asked in the last 10 seconds, answered
+or not; it waits
+for a request of its own in flight, like a control, but abandons none and is
+not counted in the 2 seconds between controls. A change is also pushed to the
+live subscribers.
+
+```json
+{"read": "ok", "cleaning": {"mode": "vac_and_mop", "modes": ["custom", "smart_mode", "vac_then_mop", "vacuum", "mop", "vac_and_mop"], "settings": [], "passes_stored": true, "editable": true}}
+```
+
+`cleaning` is as in the [live payload](#cleaning-settings); `read` is one of:
+
+| `read` | When |
+| --- | --- |
+| `ok` | The status request was answered. Its answer may hold no sequence: then a later control that needs it may answer `busy` until 10 seconds passed. |
+| `fresh` | It was asked in the last 10 seconds, answered or not; nothing was asked now. |
+| `not_needed` | The robot has no vac then mop; nothing was asked. |
+| `busy` | A control or another read of the vacuum was in flight, or a request of the integration still was after 5 seconds. Nothing was asked. |
+| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed, its features cannot be read, or the integration is stopping. |
+| `timeout` | The robot did not answer. |
+| `failed` | The robot answered with an error, or the request failed. |
 
 ## Errors
 

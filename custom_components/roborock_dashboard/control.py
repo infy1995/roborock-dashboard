@@ -205,16 +205,23 @@ def _check_request(context: ControlContext, setting: str, option: object) -> int
     """The checks that need no robot; the code of a single setting (0 for a mode).
 
     ``robot_busy`` in a state the app offers no change in or without values in
-    core's status, ``not_offered``
+    core's status, also while the robot is being located (by our own fresh
+    answer where it holds the flag, else by core's status), ``not_offered``
     for an option that is no code, a mode the model lacks or passes that the
     robot does not keep.
     """
     features = context.features.clean_modes
     state = read_attr(read_attr(context.status, "state"), "name")
+    answer = context.answer
+    locating = (
+        answer.is_locating
+        if answer is not None and answer.is_locating is not None
+        else read_attr(context.status, "is_locating")
+    )
     if (
         not isinstance(state, str)
         or state in _BUSY_STATES
-        or read_attr(context.status, "is_locating") == 1
+        or locating == 1
         or cleaning_values(context.status)[0] is None
     ):
         raise ControlRefused("robot_busy")
@@ -446,6 +453,14 @@ async def _async_build(
         except Exception:
             _LOGGER.debug(
                 "Control %s of %s: unavailable (cleaning sequence not read)",
+                action,
+                short,
+            )
+            return ControlResult("unavailable")
+        if not manager.core_available:
+            # Core's update failed while the robot was asked: nothing goes.
+            _LOGGER.debug(
+                "Control %s of %s: unavailable (last core update failed)",
                 action,
                 short,
             )

@@ -291,6 +291,18 @@ def test_without_the_slider_the_levels_are_kept_and_water_off_resets() -> None:
     )
 
 
+@pytest.mark.parametrize(("fast", "route"), [(True, 304), (False, 300)])
+def test_a_mode_button_keeps_only_a_route_the_model_offers(
+    fast: bool, route: int
+) -> None:
+    model = features(is_clean_route_fast_mode_supported=fast)
+    for mode in ("vac_and_mop", "mop"):
+        got = get_mode_button_codes(
+            mode, model, "", current=NOW, last=(None, None, 304)
+        )
+        assert got[2] == route
+
+
 def test_max_plus_gives_way_in_vac_and_mop_where_it_is_offered() -> None:
     # A model without a mop-only mode offers Max+ also in vac and mop.
     model = features(
@@ -555,6 +567,7 @@ def test_no_settings_before_core_read_the_status() -> None:
             CleanStatus(0, 104, 225, 300, 2),
         ),
         ([{"fan_power": "104", "water_box_mode": None}], CleanStatus()),
+        ([{"state": 8, "is_locating": 1}], CleanStatus(is_locating=1)),
     ],
 )
 def test_the_cleaning_values_of_a_status_answer(

@@ -458,16 +458,12 @@ class VacuumManager:
         self.note_clean_sequence(answer.seq_type)
         return answer
 
-    async def async_read_cleaning(self) -> SequenceRead:
-        """Read the cleaning sequence for the card, on a client's request.
+    def _cleaning_read_answer(self, short: str) -> SequenceRead | None:
+        """The answer of a card's read that asks the robot nothing, if any.
 
-        Only for a model with vac then mop, and not within
-        ``SEQUENCE_FRESH_SECONDS`` of the previous ``get_status``, answered or
-        not (then ``fresh``): one ``get_status``, in the control slot (so
-        that no other request of ours is in flight), without the spacing of
-        controls and without abandoning a history request. Never raises.
+        ``unavailable`` without features or after a failed core update,
+        ``not_needed`` without vac then mop, ``fresh`` within the 10 s.
         """
-        short = short_id(self.duid)
         try:
             features = self.source.features()
         except Exception as err:
@@ -479,6 +475,11 @@ class VacuumManager:
             return "unavailable"
         if not has_vac_then_mop(features.clean_modes):
             return "not_needed"
+        if not self.core_available:
+            _LOGGER.debug(
+                "Cleaning sequence of %s not asked: last core update failed", short
+            )
+            return "unavailable"
         if self.clean_sequence is not None or self.status_asked_recently:
             if self.clean_sequence is None:
                 _LOGGER.debug(
@@ -487,6 +488,20 @@ class VacuumManager:
                     SEQUENCE_FRESH_SECONDS,
                 )
             return "fresh"
+        return None
+
+    async def async_read_cleaning(self) -> SequenceRead:
+        """Read the cleaning sequence for the card, on a client's request.
+
+        Only for a model with vac then mop, and not within
+        ``SEQUENCE_FRESH_SECONDS`` of the previous ``get_status``, answered or
+        not (then ``fresh``): one ``get_status``, in the control slot (so
+        that no other request of ours is in flight), without the spacing of
+        controls and without abandoning a history request. Never raises.
+        """
+        short = short_id(self.duid)
+        if (answered := self._cleaning_read_answer(short)) is not None:
+            return answered
 
         async def read() -> SequenceRead:
             try:

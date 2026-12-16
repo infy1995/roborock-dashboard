@@ -967,10 +967,13 @@ def get_mode_button_codes(
             else None
         )
     else:
+        # The tab's routes that the model offers: a last route of another model
+        # or of a feature this one lacks (fast) gives way to the default.
+        model_routes = {route.code for route in get_clean_routes(features, region)}
         route = _kept(
             pick[2],
             _ROUTE_RESET["mop" if mode == "mop" else "vac_and_mop"],
-            sorted(_tab_routes(rules, features, region)),
+            sorted(_tab_routes(rules, features, region) & model_routes),
             route_default.code,
         )
     return fan, water, route
@@ -1077,13 +1080,17 @@ def get_cleaning_settings(  # noqa: PLR0913 - the robot's values, by name
 
 @dataclass(frozen=True)
 class CleanStatus:
-    """The cleaning values of one ``get_status`` answer; ``None`` where missing."""
+    """The cleaning values of one ``get_status`` answer; ``None`` where missing.
+
+    ``is_locating``: whether the robot is being located (no change then).
+    """
 
     seq_type: int | None = None
     fan_power: int | None = None
     water_box_mode: int | None = None
     mop_mode: int | None = None
     repeat: int | None = None
+    is_locating: int | None = None
 
 
 def parse_clean_status(response: object) -> CleanStatus:
@@ -1107,4 +1114,5 @@ def parse_clean_status(response: object) -> CleanStatus:
         water_box_mode=code("water_box_mode"),
         mop_mode=code("mop_mode"),
         repeat=code("repeat"),
+        is_locating=code("is_locating"),
     )

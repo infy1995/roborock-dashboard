@@ -1139,3 +1139,69 @@ async def test_after_a_send_the_answer_gives_way_to_core_s_status(
     # control goes by core's status, as without an answer.
     assert await send(saros, "mode", "mop") == ControlResult("ok")
     assert saros.robot.sent[-1] == motor(105, 225, 300)
+
+
+# Review of the pull request: the answer's locating flag, core failing meanwhile
+
+
+async def test_a_robot_being_located_by_its_answer_is_busy(saros: Setup) -> None:
+    # Core still shows it charging; the robot's own answer says it is located.
+    saros.robot.status_values = {
+        "fan_power": 104,
+        "water_box_mode": 225,
+        "mop_mode": 300,
+        "is_locating": 1,
+    }
+
+    assert await send(saros, "fan", "102") == ControlResult("refused", "robot_busy")
+    assert saros.robot.sent == []
+    assert reads(saros) == ["sequence"]
+
+
+async def test_the_answer_s_locating_flag_stands_for_core_s(saros: Setup) -> None:
+    # Core's older status still says located; the robot's answer says not.
+    await saros.poll(VAC_AND_MOP | {"is_locating": 1}, seconds=0)
+    assert await send(saros, "fan", "102") == ControlResult("refused", "robot_busy")
+    saros.clock.now += SEQUENCE_FRESH_SECONDS
+    saros.robot.status_values = {
+        "fan_power": 104,
+        "water_box_mode": 225,
+        "mop_mode": 300,
+        "is_locating": 0,
+    }
+    assert await saros.manager.async_read_cleaning() == "ok"
+
+    assert await send(saros, "fan", "102") == ControlResult("ok")
+    assert saros.robot.sent == [("set_custom_mode", [102])]
+
+
+async def test_core_failing_while_the_sequence_is_read_sends_nothing(
+    saros: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    saros.robot.held = {"sequence"}
+    saros.robot.gate = asyncio.Event()
+    control = asyncio.ensure_future(send(saros, "fan", "102"))
+    for _ in range(10):
+        await asyncio.sleep(0)
+
+    set_update_success(saros.core, False)
+    await saros.release()
+
+    assert await control == ControlResult("unavailable")
+    assert saros.robot.sent == []
+    assert LINE.format("unavailable (last core update failed)") in caplog.messages
+
+
+async def test_the_card_s_read_after_core_failed_is_unavailable(
+    saros: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert await saros.manager.async_read_cleaning() == "ok"
+    set_update_success(saros.core, False)
+    await saros.settle()
+
+    assert await saros.manager.async_read_cleaning() == "unavailable"
+    assert reads(saros) == ["sequence"]
+    assert (
+        f"Cleaning sequence of {SHORT} not asked: last core update failed"
+        in caplog.messages
+    )
