@@ -12,18 +12,13 @@ import type { Photo, PhotosPayload } from '../data/types';
 import { dayLabel, formatTime, isoOf } from '../format/dates';
 import type { Translate } from '../i18n';
 import { IconButton } from './blocks';
+import { ModalDialog } from './dialog';
 import { focusIfLost } from './focus';
 import { useWindowMatches } from './form';
 import { Icon } from './icon';
 import { colourOf } from './kinds';
 import { Notice } from './notice';
 import { markMore } from './region';
-
-/**
- * How soon after the view opened a press still belongs to the double click or
- * tap whose first click opened it, in milliseconds: the time of a double click.
- */
-const QUICK = 500;
 
 /**
  * Where the overlay fills the window, as the stylesheet says it: a modal covers
@@ -248,85 +243,6 @@ export function MediaViewer({
     },
     [],
   );
-  // A click on the dimmed page closes it: one that began there too, and not a
-  // second one of a double click.
-  const pressed = useRef(false);
-  // A click on a button of the view counts from the keyboard or an assistive
-  // tool, or when it was pressed in the open view a while after it opened: not
-  // one of the double click or tap whose first click opened it, nor one pressed
-  // on the map before it opened. Quick clicks after that all count. `began` is
-  // when the press of the next click began in it, null for none.
-  const opened = useRef(0);
-  const began = useRef<number | null>(null);
-  // The showing the dialog was shown for, and the one that was closed (by
-  // Escape, a button, a click beside it or because it is no longer wanted)
-  // while its close event, which comes later, has not told so: a draw before
-  // that does not show that showing again, but shows a newer one. Both are
-  // forgotten with the close event.
-  const shownFor = useRef<number | null>(null);
-  const closedFor = useRef<number | null>(null);
-  // The element follows what is wanted, from what it is: a dialog shown
-  // otherwise than modal is shown again as one.
-  useLayoutEffect(() => {
-    const element = dialog.current;
-    if (!element) {
-      return;
-    }
-    if (!element.open && shownFor.current !== null && closedFor.current === null) {
-      closedFor.current = shownFor.current;
-      console.debug('roborock-dashboard-card: viewer was closed; not shown again before it says so');
-    }
-    if (wanted) {
-      if (!element.open) {
-        if (closedFor.current === showing) {
-          return;
-        }
-        closedFor.current = null;
-        began.current = null;
-        opened.current = performance.now();
-        element.showModal();
-      } else if (!element.matches(':modal')) {
-        console.debug('roborock-dashboard-card: viewer was not modal; shown again');
-        element.close();
-        element.showModal();
-      }
-      // Also a step in the open view.
-      shownFor.current = showing;
-    } else if (element.open) {
-      element.close();
-    }
-  });
-  useLayoutEffect(() => {
-    const element = dialog.current;
-    if (!element) {
-      return undefined;
-    }
-    const closed = () => {
-      // Shown again since it was closed, as when it was made modal or another
-      // showing was opened.
-      if (element.open) {
-        return;
-      }
-      const was = shownFor.current;
-      shownFor.current = null;
-      closedFor.current = null;
-      // A question not answered goes with it: opened again, nothing is asked.
-      setQuestion(null);
-      forgetSeen('viewer closed');
-      latest.current.onClose?.(was, element);
-    };
-    // The dialog is the one box that scrolls, in a low window: its bottom edge
-    // fades while more lies below.
-    const scrolled = () => markMore(element);
-    element.addEventListener('close', closed);
-    element.addEventListener('scroll', scrolled);
-    window.addEventListener('resize', scrolled);
-    return () => {
-      element.removeEventListener('close', closed);
-      element.removeEventListener('scroll', scrolled);
-      window.removeEventListener('resize', scrolled);
-    };
-  }, []);
 
   const [, heard] = useState(0);
   useLayoutEffect(() => changes.listen(() => heard((count) => count + 1)), [changes]);
@@ -774,44 +690,22 @@ export function MediaViewer({
     );
   }
   return (
-    <dialog
-      ref={dialog}
+    <ModalDialog
+      dialogRef={dialog}
+      name="viewer"
+      wanted={wanted}
+      showing={showing}
+      onClose={(was, element) => {
+        // A question not answered goes with it: opened again, nothing is asked.
+        setQuestion(null);
+        forgetSeen('viewer closed');
+        onClose?.(was, element);
+      }}
       class="media-viewer"
-      aria-labelledby={titleId}
-      data-scroll-name={item?.title}
-      onPointerDown={(event) => {
-        pressed.current = event.target === event.currentTarget;
-        began.current = performance.now();
-      }}
-      onClickCapture={(event) => {
-        const pressedAt = began.current;
-        began.current = null;
-        // A click without a pointer is of the keyboard or of an assistive tool.
-        const pointer = (event as unknown as Partial<PointerEvent>).pointerType;
-        if (!pointer || !(event.target as Element).closest('button')) {
-          return;
-        }
-        const why =
-          pressedAt === null
-            ? 'a click that did not begin in it'
-            : pressedAt - opened.current < QUICK
-              ? 'a click right after it opened'
-              : null;
-        if (why) {
-          console.debug('roborock-dashboard-card: viewer: %s ignored', why);
-          event.stopPropagation();
-          event.preventDefault();
-        }
-      }}
-      onClick={(event) => {
-        if (pressed.current && event.target === event.currentTarget && event.detail === 1) {
-          console.debug('roborock-dashboard-card: viewer closed by a click beside it');
-          close();
-        }
-        pressed.current = false;
-      }}
+      labelledBy={titleId}
+      scrollName={item?.title}
     >
       {content}
-    </dialog>
+    </ModalDialog>
   );
 }
