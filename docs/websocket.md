@@ -590,7 +590,7 @@ read gets no answer the control is `unavailable` and sends nothing. The
 integration asks that `get_status` at most once per vacuum in 10 seconds,
 answered or not: a control that needs it sooner after a read that brought none
 is `busy`. The mode and the values a control goes by are those of the newest
-source: that answer until core's next update or a control's send, else core's
+source: that answer until core's next successful update or a control's send, else core's
 status; the card shows the same. The vac then mop button answers `ok` and sends
 nothing, with no read-back, when that answer (not core's status) shows the
 robot in vac then mop already, as the app does; every other mode button always

@@ -186,7 +186,7 @@ keeps it (`note_clean_sequence`), on a robot with vac then mop only
 (`has_vac_then_mop`: the flag and a mop, the one gate of `control.py` and the
 manager), never on an update or a timer, and at most once per vacuum within
 `SEQUENCE_FRESH_SECONDS`, answered or not (`status_asked_recently`: the time of
-each attempt is kept). The suction, water and route of that answer
+each attempt is kept). The suction, water, route and passes of that answer
 (`clean_status`) stand for core's, in a control and in the card's settings
 (`_cleaning`), within those seconds until a control sends something
 (`forget_clean_values`) or core's next successful update (`_on_update`): the
