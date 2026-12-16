@@ -168,24 +168,37 @@ The settings are written as the Roborock app writes them (compared with the app
 plugin), with the app's rules per mode and model in `parsing/clean_modes.py`.
 The row `set_setting` refuses a model outside `CONFIRMED_MODELS` of `const.py`
 (`locked`: its settings are shown read-only), a robot in a state the app offers
-no change in or without values in core's status (`robot_busy`) and an option
-the current mode does not offer (`not_offered`). A single setting is its own
-command; a mode button sends the mode's whole set by the model's path, or only
-`app_set_clean_sequence_type` when it enters or leaves vac then mop.
+no change in (also while it is being located, `is_locating`) or without values
+in core's status (`robot_busy`) and an option the current mode does not offer
+(`not_offered`); what needs no robot (`_check_request`) is checked before the
+sequence is read. A single setting is its own command; a mode button sends the
+mode's whole set by the model's path, or only `app_set_clean_sequence_type`
+when it enters or leaves vac then mop. The button of the mode the robot is in
+sends nothing and asks no read-back (`AlreadySet`: `ok`), as in the app.
 
 The cleaning sequence (`seq_type`, vac then mop) is not in core's status, so
-the manager reads it with our own `get_status` (`source.clean_sequence`, a
-read-only command) and keeps it (`note_clean_sequence`), on a robot with vac
-then mop only, never on an update or a timer:
+the manager reads it with our own `get_status` (`source.clean_status`, a
+read-only command, parsed by `parse_clean_status` into a `CleanStatus`) and
+keeps it (`note_clean_sequence`), on a robot with vac then mop only
+(`has_vac_then_mop`: the flag and a mop, the one gate of `control.py` and the
+manager), never on an update or a timer, and at most once per vacuum within
+`SEQUENCE_FRESH_SECONDS`, answered or not (`status_asked_recently`: the time of
+each attempt is kept). The suction, water and route of that answer
+(`clean_status`) stand for core's in a control within those seconds, until a
+control sent something (`forget_clean_values`): the mode, the options and
+whether a mode button changes anything are decided from the one answer.
 
 - a control of a setting that needs it reads it inside its slot first (the row
   raises `SequenceNeeded`, the runner reads and builds again), unless it was
   read within `SEQUENCE_FRESH_SECONDS` (10 s); without an answer the control is
-  `unavailable`, without a `seq_type` in it `refused` (`robot_busy`);
+  `unavailable`, without a `seq_type` or a suction in it `refused`
+  (`robot_busy`), as is a control that needs it within 10 s of an attempt that
+  brought none;
 - the card's `read_cleaning` reads it the same way (`async_read_cleaning`), in
   the control slot with the kind `cleaning sequence read`: it waits for a read
   in flight like a control, but abandons no history request, is not spaced
-  from a control and does not space the next one;
+  from a control and does not space the next one; within 10 s of an attempt it
+  answers `fresh` and asks nothing;
 - a sequence command that went through sets it; one without an answer or with
   an error leaves it unknown until it is read again.
 

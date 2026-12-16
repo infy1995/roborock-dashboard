@@ -51,7 +51,12 @@ from .parsing import (
     PastMapUnavailable,
     photo_uid,
 )
-from .parsing.clean_modes import CleaningSettings, get_cleaning_settings
+from .parsing.clean_modes import (
+    CleaningSettings,
+    CleanStatus,
+    get_cleaning_settings,
+    has_vac_then_mop,
+)
 from .past_map_store import PastMapStore, StoredMap
 from .photo_store import PhotoStore, vacuum_hash
 from .photos import PhotoCollector, unix_now
@@ -195,6 +200,10 @@ class VacuumManager:
         # (``time.monotonic()``); what was last logged of the settings.
         self._clean_sequence: int | None = None
         self._sequence_read: float | None = None
+        # When our own ``get_status`` was last asked, answered or not, and the
+        # cleaning values of its answer until a control may have changed them.
+        self._status_asked: float | None = None
+        self._status_values: CleanStatus | None = None
         self._cleaning_logged: tuple[str | None, bool] | str | None = None
         self.live = LiveClean(
             **self._status_fields(), supports_live=self.source.supports_live
@@ -377,6 +386,30 @@ class VacuumManager:
             return None
         return self._clean_sequence
 
+    @property
+    def clean_status(self) -> CleanStatus | None:
+        """The answer of our own ``get_status`` asked a moment ago.
+
+        Within ``SEQUENCE_FRESH_SECONDS`` and only until a control sent
+        something; else ``None``.
+        """
+        if not self.status_asked_recently:
+            return None
+        return self._status_values
+
+    @property
+    def status_asked_recently(self) -> bool:
+        """Whether our own ``get_status`` went within ``SEQUENCE_FRESH_SECONDS``.
+
+        Answered or not: it is asked at most once a vacuum in that time.
+        """
+        asked = self._status_asked
+        return asked is not None and time.monotonic() - asked < SEQUENCE_FRESH_SECONDS
+
+    def forget_clean_values(self) -> None:
+        """A control sent something: the values of the last answer may be old."""
+        self._status_values = None
+
     def note_clean_sequence(self, seq_type: int | None) -> None:
         """Take the cleaning sequence: read from the robot, or set by a control.
 
@@ -391,14 +424,19 @@ class VacuumManager:
             self.live = replace(self.live, cleaning=cleaning)
             self._notify(())
 
-    async def async_read_clean_sequence(self) -> int | None:
-        """Read the cleaning sequence with our own ``get_status``; take it.
+    async def async_read_clean_status(self) -> CleanStatus:
+        """Read the cleaning sequence and values with our own ``get_status``.
 
-        For a caller in the control slot only. Raises what the source raises.
+        For a caller in the control slot only, and not within
+        ``SEQUENCE_FRESH_SECONDS`` of the previous one (the caller checks
+        ``status_asked_recently``). The time of the attempt is kept whatever
+        comes of it. Raises what the source raises.
         """
         short = short_id(self.duid)
+        self._status_asked = time.monotonic()
+        self._status_values = None
         try:
-            seq_type = await self.source.clean_sequence()
+            answer = await self.source.clean_status()
         except Exception as err:
             _LOGGER.debug(
                 "Cleaning sequence of %s not read: %s", short, type(err).__name__
@@ -407,16 +445,18 @@ class VacuumManager:
         _LOGGER.debug(
             "Cleaning sequence of %s read: %s",
             short,
-            "none in the answer" if seq_type is None else seq_type,
+            "none in the answer" if answer.seq_type is None else answer.seq_type,
         )
-        self.note_clean_sequence(seq_type)
-        return seq_type
+        self._status_values = answer
+        self.note_clean_sequence(answer.seq_type)
+        return answer
 
     async def async_read_cleaning(self) -> SequenceRead:
         """Read the cleaning sequence for the card, on a client's request.
 
-        Only for a model with vac then mop, and not again within
-        ``SEQUENCE_FRESH_SECONDS``: one ``get_status``, in the control slot (so
+        Only for a model with vac then mop, and not within
+        ``SEQUENCE_FRESH_SECONDS`` of the previous ``get_status``, answered or
+        not (then ``fresh``): one ``get_status``, in the control slot (so
         that no other request of ours is in flight), without the spacing of
         controls and without abandoning a history request. Never raises.
         """
@@ -430,14 +470,20 @@ class VacuumManager:
                 type(err).__name__,
             )
             return "unavailable"
-        if not features.clean_modes.is_clean_then_mop_mode_supported:
+        if not has_vac_then_mop(features.clean_modes):
             return "not_needed"
-        if self.clean_sequence is not None:
+        if self.clean_sequence is not None or self.status_asked_recently:
+            if self.clean_sequence is None:
+                _LOGGER.debug(
+                    "Cleaning sequence of %s not asked: asked less than %ss ago",
+                    short,
+                    SEQUENCE_FRESH_SECONDS,
+                )
             return "fresh"
 
         async def read() -> SequenceRead:
             try:
-                await self.async_read_clean_sequence()
+                await self.async_read_clean_status()
             except RobotTimeout:
                 return "timeout"
             except Exception:

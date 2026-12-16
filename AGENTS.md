@@ -52,11 +52,12 @@ state of a board says so (FRONTEND rule 10).
   commands, among them `get_clean_record_map` with a record's start time, which
   reads the map of a past clean and changes nothing of core's own map, and, when
   the card shows the cleaning settings, our own `get_status` for the cleaning
-  sequence (`seq_type`, vac then mop), which core's status lacks: no timer, few
-  requests, and gone once core ships a `python-roborock` that reads it. Writes
-  are only the allowlisted commands of `control.py`, each pinned with its
-  builder in `tests/integration/test_control.py` and `tests/sim/commands.py`. A
-  new write command or a new action needs the owner's yes on its row and its
+  sequence (`seq_type`, vac then mop), which core's status lacks: no timer, at
+  most one per vacuum every 10 s, answered or not, in the control slot, and
+  gone once core ships a `python-roborock` that reads it. Writes are only the
+  allowlisted commands of `control.py`, each pinned with its builder in
+  `tests/integration/test_control.py` and `tests/sim/commands.py`. A new write
+  command or a new action needs the owner's yes on its row and its
   confirmation before it is implemented.
 - The writes the owner approved, sent as the Roborock app sends them (compared
   with the app plugin): one setting with its own command, on every model

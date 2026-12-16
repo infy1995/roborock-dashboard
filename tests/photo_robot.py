@@ -15,6 +15,7 @@ from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.roborock_dashboard.const import DOMAIN
+from custom_components.roborock_dashboard.live import cleaning_values
 from custom_components.roborock_dashboard.manager import VacuumManager
 from custom_components.roborock_dashboard.parsing import (
     CleanRecordDetail,
@@ -24,6 +25,7 @@ from custom_components.roborock_dashboard.parsing import (
 )
 from custom_components.roborock_dashboard.parsing.clean_modes import (
     CleanModeFeatures,
+    CleanStatus,
 )
 from custom_components.roborock_dashboard.photo_store import (
     PhotoStore,
@@ -82,8 +84,11 @@ class Robot:
             clean_modes=CleanModeFeatures(),
             model=None,
         )
-        # The cleaning sequence (``seq_type``) our own status read answers with.
+        # The cleaning sequence (``seq_type``) our own status read answers with,
+        # and its values: core's status (set by ``Setup``) unless replaced here.
         self.sequence: int | None = 0
+        self.core_status: object = None
+        self.status_values: dict[str, int | None] | None = None
 
     def record_ids(self) -> list[int]:
         return sorted(self.ids, reverse=True)
@@ -149,8 +154,19 @@ class Robot:
     def features(self) -> ControlFeatures:
         return self.control_features
 
-    async def clean_sequence(self) -> int | None:
-        return await self._answer("sequence", "sequence", self.sequence)
+    async def clean_status(self) -> CleanStatus:
+        if self.status_values is None:
+            fan, water, route, repeat = cleaning_values(self.core_status)
+            values: dict[str, int | None] = {
+                "fan_power": fan,
+                "water_box_mode": water,
+                "mop_mode": route,
+                "repeat": repeat,
+            }
+        else:
+            values = self.status_values
+        answer = CleanStatus(seq_type=self.sequence, **values)
+        return await self._answer("sequence", "sequence", answer)
 
     def camera_status(self) -> int | None:
         return self.camera
@@ -175,6 +191,7 @@ class Setup:
         self.entry = entry
         self.core = core
         self.robot = robot
+        robot.core_status = core.properties_api.status
         self.manager: VacuumManager
 
     async def start(self) -> None:

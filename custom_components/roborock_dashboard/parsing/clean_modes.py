@@ -44,6 +44,7 @@ __all__ = [
     "CleanModeFeatures",
     "CleanModeUnsupported",
     "CleanRoutes",
+    "CleanStatus",
     "CleaningMode",
     "CleaningSetting",
     "CleaningSettings",
@@ -75,9 +76,10 @@ __all__ = [
     "get_supported_settings",
     "get_water_mode_name",
     "get_water_modes",
+    "has_vac_then_mop",
     "is_mode_customized",
     "is_smart_mode_set",
-    "parse_clean_sequence",
+    "parse_clean_status",
     "product_nickname",
 ]
 
@@ -801,15 +803,18 @@ def _rules_mode(mode: AppMode | None) -> CleaningMode | None:
     return CleaningMode(mode)
 
 
-def _has_vac_then_mop(features: CleanModeFeatures) -> bool:
-    """Whether the app shows the vac then mop tab for the model."""
+def has_vac_then_mop(features: CleanModeFeatures) -> bool:
+    """Whether the app shows the vac then mop tab for the model.
+
+    The one gate for the cleaning sequence: only then is ``seq_type`` read.
+    """
     return features.is_clean_then_mop_mode_supported and features.is_support_water_mode
 
 
 def get_app_modes(features: CleanModeFeatures) -> list[AppMode]:
     """The modes the app offers the model, in the order the card shows them."""
     offered: set[str] = {mode.value for mode in get_cleaning_mode_options(features)}
-    if _has_vac_then_mop(features):
+    if has_vac_then_mop(features):
         offered.add(VAC_THEN_MOP)
     return [mode for mode in APP_MODE_ORDER if mode in offered]
 
@@ -830,7 +835,7 @@ def get_app_mode(
     special = get_reported_special_mode(fan_power, water_box_mode, mop_mode, features)
     if special is not None:
         return special.value
-    if _has_vac_then_mop(features):
+    if has_vac_then_mop(features):
         if seq_type is None:
             return None
         if seq_type == SEQ_TYPE_CLEAN_THEN_MOP:
@@ -878,6 +883,9 @@ _FAN_RESET: Final[dict[str, frozenset[int]]] = {
     "vac_and_mop": frozenset({105, 106, 108, 110}),
 }
 _WATER_RESET: Final = frozenset({200, 204, 209})
+# The app's levels on a model with the water slider: a mode button carries the
+# slider step it stands for.
+_SLIDER_OF_LEVEL: Final = {201: 225, 202: 235, 203: 245, 208: 250}
 _ROUTE_RESET: Final[dict[str, frozenset[int]]] = {
     "mop": frozenset({302, 306}),
     "vac_and_mop": frozenset({301, 302, 303, 305, 306}),
@@ -929,16 +937,24 @@ def get_mode_button_codes(
             fan_default.code,
         )
     )
-    water = (
-        water_default.code
-        if mode == "vacuum"
-        else _kept(
-            pick[1],
+    water_pick = pick[1]
+    if features.is_water_slide_mode_supported and water_pick is not None:
+        water_pick = _SLIDER_OF_LEVEL.get(water_pick, water_pick)
+    if mode == "vacuum":
+        water = water_default.code
+    elif (
+        water_pick == WaterModes.CUSTOM.code
+        and features.is_custom_water_box_distance_supported
+    ):
+        # The custom water flow has its own button in the app; a mode keeps it.
+        water = water_pick
+    else:
+        water = _kept(
+            water_pick,
             _WATER_RESET,
             get_setting_options("water", mode, features, region),
             water_default.code,
         )
-    )
     route: int | None
     if not (
         features.is_clean_route_setting_supported
@@ -974,7 +990,7 @@ def get_mode_button_commands(
     has vac then mop and its sequence is not known.
     """
     fan_power, water_box_mode, mop_mode = codes
-    if _has_vac_then_mop(features):
+    if has_vac_then_mop(features):
         if seq_type is None:
             raise CleanModeUnsupported("The cleaning sequence is not known")
         entering = mode == VAC_THEN_MOP
@@ -1058,15 +1074,36 @@ def get_cleaning_settings(  # noqa: PLR0913 - the robot's values, by name
     )
 
 
-def parse_clean_sequence(response: object) -> int | None:
-    """The cleaning sequence (``seq_type``) of the robot's ``get_status`` answer.
+@dataclass(frozen=True)
+class CleanStatus:
+    """The cleaning values of one ``get_status`` answer; ``None`` where missing."""
 
-    The answer is a status object, or a list that holds one. None when it has
-    no such integer field; nothing of the answer is kept.
+    seq_type: int | None = None
+    fan_power: int | None = None
+    water_box_mode: int | None = None
+    mop_mode: int | None = None
+    repeat: int | None = None
+
+
+def parse_clean_status(response: object) -> CleanStatus:
+    """The cleaning sequence and values of the robot's ``get_status`` answer.
+
+    The answer is a status object, or a list that holds one. A field that is no
+    integer is ``None``; nothing else of the answer is kept.
     """
     if isinstance(response, list) and response:
         response = response[0]
     if not isinstance(response, dict):
-        return None
-    value = response.get("seq_type")
-    return value if type(value) is int else None
+        return CleanStatus()
+
+    def code(name: str) -> int | None:
+        value = response.get(name)
+        return value if type(value) is int else None
+
+    return CleanStatus(
+        seq_type=code("seq_type"),
+        fan_power=code("fan_power"),
+        water_box_mode=code("water_box_mode"),
+        mop_mode=code("mop_mode"),
+        repeat=code("repeat"),
+    )

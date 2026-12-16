@@ -41,7 +41,8 @@ from .parsing.clean_modes import (
     CUSTOM_MODE_UNSUPPORTED_MODELS,
     SOFT_CLEAN_MODE_MODELS,
     CleanModeFeatures,
-    parse_clean_sequence,
+    CleanStatus,
+    parse_clean_status,
     product_nickname,
 )
 
@@ -344,11 +345,12 @@ class CleanDataSource(Protocol):
         """The features the controls depend on, as the library read them; no request."""
         ...
 
-    async def clean_sequence(self) -> int | None:
-        """Read the robot's cleaning sequence (``seq_type``) with ``get_status``.
+    async def clean_status(self) -> CleanStatus:
+        """Read the robot's cleaning sequence and values with ``get_status``.
 
-        ``None`` when the answer has none. Read-only; raises ``RobotTimeout``
-        without an answer and the library's error otherwise.
+        ``seq_type`` and the suction, water, route and passes of one answer;
+        ``None`` where it has none. Read-only; raises ``RobotTimeout`` without
+        an answer and the library's error otherwise.
         """
         ...
 
@@ -798,11 +800,11 @@ class RawCommandSource:
             model=self._model,
         )
 
-    async def clean_sequence(self) -> int | None:
+    async def clean_status(self) -> CleanStatus:
         # Our own read of the status: core's status has no ``seq_type``.
-        with _timeouts_told_apart():
+        with _timeouts_told_apart(RobotTimeout, "status"):
             response: object = await self._api.command.send(RoborockCommand.GET_STATUS)
-        return parse_clean_sequence(response)
+        return parse_clean_status(response)
 
     async def async_send(
         self, command: str, params: list[Any] | dict[str, Any]

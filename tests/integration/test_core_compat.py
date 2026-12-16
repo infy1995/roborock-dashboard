@@ -55,12 +55,14 @@ from custom_components.roborock_dashboard.parsing.clean_modes import (
     CUSTOM_MODE_UNSUPPORTED_MODELS,
     SOFT_CLEAN_MODE_MODELS,
     CleanModeFeatures,
+    CleanStatus,
     product_nickname,
 )
 from custom_components.roborock_dashboard.source import (
     FEATURE_CLEAN_MOTOR_MODE,
     FEATURE_SEGMENT_CLEAN_OPTIONS,
     RawCommandSource,
+    RobotTimeout,
     robot_answered,
 )
 from tests.live_helpers import core_device_info
@@ -385,11 +387,25 @@ def test_core_registers_the_product_model() -> None:
     assert device_model(SimpleNamespace()) is None
 
 
-async def test_the_status_command_answers_with_the_cleaning_sequence() -> None:
+async def test_the_status_command_answers_with_the_cleaning_values() -> None:
     # Our own ``get_status`` goes over core's command channel; the library
     # sends it without parameters and gives back the decoded answer.
     assert RoborockCommand.GET_STATUS == "get_status"
-    send = AsyncMock(return_value=[{"state": 8, "seq_type": 1}])
+    send = AsyncMock(
+        return_value=[{"state": 8, "seq_type": 1, "fan_power": 104, "mop_mode": 300}]
+    )
     source = RawCommandSource(SimpleNamespace(command=SimpleNamespace(send=send)))
-    assert await source.clean_sequence() == 1
+    assert await source.clean_status() == CleanStatus(
+        seq_type=1, fan_power=104, mop_mode=300
+    )
     send.assert_awaited_once_with(RoborockCommand.GET_STATUS)
+
+
+async def test_an_unanswered_status_read_is_a_robot_timeout() -> None:
+    # Not a photo's: it counts towards no pause of the photos and maps.
+    send = AsyncMock(side_effect=RoborockException("Command timed out after 10.0s"))
+    source = RawCommandSource(SimpleNamespace(command=SimpleNamespace(send=send)))
+    with pytest.raises(RobotTimeout) as caught:
+        await source.clean_status()
+    assert type(caught.value) is RobotTimeout
+    assert str(caught.value) == "a status request timed out"

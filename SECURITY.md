@@ -18,8 +18,9 @@ cards do (the card option `controls: false` hides them). Nothing is sent by an u
 reconnect or a retry. The integration also has a websocket command for settings,
 rooms and zones (`roborock_dashboard/control`), which any signed-in user can
 call: the integration checks each request itself against an allowlist and
-sends only what that holds, and the allowlist is empty for now, so it sends
-nothing. Besides that, the only changes it makes are to what Home
+sends only what that holds: for now the cleaning settings (suction, water,
+route, passes and the mode buttons), on the Saros 10R only, with the commands
+the Roborock app sends for them. Besides that, the only changes it makes are to what Home
 Assistant saved: any signed-in user can add saved
 obstacle photos to favorites, remove them from favorites and delete them. Any
 signed-in user can also make it ask a vacuum for the photo of an obstacle on its

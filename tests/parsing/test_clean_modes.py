@@ -21,6 +21,7 @@ from custom_components.roborock_dashboard.parsing.clean_modes import (
     CleanModeFeatures,
     CleanModeUnsupported,
     CleanRoutes,
+    CleanStatus,
     SettingRow,
     VacuumModes,
     WaterModes,
@@ -38,7 +39,7 @@ from custom_components.roborock_dashboard.parsing.clean_modes import (
     get_reported_special_mode,
     get_setting_options,
     get_water_mode_name,
-    parse_clean_sequence,
+    parse_clean_status,
 )
 
 # The Saros 10R as its features read (research of the controls, C0): a mop-only
@@ -58,6 +59,7 @@ SAROS_10R = CleanModeFeatures(
     is_water_slide_mode_supported=True,
     is_clean_count_setting_supported=True,
     is_clean_then_mop_mode_supported=True,
+    is_custom_water_box_distance_supported=True,
 )
 SLIDER = list(range(221, 251))
 # The robot's values in the live check: vac and mop, max, water 225, standard.
@@ -247,6 +249,56 @@ def test_each_mode_button_s_values(
 ) -> None:
     got = get_mode_button_codes(mode, SAROS_10R, "", current=current, last=last)
     assert got == expected
+
+
+@pytest.mark.parametrize(
+    ("water", "custom", "expected"),
+    [
+        # The app's levels stand for a step of the slider.
+        (201, True, 225),
+        (202, True, 235),
+        (203, True, 245),
+        (208, True, 250),
+        # The custom water flow is kept where the model has it.
+        (207, True, 207),
+        (207, False, 235),
+        (230, True, 230),
+    ],
+)
+def test_a_mode_button_carries_the_water_as_the_app_does(
+    water: int, custom: bool, expected: int
+) -> None:
+    model = features(is_custom_water_box_distance_supported=custom)
+    for mode in ("vac_and_mop", "mop", "vac_then_mop"):
+        got = get_mode_button_codes(mode, model, "", current=(104, water, 300))
+        assert got[1] == expected
+
+
+def test_without_the_slider_the_levels_are_kept_and_water_off_resets() -> None:
+    model = features(
+        is_water_slide_mode_supported=False,
+        is_pure_clean_mop_supported=False,
+    )
+    assert get_mode_button_codes("vac_and_mop", model, "", current=(104, 201, 300)) == (
+        104,
+        201,
+        300,
+    )
+    assert get_mode_button_codes("vac_and_mop", model, "", current=(104, 200, 300)) == (
+        104,
+        202,
+        300,
+    )
+
+
+def test_max_plus_gives_way_in_vac_and_mop_where_it_is_offered() -> None:
+    # A model without a mop-only mode offers Max+ also in vac and mop.
+    model = features(
+        is_pure_clean_mop_supported=False, is_none_pure_clean_mop_with_max_plus=True
+    )
+    assert 108 in get_setting_options("fan", "vac_and_mop", model, "")
+    got = get_mode_button_codes("vac_and_mop", model, "", current=(108, 230, 300))
+    assert got[0] == 102
 
 
 def test_a_mode_button_without_last_values_takes_the_current_ones() -> None:
@@ -482,20 +534,33 @@ def test_no_settings_before_core_read_the_status() -> None:
 @pytest.mark.parametrize(
     ("response", "expected"),
     [
-        ([{"state": 8, "seq_type": 1}], 1),
-        ({"seq_type": 0}, 0),
-        ([{"state": 8}], None),
-        ([], None),
-        ([{"seq_type": True}], None),
-        ([{"seq_type": "1"}], None),
-        ("ok", None),
-        (None, None),
+        ([{"state": 8, "seq_type": 1}], CleanStatus(seq_type=1)),
+        ({"seq_type": 0}, CleanStatus(seq_type=0)),
+        ([{"state": 8}], CleanStatus()),
+        ([], CleanStatus()),
+        ([{"seq_type": True}], CleanStatus()),
+        ([{"seq_type": "1"}], CleanStatus()),
+        ("ok", CleanStatus()),
+        (None, CleanStatus()),
+        (
+            [
+                {
+                    "seq_type": 0,
+                    "fan_power": 104,
+                    "water_box_mode": 225,
+                    "mop_mode": 300,
+                    "repeat": 2,
+                }
+            ],
+            CleanStatus(0, 104, 225, 300, 2),
+        ),
+        ([{"fan_power": "104", "water_box_mode": None}], CleanStatus()),
     ],
 )
-def test_the_sequence_of_a_status_answer(
-    response: object, expected: int | None
+def test_the_cleaning_values_of_a_status_answer(
+    response: object, expected: CleanStatus
 ) -> None:
-    assert parse_clean_sequence(response) == expected
+    assert parse_clean_status(response) == expected
 
 
 # The names, as the library gives them

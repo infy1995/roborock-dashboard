@@ -582,11 +582,16 @@ of `modes` (`"vacuum"`).
 | `water` | `set_water_box_custom_mode` with the code. |
 | `route` | `set_mop_mode` with the code. |
 | `passes` | `set_clean_repeat_times` with the passes; only on a robot that keeps them. |
-| `mode` | The mode's suction, water and route at once: SmartPlan's and custom's own codes; for the others the `last` values, else the current ones, where the mode offers them, else its defaults (balanced, the middle water, standard). A robot with the shake mop gets `set_clean_motor_mode` with all three, one with the newer motor command `set_clean_motor_mode` with suction and water and then `set_mop_mode`, any other `set_custom_mode`, `set_water_box_custom_mode` and `set_mop_mode`. Entering or leaving vac then mop sends only `app_set_clean_sequence_type`, with the sequence, the three values and, into vac then mop, one pass. |
+| `mode` | The mode's suction, water and route at once: SmartPlan's and custom's own codes; for the others the `last` values, else the current ones, where the mode offers them, else its defaults (balanced, the middle water, standard); on a robot with the water slider an older water level is carried as its step (225, 235, 245, 250) and the custom water flow is kept where the model has it. A robot with the shake mop gets `set_clean_motor_mode` with all three, one with the newer motor command `set_clean_motor_mode` with suction and water and then `set_mop_mode`, any other `set_custom_mode`, `set_water_box_custom_mode` and `set_mop_mode`. Entering or leaving vac then mop sends only `app_set_clean_sequence_type`, with the sequence, the three values and, into vac then mop, one pass. |
 
 A control on a robot with vac then mop first reads its cleaning sequence (one
 `get_status`, read-only) unless it was read in the last 10 seconds; when that
-read gets no answer the control is `unavailable` and sends nothing. The commands
+read gets no answer the control is `unavailable` and sends nothing. The
+integration asks that `get_status` at most once per vacuum in 10 seconds,
+answered or not: a control that needs it sooner after a read that brought none
+is `refused` (`robot_busy`). The mode and the values a control goes by are those
+of that answer, else core's status. The button of the mode the robot is already
+in answers `ok` and sends nothing, as in the app; no read-back follows. The commands
 of one control go one after the other, each only after the robot answered the
 one before.
 
@@ -595,7 +600,7 @@ It is `refused` with these reasons, and sends nothing:
 | `reason` | When |
 | --- | --- |
 | `locked` | The model is not one whose rules were checked (`editable` false): its settings are read-only. |
-| `robot_busy` | The robot updates, builds a map, is in error, offline, shutting down, locked, driven by hand or by remote, going to a spot, in a voice call or stopping the air drying, its state is unknown, core has no suction of it yet, or its cleaning sequence cannot be told. |
+| `robot_busy` | The robot updates, builds a map, is in error, offline, shutting down, locked, driven by hand or by remote, going to a spot, in a voice call, stopping the air drying, in its egg state or being located, its state is unknown (also one the library does not know, such as tidying up), core or the robot's answer has no suction of it, or its cleaning sequence cannot be told (also within 10 seconds of a read that brought none). |
 | `not_offered` | The option is not one of those the current mode offers, the mode is not offered, the setting is not changed in this mode (all in SmartPlan and custom, more than one pass in vac then mop), or the robot does not keep the passes. |
 
 A setting may change during a clean, a pause and the station's work, as in the
@@ -610,7 +615,8 @@ app.
 Asks for the cleaning settings with the robot's cleaning sequence (vac then
 mop or not), which core's status does not hold. The card sends it as it shows
 the settings. On a robot with vac then mop the integration reads it with one
-`get_status` (read-only), unless it was read in the last 10 seconds; it waits
+`get_status` (read-only), unless it was asked in the last 10 seconds, answered
+or not; it waits
 for a request of its own in flight, like a control, but abandons none and is
 not counted in the 2 seconds between controls. A change is also pushed to the
 live subscribers.
@@ -624,7 +630,7 @@ live subscribers.
 | `read` | When |
 | --- | --- |
 | `ok` | The sequence was read. |
-| `fresh` | It was read in the last 10 seconds; nothing was asked. |
+| `fresh` | It was asked in the last 10 seconds, answered or not; nothing was asked now. |
 | `not_needed` | The robot has no vac then mop; nothing was asked. |
 | `busy` | A control or another read of the vacuum was in flight, or a request of the integration still was after 5 seconds. Nothing was asked. |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed, its features cannot be read, or the integration is stopping. |

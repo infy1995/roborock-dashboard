@@ -1,8 +1,9 @@
 # ruff: noqa: E501, PLR0913, PLR0917 - the library's cases as it wrote them, to compare line by line
 """The library's own cases for its cleaning settings, run against our module.
 
-Adapted from python-roborock (Copyright the python-roborock authors, Apache
-License 2.0, https://www.apache.org/licenses/LICENSE-2.0), pull request 1064 at
+The one Apache-2.0 part of this repository (licence text in
+``LICENSES/Apache-2.0.txt``). Adapted from python-roborock (Copyright the
+python-roborock authors, Apache License 2.0), pull request 1064 at
 fa799c5e, ``tests/data/v1/test_v1_clean_modes.py``. Changed: the module under
 test is ``parsing/clean_modes.py``, the library's ``DeviceFeatures`` is
 ``CleanModeFeatures`` (frozen, so changed with ``dataclasses.replace``) and its
