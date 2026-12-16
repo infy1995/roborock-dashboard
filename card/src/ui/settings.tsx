@@ -48,8 +48,9 @@ function WaterSlider({
 }) {
   const steps = group.options;
   const found = steps.findIndex((option) => option.value === group.pressed);
-  // A value outside the steps (an old level) puts the thumb at the first step.
-  const outside = found < 0;
+  // A value outside the steps (an old level) puts the thumb at the first step; no
+  // value reported (a dash) is not outside: a click alone sends nothing then.
+  const outside = found < 0 && group.reported;
   const robot = Math.max(0, found);
   const [local, setLocal] = useState<number | null>(null);
   // Whether a key moved it since the last press of a pointer.
@@ -111,10 +112,13 @@ function WaterSlider({
           keyed.current = false;
         }}
         onPointerUp={(event) => {
-          // With a value outside the steps the thumb stands at the first step, so a
-          // click there changes nothing that a change would report: it is sent here.
-          if (outside && !disabled && !keyed.current && Number(event.currentTarget.value) === 0) {
-            send(0);
+          // A press that moved nothing fires no change: a click on the thumb at the
+          // step the keys left it on, or a drag back to where it started. The step it
+          // shows is sent here, as is the first step where an old value outside the
+          // steps put the thumb. `sent` keeps a change that follows from sending twice;
+          // the robot's own value ends as already set.
+          if (!disabled && !keyed.current && (shown.current !== null || outside)) {
+            send(Number(event.currentTarget.value));
           }
         }}
         onKeyDown={(event) => {

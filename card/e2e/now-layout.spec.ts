@@ -37,13 +37,35 @@ async function open(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
   return card;
 }
 
+/**
+ * Keeps every line of the demo's log, which shows only the latest: the read of
+ * the cleaning settings may answer after the record. Called before the page opens.
+ */
+const keepLog = (page: Page) =>
+  page.addInitScript(() => {
+    const lines: string[] = [];
+    (window as { logLines?: string[] }).logLines = lines;
+    document.addEventListener('DOMContentLoaded', () => {
+      const log = document.getElementById('log')!;
+      new MutationObserver(() => lines.push(log.textContent ?? '')).observe(log, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+    });
+  });
+
 /** Waits until the integration answered the read of the last clean. */
-const answered = (page: Page) => expect(page.locator('#log')).toContainText('answered roborock_dashboard/record');
+const answered = (page: Page) =>
+  expect
+    .poll(() => page.evaluate(() => (window as { logLines?: string[] }).logLines ?? []))
+    .toContainEqual(expect.stringContaining('answered roborock_dashboard/record'));
 
 test('a last clean without steps keeps its height, the cleans before it at the bottom', {
   tag: '@desktop',
 }, async ({ page }) => {
   await page.setViewportSize({ width: 2400, height: 1250 });
+  await keepLog(page);
   // Its steps come later than the clean itself.
   const card = await open(page, { view: 'panel', state: 'late-timeline' });
   await expect(card.locator('.shell')).toHaveClass('shell wide full fixed');

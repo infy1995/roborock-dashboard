@@ -613,8 +613,12 @@ are the rules of the controls, which the pull requests that add them keep; where
   Enter, on blur or 1 s after the last key, at most once per value; a push
   that changes its value, a call that becomes pending, a press of a pointer and
   an unmount clear that wait, so nothing keyed is sent during a drag, and
-  nothing is sent after an unmount. A value outside its steps puts the thumb at
-  the first step, which a release there sends (no change event reports it).
+  nothing is sent after an unmount. A press that moves nothing fires no change
+  (a click on the thumb, a drag back to where it started): its release sends
+  the step shown when the keys or a drag moved it, and the first step where a
+  value outside the steps put the thumb; `sent` keeps the change that may
+  follow from sending twice. Keys during a press leave the send to their wait.
+  No value reported (a dash) is not outside: a click alone sends nothing.
   While a call is pending it takes no change and shows the robot's value. A
   chip's `aria-pressed` is the vacuum's value; the pending option has the ring.
 - **A choice that waited for the read** is checked again against the read's

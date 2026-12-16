@@ -132,6 +132,8 @@ export interface SettingGroup {
   options: SettingOption[];
   /** The option of the current value; null where none is (not reported, or not one of the options). */
   pressed: string | null;
+  /** Whether the vacuum reports a value at all (false: the row shows a dash). */
+  reported: boolean;
   /** The current value as the row would show it, also when it is not one of the options. */
   valueText: string;
   /** No options now: shown, dimmed, and not changed (the mode is not read yet). */
@@ -211,6 +213,7 @@ function group(
     label,
     options,
     pressed: options.some((option) => option.value === current) ? current : null,
+    reported: current !== null,
     valueText: valueText(key, row.current, t),
     waiting: options.length === 0,
     slider: key === 'water' && row.options.length > 1 && row.options.every((code) => isWaterLevel(code - 200)),
@@ -233,6 +236,7 @@ export function settingRows(cleaning: CleaningPayload, t: Translate): SettingsVi
     label: null,
     options: modes,
     pressed: cleaning.mode !== null && cleaning.modes.includes(cleaning.mode) ? cleaning.mode : null,
+    reported: cleaning.mode !== null,
     valueText: valueText('mode', cleaning.mode, t),
     waiting: mode === 'unknown' || modes.length === 0,
     slider: false,

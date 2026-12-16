@@ -130,13 +130,14 @@ describe('settingRows', () => {
     expect(view.rows[1].value).toBe('MAX+');
     expect(view.rows[1].groups[0].pressed).toBeNull();
     expect(view.rows[2].value).toBe('Mild');
-    expect(view.rows[2].groups[0]).toMatchObject({ pressed: null, valueText: 'Mild', slider: true });
+    expect(view.rows[2].groups[0]).toMatchObject({ pressed: null, reported: true, valueText: 'Mild', slider: true });
   });
 
   it('current null is a dash', () => {
     const view = settingRows(row(saros(), 'fan', { current: null }), t);
     expect(view.rows[1].value).toBe('–');
     expect(view.rows[1].groups[0].pressed).toBeNull();
+    expect(view.rows[1].groups[0].reported).toBe(false);
     expect(settingRows(row(saros(), 'route', { current: null }), t).rows[3].value).toBe('×1, –');
   });
 

@@ -135,7 +135,8 @@ applies it at once: the card sends it to the vacuum through the integration's
 control command, and nothing is sent before you tap. The water of a vacuum with
 the app's slider is a slider of 30 steps with the marks 5, 15 and 25: a drag
 sends the step where you let go (with an old water level outside the slider,
-the thumb stands at its first step, and a click there chooses that step); with
+the thumb stands at its first step, and a click there chooses that step; while
+the vacuum reports no water level, a click alone chooses nothing); with
 the keyboard, arrows move it and the step is sent a second after the last key,
 or at once on Enter or when the slider loses the focus. A tap on the option
 already chosen sends nothing. A phone does not show the settings yet.

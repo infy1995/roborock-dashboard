@@ -491,7 +491,7 @@ describe('the water slider', () => {
     await fire(slider(root), 'pointerdown');
     await fire(slider(root), 'pointerup');
     expect(vi.mocked(controls.choose).mock.calls).toEqual([['water', '221']]);
-    // A drag released elsewhere: the change sends that step, the release nothing.
+    // A drag released elsewhere: the release sends that step, the change after it nothing more.
     const other = controlsOf();
     const again_ = await show(old, other);
     await open(again_, 'Water');
@@ -499,25 +499,39 @@ describe('the water slider', () => {
     await fire(input, 'pointerdown');
     await move(input, 3);
     await fire(input, 'pointerup');
+    expect(vi.mocked(other.choose).mock.calls).toEqual([['water', '224']]);
     await fire(input, 'change');
     expect(vi.mocked(other.choose).mock.calls).toEqual([['water', '224']]);
   });
 
-  it('a release on the step shown sends nothing where the value is a step, after keys or while pending', async () => {
+  it('a press that moves nothing sends the step the keys left, once', async () => {
     const { input, controls } = await water();
-    input.value = '0';
+    await key(input, 'ArrowRight');
+    await move(input, 5);
+    // A click on the thumb where the keys left it: Chromium fires no change.
+    await fire(input, 'pointerdown');
+    await fire(input, 'pointerup');
+    expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '226');
+    await fire(input, 'change');
+    await wait(KEY_WAIT_MS * 2);
+    expect(controls.choose).toHaveBeenCalledTimes(1);
+  });
+
+  it('a release sends nothing on the robot\x27s own step, after keys during the press, or while pending', async () => {
+    const { input, controls } = await water();
     await fire(input, 'pointerdown');
     await fire(input, 'pointerup');
     expect(controls.choose).not.toHaveBeenCalled();
-    // An old value: not after keys moved it, nor while a call is pending.
+    // Keys during the press: the keys' wait sends, not the release.
+    await fire(input, 'pointerdown');
+    await key(input, 'ArrowRight');
+    await move(input, 5);
+    await fire(input, 'pointerup');
+    expect(controls.choose).not.toHaveBeenCalled();
+    await wait(KEY_WAIT_MS);
+    expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '226');
+    // An old value while a call is pending: nothing.
     const old = withRow(saros(), 'water', { current: 201 });
-    const keyed = controlsOf();
-    const root = await show(old, keyed);
-    await open(root, 'Water');
-    await key(slider(root), 'ArrowRight');
-    await move(slider(root), 0);
-    await fire(slider(root), 'pointerup');
-    expect(keyed.choose).not.toHaveBeenCalled();
     const pending = controlsOf('docked', undefined, { settingsDisabled: true, busy: true });
     const shown = await show(old, controlsOf());
     await open(shown, 'Water');
@@ -525,5 +539,20 @@ describe('the water slider', () => {
     await fire(slider(shown), 'pointerdown');
     await fire(slider(shown), 'pointerup');
     expect(pending.choose).not.toHaveBeenCalled();
+  });
+
+  it('with no water reported a click sends nothing, a drag sends its step', async () => {
+    const controls = controlsOf();
+    const root = await show(withRow(saros(), 'water', { current: null }), controls);
+    await open(root, 'Water');
+    const input = slider(root);
+    expect(input.getAttribute('aria-valuetext')).toBe('–');
+    await fire(input, 'pointerdown');
+    await fire(input, 'pointerup');
+    expect(controls.choose).not.toHaveBeenCalled();
+    await fire(input, 'pointerdown');
+    await move(input, 2);
+    await fire(input, 'pointerup');
+    expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '223');
   });
 });
