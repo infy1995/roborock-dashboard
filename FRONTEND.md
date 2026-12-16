@@ -617,7 +617,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   (a click on the thumb, a drag back to where it started): its release sends
   the step shown when the keys or a drag moved it, and the first step where a
   value outside the steps put the thumb; `sent` keeps the change that may
-  follow from sending twice. Keys during a press leave the send to their wait.
+  follow from sending twice. Only the release of a press that began on the
+  slider, while no call was pending, sends; a cancelled press drops what it
+  moved. Keys during a press start their wait only when the press ends.
   No value reported (a dash) is not outside: a click alone sends nothing.
   While a call is pending it takes no change and shows the robot's value. A
   chip's `aria-pressed` is the vacuum's value; the pending option has the ring.

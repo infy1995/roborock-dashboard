@@ -47,6 +47,8 @@ const keepLog = (page: Page) =>
     (window as { logLines?: string[] }).logLines = lines;
     document.addEventListener('DOMContentLoaded', () => {
       const log = document.getElementById('log')!;
+      // What it already shows, then each change.
+      lines.push(log.textContent ?? '');
       new MutationObserver(() => lines.push(log.textContent ?? '')).observe(log, {
         childList: true,
         characterData: true,

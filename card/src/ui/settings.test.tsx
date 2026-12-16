@@ -541,6 +541,57 @@ describe('the water slider', () => {
     expect(pending.choose).not.toHaveBeenCalled();
   });
 
+  it('only a release of a press that began on the slider sends', async () => {
+    const old = withRow(saros(), 'water', { current: 201 });
+    const controls = controlsOf();
+    const root = await show(old, controls);
+    await open(root, 'Water');
+    const input = slider(root);
+    // A release whose press began elsewhere.
+    await fire(input, 'pointerup');
+    expect(controls.choose).not.toHaveBeenCalled();
+    // A release ends its press: a step moved after it (an assistive technology
+    // moves it with no key) is not sent by a second, stray release.
+    const other = controlsOf();
+    const second = await show(old, other);
+    await open(second, 'Water');
+    await fire(slider(second), 'pointerdown');
+    await fire(slider(second), 'pointerup');
+    expect(vi.mocked(other.choose).mock.calls).toEqual([['water', '221']]);
+    await move(slider(second), 6);
+    await fire(slider(second), 'pointerup');
+    expect(vi.mocked(other.choose).mock.calls).toEqual([['water', '221']]);
+    target = root;
+    // A press the browser cancelled: what it moved is dropped, and a stray release sends nothing.
+    await fire(input, 'pointerdown');
+    await move(input, 3);
+    await fire(input, 'pointercancel');
+    expect(input.getAttribute('aria-valuetext')).toBe('Mild');
+    await fire(input, 'pointerup');
+    expect(controls.choose).not.toHaveBeenCalled();
+    // A press that began while a call was pending, released after it settled.
+    const pending = controlsOf('docked', undefined, { settingsDisabled: true, busy: true });
+    await again(old, pending);
+    await fire(input, 'pointerdown');
+    await again(old, controls);
+    await fire(input, 'pointerup');
+    expect(controls.choose).not.toHaveBeenCalled();
+    expect(pending.choose).not.toHaveBeenCalled();
+  });
+
+  it('keys during a press then a drag send nothing until the release, then after the wait', async () => {
+    const { input, controls } = await water();
+    await fire(input, 'pointerdown');
+    await key(input, 'ArrowRight');
+    await move(input, 5);
+    await move(input, 7);
+    await wait(KEY_WAIT_MS * 2);
+    expect(controls.choose).not.toHaveBeenCalled();
+    await fire(input, 'pointerup');
+    await wait(KEY_WAIT_MS);
+    expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '228');
+  });
+
   it('with no water reported a click sends nothing, a drag sends its step', async () => {
     const controls = controlsOf();
     const root = await show(withRow(saros(), 'water', { current: null }), controls);

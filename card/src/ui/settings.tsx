@@ -58,6 +58,8 @@ function WaterSlider({
   const wait = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The value sent for the current local value, so that Enter and then leaving send once.
   const sent = useRef<string | null>(null);
+  // A press of a pointer that began on the slider and has not ended; only its release sends.
+  const pressing = useRef(false);
   const alive = useRef(true);
   const shown = useRef(local);
   shown.current = local;
@@ -74,9 +76,10 @@ function WaterSlider({
     },
     [],
   );
-  // A push that changes the robot's value, and a call that becomes pending, end what the keys started.
+  // A push that changes the robot's value, and a call that becomes pending, end what the keys and a press started.
   useLayoutEffect(() => {
     clearWait();
+    pressing.current = false;
     setLocal(null);
   }, [group.pressed, disabled]);
   const send = (index: number) => {
@@ -87,6 +90,14 @@ function WaterSlider({
     }
     sent.current = value;
     onChoose(value);
+  };
+  /** Sends a step the keys moved it to, a second after the last key. */
+  const waitThenSend = (next: number) => {
+    clearWait();
+    wait.current = setTimeout(() => {
+      wait.current = null;
+      send(next);
+    }, KEY_WAIT_MS);
   };
   const index = disabled || local === null ? robot : local;
   const text = local === null || disabled ? group.valueText : steps[index].text;
@@ -110,6 +121,13 @@ function WaterSlider({
           clearWait();
           sent.current = null;
           keyed.current = false;
+          // A press that began while a call was pending sends nothing, also after it settled.
+          pressing.current = !disabled;
+        }}
+        onPointerCancel={() => {
+          // A press the browser took back: what it moved is dropped, so no later release sends it.
+          pressing.current = false;
+          setLocal(null);
         }}
         onPointerUp={(event) => {
           // A press that moved nothing fires no change: a click on the thumb at the
@@ -117,7 +135,20 @@ function WaterSlider({
           // shows is sent here, as is the first step where an old value outside the
           // steps put the thumb. `sent` keeps a change that follows from sending twice;
           // the robot's own value ends as already set.
-          if (!disabled && !keyed.current && (shown.current !== null || outside)) {
+          // A release whose press began elsewhere sends nothing. Keys during the press
+          // wait for its end and then send as keys do.
+          if (!pressing.current) {
+            return;
+          }
+          pressing.current = false;
+          if (disabled) {
+            return;
+          }
+          if (keyed.current) {
+            if (shown.current !== null) {
+              waitThenSend(shown.current);
+            }
+          } else if (shown.current !== null || outside) {
             send(Number(event.currentTarget.value));
           }
         }}
@@ -140,12 +171,9 @@ function WaterSlider({
           const next = Number(input.value);
           setLocal(next);
           sent.current = null;
-          if (keyed.current) {
-            clearWait();
-            wait.current = setTimeout(() => {
-              wait.current = null;
-              send(next);
-            }, KEY_WAIT_MS);
+          // Keys during a press wait for its end: nothing keyed is sent in the middle of a drag.
+          if (keyed.current && !pressing.current) {
+            waitThenSend(next);
           }
         }}
         onChange={(event) => {

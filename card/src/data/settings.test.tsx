@@ -114,6 +114,7 @@ describe('settingRows', () => {
     expect(view.mode).toBe('none');
     expect(view.rows[0]).toMatchObject({ value: '–', waiting: false });
     expect(view.rows[0].groups[0].pressed).toBeNull();
+    expect(view.rows[0].groups[0].reported).toBe(false);
     expect(view.line).toBeNull();
     expect(choosable(cleaning, 'mode', 'vacuum')).toBe(true);
   });
@@ -145,6 +146,7 @@ describe('settingRows', () => {
     const view = settingRows(saros({ mode: 'deep_clean' }), t);
     expect(view.rows[0].value).toBe('Deep clean');
     expect(view.rows[0].groups[0].pressed).toBeNull();
+    expect(view.rows[0].groups[0].reported).toBe(true);
     expect(choosable(saros({ mode: 'deep_clean' }), 'mode', 'deep_clean')).toBe(false);
   });
 
