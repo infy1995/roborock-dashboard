@@ -183,8 +183,10 @@ redraws a board only for a state it adds.
   primary text, 12 px, over the thumb, above what lies over the track. While
   the vacuum reports no water level, or an old level that is none of the steps
   (`now-settings-wide`, "Water not reported"), the slider has no fill and no
-  thumb until it is pressed; after a send the thumb stays where it was let go
-  until the vacuum answers.
+  thumb until it is moved; after any send the thumb stays on the step sent
+  until the vacuum answers, not on its old step. The bubble's point slides
+  from its left edge at step 1 to its right edge at step 30, so it stays over
+  the slider at the ends (drawn centred at step 15).
 - **The mode not read yet** (`now-settings-wide`): core's status cannot tell
   Vac followed by Mop from Vac & Mop, so on a robot that has Vac followed by Mop the card
   reads the mode when the settings are shown. Until the first answer the Mode

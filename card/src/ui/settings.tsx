@@ -53,15 +53,22 @@ function WaterSlider({
 }) {
   const steps = group.options;
   const found = steps.findIndex((option) => option.value === group.pressed);
-  // A value outside the steps (an old level) puts the thumb at the first step; no
+  // A value outside the steps (an old level): a click on the first step sends it. No
   // value reported (a dash) is not outside: a click alone sends nothing then.
   const outside = found < 0 && group.reported;
-  // The step sent last, where the thumb stays while that call is pending and the
-  // robot's value is none of the steps.
+  // The step sent last: the thumb stays there while that call is pending, not on the
+  // robot's old step. A new value of the robot, or no call pending any more, ends it.
   const [parked, setParked] = useState<number | null>(null);
   useLayoutEffect(() => setParked(null), [group.current]);
-  // The robot's step; none (no fill, the thumb not drawn) while its value is not one of the steps.
-  const robot = found >= 0 ? found : disabled && parked !== null ? parked : null;
+  useLayoutEffect(() => {
+    if (!disabled) {
+      setParked(null);
+    }
+  }, [disabled]);
+  const shownParked = disabled && parked !== null;
+  // The step shown without a move of its own; none (no fill, the thumb not drawn)
+  // while the robot's value is not one of the steps.
+  const robot = shownParked ? parked : found >= 0 ? found : null;
   const [local, setLocal] = useState<number | null>(null);
   // A press of a pointer on it is on: the bubble shows and the thumb has its ring.
   const [held, setHeld] = useState(false);
@@ -136,7 +143,7 @@ function WaterSlider({
   const index = disabled || local === null ? (robot ?? 0) : local;
   // No step to show: the slider is drawn without a thumb or fill until it is moved.
   const unset = (disabled || local === null) && robot === null;
-  const text = local === null || disabled ? group.valueText : steps[index].text;
+  const text = shownParked ? steps[parked].text : local === null || disabled ? group.valueText : steps[index].text;
   const draft = local === null || disabled ? null : steps[local].text;
   const told = useRef(onDraft);
   told.current = onDraft;
@@ -237,7 +244,8 @@ function WaterSlider({
           setHeld(false);
           if (!disabled && !keyed.current && !pressLost.current) {
             send(Number(event.currentTarget.value));
-          } else if (pressLost.current) {
+          } else if (pressLost.current && !keyed.current) {
+            // Not after a key: a key fires a change too (Chrome), and its wait sends what it moved to.
             setLocal(null);
           }
         }}

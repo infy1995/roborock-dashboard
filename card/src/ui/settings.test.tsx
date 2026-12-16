@@ -435,6 +435,39 @@ describe('the water slider', () => {
     expect(root.querySelector('.setting-slider')!.classList.contains('unset')).toBe(true);
   });
 
+  it('while its call is pending the thumb stays on the step sent, not on the robot\x27s old one', async () => {
+    const controls = controlsOf();
+    const { root, input } = await water(controls);
+    await fire(input, 'pointerdown');
+    await move(input, 24);
+    await fire(input, 'pointerup');
+    expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '245');
+    await again(saros(), { ...controls, settingsDisabled: true });
+    expect([slider(root).value, slider(root).getAttribute('aria-valuetext')]).toEqual(['24', 'High, 25']);
+    // It failed: the robot's step again, and another call pending later keeps it there.
+    await again(saros(), controls);
+    expect(slider(root).value).toBe('4');
+    await again(saros(), { ...controls, settingsDisabled: true });
+    expect([slider(root).value, slider(root).getAttribute('aria-valuetext')]).toEqual(['4', 'Low, 5']);
+  });
+
+  it('keys after a press that a push ended send the step they moved to', async () => {
+    const controls = controlsOf();
+    const { root, input } = await water(controls);
+    await fire(input, 'pointerdown');
+    await move(input, 14);
+    await again(withRow(saros(), 'water', { current: 245 }), controls);
+    await fire(input, 'pointerup');
+    // As Chrome does: each arrow key moves it one step from where it is drawn, with an input and a change.
+    for (let index = 0; index < 2; index += 1) {
+      await key(input, 'ArrowRight');
+      await move(slider(root), Number(slider(root).value) + 1);
+      await fire(slider(root), 'change');
+    }
+    await wait(KEY_WAIT_MS);
+    expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '247');
+  });
+
   it('no bubble while a call is pending, nor for another button than the main one', async () => {
     const open_ = await water();
     // Another setting was sent meanwhile: the rows wait.

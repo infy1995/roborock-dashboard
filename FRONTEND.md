@@ -645,9 +645,12 @@ are the rules of the controls, which the pull requests that add them keep; where
   `aria-valuetext` is that text too. While the robot's value is none of the
   steps (not reported, or an old level), the slider has no fill and no thumb
   (`.unset`, the boards' "Water not reported") and no bubble until it is
-  moved; after a send the thumb stays on the step sent while that call is
-  pending.
-  While a call is pending it takes no change and shows the robot's value. A
+  moved (from there the keyboard starts at step 1, not drawn: ArrowRight gives
+  step 2). The bubble's point over the thumb slides from its left edge (step
+  1) to its right edge (step 30), so it never passes the ends of the slider.
+  While a call is pending it takes no change; after a send the thumb, its
+  `aria-valuetext` and the row stay on the step sent until that call ends (not
+  on the robot's old step), then show the robot's value. A
   chip's `aria-pressed` is the vacuum's value; the pending option has the ring.
 - **A choice that waited for the read** is checked again against the read's
   answer when it settles: one the mode told does not offer is not sent.

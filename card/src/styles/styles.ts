@@ -2003,7 +2003,9 @@ button.setting-row {
   z-index: 1;
   top: 0;
   left: calc(24px + (100% - 48px) * var(--fill));
-  transform: translate(-50%, -100%);
+  /* Its point over the thumb slides from its left edge (step 1) to its right edge
+     (the last step), so that it never passes the ends of the slider. */
+  transform: translate(calc(var(--fill) * -100%), -100%);
   padding: 4px 8px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--rr-card) 85%, var(--primary-text-color));

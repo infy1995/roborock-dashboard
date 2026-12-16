@@ -76,16 +76,18 @@ test('the water slider sends once: on release, and once after arrow keys', { tag
   expect(await step(slider)).toBe(dropped + 2);
 });
 
-for (const [layout, px] of [
-  ['wide', 1440],
-  ['medium', 800],
+// Polish has the longest words ("Bardzo duży, 30"), at the end of the slider.
+for (const [layout, px, lang] of [
+  ['wide', 1440, 'en'],
+  ['medium', 800, 'pl'],
 ] as const) {
-  test(`while dragged the water slider shows its step over the thumb, unclipped, in a ${layout} card`, { tag: '@desktop' }, async ({ page }) => {
+  test(`while dragged the water slider shows its step over the thumb, unclipped, in a ${layout} card (${lang})`, { tag: '@desktop' }, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    const card = await openDemo(page, { state: 'settings' });
+    const card = await openDemo(page, { state: 'settings', lang });
     await resize(page, px);
     await expect(card.locator('.shell')).toHaveClass(new RegExp(`\\b${layout}\\b`));
-    await card.locator('button.setting-row', { hasText: 'Water' }).click();
+    const row = card.locator('button.setting-row').nth(2);
+    await row.click();
     const slider = card.locator('.setting-slider input');
     const { x, y, width, height } = (await slider.boundingBox())!;
     const at = (index: number) => x + 12 + ((width - 24) * index) / 29;
@@ -93,11 +95,11 @@ for (const [layout, px] of [
     await page.mouse.down();
     await page.mouse.move(at(14), y + height / 2, { steps: 4 });
     const bubble = card.locator('.setting-bubble');
-    await expect(bubble).toHaveText('Medium, 15');
-    await expect(card.locator('button.setting-row', { hasText: 'Water' }).locator('.setting-value')).toHaveText('Medium, 15');
+    await expect(bubble).toHaveText(/, 15$/);
+    await expect(row.locator('.setting-value')).toHaveText((await bubble.textContent())!);
     const box = (await bubble.boundingBox())!;
-    // Over the thumb: centred on it, above the track.
-    expect(Math.abs(box.x + box.width / 2 - at(14))).toBeLessThan(2);
+    // Over the thumb: about its centre (its point slides from its left to its right edge along the slider), above the track.
+    expect(Math.abs(box.x + box.width / 2 - at(14))).toBeLessThan(4);
     expect(box.y + box.height).toBeLessThanOrEqual(y + height / 2 - 12);
     // Whole: nothing of the card cuts it, and it is drawn over the row above.
     const section = (await card.locator('.setting-rows').boundingBox())!;
@@ -113,6 +115,14 @@ for (const [layout, px] of [
         return hit === element;
       }),
     ).toBe(true);
+    // At either end it stays within the rows.
+    for (const end of [0, 29]) {
+      await page.mouse.move(at(end), y + height / 2, { steps: 4 });
+      await expect(bubble).toHaveText(new RegExp(`, ${end + 1}$`));
+      const edge = (await bubble.boundingBox())!;
+      expect(edge.x).toBeGreaterThanOrEqual(section.x);
+      expect(edge.x + edge.width).toBeLessThanOrEqual(section.x + section.width);
+    }
     await page.mouse.up();
     await expect(bubble).toHaveCount(0);
   });
