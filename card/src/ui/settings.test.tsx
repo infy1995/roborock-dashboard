@@ -123,6 +123,7 @@ describe('the setting rows', () => {
     await again(saros({ mode: 'mop', settings: saros().settings.filter((one) => one.key !== 'fan') }));
     expect(root.querySelector('.setting-choice')).toBeNull();
     expect(document.activeElement).toBe(rowButton(root, 'Mode'));
+    expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: settings: the open row went; focus to Mode');
     // Opened again later, nothing is left open of it.
     await again(saros());
     expect(rowButton(root, 'Suction').getAttribute('aria-expanded')).toBe('false');
@@ -137,10 +138,13 @@ describe('the setting rows', () => {
     expect(root.querySelector('.setting-choice')).not.toBeNull();
     expect(chip(root, '×2')).toBeUndefined();
     expect(document.activeElement).toBe(rowButton(root, 'Passes and route'));
+    expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: settings: the focused option went; focus to its row');
+    vi.mocked(console.debug).mockClear();
     // A focus on an option that stays stays where it is.
     chip(root, 'Fast').focus();
     await again(withRow(saros(), 'passes', { options: [1, 2] }));
     expect(document.activeElement).toBe(chip(root, 'Fast'));
+    expect(console.debug).not.toHaveBeenCalledWith('roborock-dashboard-card: settings: the focused option went; focus to its row');
   });
 
   it('a push that removes the open row leaves a focus elsewhere', async () => {

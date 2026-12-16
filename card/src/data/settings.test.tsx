@@ -506,6 +506,15 @@ describe('useCleaningRead', () => {
     expect(reads(ws.calls)).toBe(3);
   });
 
+  it('a tap during a read asks nothing after it once the card shows another vacuum', async () => {
+    const { ws, again } = await start({ live: liveOf(saros({ mode: null })) });
+    await act(() => view!.ask());
+    await again({ entityId: 'vacuum.other' });
+    await answer(ws.calls[0], { read: 'timeout', cleaning: null });
+    await act(() => Promise.resolve());
+    expect(reads(ws.calls)).toBe(1);
+  });
+
   it('a tap during an automatic read asks after it only if the mode is still not told, and only where the card reads', async () => {
     // The read told the mode: the tap asks nothing more.
     const told = await start({ live: liveOf(saros({ mode: null })) });

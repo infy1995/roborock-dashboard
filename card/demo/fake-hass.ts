@@ -254,6 +254,8 @@ const SAROS_START: Held = { fan: 104, water: 225, route: 300, passes: 1 };
  * shortened to what the made vacuum offers): each the last value of a regular
  * mode, else the one held, unless the mode resets it or does not offer it: then
  * the mode's default. Mopping only writes suction 105, vacuum only water 200.
+ * Entering or leaving Vac followed by Mop sends only the sequence command, but
+ * that command carries these values too, and one pass when entering.
  */
 function modeValues(mode: string, held: Held, last: Partial<Record<'fan' | 'water' | 'route', number>>): Held {
   const offered = MODE_OPTIONS[mode] ?? {};
@@ -268,7 +270,7 @@ function modeValues(mode: string, held: Held, last: Partial<Record<'fan' | 'wate
     fan: mode === 'mop' ? 105 : kept('fan', fanReset, 102),
     water: mode === 'vacuum' ? 200 : kept('water', [200, 204, 209], 237),
     route: kept('route', routeReset, 300),
-    passes: held.passes,
+    passes: mode === 'vac_then_mop' ? 1 : held.passes,
   };
 }
 

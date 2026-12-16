@@ -546,6 +546,8 @@ export function useControls(
     // The option already chosen sends nothing, as the app's tab of the mode in use does.
     if (settingValue(shown, key) === option) {
       console.debug('roborock-dashboard-card: control %s: already set', key);
+      // Still a newer choice: the late answer of an older one gives no notice.
+      counter.current += 1;
       setFailure(null);
       return;
     }

@@ -1176,6 +1176,25 @@ describe('useControls: the settings', () => {
     expect(latest!.pendingSetting).toEqual({ key: 'water', option: '230' });
   });
 
+  it('a tap on the option already set also ends the notice of an older choice', async () => {
+    await show();
+    await choose('fan', '102');
+    // A push shows 103: the choice of 102 no longer waits; then 103 is tapped.
+    await again({ cleaning: withFan(103) });
+    await choose('fan', '103');
+    expect(sent()).toHaveLength(1);
+    await answer(0, { code: 'timeout' });
+    expect(latest!.notice).toBeNull();
+  });
+
+  it('the answer of a choice gives no notice once the card shows another vacuum', async () => {
+    await show();
+    await choose('fan', '102');
+    await again({ cleaning: withFan(103), entityId: 'vacuum.other' });
+    await answer(0, { code: 'timeout' });
+    expect(latest!.notice).toBeNull();
+  });
+
   it('the next tap clears the notice', async () => {
     await show();
     await choose('fan', '102');
