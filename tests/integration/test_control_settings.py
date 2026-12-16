@@ -34,6 +34,7 @@ from custom_components.roborock_dashboard.source import (
     ControlTimeout,
     RobotTimeout,
 )
+from tests.live_helpers import set_update_success
 from tests.parsing.test_clean_modes import SAROS_10R
 from tests.photo_robot import SHORT, Setup
 
@@ -258,7 +259,7 @@ async def test_a_sequence_command_that_did_not_go_through_leaves_it_unknown(
     # Not within 10 s of the last read, answered or not: busy until then.
     later(saros)
     saros.robot.sequence = 1
-    assert await send(saros, "passes", "1") == ControlResult("refused", "robot_busy")
+    assert await send(saros, "passes", "1") == ControlResult("busy")
     assert reads(saros) == ["sequence"]
     # Then the next control reads it again.
     saros.clock.now += SEQUENCE_FRESH_SECONDS
@@ -881,10 +882,10 @@ async def test_the_card_s_reads_ask_once_in_ten_seconds_answered_or_not(
         f"{SEQUENCE_FRESH_SECONDS}s ago" in caplog.messages
     )
     # A control meanwhile asks nothing either.
-    assert await send(saros, "fan", "102") == ControlResult("refused", "robot_busy")
+    assert await send(saros, "fan", "102") == ControlResult("busy")
     assert reads(saros) == ["sequence"]
-    busy = "cleaning sequence asked a moment ago without an answer"
-    assert LINE.format(f"refused (robot_busy: {busy})") in caplog.messages
+    busy = "cleaning sequence asked less than 10 s ago, no sequence known"
+    assert LINE.format(f"busy ({busy})") in caplog.messages
 
     saros.clock.now += SEQUENCE_FRESH_SECONDS
     saros.robot.sequence = 0
@@ -949,3 +950,110 @@ async def test_what_needs_no_robot_is_refused_before_the_sequence_is_read(
 
     assert await send(saros, setting, option) == ControlResult("refused", "not_offered")
     assert reads(saros) == []
+
+
+# Our own answer, our own sends and core's updates: the newest decides
+
+
+async def test_a_mode_button_after_a_send_core_does_not_show_yet_still_sends(
+    saros: Setup,
+) -> None:
+    assert await send(saros, "mode", "vacuum") == ControlResult("ok")
+    # No core update since: core still shows vac and mop, from before the send.
+    later(saros)
+
+    assert await send(saros, "mode", "vac_and_mop") == ControlResult("ok")
+    assert saros.robot.sent == [motor(104, 200, 300), motor(104, 225, 300)]
+
+    # Once core shows the robot in that mode, its button sends nothing.
+    await saros.poll(VAC_AND_MOP, seconds=0)
+    later(saros)
+    assert await send(saros, "mode", "vac_and_mop") == ControlResult("ok")
+    assert len(saros.robot.sent) == 2
+
+
+async def test_a_core_update_after_the_card_s_read_decides_a_control(
+    saros: Setup,
+) -> None:
+    assert await saros.manager.async_read_cleaning() == "ok"
+    # Changed in the app: core's update is newer than our answer.
+    await saros.poll(VAC_AND_MOP | {"fan_power": 101}, seconds=0)
+
+    assert await send(saros, "mode", "vac_then_mop") == ControlResult("ok")
+    assert saros.robot.sent == [
+        (
+            "app_set_clean_sequence_type",
+            {
+                "type": 1,
+                "fan_power": 101,
+                "water_box_mode": 225,
+                "mop_mode": 300,
+                "repeat": 1,
+            },
+        )
+    ]
+    assert reads(saros) == ["sequence"]
+
+
+async def test_a_core_update_after_the_card_s_read_decides_the_mode(
+    saros: Setup,
+) -> None:
+    assert await saros.manager.async_read_cleaning() == "ok"
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 200}, seconds=0)
+    assert saros.manager.live.cleaning is not None
+    assert saros.manager.live.cleaning.mode == "vacuum"
+
+    assert await send(saros, "mode", "vac_and_mop") == ControlResult("ok")
+    assert saros.robot.sent == [motor(104, 235, 300)]
+
+
+async def test_the_card_shows_what_the_control_goes_by(saros: Setup) -> None:
+    # The robot answers vacuum only; core still shows vac and mop.
+    saros.robot.status_values = {
+        "fan_power": 104,
+        "water_box_mode": 200,
+        "mop_mode": 300,
+    }
+    assert await saros.manager.async_read_cleaning() == "ok"
+    assert saros.manager.live.cleaning is not None
+    assert saros.manager.live.cleaning.mode == "vacuum"
+    assert await send(saros, "mode", "vacuum") == ControlResult("ok")
+    assert saros.robot.sent == []
+
+    # A core update is newer: the card and the controls go by it again.
+    await saros.poll(VAC_AND_MOP, seconds=0)
+    assert saros.manager.live.cleaning.mode == "vac_and_mop"
+
+
+async def test_a_failed_core_update_does_not_replace_the_answer(saros: Setup) -> None:
+    saros.robot.status_values = {
+        "fan_power": 104,
+        "water_box_mode": 200,
+        "mop_mode": 300,
+    }
+    assert await saros.manager.async_read_cleaning() == "ok"
+
+    set_update_success(saros.core, False)
+    await saros.settle()
+
+    # Nothing newer came: the card still goes by the robot's answer.
+    assert saros.manager.clean_status is not None
+    assert saros.manager.clean_status.water_box_mode == 200
+
+
+async def test_after_a_send_the_answer_gives_way_to_core_s_status(
+    saros: Setup,
+) -> None:
+    # The robot answered water 240; core shows 225.
+    saros.robot.status_values = {
+        "fan_power": 104,
+        "water_box_mode": 240,
+        "mop_mode": 300,
+    }
+    assert await send(saros, "fan", "101") == ControlResult("ok")
+    later(saros)
+
+    # Whether a send went through is core's read-back to tell: until then a
+    # control goes by core's status, as without an answer.
+    assert await send(saros, "mode", "mop") == ControlResult("ok")
+    assert saros.robot.sent[-1] == motor(105, 225, 300)

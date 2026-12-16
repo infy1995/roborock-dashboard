@@ -589,9 +589,11 @@ A control on a robot with vac then mop first reads its cleaning sequence (one
 read gets no answer the control is `unavailable` and sends nothing. The
 integration asks that `get_status` at most once per vacuum in 10 seconds,
 answered or not: a control that needs it sooner after a read that brought none
-is `refused` (`robot_busy`). The mode and the values a control goes by are those
-of that answer, else core's status. The button of the mode the robot is already
-in answers `ok` and sends nothing, as in the app; no read-back follows. The commands
+is `busy`. The mode and the values a control goes by are those of the newest
+source: that answer until core's next update or a control's send, else core's
+status; the card shows the same. The button of the mode the robot is already in
+answers `ok` and sends nothing, as in the app, with no read-back; after a send
+of ours that no status shows yet it sends as any other. The commands
 of one control go one after the other, each only after the robot answered the
 one before.
 
@@ -600,7 +602,7 @@ It is `refused` with these reasons, and sends nothing:
 | `reason` | When |
 | --- | --- |
 | `locked` | The model is not one whose rules were checked (`editable` false): its settings are read-only. |
-| `robot_busy` | The robot updates, builds a map, is in error, offline, shutting down, locked, driven by hand or by remote, going to a spot, in a voice call, stopping the air drying, in its egg state or being located, its state is unknown (also one the library does not know, such as tidying up), core or the robot's answer has no suction of it, or its cleaning sequence cannot be told (also within 10 seconds of a read that brought none). |
+| `robot_busy` | The robot updates, builds a map, is in error, offline, shutting down, locked, driven by hand or by remote, going to a spot, in a voice call, stopping the air drying, in its egg state or being located, its state is unknown (also one the library does not know, such as tidying up), core or the robot's answer has no suction of it, or its cleaning sequence cannot be told. |
 | `not_offered` | The option is not one of those the current mode offers, the mode is not offered, the setting is not changed in this mode (all in SmartPlan and custom, more than one pass in vac then mop), or the robot does not keep the passes. |
 
 A setting may change during a clean, a pause and the station's work, as in the

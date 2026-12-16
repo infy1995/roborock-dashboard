@@ -184,16 +184,19 @@ keeps it (`note_clean_sequence`), on a robot with vac then mop only
 manager), never on an update or a timer, and at most once per vacuum within
 `SEQUENCE_FRESH_SECONDS`, answered or not (`status_asked_recently`: the time of
 each attempt is kept). The suction, water and route of that answer
-(`clean_status`) stand for core's in a control within those seconds, until a
-control sent something (`forget_clean_values`): the mode, the options and
-whether a mode button changes anything are decided from the one answer.
+(`clean_status`) stand for core's, in a control and in the card's settings
+(`_cleaning`), within those seconds until a control sends something
+(`forget_clean_values`) or core's next successful update (`_on_update`): the
+newest source decides. A send also sets `sent_unseen` until core's next update:
+without a newer answer meanwhile a mode button is not taken for the robot's own mode
+(`AlreadySet`) and sends as before.
 
 - a control of a setting that needs it reads it inside its slot first (the row
   raises `SequenceNeeded`, the runner reads and builds again), unless it was
   read within `SEQUENCE_FRESH_SECONDS` (10 s); without an answer the control is
   `unavailable`, without a `seq_type` or a suction in it `refused`
-  (`robot_busy`), as is a control that needs it within 10 s of an attempt that
-  brought none;
+  (`robot_busy`); a control that needs it within 10 s of an attempt that
+  brought none is `busy`;
 - the card's `read_cleaning` reads it the same way (`async_read_cleaning`), in
   the control slot with the kind `cleaning sequence read`: it waits for a read
   in flight like a control, but abandons no history request, is not spaced

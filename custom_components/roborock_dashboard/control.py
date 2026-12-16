@@ -23,7 +23,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Literal, cast
 
 from .activity import read_attr
-from .const import CONFIRMED_MODELS
+from .const import CONFIRMED_MODELS, SEQUENCE_FRESH_SECONDS
 from .live import cleaning_values
 from .manager import ControlSlotRefusal
 from .parsing.clean_modes import (
@@ -104,7 +104,9 @@ class ControlContext:
     ``status`` is core's status trait, ``map_flag`` the current map (``None``
     without one), ``sequence`` the robot's cleaning sequence (``seq_type``) if
     it was read a moment ago, else ``None``, and ``answer`` our own
-    ``get_status`` of a moment ago, while no control sent anything since.
+    ``get_status`` of a moment ago, while no control sent anything since and
+    no core update came; ``sent_unseen`` that a control sent something that no
+    status read since shows.
     """
 
     features: ControlFeatures
@@ -112,6 +114,7 @@ class ControlContext:
     map_flag: int | None
     sequence: int | None = None
     answer: CleanStatus | None = None
+    sent_unseen: bool = False
 
 
 @dataclass(frozen=True)
@@ -259,7 +262,8 @@ def _build_set_setting(
     mode = get_app_mode(fan, water, route, sequence, features)
     if setting == "mode":
         target = cast(AppMode, option)  # one of the model's, checked above
-        if target == mode:
+        if target == mode and (answer is not None or not context.sent_unseen):
+            # Only from values newer than our last send: else it goes as before.
             raise AlreadySet
         # Offered, with the sequence known: the rules raise nothing here.
         codes = get_mode_button_codes(
@@ -369,6 +373,7 @@ def _context(manager: VacuumManager) -> ControlContext:
         map_flag=source.current_map_flag(),
         sequence=manager.clean_sequence,
         answer=manager.clean_status,
+        sent_unseen=manager.sent_unseen,
     )
 
 
@@ -431,12 +436,13 @@ async def _async_build(
         # Read the cleaning sequence (one ``get_status``), then build again.
         if manager.status_asked_recently:
             _LOGGER.debug(
-                "Control %s of %s: refused (robot_busy: cleaning sequence asked "
-                "a moment ago without an answer)",
+                "Control %s of %s: busy (cleaning sequence asked less than %s s "
+                "ago, no sequence known)",
                 action,
                 short,
+                SEQUENCE_FRESH_SECONDS,
             )
-            return ControlResult("refused", "robot_busy")
+            return ControlResult("busy")
         try:
             await manager.async_read_clean_status()
         except Exception:
