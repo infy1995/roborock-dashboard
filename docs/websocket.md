@@ -594,7 +594,9 @@ source: that answer until core's next successful update or a control's send, els
 status. The `cleaning` of the live payload shows the values of that answer or
 of core's last successful update, whichever came last, also after a send and
 past the 10 seconds; `read_cleaning` answers the same `cleaning` that the push
-carries. A robot with the water slider pushes an old water level (201-203,
+carries. Once a control's commands went through (also the ones of a `partial`
+answer), `cleaning` shows the values they set at once, until a newer answer or
+core update carries the robot's own. A robot with the water slider pushes an old water level (201-203,
 208) after a change of any setting, in every mode with water, which core
 keeps until its next status read: `cleaning` then keeps the water shown before
 (no water row and no mode if none was seen, or if it was off: the level says

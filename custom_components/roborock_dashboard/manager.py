@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
@@ -432,6 +432,29 @@ class VacuumManager:
                     untrusted,
                 )
         return (fan, water, route, repeat)
+
+    def note_sent_values(self, sent: Mapping[str, int]) -> None:
+        """Show what a control's commands set, as the robot took them.
+
+        Display only (a control goes by its own source): the codes stay until a
+        newer answer or core update carries the robot's own, so a pushed old
+        water level keeps the step just set. The card hears of a change.
+        """
+        if not sent:
+            return
+        fan, water, route, repeat = self._shown_values()
+        self._shown_codes = (
+            sent.get("fan", fan),
+            sent.get("water", water),
+            sent.get("route", route),
+            sent.get("passes", repeat),
+        )
+        _LOGGER.debug(
+            "Cleaning settings of %s: showing what the control set (%s)",
+            short_id(self.duid),
+            ", ".join(sorted(sent)),
+        )
+        self._refresh_cleaning()
 
     def _refresh_cleaning(self) -> None:
         """Build the settings again; the card hears of a change only."""

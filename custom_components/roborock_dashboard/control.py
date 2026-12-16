@@ -441,10 +441,12 @@ async def _async_run(
             break
         done += 1
     else:
+        manager.note_sent_values(_sent_values(commands))
         _note_sequence(manager, commands, done)
         _read_back(manager, action)
         _LOGGER.debug("Control %s of %s: ok", action, short)
         return ControlResult("ok")
+    manager.note_sent_values(_sent_values(commands[:done]))
     _note_sequence(manager, commands, done)
     if done == 0:
         return ControlResult(outcome)
@@ -496,6 +498,25 @@ def _settings_of(commands: list[RobotCommand]) -> tuple[PartialSetting, ...]:
             if isinstance(item, dict):
                 found.update(key for param, key in _PARAM_KEYS.items() if param in item)
     return tuple(key for key in _PARAM_KEYS.values() if key in found)
+
+
+def _sent_values(commands: list[RobotCommand]) -> dict[str, int]:
+    """The codes that commands the robot took set: fan, water, route, passes.
+
+    From the parameters as ``_settings_of`` reads them; a single setting's
+    command carries its code first, the passes come as ``repeat``.
+    """
+    values: dict[str, int] = {}
+    for name, params in commands:
+        single = _COMMAND_KEYS.get(name)
+        for item in params if isinstance(params, list) else [params]:
+            if single is not None and type(item) is int:
+                values[single] = item
+            elif isinstance(item, dict):
+                for param, key in (*_PARAM_KEYS.items(), ("repeat", "passes")):
+                    if type(item.get(param)) is int:
+                        values[key] = item[param]
+    return values
 
 
 async def _async_build(

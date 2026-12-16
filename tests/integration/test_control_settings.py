@@ -1536,3 +1536,56 @@ async def test_a_mode_button_for_the_water_within_10_s_is_busy_and_says_why(
         )
         in caplog.messages
     )
+
+
+@pytest.mark.parametrize("pushed", [203, 205, 202])
+async def test_a_water_send_shows_the_sent_step_through_a_pushed_level(
+    saros: Setup, caplog: pytest.LogCaptureFixture, pushed: int
+) -> None:
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 235}, seconds=0)
+    pushes: list[LiveClean] = []
+    saros.manager.add_live_listener(lambda live, _fired: pushes.append(live))
+
+    assert await send(saros, "water", "245") == ControlResult("ok")
+    # Shown at once, as the robot took it, before core reads anything back.
+    assert water_shown(saros) == 245
+    assert pushes
+    assert pushes[-1].cleaning == saros.manager.live.cleaning
+    assert (
+        f"Cleaning settings of {SHORT}: showing what the control set (water)"
+        in caplog.messages
+    )
+
+    # The robot pushes an old level right after; core keeps it until it polls.
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": pushed}, seconds=0)
+    assert water_shown(saros) == 245
+    # The card's read a moment later asks nothing and shows the same.
+    assert await saros.manager.async_read_cleaning() == "fresh"
+    assert water_shown(saros) == 245
+
+
+async def test_a_partial_mode_button_shows_only_what_went_through(
+    saros: Setup,
+) -> None:
+    saros.robot.control_features = saros_features(
+        is_clean_then_mop_mode_supported=False,
+        is_shake_mop_set_supported=False,
+        is_set_clean_motor_mode_supported=False,
+    )
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 235})
+    saros.robot.errors["control"] = [
+        None,
+        ControlTimeout("a control request timed out"),
+    ]
+
+    result = await send(
+        saros, "mode", "vacuum", last={"fan": 102, "water": 240, "route": 304}
+    )
+
+    assert result.code == "partial"
+    # Only the suction went through: the water shown is still the robot's.
+    cleaning = saros.manager.live.cleaning
+    assert cleaning is not None
+    rows = {row.key: row.current for row in cleaning.settings}
+    assert saros.robot.sent[0] == ("set_custom_mode", [102])
+    assert (rows["fan"], rows["water"]) == (102, 235)

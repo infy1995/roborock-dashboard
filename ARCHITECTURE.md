@@ -207,7 +207,9 @@ update (`_on_update`): the newest source decides.
 
 The card's settings (`_cleaning`) show their own copy (`_shown_codes`, display
 only): the codes of our answer or of core's last successful update, whichever
-came last, with no time limit and untouched by a send. A slider model pushes an
+came last, with no time limit; a control's commands that went through set
+their codes there at once (`note_sent_values`), so the card shows the value just
+set until the robot's own comes. A slider model pushes an
 old water level (201-203, 208) after a change, which core's pinned
 `python-roborock` stores until its next poll (7.29.1, pull request 1067, drops
 such a push): `is_unresolvable_water_level` of `parsing/clean_modes.py` tells it, the
