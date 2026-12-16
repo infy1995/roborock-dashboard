@@ -58,6 +58,10 @@ export default defineConfig(({ command }) => ({
         'src/ui/obstacles.tsx': CRITICAL,
         // A tap on an obstacle asks the robot for its photo; star and delete from a pin.
         'src/ui/pin-viewer.tsx': CRITICAL,
+        // The one modal of the card: opening, closing, the clicks it ignores.
+        'src/ui/dialog.tsx': CRITICAL,
+        // The warnings and the notices of the controls, shared by Now and the sheet.
+        'src/ui/warnings.tsx': CRITICAL,
         // The one photo viewer: its guards, its focus, star and delete.
         'src/ui/media-viewer.tsx': CRITICAL,
         // The state around the pins and their view, shared by Now and History.

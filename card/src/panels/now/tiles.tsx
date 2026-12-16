@@ -12,9 +12,9 @@ import { capitalize, DASH, formatArea, formatDuration } from '../../format/value
 import type { Translate } from '../../i18n';
 import { FactList, PartRow, Stat, StatGrid } from '../../ui/blocks';
 import { StationButtons } from '../../ui/controls';
-import { Icon } from '../../ui/icon';
 import { Section } from '../../ui/section';
 import { sayOnChange } from '../../ui/said';
+import { WarningList, warningName } from '../../ui/warnings';
 
 /**
  * What heads the clean that runs: the room it cleans, "Zone cleaning" in a zone
@@ -130,15 +130,6 @@ export function Parts({ parts, t, language }: { parts: readonly Part[]; t: Trans
   );
 }
 
-function warningText(warning: Warning, t: Translate): string {
-  return 'key' in warning
-    ? t(`warning.${warning.key}`)
-    : t(`warning.${warning.error}_error`, { error: warning.text });
-}
-
-/** What a warning is in the log: its key, or which error it is. */
-const warningName = (warning: Warning) => ('key' in warning ? warning.key : `${warning.error} error`);
-
 /** The warnings, first in List (above the map on a phone). Nothing without one. */
 export function Warnings({
   warnings,
@@ -164,23 +155,7 @@ export function Warnings({
     // A named group, not a landmark (the one region of a page is what scrolls), and
     // no live role: a warning that lasts would be announced at every opening.
     <Section class="now-warnings part-warnings" warning role="group" aria-label={t('tiles.warnings')}>
-      <ul>
-        {warnings.map((warning) => {
-          const text = warningText(warning, t);
-          return (
-            <li key={text}>
-              <Icon name={'low' in warning ? 'lowBattery' : 'warning'} size={20} />
-              <span>{text}</span>
-            </li>
-          );
-        })}
-        {notices.map((text) => (
-          <li key={text} role="status">
-            <Icon name="warning" size={20} />
-            <span>{text}</span>
-          </li>
-        ))}
-      </ul>
+      <WarningList warnings={warnings} notices={notices} t={t} />
     </Section>
   );
 }
