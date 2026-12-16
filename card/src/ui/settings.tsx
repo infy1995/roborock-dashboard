@@ -33,26 +33,38 @@ export const KEY_WAIT_MS = 1000;
  * at 5, 15 and 25. A drag sends on release; keys move it here and send on
  * Enter, on leaving it, or a second after the last key, at most once for each
  * value it was moved to. While a call is pending it takes no change and shows
- * the robot's value; nothing is sent after it went.
+ * the robot's value; nothing is sent after it went. While a pointer presses it,
+ * a bubble over the thumb shows the step it stands on, and what it was moved to
+ * (`onDraft`) is the row's value until the robot's comes back.
  */
 function WaterSlider({
   group,
   name,
   disabled,
   onChoose,
+  onDraft,
 }: {
   group: SettingGroup;
   name: string;
   disabled: boolean;
   onChoose(value: string): void;
+  /** The text of the step it was moved to and not yet shown by the robot, or null. */
+  onDraft?(text: string | null): void;
 }) {
   const steps = group.options;
   const found = steps.findIndex((option) => option.value === group.pressed);
   // A value outside the steps (an old level) puts the thumb at the first step; no
   // value reported (a dash) is not outside: a click alone sends nothing then.
   const outside = found < 0 && group.reported;
-  const robot = Math.max(0, found);
+  // The step sent last, where the thumb stays while that call is pending and the
+  // robot's value is none of the steps.
+  const [parked, setParked] = useState<number | null>(null);
+  useLayoutEffect(() => setParked(null), [group.current]);
+  // The robot's step; none (no fill, the thumb not drawn) while its value is not one of the steps.
+  const robot = found >= 0 ? found : disabled && parked !== null ? parked : null;
   const [local, setLocal] = useState<number | null>(null);
+  // A press of a pointer on it is on: the bubble shows and the thumb has its ring.
+  const [held, setHeld] = useState(false);
   // Whether a key moved it since the last press of a pointer.
   const keyed = useRef(false);
   const wait = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -88,7 +100,21 @@ function WaterSlider({
     }
     pressing.current = false;
     setLocal(null);
+    setHeld(false);
   }, [group.current, disabled]);
+  // A release away from it (the browser sends no pointerup here then) ends the bubble too.
+  useEffect(() => {
+    if (!held) {
+      return;
+    }
+    const release = () => setHeld(false);
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    return () => {
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+    };
+  }, [held]);
   const send = (index: number) => {
     clearWait();
     const value = steps[index]?.value;
@@ -96,6 +122,7 @@ function WaterSlider({
       return;
     }
     sent.current = value;
+    setParked(index);
     onChoose(value);
   };
   /** Sends a step the keys moved it to, a second after the last key. */
@@ -106,14 +133,26 @@ function WaterSlider({
       send(next);
     }, KEY_WAIT_MS);
   };
-  const index = disabled || local === null ? robot : local;
+  const index = disabled || local === null ? (robot ?? 0) : local;
+  // No step to show: the slider is drawn without a thumb or fill until it is moved.
+  const unset = (disabled || local === null) && robot === null;
   const text = local === null || disabled ? group.valueText : steps[index].text;
+  const draft = local === null || disabled ? null : steps[local].text;
+  const told = useRef(onDraft);
+  told.current = onDraft;
+  useEffect(() => {
+    told.current?.(draft);
+  }, [draft]);
+  useEffect(() => () => told.current?.(null), []);
   const at = (position: number) => (steps.length > 1 ? (position / (steps.length - 1)) * 100 : 0);
   const marks = ['225', '235', '245']
     .map((value) => ({ value, position: steps.findIndex((option) => option.value === value) }))
     .filter(({ position }) => position >= 0);
   return (
-    <div class="setting-slider" style={{ '--fill': String(at(index) / 100) }}>
+    <div
+      class={`setting-slider${held && !disabled ? ' held' : ''}${unset ? ' unset' : ''}`}
+      style={{ '--fill': String(unset ? 0 : at(index) / 100) }}
+    >
       <input
         type="range"
         min={0}
@@ -132,12 +171,14 @@ function WaterSlider({
           // settled; nor does one of another button than the main one (a right click).
           pressing.current = !disabled && event.button === 0 && event.isPrimary;
           pressLost.current = disabled;
+          setHeld(pressing.current);
         }}
         onPointerCancel={() => {
           // A press the browser took back: what it moved is dropped, so no later release sends it.
           pressing.current = false;
           pressLost.current = true;
           setLocal(null);
+          setHeld(false);
         }}
         onPointerUp={(event) => {
           // A press that moved nothing fires no change: a click on the thumb at the
@@ -147,7 +188,12 @@ function WaterSlider({
           // the robot's own value ends as already set.
           // A release whose press began elsewhere sends nothing. Keys during the press
           // wait for its end and then send as keys do.
+          setHeld(false);
           if (!pressing.current) {
+            // A press that a push or a pending call ended shows the robot's value again.
+            if (pressLost.current) {
+              setLocal(null);
+            }
             return;
           }
           // No pending call here: one that became pending ended the press (the layout effect).
@@ -175,7 +221,7 @@ function WaterSlider({
           const input = event.currentTarget;
           if (disabled) {
             // It takes no change while a call is pending.
-            input.value = String(robot);
+            input.value = String(index);
             return;
           }
           const next = Number(input.value);
@@ -188,8 +234,11 @@ function WaterSlider({
         }}
         onChange={(event) => {
           // A pointer let go: the value applies at once.
+          setHeld(false);
           if (!disabled && !keyed.current && !pressLost.current) {
             send(Number(event.currentTarget.value));
+          } else if (pressLost.current) {
+            setLocal(null);
           }
         }}
         onBlur={() => {
@@ -198,6 +247,11 @@ function WaterSlider({
           }
         }}
       />
+      {held && !disabled && !unset && (
+        <span class="setting-bubble" aria-hidden="true">
+          {text}
+        </span>
+      )}
       <div class="setting-marks" aria-hidden="true">
         {marks.map(({ value, position }) => (
           <span key={value} style={{ left: `${at(position)}%` }}>
@@ -220,6 +274,7 @@ export function SettingChoice({
   disabled,
   pending,
   onChoose,
+  onDraft,
 }: {
   group: SettingGroup;
   /** The name of the choice where it has no label of its own (the row's). */
@@ -228,13 +283,15 @@ export function SettingChoice({
   /** The option chosen that waits for the vacuum, if it is of this setting. */
   pending: string | null;
   onChoose(value: string): void;
+  /** What the slider was moved to and the robot does not show yet (its text), or null. */
+  onDraft?(text: string | null): void;
 }) {
   const off = disabled || group.waiting;
   return (
     <div class={`setting-group${off ? ' off' : ''}${pending !== null ? ' pending' : ''}`}>
       {group.label !== null && <span class="setting-group-label">{group.label}</span>}
       {group.slider ? (
-        <WaterSlider group={group} name={group.label ?? name} disabled={off} onChoose={onChoose} />
+        <WaterSlider group={group} name={group.label ?? name} disabled={off} onChoose={onChoose} onDraft={onDraft} />
       ) : (
         <div class="setting-options" role="group" aria-label={group.label ?? name} aria-disabled={off || undefined}>
           {group.options.map((option) => (
@@ -304,6 +361,8 @@ export function SettingRows({
   }, [view.mode]);
 
   const [open, setOpen] = useState<RowId | null>(null);
+  // What the water slider was moved to: the row shows it until the robot's value comes.
+  const [draft, setDraft] = useState<string | null>(null);
   const items = useRef(new Map<RowId, HTMLElement>());
   const buttons = useRef(new Map<RowId, HTMLButtonElement>());
   // An open row that a push took away closes; a focus in it goes to Mode, what took
@@ -350,7 +409,7 @@ export function SettingRows({
           </span>,
           <span key="value" class="setting-value">
             {waits && <Spinner size={16} />}
-            {rowValue(row, waits ? pending : null)}
+            {(row.id === 'water' && isOpen && !waits && draft) || rowValue(row, waits ? pending : null)}
           </span>,
         ];
         return (
@@ -403,6 +462,7 @@ export function SettingRows({
                     name={row.label}
                     disabled={disabled}
                     pending={pending?.key === group.key ? pending.option : null}
+                    onDraft={group.slider ? setDraft : undefined}
                     onChoose={(value) => {
                       controls.choose(group.key, value);
                       // The slider stays open: it is moved, not tapped.

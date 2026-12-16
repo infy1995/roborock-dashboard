@@ -172,6 +172,19 @@ redraws a board only for a state it adds.
   The modes come in the order of the Roborock app's tabs (SmartPlan, Vac followed
   by Mop, Vac & Mop, Mop, Vacuum, Customize), under the names the card already
   uses elsewhere.
+- **The water slider being dragged** (`now-settings-wide`, "Water being
+  dragged", and the fourth screen of `now-settings-sheet-phone`): while the
+  thumb is pressed, by a mouse or a finger, the row's value (on a phone the
+  label "Water: ...") follows the thumb, and a bubble over the thumb shows the
+  same name and step ("Medium, 15"), so that a step can be picked under a
+  finger; the pressed thumb has a ring of the accent. Nothing is sent until it
+  is let go; let go without a change, the value is the robot's again. The
+  bubble is new (no block of the card has one): the raised surface and the
+  primary text, 12 px, over the thumb, above what lies over the track. While
+  the vacuum reports no water level, or an old level that is none of the steps
+  (`now-settings-wide`, "Water not reported"), the slider has no fill and no
+  thumb until it is pressed; after a send the thumb stays where it was let go
+  until the vacuum answers.
 - **The mode not read yet** (`now-settings-wide`): core's status cannot tell
   Vac followed by Mop from Vac & Mop, so on a robot that has Vac followed by Mop the card
   reads the mode when the settings are shown. Until the first answer the Mode
@@ -261,7 +274,7 @@ guard.
 | [now-docked-zones-wide](now-docked-zones-wide.html) | Now docked, zones | 1440×900 | `long-clean`, panel | now |
 | [now-docked-zones-phone](now-docked-zones-phone.html) | Now docked, zones, phone | 390 wide | `long-clean`, card | now |
 | [now-cleaning-rooms-wide](now-cleaning-rooms-wide.html) | Now, cleaning, the rooms of the clean | 1440×900 | none | later |
-| [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 1330 wide (three screens of 390×844) | none | later |
+| [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 1800 wide (four screens of 390×844) | none | later |
 | [now-settings-wide](now-settings-wide.html) | Now, the settings choice, wide and medium | 1440 wide | none for the guard (a board of many states); compared by hand with `settings` (made: a vacuum like the Saros, Vac & Mop), panel, its rows opened one by one; the other states by choices there and `settings-unknown`, `settings-readonly`, `settings-fails` (during a clean); the running rows `settings-cleaning` (the recorded clean, whose simulated vacuum has its own settings) | now |
 | [now-zones-fullscreen-phone](now-zones-fullscreen-phone.html) | Zones, full screen on a phone | 390×844 | none | later |
 | [now-controls-states-wide](now-controls-states-wide.html) | Now, the states of the controls | 1440 wide | none | later |

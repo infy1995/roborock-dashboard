@@ -889,6 +889,13 @@ describe('useControls: the settings', () => {
     expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: sending set_setting', 'fan');
   });
 
+  it('a step of the water slider is logged by its number, no other value', async () => {
+    await show();
+    await choose('water', '230');
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: sending set_setting (step %s)', 'water', 10);
+    expect(JSON.stringify(debug.mock.calls)).not.toContain('230');
+  });
+
   it('a mode sends the last values', async () => {
     // From SmartPlan the card shows no regular mode: the values kept go.
     await show({ cleaning: saros({ mode: 'smart_mode', settings: [] }) });

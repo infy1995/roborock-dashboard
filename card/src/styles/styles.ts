@@ -1933,6 +1933,7 @@ button.setting-row {
    tile's tint, filled in the primary colour up to the thumb (24px), with the
    app's marks under it, placed where the thumb's centre stands. */
 .setting-slider {
+  position: relative;
   padding: 8px 12px 0;
 }
 .setting-slider input {
@@ -1973,6 +1974,45 @@ button.setting-row {
   border: 0;
   border-radius: 50%;
   background: var(--primary-text-color);
+}
+/* Pressed by a pointer: the thumb has a ring of the primary colour, and a bubble
+   over its centre (as the marks are placed) shows the step it stands on. It lies
+   over what is above the track and takes no pointer. */
+.setting-slider.held input::-webkit-slider-thumb {
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary-color) 30%, transparent);
+}
+.setting-slider.held input::-moz-range-thumb {
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary-color) 30%, transparent);
+}
+/* No step to show (no value reported, or an old level outside the steps): no
+   fill and no thumb until it is moved; a press still lands where it is made. */
+.setting-slider.unset input::-webkit-slider-runnable-track {
+  background: var(--rr-tile);
+}
+.setting-slider.unset input::-moz-range-track {
+  background: var(--rr-tile);
+}
+.setting-slider.unset input::-webkit-slider-thumb {
+  opacity: 0;
+}
+.setting-slider.unset input::-moz-range-thumb {
+  opacity: 0;
+}
+.setting-bubble {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: calc(24px + (100% - 48px) * var(--fill));
+  transform: translate(-50%, -100%);
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--rr-card) 85%, var(--primary-text-color));
+  color: var(--primary-text-color);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 50%);
+  pointer-events: none;
 }
 .setting-marks {
   position: relative;

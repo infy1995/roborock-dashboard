@@ -134,11 +134,14 @@ row opens its choice right under it, one row at a time, and a tap on an option
 applies it at once: the card sends it to the vacuum through the integration's
 control command, and nothing is sent before you tap. The water of a vacuum with
 the app's slider is a slider of 30 steps with the marks 5, 15 and 25: a drag
-sends the step where you let go (with an old water level outside the slider,
-the thumb stands at its first step, and a click there chooses that step; while
-the vacuum reports no water level, a click alone chooses nothing); with
+sends the step where you let go. While the vacuum reports no water level, or
+an old level outside the slider, the slider shows no thumb and no fill: a
+click puts the thumb where you click and chooses that step; with
 the keyboard, arrows move it and the step is sent a second after the last key,
-or at once on Enter or when the slider loses the focus. A tap on the option
+or at once on Enter or when the slider loses the focus. While you drag it, a
+bubble over the thumb and the Water row show the step under it ("Medium, 15"),
+so that you can stop on the one you want; a drag that sends nothing (the
+vacuum's value changed meanwhile) shows the vacuum's value again. A tap on the option
 already chosen sends nothing. A phone does not show the settings yet.
 
 - **SmartPlan** and **Customize** set suction, water, passes and route

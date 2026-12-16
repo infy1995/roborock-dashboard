@@ -599,7 +599,13 @@ export function useControls(
       // card shows them now (the read may have brought newer ones), not as they were
       // at the tap, and without waiting for the card to have kept them.
       const call = settingCall(key, option, rememberLast(at.settings.last?.() ?? {}, at.settings.cleaning));
-      console.debug('roborock-dashboard-card: control %s: sending set_setting', key);
+      // A step of the water slider (221 to 250) is logged as its number, 1 to 30; no other value.
+      const step = key === 'water' ? Number(option) - 220 : NaN;
+      if (step >= 1 && step <= 30) {
+        console.debug('roborock-dashboard-card: control %s: sending set_setting (step %s)', key, step);
+      } else {
+        console.debug('roborock-dashboard-card: control %s: sending set_setting', key);
+      }
       sendControl(at.hass, at.entityId, call).then((answer) => {
         started.current.delete(mine.id);
         const done = latest.current;

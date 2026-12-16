@@ -355,6 +355,98 @@ describe('the water slider', () => {
     return { root, input: slider(root), controls };
   }
 
+  const bubble = (root: ParentNode) => root.querySelector('.setting-bubble')?.textContent ?? null;
+  const rowValue = (root: ParentNode) => rowButton(root, 'Water').querySelector('.setting-value')!.textContent;
+  const held = (root: ParentNode) => root.querySelector('.setting-slider')!.classList.contains('held');
+
+  it('while pressed, a bubble over the thumb and the row show the step it stands on', async () => {
+    const { root, input, controls } = await water();
+    expect([bubble(root), held(root), rowValue(root)]).toEqual([null, false, 'Low, 5']);
+    await fire(input, 'pointerdown');
+    expect([bubble(root), held(root), rowValue(root)]).toEqual(['Low, 5', true, 'Low, 5']);
+    await move(input, 14);
+    expect([bubble(root), rowValue(root), input.getAttribute('aria-valuetext')]).toEqual(['Medium, 15', 'Medium, 15', 'Medium, 15']);
+    await fire(input, 'pointerup');
+    expect([bubble(root), held(root)]).toEqual([null, false]);
+    expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '235');
+    // Sent: the row keeps the step until the robot's value comes.
+    expect(rowValue(root)).toBe('Medium, 15');
+    await again(withRow(saros(), 'water', { current: 235 }), controls);
+    expect(rowValue(root)).toBe('Medium, 15');
+  });
+
+  it('the row shows the robot\x27s value again after a cancelled press or a push', async () => {
+    const controls = controlsOf();
+    const { root, input } = await water(controls);
+    await fire(input, 'pointerdown');
+    await move(input, 14);
+    await fire(input, 'pointercancel');
+    expect([bubble(root), held(root), rowValue(root)]).toEqual([null, false, 'Low, 5']);
+    // A push in the middle of a drag: the rest of it moves the thumb, the row keeps the robot's value once it ends.
+    await fire(input, 'pointerdown');
+    await move(input, 14);
+    await again(withRow(saros(), 'water', { current: 245 }), controls);
+    expect([bubble(root), rowValue(root)]).toEqual([null, 'High, 25']);
+    await move(input, 20);
+    expect(rowValue(root)).toBe('Moderate, 21');
+    // Let go away from it: the browser sends it no pointerup, only the change.
+    await act(() => void window.dispatchEvent(new MouseEvent('pointerup')));
+    await fire(input, 'change');
+    expect(rowValue(root)).toBe('High, 25');
+    expect(controls.choose).not.toHaveBeenCalled();
+  });
+
+  it('a release away from the slider ends the bubble; keys move the row\x27s value without one', async () => {
+    const { root, input } = await water();
+    await fire(input, 'pointerdown');
+    expect(bubble(root)).not.toBeNull();
+    await act(() => void window.dispatchEvent(new MouseEvent('pointerup')));
+    expect(bubble(root)).toBeNull();
+    await key(input, 'ArrowRight');
+    await move(input, 5);
+    expect([bubble(root), rowValue(root)]).toEqual([null, 'Low, 6']);
+  });
+
+  it('a value that is none of the steps draws no thumb or fill, and no bubble until it is moved', async () => {
+    const controls = controlsOf();
+    for (const current of [null, 201]) {
+      const root = await show(withRow(saros(), 'water', { current }), controls);
+      await open(root, 'Water');
+      const box = root.querySelector<HTMLElement>('.setting-slider')!;
+      expect([box.classList.contains('unset'), box.style.getPropertyValue('--fill')]).toEqual([true, '0']);
+      await fire(slider(root), 'pointerdown');
+      expect(bubble(root)).toBeNull();
+      await fire(slider(root), 'pointercancel');
+      document.body.replaceChildren();
+    }
+    const root = await show(withRow(saros(), 'water', { current: 201 }), controls);
+    await open(root, 'Water');
+    const input = slider(root);
+    await fire(input, 'pointerdown');
+    await move(input, 14);
+    expect([root.querySelector('.setting-slider')!.classList.contains('unset'), bubble(root)]).toEqual([false, 'Medium, 15']);
+    await fire(input, 'pointerup');
+    expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '235');
+    // While that call is pending the thumb stays where it was let go.
+    await again(withRow(saros(), 'water', { current: 201 }), { ...controls, settingsDisabled: true });
+    expect([slider(root).value, root.querySelector('.setting-slider')!.classList.contains('unset')]).toEqual(['14', false]);
+    // It went without a change of the robot's value: nothing to show again.
+    await again(withRow(saros(), 'water', { current: 201 }), controls);
+    expect(root.querySelector('.setting-slider')!.classList.contains('unset')).toBe(true);
+  });
+
+  it('no bubble while a call is pending, nor for another button than the main one', async () => {
+    const open_ = await water();
+    // Another setting was sent meanwhile: the rows wait.
+    await again(saros(), { ...open_.controls, settingsDisabled: true });
+    await fire(slider(open_.root), 'pointerdown');
+    expect([bubble(open_.root), held(open_.root)]).toEqual([null, false]);
+    document.body.replaceChildren();
+    const { root, input } = await water();
+    await fire(input, 'pointerdown', { button: 2 });
+    expect(bubble(root)).toBeNull();
+  });
+
   it('draws the steps with the marks of the app', async () => {
     const { root, input } = await water();
     expect([input.min, input.max, input.value]).toEqual(['0', '29', '4']);

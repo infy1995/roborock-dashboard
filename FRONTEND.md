@@ -625,8 +625,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   wait, so nothing keyed is sent during a drag, and
   nothing is sent after an unmount. A press that moves nothing fires no change
   (a click on the thumb, a drag back to where it started): its release sends
-  the step shown when the keys or a drag moved it, and the first step where a
-  value outside the steps put the thumb; `sent` keeps the change that may
+  the step shown when the keys or a drag moved it, and the first step on a
+  click there while the value is outside the steps; `sent` keeps the change that may
   follow from sending twice. Only the release (or the change) of a press of
   the main button that began on the slider, while no call was pending, sends;
   a push or a call becoming pending ends the press, so the rest of that drag
@@ -634,6 +634,19 @@ are the rules of the controls, which the pull requests that add them keep; where
   also by a change after it. Keys during a press start their wait only when the
   press ends, and Enter during a press sends nothing.
   No value reported (a dash) is not outside: a click alone sends nothing.
+  While a press of the main button is on (not while a call is pending), a
+  bubble over the thumb (`.setting-bubble`, the pressed chip's surface, 12 px,
+  over what lies above the track) shows the step it stands on in the words of
+  the row ("Medium, 15"), and the thumb has a ring of the primary colour; the
+  release, a cancel, a push or a release away from it ends them. The Water row
+  shows the step the slider was moved to (by a pointer or keys) until the
+  robot's value comes; a press that ends without a send (cancelled, or ended
+  by a push or a pending call) shows the robot's value again.
+  `aria-valuetext` is that text too. While the robot's value is none of the
+  steps (not reported, or an old level), the slider has no fill and no thumb
+  (`.unset`, the boards' "Water not reported") and no bubble until it is
+  moved; after a send the thumb stays on the step sent while that call is
+  pending.
   While a call is pending it takes no change and shows the robot's value. A
   chip's `aria-pressed` is the vacuum's value; the pending option has the ring.
 - **A choice that waited for the read** is checked again against the read's
