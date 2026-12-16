@@ -43,10 +43,13 @@ function WaterSlider({
   disabled,
   onChoose,
   onDraft,
+  pending = null,
 }: {
   group: SettingGroup;
   name: string;
   disabled: boolean;
+  /** The option of this setting that waits for the vacuum, if any. */
+  pending?: string | null;
   onChoose(value: string): void;
   /** The text of the step it was moved to and not yet shown by the robot, or null. */
   onDraft?(text: string | null): void;
@@ -65,7 +68,8 @@ function WaterSlider({
       setParked(null);
     }
   }, [disabled]);
-  const shownParked = disabled && parked !== null;
+  // Only while the call pending is that step: a choice that `choose` turned down parks nothing.
+  const shownParked = disabled && parked !== null && pending === steps[parked]?.value;
   // The step shown without a move of its own; none (no fill, the thumb not drawn)
   // while the robot's value is not one of the steps.
   const robot = shownParked ? parked : found >= 0 ? found : null;
@@ -299,7 +303,7 @@ export function SettingChoice({
     <div class={`setting-group${off ? ' off' : ''}${pending !== null ? ' pending' : ''}`}>
       {group.label !== null && <span class="setting-group-label">{group.label}</span>}
       {group.slider ? (
-        <WaterSlider group={group} name={group.label ?? name} disabled={off} onChoose={onChoose} onDraft={onDraft} />
+        <WaterSlider group={group} name={group.label ?? name} disabled={off} onChoose={onChoose} onDraft={onDraft} pending={pending} />
       ) : (
         <div class="setting-options" role="group" aria-label={group.label ?? name} aria-disabled={off || undefined}>
           {group.options.map((option) => (

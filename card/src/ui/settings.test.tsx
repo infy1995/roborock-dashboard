@@ -428,7 +428,7 @@ describe('the water slider', () => {
     await fire(input, 'pointerup');
     expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '235');
     // While that call is pending the thumb stays where it was let go.
-    await again(withRow(saros(), 'water', { current: 201 }), { ...controls, settingsDisabled: true });
+    await again(withRow(saros(), 'water', { current: 201 }), { ...controls, settingsDisabled: true, pendingSetting: { key: 'water', option: '235' } });
     expect([slider(root).value, root.querySelector('.setting-slider')!.classList.contains('unset')]).toEqual(['14', false]);
     // It went without a change of the robot's value: nothing to show again.
     await again(withRow(saros(), 'water', { current: 201 }), controls);
@@ -442,13 +442,37 @@ describe('the water slider', () => {
     await move(input, 24);
     await fire(input, 'pointerup');
     expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '245');
-    await again(saros(), { ...controls, settingsDisabled: true });
+    await again(saros(), { ...controls, settingsDisabled: true, pendingSetting: { key: 'water', option: '245' } });
     expect([slider(root).value, slider(root).getAttribute('aria-valuetext')]).toEqual(['24', 'High, 25']);
     // It failed: the robot's step again, and another call pending later keeps it there.
     await again(saros(), controls);
     expect(slider(root).value).toBe('4');
     await again(saros(), { ...controls, settingsDisabled: true });
     expect([slider(root).value, slider(root).getAttribute('aria-valuetext')]).toEqual(['4', 'Low, 5']);
+  });
+
+  it('a step that the controls turned down is not kept when another call is pending', async () => {
+    // `choose` sends nothing (as when the rows changed meanwhile): no call of the water is pending.
+    const controls = controlsOf();
+    const { root, input } = await water(controls);
+    await fire(input, 'pointerdown');
+    await move(input, 24);
+    await fire(input, 'pointerup');
+    await again(saros(), { ...controls, settingsDisabled: true, pendingSetting: { key: 'fan', option: '102' } });
+    expect([slider(root).value, slider(root).getAttribute('aria-valuetext')]).toEqual(['4', 'Low, 5']);
+  });
+
+  it('a new value of the robot while the step sent is still pending shows that value', async () => {
+    const controls = controlsOf();
+    const { root, input } = await water(controls);
+    await fire(input, 'pointerdown');
+    await move(input, 24);
+    await fire(input, 'pointerup');
+    const waiting = { ...controls, settingsDisabled: true, pendingSetting: { key: 'water' as const, option: '245' } };
+    await again(saros(), waiting);
+    expect(slider(root).value).toBe('24');
+    await again(withRow(saros(), 'water', { current: 235 }), waiting);
+    expect(slider(root).value).toBe('14');
   });
 
   it('keys after a press that a push ended send the step they moved to', async () => {
