@@ -927,6 +927,53 @@ describe('useControls: the settings', () => {
     expect(latest!.pendingSetting).toBeNull();
   });
 
+  it('a tap during a read that showed another value is still sent once, and waits for its own', async () => {
+    let settle!: () => void;
+    const read = new Promise<void>((resolve) => (settle = resolve));
+    await show({ reading: () => read });
+    await choose('fan', '102');
+    // The read's answer moves the suction, but not to the option chosen.
+    await again({ reading: () => read, cleaning: withFan(103) });
+    expect(latest!.pendingSetting).toEqual({ key: 'fan', option: '102' });
+    await act(async () => {
+      settle();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(sent()).toEqual([expect.objectContaining({ setting: 'fan', option: '102' })]);
+    await answer(0, { code: 'ok' });
+    // The value the read showed is where it is followed from: it stays pending until that changes.
+    await again({ reading: () => null, cleaning: withFan(103) });
+    expect(latest!.pendingSetting).toEqual({ key: 'fan', option: '102' });
+    await again({ reading: () => null, cleaning: withFan(102) });
+    expect(latest!.pendingSetting).toBeNull();
+    expect(sent()).toHaveLength(1);
+  });
+
+  it('a tap during a read is dropped when the mode the read told does not offer it', async () => {
+    let settle!: () => void;
+    const read = new Promise<void>((resolve) => (settle = resolve));
+    await show({ reading: () => read });
+    await choose('route', '304');
+    // The read tells SmartPlan, which offers no route.
+    await again({ reading: () => read, cleaning: saros({ mode: 'smart_mode', settings: [] }) });
+    await act(async () => {
+      settle();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(sent()).toEqual([]);
+    expect(latest!.pendingSetting).toBeNull();
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: not sent, the card or the state changed', 'route');
+  });
+
+  it('two taps before a render send once', async () => {
+    await show();
+    await act(() => {
+      latest!.choose('fan', '102');
+      latest!.choose('water', '230');
+    });
+    expect(sent()).toEqual([expect.objectContaining({ setting: 'fan', option: '102' })]);
+  });
+
   it('a tap during a read is not sent once the card or the state changed', async () => {
     let settle!: () => void;
     const read = new Promise<void>((resolve) => (settle = resolve));

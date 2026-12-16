@@ -47,10 +47,10 @@ function WaterSlider({
   onChoose(value: string): void;
 }) {
   const steps = group.options;
-  const robot = Math.max(
-    0,
-    steps.findIndex((option) => option.value === group.pressed),
-  );
+  const found = steps.findIndex((option) => option.value === group.pressed);
+  // A value outside the steps (an old level) puts the thumb at the first step.
+  const outside = found < 0;
+  const robot = Math.max(0, found);
   const [local, setLocal] = useState<number | null>(null);
   // Whether a key moved it since the last press of a pointer.
   const keyed = useRef(false);
@@ -105,7 +105,17 @@ function WaterSlider({
         aria-valuetext={text}
         aria-disabled={disabled || undefined}
         onPointerDown={() => {
+          // A pointer ends what the keys started: nothing keyed is sent in the middle of a drag.
+          clearWait();
+          sent.current = null;
           keyed.current = false;
+        }}
+        onPointerUp={(event) => {
+          // With a value outside the steps the thumb stands at the first step, so a
+          // click there changes nothing that a change would report: it is sent here.
+          if (outside && !disabled && !keyed.current && Number(event.currentTarget.value) === 0) {
+            send(0);
+          }
         }}
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
@@ -190,7 +200,7 @@ export function SettingChoice({
               key={option.value}
               type="button"
               class="setting-option"
-              aria-pressed={option.value === (pending ?? group.pressed)}
+              aria-pressed={option.value === group.pressed}
               aria-disabled={off || undefined}
               aria-busy={option.value === pending || undefined}
               onClick={() => {

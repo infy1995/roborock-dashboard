@@ -269,6 +269,18 @@ describe('the setting rows', () => {
     expect(root.querySelectorAll('.control-spinner')).toHaveLength(1);
   });
 
+  it('the pending option has the ring, the pressed one stays the vacuum\x27s value', async () => {
+    const root = await show(saros());
+    await open(root, 'Suction');
+    await again(
+      saros(),
+      controlsOf('docked', undefined, { pendingSetting: { key: 'fan', option: '101' }, settingsDisabled: true, busy: true }),
+    );
+    expect(chip(root, 'Quiet').getAttribute('aria-pressed')).toBe('false');
+    expect(chip(root, 'Quiet').getAttribute('aria-busy')).toBe('true');
+    expect(chip(root, 'Max').getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('tells whether the rows can be seen, and that they went', async () => {
     const shown = vi.fn();
     await show(saros(), controlsOf(), shown);
@@ -335,6 +347,29 @@ describe('the water slider', () => {
     expect(slider(target)).not.toBeNull();
     await wait(KEY_WAIT_MS * 2);
     expect(controls.choose).toHaveBeenCalledTimes(1);
+  });
+
+  it('a pointer ends the keys\x27 wait: nothing keyed is sent in the middle of a drag', async () => {
+    const { input, controls } = await water();
+    await key(input, 'ArrowRight');
+    await move(input, 5);
+    await fire(input, 'pointerdown');
+    await move(input, 8);
+    await wait(KEY_WAIT_MS * 2);
+    expect(controls.choose).not.toHaveBeenCalled();
+    await fire(input, 'change');
+    expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '229');
+    // A drag back to a value the keys sent before is sent again on release.
+    await key(input, 'ArrowLeft');
+    await move(input, 7);
+    await key(input, 'Enter');
+    await fire(input, 'pointerdown');
+    await fire(input, 'change');
+    expect(vi.mocked(controls.choose).mock.calls).toEqual([
+      ['water', '229'],
+      ['water', '228'],
+      ['water', '228'],
+    ]);
   });
 
   it('keyboard steps send after a second, at once on Enter or blur', async () => {
@@ -445,5 +480,50 @@ describe('the water slider', () => {
     await open(root, 'Water');
     expect(slider(root).value).toBe('0');
     expect(slider(root).getAttribute('aria-valuetext')).toBe('Mild');
+  });
+
+  it('with an old value outside the slider a click on the first step sends it', async () => {
+    const old = withRow(saros(), 'water', { current: 201 });
+    const controls = controlsOf();
+    const root = await show(old, controls);
+    await open(root, 'Water');
+    // A click on the first step, where the thumb stands: no change comes, the release sends it.
+    await fire(slider(root), 'pointerdown');
+    await fire(slider(root), 'pointerup');
+    expect(vi.mocked(controls.choose).mock.calls).toEqual([['water', '221']]);
+    // A drag released elsewhere: the change sends that step, the release nothing.
+    const other = controlsOf();
+    const again_ = await show(old, other);
+    await open(again_, 'Water');
+    const input = slider(again_);
+    await fire(input, 'pointerdown');
+    await move(input, 3);
+    await fire(input, 'pointerup');
+    await fire(input, 'change');
+    expect(vi.mocked(other.choose).mock.calls).toEqual([['water', '224']]);
+  });
+
+  it('a release on the step shown sends nothing where the value is a step, after keys or while pending', async () => {
+    const { input, controls } = await water();
+    input.value = '0';
+    await fire(input, 'pointerdown');
+    await fire(input, 'pointerup');
+    expect(controls.choose).not.toHaveBeenCalled();
+    // An old value: not after keys moved it, nor while a call is pending.
+    const old = withRow(saros(), 'water', { current: 201 });
+    const keyed = controlsOf();
+    const root = await show(old, keyed);
+    await open(root, 'Water');
+    await key(slider(root), 'ArrowRight');
+    await move(slider(root), 0);
+    await fire(slider(root), 'pointerup');
+    expect(keyed.choose).not.toHaveBeenCalled();
+    const pending = controlsOf('docked', undefined, { settingsDisabled: true, busy: true });
+    const shown = await show(old, controlsOf());
+    await open(shown, 'Water');
+    await again(old, pending);
+    await fire(slider(shown), 'pointerdown');
+    await fire(slider(shown), 'pointerup');
+    expect(pending.choose).not.toHaveBeenCalled();
   });
 });

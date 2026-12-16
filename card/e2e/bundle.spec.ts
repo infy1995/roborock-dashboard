@@ -107,14 +107,15 @@ test('the built bundle shows a card', async ({ page }) => {
   // The argument, not the text: Playwright leaves the `%s` of the message in it.
   const said = info.find((message) => message.text().startsWith('Roborock Dashboard card '));
   expect(await said?.args()[1]?.jsonValue(), 'the version in the console').toBe(version);
-  // The last clean was not opened: the robot must not be asked for it.
+  // The last clean was not opened: the robot must not be asked for it. Besides
+  // the read of the cleaning settings nothing else is asked: no control on mount.
   expect(
     await page.evaluate(() =>
       (window as { requests?: { type: string }[] }).requests!.filter(
-        (request) => request.type === 'roborock_dashboard/record',
+        (request) => request.type !== 'roborock_dashboard/read_cleaning',
       ),
     ),
-    'records asked for',
+    'commands asked for',
   ).toEqual([
     {
       type: 'roborock_dashboard/record',

@@ -568,7 +568,15 @@ export function useControls(
       // Not after the card went, nor for another vacuum than the one tapped, nor
       // once the state or the connection moved on while it waited for the read.
       const kept = at.calls.find((one) => one.id === mine.id);
-      if (!mounted.current || at.entityId !== now.entityId || (kept ? !at.callHolds(kept) : seen.current.has(mine.id))) {
+      // A choice that waited is checked again against what the read showed: the
+      // mode it told may not offer that option.
+      const gone = mine.waiting && !(at.settings.cleaning && choosable(at.settings.cleaning, key, option));
+      if (
+        !mounted.current ||
+        at.entityId !== now.entityId ||
+        gone ||
+        (kept ? !at.callHolds(kept) : seen.current.has(mine.id))
+      ) {
         started.current.delete(mine.id);
         console.debug('roborock-dashboard-card: control %s: not sent, the card or the state changed', key);
         drop(mine.id);

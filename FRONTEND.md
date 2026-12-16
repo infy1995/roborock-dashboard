@@ -611,9 +611,14 @@ are the rules of the controls, which the pull requests that add them keep; where
   only); SmartPlan and Customize send none.
 - **The water slider** sends on release of a pointer; keys move it and send on
   Enter, on blur or 1 s after the last key, at most once per value; a push
-  that changes its value, a call that becomes pending and an unmount clear that
-  wait, and nothing is sent after an unmount. While a call is pending it takes
-  no change and shows the robot's value.
+  that changes its value, a call that becomes pending, a press of a pointer and
+  an unmount clear that wait, so nothing keyed is sent during a drag, and
+  nothing is sent after an unmount. A value outside its steps puts the thumb at
+  the first step, which a release there sends (no change event reports it).
+  While a call is pending it takes no change and shows the robot's value. A
+  chip's `aria-pressed` is the vacuum's value; the pending option has the ring.
+- **A choice that waited for the read** is checked again against the read's
+  answer when it settles: one the mode told does not offer is not sent.
 - **Where the section stops.** In an error the section shows the rows dimmed
   above its note; while the vacuum is unavailable or has no state, nothing,
   rows included, whatever settings are still held, and no read.

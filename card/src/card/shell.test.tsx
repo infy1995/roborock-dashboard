@@ -1298,11 +1298,13 @@ describe('the cleaning settings of the shell', () => {
     state = 'docked',
     panels: readonly PanelDef[] = PANELS,
     live: object = liveActive,
+    callService?: Hass['callService'],
   ) {
     const fake = fakeConnection();
     const calls: { type: string }[] = [];
     const hass = fakeHass({
       connection: fake.connection,
+      ...(callService ? { callService } : {}),
       callWS: <T,>(message: object) => {
         calls.push(message as { type: string });
         return Promise.resolve((message as { type: string }).type === READ ? { read: 'busy', cleaning: null } : ({ code: 'ok' } as T)) as Promise<T>;
@@ -1322,8 +1324,62 @@ describe('the cleaning settings of the shell', () => {
     );
     // The live example has Vac followed by Mop: the card reads its mode while the rows show.
     await settle(() => fake.latest('live').send({ ...live, active: false, state: 'charging' }));
-    return { root, calls };
+    return { root, calls, fake };
   }
+  const reads = (calls: { type: string }[]) => calls.filter((call) => call.type === READ).length;
+  // The live example with one setting moved: a change the card reads the mode on.
+  const moved = (key: string, by: number) => {
+    const cleaning = (liveActive as unknown as LivePayload).cleaning!;
+    return {
+      ...liveActive,
+      active: false,
+      state: 'charging',
+      cleaning: {
+        ...cleaning,
+        settings: cleaning.settings.map((row) => (row.key === key ? { ...row, current: Number(row.current) + by } : row)),
+      },
+    };
+  };
+
+  it('a change of the settings reads again, not while a call of either path is pending', async () => {
+    const free = await showSettings();
+    expect(reads(free.calls)).toBe(1);
+    await settle(() => free.fake.latest('live').send(moved('water', 1)));
+    expect(reads(free.calls)).toBe(2);
+    document.body.replaceChildren();
+
+    // A button's call that core has not answered.
+    const service = vi.fn(() => new Promise<void>(() => {})) as unknown as Hass['callService'];
+    const pressed = await showSettings(undefined, 'docked', PANELS, liveActive, service);
+    const clean = [...pressed.root.querySelectorAll<HTMLButtonElement>('button')].find((one) =>
+      one.querySelector('.control-label')?.textContent?.startsWith('Clean: whole home'),
+    )!;
+    await settle(() => clean.click());
+    expect(service).toHaveBeenCalledTimes(1);
+    await settle(() => pressed.fake.latest('live').send(moved('water', 1)));
+    expect(reads(pressed.calls)).toBe(1);
+    document.body.replaceChildren();
+
+    // A setting that waits for its value.
+    const chosen = await showSettings();
+    const suction = [...chosen.root.querySelectorAll<HTMLButtonElement>('button.setting-row')].find(
+      (one) => one.querySelector('.setting-label')?.textContent === 'Suction',
+    )!;
+    await settle(() => suction.click());
+    const other = [...chosen.root.querySelectorAll<HTMLButtonElement>('.setting-option')].find(
+      (one) => one.getAttribute('aria-pressed') === 'false',
+    )!;
+    await settle(() => other.click());
+    expect(chosen.calls.filter((call) => call.type === 'roborock_dashboard/control')).toHaveLength(1);
+    await settle(() => chosen.fake.latest('live').send(moved('water', 1)));
+    expect(reads(chosen.calls)).toBe(1);
+  });
+
+  it('reads nothing while the vacuum is in error', async () => {
+    const { root, calls } = await showSettings(undefined, 'error');
+    expect(root.querySelector('.setting-rows')).not.toBeNull();
+    expect(reads(calls)).toBe(0);
+  });
 
   it('controls false reads nothing and shows no rows', async () => {
     const { root, calls } = await showSettings(false);
