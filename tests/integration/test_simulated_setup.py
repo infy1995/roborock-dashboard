@@ -27,7 +27,7 @@ from roborock.roborock_typing import RoborockCommand
 from roborock.testing import V1VacuumSimulator
 
 from custom_components.roborock_dashboard.manager import async_get_managers
-from tests.sim.commands import READ_ONLY, WRITES, check_received
+from tests.sim.commands import CONTROL_WRITES, READ_ONLY, WRITES, check_received
 from tests.sim.core import SEAMS, Simulated
 from tests.sim.house import OFFICE
 from tests.sim.script import RoomSettings, Script
@@ -156,12 +156,15 @@ async def test_write_outside_the_allowlist_fails(
     finally:
         unsubscribe()
         vacuum.close()
-    # Only the three that core sends for the card's start, pause and dock.
+    # The three that core sends for the card's start, pause and dock, and the
+    # writes of our allowlist.
     assert {
         "app_start": frozenset({"core on tap"}),
         "app_pause": frozenset({"core on tap"}),
         "app_charge": frozenset({"core on tap"}),
+        **dict.fromkeys(CONTROL_WRITES, frozenset({"ours"})),
     } == WRITES
+    assert "app_stop" not in WRITES
     with pytest.raises(AssertionError, match=r"reached the robot: \['app_stop'\]"):
         check_received(vacuum)
     # A write that is listed passes.

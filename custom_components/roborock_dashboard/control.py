@@ -8,8 +8,10 @@ them. Anything else is answered ``not_allowed`` and sends nothing. This module
 validates and builds; the manager's control slot decides when, and
 ``source.py`` sends. It has no Home Assistant I/O of its own.
 
-Nothing is in the allowlist yet: each row comes with its own pull request, the
-owner's yes on it, and its pins here and in ``tests/sim/commands.py``.
+Each row comes with its own pull request, the owner's yes on it, and its pins
+in ``tests/integration/test_control.py`` and ``tests/sim/commands.py``. The rows
+now: ``set_setting`` (the cleaning settings and the passes, as the Roborock app
+sends them; the rules are those of ``parsing/clean_modes.py``).
 """
 
 from __future__ import annotations
@@ -18,9 +20,26 @@ import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Final, Literal
+from typing import TYPE_CHECKING, Final, Literal, cast
 
+from .activity import read_attr
+from .const import SEQUENCE_FRESH_SECONDS
+from .live import cleaning_values
 from .manager import ControlSlotRefusal
+from .parsing.clean_modes import (
+    APP_MODE_ORDER,
+    SEQUENCE_COMMAND,
+    VAC_THEN_MOP,
+    AppMode,
+    CleanStatus,
+    SettingKey,
+    get_app_mode,
+    get_app_modes,
+    get_mode_button_codes,
+    get_mode_button_commands,
+    get_setting_options,
+    has_vac_then_mop,
+)
 from .source import ControlAnswerError, ControlFeatures, ControlTimeout
 from .util import short_id
 
@@ -38,6 +57,7 @@ __all__ = [
     "ControlRefused",
     "ControlResult",
     "RefusalReason",
+    "SequenceNeeded",
     "async_control",
 ]
 
@@ -65,7 +85,6 @@ type ControlCode = Literal[
 # Why a rule refused a request; only with ``refused``.
 type RefusalReason = Literal[
     "map_changed",
-    "locked",
     "not_offered",
     "custom_per_room",
     "robot_busy",
@@ -83,13 +102,17 @@ class ControlContext:
     """What a rule checks a request against: the robot as core reports it now.
 
     ``status`` is core's status trait, ``map_flag`` the current map (``None``
-    without one), ``cleaning`` the live cleaning settings once they are read.
+    without one), ``sequence`` the robot's cleaning sequence (``seq_type``) if
+    it was read a moment ago, else ``None``, and ``answer`` our own
+    ``get_status`` of a moment ago, while no control sent anything since and
+    no core update came.
     """
 
     features: ControlFeatures
     status: object
     map_flag: int | None
-    cleaning: object | None = None
+    sequence: int | None = None
+    answer: CleanStatus | None = None
 
 
 @dataclass(frozen=True)
@@ -98,16 +121,13 @@ class CommandRule:
 
     ``sends``: the robot commands the row may send; a build that makes any
     other is not sent. ``build`` checks the request against the context and
-    returns the commands in order, or raises ``ControlRefused``.
+    returns the commands in order, or raises ``ControlRefused``, or
+    ``SequenceNeeded`` when it needs the robot's cleaning sequence read first.
     """
 
     action: str
     sends: frozenset[str]
     build: Callable[[ControlContext, Mapping[str, object]], list[RobotCommand]]
-
-
-# The allowlist, by action: empty, nothing may be written yet.
-COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType({})
 
 
 class ControlRefused(Exception):
@@ -116,6 +136,174 @@ class ControlRefused(Exception):
     def __init__(self, reason: RefusalReason) -> None:
         super().__init__(reason)
         self.reason: RefusalReason = reason
+
+
+class SequenceNeeded(Exception):
+    """A rule needs the robot's cleaning sequence, which is not known now."""
+
+
+class AlreadySet(Exception):
+    """The robot already is as the request asks: nothing is sent."""
+
+
+# The states in which the app offers no change of a setting: the robot updates,
+# builds a map, is in error, offline, shutting down, locked, driven by hand or
+# by remote, going to a spot, in a voice call, stopping the air drying or in
+# its egg state; and while it is being located (``is_locating``, below). An
+# unknown state is refused too: a code the library does not know (tidying up,
+# for one) is ``unknown``.
+_BUSY_STATES: Final = frozenset(
+    {
+        "unknown",
+        "error",
+        "shutting_down",
+        "updating",
+        "remote_control_active",
+        "manual_mode",
+        "going_to_target",
+        "in_call",
+        "mapping",
+        "device_offline",
+        "locked",
+        "air_drying_stopping",
+        "egg_attack",
+    }
+)
+# The command of each single setting, as the app sends it on the Saros 10R
+# (the owner-approved rule: one setting with its own command, on every model).
+_SINGLE_COMMANDS: Final[dict[str, str]] = {
+    "fan": "set_custom_mode",
+    "water": "set_water_box_custom_mode",
+    "route": "set_mop_mode",
+}
+PASSES_COMMAND: Final = "set_clean_repeat_times"
+
+
+def _code(option: object) -> int:
+    """A code or a pass count of a request: digits only, as the card sends it."""
+    if not (isinstance(option, str) and option.isascii() and option.isdecimal()):
+        raise ControlRefused("not_offered")
+    if len(option) > 1 and option.startswith("0"):
+        raise ControlRefused("not_offered")
+    return int(option)
+
+
+def _last(data: Mapping[str, object]) -> tuple[int | None, int | None, int | None]:
+    """The last values the card kept for a mode button, by setting."""
+    last = data.get("last")
+    if not isinstance(last, Mapping):
+        return None, None, None
+
+    def value(key: str) -> int | None:
+        found = last.get(key)
+        return found if type(found) is int else None
+
+    return value("fan"), value("water"), value("route")
+
+
+def _check_request(context: ControlContext, setting: str, option: object) -> int:
+    """The checks that need no robot; the code of a single setting (0 for a mode).
+
+    ``robot_busy`` in a state the app offers no change in or without values in
+    core's status, also while the robot is being located (by our own fresh
+    answer where it holds the flag, else by core's status), ``not_offered``
+    for an option that is no code, a mode the model lacks or passes that the
+    robot does not keep.
+    """
+    features = context.features.clean_modes
+    state = read_attr(read_attr(context.status, "state"), "name")
+    answer = context.answer
+    locating = (
+        answer.is_locating
+        if answer is not None and answer.is_locating is not None
+        else read_attr(context.status, "is_locating")
+    )
+    if (
+        not isinstance(state, str)
+        or state in _BUSY_STATES
+        or locating == 1
+        or cleaning_values(context.status)[0] is None
+    ):
+        raise ControlRefused("robot_busy")
+    if setting == "mode":
+        if option not in APP_MODE_ORDER or option not in get_app_modes(features):
+            raise ControlRefused("not_offered")
+        return 0
+    code = _code(option)
+    if setting == "passes" and not features.is_clean_count_setting_supported:
+        # The robot does not keep the passes: the card sends them with a clean.
+        raise ControlRefused("not_offered")
+    return code
+
+
+def _build_set_setting(
+    context: ControlContext, data: Mapping[str, object]
+) -> list[RobotCommand]:
+    """The commands of a cleaning setting, as the Roborock app sends them.
+
+    On every model, by its own rules: refused while the robot is in a state
+    the app offers no change in, or has no values (``robot_busy``), and for an
+    option that the current mode does not offer (``not_offered``). Allowed
+    during a clean, a pause and the dock's work. What needs no robot is checked
+    before the cleaning sequence is asked for. The values are those of our own
+    ``get_status`` when it was just asked, else core's. The vac then mop button
+    sends nothing (``AlreadySet``) only when that answer shows the robot in vac
+    then mop; any other mode button always sends, also the mode the robot
+    seems to be in (the same values again change nothing).
+    """
+    features = context.features.clean_modes
+    setting = cast(str, data["setting"])
+    option = data["option"]
+    code = _check_request(context, setting, option)
+    fan, water, route, _ = cleaning_values(context.status)
+    sequence = context.sequence
+    if has_vac_then_mop(features) and sequence is None:
+        raise SequenceNeeded
+    answer = context.answer
+    if answer is not None:
+        fan, water, route = answer.fan_power, answer.water_box_mode, answer.mop_mode
+        if fan is None:
+            raise ControlRefused("robot_busy")
+    mode = get_app_mode(fan, water, route, sequence, features)
+    if setting == "mode":
+        target = cast(AppMode, option)  # one of the model's, checked above
+        if target == VAC_THEN_MOP == mode and answer is not None:
+            # The robot's own answer, never core's status alone, which may
+            # still show the robot from before a send of ours.
+            raise AlreadySet
+        # Offered, with the sequence known: the rules raise nothing here.
+        codes = get_mode_button_codes(
+            target, features, "", current=(fan, water, route), last=_last(data)
+        )
+        built = get_mode_button_commands(target, codes, sequence, features)
+        return [(name, params) for name, params in built]
+    key = cast(SettingKey, setting)
+    if code not in get_setting_options(key, mode, features, ""):
+        raise ControlRefused("not_offered")
+    if key == "passes":
+        return [(PASSES_COMMAND, {"repeat": code})]
+    return [(_SINGLE_COMMANDS[key], [code])]
+
+
+# The allowlist, by action.
+COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
+    {
+        "set_setting": CommandRule(
+            action="set_setting",
+            sends=frozenset(
+                {
+                    "set_custom_mode",
+                    "set_water_box_custom_mode",
+                    "set_mop_mode",
+                    "set_clean_motor_mode",
+                    SEQUENCE_COMMAND,
+                    PASSES_COMMAND,
+                }
+            ),
+            build=_build_set_setting,
+        ),
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -189,6 +377,8 @@ def _context(manager: VacuumManager) -> ControlContext:
         features=source.features(),
         status=manager.coordinator.properties_api.status,
         map_flag=source.current_map_flag(),
+        sequence=manager.clean_sequence,
+        answer=manager.clean_status,
     )
 
 
@@ -205,10 +395,11 @@ async def _async_run(
     """
     action = rule.action
     short = short_id(manager.duid)
-    commands = _build(manager, rule, data)
+    commands = await _async_build(manager, rule, data)
     if isinstance(commands, ControlResult):
         return commands
     done = 0
+    manager.forget_clean_values()
     for name, params in commands:
         progress.sent = True
         outcome = await _async_send(manager, action, name, params)
@@ -216,9 +407,11 @@ async def _async_run(
             break
         done += 1
     else:
+        _note_sequence(manager, commands, done)
         _read_back(manager, action)
         _LOGGER.debug("Control %s of %s: ok", action, short)
         return ControlResult("ok")
+    _note_sequence(manager, commands, done)
     if done == 0:
         return ControlResult(outcome)
     _read_back(manager, action)
@@ -233,10 +426,79 @@ async def _async_run(
     return ControlResult("partial")
 
 
-def _build(
+async def _async_build(
     manager: VacuumManager, rule: CommandRule, data: Mapping[str, object]
 ) -> list[RobotCommand] | ControlResult:
-    """The commands of a rule, or why nothing goes; never raises."""
+    """The commands of a rule, reading the cleaning sequence first if it needs it.
+
+    At most one ``get_status`` a vacuum within ``SEQUENCE_FRESH_SECONDS``,
+    answered or not.
+    """
+    action = rule.action
+    short = short_id(manager.duid)
+    commands = _build(manager, rule, data)
+    if commands is None:
+        # Read the cleaning sequence (one ``get_status``), then build again.
+        if manager.status_asked_recently:
+            _LOGGER.debug(
+                "Control %s of %s: busy (cleaning sequence asked less than %s s "
+                "ago, no sequence known)",
+                action,
+                short,
+                SEQUENCE_FRESH_SECONDS,
+            )
+            return ControlResult("busy")
+        try:
+            await manager.async_read_clean_status()
+        except Exception:
+            _LOGGER.debug(
+                "Control %s of %s: unavailable (cleaning sequence not read)",
+                action,
+                short,
+            )
+            return ControlResult("unavailable")
+        if not manager.core_available:
+            # Core's update failed while the robot was asked: nothing goes.
+            _LOGGER.debug(
+                "Control %s of %s: unavailable (last core update failed)",
+                action,
+                short,
+            )
+            return ControlResult("unavailable")
+        commands = _build(manager, rule, data)
+        if commands is None:
+            _LOGGER.debug(
+                "Control %s of %s: refused (robot_busy: no cleaning sequence)",
+                action,
+                short,
+            )
+            return ControlResult("refused", "robot_busy")
+    return commands
+
+
+def _note_sequence(
+    manager: VacuumManager, commands: list[RobotCommand], done: int
+) -> None:
+    """Tell the manager what a control did to the robot's cleaning sequence.
+
+    The sequence command that went through set it; one without an answer or
+    with an error may or may not have: it is unknown until it is read again.
+    """
+    for index, (name, params) in enumerate(commands):
+        if name != SEQUENCE_COMMAND:
+            continue
+        seq_type = params.get("type") if isinstance(params, dict) else None
+        known = seq_type if isinstance(seq_type, int) and index < done else None
+        manager.note_clean_sequence(known)
+
+
+def _build(
+    manager: VacuumManager, rule: CommandRule, data: Mapping[str, object]
+) -> list[RobotCommand] | ControlResult | None:
+    """The commands of a rule, or why nothing goes; never raises.
+
+    ``None``: the rule needs the robot's cleaning sequence read first.
+    """
     action = rule.action
     short = short_id(manager.duid)
     try:
@@ -249,20 +511,11 @@ def _build(
             type(err).__name__,
         )
         return ControlResult("unavailable")
-    try:
-        built: object = rule.build(context, data)
-    except ControlRefused as err:
-        _LOGGER.debug("Control %s of %s: refused (%s)", action, short, err.reason)
-        return ControlResult("refused", err.reason)
-    except Exception as err:
-        # A mistake of the row: nothing goes. The type only, no request data.
-        _LOGGER.debug(
-            "Control %s of %s: not allowed (build failed: %s)",
-            action,
-            short,
-            type(err).__name__,
-        )
-        return ControlResult("not_allowed")
+    built = _built(rule, context, data, short)
+    if built is _READ_FIRST:
+        return None
+    if isinstance(built, ControlResult):
+        return built
     commands = _well_formed(built, rule.sends)
     if commands is None:
         # A row may send only what it names; a build that makes nothing, more
@@ -272,6 +525,43 @@ def _build(
         )
         return ControlResult("not_allowed")
     return commands
+
+
+# A build that needs the cleaning sequence read first.
+_READ_FIRST: Final = object()
+
+
+def _built(
+    rule: CommandRule,
+    context: ControlContext,
+    data: Mapping[str, object],
+    short: str,
+) -> object:
+    """What a rule's build gives, or why nothing goes; ``_READ_FIRST``."""
+    action = rule.action
+    try:
+        return rule.build(context, data)
+    except ControlRefused as err:
+        _LOGGER.debug("Control %s of %s: refused (%s)", action, short, err.reason)
+        return ControlResult("refused", err.reason)
+    except SequenceNeeded:
+        _LOGGER.debug(
+            "Control %s of %s: reads the cleaning sequence first", action, short
+        )
+        return _READ_FIRST
+    except AlreadySet:
+        # As the app: the robot is in the mode already. Nothing goes, no read-back.
+        _LOGGER.debug("Control %s of %s: ok (already so, nothing sent)", action, short)
+        return ControlResult("ok")
+    except Exception as err:
+        # A mistake of the row: nothing goes. The type only, no request data.
+        _LOGGER.debug(
+            "Control %s of %s: not allowed (build failed: %s)",
+            action,
+            short,
+            type(err).__name__,
+        )
+        return ControlResult("not_allowed")
 
 
 def _well_formed(built: object, sends: frozenset[str]) -> list[RobotCommand] | None:

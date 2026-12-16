@@ -858,7 +858,14 @@
        {"time": 1796670316, "type": "segment_enter", "raw_type": 41, "values": {"2": 17}},
        {"time": 1796670316, "type": "state_change", "raw_type": 11, "values": {"111": 33, "112": 18, "1": 100, "113": 5}},
        {"time": 1796670336, "type": "segment_clean_start", "raw_type": 42, "values": {"2": 17, "421": 0, "3": 3, "4": 2, "5": 1, "6": 1}}
-      ]
+      ],
+      "cleaning": {
+       "mode": "vacuum",
+       "modes": ["custom", "vacuum", "mop", "vac_and_mop"],
+       "settings": [{"key": "fan", "current": 102, "options": [101, 102, 103, 104, 108]}, {"key": "passes", "current": null, "options": [1, 2]}],
+       "passes_stored": false,
+       "editable": true
+      }
      }
     },
     {
@@ -1248,7 +1255,14 @@
        {"time": 1796672295, "type": "mop_wash_end", "raw_type": 53, "values": {"531": 0}},
        {"time": 1796672295, "type": "task_end", "raw_type": 12, "values": {"121": 14}},
        {"time": 1796672295, "type": "state_change", "raw_type": 11, "values": {"111": 25, "112": 8, "1": 96, "113": 5}}
-      ]
+      ],
+      "cleaning": {
+       "mode": "vacuum",
+       "modes": ["custom", "vacuum", "mop", "vac_and_mop"],
+       "settings": [{"key": "fan", "current": 102, "options": [101, 102, 103, 104, 108]}, {"key": "passes", "current": null, "options": [1, 2]}],
+       "passes_stored": false,
+       "editable": true
+      }
      }
     },
     {
@@ -1467,7 +1481,14 @@
        {"time": 1796672491, "type": "segment_enter", "raw_type": 41, "values": {"2": 16}},
        {"time": 1796672491, "type": "state_change", "raw_type": 11, "values": {"111": 33, "112": 18, "1": 96, "113": 5}},
        {"time": 1796672511, "type": "segment_clean_start", "raw_type": 42, "values": {"2": 16, "421": 0, "3": 3, "4": 2, "5": 1, "6": 1, "422": 14}}
-      ]
+      ],
+      "cleaning": {
+       "mode": "vacuum",
+       "modes": ["custom", "vacuum", "mop", "vac_and_mop"],
+       "settings": [{"key": "fan", "current": 102, "options": [101, 102, 103, 104, 108]}, {"key": "passes", "current": null, "options": [1, 2]}],
+       "passes_stored": false,
+       "editable": true
+      }
      }
     }
    ]

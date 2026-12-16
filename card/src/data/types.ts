@@ -37,6 +37,36 @@ export interface LivePayload {
    * none to show. Missing in an older integration.
    */
   obstacles?: MapObstacles | null;
+  /**
+   * The cleaning settings as the Roborock app offers them; null until core
+   * reports the robot's suction. Missing in an older integration.
+   */
+  cleaning?: CleaningPayload | null;
+}
+
+/** One setting that can be changed in the current mode, by the robot's codes. */
+export interface CleaningSettingRow {
+  /** `fan`, `water`, `route` or `passes`. */
+  key: string;
+  /** The robot's code now, or the passes; null for passes it does not keep. */
+  current: number | null;
+  options: number[];
+}
+
+/** The cleaning settings of the live payload (docs/websocket.md). */
+export interface CleaningPayload {
+  /**
+   * `custom`, `smart_mode`, `vac_then_mop`, `vacuum`, `mop` or `vac_and_mop`;
+   * null when it cannot be told yet (the cleaning sequence is not read).
+   */
+  mode: string | null;
+  /** The modes the robot offers, in the order to show them. */
+  modes: string[];
+  settings: CleaningSettingRow[];
+  /** Whether the robot keeps the passes; else the card sends them with a clean. */
+  passes_stored: boolean;
+  /** Whether a control may change them: true on every model. Kept in the payload; the card does not read it yet. */
+  editable: boolean;
 }
 
 /** One obstacle on the picture of the current map. */

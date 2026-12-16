@@ -52,18 +52,20 @@ state of a board says so (FRONTEND rule 10).
   commands, among them `get_clean_record_map` with a record's start time, which
   reads the map of a past clean and changes nothing of core's own map, and, when
   the card shows the cleaning settings, our own `get_status` for the cleaning
-  sequence (`seq_type`, vac then mop), which core's status lacks: no timer, few
-  requests, and gone once core ships a `python-roborock` that reads it. Writes
-  are only the allowlisted commands of `control.py`, each pinned with its
-  builder in `tests/integration/test_control.py` and `tests/sim/commands.py`. A
-  new write command or a new action needs the owner's yes on its row and its
+  sequence (`seq_type`, vac then mop), which core's status lacks: no timer, at
+  most one per vacuum every 10 s, answered or not, in the control slot, and
+  gone once core ships a `python-roborock` that reads it. Writes are only the
+  allowlisted commands of `control.py`, each pinned with its builder in
+  `tests/integration/test_control.py` and `tests/sim/commands.py`. A new write
+  command or a new action needs the owner's yes on its row and its
   confirmation before it is implemented.
 - The writes the owner approved, sent as the Roborock app sends them (compared
   with the app plugin): one setting with its own command, on every model
   (`set_custom_mode` suction, `set_water_box_custom_mode` water, `set_mop_mode`
   route, `set_clean_repeat_times` passes); a mode button with the whole set
   (`set_clean_motor_mode`, on a model that does not take it `set_custom_mode`
-  then `set_water_box_custom_mode`), except that entering or leaving vac then
+  then `set_water_box_custom_mode`, and the route with `set_mop_mode` where
+  the shake mop does not carry it), except that entering or leaving vac then
   mop sends only `app_set_clean_sequence_type`; rooms with `app_segment_clean`
   and zones with `app_zoned_clean`.
 - No second connection and no account or credentials of our own: reads and

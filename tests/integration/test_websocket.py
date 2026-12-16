@@ -18,6 +18,9 @@ from custom_components.roborock_dashboard.parsing import (
     MapObstacle,
     MapObstacles,
 )
+from custom_components.roborock_dashboard.parsing.clean_modes import (
+    get_cleaning_settings,
+)
 from custom_components.roborock_dashboard.websocket import live_payload
 from tests.entity_helpers import (
     coordinator,
@@ -37,6 +40,7 @@ from tests.live_helpers import (
     room_event,
     timeline_event,
 )
+from tests.parsing.test_clean_modes import SAROS_10R
 from tests.photo_helpers import UIDS
 from tests.timeline_helpers import BASE
 
@@ -54,6 +58,7 @@ KEYS = {
     "map_entity",
     "obstacles",
     "events",
+    "cleaning",
 }
 
 
@@ -256,6 +261,7 @@ async def test_payload_of_an_empty_clean() -> None:
         "map_entity": None,
         "obstacles": None,
         "events": [],
+        "cleaning": None,
     }
 
 
@@ -582,6 +588,18 @@ async def test_live_websocket_fixtures_match_manager_payload(
             ),
         ],
     )
+    # A Saros 10R in vac then mop, whose settings may be changed.
+    vac_then_mop = get_cleaning_settings(
+        SAROS_10R,
+        "",
+        fan_power=103,
+        water_box_mode=230,
+        mop_mode=304,
+        repeat=1,
+        seq_type=1,
+    )
+    assert vac_then_mop is not None
+    manager.live.cleaning = vac_then_mop
 
     client = await hass_ws_client(hass)
     await client.send_json_auto_id(
@@ -596,6 +614,16 @@ async def test_live_websocket_fixtures_match_manager_payload(
         battery=100,
         rooms={16: "Kitchen", 17: "Living room"},
         map_entity="image.saros_10r_downstairs",
+        # Another model in SmartPlan: no rows.
+        cleaning=get_cleaning_settings(
+            SAROS_10R,
+            "",
+            fan_power=110,
+            water_box_mode=209,
+            mop_mode=306,
+            repeat=1,
+            seq_type=None,
+        ),
     )
     await client.send_json_auto_id(
         {"type": "roborock_dashboard/live", "entity_id": vacuum_id}

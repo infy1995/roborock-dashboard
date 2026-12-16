@@ -28,6 +28,7 @@ from .manager import (
 )
 from .options import save_photos
 from .parsing import CleanTimelineEvent, MapObstacles, obstacle_type
+from .parsing.clean_modes import CleaningSettings
 from .past_map_store import StoredMap
 from .past_map_view import past_map_url
 from .photo_view import photo_url
@@ -42,6 +43,7 @@ COMMAND_SUBSCRIBE_HISTORY = "roborock_dashboard/subscribe_history"
 COMMAND_RECORD = "roborock_dashboard/record"
 COMMAND_RECORD_MAP = "roborock_dashboard/record_map"
 COMMAND_CONTROL = "roborock_dashboard/control"
+COMMAND_READ_CLEANING = "roborock_dashboard/read_cleaning"
 # Room ids go up to 32 on a Roborock map (the app's ``MAX_BLOCK_NO``), and the
 # app sends at most five zones at once.
 MAX_ROOM_ID = 32
@@ -248,6 +250,22 @@ def past_map_payload(
     }
 
 
+def cleaning_payload(cleaning: CleaningSettings | None) -> dict[str, Any] | None:
+    """The cleaning settings as the card shows them: codes, no names."""
+    if cleaning is None:
+        return None
+    return {
+        "mode": cleaning.mode,
+        "modes": list(cleaning.modes),
+        "settings": [
+            {"key": row.key, "current": row.current, "options": list(row.options)}
+            for row in cleaning.settings
+        ],
+        "passes_stored": cleaning.passes_stored,
+        "editable": cleaning.editable,
+    }
+
+
 def live_payload(live: LiveClean, photos_tab: bool) -> dict[str, Any]:
     """Return the live clean as plain JSON: no device ids, no raw device dicts.
 
@@ -267,6 +285,7 @@ def live_payload(live: LiveClean, photos_tab: bool) -> dict[str, Any]:
         "map_entity": live.map_entity,
         "obstacles": obstacles_payload(live.obstacles),
         "events": events_payload(live.timeline.events),
+        "cleaning": cleaning_payload(live.cleaning),
     }
 
 
@@ -576,6 +595,21 @@ def _ids(value: list[int]) -> list[int]:
 
 
 # The fields of each action, bounded; a field of another action is refused.
+# The last values of a mode button, as the card kept them: the codes of the
+# robot's suction (101-110), water (200-250) and route (300-306).
+_LAST = probatio.Schema(
+    {
+        probatio.Optional("fan"): probatio.All(
+            _integer, probatio.Range(min=101, max=110)
+        ),
+        probatio.Optional("water"): probatio.All(
+            _integer, probatio.Range(min=200, max=250)
+        ),
+        probatio.Optional("route"): probatio.All(
+            _integer, probatio.Range(min=300, max=306)
+        ),
+    }
+)
 _REPEAT = probatio.All(_integer, probatio.Range(min=1, max=3))
 # A map flag: 63 is the robot's "no map" (``NO_MAP``), so a real one is below.
 _MAP = probatio.All(_integer, probatio.Range(min=0, max=NO_MAP - 1))
@@ -586,6 +620,7 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
             probatio.Required("option"): probatio.All(
                 str, probatio.Length(min=1, max=64)
             ),
+            probatio.Optional("last"): _LAST,
         }
     ),
     "rooms": probatio.Schema(
@@ -656,6 +691,36 @@ async def ws_control(
     connection.send_result(msg["id"], result.payload())
 
 
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): COMMAND_READ_CLEANING,
+        probatio.Required("entity_id"): cv.entity_id,
+    }
+)
+@websocket_api.async_response
+async def ws_read_cleaning(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Read the robot's cleaning sequence for the cleaning settings of the card.
+
+    Read-only, on the card's request as it shows the settings: one
+    ``get_status``, only for a model with vac then mop, and not again within
+    seconds. The answer has the outcome (``read``) and the settings as the live
+    payload has them now; a change is also pushed to live subscribers.
+    """
+    manager = _find_manager(hass, msg["entity_id"])
+    if manager is None:
+        _LOGGER.debug("read_cleaning of %s: no vacuum found", msg["entity_id"])
+        connection.send_result(msg["id"], {"read": "unavailable", "cleaning": None})
+        return
+    read = await manager.async_read_cleaning()
+    connection.send_result(
+        msg["id"], {"read": read, "cleaning": cleaning_payload(manager.live.cleaning)}
+    )
+
+
 @callback
 def async_register_commands(hass: HomeAssistant) -> None:
     """Register the commands (once per Home Assistant start)."""
@@ -666,3 +731,4 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_record)
     websocket_api.async_register_command(hass, ws_record_map)
     websocket_api.async_register_command(hass, ws_control)
+    websocket_api.async_register_command(hass, ws_read_cleaning)

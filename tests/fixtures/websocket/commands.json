@@ -61,7 +61,19 @@
       "entity_id": "vacuum.robot",
       "action": "set_setting",
       "setting": "fan",
-      "option": "balanced"
+      "option": "102"
+    },
+    "control_set_mode": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_setting",
+      "setting": "mode",
+      "option": "vac_and_mop",
+      "last": { "fan": 103, "water": 230, "route": 304 }
+    },
+    "read_cleaning": {
+      "type": "roborock_dashboard/read_cleaning",
+      "entity_id": "vacuum.robot"
     },
     "control_rooms": {
       "type": "roborock_dashboard/control",
@@ -85,7 +97,6 @@
       "codes": ["ok", "not_allowed", "refused", "busy", "unavailable", "timeout", "partial", "failed"],
       "reasons": [
         "map_changed",
-        "locked",
         "not_offered",
         "custom_per_room",
         "robot_busy",
@@ -98,10 +109,15 @@
         "not_allowed": { "code": "not_allowed" },
         "refused": { "code": "refused", "reason": "robot_busy" }
       }
+    },
+    "read_cleaning": {
+      "reads": ["ok", "fresh", "not_needed", "busy", "unavailable", "timeout", "failed"],
+      "example": { "read": "not_needed", "cleaning": null }
     }
   },
   "errors": {
     "control": [],
+    "read_cleaning": [],
     "record": ["not_found", "unavailable"],
     "record_map": ["busy", "not_found", "unavailable"],
     "photo_update": ["not_found", "unavailable"],

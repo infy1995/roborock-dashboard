@@ -109,12 +109,12 @@ For security reports see
 
 - The [Roborock integration](https://github.com/home-assistant/core/tree/dev/homeassistant/components/roborock)
   of Home Assistant core (Apache-2.0).
-- [python-roborock](https://github.com/Python-roborock/python-roborock)
-  (Apache-2.0).
+- [python-roborock](https://github.com/Python-roborock/python-roborock) (Apache-2.0).
 
 ## License and disclaimer
 
 MIT, see [LICENSE](https://github.com/infy1995/roborock-dashboard/blob/main/LICENSE).
-This project is unofficial and is not affiliated with, endorsed by, or
-sponsored by Roborock.
+The one Apache-2.0 part, `tests/parsing/test_clean_modes_library.py`, is adapted from
+python-roborock, see [LICENSES/Apache-2.0.txt](https://github.com/infy1995/roborock-dashboard/blob/main/LICENSES/Apache-2.0.txt).
+This project is unofficial and is not affiliated with, endorsed by, or sponsored by Roborock.
 This project is developed with the help of AI, under the author's supervision.

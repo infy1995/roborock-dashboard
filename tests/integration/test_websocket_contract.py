@@ -30,7 +30,11 @@ from custom_components.roborock_dashboard.control import (
     ControlResult,
     RefusalReason,
 )
-from custom_components.roborock_dashboard.manager import PastMapStatus, PhotoError
+from custom_components.roborock_dashboard.manager import (
+    PastMapStatus,
+    PhotoError,
+    SequenceRead,
+)
 from custom_components.roborock_dashboard.source import NO_MAP
 from custom_components.roborock_dashboard.websocket import CONTROL_FIELDS
 from tests.integration.test_websocket import _setup
@@ -92,6 +96,14 @@ async def test_every_request_of_the_card_is_accepted(
         ("control_set_setting", {"option": ""}),
         ("control_set_setting", {"option": 102}),
         ("control_set_setting", {"segments": [16]}),
+        ("control_set_mode", {"last": {"fan": 100}}),
+        ("control_set_mode", {"last": {"water": 251}}),
+        ("control_set_mode", {"last": {"route": 307}}),
+        ("control_set_mode", {"last": {"route": "300"}}),
+        ("control_set_mode", {"last": {"route": True}}),
+        ("control_set_mode", {"last": {"passes": 2}}),
+        ("control_set_mode", {"last": [102, 235, 300]}),
+        ("read_cleaning", {"option": "fan"}),
         ("control_rooms", {"segments": []}),
         ("control_rooms", {"segments": list(range(1, 34))}),
         ("control_rooms", {"segments": [33]}),
@@ -152,10 +164,22 @@ def test_the_answers_of_a_control_are_the_listed_ones() -> None:
 
 
 @pytest.mark.parametrize(
-    "name", ["control_set_setting", "control_rooms", "control_zones"]
+    ("name", "example"),
+    [
+        # The mocked core status of the test vacuum has no suction in the mocked
+        # status: the settings are refused (robot_busy), nothing is written.
+        ("control_set_setting", {"code": "refused", "reason": "robot_busy"}),
+        ("control_set_mode", {"code": "refused", "reason": "robot_busy"}),
+        ("control_rooms", COMMANDS["answers"]["control"]["examples"]["not_allowed"]),
+        ("control_zones", COMMANDS["answers"]["control"]["examples"]["not_allowed"]),
+    ],
 )
-async def test_a_control_of_the_card_sends_nothing_yet(
-    hass: HomeAssistant, make_roborock_entry, hass_ws_client, name: str
+async def test_a_control_of_the_card_writes_nothing_here(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_ws_client,
+    name: str,
+    example: dict[str, str],
 ) -> None:
     core, _, (entity,) = await _setup(hass, make_roborock_entry, "a")
     client = await hass_ws_client(hass)
@@ -163,7 +187,7 @@ async def test_a_control_of_the_card_sends_nothing_yet(
 
     answer = await _send(client, REQUESTS[name], entity)
 
-    assert answer["result"] == COMMANDS["answers"]["control"]["examples"]["not_allowed"]
+    assert answer["result"] == example
     # Reads of ours may go meanwhile; nothing that writes.
     writes = [
         call.args[0]
@@ -268,3 +292,27 @@ def test_the_codes_of_a_map_refusal_are_the_listed_ones() -> None:
     """A busy robot and a vacuum that is not loaded; the rest is a status."""
     assert ERRORS["record_map"] == ["busy", "not_found", "unavailable"]
     assert set(get_args(PastMapStatus.__value__)) >= {"busy"}
+
+
+def test_the_answers_of_a_cleaning_read_are_the_listed_ones() -> None:
+    assert COMMANDS["answers"]["read_cleaning"]["reads"] == list(
+        get_args(SequenceRead.__value__)
+    )
+    assert ERRORS["read_cleaning"] == []
+
+
+async def test_a_cleaning_read_answers_as_the_example(
+    hass: HomeAssistant, make_roborock_entry, hass_ws_client
+) -> None:
+    core, _, (entity,) = await _setup(hass, make_roborock_entry, "a")
+    client = await hass_ws_client(hass)
+    send = core.runtime_data.v1[0].properties_api.command.send
+    before = len(send.call_args_list)
+
+    answer = await _send(client, REQUESTS["read_cleaning"], entity)
+    nothing = await _send(client, REQUESTS["read_cleaning"], "vacuum.nothing")
+
+    # The test vacuum has no vac then mop: nothing is asked.
+    assert answer["result"] == COMMANDS["answers"]["read_cleaning"]["example"]
+    assert nothing["result"] == {"read": "unavailable", "cleaning": None}
+    assert len(send.call_args_list) == before

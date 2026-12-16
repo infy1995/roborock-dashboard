@@ -22,7 +22,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, and which timeline events are new. |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, and the switch "Keep maps of past cleans", on unless it is false. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`). |
-| `control.py` | The control command of the second path of the writes: the allowlist `COMMANDS` (empty: nothing may be written yet), its rows (`CommandRule`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
+| `control.py` | The control command of the second path of the writes: the allowlist `COMMANDS` (one row so far, `set_setting`: the cleaning settings and the passes), its rows (`CommandRule`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
 | `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: sending one request at a time (a record or its timeline), by the fill or on demand, second reads of early records and notifying listeners. |
 | `history_jobs.py` | The order of the requests: which record or timeline comes next. |
 | `history_cache.py` | `HistoryCache`, the records, their timelines, silent ids and second reads held in memory: which ids belong in it, the request order of missing records and pruning. |
@@ -56,6 +56,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/past_map.py` | The map of a past clean: `PastMap` (its PNG and the obstacles placed on it, none for a rotated map), `past_map_from_content` which builds it from the library's parsed `MapContent`, and `PastMapUnavailable` with the reasons `empty` and `unparseable`. |
 | `parsing/map_file.py` | The container of the robot's map file: `split_map_file` reads its header and cuts it into `MapBlock`s with every length bounded, and keeps the blocks before any damage (`MapFile.truncated`). Nothing uses it yet. |
 | `parsing/map_blocks.py` | The blocks of the map file with a known layout, decoded into typed records in millimetres (`decode_map` gives a `MapData`): the grid with its cell kinds, room boxes and the one conversion from millimetres to cells (`MapGrid`, `classify_cell`, `to_cells`), the carpet flags, the positions, paths, zones, walls and obstacles, and the smaller blocks. A block that does not fit its layout, a repeated one that is superseded and every block without a decoder stay as raw bytes in `MapData.raw`, a misfit with a `Problem` that names a fixed reason (`length`, `header`, `size`, or `records` for more than `MAX_RECORDS` of them) and never any bytes. Nothing uses it yet: the integration neither reads the map file nor calls `decode_map`. |
+| `parsing/clean_modes.py` | The Roborock app's rules of the cleaning settings: the library-shaped part with the names, signatures and codes of python-roborock's pull requests 1055 and 1064 (implemented from the app's rules; it goes once core ships a python-roborock with them) and ours on top: the modes the card shows (`get_app_mode`, with vac then mop from the robot's `seq_type`), the options of each setting (`get_setting_options`), what a mode button writes (`get_mode_button_codes`, `get_mode_button_commands`), the settings of the live payload (`get_cleaning_settings`) and the sequence of a `get_status` answer. |
 | `parsing/blob.py` | A blob decoder that joins the 300 and 301 frames of a large obstacle photo, with limits on size and on unfinished responses (`create_blob_response_decoder`). |
 
 Besides the code: `manifest.json` (dependencies and the one place of the
@@ -86,10 +87,10 @@ card tap on a map obstacle -> websocket -> VacuumManager -> PhotoCollector
 
 The requests above only read. The first path of the writes is built (the card's
 start, pause, resume, the way to the dock and the station's actions). Of the
-second, the command, the control slot and the allowlist are built, and the
-allowlist is empty: every action is answered `not_allowed` and nothing is sent.
-Its rows (settings, passes, rooms, zones) land with later pull requests, each of
-which turns its part here into what the code does. The rules are in
+second, the command, the control slot and the allowlist are built; the
+allowlist holds the settings and the passes (`set_setting`), and rooms and
+zones are answered `not_allowed` until their rows land with later pull
+requests, each of which turns its part here into what the code does. The rules are in
 [AGENTS.md](AGENTS.md#scope-and-safety), the card's side in
 [FRONTEND.md](FRONTEND.md#controls).
 
@@ -164,9 +165,50 @@ did not) and `failed` (`ControlAnswerError`, the robot's error answer, logged
 by its type).
 
 The settings are written as the Roborock app writes them (compared with the app
-plugin), which needs the app's rules per mode and model in `parsing/`, and our
-own `get_status` for the cleaning sequence (`seq_type`), which core's status
-lacks; when it is read is designed with the settings.
+plugin), with the app's rules per mode and model in `parsing/clean_modes.py`.
+The row `set_setting` goes on every model by that model's rules (only the
+Saros 10R was checked on a real robot); it refuses a robot in a state the app offers
+no change in (also while it is being located, `is_locating`: our fresh answer's flag, else core's) or without values
+in core's status (`robot_busy`) and an option the current mode does not offer
+(`not_offered`); what needs no robot (`_check_request`) is checked before the
+sequence is read. A single setting is its own command; a mode button sends the
+mode's whole set by the model's path, or only `app_set_clean_sequence_type`
+when it enters or leaves vac then mop. The vac then mop button sends nothing
+and asks no read-back (`AlreadySet`: `ok`) only when our own fresh answer
+(`clean_status`, never core's status alone, which may predate a send of ours)
+shows the robot in vac then mop; every other mode button always sends, the same
+values again being harmless.
+
+The cleaning sequence (`seq_type`, vac then mop) is not in core's status, so
+the manager reads it with our own `get_status` (`source.clean_status`, a
+read-only command, parsed by `parse_clean_status` into a `CleanStatus`) and
+keeps it (`note_clean_sequence`), on a robot with vac then mop only
+(`has_vac_then_mop`: the flag and a mop, the one gate of `control.py` and the
+manager), never on an update or a timer, and at most once per vacuum within
+`SEQUENCE_FRESH_SECONDS`, answered or not (`status_asked_recently`: the time of
+each attempt is kept). The suction, water, route and passes of that answer
+(`clean_status`) stand for core's, in a control and in the card's settings
+(`_cleaning`), within those seconds until a control sends something
+(`forget_clean_values`) or core's next successful update (`_on_update`): the
+newest source decides.
+
+- a control of a setting that needs it reads it inside its slot first (the row
+  raises `SequenceNeeded`, the runner reads and builds again), unless it was
+  read within `SEQUENCE_FRESH_SECONDS` (10 s); without an answer the control is
+  `unavailable`, without a `seq_type` or a suction in it `refused`
+  (`robot_busy`); a control that needs it within 10 s of an attempt that
+  brought none is `busy`;
+- the card's `read_cleaning` reads it the same way (`async_read_cleaning`), in
+  the control slot with the kind `cleaning sequence read`: it waits for a read
+  in flight like a control, but abandons no history request, is not spaced
+  from a control and does not space the next one; within 10 s of an attempt it
+  answers `fresh` and asks nothing;
+- a sequence command that went through sets it; one without an answer or with
+  an error leaves it unknown until it is read again.
+
+`LiveClean.cleaning` (`CleaningSettings`) is worked out on each core update,
+from the features, core's status (`cleaning_values` of `live.py`) and the last
+sequence, and sent as `cleaning` of the live payload.
 
 ### Attaching
 
@@ -1556,7 +1598,7 @@ simulator (`roborock.testing`): `tests/sim/vacuum.py` extends
 `V1VacuumSimulator` with the commands core and we send (an unknown one gets an
 RPC error and is reported), `tests/sim/commands.py` lists the commands it may
 receive (the read-only ones and the allowed writes: core's on a user's tap,
-and ours, taken from the allowlist of `control.py`, none yet),
+and ours, taken from the allowlist of `control.py`; `get_status` is also ours),
 and `tests/sim/core.py` replaces only `create_v1_channel` and
 `create_web_api_wrapper` of `roborock.devices.device_manager`, sets core's
 entry up unchanged and ours on top. `tests/sim/house.py` is the made-up house:

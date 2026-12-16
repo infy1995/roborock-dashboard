@@ -748,7 +748,14 @@
        {"time": 1796669419, "type": "state_change", "raw_type": 11, "values": {"111": 25, "112": 5, "1": 79, "113": 5}},
        {"time": 1796669419, "type": "parameter_change", "raw_type": 22, "values": {"3": 5, "221": 1}},
        {"time": 1796669426, "type": "parameter_change", "raw_type": 22, "values": {"3": 4, "221": 1}}
-      ]
+      ],
+      "cleaning": {
+       "mode": "vacuum",
+       "modes": ["custom", "vacuum", "mop", "vac_and_mop"],
+       "settings": [{"key": "fan", "current": 102, "options": [101, 102, 103, 104, 108]}, {"key": "passes", "current": null, "options": [1, 2]}],
+       "passes_stored": false,
+       "editable": true
+      }
      }
     },
     {
@@ -1064,7 +1071,14 @@
        {"time": 1796674298, "type": "mop_wash_end", "raw_type": 53, "values": {"531": 0}},
        {"time": 1796674298, "type": "task_end", "raw_type": 12, "values": {"121": 14}},
        {"time": 1796674298, "type": "state_change", "raw_type": 11, "values": {"111": 25, "112": 8, "1": 100, "113": 5}}
-      ]
+      ],
+      "cleaning": {
+       "mode": "vacuum",
+       "modes": ["custom", "vacuum", "mop", "vac_and_mop"],
+       "settings": [{"key": "fan", "current": 102, "options": [101, 102, 103, 104, 108]}, {"key": "passes", "current": null, "options": [1, 2]}],
+       "passes_stored": false,
+       "editable": true
+      }
      }
     },
     {

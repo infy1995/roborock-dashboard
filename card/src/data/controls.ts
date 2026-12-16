@@ -9,6 +9,7 @@ import type { Translate } from '../i18n';
 import { failed } from './client';
 import type { StationAction, StationSwitch } from './facts';
 import type { Hass } from './hass';
+import type { CleaningPayload } from './types';
 
 export type { StationAction } from './facts';
 
@@ -168,7 +169,14 @@ export type SettingKey = 'mode' | 'fan' | 'water' | 'route' | 'passes';
  * of the map's picture as `[x1, y1, x2, y2]`, which the integration converts.
  */
 export type ControlCall =
-  | { action: 'set_setting'; setting: SettingKey; option: string }
+  | {
+      action: 'set_setting';
+      setting: SettingKey;
+      /** A code of the setting's options (`'103'`), the passes, or a mode. */
+      option: string;
+      /** For `mode`: the values the card kept from the user's last choice. */
+      last?: { fan?: number; water?: number; route?: number };
+    }
   | { action: 'rooms'; map: number; segments: number[]; repeat: number }
   | { action: 'zones'; map: number; zones: [number, number, number, number][]; repeat: number };
 
@@ -186,7 +194,6 @@ export type ControlCode =
 /** Why the allowlist's row refused a control; only with `refused`. */
 export type RefusalReason =
   | 'map_changed'
-  | 'locked'
   | 'not_offered'
   | 'custom_per_room'
   | 'robot_busy'
@@ -219,6 +226,28 @@ export function sendControl(hass: Hass, entityId: string, call: ControlCall): Pr
   return hass.callWS<ControlAnswer>({ type: CONTROL, entity_id: entityId, ...call }).then(
     (answer) => answer,
     (error: unknown) => ({ code: 'rejected' as const, error: failed(CONTROL, error) }),
+  );
+}
+
+export const READ_CLEANING = 'roborock_dashboard/read_cleaning';
+
+/** How the integration's read of the robot's cleaning sequence went. */
+export type CleaningRead = 'ok' | 'fresh' | 'not_needed' | 'busy' | 'unavailable' | 'timeout' | 'failed';
+
+export interface CleaningReadAnswer {
+  read: CleaningRead;
+  cleaning: CleaningPayload | null;
+}
+
+/**
+ * Asks the integration for the cleaning settings with the robot's cleaning
+ * sequence, which it reads (read-only) as the card shows the settings. Resolves
+ * to its answer, or to why there was none.
+ */
+export function readCleaning(hass: Hass, entityId: string): Promise<CleaningReadAnswer | ControlRejected> {
+  return hass.callWS<CleaningReadAnswer>({ type: READ_CLEANING, entity_id: entityId }).then(
+    (answer) => answer,
+    (error: unknown) => ({ code: 'rejected' as const, error: failed(READ_CLEANING, error) }),
   );
 }
 

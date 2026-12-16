@@ -87,6 +87,10 @@ PHOTO_HELD_MAX = 4
 # takes the next control only this long after the last one ended.
 CONTROL_WAIT_SECONDS = 5
 CONTROL_SPACING_SECONDS = 2
+# How long a read of the cleaning sequence (``seq_type``) counts as current: a
+# control reads it again after this, and the card's read is not sent again
+# within it.
+SEQUENCE_FRESH_SECONDS = 10
 
 CARD_URL = f"/{DOMAIN}/roborock-dashboard-card.js"
 
