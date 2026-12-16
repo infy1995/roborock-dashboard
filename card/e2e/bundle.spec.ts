@@ -50,7 +50,8 @@ test('the built bundle shows a card', async ({ page }) => {
         config: { components: ['roborock_dashboard'] },
         language: 'en',
         formatEntityState: () => 'Docked',
-        // Only a record is asked for this way: here the last clean on "Now".
+        // Commands asked for this way: the last clean on "Now", and the read of
+        // the cleaning settings, which "Now" shows.
         callWS: (message: object) => {
           asked.requests!.push(message);
           return new Promise(() => {});
@@ -108,7 +109,11 @@ test('the built bundle shows a card', async ({ page }) => {
   expect(await said?.args()[1]?.jsonValue(), 'the version in the console').toBe(version);
   // The last clean was not opened: the robot must not be asked for it.
   expect(
-    await page.evaluate(() => (window as { requests?: object[] }).requests),
+    await page.evaluate(() =>
+      (window as { requests?: { type: string }[] }).requests!.filter(
+        (request) => request.type === 'roborock_dashboard/record',
+      ),
+    ),
     'records asked for',
   ).toEqual([
     {

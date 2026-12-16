@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { createTranslator } from '../i18n';
-import { fakeHass, mount, VACUUM } from '../testing/fake-hass';
+import { fakeHass, mount, pendingWS, VACUUM } from '../testing/fake-hass';
 import {
   callSwitch,
   callVacuum,
@@ -12,13 +12,16 @@ import {
   controlState,
   PENDING_MS,
   SERVICE_OF,
+  CONTROL,
   useControls,
   type ButtonKind,
   type Controls,
+  type SettingKey,
   type StationAction,
 } from './controls';
 import type { StationSwitch } from './facts';
 import type { Hass } from './hass';
+import type { CleaningPayload } from './types';
 
 const kinds = (state: string, live: string | null = null, active = false) => {
   const { main, dock } = controlState(state, { state: live, active });
@@ -800,5 +803,314 @@ describe('useControls: the station', () => {
     const lines = JSON.stringify(debug.mock.calls);
     expect(lines).toContain('control %s: calling switch.%s","empty","turn_on"');
     expect(lines).not.toMatch(/switch\.dust|vacuum\.robot/);
+  });
+});
+
+describe('useControls: the settings', () => {
+  const WATER = Array.from({ length: 30 }, (_, index) => 221 + index);
+  const saros = (more: Partial<CleaningPayload> = {}): CleaningPayload => ({
+    mode: 'vac_and_mop',
+    modes: ['smart_mode', 'vac_then_mop', 'vac_and_mop', 'mop', 'vacuum', 'custom'],
+    settings: [
+      { key: 'fan', current: 104, options: [101, 102, 103, 104] },
+      { key: 'water', current: 225, options: WATER },
+      { key: 'route', current: 300, options: [304, 300] },
+      { key: 'passes', current: 1, options: [1, 2] },
+    ],
+    passes_stored: true,
+    editable: true,
+    ...more,
+  });
+  const withFan = (current: number) =>
+    saros({ settings: saros().settings.map((row) => (row.key === 'fan' ? { ...row, current } : row)) });
+
+  let ws: ReturnType<typeof pendingWS>;
+  let callService: ReturnType<typeof vi.fn>;
+  let hass: Hass;
+  let debug: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    ws = pendingWS();
+    callService = vi.fn().mockReturnValue(new Promise(() => {}));
+    hass = fakeHass({ callWS: ws.callWS, callService: callService as Hass['callService'] });
+    latest = null;
+    debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  type Props = {
+    state?: string;
+    live?: { state: string | null; active: boolean };
+    cleaning?: CleaningPayload | null;
+    reading?: () => Promise<unknown> | null;
+    epoch?: number;
+    entityId?: string;
+  };
+  function SettingsProbe({ state = 'docked', live = { state: null, active: false }, cleaning = saros(), reading, epoch = 0, entityId = VACUUM }: Props) {
+    latest = useControls(hass, entityId, state, live, t, epoch, [], {
+      cleaning,
+      reading,
+      last: () => ({ fan: 103, water: 230, route: 304 }),
+    });
+    return null;
+  }
+  let target: HTMLElement;
+  const show = async (props: Props = {}) => {
+    target = await mount(<SettingsProbe {...props} />);
+  };
+  const again = (props: Props) => act(() => render(<SettingsProbe {...props} />, target));
+  const choose = (key: SettingKey, option: string) => act(() => latest!.choose(key, option));
+  const sent = () => ws.calls.filter((call) => call.message.type === CONTROL).map((call) => call.message);
+  const answer = async (index: number, data: unknown) =>
+    act(async () => {
+      ws.calls[index].resolve(data);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+  it('choosing sends set_setting once', async () => {
+    await show();
+    await choose('fan', '102');
+    await choose('fan', '101');
+    expect(sent()).toEqual([{ type: CONTROL, entity_id: VACUUM, action: 'set_setting', setting: 'fan', option: '102' }]);
+    expect(latest!.pendingSetting).toEqual({ key: 'fan', option: '102' });
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: sending set_setting', 'fan');
+  });
+
+  it('a mode sends the last values', async () => {
+    await show();
+    await choose('mode', 'vacuum');
+    expect(sent()[0]).toMatchObject({ setting: 'mode', option: 'vacuum', last: { fan: 103, water: 230, route: 304 } });
+  });
+
+  it('nothing is offered or sent where the choice is not there', async () => {
+    await show({ cleaning: saros({ passes_stored: false }) });
+    await choose('passes', '2');
+    await choose('fan', '108');
+    await again({ cleaning: null });
+    await choose('fan', '102');
+    expect(sent()).toEqual([]);
+  });
+
+  it('a tap during the card\x27s own read sends once after it, never before', async () => {
+    let settle!: () => void;
+    const read = new Promise<void>((resolve) => (settle = resolve));
+    await show({ reading: () => read });
+    await choose('fan', '102');
+    expect(sent()).toEqual([]);
+    expect(latest!.pendingSetting).toEqual({ key: 'fan', option: '102' });
+    expect(latest!.busy).toBe(true);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: waits for the cleaning read', 'fan');
+    // A second tap meanwhile is held back.
+    await choose('water', '230');
+    await act(async () => {
+      settle();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(sent()).toEqual([expect.objectContaining({ setting: 'fan', option: '102' })]);
+  });
+
+  it('a tap during a read that showed the choice already sends nothing', async () => {
+    let settle!: () => void;
+    const read = new Promise<void>((resolve) => (settle = resolve));
+    await show({ reading: () => read });
+    await choose('fan', '102');
+    await again({ reading: () => read, cleaning: withFan(102) });
+    await act(async () => {
+      settle();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(sent()).toEqual([]);
+    expect(latest!.pendingSetting).toBeNull();
+  });
+
+  it('a tap during a read is not sent once the card or the state changed', async () => {
+    let settle!: () => void;
+    const read = new Promise<void>((resolve) => (settle = resolve));
+    await show({ reading: () => read });
+    await choose('fan', '102');
+    await again({ reading: () => read, state: 'cleaning', live: { state: 'cleaning', active: true } });
+    await act(async () => {
+      settle();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(sent()).toEqual([]);
+    // Unmounted while it waits: nothing either.
+    let settleTwo!: () => void;
+    const second = new Promise<void>((resolve) => (settleTwo = resolve));
+    await again({ reading: () => second });
+    await choose('fan', '101');
+    await act(() => render(null, target));
+    await act(async () => {
+      settleTwo();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(sent()).toEqual([]);
+  });
+
+  it('a setting pending disables Clean, Resume, the station and the other rows, not Pause or End', async () => {
+    await show({ state: 'paused', live: { state: 'paused', active: true } });
+    await choose('fan', '102');
+    expect(latest!.buttons.main).toMatchObject({ kind: 'resume', disabled: true });
+    expect(latest!.buttons.dock).toMatchObject({ kind: 'end', disabled: false });
+    expect(latest!.settingsDisabled).toBe(true);
+    expect([...latest!.pending]).toEqual([]);
+    await show({ state: 'cleaning', live: { state: 'cleaning', active: true } });
+    await choose('water', '230');
+    expect(latest!.buttons.main).toMatchObject({ kind: 'pause', disabled: false });
+    await show({ state: 'docked' });
+    await choose('fan', '102');
+    expect(latest!.buttons.main).toMatchObject({ kind: 'clean', disabled: true });
+  });
+
+  it('a pending start disables the rows', async () => {
+    await show({ state: 'docked' });
+    await act(() => latest!.press('clean'));
+    expect(latest!.settingsDisabled).toBe(true);
+    await choose('fan', '102');
+    expect(sent()).toEqual([]);
+  });
+
+  it('the rows wait while the robot updates, builds a map or is in error', async () => {
+    await show({ live: { state: 'updating', active: false } });
+    expect(latest!.settingsDisabled).toBe(true);
+    await choose('fan', '102');
+    await again({ state: 'cleaning', live: { state: 'mapping', active: false } });
+    expect(latest!.settingsDisabled).toBe(true);
+    await again({ state: 'error', live: { state: 'error', active: false } });
+    expect(latest!.settingsDisabled).toBe(true);
+    await choose('fan', '102');
+    await again({ state: 'docked', live: { state: 'washing_the_mop', active: false } });
+    expect(latest!.settingsDisabled).toBe(false);
+    expect(sent()).toEqual([]);
+  });
+
+  it('pending ends when the value changes', async () => {
+    await show();
+    await choose('fan', '102');
+    await again({ cleaning: withFan(104) });
+    expect(latest!.pendingSetting).not.toBeNull();
+    await again({ cleaning: withFan(102) });
+    expect(latest!.pendingSetting).toBeNull();
+    expect(latest!.settingsDisabled).toBe(false);
+  });
+
+  it('pending ends when its row goes', async () => {
+    await show();
+    await choose('fan', '102');
+    await again({ cleaning: saros({ mode: 'smart_mode', settings: [] }) });
+    expect(latest!.pendingSetting).toBeNull();
+  });
+
+  it('pending ends when the state or the connection changes', async () => {
+    await show();
+    await choose('fan', '102');
+    await again({ epoch: 1 });
+    expect(latest!.pendingSetting).toBeNull();
+  });
+
+  it('pending ends at once when the value already is the choice', async () => {
+    await show();
+    await choose('fan', '102');
+    // The push came before the answer: the value is the choice at the answer.
+    await again({ cleaning: withFan(102) });
+    expect(latest!.pendingSetting).toBeNull();
+    await answer(0, { code: 'ok' });
+    expect(latest!.pendingSetting).toBeNull();
+    expect(latest!.settingsDisabled).toBe(false);
+  });
+
+  it('pending ends 10 s after ok', async () => {
+    await show();
+    await choose('fan', '102');
+    await answer(0, { code: 'ok' });
+    expect(latest!.pendingSetting).toEqual({ key: 'fan', option: '102' });
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: answered %s', 'fan', 'ok');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(PENDING_MS - 1)));
+    expect(latest!.pendingSetting).not.toBeNull();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1)));
+    expect(latest!.pendingSetting).toBeNull();
+    expect(latest!.notice).toBeNull();
+    expect(sent()).toHaveLength(1);
+  });
+
+  it.each([
+    [{ code: 'partial', applied: ['fan'], unconfirmed: ['water', 'route'] }, 'mode', 'Changed: Suction. Not confirmed: Water and route.', 'partial'],
+    [{ code: 'timeout' }, 'fan', "The vacuum didn't confirm the new suction; it may have changed it.", 'timeout'],
+    [{ code: 'busy' }, 'fan', 'The vacuum is busy, try again.', 'busy'],
+    [{ code: 'refused', reason: 'robot_busy' }, 'fan', "The vacuum can't change this setting now.", 'refused robot_busy'],
+    [{ code: 'failed' }, 'fan', "Couldn't send the command.", 'failed'],
+    [{ code: 'unavailable' }, 'fan', "Couldn't send the command.", 'unavailable'],
+    [{ code: 'not_allowed' }, 'fan', "Couldn't send the command.", 'not_allowed'],
+  ] as const)('partial and every other answer end pending with their notice: %j', async (reply, key, text, why) => {
+    await show();
+    await choose(key, key === 'mode' ? 'vacuum' : '102');
+    await answer(0, reply);
+    expect(latest!.pendingSetting).toBeNull();
+    expect(latest!.notice).toBe(text);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: answered %s', key, why);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(PENDING_MS * 3)));
+    expect(sent()).toHaveLength(1);
+  });
+
+  it('a lost connection on the way is as a timeout', async () => {
+    await show();
+    await choose('water', '230');
+    await act(async () => {
+      ws.calls[0].reject({ error: { code: 3 } });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(latest!.notice).toBe("The vacuum didn't confirm the new water level; it may have changed it.");
+  });
+
+  it('an answer after the state changed says nothing', async () => {
+    await show();
+    await choose('fan', '102');
+    await again({ state: 'idle' });
+    await answer(0, { code: 'busy' });
+    expect(latest!.notice).toBeNull();
+  });
+
+  it('the next tap clears the notice', async () => {
+    await show();
+    await choose('fan', '102');
+    await answer(0, { code: 'busy' });
+    expect(latest!.notice).not.toBeNull();
+    await choose('fan', '101');
+    expect(latest!.notice).toBeNull();
+    await answer(1, { code: 'busy' });
+    expect(latest!.notice).not.toBeNull();
+    // A tap on a button clears it too.
+    callService.mockResolvedValue(undefined);
+    await act(() => latest!.press('clean'));
+    expect(latest!.notice).toBeNull();
+  });
+
+  it('nothing is sent on mount, a push, a reconnect or a read answer', async () => {
+    let settle!: () => void;
+    const read = new Promise<void>((resolve) => (settle = resolve));
+    await show({ reading: () => read });
+    await again({ cleaning: withFan(101), reading: () => read });
+    await again({ cleaning: withFan(101), epoch: 1, reading: () => read });
+    await act(async () => {
+      settle();
+      await vi.advanceTimersByTimeAsync(PENDING_MS);
+    });
+    expect(ws.calls).toEqual([]);
+    expect(callService).not.toHaveBeenCalled();
+  });
+
+  it('a tap on the pressed option sends nothing and clears the notice', async () => {
+    await show();
+    await choose('fan', '102');
+    await answer(0, { code: 'busy' });
+    await choose('fan', '104');
+    expect(sent()).toHaveLength(1);
+    expect(latest!.notice).toBeNull();
+    expect(latest!.pendingSetting).toBeNull();
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: already set', 'fan');
   });
 });

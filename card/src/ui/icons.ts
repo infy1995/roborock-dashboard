@@ -9,6 +9,7 @@ import {
   mdiBrush,
   mdiBrushVariant,
   mdiCheckCircleOutline,
+  mdiChevronDown,
   mdiChevronLeft,
   mdiChevronRight,
   mdiCircleSmall,
@@ -30,6 +31,7 @@ import {
   mdiPlay,
   mdiPlayCircleOutline,
   mdiPlus,
+  mdiRoutes,
   mdiRobotVacuum,
   mdiSigma,
   mdiStar,
@@ -38,7 +40,10 @@ import {
   mdiTimelineClockOutline,
   mdiTimerOutline,
   mdiTrayArrowUp,
+  mdiTuneVariant,
+  mdiVacuumOutline,
   mdiWater,
+  mdiWaterOutline,
   mdiWeatherWindy,
   mdiWrenchOutline,
 } from '@mdi/js';
@@ -96,6 +101,14 @@ export const ICONS = {
   // previous photo), on to the next (a row that opens, the next photo).
   previous: mdiChevronLeft,
   next: mdiChevronRight,
+  // A setting row that is open: a tap closes its choice.
+  collapse: mdiChevronDown,
+  // The cleaning settings of the Clean section: the mode, the suction, the mop
+  // water (not a wash of the mop, `mopWash`), and the passes and the route.
+  cleaningMode: mdiTuneVariant,
+  suction: mdiVacuumOutline,
+  water: mdiWaterOutline,
+  route: mdiRoutes,
 } as const satisfies Record<string, string>;
 
 /** What an icon can mean. */

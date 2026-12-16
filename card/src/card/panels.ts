@@ -6,6 +6,7 @@ import type { VacuumFacts } from '../data/facts';
 import type { Loadable, PastMapView } from '../data/hooks';
 import type { PhotoChanges } from '../data/photo-changes';
 import type {
+  CleaningPayload,
   HistoryPayload,
   LivePayload,
   PastMapPayload,
@@ -21,8 +22,17 @@ import type { Picture, ShapeMemory } from '../ui/map-picture';
 import type { IconName } from '../ui/icons';
 import type { ZoomMemory } from '../ui/zoom-store';
 
-/** The controls of the vacuum, with the text of Clean (what it cleans, the map where there are several). */
-export type PanelControls = Controls & { cleanLabel: string };
+/**
+ * The controls of the vacuum, with the text of Clean (what it cleans, the map
+ * where there are several), the cleaning settings to show (null without them or
+ * without a state of the vacuum), and where to tell whether they can be seen,
+ * which lets the card read the mode.
+ */
+export type PanelControls = Controls & {
+  cleanLabel: string;
+  cleaning: CleaningPayload | null;
+  settingsShown(shown: boolean): void;
+};
 
 export type PanelId = 'now' | 'history' | 'photos';
 

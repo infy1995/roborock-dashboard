@@ -1,0 +1,345 @@
+// The cleaning settings of the Clean section on wide and medium screens: one
+// row per setting (Mode, Suction, Water, Passes and route), each opening its
+// choice right under it, one row at a time (the boards' now-settings-wide). The
+// choice of one setting (`SettingChoice`: chips, or the water slider) is shared
+// with the phone's settings sheet. What a choice sends is `controls.choose`
+// (data/controls.ts); the words and what is offered are data/settings.ts.
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { Controls, PendingSetting, SettingKey } from '../data/controls';
+import { settingRows, type RowId, type SettingGroup, type SettingRow } from '../data/settings';
+import type { CleaningPayload } from '../data/types';
+import type { Translate } from '../i18n';
+import { Spinner } from './controls';
+import { focusIfLost, holdsFocus } from './focus';
+import { Icon } from './icon';
+import type { IconName } from './icons';
+import { useVisible } from './visible';
+
+const ROW_ICON: Record<RowId, IconName> = {
+  mode: 'cleaningMode',
+  fan: 'suction',
+  water: 'water',
+  passes_route: 'route',
+};
+
+/** The row a setting is in. */
+const rowOf = (key: SettingKey): RowId => (key === 'passes' || key === 'route' ? 'passes_route' : key);
+
+/** How long the water slider waits after the last arrow key before it sends. */
+export const KEY_WAIT_MS = 1000;
+
+/**
+ * The water slider: a native range over the robot's steps, with the app's marks
+ * at 5, 15 and 25. A drag sends on release; keys move it here and send on
+ * Enter, on leaving it, or a second after the last key, at most once for each
+ * value it was moved to. While a call is pending it takes no change and shows
+ * the robot's value; nothing is sent after it went.
+ */
+function WaterSlider({
+  group,
+  name,
+  disabled,
+  onChoose,
+}: {
+  group: SettingGroup;
+  name: string;
+  disabled: boolean;
+  onChoose(value: string): void;
+}) {
+  const steps = group.options;
+  const robot = Math.max(
+    0,
+    steps.findIndex((option) => option.value === group.pressed),
+  );
+  const [local, setLocal] = useState<number | null>(null);
+  // Whether a key moved it since the last press of a pointer.
+  const keyed = useRef(false);
+  const wait = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The value sent for the current local value, so that Enter and then leaving send once.
+  const sent = useRef<string | null>(null);
+  const alive = useRef(true);
+  const shown = useRef(local);
+  shown.current = local;
+  const clearWait = () => {
+    if (wait.current !== null) {
+      clearTimeout(wait.current);
+      wait.current = null;
+    }
+  };
+  useEffect(
+    () => () => {
+      alive.current = false;
+      clearWait();
+    },
+    [],
+  );
+  // A push that changes the robot's value, and a call that becomes pending, end what the keys started.
+  useLayoutEffect(() => {
+    clearWait();
+    setLocal(null);
+  }, [group.pressed, disabled]);
+  const send = (index: number) => {
+    clearWait();
+    const value = steps[index]?.value;
+    if (!alive.current || value === undefined || value === sent.current) {
+      return;
+    }
+    sent.current = value;
+    onChoose(value);
+  };
+  const index = disabled || local === null ? robot : local;
+  const text = local === null || disabled ? group.valueText : steps[index].text;
+  const at = (position: number) => (steps.length > 1 ? (position / (steps.length - 1)) * 100 : 0);
+  const marks = ['225', '235', '245']
+    .map((value) => ({ value, position: steps.findIndex((option) => option.value === value) }))
+    .filter(({ position }) => position >= 0);
+  return (
+    <div class="setting-slider" style={{ '--fill': String(at(index) / 100) }}>
+      <input
+        type="range"
+        min={0}
+        max={steps.length - 1}
+        step={1}
+        value={index}
+        aria-label={name}
+        aria-valuetext={text}
+        aria-disabled={disabled || undefined}
+        onPointerDown={() => {
+          keyed.current = false;
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            if (shown.current !== null && !disabled) {
+              send(shown.current);
+            }
+            return;
+          }
+          keyed.current = true;
+        }}
+        onInput={(event) => {
+          const input = event.currentTarget;
+          if (disabled) {
+            // It takes no change while a call is pending.
+            input.value = String(robot);
+            return;
+          }
+          const next = Number(input.value);
+          setLocal(next);
+          sent.current = null;
+          if (keyed.current) {
+            clearWait();
+            wait.current = setTimeout(() => {
+              wait.current = null;
+              send(next);
+            }, KEY_WAIT_MS);
+          }
+        }}
+        onChange={(event) => {
+          // A pointer let go: the value applies at once.
+          if (!disabled && !keyed.current) {
+            send(Number(event.currentTarget.value));
+          }
+        }}
+        onBlur={() => {
+          if (wait.current !== null && shown.current !== null) {
+            send(shown.current);
+          }
+        }}
+      />
+      <div class="setting-marks" aria-hidden="true">
+        {marks.map(({ value, position }) => (
+          <span key={value} style={{ left: `${at(position)}%` }}>
+            {Number(value) - 220}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The choice of one setting: its options as chips (the pressed one is the
+ * current value, the pending one has the ring), or the water slider. Shared by
+ * the rows and the phone's settings sheet.
+ */
+export function SettingChoice({
+  group,
+  name,
+  disabled,
+  pending,
+  onChoose,
+}: {
+  group: SettingGroup;
+  /** The name of the choice where it has no label of its own (the row's). */
+  name: string;
+  disabled: boolean;
+  /** The option chosen that waits for the vacuum, if it is of this setting. */
+  pending: string | null;
+  onChoose(value: string): void;
+}) {
+  const off = disabled || group.waiting;
+  return (
+    <div class={`setting-group${off ? ' off' : ''}${pending !== null ? ' pending' : ''}`}>
+      {group.label !== null && <span class="setting-group-label">{group.label}</span>}
+      {group.slider ? (
+        <WaterSlider group={group} name={group.label ?? name} disabled={off} onChoose={onChoose} />
+      ) : (
+        <div class="setting-options" role="group" aria-label={group.label ?? name} aria-disabled={off || undefined}>
+          {group.options.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              class="setting-option"
+              aria-pressed={option.value === (pending ?? group.pressed)}
+              aria-disabled={off || undefined}
+              aria-busy={option.value === pending || undefined}
+              onClick={() => {
+                if (!off) {
+                  onChoose(option.value);
+                }
+              }}
+            >
+              {option.value === pending && <Spinner size={16} />}
+              {option.text}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The value a row shows: the option chosen while it waits, else the value of the payload. */
+function rowValue(row: SettingRow, pending: PendingSetting | null): string {
+  const group = pending && row.groups.find((one) => one.key === pending.key);
+  return group?.options.find((option) => option.value === pending!.option)?.text ?? row.value;
+}
+
+/**
+ * The setting rows of the Clean section. Each opens its choice under it, one at
+ * a time; a choice of a chip applies at once and closes the row, the focus
+ * staying on the row. The rows wait (dimmed) while the robot refuses settings
+ * and while any call is pending; the pending one shows its new value with the
+ * ring. A read-only vacuum (`editable: false`) shows the values only. `onShown`
+ * hears whether the rows can be seen, which lets the card read the mode.
+ */
+export function SettingRows({
+  cleaning,
+  controls,
+  t,
+  onShown,
+}: {
+  cleaning: CleaningPayload;
+  controls: Controls;
+  t: Translate;
+  onShown?: (shown: boolean) => void;
+}) {
+  const view = settingRows(cleaning, t);
+  const box = useRef<HTMLDivElement>(null);
+  const visible = useVisible(box);
+  const report = useRef(onShown);
+  report.current = onShown;
+  useEffect(() => {
+    report.current?.(visible);
+  }, [visible]);
+  useEffect(() => () => report.current?.(false), []);
+  useEffect(() => {
+    console.debug('roborock-dashboard-card: settings: mode %s', view.mode);
+  }, [view.mode]);
+
+  const [open, setOpen] = useState<RowId | null>(null);
+  const items = useRef(new Map<RowId, HTMLElement>());
+  const buttons = useRef(new Map<RowId, HTMLButtonElement>());
+  // An open row that a push took away closes; a focus in it goes to Mode, what took its place.
+  const gone = open !== null && !view.rows.some((row) => row.id === open);
+  const focusWasIn = gone && holdsFocus(items.current.get(open) ?? null);
+  useLayoutEffect(() => {
+    if (!gone) {
+      return;
+    }
+    setOpen(null);
+    const mode = buttons.current.get('mode');
+    if (focusWasIn && mode && focusIfLost(mode)) {
+      console.debug('roborock-dashboard-card: settings: the open row went; focus to Mode');
+    }
+  });
+
+  const pending = controls.pendingSetting;
+  const disabled = controls.settingsDisabled;
+  return (
+    <div class="setting-rows" ref={box}>
+      {view.rows.map((row) => {
+        const isOpen = view.editable && open === row.id;
+        const waits = pending !== null && rowOf(pending.key) === row.id;
+        const off = disabled || row.waiting;
+        const head = [
+          <Icon key="icon" name={ROW_ICON[row.id]} size={20} />,
+          <span key="label" class="setting-label">
+            {row.label}
+          </span>,
+          <span key="value" class="setting-value">
+            {waits && <Spinner size={16} />}
+            {rowValue(row, waits ? pending : null)}
+          </span>,
+        ];
+        return (
+          <div
+            key={row.id}
+            class={`setting-item${isOpen ? ' open' : ''}`}
+            ref={(element) => {
+              if (element) items.current.set(row.id, element);
+            }}
+          >
+            {view.editable ? (
+              <button
+                type="button"
+                class={`setting-row${off && !waits ? ' dim' : ''}`}
+                aria-expanded={isOpen}
+                aria-disabled={off || undefined}
+                aria-busy={waits || undefined}
+                ref={(element) => {
+                  if (element) buttons.current.set(row.id, element);
+                }}
+                onClick={() => {
+                  if (!off) {
+                    setOpen(isOpen ? null : row.id);
+                  }
+                }}
+              >
+                {head}
+                <Icon name={isOpen ? 'collapse' : 'next'} size={20} />
+              </button>
+            ) : (
+              <div class="setting-row">
+                {head}
+                <span />
+              </div>
+            )}
+            {row.id === 'mode' && view.line !== null && <p class={`setting-line${disabled ? ' dim' : ''}`}>{view.line}</p>}
+            {isOpen && (
+              <div class="setting-choice">
+                {row.groups.map((group) => (
+                  <SettingChoice
+                    key={group.key}
+                    group={group}
+                    name={row.label}
+                    disabled={disabled}
+                    pending={pending?.key === group.key ? pending.option : null}
+                    onChoose={(value) => {
+                      controls.choose(group.key, value);
+                      // The slider stays open: it is moved, not tapped.
+                      if (!group.slider) {
+                        setOpen(null);
+                        buttons.current.get(row.id)?.focus();
+                      }
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

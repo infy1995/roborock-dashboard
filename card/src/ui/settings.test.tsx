@@ -1,0 +1,418 @@
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import { controlState, type Controls, type LiveState } from '../data/controls';
+import type { CleaningPayload } from '../data/types';
+import { createTranslator } from '../i18n';
+import { mount, texts } from '../testing/fake-hass';
+import { ControlsSection } from './controls';
+import { KEY_WAIT_MS, SettingRows } from './settings';
+
+const t = createTranslator('en');
+const WATER = Array.from({ length: 30 }, (_, index) => 221 + index);
+
+function saros(more: Partial<CleaningPayload> = {}): CleaningPayload {
+  return {
+    mode: 'vac_and_mop',
+    modes: ['smart_mode', 'vac_then_mop', 'vac_and_mop', 'mop', 'vacuum', 'custom'],
+    settings: [
+      { key: 'fan', current: 104, options: [101, 102, 103, 104] },
+      { key: 'water', current: 225, options: WATER },
+      { key: 'route', current: 300, options: [304, 300] },
+      { key: 'passes', current: 1, options: [1, 2] },
+    ],
+    passes_stored: true,
+    editable: true,
+    ...more,
+  };
+}
+const withRow = (cleaning: CleaningPayload, key: string, change: object) => ({
+  ...cleaning,
+  settings: cleaning.settings.map((one) => (one.key === key ? { ...one, ...change } : one)),
+});
+
+function controlsOf(state = 'docked', live: LiveState = { state: null, active: false }, more: Partial<Controls> = {}): Controls {
+  return {
+    buttons: controlState(state, live),
+    station: [],
+    pending: new Set(),
+    busy: false,
+    blocked: state === 'error',
+    notice: null,
+    press: vi.fn(),
+    pendingSetting: null,
+    settingsDisabled: state === 'error',
+    choose: vi.fn(),
+    ...more,
+  };
+}
+
+let target: HTMLElement;
+const show = async (cleaning: CleaningPayload, controls = controlsOf(), onShown?: (shown: boolean) => void) => {
+  target = await mount(<SettingRows cleaning={cleaning} controls={controls} t={t} onShown={onShown} />);
+  return target;
+};
+const again = (cleaning: CleaningPayload, controls = controlsOf()) =>
+  act(() => render(<SettingRows cleaning={cleaning} controls={controls} t={t} />, target));
+const rowButton = (root: ParentNode, label: string) =>
+  [...root.querySelectorAll<HTMLButtonElement>('button.setting-row')].find(
+    (row) => row.querySelector('.setting-label')?.textContent === label,
+  )!;
+const open = (root: ParentNode, label: string) => act(() => rowButton(root, label).click());
+const chips = (root: ParentNode) => texts(root, '.setting-choice .setting-option');
+const chip = (root: ParentNode, text: string) =>
+  [...root.querySelectorAll<HTMLButtonElement>('.setting-option')].find((one) => one.textContent === text)!;
+const slider = (root: ParentNode) => root.querySelector<HTMLInputElement>('.setting-slider input')!;
+
+describe('the setting rows', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    document.body.replaceChildren();
+  });
+
+  it('a row opens its choice under it, one at a time', async () => {
+    const root = await show(saros());
+    expect(texts(root, '.setting-label')).toEqual(['Mode', 'Suction', 'Water', 'Passes and route']);
+    expect(texts(root, '.setting-value')).toEqual(['Vac & Mop', 'Max', 'Low, 5', '×1, standard']);
+    expect(root.querySelector('.setting-choice')).toBeNull();
+    await open(root, 'Suction');
+    expect(rowButton(root, 'Suction').getAttribute('aria-expanded')).toBe('true');
+    // Under its own row.
+    expect(rowButton(root, 'Suction').parentElement!.querySelector('.setting-choice')).not.toBeNull();
+    expect(chips(root)).toEqual(['Quiet', 'Balanced', 'Turbo', 'Max']);
+    expect(chip(root, 'Max').getAttribute('aria-pressed')).toBe('true');
+    expect(chip(root, 'Quiet').getAttribute('aria-pressed')).toBe('false');
+    await open(root, 'Passes and route');
+    expect(root.querySelectorAll('.setting-choice')).toHaveLength(1);
+    expect(texts(root, '.setting-group-label')).toEqual(['Passes', 'Route']);
+    expect(chips(root)).toEqual(['×1', '×2', 'Fast', 'Standard']);
+    // A second tap closes it.
+    await open(root, 'Passes and route');
+    expect(root.querySelector('.setting-choice')).toBeNull();
+  });
+
+  it('a choice applies and closes the row, the focus stays on the row', async () => {
+    const controls = controlsOf();
+    const root = await show(saros(), controls);
+    await open(root, 'Suction');
+    chip(root, 'Quiet').focus();
+    await act(() => chip(root, 'Quiet').click());
+    expect(controls.choose).toHaveBeenCalledExactlyOnceWith('fan', '101');
+    expect(root.querySelector('.setting-choice')).toBeNull();
+    expect(document.activeElement).toBe(rowButton(root, 'Suction'));
+  });
+
+  it('a tap on the pressed option is passed on and closes the row', async () => {
+    const controls = controlsOf();
+    const root = await show(saros(), controls);
+    await open(root, 'Mode');
+    await act(() => chip(root, 'Vac & Mop').click());
+    // `choose` sends nothing for the value already set (data/controls.ts).
+    expect(controls.choose).toHaveBeenCalledExactlyOnceWith('mode', 'vac_and_mop');
+    expect(root.querySelector('.setting-choice')).toBeNull();
+  });
+
+  it('a push that removes the open row closes it and gives its focus to Mode', async () => {
+    const root = await show(saros());
+    await open(root, 'Suction');
+    chip(root, 'Quiet').focus();
+    await again(saros({ mode: 'mop', settings: saros().settings.filter((one) => one.key !== 'fan') }));
+    expect(root.querySelector('.setting-choice')).toBeNull();
+    expect(document.activeElement).toBe(rowButton(root, 'Mode'));
+    // Opened again later, nothing is left open of it.
+    await again(saros());
+    expect(rowButton(root, 'Suction').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('a push that removes the open row leaves a focus elsewhere', async () => {
+    const outside = document.body.appendChild(document.createElement('button'));
+    const root = await show(saros());
+    await open(root, 'Suction');
+    outside.focus();
+    await again(saros({ mode: 'mop', settings: [] }));
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it('a push that keeps it keeps it open with the new options', async () => {
+    const root = await show(saros());
+    await open(root, 'Suction');
+    await again(withRow(saros(), 'fan', { current: 108, options: [101, 102, 103, 104, 108] }));
+    expect(chips(root)).toEqual(['Quiet', 'Balanced', 'Turbo', 'Max', 'MAX+']);
+    expect(chip(root, 'MAX+').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('a read-only setting shows its value and does not open', async () => {
+    const root = await show(saros({ editable: false }));
+    expect(root.querySelectorAll('button')).toHaveLength(0);
+    expect(texts(root, '.setting-value')).toEqual(['Vac & Mop', 'Max', 'Low, 5', '×1, standard']);
+    expect(root.querySelector('.icon-next, [aria-expanded]')).toBeNull();
+  });
+
+  it('rows dim while updating, building a map or in error, and while any call is pending', async () => {
+    const controls = controlsOf('docked', { state: 'updating', active: false }, { settingsDisabled: true });
+    const root = await show(saros(), controls);
+    const rows = [...root.querySelectorAll<HTMLButtonElement>('button.setting-row')];
+    expect(rows.every((row) => row.classList.contains('dim') && row.getAttribute('aria-disabled') === 'true')).toBe(true);
+    // Never disabled natively: the focus stays.
+    expect(rows.some((row) => row.disabled)).toBe(false);
+    await open(root, 'Suction');
+    expect(root.querySelector('.setting-choice')).toBeNull();
+    await again(saros(), controlsOf());
+    expect(root.querySelectorAll('.setting-row.dim')).toHaveLength(0);
+  });
+
+  it('a row opened before the rows wait takes no choice then', async () => {
+    const controls = controlsOf();
+    const root = await show(saros(), controls);
+    await open(root, 'Suction');
+    await again(saros(), { ...controls, settingsDisabled: true });
+    expect(chip(root, 'Quiet').getAttribute('aria-disabled')).toBe('true');
+    await act(() => chip(root, 'Quiet').click());
+    expect(controls.choose).not.toHaveBeenCalled();
+  });
+
+  it('in an error the section shows the note and the rows dimmed', async () => {
+    const root = await mount(
+      <ControlsSection controls={controlsOf('error')} clean="Clean" cleaning={saros()} t={t} />,
+    );
+    expect(texts(root, '.setting-label')).toEqual(['Mode', 'Suction', 'Water', 'Passes and route']);
+    expect(root.querySelectorAll('.setting-row.dim')).toHaveLength(4);
+    // The rows, then the note.
+    expect(root.querySelector('.setting-rows')!.compareDocumentPosition(root.querySelector('.control-note')!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(root.querySelector('.control')).toBeNull();
+  });
+
+  it('the rows come before the buttons', async () => {
+    const root = await mount(<ControlsSection controls={controlsOf()} clean="Clean" cleaning={saros()} t={t} />);
+    expect(root.querySelector('.setting-rows')!.compareDocumentPosition(root.querySelector('.control-row')!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it('unavailable shows no rows whatever cleaning is held', async () => {
+    const root = await mount(
+      <ControlsSection controls={controlsOf('unavailable')} clean="Clean" cleaning={saros()} t={t} />,
+    );
+    expect(root.innerHTML).toBe('');
+  });
+
+  it('the unknown mode dims Mode with its line and the passes, Route works', async () => {
+    const unknown = { ...withRow(saros({ mode: null }), 'passes', { options: [] }) };
+    const controls = controlsOf();
+    const root = await show(unknown, controls);
+    expect(rowButton(root, 'Mode').classList.contains('dim')).toBe(true);
+    expect(texts(root, '.setting-line')).toEqual(["The vacuum hasn't told the mode yet."]);
+    await open(root, 'Mode');
+    expect(root.querySelector('.setting-choice')).toBeNull();
+    await open(root, 'Passes and route');
+    expect(root.querySelector('.setting-group.off')).not.toBeNull();
+    await act(() => chip(root, 'Fast').click());
+    expect(controls.choose).toHaveBeenCalledExactlyOnceWith('route', '304');
+  });
+
+  it('SmartPlan shows Mode with its line', async () => {
+    const root = await show(saros({ mode: 'smart_mode', settings: [] }));
+    expect(texts(root, '.setting-label')).toEqual(['Mode']);
+    expect(texts(root, '.setting-line')).toEqual(['SmartPlan sets suction, water, passes and route itself.']);
+  });
+
+  it('the pending row shows the ring', async () => {
+    const controls = controlsOf('docked', undefined, {
+      pendingSetting: { key: 'fan', option: '101' },
+      settingsDisabled: true,
+      busy: true,
+    });
+    const root = await show(saros(), controls);
+    const row = rowButton(root, 'Suction');
+    expect(row.getAttribute('aria-busy')).toBe('true');
+    expect(row.querySelector('.control-spinner')).not.toBeNull();
+    expect(row.querySelector('.setting-value')!.textContent).toBe('Quiet');
+    // The pending row is not dimmed; the others are.
+    expect(row.classList.contains('dim')).toBe(false);
+    expect(rowButton(root, 'Water').classList.contains('dim')).toBe(true);
+    expect(root.querySelectorAll('.control-spinner')).toHaveLength(1);
+  });
+
+  it('tells whether the rows can be seen, and that they went', async () => {
+    const shown = vi.fn();
+    await show(saros(), controlsOf(), shown);
+    expect(shown).toHaveBeenLastCalledWith(true);
+    await act(() => render(null, target));
+    expect(shown).toHaveBeenLastCalledWith(false);
+  });
+
+  it('speaks Polish', async () => {
+    const root = await mount(
+      <SettingRows cleaning={saros()} controls={controlsOf()} t={createTranslator('pl')} />,
+    );
+    expect(texts(root, '.setting-value')).toEqual(['Odkurzanie i mopowanie', 'Maksymalny', 'Niski, 5', '×1, standardowy']);
+  });
+});
+
+describe('the water slider', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    document.body.replaceChildren();
+  });
+
+  const fire = (input: HTMLInputElement, type: string, init: object = {}) =>
+    act(() => {
+      const Event_ = type.startsWith('key') ? KeyboardEvent : type.startsWith('pointer') ? MouseEvent : Event;
+      input.dispatchEvent(new Event_(type, { bubbles: true, ...init }));
+    });
+  const move = async (input: HTMLInputElement, to: number) => {
+    input.value = String(to);
+    await fire(input, 'input');
+  };
+  const key = (input: HTMLInputElement, name: string) => fire(input, 'keydown', { key: name });
+  const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+  async function water(controls = controlsOf()) {
+    const root = await show(saros(), controls);
+    await open(root, 'Water');
+    return { root, input: slider(root), controls };
+  }
+
+  it('draws the steps with the marks of the app', async () => {
+    const { root, input } = await water();
+    expect([input.min, input.max, input.value]).toEqual(['0', '29', '4']);
+    expect(input.getAttribute('aria-valuetext')).toBe('Low, 5');
+    expect(input.getAttribute('aria-label')).toBe('Water');
+    expect(texts(root, '.setting-marks span')).toEqual(['5', '15', '25']);
+  });
+
+  it('the water slider sends on pointer release once', async () => {
+    const { input, controls } = await water();
+    await fire(input, 'pointerdown');
+    await move(input, 8);
+    await move(input, 10);
+    expect(controls.choose).not.toHaveBeenCalled();
+    expect(input.getAttribute('aria-valuetext')).toBe('Gentle, 11');
+    await fire(input, 'change');
+    expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '231');
+    // The row stays open: the slider is moved, not tapped.
+    expect(slider(target)).not.toBeNull();
+    await wait(KEY_WAIT_MS * 2);
+    expect(controls.choose).toHaveBeenCalledTimes(1);
+  });
+
+  it('keyboard steps send after a second, at once on Enter or blur', async () => {
+    const { input, controls } = await water();
+    for (const to of [5, 6, 7]) {
+      await key(input, 'ArrowRight');
+      await move(input, to);
+      // Native range inputs also fire change on each key: not a send.
+      await fire(input, 'change');
+    }
+    await wait(KEY_WAIT_MS - 1);
+    expect(controls.choose).not.toHaveBeenCalled();
+    await wait(1);
+    expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '228');
+    await key(input, 'ArrowLeft');
+    await move(input, 6);
+    await key(input, 'Enter');
+    expect(controls.choose).toHaveBeenLastCalledWith('water', '227');
+    await key(input, 'ArrowLeft');
+    await move(input, 5);
+    await fire(input, 'blur');
+    expect(controls.choose).toHaveBeenLastCalledWith('water', '226');
+    expect(controls.choose).toHaveBeenCalledTimes(3);
+  });
+
+  it('Enter then blur sends once', async () => {
+    const { input, controls } = await water();
+    await key(input, 'ArrowRight');
+    await move(input, 5);
+    await key(input, 'Enter');
+    await fire(input, 'blur');
+    await wait(KEY_WAIT_MS * 2);
+    expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '226');
+    // A value sent by the wait, or by a release, is not sent again by Enter.
+    await key(input, 'ArrowRight');
+    await move(input, 6);
+    await wait(KEY_WAIT_MS);
+    await key(input, 'Enter');
+    await fire(input, 'pointerdown');
+    await move(input, 8);
+    await fire(input, 'change');
+    await key(input, 'Enter');
+    expect(vi.mocked(controls.choose).mock.calls).toEqual([
+      ['water', '226'],
+      ['water', '227'],
+      ['water', '229'],
+    ]);
+  });
+
+  it('a blur without a key that waits sends nothing', async () => {
+    const { input, controls } = await water();
+    await fire(input, 'blur');
+    await key(input, 'Enter');
+    expect(controls.choose).not.toHaveBeenCalled();
+  });
+
+  it('nothing is sent after unmount while keys wait', async () => {
+    const { input, controls } = await water();
+    await key(input, 'ArrowRight');
+    await move(input, 5);
+    await act(() => render(null, target));
+    await wait(KEY_WAIT_MS * 2);
+    expect(controls.choose).not.toHaveBeenCalled();
+  });
+
+  it('a push or another pending call clears the keys\x27 wait', async () => {
+    const { input, controls } = await water();
+    await key(input, 'ArrowRight');
+    await move(input, 5);
+    // A push of another water value: the slider takes it.
+    await again(withRow(saros(), 'water', { current: 230 }), controls);
+    await wait(KEY_WAIT_MS * 2);
+    expect(controls.choose).not.toHaveBeenCalled();
+    expect(slider(target).value).toBe('9');
+    await key(slider(target), 'ArrowRight');
+    await move(slider(target), 10);
+    await again(withRow(saros(), 'water', { current: 230 }), { ...controls, settingsDisabled: true, busy: true });
+    await wait(KEY_WAIT_MS * 2);
+    expect(controls.choose).not.toHaveBeenCalled();
+  });
+
+  it('the slider takes no change while pending', async () => {
+    const controls = controlsOf('docked', undefined, {
+      pendingSetting: { key: 'water', option: '230' },
+      settingsDisabled: true,
+      busy: true,
+    });
+    const root = await show(saros(), controlsOf());
+    await open(root, 'Water');
+    await again(saros(), controls);
+    const input = slider(root);
+    expect(input.getAttribute('aria-disabled')).toBe('true');
+    await fire(input, 'pointerdown');
+    await move(input, 20);
+    await fire(input, 'change');
+    await key(input, 'Enter');
+    expect(input.value).toBe('4');
+    // Keys while it waits start no send either.
+    await key(input, 'ArrowRight');
+    await move(input, 5);
+    await wait(KEY_WAIT_MS * 2);
+    expect(input.getAttribute('aria-valuetext')).toBe('Low, 5');
+    expect(controls.choose).not.toHaveBeenCalled();
+  });
+
+  it('an old value outside the slider puts the thumb at its first step, named', async () => {
+    const root = await show(withRow(saros(), 'water', { current: 201 }));
+    await open(root, 'Water');
+    expect(slider(root).value).toBe('0');
+    expect(slider(root).getAttribute('aria-valuetext')).toBe('Mild');
+  });
+});

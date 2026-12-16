@@ -71,6 +71,27 @@
       "option": "vac_and_mop",
       "last": { "fan": 103, "water": 230, "route": 304 }
     },
+    "control_set_water": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_setting",
+      "setting": "water",
+      "option": "225"
+    },
+    "control_set_route": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_setting",
+      "setting": "route",
+      "option": "304"
+    },
+    "control_set_passes": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_setting",
+      "setting": "passes",
+      "option": "2"
+    },
     "read_cleaning": {
       "type": "roborock_dashboard/read_cleaning",
       "entity_id": "vacuum.robot"

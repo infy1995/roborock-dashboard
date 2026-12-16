@@ -1,13 +1,17 @@
 // The Clean section of "Now": the buttons that start, pause, resume and send the
 // vacuum to the dock (data/controls.ts). One tree for every width: on a phone it
 // is the row under the map (the stylesheet sets it apart), elsewhere the first
-// block of List after the warnings. The station's buttons (empty, wash, dry and
-// their Stop) are drawn by the same button, in the Dock section.
+// block of List after the warnings, with the setting rows (ui/settings.tsx)
+// above the buttons; on a phone the rows are not shown yet. The station's
+// buttons (empty, wash, dry and their Stop) are drawn by the same button, in the
+// Dock section.
 import type { ButtonKind, ControlButton, Controls, StationAction, StationButton } from '../data/controls';
+import type { CleaningPayload } from '../data/types';
 import type { MessageKey, Translate } from '../i18n';
 import { Icon } from './icon';
 import type { IconName } from './icons';
 import { Section } from './section';
+import { SettingRows } from './settings';
 
 const ICON_OF: Record<ButtonKind, IconName> = {
   clean: 'start',
@@ -19,7 +23,7 @@ const ICON_OF: Record<ButtonKind, IconName> = {
 };
 
 /** A button waits for core's state: a ring that turns where its icon stood. */
-function Spinner({ size = 20 }: { size?: number }) {
+export function Spinner({ size = 20 }: { size?: number }) {
   return (
     <svg class="icon control-spinner" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
       <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-opacity=".3" stroke-width="2.5" />
@@ -29,7 +33,7 @@ function Spinner({ size = 20 }: { size?: number }) {
 }
 
 /** The one button of the card's controls: its icon (a ring while it waits), its name, and what a tap does. */
-function ActionButton({
+export function ActionButton({
   class: className,
   icon,
   size = 20,
@@ -119,16 +123,33 @@ export function StationButtons({ buttons, controls, t }: { buttons: readonly Sta
 }
 
 /**
- * The buttons; nothing where the state has none (an error, no state). `clean`
- * is the text of Clean, which names what it cleans and the map where there are
- * several.
+ * The setting rows and the buttons; nothing where the state has neither (no
+ * state, or a vacuum core cannot reach, whatever settings are still held). In an
+ * error the rows stay, dimmed, and the section says when Clean comes back.
+ * `clean` is the text of Clean, which names what it cleans and the map where
+ * there are several; `cleaning` the settings to show, and `onShown` hears
+ * whether their rows can be seen.
  */
-export function ControlsSection({ controls, clean, t }: { controls: Controls; clean: string; t: Translate }) {
+export function ControlsSection({
+  controls,
+  clean,
+  t,
+  cleaning = null,
+  onShown,
+}: {
+  controls: Controls;
+  clean: string;
+  t: Translate;
+  cleaning?: CleaningPayload | null;
+  onShown?: (shown: boolean) => void;
+}) {
   const { main, dock } = controls.buttons;
+  const rows = cleaning && <SettingRows cleaning={cleaning} controls={controls} t={t} onShown={onShown} />;
   if (!main && !dock) {
     // In an error nothing can start: the section stays, and says when Clean comes back.
     return controls.blocked ? (
       <Section class="controls part-controls" icon="start" title={t('controls.title')}>
+        {rows}
         <p class="control-note">{t('controls.error')}</p>
       </Section>
     ) : null;
@@ -137,6 +158,7 @@ export function ControlsSection({ controls, clean, t }: { controls: Controls; cl
     button.kind === 'clean' ? clean : t(`controls.${button.kind}` satisfies MessageKey);
   return (
     <Section class="controls part-controls" icon="start" title={t('controls.title')}>
+      {rows}
       <div class={`control-row${dock ? ` has-${dock.kind === 'dock' ? 'dock' : 'end'}` : ''}`}>
         {main && (
           <ControlButtonView

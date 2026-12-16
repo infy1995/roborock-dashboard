@@ -27,16 +27,14 @@ import {
 } from './client';
 import {
   CONTROL,
-  READ_CLEANING,
-  readCleaning,
   sendControl,
-  type CleaningRead,
   type ControlAnswer,
   type ControlCall,
   type ControlCode,
   type ControlSetting,
   type RefusalReason,
 } from './controls';
+import { READ_CLEANING, readCleaning, settingCall, type CleaningRead } from './settings';
 import { usePastMap, type PastMapView } from './hooks';
 import type {
   HistoryPayload,
@@ -233,6 +231,23 @@ describe('the control command', () => {
     }
     expect(callWS.mock.calls.map(([message]) => message)).toEqual(calls.map(([, request]) => request));
     expect(CONTROL).toBe(requests.control_rooms.type);
+  });
+
+  it('set_setting requests of the card match commands.json', async () => {
+    const callWS = vi.fn<(message: object) => Promise<unknown>>(() => Promise.resolve(answers.examples.ok));
+    const hass = fakeHass({ callWS: callWS as never });
+    // As a choice of the rows builds them (data/settings.ts).
+    const chosen: [ControlCall, object][] = [
+      [settingCall('mode', 'vac_and_mop', { fan: 103, water: 230, route: 304 }), requests.control_set_mode],
+      [settingCall('fan', '102'), requests.control_set_setting],
+      [settingCall('water', '225'), requests.control_set_water],
+      [settingCall('route', '304'), requests.control_set_route],
+      [settingCall('passes', '2'), requests.control_set_passes],
+    ];
+    for (const [call] of chosen) {
+      expect(await sendControl(hass, VACUUM, call)).toEqual({ code: 'ok' });
+    }
+    expect(callWS.mock.calls.map(([message]) => message)).toEqual(chosen.map(([, request]) => request));
   });
 
   it('knows every answer code and refusal reason of the integration', () => {

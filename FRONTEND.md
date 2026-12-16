@@ -319,7 +319,10 @@ Checking) and does not renumber this rule as 6. -->
     (`ui/media-viewer.tsx`: no other `<img>` of a photo in `ui/` or the panels; the
     map's own `MapPicture` has the only other), the one modal
     `ModalDialog` (`ui/dialog.tsx`: no other `<dialog>` in `ui/` or the panels), the one list of
-    warnings and notices `WarningList` (`ui/warnings.tsx`)
+    warnings and notices `WarningList` (`ui/warnings.tsx`), the one choice of a
+    setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
+    the rows and the phone's sheet), the ring and the button of the controls
+    `Spinner` and `ActionButton` (`ui/controls.tsx`)
     and the focus and scroll helpers (`ui/focus.ts`, `ui/stick.ts`). When a panel needs something that
     another panel already shows, it is extracted into one shared component that
     both use, never copied. A panel has no CSS of its own that repeats the
@@ -499,12 +502,22 @@ What the card does today, in every panel:
   Favorites) the next photo of the filter, else the one before, is shown there
   and the focus goes to its tile, and where the card became narrower meanwhile
   the focus goes to the tile of the photo shown last.
+- **The setting rows:** a row is a button (Enter or Space) that opens its choice
+  right under it, one row at a time; a second tap closes it. A choice of a chip
+  applies at once and closes the row, the focus staying on the row; the water
+  slider keeps its row open. A row that waits is dimmed with `aria-disabled`,
+  never `disabled`, so that a focus on it stays. A push that takes the open row
+  away (another mode) closes it, and a focus in it goes to the Mode row, what
+  took its place; a push that keeps it keeps it open with its new options.
 
 ## Controls
 
 The card has the controls of the first path (start, pause, resume and the way to
 the dock and the station's actions, `card/src/ui/controls.tsx` and
-`card/src/data/controls.ts`); settings, rooms and zones come in later pull requests. These
+`card/src/data/controls.ts`) and, of the second path, the cleaning settings on
+wide and medium cards (the rows of `card/src/ui/settings.tsx`, their words, calls
+and read in `card/src/data/settings.ts`); the settings on a phone, rooms and
+zones come in later pull requests. These
 are the rules of the controls, which the pull requests that add them keep; where each control stands is in
 [the boards' README](docs/design/card/README.md#the-controls).
 
@@ -541,13 +554,67 @@ are the rules of the controls, which the pull requests that add them keep; where
   disabled (as Clean is) while the robot updates or builds a map. There is no
   "Mop drying off" row: the time left shows only while the dry switch is on, the
   moment its button reads "Stop drying".
+  Dock work, a clean and a pause change nothing of the settings; the other
+  states in which the integration refuses a setting (remote control, manual
+  driving, going to a spot, being called, locked, unknown) are not gated by the
+  card and give the `refused` notice.
   The gates are for the user's sake: the integration checks its own command
   again, and core and the robot check core's services.
 - **Notices.** A refusal, failure, timeout or partial change is a notice in the
   warnings (rule 7) that names what may have happened. It is the only notice:
   a service call asks the frontend for no toast of its own.
 - **Read-only dashboards.** Controls are shown by default; the card option
-  `controls: false` hides every one of them.
+  `controls: false` hides every one of them, the setting rows included, and the
+  card then reads nothing for them.
+- **The setting rows** (the boards' `now-settings-wide`): Mode, Suction, Water
+  and one row of Passes and route (Route or Passes alone where only one is
+  there), above the buttons of Clean, as the payload's `cleaning` lists them
+  for the current mode, in the order of the app's tabs. SmartPlan and Customize
+  show Mode only, with the line that the mode sets the rest itself. Passes the
+  robot does not keep are hidden until rooms and zones send them. Values are
+  named as the app names them (`valueText`: "Max", "Low, 5", "×1, standard"); a
+  code without a word is its number, a value not reported a dash, a current
+  value outside the options presses nothing and is named, a mode outside the
+  modes is named and presses nothing. The water of a slider robot (every option
+  221 to 250) is a native range with the marks 5, 15 and 25; any other list is
+  chips. `editable: false` shows plain label and value rows: no button, no
+  chevron, no choice.
+- **One pending and one notice for both paths.** A choice is a call of
+  `useControls` like a button's: while it is pending Clean, Resume, the
+  station's actions and the other rows are disabled, Pause and the way to the
+  dock stay; a pending button disables the rows. A choice stays pending until
+  the shown value of its setting changes or its row goes, the state or the
+  connection changes, or 10 s after an `ok`; every other answer, `partial`
+  included, ends it at once with its notice (`settings.*`: not confirmed,
+  busy, refused, partial with both lists; a failure and a refusal of Home
+  Assistant are `controls.failed_plain`, a lost connection as a timeout). A
+  tap on the option already pressed sends nothing.
+- **The unknown mode.** On a robot with Vac followed by Mop whose mode is not
+  read (`mode` null), Mode is a dash, dimmed and closed, with the line "The
+  vacuum hasn't told the mode yet."; rows with no options are dimmed; the others
+  work. Mode null on a robot without Vac followed by Mop is a dash, enabled,
+  nothing pressed, no line.
+- **The card's read of the mode** (`useCleaningRead`): only while the rows are
+  on screen (`useVisible`) and `modes` has Vac followed by Mop; once when they
+  come on screen, then on a change of the values of the live `cleaning` that
+  the last answer did not bring, or of core's vacuum entity (`last_updated`).
+  Never on a re-render or another live payload, never with a call of either
+  path pending, never in an error, without a state of the vacuum or with
+  `controls: false`, at most one in flight. An answer's `cleaning` is shown
+  until the next live payload; one of another vacuum is dropped. A tap while
+  it runs waits for it and is sent once when it settles, whatever its answer:
+  the user's request, not a timer or a retry.
+- **The last values.** A regular mode button sends the suction, water and route
+  of the last regular mode the card showed (`last`, per vacuum, in memory
+  only); SmartPlan and Customize send none.
+- **The water slider** sends on release of a pointer; keys move it and send on
+  Enter, on blur or 1 s after the last key, at most once per value; a push
+  that changes its value, a call that becomes pending and an unmount clear that
+  wait, and nothing is sent after an unmount. While a call is pending it takes
+  no change and shows the robot's value.
+- **Where the section stops.** In an error the section shows the rows dimmed
+  above its note; while the vacuum is unavailable or has no state, nothing,
+  rows included, whatever settings are still held, and no read.
 
 ## Checking
 

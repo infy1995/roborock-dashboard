@@ -360,3 +360,41 @@ test('the station buttons are 40 px high on a phone and a wide card, uncovered, 
   await expect(buttons.nth(1)).toHaveText('Stop washing');
   await expect(buttons.nth(1)).toBeFocused();
 });
+
+test('the setting options wrap in the medium List, 40 px high and uncovered', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 1000 });
+  const card = await openDemo(page, { state: 'settings' });
+  await expect(card.locator('.shell')).toHaveClass(/\bmedium\b/);
+  // Vacuum offers five suctions, more than a List of 280 px holds on one line.
+  await card.locator('button.setting-row', { hasText: 'Mode' }).click();
+  // The mode is only the way there: its chips are not what this measures.
+  await card.locator('.setting-option', { hasText: /^Vacuum$/ }).dispatchEvent('click');
+  const suction = card.locator('button.setting-row', { hasText: 'Suction' });
+  await expect(suction).not.toHaveAttribute('aria-disabled', 'true');
+  await suction.click();
+  const chips = card.locator('.setting-choice .setting-option');
+  await expect(chips).toHaveText(['Quiet', 'Balanced', 'Turbo', 'Max', 'MAX+']);
+  const choice = await box(card.locator('.setting-choice'));
+  const tops = new Set<number>();
+  for (const chip of await chips.all()) {
+    await chip.scrollIntoViewIfNeeded();
+    const place = await box(chip);
+    tops.add(Math.round(place.y - (await box(card.locator('.setting-choice'))).y));
+    expect(place.height).toBeGreaterThanOrEqual(40);
+    // Inside the choice, not cut at its side.
+    expect(place.x + place.width).toBeLessThanOrEqual(choice.x + choice.width + 1);
+    // What a click at its middle hits is the chip.
+    const hit = await chip.evaluate((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      const top = (button.getRootNode() as ShadowRoot).elementFromPoint(x + width / 2, y + height / 2);
+      return top === button || button.contains(top);
+    });
+    expect(hit).toBe(true);
+  }
+  // They wrap onto a second line instead of shrinking or running out of the box.
+  expect(tops.size).toBeGreaterThan(1);
+  // The buttons of Clean come below the open row, in List.
+  const buttons = await box(card.locator('.control-row'));
+  expect(buttons.y).toBeGreaterThanOrEqual(choice.y + choice.height);
+  expect(await sideways(page)).toBe(false);
+});
