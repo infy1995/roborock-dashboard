@@ -60,7 +60,7 @@ export default defineConfig(({ command }) => ({
         'src/ui/pin-viewer.tsx': CRITICAL,
         // The one modal of the card: opening, closing, the clicks it ignores.
         'src/ui/dialog.tsx': CRITICAL,
-        // The warnings and the notices of the controls, shown by Now (the settings sheet joins in C8.3).
+        // The warnings and the notices of the controls, shown by Now (the settings sheet joins in C8.4).
         'src/ui/warnings.tsx': CRITICAL,
         // The one photo viewer: its guards, its focus, star and delete.
         'src/ui/media-viewer.tsx': CRITICAL,
