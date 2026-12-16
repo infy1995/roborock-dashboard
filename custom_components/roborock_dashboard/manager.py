@@ -203,7 +203,7 @@ class VacuumManager:
         # cleaning values of its answer until a control may have changed them.
         self._status_asked: float | None = None
         self._status_values: CleanStatus | None = None
-        self._cleaning_logged: tuple[str | None] | str | None = None
+        self._cleaning_logged: tuple[str | None, bool] | str | None = None
         self.live = LiveClean(
             **self._status_fields(), supports_live=self.source.supports_live
         )
@@ -372,16 +372,19 @@ class VacuumManager:
                 self._cleaning_logged = error
                 _LOGGER.debug("Cleaning settings of %s not read: %s", short, error)
             return None
-        logged = None if shown is None else (shown.mode,)
+        logged = None if shown is None else (shown.mode, bool(shown.settings))
         if logged != self._cleaning_logged:
             self._cleaning_logged = logged
             if shown is None:
                 _LOGGER.debug("Cleaning settings of %s: none in the status", short)
             else:
                 _LOGGER.debug(
-                    "Cleaning settings of %s: mode %s",
+                    "Cleaning settings of %s: mode %s%s",
                     short,
                     shown.mode or "not known",
+                    ", rows shown for display only"
+                    if shown.mode is None and shown.settings
+                    else "",
                 )
         return shown
 

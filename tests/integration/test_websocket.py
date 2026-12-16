@@ -1,3 +1,4 @@
+import dataclasses
 import json
 from pathlib import Path
 from typing import Any
@@ -556,6 +557,7 @@ async def test_live_websocket_fixtures_match_manager_payload(
     fixtures = Path(__file__).parents[1] / "fixtures" / "websocket"
     active_fixture = json.loads((fixtures / "live_active.json").read_text())
     idle_fixture = json.loads((fixtures / "live_idle.json").read_text())
+    unknown_fixture = json.loads((fixtures / "live_mode_unknown.json").read_text())
 
     status = FakeStatus(**ACTIVE, battery=82, clean_area=14_200_000, clean_time=1080)
     core = make_roborock_entry([_vacuum("a", status)])
@@ -629,3 +631,22 @@ async def test_live_websocket_fixtures_match_manager_payload(
         {"type": "roborock_dashboard/live", "entity_id": vacuum_id}
     )
     assert as_json((await client.receive_json())["result"]) == as_json(idle_fixture)
+
+    # Vac and mop values and the cleaning sequence not read yet: the rows of
+    # Vac & Mop without a mode, the passes without options.
+    manager.live = dataclasses.replace(
+        manager.live,
+        cleaning=get_cleaning_settings(
+            SAROS_10R,
+            "",
+            fan_power=104,
+            water_box_mode=225,
+            mop_mode=300,
+            repeat=1,
+            seq_type=None,
+        ),
+    )
+    await client.send_json_auto_id(
+        {"type": "roborock_dashboard/live", "entity_id": vacuum_id}
+    )
+    assert as_json((await client.receive_json())["result"]) == as_json(unknown_fixture)

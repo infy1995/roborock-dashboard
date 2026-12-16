@@ -70,8 +70,8 @@ SETTING_KEYS: Final = ("mode", "fan", "water", "route", "passes")
 
 # The answer of a control. ``timeout``: it may have been carried out, also after
 # a failure of the library (delivery unknown); never retried. ``partial``: the
-# first of two commands went through, a later one did not. ``failed``: the
-# robot's error answer.
+# first of two or three commands went through, a later one did not (the answer
+# names both sides). ``failed``: the robot's error answer.
 type ControlCode = Literal[
     "ok",
     "not_allowed",
@@ -93,6 +93,8 @@ type RefusalReason = Literal[
     "outside_map",
 ]
 
+# The settings a ``partial`` answer names (the card's ``ControlSetting``).
+type PartialSetting = Literal["fan", "water", "route"]
 type Params = list[object] | dict[str, object]
 type RobotCommand = tuple[str, Params]
 
@@ -312,9 +314,22 @@ class ControlResult:
 
     code: ControlCode
     reason: RefusalReason | None = None
+    applied: tuple[PartialSetting, ...] = ()
+    unconfirmed: tuple[PartialSetting, ...] = ()
 
-    def payload(self) -> dict[str, str]:
-        """The answer as the websocket sends it."""
+    def payload(self) -> dict[str, object]:
+        """The answer as the websocket sends it.
+
+        ``applied`` and ``unconfirmed`` only with ``partial``: the settings
+        whose command went through, and those whose command was not confirmed
+        (it may still have been carried out) or was not sent.
+        """
+        if self.code == "partial":
+            return {
+                "code": self.code,
+                "applied": list(self.applied),
+                "unconfirmed": list(self.unconfirmed),
+            }
         if self.reason is None:
             return {"code": self.code}
         return {"code": self.code, "reason": self.reason}
@@ -423,7 +438,45 @@ async def _async_run(
         len(commands),
         outcome,
     )
-    return ControlResult("partial")
+    applied = _settings_of(commands[:done])
+    return ControlResult(
+        "partial",
+        applied=applied,
+        unconfirmed=tuple(
+            key for key in _settings_of(commands[done:]) if key not in applied
+        ),
+    )
+
+
+# What a command writes, by the parameter that carries it or by its own name.
+_PARAM_KEYS: Final[dict[str, PartialSetting]] = {
+    "fan_power": "fan",
+    "water_box_mode": "water",
+    "mop_mode": "route",
+}
+_COMMAND_KEYS: Final[dict[str, PartialSetting]] = {
+    "set_custom_mode": "fan",
+    "set_water_box_custom_mode": "water",
+    "set_mop_mode": "route",
+}
+
+
+def _settings_of(commands: list[RobotCommand]) -> tuple[PartialSetting, ...]:
+    """The settings the commands write, in the card's order, none twice.
+
+    Read from the parameters a command carries (a motor mode command holds
+    suction and water, and a route only when it has one), never from the
+    command's name alone.
+    """
+    found: set[PartialSetting] = set()
+    for name, params in commands:
+        if name in _COMMAND_KEYS:
+            found.add(_COMMAND_KEYS[name])
+            continue
+        for item in params if isinstance(params, list) else [params]:
+            if isinstance(item, dict):
+                found.update(key for param, key in _PARAM_KEYS.items() if param in item)
+    return tuple(key for key in _PARAM_KEYS.values() if key in found)
 
 
 async def _async_build(

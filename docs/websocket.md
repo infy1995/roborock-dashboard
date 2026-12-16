@@ -120,8 +120,8 @@ app plugin). Every value is the robot's own code; the card names them.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `mode` | string or null | The mode the robot is in: `custom`, `smart_mode` (SmartPlan), `vac_then_mop`, `vacuum`, `mop` or `vac_and_mop`; null when it cannot be told. On a robot with vac then mop that is every mode but SmartPlan and custom, until its cleaning sequence is read (see [`read_cleaning`](#roborock_dashboardread_cleaning)). |
-| `modes` | list | The modes the robot offers, in the order the card shows them (the order above); empty on a robot without a mop. |
-| `settings` | list | The settings that can be changed in `mode`, each `{key, current, options}`; empty in SmartPlan and custom, which set them themselves, and while `mode` is null on a robot with a mop. |
+| `modes` | list | The modes the robot offers, in the order of the app's tabs: `smart_mode`, `vac_then_mop`, `vac_and_mop`, `mop`, `vacuum`, `custom`; empty on a robot without a mop. The card shows them as sent. |
+| `settings` | list | The settings that can be changed in `mode`, each `{key, current, options}`; empty in SmartPlan and custom, which set them themselves. While `mode` is null on a robot with vac then mop and its values are those of Vac & Mop, the rows of Vac & Mop are sent for display only (the robot is in Vac & Mop or in vac then mop, its sequence not read yet): suction, water and route with their options, and the passes with no options. A [control](#roborock_dashboardcontrol) for a setting reads the cleaning sequence first; once the sequence is known, a value the setting does not offer is `not_offered`; if the sequence is still missing after that read, the control answers `refused` with `robot_busy`. On a robot with a mop, any other null mode has no rows; a vacuum-only robot may have a null mode with rows (fan and passes). |
 | `passes_stored` | boolean | Whether the robot keeps the passes. Where it does not, the card keeps them and sends them with a room or zone clean. |
 | `editable` | boolean | Whether a [control](#roborock_dashboardcontrol) may change them: true on every model, which goes by its own rules (the options above): the single settings as the app sends them on the Saros 10R, the mode buttons by the app's and the library's rules. Only the Saros 10R was checked on a real robot; other models are unverified live. |
 
@@ -131,7 +131,7 @@ Each item of `settings`:
 | --- | --- | --- |
 | `key` | string | `fan` (suction), `water`, `route` or `passes`, in this order. |
 | `current` | integer or null | The robot's code now: suction 101 to 110, water 200 to 250, route 300 to 306, or the passes; null for passes the robot does not keep. |
-| `options` | list | The codes the mode offers, in the app's order. Water on a robot with the water slider is its 30 steps, 221 to 250. |
+| `options` | list | The codes the mode offers, in the app's order; empty means the setting cannot be changed now (the passes while the mode is null). Water on a robot with the water slider is its 30 steps, 221 to 250. |
 
 The payload holds no device ids and no raw device data. `state`, `battery`,
 `area_m2` and `duration_s` come from the status core holds; for a robot without
@@ -625,7 +625,7 @@ message:
 | `busy` | Another control of this vacuum is in flight or ended less than 2 seconds ago, a read of the integration (a live timeline read, a photo, a past map or a record asked on demand) was still in flight after 5 seconds, or the control needs the cleaning sequence, which was asked less than 10 seconds ago and is not known (no answer, none in it, or a sequence command that did not go through). Nothing was sent. |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited, and while it read the cleaning sequence), the robot's features or its cleaning sequence cannot be read, or the integration is stopping or failed before anything was sent. |
 | `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent: it may have been carried out. It is not sent again. |
-| `partial` | The first of two commands went through and a later one did not. Core is asked to read the vacuum again, once. |
+| `partial` | The first of two or three commands went through and a later one was not confirmed. Core is asked to read the vacuum again, once. The answer also holds `applied` and `unconfirmed`: the settings (`fan`, `water`, `route`) the commands that went through wrote, and those of the one that was not confirmed (it failed or timed out, and may still have been carried out) and of the ones not sent. They come from what each command carries, so a route that the button does not send is never named: `{"code": "partial", "applied": ["fan"], "unconfirmed": ["water", "route"]}`. |
 | `failed` | The robot answered with an error. |
 
 While a control is in flight the integration starts no request of its own for
@@ -653,7 +653,7 @@ not counted in the 2 seconds between controls. A change is also pushed to the
 live subscribers.
 
 ```json
-{"read": "ok", "cleaning": {"mode": "vac_and_mop", "modes": ["custom", "smart_mode", "vac_then_mop", "vacuum", "mop", "vac_and_mop"], "settings": [], "passes_stored": true, "editable": true}}
+{"read": "ok", "cleaning": {"mode": "smart_mode", "modes": ["smart_mode", "vac_then_mop", "vac_and_mop", "mop", "vacuum", "custom"], "settings": [], "passes_stored": true, "editable": true}}
 ```
 
 `cleaning` is as in the [live payload](#cleaning-settings); `read` is one of:

@@ -771,15 +771,15 @@ SEQUENCE_COMMAND: Final = "app_set_clean_sequence_type"
 type AppMode = Literal[
     "custom", "smart_mode", "vac_then_mop", "vacuum", "mop", "vac_and_mop"
 ]
-# The modes in the app's order of deciding which one the robot is in, which is
-# also the order the card shows them in.
+# The modes in the order of the app's tabs: SmartPlan, Vac followed by Mop,
+# Vac & Mop, Mop, Vacuum, Customize. The card shows them in this order.
 APP_MODE_ORDER: Final[tuple[AppMode, ...]] = (
-    "custom",
     "smart_mode",
     "vac_then_mop",
-    "vacuum",
-    "mop",
     "vac_and_mop",
+    "mop",
+    "vacuum",
+    "custom",
 )
 _REGULAR: Final = frozenset({"vac_then_mop", "vacuum", "mop", "vac_and_mop"})
 
@@ -812,7 +812,7 @@ def has_vac_then_mop(features: CleanModeFeatures) -> bool:
 
 
 def get_app_modes(features: CleanModeFeatures) -> list[AppMode]:
-    """The modes the app offers the model, in the order the card shows them."""
+    """The modes the app offers the model, in the order of the app's tabs."""
     offered: set[str] = {mode.value for mode in get_cleaning_mode_options(features)}
     if has_vac_then_mop(features):
         offered.add(VAC_THEN_MOP)
@@ -1030,8 +1030,13 @@ class SettingRow:
 class CleaningSettings:
     """The cleaning settings of the robot as the app shows them.
 
-    ``mode`` is None when it is not known (see ``get_app_mode``); SmartPlan,
-    custom and an unknown mode have no rows. ``passes_stored``: the robot keeps
+    ``mode`` is None when it is not known (see ``get_app_mode``); SmartPlan and
+    custom have no rows. ``modes`` are the model's modes in the order of the
+    app's tabs. While ``mode`` is None on a robot with vac then mop and values
+    that are Vac & Mop's, the rows are those of Vac & Mop, for display only
+    (``get_setting_options``, which a control is checked against, stays empty
+    for an unknown mode); the passes row then has no options. Any other unknown
+    mode has no rows. ``passes_stored``: the robot keeps
     the passes (else the card keeps them for the next room or zone clean).
     ``editable``: whether a setting may be changed from the card at all; on
     every model, by its own rules.
@@ -1042,6 +1047,25 @@ class CleaningSettings:
     settings: tuple[SettingRow, ...]
     passes_stored: bool
     editable: bool = True
+
+
+def _shown_while_unknown(
+    fan_power: int | None,
+    water_box_mode: int | None,
+    mop_mode: int | None,
+    features: CleanModeFeatures,
+) -> bool:
+    """Whether the rows of Vac & Mop show while the mode is not known.
+
+    On a robot with vac then mop, when its values are those of Vac & Mop: the
+    robot is in it or in vac then mop (its sequence is not read), and the rows
+    are the same either way.
+    """
+    return (
+        has_vac_then_mop(features)
+        and get_current_cleaning_mode(fan_power, water_box_mode, mop_mode, features)
+        is CleaningMode.VAC_AND_MOP
+    )
 
 
 def get_cleaning_settings(  # noqa: PLR0913 - the robot's values, by name
@@ -1065,11 +1089,33 @@ def get_cleaning_settings(  # noqa: PLR0913 - the robot's values, by name
         "route": mop_mode,
         "passes": repeat if stored else None,
     }
-    rows = tuple(
-        SettingRow(key, values[key], tuple(options))
-        for key in SETTING_ORDER
-        if (options := get_setting_options(key, mode, features, region))
-    )
+    if mode is None and _shown_while_unknown(
+        fan_power, water_box_mode, mop_mode, features
+    ):
+        # Display only: a control is still checked by ``get_setting_options``,
+        # which offers nothing in an unknown mode.
+        # As below: a row without options is dropped, except the passes, which
+        # show their value and cannot be changed yet.
+        rows = tuple(
+            SettingRow(
+                key,
+                values[key],
+                () if key == "passes" else tuple(shown_options),
+            )
+            for key in SETTING_ORDER
+            if (
+                shown_options := get_setting_options(
+                    key, "vac_and_mop", features, region
+                )
+            )
+            or key == "passes"
+        )
+    else:
+        rows = tuple(
+            SettingRow(key, values[key], tuple(options))
+            for key in SETTING_ORDER
+            if (options := get_setting_options(key, mode, features, region))
+        )
     return CleaningSettings(
         mode=mode,
         modes=tuple(get_app_modes(features)),

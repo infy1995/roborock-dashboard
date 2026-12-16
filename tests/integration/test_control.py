@@ -238,6 +238,35 @@ def test_the_payload_of_an_answer_has_its_code_and_a_refusal_its_reason() -> Non
         "code": "refused",
         "reason": "map_changed",
     }
+    assert ControlResult(
+        "partial", applied=("fan",), unconfirmed=("water", "route")
+    ).payload() == {
+        "code": "partial",
+        "applied": ["fan"],
+        "unconfirmed": ["water", "route"],
+    }
+    # The two lists are only a part of a partial answer.
+    assert ControlResult("ok", applied=("fan",)).payload() == {"code": "ok"}
+
+
+def test_the_settings_of_commands_come_from_their_parameters() -> None:
+    motor = ("set_clean_motor_mode", [{"fan_power": 104, "water_box_mode": 225}])
+    route = ("set_clean_motor_mode", [{"fan_power": 104, "mop_mode": 300}])
+    sequence = (
+        "app_set_clean_sequence_type",
+        {"type": 1, "fan_power": 104, "water_box_mode": 225, "repeat": 1},
+    )
+    assert control._settings_of([motor]) == ("fan", "water")
+    assert control._settings_of([route]) == ("fan", "route")
+    assert control._settings_of([sequence]) == ("fan", "water")
+    assert control._settings_of([("set_mop_mode", [300]), motor]) == (
+        "fan",
+        "water",
+        "route",
+    )
+    # What carries none of them names none.
+    assert control._settings_of([("set_clean_repeat_times", {"repeat": 2})]) == ()
+    assert control._settings_of([("set_clean_motor_mode", [5])]) == ()
 
 
 # Success and failures
@@ -280,7 +309,9 @@ async def test_a_partial_control_keeps_its_answer_when_the_read_back_fails(
     setup.robot.errors["control"] = [None, ControlAnswerError("RoborockException")]
     monkeypatch.setattr(setup.manager, "request_refresh", Mock(side_effect=OSError))
 
-    assert await send(setup) == ControlResult("partial")
+    assert await send(setup) == ControlResult(
+        "partial", applied=("fan",), unconfirmed=("water",)
+    )
 
 
 @pytest.mark.parametrize(
@@ -445,7 +476,9 @@ async def test_two_commands_second_fails_is_partial_and_a_refresh(
     allow("set_custom_mode", "set_water_box_custom_mode")
     setup.robot.errors["control"] = [None, error]
 
-    assert await send(setup) == ControlResult("partial")
+    assert await send(setup) == ControlResult(
+        "partial", applied=("fan",), unconfirmed=("water",)
+    )
     await setup.settle()
 
     assert sent(setup) == ["set_custom_mode", "set_water_box_custom_mode"]

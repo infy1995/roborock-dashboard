@@ -80,12 +80,12 @@
   "cleaning": {
     "mode": "vac_then_mop",
     "modes": [
-      "custom",
       "smart_mode",
       "vac_then_mop",
-      "vacuum",
+      "vac_and_mop",
       "mop",
-      "vac_and_mop"
+      "vacuum",
+      "custom"
     ],
     "settings": [
       {

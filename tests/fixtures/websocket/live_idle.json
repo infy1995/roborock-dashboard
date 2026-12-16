@@ -18,12 +18,12 @@
   "cleaning": {
     "mode": "smart_mode",
     "modes": [
-      "custom",
       "smart_mode",
       "vac_then_mop",
-      "vacuum",
+      "vac_and_mop",
       "mop",
-      "vac_and_mop"
+      "vacuum",
+      "custom"
     ],
     "settings": [],
     "passes_stored": true,

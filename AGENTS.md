@@ -31,7 +31,7 @@ state of a board says so (FRONTEND rule 10).
   allowlist of `control.py` (settings, passes, rooms, zones): never on an
   update, a timer, a reconnect, a reload or a retry, one control at a time per
   vacuum, and with one read-back after success, also a partial one (the first
-  of two commands went through). Any signed-in client can send the request, so the integration checks the robot's state itself and does not
+  of two or three commands went through). Any signed-in client can send the request, so the integration checks the robot's state itself and does not
   rely on what the card disables. A control may wait a few seconds for a
   request of ours in flight: a wait on the user's request, not a timer. The
   card may call core's `vacuum.start`, `vacuum.pause`,
