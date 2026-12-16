@@ -7,7 +7,7 @@ import logging
 import time
 from collections.abc import Callable, Coroutine, Mapping
 from dataclasses import dataclass, field, replace
-from typing import Any, Literal
+from typing import Any, Final, Literal
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -81,6 +81,8 @@ _NOT_TO_FETCH = "the client asked for no request"
 type LiveListener = Callable[[LiveClean, tuple[CleanTimelineEvent, ...]], None]
 # Suction, water, route and passes codes, as ``cleaning_values`` reads them.
 type ShownCodes = tuple[int | None, int | None, int | None, int | None]
+# Where each setting a control sets is in ``ShownCodes``.
+_SHOWN_INDEX: Final = {"fan": 0, "water": 1, "route": 2, "passes": 3}
 
 
 class RecordNotListed(LookupError):
@@ -212,6 +214,9 @@ class VacuumManager:
         # last successful update, whichever came last (``None``: core's now).
         self._shown_codes: ShownCodes | None = None
         self._water_untrusted: str | None = None
+        # The codes a control just set, by index of ``ShownCodes``, with core's
+        # code of that setting when they were sent (``note_sent_values``).
+        self._held: dict[int, tuple[int, int | None]] = {}
         self._cleaning_logged: tuple[str | None, bool] | str | None = None
         self.live = LiveClean(
             **self._status_fields(), supports_live=self.source.supports_live
@@ -394,8 +399,26 @@ class VacuumManager:
             cleaning_values(self.coordinator.properties_api.status), "core's status"
         )
 
-    def _take_shown_codes(self, codes: ShownCodes, source: str) -> None:
-        """Take the codes the card shows from a newer source; display only."""
+    def _take_shown_codes(
+        self, codes: ShownCodes, source: str, *, answer: bool = False
+    ) -> None:
+        """Take the codes the card shows from a newer source; display only.
+
+        A value a control just set (``note_sent_values``) is held per setting:
+        our own answer ends every hold; core's update ends the hold of a setting
+        whose code changed since the send, and keeps the sent code where core
+        still shows the code from before it (another setting was pushed).
+        """
+        if answer:
+            self._held.clear()
+        else:
+            taken = list(codes)
+            for index, (sent, before) in list(self._held.items()):
+                if taken[index] == before:
+                    taken[index] = sent
+                else:
+                    del self._held[index]
+            codes = (taken[0], taken[1], taken[2], taken[3])
         self._shown_codes = self._trusted_codes(codes, source)
 
     def _trusted_codes(self, codes: ShownCodes, source: str) -> ShownCodes:
@@ -436,24 +459,29 @@ class VacuumManager:
     def note_sent_values(self, sent: Mapping[str, int]) -> None:
         """Show what a control's commands set, as the robot took them.
 
-        Display only (a control goes by its own source): the codes stay until a
-        newer answer or core update carries the robot's own, so a pushed old
-        water level keeps the step just set. The card hears of a change.
+        Display only (a control goes by its own source): each code is held until
+        our own answer, or until core shows a new code of that setting
+        (``_take_shown_codes``), so a push of another setting or an old water
+        level keeps the value just set. The caller then calls
+        ``refresh_cleaning``, so that one push carries the final state.
         """
         if not sent:
             return
-        fan, water, route, repeat = self._shown_values()
-        self._shown_codes = (
-            sent.get("fan", fan),
-            sent.get("water", water),
-            sent.get("route", route),
-            sent.get("passes", repeat),
-        )
+        shown = list(self._shown_values())
+        core = cleaning_values(self.coordinator.properties_api.status)
+        for key, code in sent.items():
+            index = _SHOWN_INDEX[key]
+            shown[index] = code
+            self._held[index] = (code, core[index])
+        self._shown_codes = (shown[0], shown[1], shown[2], shown[3])
         _LOGGER.debug(
             "Cleaning settings of %s: showing what the control set (%s)",
             short_id(self.duid),
             ", ".join(sorted(sent)),
         )
+
+    def refresh_cleaning(self) -> None:
+        """Build the settings again; the card hears of a change only."""
         self._refresh_cleaning()
 
     def _refresh_cleaning(self) -> None:
@@ -538,6 +566,7 @@ class VacuumManager:
                 answer.repeat if answer.repeat is not None else self._shown_values()[3],
             ),
             "the status answer",
+            answer=True,
         )
         self.note_clean_sequence(answer.seq_type)
         return answer

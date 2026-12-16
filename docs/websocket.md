@@ -591,12 +591,14 @@ integration asks that `get_status` at most once per vacuum in 10 seconds,
 answered or not: a control that needs it sooner after a read that brought none
 is `busy`. The mode and the values a control goes by are those of the newest
 source: that answer until core's next successful update or a control's send, else core's
-status. The `cleaning` of the live payload shows the values of that answer or
-of core's last successful update, whichever came last, also after a send and
-past the 10 seconds; `read_cleaning` answers the same `cleaning` that the push
-carries. Once a control's commands went through (also the ones of a `partial`
-answer), `cleaning` shows the values they set at once, until a newer answer or
-core update carries the robot's own. A robot with the water slider pushes an old water level (201-203,
+status. The `cleaning` of the live payload shows the values of the newest of
+three: that answer, core's last successful update, and the values a control
+just set. It has no 10 seconds limit. Once a control's commands went through
+(also the ones of a `partial` answer), `cleaning` shows the values they set at
+once, in one push with the sequence. Each of them stays until our next answer,
+or until core shows a new value of that setting; an update of core that
+changed only another setting keeps it. `read_cleaning` answers the same
+`cleaning` that the push carries. A robot with the water slider pushes an old water level (201-203,
 208) after a change of any setting, in every mode with water, which core
 keeps until its next status read: `cleaning` then keeps the water shown before
 (no water row and no mode if none was seen, or if it was off: the level says

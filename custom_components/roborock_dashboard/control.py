@@ -441,13 +441,11 @@ async def _async_run(
             break
         done += 1
     else:
-        manager.note_sent_values(_sent_values(commands))
-        _note_sequence(manager, commands, done)
+        _note_control(manager, commands, done)
         _read_back(manager, action)
         _LOGGER.debug("Control %s of %s: ok", action, short)
         return ControlResult("ok")
-    manager.note_sent_values(_sent_values(commands[:done]))
-    _note_sequence(manager, commands, done)
+    _note_control(manager, commands, done)
     if done == 0:
         return ControlResult(outcome)
     _read_back(manager, action)
@@ -566,6 +564,19 @@ async def _async_build(
             )
             return ControlResult("refused", "robot_busy")
     return commands
+
+
+def _note_control(
+    manager: VacuumManager, commands: list[RobotCommand], done: int
+) -> None:
+    """Show what the commands that went through set, in one push.
+
+    The values and the sequence are noted first, then the card's settings are
+    built once, so that no state between them goes out.
+    """
+    manager.note_sent_values(_sent_values(commands[:done]))
+    _note_sequence(manager, commands, done)
+    manager.refresh_cleaning()
 
 
 def _note_sequence(
