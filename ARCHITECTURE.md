@@ -168,7 +168,7 @@ The settings are written as the Roborock app writes them (compared with the app
 plugin), with the app's rules per mode and model in `parsing/clean_modes.py`.
 The row `set_setting` goes on every model by that model's rules (only the
 Saros 10R was checked on a real robot); it refuses a robot in a state the app offers
-no change in (also while it is being located, `is_locating`) or without values
+no change in (also while it is being located, `is_locating`: our fresh answer's flag, else core's) or without values
 in core's status (`robot_busy`) and an option the current mode does not offer
 (`not_offered`); what needs no robot (`_check_request`) is checked before the
 sequence is read. A single setting is its own command; a mode button sends the

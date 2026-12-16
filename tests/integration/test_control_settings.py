@@ -1175,6 +1175,22 @@ async def test_the_answer_s_locating_flag_stands_for_core_s(saros: Setup) -> Non
     assert saros.robot.sent == [("set_custom_mode", [102])]
 
 
+async def test_core_s_locating_flag_stands_in_when_the_answer_has_none(
+    saros: Setup,
+) -> None:
+    # Core says located; the robot's answer carries no locating flag at all.
+    await saros.poll(VAC_AND_MOP | {"is_locating": 1}, seconds=0)
+    saros.robot.status_values = {
+        "fan_power": 104,
+        "water_box_mode": 225,
+        "mop_mode": 300,
+    }
+    assert await saros.manager.async_read_cleaning() == "ok"
+
+    assert await send(saros, "fan", "102") == ControlResult("refused", "robot_busy")
+    assert saros.robot.sent == []
+
+
 async def test_core_failing_while_the_sequence_is_read_sends_nothing(
     saros: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:

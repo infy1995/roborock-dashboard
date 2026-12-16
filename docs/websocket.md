@@ -608,6 +608,8 @@ It is `refused` with these reasons, and sends nothing:
 A setting may change during a clean, a pause and the station's work, as in the
 app.
 
+### Answers
+
 Every answer is a result with a `code`, also a refusal, so that it needs no
 message:
 
@@ -621,7 +623,7 @@ message:
 | `not_allowed` | The action is not in the allowlist, or its row built no command it may send (a mistake of the row). Nothing was sent. |
 | `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small` or `outside_map` (those of `set_setting`: [above](#set_setting)). Nothing was sent. |
 | `busy` | Another control of this vacuum is in flight or ended less than 2 seconds ago, a read of the integration (a live timeline read, a photo, a past map or a record asked on demand) was still in flight after 5 seconds, or the control needs the cleaning sequence, which was asked less than 10 seconds ago and is not known (no answer, none in it, or a sequence command that did not go through). Nothing was sent. |
-| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited), the robot's features or its cleaning sequence cannot be read, or the integration is stopping or failed before anything was sent. |
+| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited, and while it read the cleaning sequence), the robot's features or its cleaning sequence cannot be read, or the integration is stopping or failed before anything was sent. |
 | `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent: it may have been carried out. It is not sent again. |
 | `partial` | The first of two commands went through and a later one did not. Core is asked to read the vacuum again, once. |
 | `failed` | The robot answered with an error. |
