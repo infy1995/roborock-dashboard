@@ -96,8 +96,8 @@ Some boards show regions that come in a later stage. They are the target, but
 the card does not have them yet, so a comparison skips them:
 
 - the rest of the controls, placed as [The controls](#the-controls) below says:
-  What to clean (Whole home, Rooms, Zones) and the setting rows (Suction,
-  Water, Mode, Passes and route) of the Clean section in `now-docked-wide`,
+  What to clean (Whole home, Rooms, Zones) and the setting rows (Mode,
+  Suction, Water, Passes and route) of the Clean section in `now-docked-wide`,
   `now-docked-medium`, `now-docked-cramped-medium` and `now-docked-zones-wide`,
   and the same rows in its running form in `now-cleaning-wide`,
   `now-cleaning-medium`, `now-cleaning-section-wide`, `now-cleaning-rooms-wide`
