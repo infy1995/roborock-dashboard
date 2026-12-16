@@ -210,8 +210,12 @@ only): the codes of our answer or of core's last successful update, whichever
 came last, with no time limit; a control's commands that went through set
 their codes there at once (`note_sent_values`, then the sequence, then one
 `refresh_cleaning`, so one push carries the final state), each held per
-setting (`_held`) until our next answer or until core shows a new code of that
-setting: a push of another setting keeps it. A slider model pushes an
+setting (`_held`) until our next answer, until core shows a new code of that
+setting, or at the second successful core update after the send
+(`HELD_CORE_UPDATES`: the robot's push of another setting comes first, the next
+is normally core's read-back, which HA's debouncer may delay up to 10 s; a count
+of updates, not a timer, so a value the robot did not take never sticks, also
+on a model the card never reads). A slider model pushes an
 old water level (201-203, 208) after a change, which core's pinned
 `python-roborock` stores until its next poll (7.29.1, pull request 1067, drops
 such a push): `is_unresolvable_water_level` of `parsing/clean_modes.py` tells it, the

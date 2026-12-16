@@ -81,6 +81,11 @@ _NOT_TO_FETCH = "the client asked for no request"
 type LiveListener = Callable[[LiveClean, tuple[CleanTimelineEvent, ...]], None]
 # Suction, water, route and passes codes, as ``cleaning_values`` reads them.
 type ShownCodes = tuple[int | None, int | None, int | None, int | None]
+# How many successful core updates after a control keep the values it set where
+# core still shows the old ones: the robot's push of another setting comes
+# first; the next, normally core's read-back (debounced: up to 10 s later),
+# shows core's codes. A count, not a timer; one a model gets without our answer.
+HELD_CORE_UPDATES: Final = 1
 # Where each setting a control sets is in ``ShownCodes``.
 _SHOWN_INDEX: Final = {"fan": 0, "water": 1, "route": 2, "passes": 3}
 
@@ -215,8 +220,11 @@ class VacuumManager:
         self._shown_codes: ShownCodes | None = None
         self._water_untrusted: str | None = None
         # The codes a control just set, by index of ``ShownCodes``, with core's
-        # code of that setting when they were sent (``note_sent_values``).
+        # code of that setting when they were sent (``note_sent_values``), and
+        # the successful core updates since: at most ``HELD_CORE_UPDATES`` keep
+        # them, so a value the robot did not take shows for a moment only.
         self._held: dict[int, tuple[int, int | None]] = {}
+        self._held_updates = 0
         self._cleaning_logged: tuple[str | None, bool] | str | None = None
         self.live = LiveClean(
             **self._status_fields(), supports_live=self.source.supports_live
@@ -407,9 +415,14 @@ class VacuumManager:
         A value a control just set (``note_sent_values``) is held per setting:
         our own answer ends every hold; core's update ends the hold of a setting
         whose code changed since the send, and keeps the sent code where core
-        still shows the code from before it (another setting was pushed).
+        still shows the code from before it (another setting was pushed), for
+        at most ``HELD_CORE_UPDATES`` successful core updates after the send:
+        the next one, normally core's read-back, shows core's codes.
         """
-        if answer:
+        if not answer and self._held:
+            self._held_updates += 1
+        if answer or self._held_updates > HELD_CORE_UPDATES:
+            # Our answer, or core's read-back has had its turn: the robot's own.
             self._held.clear()
         else:
             taken = list(codes)
@@ -469,6 +482,7 @@ class VacuumManager:
             return
         shown = list(self._shown_values())
         core = cleaning_values(self.coordinator.properties_api.status)
+        self._held_updates = 0
         for key, code in sent.items():
             index = _SHOWN_INDEX[key]
             shown[index] = code

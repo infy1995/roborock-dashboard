@@ -1392,10 +1392,9 @@ async def test_in_every_mode_with_water_a_pushed_old_level_keeps_the_step(
     # The card's read and the push show the same: the robot's step.
     pushed: list[LiveClean] = []
     saros.manager.add_live_listener(lambda live, _fired: pushed.append(live))
-    # A route other than the one shown, so that the answer changes the payload.
-    saros.robot.status_values = values | {
-        "mop_mode": 300 if setting == "route" else 304
-    }
+    # A route other than the one shown (core's 300 after its read-back), so that
+    # the answer changes the payload.
+    saros.robot.status_values = values | {"mop_mode": 304}
     saros.clock.now += 10
     assert await saros.manager.async_read_cleaning() == "ok"
     assert water_shown(saros) == 235
@@ -1624,9 +1623,7 @@ async def test_a_sent_route_the_robot_did_not_keep_shows_with_our_answer(
     assert await send(saros, "route", "304") == ControlResult("ok")
     assert rows_shown(saros)["route"] == 304
 
-    # The robot kept 300: core shows no change, our next answer tells it.
-    await saros.poll(VAC_AND_MOP | {"water_box_mode": 235}, seconds=0)
-    assert rows_shown(saros)["route"] == 304
+    # The robot kept 300: our next answer tells it before core reads it back.
     saros.robot.status_values = {
         "fan_power": 104,
         "water_box_mode": 235,
@@ -1636,8 +1633,8 @@ async def test_a_sent_route_the_robot_did_not_keep_shows_with_our_answer(
     assert await saros.manager.async_read_cleaning() == "ok"
     assert rows_shown(saros)["route"] == 300
 
-    # The answer ended the hold: core's next update does not bring 304 back.
-    await saros.poll(VAC_AND_MOP | {"water_box_mode": 235})
+    # The answer ended the hold: core's push does not bring 304 back.
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 202}, seconds=0)
     assert rows_shown(saros)["route"] == 300
 
 
@@ -1679,3 +1676,53 @@ async def test_the_sequence_command_shows_its_values_in_one_push(
     assert [push.cleaning.mode for push in pushes if push.cleaning] == [target]
     assert len(pushes) == 1
     assert rows_shown(saros)["passes"] == passes
+
+
+@pytest.mark.parametrize("vac_then_mop", [True, False])
+async def test_a_route_the_robot_did_not_take_shows_after_core_s_read_back(
+    saros: Setup, vac_then_mop: bool
+) -> None:
+    # Also on a model whose card never reads our status: no hold lasts.
+    saros.robot.control_features = saros_features(
+        is_clean_then_mop_mode_supported=vac_then_mop
+    )
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 235}, seconds=0)
+    assert await send(saros, "route", "304") == ControlResult("ok")
+
+    # The robot's push first: the route just set stays.
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 202}, seconds=0)
+    assert rows_shown(saros)["route"] == 304
+    # Core's read-back: the robot kept 300, and so does the card from now on.
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 235}, seconds=0)
+    assert rows_shown(saros)["route"] == 300
+    for _ in range(5):
+        await saros.poll(VAC_AND_MOP | {"water_box_mode": 235})
+        assert rows_shown(saros)["route"] == 300
+
+
+async def test_a_value_set_back_in_the_app_shows_after_core_s_read_back(
+    saros: Setup,
+) -> None:
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 235}, seconds=0)
+    assert await send(saros, "fan", "102") == ControlResult("ok")
+    assert rows_shown(saros)["fan"] == 102
+
+    # The app set 104 again before core read 102: core shows the code from
+    # before the send, which ends the hold at core's read-back.
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 235}, seconds=0)
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 235}, seconds=0)
+    assert rows_shown(saros)["fan"] == 104
+
+
+async def test_a_second_control_starts_the_count_of_core_updates_again(
+    saros: Setup,
+) -> None:
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 235}, seconds=0)
+    assert await send(saros, "route", "304") == ControlResult("ok")
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 202}, seconds=0)
+    later(saros)
+    assert await send(saros, "fan", "102") == ControlResult("ok")
+
+    # The push after the second control: both values just set stay.
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 202}, seconds=0)
+    assert (rows_shown(saros)["fan"], rows_shown(saros)["route"]) == (102, 304)
