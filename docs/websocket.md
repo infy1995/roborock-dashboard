@@ -597,7 +597,8 @@ past the 10 seconds; `read_cleaning` answers the same `cleaning` that the push
 carries. A robot with the water slider pushes an old water level (201-203,
 208) after a change of any setting, in every mode with water, which core
 keeps until its next status read: `cleaning` then keeps the water shown before
-(no water row and no mode if none was seen), and a mode button first reads
+(no water row and no mode if none was seen, or if it was off: the level says
+the water is on now), and a mode button first reads
 the robot's status (as for the sequence, within the same 10 seconds limit).
 This goes when Home Assistant ships python-roborock 7.29.1, which drops such a
 push. The vac then mop button answers `ok` and sends

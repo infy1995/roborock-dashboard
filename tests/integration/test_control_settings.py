@@ -1485,3 +1485,54 @@ async def test_a_single_setting_needs_no_read_for_an_old_level(
     assert await send(saros, "fan", "102") == ControlResult("ok")
     assert saros.robot.sent == [("set_custom_mode", [102])]
     assert reads(saros) == []
+
+
+async def test_a_pushed_level_after_water_off_shows_no_water(
+    saros: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Vacuum only (water off); then the robot pushes a level, so the water is
+    # on (Vac & Mop chosen in the app) at a step core does not show yet.
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 200}, seconds=0)
+    assert water_shown(saros) is None
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 202}, seconds=0)
+
+    assert water_shown(saros) is None
+    assert saros.manager.live.cleaning is not None
+    assert saros.manager.live.cleaning.mode is None
+    assert untrusted_line("core's status", "not known") in caplog.messages
+
+
+async def test_a_level_taken_without_features_is_not_shown_on_a_refresh(
+    saros: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken() -> ControlFeatures:
+        raise ZeroDivisionError
+
+    monkeypatch.setattr(saros.robot, "features", broken)
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 202}, seconds=0)
+    monkeypatch.undo()
+    # No core update in between: the settings are built again from the codes
+    # kept while the rule could not be told.
+    saros.manager.note_clean_sequence(0)
+
+    assert water_shown(saros) is None
+
+
+async def test_a_mode_button_for_the_water_within_10_s_is_busy_and_says_why(
+    saros: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert await saros.manager.async_read_cleaning() == "ok"
+    # Core's update drops our answer and shows the pushed level; the sequence
+    # read a moment ago is still known.
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 202}, seconds=0)
+
+    assert await send(saros, "mode", "mop") == ControlResult("busy")
+    assert saros.robot.sent == []
+    assert reads(saros) == ["sequence"]
+    assert (
+        LINE.format(
+            "busy (robot's status asked less than 10 s ago, core's water is an "
+            "old level)"
+        )
+        in caplog.messages
+    )

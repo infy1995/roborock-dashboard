@@ -509,15 +509,14 @@ async def _async_build(
     action = rule.action
     short = short_id(manager.duid)
     commands = _build(manager, rule, data)
-    if commands is None:
+    if isinstance(commands, str):
         # Read the cleaning sequence (one ``get_status``), then build again.
         if manager.status_asked_recently:
             _LOGGER.debug(
-                "Control %s of %s: busy (cleaning sequence asked less than %s s "
-                "ago, no sequence known)",
+                "Control %s of %s: busy (%s)",
                 action,
                 short,
-                SEQUENCE_FRESH_SECONDS,
+                _ASKED_RECENTLY[commands] % SEQUENCE_FRESH_SECONDS,
             )
             return ControlResult("busy")
         try:
@@ -538,7 +537,7 @@ async def _async_build(
             )
             return ControlResult("unavailable")
         commands = _build(manager, rule, data)
-        if commands is None:
+        if isinstance(commands, str):
             _LOGGER.debug(
                 "Control %s of %s: refused (robot_busy: no cleaning sequence)",
                 action,
@@ -566,10 +565,10 @@ def _note_sequence(
 
 def _build(
     manager: VacuumManager, rule: CommandRule, data: Mapping[str, object]
-) -> list[RobotCommand] | ControlResult | None:
+) -> list[RobotCommand] | ControlResult | ReadFirst:
     """The commands of a rule, or why nothing goes; never raises.
 
-    ``None``: the rule needs the robot's cleaning sequence read first.
+    A ``ReadFirst``: the rule needs our own ``get_status`` read first.
     """
     action = rule.action
     short = short_id(manager.duid)
@@ -585,7 +584,9 @@ def _build(
         return ControlResult("unavailable")
     built = _built(rule, context, data, short)
     if built is _READ_FIRST:
-        return None
+        return "sequence"
+    if built is _READ_WATER_FIRST:
+        return "water"
     if isinstance(built, ControlResult):
         return built
     commands = _well_formed(built, rule.sends)
@@ -599,8 +600,16 @@ def _build(
     return commands
 
 
-# A build that needs the cleaning sequence read first.
+# A build that needs the cleaning sequence read first, or the robot's water.
 _READ_FIRST: Final = object()
+_READ_WATER_FIRST: Final = object()
+# Why a control needs our own ``get_status`` first.
+type ReadFirst = Literal["sequence", "water"]
+# Why it is not asked again yet, by that need.
+_ASKED_RECENTLY: Final[dict[str, str]] = {
+    "sequence": "cleaning sequence asked less than %s s ago, no sequence known",
+    "water": "robot's status asked less than %s s ago, core's water is an old level",
+}
 
 
 def _built(
@@ -623,7 +632,7 @@ def _built(
             action,
             short,
         )
-        return _READ_FIRST
+        return _READ_WATER_FIRST
     except SequenceNeeded:
         _LOGGER.debug(
             "Control %s of %s: reads the cleaning sequence first", action, short

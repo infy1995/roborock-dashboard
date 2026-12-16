@@ -211,7 +211,8 @@ came last, with no time limit and untouched by a send. A slider model pushes an
 old water level (201-203, 208) after a change, which core's pinned
 `python-roborock` stores until its next poll (7.29.1, pull request 1067, drops
 such a push): `is_unresolvable_water_level` of `parsing/clean_modes.py` tells it, the
-card keeps the water shown before (none if nothing was seen), and a mode button
+card keeps the water shown before (none if nothing was seen, if it was off, or
+if it was taken while the model's features could not be read), and a mode button
 reads the robot first (`WaterNeeded`, the same read as the sequence), since it
 would keep the wrong step. Both go when core ships 7.29.1. Suction is pushed
 right and the route is never pushed: core's next poll brings a route changed in

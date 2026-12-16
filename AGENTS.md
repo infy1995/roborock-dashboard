@@ -60,8 +60,10 @@ state of a board says so (FRONTEND rule 10).
   model pushed: no timer, at
   most one per vacuum every 10 s, answered or not, in the control slot, and
   gone once core ships a `python-roborock` that reads it (the water: 7.29.1,
-  which drops such a push; until then the card shows the water seen before
-  instead of that level). Writes are only the
+  which drops such a push and reads the status back about 1 s later; until
+  then our layer only drops that level for display, without a read: the card
+  shows the water seen before, or no water row when none was seen or it was
+  off). Writes are only the
   allowlisted commands of `control.py`, each pinned with its builder in
   `tests/integration/test_control.py` and `tests/sim/commands.py`. A new write
   command or a new action needs the owner's yes on its row and its

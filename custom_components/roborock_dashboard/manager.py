@@ -53,6 +53,7 @@ from .parsing import (
 from .parsing.clean_modes import (
     CleaningSettings,
     CleanStatus,
+    WaterModes,
     get_cleaning_settings,
     has_vac_then_mop,
     is_unresolvable_water_level,
@@ -402,7 +403,10 @@ class VacuumManager:
 
         A water code that a slider model cannot name (an old level it pushes
         after a change: ``is_unresolvable_water_level``) is not the robot's
-        water: the water shown before stays, or none is shown. Logged on change.
+        water: the water shown before stays, or none is shown when none was
+        seen or it was off (a pushed level says the water is on now). Without
+        the model's features the rule cannot be told, so no water is taken
+        (the settings show nothing then, and log it). Logged on change.
         """
         fan, water, route, repeat = codes
         untrusted: str | None = None
@@ -410,9 +414,11 @@ class VacuumManager:
             features = self.source.features().clean_modes
         except Exception:  # as in a core update: log, never raise
             features = None  # the settings log their own failure
-        if features is not None and is_unresolvable_water_level(water, features):
+        if features is None:
+            water = None
+        elif is_unresolvable_water_level(water, features):
             before = None if self._shown_codes is None else self._shown_codes[1]
-            if before is None or is_unresolvable_water_level(before, features):
+            if before in (None, WaterModes.OFF.code):
                 water, untrusted = None, "not known"
             else:
                 water, untrusted = before, "the water shown before is kept"
