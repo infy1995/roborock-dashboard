@@ -161,25 +161,30 @@ redraws a board only for a state it adds.
   paused and while the dock works):
   as many routes or suction levels as it has, wrapping onto more lines instead of
   shrinking; a choice the robot does not have is not shown, and a mode that
-  decides them itself (SmartPlan, Custom) hides Suction, Water, Passes and
+  decides them itself (SmartPlan, Customize) hides Suction, Water, Passes and
   Route, which the card then never changes, and a line under Mode says so. On
   wide and medium screens a row opens its choice right under it, one row at a
   time; on a phone they are in the sheet. A choice applies at once, with no
-  Save. The boards draw the Saros 10R's options: Vac & Mop and Vac then mop
+  Save. The boards draw the Saros 10R's options: Vac & Mop and Vac followed by Mop
   have four suction levels (Quiet to Max) and two routes (Fast, Standard),
-  Vacuum adds Max+ and has no Water, Mop has no Suction and four routes (Fast,
-  Standard, Deep, Deep+), Vac then mop one pass; Water is a slider of 30 steps
+  Vacuum adds MAX+ and has no Water, Mop has no Suction and four routes (Fast,
+  Standard, Deep, Deep+), Vac followed by Mop one pass; Water is a slider of 30 steps
   with the app's marks at 5, 15 and 25, the row naming the level and its step
-  ("Low, 5").
+  ("Low, 5"; the same wording stands in the timeline of a clean, "mop: low, 5").
+  The modes come in the order of the Roborock app's tabs (SmartPlan, Vac followed
+  by Mop, Vac & Mop, Mop, Vacuum, Customize), under the names the card already
+  uses elsewhere.
 - **The mode not read yet** (`now-settings-wide`): core's status cannot tell
-  Vac then mop from Vac & Mop, so on a robot that has Vac then mop the card
+  Vac followed by Mop from Vac & Mop, so on a robot that has Vac followed by Mop the card
   reads the mode when the settings are shown. Until the first answer the Mode
   row shows a dash, no mode is chosen and a line under Mode says that the
-  vacuum has not told it; Mode and Passes (one pass in Vac then mop, two in Vac
+  vacuum has not told it; Mode and Passes (one pass in Vac followed by Mop, two in Vac
   & Mop) wait, dimmed as a disabled row is, while Suction, Water and Route,
   which are the same in both, stay. It is drawn and not only "an unavailable
   row" because its value (a dash, not a mode) and the line are its own, and
-  because only part of the rows wait. On a phone the sheet does the same.
+  because only part of the rows wait. On a phone the sheet does the same. A tap
+  on the dimmed Mode row, or on the line under it, asks the vacuum once for the
+  mode (nothing new is drawn: the row stays as it is until the answer).
 - **A vacuum the card cannot change yet** (`now-settings-wide`): on a model
   whose settings are not confirmed the rows show their values without a chevron
   and do not open.
@@ -188,7 +193,9 @@ redraws a board only for a state it adds.
   notice of the buttons (`now-controls-states-wide`), in the warnings first in
   List; a setting pending is drawn there too. On a phone the sheet is modal and
   covers the warnings, so while it is open the notice stands at the top of the
-  sheet, as the same warning block.
+  sheet, as the same warning block. A setting pending in the sheet (the third
+  screen of `now-settings-sheet-phone`) shows the ring in the option chosen and
+  dims the other groups, as the rows do on wide and medium screens.
 - **The station**: its buttons (Empty the bin, Wash the mop, Dry the mop) are
   the last row of the Dock section, at every width, only with the robot on the
   dock (hidden while it cleans), disabled while another call waits for the
@@ -256,7 +263,7 @@ guard.
 | [now-docked-zones-wide](now-docked-zones-wide.html) | Now docked, zones | 1440×900 | `long-clean`, panel | now |
 | [now-docked-zones-phone](now-docked-zones-phone.html) | Now docked, zones, phone | 390 wide | `long-clean`, card | now |
 | [now-cleaning-rooms-wide](now-cleaning-rooms-wide.html) | Now, cleaning, the rooms of the clean | 1440×900 | none | later |
-| [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 860 wide (two screens of 390×844) | none | later |
+| [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 1330 wide (three screens of 390×844) | none | later |
 | [now-settings-wide](now-settings-wide.html) | Now, the settings choice, wide and medium | 1440 wide | none | later |
 | [now-zones-fullscreen-phone](now-zones-fullscreen-phone.html) | Zones, full screen on a phone | 390×844 | none | later |
 | [now-controls-states-wide](now-controls-states-wide.html) | Now, the states of the controls | 1440 wide | none | later |

@@ -139,10 +139,10 @@
     {
       "file": "now-settings-sheet-phone.html",
       "title": "Settings sheet on a phone",
-      "width": 860,
+      "width": 1330,
       "height": null,
       "stage": "later",
-      "later": "The whole board: the settings sheet How to clean over the docked Now tab and over a running clean, with a notice of a setting in the sheet, with the controls (a later stage).",
+      "later": "The whole board: the settings sheet How to clean over the docked Now tab and over a running clean, with a notice of a setting in the sheet and a setting pending in it, with the controls (a later stage).",
       "demo": null
     },
     {
