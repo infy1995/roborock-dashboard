@@ -173,8 +173,11 @@ in core's status (`robot_busy`) and an option the current mode does not offer
 (`not_offered`); what needs no robot (`_check_request`) is checked before the
 sequence is read. A single setting is its own command; a mode button sends the
 mode's whole set by the model's path, or only `app_set_clean_sequence_type`
-when it enters or leaves vac then mop. The button of the mode the robot is in
-sends nothing and asks no read-back (`AlreadySet`: `ok`), as in the app.
+when it enters or leaves vac then mop. The vac then mop button sends nothing
+and asks no read-back (`AlreadySet`: `ok`) only when our own fresh answer
+(`clean_status`, never core's status alone, which may predate a send of ours)
+shows the robot in vac then mop; every other mode button always sends, the same
+values again being harmless.
 
 The cleaning sequence (`seq_type`, vac then mop) is not in core's status, so
 the manager reads it with our own `get_status` (`source.clean_status`, a
@@ -187,9 +190,7 @@ each attempt is kept). The suction, water and route of that answer
 (`clean_status`) stand for core's, in a control and in the card's settings
 (`_cleaning`), within those seconds until a control sends something
 (`forget_clean_values`) or core's next successful update (`_on_update`): the
-newest source decides. A send also sets `sent_unseen` until core's next update:
-without a newer answer meanwhile a mode button is not taken for the robot's own mode
-(`AlreadySet`) and sends as before.
+newest source decides.
 
 - a control of a setting that needs it reads it inside its slot first (the row
   raises `SequenceNeeded`, the runner reads and builds again), unless it was

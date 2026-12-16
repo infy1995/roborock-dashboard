@@ -196,9 +196,6 @@ async def test_each_mode_button_sends_the_values_of_its_mode(
     saros: Setup, option: str, last: dict[str, int] | None, command: tuple
 ) -> None:
     extra = {} if last is None else {"last": last}
-    if option == "vac_and_mop":
-        # From another mode: the button of the robot's own mode sends nothing.
-        await saros.poll({"water_box_mode": 200})
 
     assert await send(saros, "mode", option, **extra) == ControlResult("ok")
 
@@ -774,22 +771,84 @@ async def test_a_card_s_read_that_raises_in_the_slot_is_unavailable(
 # The robot's own mode, one answer and few reads
 
 
-@pytest.mark.parametrize(
-    ("sequence", "option"), [(0, "vac_and_mop"), (1, "vac_then_mop")]
-)
-async def test_the_button_of_the_mode_the_robot_is_in_sends_nothing(
-    saros: Setup, caplog: pytest.LogCaptureFixture, sequence: int, option: str
+async def test_the_vac_then_mop_button_in_vac_then_mop_sends_nothing(
+    saros: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
-    saros.robot.sequence = sequence
+    saros.robot.sequence = 1
 
-    assert await send(saros, "mode", option) == ControlResult("ok")
+    assert await send(saros, "mode", "vac_then_mop") == ControlResult("ok")
     await saros.settle()
 
-    # As the app: nothing goes and nothing is read back.
+    # The robot's own answer shows vac then mop: as the app, nothing goes and
+    # nothing is read back.
     assert saros.robot.sent == []
     assert saros.core.refreshes == 0
     assert reads(saros) == ["sequence"]
     assert LINE.format("ok (already so, nothing sent)") in caplog.messages
+
+
+async def test_the_vac_then_mop_button_reads_an_old_answer_again(
+    saros: Setup,
+) -> None:
+    saros.robot.sequence = 1
+    assert await saros.manager.async_read_cleaning() == "ok"
+    saros.clock.now += SEQUENCE_FRESH_SECONDS
+
+    assert await send(saros, "mode", "vac_then_mop") == ControlResult("ok")
+    assert saros.robot.sent == []
+    assert reads(saros) == ["sequence", "sequence"]
+
+
+async def test_the_vac_then_mop_button_without_a_current_answer_sends(
+    saros: Setup,
+) -> None:
+    saros.robot.sequence = 1
+    assert await saros.manager.async_read_cleaning() == "ok"
+    # A core update: the sequence is still known, the answer's values gave way.
+    await saros.poll(VAC_AND_MOP, seconds=0)
+
+    assert await send(saros, "mode", "vac_then_mop") == ControlResult("ok")
+    assert saros.robot.sent == [motor(104, 225, 300)]
+    assert reads(saros) == ["sequence"]
+
+
+async def test_the_vac_then_mop_button_after_our_own_send_sends_again(
+    saros: Setup,
+) -> None:
+    assert await send(saros, "mode", "vac_then_mop") == ControlResult("ok")
+    later(saros)
+
+    # The sequence command set the sequence; no answer shows the robot since.
+    assert await send(saros, "mode", "vac_then_mop") == ControlResult("ok")
+    assert len(saros.robot.sent) == 2
+    assert reads(saros) == ["sequence"]
+
+
+@pytest.mark.parametrize(
+    ("option", "values"),
+    [
+        ("vac_and_mop", {}),
+        ("vacuum", {"water_box_mode": 200}),
+        ("mop", {"fan_power": 105}),
+        ("smart_mode", {"fan_power": 110, "water_box_mode": 209, "mop_mode": 306}),
+        ("custom", {"fan_power": 106, "water_box_mode": 204, "mop_mode": 302}),
+    ],
+)
+async def test_any_other_mode_button_always_sends(
+    saros: Setup, option: str, values: dict[str, int]
+) -> None:
+    # The robot's fresh answer shows it in that mode already: it sends all the
+    # same (the same values again change nothing).
+    await saros.poll(VAC_AND_MOP | values)
+    saros.robot.status_values = {
+        "fan_power": 104,
+        "water_box_mode": 225,
+        "mop_mode": 300,
+    } | values
+
+    assert await send(saros, "mode", option) == ControlResult("ok")
+    assert len(saros.robot.sent) == 1
+    assert saros.robot.sent[0][0] == "set_clean_motor_mode"
 
 
 async def test_the_mode_is_decided_from_the_robot_s_answer_not_core_s(
@@ -803,7 +862,9 @@ async def test_the_mode_is_decided_from_the_robot_s_answer_not_core_s(
         "mop_mode": 300,
     }
     assert await send(saros, "mode", "vac_and_mop") == ControlResult("ok")
-    assert saros.robot.sent == []
+    # The answer's water 225 is kept; core's 200 would have given 235.
+    assert saros.robot.sent == [motor(104, 225, 300)]
+    saros.robot.sent.clear()
 
     # And the other way round: core shows vac and mop, the robot vacuum only.
     saros.clock.now += SEQUENCE_FRESH_SECONDS
@@ -955,21 +1016,19 @@ async def test_what_needs_no_robot_is_refused_before_the_sequence_is_read(
 # Our own answer, our own sends and core's updates: the newest decides
 
 
+@pytest.mark.parametrize("update", [False, True])
 async def test_a_mode_button_after_a_send_core_does_not_show_yet_still_sends(
-    saros: Setup,
+    saros: Setup, update: bool
 ) -> None:
     assert await send(saros, "mode", "vacuum") == ControlResult("ok")
-    # No core update since: core still shows vac and mop, from before the send.
+    if update:
+        # A core update whose status was read before the send (a poll that
+        # started earlier, a push of another value): it still shows vac and mop.
+        await saros.poll(VAC_AND_MOP, seconds=0)
     later(saros)
 
     assert await send(saros, "mode", "vac_and_mop") == ControlResult("ok")
     assert saros.robot.sent == [motor(104, 200, 300), motor(104, 225, 300)]
-
-    # Once core shows the robot in that mode, its button sends nothing.
-    await saros.poll(VAC_AND_MOP, seconds=0)
-    later(saros)
-    assert await send(saros, "mode", "vac_and_mop") == ControlResult("ok")
-    assert len(saros.robot.sent) == 2
 
 
 async def test_a_core_update_after_the_card_s_read_decides_a_control(
@@ -1017,12 +1076,27 @@ async def test_the_card_shows_what_the_control_goes_by(saros: Setup) -> None:
     assert await saros.manager.async_read_cleaning() == "ok"
     assert saros.manager.live.cleaning is not None
     assert saros.manager.live.cleaning.mode == "vacuum"
-    assert await send(saros, "mode", "vacuum") == ControlResult("ok")
-    assert saros.robot.sent == []
 
     # A core update is newer: the card and the controls go by it again.
     await saros.poll(VAC_AND_MOP, seconds=0)
     assert saros.manager.live.cleaning.mode == "vac_and_mop"
+
+
+async def test_the_card_shows_the_answer_s_route_and_passes(saros: Setup) -> None:
+    saros.robot.status_values = {
+        "fan_power": 104,
+        "water_box_mode": 225,
+        "mop_mode": 304,
+        "repeat": 2,
+    }
+    assert await saros.manager.async_read_cleaning() == "ok"
+
+    cleaning = saros.manager.live.cleaning
+    assert cleaning is not None
+    rows = {row.key: row.current for row in cleaning.settings}
+    # Core still shows route 300 and one pass.
+    assert rows["route"] == 304
+    assert rows["passes"] == 2
 
 
 async def test_a_failed_core_update_does_not_replace_the_answer(saros: Setup) -> None:

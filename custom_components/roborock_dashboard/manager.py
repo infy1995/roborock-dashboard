@@ -204,9 +204,6 @@ class VacuumManager:
         # cleaning values of its answer until a control may have changed them.
         self._status_asked: float | None = None
         self._status_values: CleanStatus | None = None
-        # A control sent something that no status since shows: core's values
-        # may be older than it.
-        self._sent_unseen = False
         self._cleaning_logged: tuple[str | None, bool] | str | None = None
         self.live = LiveClean(
             **self._status_fields(), supports_live=self.source.supports_live
@@ -338,11 +335,13 @@ class VacuumManager:
         ) | {"cleaning": self._cleaning()}
 
     def _cleaning(self) -> CleaningSettings | None:
-        """The cleaning settings as the card shows them, from core's status.
+        """The cleaning settings as the card shows them.
 
-        No request: the features as the library read them, the values of core's
-        status and the cleaning sequence last read. Logged on change: the mode
-        and whether it may be changed, never the values.
+        No request: the features as the library read them, the values of our
+        own ``get_status`` while it is current (``clean_status``), else core's
+        status, as a control decides, and the cleaning sequence last read.
+        Logged on change: the mode and whether it may be changed, never the
+        values.
         """
         short = short_id(self.duid)
         try:
@@ -400,10 +399,10 @@ class VacuumManager:
 
     @property
     def clean_status(self) -> CleanStatus | None:
-        """The answer of our own ``get_status`` asked a moment ago.
+        """The cleaning values of our own ``get_status`` asked a moment ago.
 
-        Within ``SEQUENCE_FRESH_SECONDS`` and only until a control sent
-        something; else ``None``.
+        Within ``SEQUENCE_FRESH_SECONDS``, and only until a control sends
+        something or core's next successful update; else ``None``.
         """
         if not self.status_asked_recently:
             return None
@@ -418,18 +417,9 @@ class VacuumManager:
         asked = self._status_asked
         return asked is not None and time.monotonic() - asked < SEQUENCE_FRESH_SECONDS
 
-    @property
-    def sent_unseen(self) -> bool:
-        """Whether a control sent something that no status read since shows."""
-        return self._sent_unseen
-
     def forget_clean_values(self) -> None:
-        """A control sends something: the values known so far may be old.
-
-        The answer's values go; core's count again after its next update.
-        """
+        """A control sends something: the values of the last answer may be old."""
         self._status_values = None
-        self._sent_unseen = True
 
     def note_clean_sequence(self, seq_type: int | None) -> None:
         """Take the cleaning sequence: read from the robot, or set by a control.
@@ -914,17 +904,16 @@ class VacuumManager:
                 self.past_maps.count,
             )
 
-    @callback
     def _core_status_is_newest(self) -> None:
         """After a successful core update its status is the newest source.
 
-        The values of our own answer and of a control's send give way to it;
-        the sequence and the time of the last read stay.
+        The values of our own answer give way to it; the sequence and the time
+        of the last read stay.
         """
         if self.coordinator.last_update_success:
             self._status_values = None
-            self._sent_unseen = False
 
+    @callback
     def _on_update(self) -> None:
         """Track the status after a core update (runs on the event loop)."""
         if self._stopped:

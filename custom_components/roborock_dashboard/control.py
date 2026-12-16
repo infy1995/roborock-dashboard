@@ -29,6 +29,7 @@ from .manager import ControlSlotRefusal
 from .parsing.clean_modes import (
     APP_MODE_ORDER,
     SEQUENCE_COMMAND,
+    VAC_THEN_MOP,
     AppMode,
     CleanStatus,
     SettingKey,
@@ -105,8 +106,7 @@ class ControlContext:
     without one), ``sequence`` the robot's cleaning sequence (``seq_type``) if
     it was read a moment ago, else ``None``, and ``answer`` our own
     ``get_status`` of a moment ago, while no control sent anything since and
-    no core update came; ``sent_unseen`` that a control sent something that no
-    status read since shows.
+    no core update came.
     """
 
     features: ControlFeatures
@@ -114,7 +114,6 @@ class ControlContext:
     map_flag: int | None
     sequence: int | None = None
     answer: CleanStatus | None = None
-    sent_unseen: bool = False
 
 
 @dataclass(frozen=True)
@@ -243,8 +242,10 @@ def _build_set_setting(
     (``not_offered``). Allowed during a clean, a pause and the dock's work.
     What needs no robot is checked before the cleaning sequence is asked for.
     The values are those of our own ``get_status`` when it was just asked,
-    else core's. A mode button for the mode the robot is in sends nothing
-    (``AlreadySet``), as in the app.
+    else core's. The vac then mop button sends nothing (``AlreadySet``) only
+    when that answer shows the robot in vac then mop; any other mode button
+    always sends, also the mode the robot seems to be in (the same values
+    again change nothing).
     """
     features = context.features.clean_modes
     setting = cast(str, data["setting"])
@@ -262,8 +263,9 @@ def _build_set_setting(
     mode = get_app_mode(fan, water, route, sequence, features)
     if setting == "mode":
         target = cast(AppMode, option)  # one of the model's, checked above
-        if target == mode and (answer is not None or not context.sent_unseen):
-            # Only from values newer than our last send: else it goes as before.
+        if target == VAC_THEN_MOP == mode and answer is not None:
+            # The robot's own answer, never core's status alone, which may
+            # still show the robot from before a send of ours.
             raise AlreadySet
         # Offered, with the sequence known: the rules raise nothing here.
         codes = get_mode_button_codes(
@@ -373,7 +375,6 @@ def _context(manager: VacuumManager) -> ControlContext:
         map_flag=source.current_map_flag(),
         sequence=manager.clean_sequence,
         answer=manager.clean_status,
-        sent_unseen=manager.sent_unseen,
     )
 
 

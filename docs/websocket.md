@@ -591,9 +591,10 @@ integration asks that `get_status` at most once per vacuum in 10 seconds,
 answered or not: a control that needs it sooner after a read that brought none
 is `busy`. The mode and the values a control goes by are those of the newest
 source: that answer until core's next update or a control's send, else core's
-status; the card shows the same. The button of the mode the robot is already in
-answers `ok` and sends nothing, as in the app, with no read-back; after a send
-of ours that no status shows yet it sends as any other. The commands
+status; the card shows the same. The vac then mop button answers `ok` and sends
+nothing, with no read-back, when that answer (not core's status) shows the
+robot in vac then mop already, as the app does; every other mode button always
+sends, also for the mode the robot seems to be in. The commands
 of one control go one after the other, each only after the robot answered the
 one before.
 
@@ -651,7 +652,7 @@ message:
 | `ok` | All the commands of the control went through. Core is asked to read the vacuum again, once. |
 | `not_allowed` | The action is not in the allowlist, or its row built no command it may send (a mistake of the row). Nothing was sent. |
 | `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `locked`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small` or `outside_map` (those of `set_setting`: [above](#set_setting)). Nothing was sent. |
-| `busy` | Another control of this vacuum is in flight or ended less than 2 seconds ago, or a read of the integration (a live timeline read, a photo, a past map or a record asked on demand) was still in flight after 5 seconds. Nothing was sent. |
+| `busy` | Another control of this vacuum is in flight or ended less than 2 seconds ago, a read of the integration (a live timeline read, a photo, a past map or a record asked on demand) was still in flight after 5 seconds, or the control needs the cleaning sequence, which was asked less than 10 seconds ago and is not known (no answer, none in it, or a sequence command that did not go through). Nothing was sent. |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited), the robot's features or its cleaning sequence cannot be read, or the integration is stopping or failed before anything was sent. |
 | `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent: it may have been carried out. It is not sent again. |
 | `partial` | The first of two commands went through and a later one did not. Core is asked to read the vacuum again, once. |
