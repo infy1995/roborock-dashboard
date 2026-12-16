@@ -308,10 +308,15 @@ describe('the water slider', () => {
     document.body.replaceChildren();
   });
 
-  const fire = (input: HTMLInputElement, type: string, init: object = {}) =>
+  const fire = (input: HTMLInputElement, type: string, init: { isPrimary?: boolean; button?: number; key?: string } = {}) =>
     act(() => {
       const Event_ = type.startsWith('key') ? KeyboardEvent : type.startsWith('pointer') ? MouseEvent : Event;
-      input.dispatchEvent(new Event_(type, { bubbles: true, ...init }));
+      const event = new Event_(type, { bubbles: true, ...init });
+      if (type.startsWith('pointer')) {
+        // jsdom has no PointerEvent: a mouse event with the main pointer's flag stands in.
+        Object.defineProperty(event, 'isPrimary', { value: init.isPrimary ?? true });
+      }
+      input.dispatchEvent(event);
     });
   const move = async (input: HTMLInputElement, to: number) => {
     input.value = String(to);
@@ -569,14 +574,52 @@ describe('the water slider', () => {
     expect(input.getAttribute('aria-valuetext')).toBe('Mild');
     await fire(input, 'pointerup');
     expect(controls.choose).not.toHaveBeenCalled();
-    // A press that began while a call was pending, released after it settled.
+    // A press that began while a call was pending, moved and let go after it settled.
     const pending = controlsOf('docked', undefined, { settingsDisabled: true, busy: true });
     await again(old, pending);
     await fire(input, 'pointerdown');
     await again(old, controls);
+    await move(input, 4);
     await fire(input, 'pointerup');
+    await fire(input, 'change');
     expect(controls.choose).not.toHaveBeenCalled();
     expect(pending.choose).not.toHaveBeenCalled();
+  });
+
+  it('a push in the middle of a drag ends it: the rest of the drag sends nothing', async () => {
+    const { input, controls } = await water();
+    await fire(input, 'pointerdown');
+    await move(input, 8);
+    // The vacuum's value changes while the pointer is down.
+    await again(withRow(saros(), 'water', { current: 230 }), controls);
+    await move(slider(target), 12);
+    await fire(slider(target), 'pointerup');
+    await fire(slider(target), 'change');
+    expect(controls.choose).not.toHaveBeenCalled();
+    // The next press sends again.
+    await fire(slider(target), 'pointerdown');
+    await move(slider(target), 14);
+    await fire(slider(target), 'pointerup');
+    expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '235');
+  });
+
+  it('a press of another button than the main one sends nothing and leaves the keys working', async () => {
+    const old = withRow(saros(), 'water', { current: 201 });
+    const controls = controlsOf();
+    const root = await show(old, controls);
+    await open(root, 'Water');
+    const input = slider(root);
+    // A right click: the menu opens, and the release may come or not.
+    await fire(input, 'pointerdown', { button: 2 });
+    await fire(input, 'contextmenu');
+    await fire(input, 'pointerup', { button: 2 });
+    expect(controls.choose).not.toHaveBeenCalled();
+    // Another pointer than the main one, never released.
+    await fire(input, 'pointerdown', { isPrimary: false });
+    await key(input, 'ArrowRight');
+    await move(input, 1);
+    await wait(KEY_WAIT_MS);
+    expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '222');
   });
 
   it('keys during a press then a drag send nothing until the release, then after the wait', async () => {

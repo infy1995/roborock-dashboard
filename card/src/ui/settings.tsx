@@ -60,6 +60,8 @@ function WaterSlider({
   const sent = useRef<string | null>(null);
   // A press of a pointer that began on the slider and has not ended; only its release sends.
   const pressing = useRef(false);
+  // The press began while a call was pending, or a push or a pending call ended it: its change sends nothing either.
+  const pressLost = useRef(false);
   const alive = useRef(true);
   const shown = useRef(local);
   shown.current = local;
@@ -79,6 +81,9 @@ function WaterSlider({
   // A push that changes the robot's value, and a call that becomes pending, end what the keys and a press started.
   useLayoutEffect(() => {
     clearWait();
+    if (pressing.current) {
+      pressLost.current = true;
+    }
     pressing.current = false;
     setLocal(null);
   }, [group.pressed, disabled]);
@@ -116,13 +121,15 @@ function WaterSlider({
         aria-label={name}
         aria-valuetext={text}
         aria-disabled={disabled || undefined}
-        onPointerDown={() => {
+        onPointerDown={(event) => {
           // A pointer ends what the keys started: nothing keyed is sent in the middle of a drag.
           clearWait();
           sent.current = null;
           keyed.current = false;
-          // A press that began while a call was pending sends nothing, also after it settled.
-          pressing.current = !disabled;
+          // A press that began while a call was pending sends nothing, also after it
+          // settled; nor does one of another button than the main one (a right click).
+          pressing.current = !disabled && event.button === 0 && event.isPrimary;
+          pressLost.current = disabled;
         }}
         onPointerCancel={() => {
           // A press the browser took back: what it moved is dropped, so no later release sends it.
@@ -140,10 +147,8 @@ function WaterSlider({
           if (!pressing.current) {
             return;
           }
+          // No pending call here: one that became pending ended the press (the layout effect).
           pressing.current = false;
-          if (disabled) {
-            return;
-          }
           if (keyed.current) {
             if (shown.current !== null) {
               waitThenSend(shown.current);
@@ -178,7 +183,7 @@ function WaterSlider({
         }}
         onChange={(event) => {
           // A pointer let go: the value applies at once.
-          if (!disabled && !keyed.current) {
+          if (!disabled && !keyed.current && !pressLost.current) {
             send(Number(event.currentTarget.value));
           }
         }}
