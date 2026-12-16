@@ -99,7 +99,7 @@ the card does not have them yet, so a comparison skips them:
   What to clean (Whole home, Rooms, Zones) and the setting rows (Suction,
   Water, Mode, Passes and route) of the Clean section in `now-docked-wide`,
   `now-docked-medium`, `now-docked-cramped-medium` and `now-docked-zones-wide`,
-  and Suction and Water in its running form in `now-cleaning-wide`,
+  and the same rows in its running form in `now-cleaning-wide`,
   `now-cleaning-medium`, `now-cleaning-section-wide`, `now-cleaning-rooms-wide`
   and `now-no-map-medium`; `now-controls-states-wide` as far as it draws these
   and the station buttons, and `now-zones-fullscreen-phone` as a whole. The
@@ -123,8 +123,9 @@ the card does not have them yet, so a comparison skips them:
 - with the later controls: on a phone, Settings and What to clean below the
   action row (`now-cleaning-phone`, `now-cleaning-section-narrow`,
   `now-paused-phone`, `now-no-map-phone`, `now-docked-phone` and
-  `now-docked-zones-phone`), and `now-settings-sheet-phone` as a whole (the
-  settings sheet How to clean).
+  `now-docked-zones-phone`), and `now-settings-sheet-phone` and
+  `now-settings-wide` as a whole (the settings sheet How to clean, and the
+  settings choice of wide and medium screens).
 
 ## The controls
 
@@ -140,9 +141,10 @@ redraws a board only for a state it adds.
   in this order, What to clean (Whole home, Rooms, Zones), the setting rows
   (Mode, Suction, Water, Passes and route; each opens its choice), Clean (it
   names what it cleans, and the map where there are several) and To the dock.
-  While a clean runs or is paused, What to clean is hidden, the rows are the
-  ones the robot takes during a clean (Suction, Water), Pause or Resume stands
-  where Clean stood and "End and go to the dock" where To the dock stood.
+  While a clean runs or is paused, What to clean is hidden, the rows stay as
+  they are when docked (nothing locks during a clean, as in the Roborock app),
+  Pause or Resume stands where Clean stood and "End and go to the dock" where
+  To the dock stood.
 - **A phone and a narrow card** (`now-docked-phone`, `now-docked-zones-phone`,
   `now-cleaning-phone`, `now-paused-phone`, `now-no-map-phone`,
   `now-cleaning-section-narrow`):
@@ -150,18 +152,43 @@ redraws a board only for a state it adds.
   one): Clean and a round To the dock, or Pause or Resume and "End and go to the
   dock". The Clean section follows it: What to clean while docked or idle, and
   Settings, which opens the settings sheet (`now-settings-sheet-phone`); while
-  a clean runs Settings alone, the sheet offering Suction and Water.
+  a clean runs Settings alone, the sheet offering every setting as when
+  docked, without Clean at its bottom.
 - **The settings** (`now-settings-sheet-phone`, `now-settings-wide`): Mode,
   Suction, Water, Passes and Route work as in the Roborock app: each offers the
   options the robot offers for the chosen mode, never a fixed list, and what can
-  be changed during a clean is what the app lets change then:
+  be changed during a clean is what the app lets change then (all of it, also
+  paused and while the dock works):
   as many routes or suction levels as it has, wrapping onto more lines instead of
   shrinking; a choice the robot does not have is not shown, and a mode that
   decides them itself (SmartPlan, Custom) hides Suction, Water, Passes and
   Route, which the card then never changes, and a line under Mode says so. On
   wide and medium screens a row opens its choice right under it, one row at a
   time; on a phone they are in the sheet. A choice applies at once, with no
-  Save.
+  Save. The boards draw the Saros 10R's options: Vac & Mop and Vac then mop
+  have four suction levels (Quiet to Max) and two routes (Fast, Standard),
+  Vacuum adds Max+ and has no Water, Mop has no Suction and four routes (Fast,
+  Standard, Deep, Deep+), Vac then mop one pass; Water is a slider of 30 steps
+  with the app's marks at 5, 15 and 25, the row naming the level and its step
+  ("Low, 5").
+- **The mode not read yet** (`now-settings-wide`): core's status cannot tell
+  Vac then mop from Vac & Mop, so on a robot that has Vac then mop the card
+  reads the mode when the settings are shown. Until the first answer the Mode
+  row shows a dash, no mode is chosen and a line under Mode says that the
+  vacuum has not told it; Mode and Passes (one pass in Vac then mop, two in Vac
+  & Mop) wait, dimmed as a disabled row is, while Suction, Water and Route,
+  which are the same in both, stay. It is drawn and not only "an unavailable
+  row" because its value (a dash, not a mode) and the line are its own, and
+  because only part of the rows wait. On a phone the sheet does the same.
+- **A vacuum the card cannot change yet** (`now-settings-wide`): on a model
+  whose settings are not confirmed the rows show their values without a chevron
+  and do not open.
+- **The notices of a setting** (`now-settings-wide`, `now-settings-sheet-phone`):
+  a refusal, failure, busy, timeout or partial change of a setting is the
+  notice of the buttons (`now-controls-states-wide`), in the warnings first in
+  List; a setting pending is drawn there too. On a phone the sheet is modal and
+  covers the warnings, so while it is open the notice stands at the top of the
+  sheet, as the same warning block.
 - **The station**: its buttons (Empty the bin, Wash the mop, Dry the mop) are
   the last row of the Dock section, at every width, only with the robot on the
   dock (hidden while it cleans), disabled while another call waits for the
@@ -218,7 +245,7 @@ guard.
 | [now-cleaning-medium](now-cleaning-medium.html) | Now, medium layout | 900×1000 | `cleaning`, panel | now |
 | [now-cleaning-phone](now-cleaning-phone.html) | Now on a phone | 390 wide | `cleaning`, card | now |
 | [now-cleaning-section-narrow](now-cleaning-section-narrow.html) | Now in a narrow section of a dashboard | 1440 wide page, card 500 wide | `cleaning`, card, 500 px wide in a 900 px window | now |
-| [now-cleaning-section-wide](now-cleaning-section-wide.html) | Now in a wide section of a dashboard, medium arrangement | 1440×1312, card 1200 wide | `cleaning`, card, 1200 px wide in a 900 px window; the card view in a wide section uses the medium arrangement | now |
+| [now-cleaning-section-wide](now-cleaning-section-wide.html) | Now in a wide section of a dashboard, medium arrangement | 1440×1402, card 1200 wide | `cleaning`, card, 1200 px wide in a 900 px window; the card view in a wide section uses the medium arrangement | now |
 | [now-paused-phone](now-paused-phone.html) | Now paused, phone | 390 wide | `paused`, card | now |
 | [now-no-map-medium](now-no-map-medium.html) | Now without a map, medium layout | 900×1000 | `no-map`, panel | now |
 | [now-no-map-phone](now-no-map-phone.html) | Now without a map, phone | 390 wide | `no-map`, card | now |
@@ -229,7 +256,7 @@ guard.
 | [now-docked-zones-wide](now-docked-zones-wide.html) | Now docked, zones | 1440×900 | `long-clean`, panel | now |
 | [now-docked-zones-phone](now-docked-zones-phone.html) | Now docked, zones, phone | 390 wide | `long-clean`, card | now |
 | [now-cleaning-rooms-wide](now-cleaning-rooms-wide.html) | Now, cleaning, the rooms of the clean | 1440×900 | none | later |
-| [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 390×844 | none | later |
+| [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 860 wide (two screens of 390×844) | none | later |
 | [now-settings-wide](now-settings-wide.html) | Now, the settings choice, wide and medium | 1440 wide | none | later |
 | [now-zones-fullscreen-phone](now-zones-fullscreen-phone.html) | Zones, full screen on a phone | 390×844 | none | later |
 | [now-controls-states-wide](now-controls-states-wide.html) | Now, the states of the controls | 1440 wide | none | later |
