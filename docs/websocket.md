@@ -123,7 +123,7 @@ app plugin). Every value is the robot's own code; the card names them.
 | `modes` | list | The modes the robot offers, in the order the card shows them (the order above); empty on a robot without a mop. |
 | `settings` | list | The settings that can be changed in `mode`, each `{key, current, options}`; empty in SmartPlan and custom, which set them themselves, and while `mode` is null on a robot with a mop. |
 | `passes_stored` | boolean | Whether the robot keeps the passes. Where it does not, the card keeps them and sends them with a room or zone clean. |
-| `editable` | boolean | Whether a [control](#roborock_dashboardcontrol) may change them: true on every model, which goes by its own rules (the options above). Only the Saros 10R was checked on a real robot; other models follow the app's rules and the library's, unverified live. |
+| `editable` | boolean | Whether a [control](#roborock_dashboardcontrol) may change them: true on every model, which goes by its own rules (the options above): the single settings as the app sends them on the Saros 10R, the mode buttons by the app's and the library's rules. Only the Saros 10R was checked on a real robot; other models are unverified live. |
 
 Each item of `settings`:
 

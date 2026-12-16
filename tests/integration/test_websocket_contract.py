@@ -166,8 +166,8 @@ def test_the_answers_of_a_control_are_the_listed_ones() -> None:
 @pytest.mark.parametrize(
     ("name", "example"),
     [
-        # The mocked core status of the test vacuum has no usable state or
-        # suction: the settings are refused (robot_busy), nothing is written.
+        # The mocked core status of the test vacuum has no suction in the mocked
+        # status: the settings are refused (robot_busy), nothing is written.
         ("control_set_setting", {"code": "refused", "reason": "robot_busy"}),
         ("control_set_mode", {"code": "refused", "reason": "robot_busy"}),
         ("control_rooms", COMMANDS["answers"]["control"]["examples"]["not_allowed"]),

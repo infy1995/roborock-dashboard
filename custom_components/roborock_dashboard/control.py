@@ -169,7 +169,8 @@ _BUSY_STATES: Final = frozenset(
         "egg_attack",
     }
 )
-# The command of each single setting, as the app sends it on every model.
+# The command of each single setting, as the app sends it on the Saros 10R
+# (the owner-approved rule: one setting with its own command, on every model).
 _SINGLE_COMMANDS: Final[dict[str, str]] = {
     "fan": "set_custom_mode",
     "water": "set_water_box_custom_mode",

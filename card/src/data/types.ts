@@ -65,7 +65,7 @@ export interface CleaningPayload {
   settings: CleaningSettingRow[];
   /** Whether the robot keeps the passes; else the card sends them with a clean. */
   passes_stored: boolean;
-  /** Whether a control may change them; else they are read-only. */
+  /** Whether a control may change them: true on every model. Kept in the payload; the card does not read it yet. */
   editable: boolean;
 }
 

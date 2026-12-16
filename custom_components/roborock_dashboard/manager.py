@@ -339,7 +339,7 @@ class VacuumManager:
         No request: the features as the library read them, the values of our
         own ``get_status`` while it is current (``clean_status``), else core's
         status, as a control decides, and the cleaning sequence last read.
-        Logged on change: the mode and whether it may be changed, never the
+        Logged on change: the mode. Never the
         values.
         """
         short = short_id(self.duid)
