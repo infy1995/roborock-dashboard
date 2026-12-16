@@ -7,7 +7,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The rows of the Clean section (Suction, Water), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
+      "later": "The rows of the Clean section (Mode, Suction, Water, Passes and route), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -16,7 +16,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The rows of the Clean section (Suction, Water), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
+      "later": "The rows of the Clean section (Mode, Suction, Water, Passes and route), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -41,9 +41,9 @@
       "file": "now-cleaning-section-wide.html",
       "title": "Now in a wide section of a dashboard, medium arrangement",
       "width": 1440,
-      "height": 1312,
+      "height": 1402,
       "stage": "now",
-      "later": "The rows of the Clean section (Suction, Water), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
+      "later": "The rows of the Clean section (Mode, Suction, Water, Passes and route), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "cleaning", "view": "card", "width": 1200, "window": 900 }]
     },
     {
@@ -61,7 +61,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The rows of the Clean section (Suction, Water), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
+      "later": "The rows of the Clean section (Mode, Suction, Water, Passes and route), with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "no-map", "view": "panel" }]
     },
     {
@@ -115,7 +115,7 @@
       "width": 1440,
       "height": 900,
       "stage": "later",
-      "later": "The rooms of a running room clean in colour and the other rooms dimmed on the map; read-only, only while a room clean runs; the rows of the Clean section (Suction, Water). In total is no longer on Now: it moved to the top of History (a later stage).",
+      "later": "The rooms of a running room clean in colour and the other rooms dimmed on the map; read-only, only while a room clean runs; the rows of the Clean section (Mode, Suction, Water, Passes and route). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": null
     },
     {
@@ -139,10 +139,10 @@
     {
       "file": "now-settings-sheet-phone.html",
       "title": "Settings sheet on a phone",
-      "width": 390,
-      "height": 844,
+      "width": 1330,
+      "height": null,
       "stage": "later",
-      "later": "The whole board: the settings sheet How to clean over the docked Now tab, with the controls (a later stage).",
+      "later": "The whole board: the settings sheet How to clean over the docked Now tab and over a running clean, with a notice of a setting in the sheet and a setting pending in it, with the controls (a later stage).",
       "demo": null
     },
     {
@@ -151,7 +151,7 @@
       "width": 1440,
       "height": null,
       "stage": "later",
-      "later": "The whole board: how a setting row of the Clean section opens its choice on wide and medium screens, with the options the robot offers (a later stage).",
+      "later": "The whole board: how a setting row of the Clean section opens its choice on wide and medium screens, with the options the robot offers per mode, the mode not read yet, a vacuum whose settings the card cannot change and the notices of a setting (a later stage).",
       "demo": null
     },
     {
