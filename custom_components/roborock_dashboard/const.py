@@ -87,10 +87,6 @@ PHOTO_HELD_MAX = 4
 # takes the next control only this long after the last one ended.
 CONTROL_WAIT_SECONDS = 5
 CONTROL_SPACING_SECONDS = 2
-# The product models whose cleaning settings may be changed: those whose rules
-# were checked against the app and the robot (the Saros 10R first). The others
-# show their settings read-only.
-CONFIRMED_MODELS = frozenset({"roborock.vacuum.a144"})
 # How long a read of the cleaning sequence (``seq_type``) counts as current: a
 # control reads it again after this, and the card's read is not sent again
 # within it.

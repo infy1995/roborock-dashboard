@@ -481,7 +481,7 @@ def test_the_settings_of_the_saros_in_vac_and_mop() -> None:
         ),
         passes_stored=True,
     )
-    assert shown.editable is False
+    assert shown.editable is True
 
 
 def test_smartplan_shows_no_rows() -> None:

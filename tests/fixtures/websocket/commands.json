@@ -97,7 +97,6 @@
       "codes": ["ok", "not_allowed", "refused", "busy", "unavailable", "timeout", "partial", "failed"],
       "reasons": [
         "map_changed",
-        "locked",
         "not_offered",
         "custom_per_room",
         "robot_busy",

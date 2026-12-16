@@ -247,7 +247,6 @@ describe('the control command', () => {
     };
     const reasons: Record<RefusalReason, true> = {
       map_changed: true,
-      locked: true,
       not_offered: true,
       custom_per_room: true,
       robot_busy: true,

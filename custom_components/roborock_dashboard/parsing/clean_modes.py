@@ -1030,14 +1030,15 @@ class CleaningSettings:
     ``mode`` is None when it is not known (see ``get_app_mode``); SmartPlan,
     custom and an unknown mode have no rows. ``passes_stored``: the robot keeps
     the passes (else the card keeps them for the next room or zone clean).
-    ``editable``: whether a setting may be changed from the card at all.
+    ``editable``: whether a setting may be changed from the card at all; on
+    every model, by its own rules.
     """
 
     mode: AppMode | None
     modes: tuple[AppMode, ...]
     settings: tuple[SettingRow, ...]
     passes_stored: bool
-    editable: bool = False
+    editable: bool = True
 
 
 def get_cleaning_settings(  # noqa: PLR0913 - the robot's values, by name

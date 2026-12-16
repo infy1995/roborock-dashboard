@@ -23,7 +23,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Literal, cast
 
 from .activity import read_attr
-from .const import CONFIRMED_MODELS, SEQUENCE_FRESH_SECONDS
+from .const import SEQUENCE_FRESH_SECONDS
 from .live import cleaning_values
 from .manager import ControlSlotRefusal
 from .parsing.clean_modes import (
@@ -85,7 +85,6 @@ type ControlCode = Literal[
 # Why a rule refused a request; only with ``refused``.
 type RefusalReason = Literal[
     "map_changed",
-    "locked",
     "not_offered",
     "custom_per_room",
     "robot_busy",
@@ -204,14 +203,12 @@ def _last(data: Mapping[str, object]) -> tuple[int | None, int | None, int | Non
 def _check_request(context: ControlContext, setting: str, option: object) -> int:
     """The checks that need no robot; the code of a single setting (0 for a mode).
 
-    ``locked`` outside the confirmed models, ``robot_busy`` in a state the app
-    offers no change in or without values in core's status, ``not_offered``
+    ``robot_busy`` in a state the app offers no change in or without values in
+    core's status, ``not_offered``
     for an option that is no code, a mode the model lacks or passes that the
     robot does not keep.
     """
     features = context.features.clean_modes
-    if context.features.model not in CONFIRMED_MODELS:
-        raise ControlRefused("locked")
     state = read_attr(read_attr(context.status, "state"), "name")
     if (
         not isinstance(state, str)
@@ -236,16 +233,15 @@ def _build_set_setting(
 ) -> list[RobotCommand]:
     """The commands of a cleaning setting, as the Roborock app sends them.
 
-    Refused outside the confirmed models (``locked``: shown read-only), while
-    the robot is in a state the app offers no change in, or has no values
-    (``robot_busy``), and for an option that the current mode does not offer
-    (``not_offered``). Allowed during a clean, a pause and the dock's work.
-    What needs no robot is checked before the cleaning sequence is asked for.
-    The values are those of our own ``get_status`` when it was just asked,
-    else core's. The vac then mop button sends nothing (``AlreadySet``) only
-    when that answer shows the robot in vac then mop; any other mode button
-    always sends, also the mode the robot seems to be in (the same values
-    again change nothing).
+    On every model, by its own rules: refused while the robot is in a state
+    the app offers no change in, or has no values (``robot_busy``), and for an
+    option that the current mode does not offer (``not_offered``). Allowed
+    during a clean, a pause and the dock's work. What needs no robot is checked
+    before the cleaning sequence is asked for. The values are those of our own
+    ``get_status`` when it was just asked, else core's. The vac then mop button
+    sends nothing (``AlreadySet``) only when that answer shows the robot in vac
+    then mop; any other mode button always sends, also the mode the robot
+    seems to be in (the same values again change nothing).
     """
     features = context.features.clean_modes
     setting = cast(str, data["setting"])

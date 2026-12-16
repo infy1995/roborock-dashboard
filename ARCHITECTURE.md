@@ -166,8 +166,8 @@ by its type).
 
 The settings are written as the Roborock app writes them (compared with the app
 plugin), with the app's rules per mode and model in `parsing/clean_modes.py`.
-The row `set_setting` refuses a model outside `CONFIRMED_MODELS` of `const.py`
-(`locked`: its settings are shown read-only), a robot in a state the app offers
+The row `set_setting` goes on every model by that model's rules (only the
+Saros 10R was checked on a real robot); it refuses a robot in a state the app offers
 no change in (also while it is being located, `is_locating`) or without values
 in core's status (`robot_busy`) and an option the current mode does not offer
 (`not_offered`); what needs no robot (`_check_request`) is checked before the

@@ -16,7 +16,6 @@ from homeassistant.helpers.entity_platform import async_get_platforms
 
 from .activity import CleanActivity, read_attr
 from .const import (
-    CONFIRMED_MODELS,
     CONTROL_SPACING_SECONDS,
     CONTROL_WAIT_SECONDS,
     DOMAIN,
@@ -204,7 +203,7 @@ class VacuumManager:
         # cleaning values of its answer until a control may have changed them.
         self._status_asked: float | None = None
         self._status_values: CleanStatus | None = None
-        self._cleaning_logged: tuple[str | None, bool] | str | None = None
+        self._cleaning_logged: tuple[str | None] | str | None = None
         self.live = LiveClean(
             **self._status_fields(), supports_live=self.source.supports_live
         )
@@ -373,19 +372,16 @@ class VacuumManager:
                 self._cleaning_logged = error
                 _LOGGER.debug("Cleaning settings of %s not read: %s", short, error)
             return None
-        if shown is not None:
-            shown = replace(shown, editable=features.model in CONFIRMED_MODELS)
-        logged = None if shown is None else (shown.mode, shown.editable)
+        logged = None if shown is None else (shown.mode,)
         if logged != self._cleaning_logged:
             self._cleaning_logged = logged
             if shown is None:
                 _LOGGER.debug("Cleaning settings of %s: none in the status", short)
             else:
                 _LOGGER.debug(
-                    "Cleaning settings of %s: mode %s, %s",
+                    "Cleaning settings of %s: mode %s",
                     short,
                     shown.mode or "not known",
-                    "editable" if shown.editable else "read-only",
                 )
         return shown
 

@@ -194,7 +194,6 @@ export type ControlCode =
 /** Why the allowlist's row refused a control; only with `refused`. */
 export type RefusalReason =
   | 'map_changed'
-  | 'locked'
   | 'not_offered'
   | 'custom_per_room'
   | 'robot_busy'

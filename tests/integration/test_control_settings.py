@@ -18,7 +18,6 @@ from roborock.data.v1.v1_code_mappings import RoborockStateCode
 
 from custom_components.roborock_dashboard import manager as manager_module
 from custom_components.roborock_dashboard.const import (
-    CONFIRMED_MODELS,
     CONTROL_SPACING_SECONDS,
     SEQUENCE_FRESH_SECONDS,
 )
@@ -221,9 +220,7 @@ async def test_entering_and_leaving_vac_then_mop_use_the_sequence_command(
     # The card shows vac then mop at once, without another read.
     assert saros.manager.live.cleaning is not None
     assert saros.manager.live.cleaning.mode == "vac_then_mop"
-    assert f"Cleaning settings of {SHORT}: mode vac_then_mop, editable" in (
-        caplog.messages
-    )
+    assert f"Cleaning settings of {SHORT}: mode vac_then_mop" in (caplog.messages)
 
     later(saros)
     saros.robot.sent.clear()
@@ -445,24 +442,37 @@ async def test_passes_go_only_to_a_robot_that_stores_them(
 @pytest.mark.parametrize(
     "model", [None, "roborock.vacuum.a170", "roborock.vacuum.test"]
 )
-async def test_outside_the_confirmed_models_the_settings_are_read_only(
+async def test_every_model_changes_its_settings_by_its_own_rules(
     saros: Setup, caplog: pytest.LogCaptureFixture, model: str | None
 ) -> None:
-    assert model not in CONFIRMED_MODELS
-    saros.robot.control_features = saros_features(model)
+    # Another model: no vac then mop, no shake mop, no motor command, no
+    # stored passes. It goes by its own rules, as the app's for it.
+    saros.robot.control_features = saros_features(
+        model,
+        is_clean_then_mop_mode_supported=False,
+        is_shake_mop_set_supported=False,
+        is_set_clean_motor_mode_supported=False,
+        is_clean_count_setting_supported=False,
+    )
     await saros.poll(VAC_AND_MOP | {"fan_power": 103})
 
-    for setting, option in (("fan", "102"), ("mode", "vacuum"), ("passes", "2")):
-        assert await send(saros, setting, option) == ControlResult("refused", "locked")
-        later(saros)
-
-    assert saros.robot.sent == []
-    assert reads(saros) == []
     assert saros.manager.live.cleaning is not None
-    assert saros.manager.live.cleaning.editable is False
-    assert f"Cleaning settings of {SHORT}: mode not known, read-only" in (
-        caplog.messages
-    )
+    assert saros.manager.live.cleaning.editable is True
+    assert f"Cleaning settings of {SHORT}: mode vac_and_mop" in caplog.messages
+
+    assert await send(saros, "fan", "102") == ControlResult("ok")
+    later(saros)
+    assert await send(saros, "mode", "vacuum") == ControlResult("ok")
+    later(saros)
+    # Its own rules still refuse what it does not offer.
+    assert await send(saros, "passes", "2") == ControlResult("refused", "not_offered")
+
+    assert saros.robot.sent == [
+        ("set_custom_mode", [102]),
+        ("set_custom_mode", [103]),
+        ("set_water_box_custom_mode", [200]),
+    ]
+    assert reads(saros) == []
 
 
 @pytest.mark.parametrize(
@@ -605,9 +615,7 @@ async def test_the_live_payload_shows_the_settings_once_the_sequence_is_read(
     ]
     assert cleaning.settings[1].options == tuple(SLIDER)
     assert len(pushed) == 1
-    assert f"Cleaning settings of {SHORT}: mode vac_and_mop, editable" in (
-        caplog.messages
-    )
+    assert f"Cleaning settings of {SHORT}: mode vac_and_mop" in (caplog.messages)
 
 
 async def test_the_settings_are_logged_on_change_only(
@@ -621,7 +629,7 @@ async def test_the_settings_are_logged_on_change_only(
 
     assert [line for line in caplog.messages if "Cleaning settings" in line] == []
     await saros.poll(VAC_AND_MOP | {"water_box_mode": 200})
-    assert f"Cleaning settings of {SHORT}: mode vacuum, editable" in caplog.messages
+    assert f"Cleaning settings of {SHORT}: mode vacuum" in caplog.messages
 
 
 async def test_without_values_in_core_s_status_there_are_no_settings(

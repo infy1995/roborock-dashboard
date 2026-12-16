@@ -1,5 +1,4 @@
 import json
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -600,7 +599,7 @@ async def test_live_websocket_fixtures_match_manager_payload(
         seq_type=1,
     )
     assert vac_then_mop is not None
-    manager.live.cleaning = replace(vac_then_mop, editable=True)
+    manager.live.cleaning = vac_then_mop
 
     client = await hass_ws_client(hass)
     await client.send_json_auto_id(
@@ -615,7 +614,7 @@ async def test_live_websocket_fixtures_match_manager_payload(
         battery=100,
         rooms={16: "Kitchen", 17: "Living room"},
         map_entity="image.saros_10r_downstairs",
-        # Another model in SmartPlan, shown read-only: no rows.
+        # Another model in SmartPlan: no rows.
         cleaning=get_cleaning_settings(
             SAROS_10R,
             "",

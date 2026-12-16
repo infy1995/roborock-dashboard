@@ -123,7 +123,7 @@ app plugin). Every value is the robot's own code; the card names them.
 | `modes` | list | The modes the robot offers, in the order the card shows them (the order above); empty on a robot without a mop. |
 | `settings` | list | The settings that can be changed in `mode`, each `{key, current, options}`; empty in SmartPlan and custom, which set them themselves, and while `mode` is null on a robot with a mop. |
 | `passes_stored` | boolean | Whether the robot keeps the passes. Where it does not, the card keeps them and sends them with a room or zone clean. |
-| `editable` | boolean | Whether a [control](#roborock_dashboardcontrol) may change them: only on the models whose rules were checked against the app and the robot (the Saros 10R so far). Otherwise they are shown read-only. |
+| `editable` | boolean | Whether a [control](#roborock_dashboardcontrol) may change them: true on every model, which goes by its own rules (the options above). Only the Saros 10R was checked on a real robot; other models follow the app's rules and the library's, unverified live. |
 
 Each item of `settings`:
 
@@ -602,7 +602,6 @@ It is `refused` with these reasons, and sends nothing:
 
 | `reason` | When |
 | --- | --- |
-| `locked` | The model is not one whose rules were checked (`editable` false): its settings are read-only. |
 | `robot_busy` | The robot updates, builds a map, is in error, offline, shutting down, locked, driven by hand or by remote, going to a spot, in a voice call, stopping the air drying, in its egg state or being located, its state is unknown (also one the library does not know, such as tidying up), core or the robot's answer has no suction of it, or its cleaning sequence cannot be told. |
 | `not_offered` | The option is not one of those the current mode offers, the mode is not offered, the setting is not changed in this mode (all in SmartPlan and custom, more than one pass in vac then mop), or the robot does not keep the passes. |
 
@@ -651,7 +650,7 @@ message:
 | --- | --- |
 | `ok` | All the commands of the control went through. Core is asked to read the vacuum again, once. |
 | `not_allowed` | The action is not in the allowlist, or its row built no command it may send (a mistake of the row). Nothing was sent. |
-| `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `locked`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small` or `outside_map` (those of `set_setting`: [above](#set_setting)). Nothing was sent. |
+| `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small` or `outside_map` (those of `set_setting`: [above](#set_setting)). Nothing was sent. |
 | `busy` | Another control of this vacuum is in flight or ended less than 2 seconds ago, a read of the integration (a live timeline read, a photo, a past map or a record asked on demand) was still in flight after 5 seconds, or the control needs the cleaning sequence, which was asked less than 10 seconds ago and is not known (no answer, none in it, or a sequence command that did not go through). Nothing was sent. |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited), the robot's features or its cleaning sequence cannot be read, or the integration is stopping or failed before anything was sent. |
 | `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent: it may have been carried out. It is not sent again. |
