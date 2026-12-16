@@ -321,7 +321,8 @@ class ControlResult:
         """The answer as the websocket sends it.
 
         ``applied`` and ``unconfirmed`` only with ``partial``: the settings
-        whose command went through, and those whose command did not.
+        whose command went through, and those whose command was not confirmed
+        (it may still have been carried out) or was not sent.
         """
         if self.code == "partial":
             return {

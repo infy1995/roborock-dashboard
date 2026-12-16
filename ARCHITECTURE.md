@@ -161,7 +161,8 @@ The answers are results with a `code`: `ok`, `not_allowed`, `refused` with a
 `timeout` (`ControlTimeout`: the command may have been carried out, also after
 a failure of the library such as a publish that did not go out; it is not
 retried), `partial` (the first of two or three setting commands went through, a later one
-did not; the answer names the settings of both sides, from the parameters of the
+was not confirmed, and a timed-out one may still have been carried out; the
+answer names the settings of both sides, from the parameters of the
 commands) and `failed` (`ControlAnswerError`, the robot's error answer, logged
 by its type).
 

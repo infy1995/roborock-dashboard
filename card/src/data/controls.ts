@@ -206,7 +206,7 @@ export interface ControlAnswer {
   reason?: RefusalReason;
   /** With `partial`: the settings whose command went through. */
   applied?: ControlSetting[];
-  /** With `partial`: the settings whose command did not, or was not sent. */
+  /** With `partial`: the settings whose command was not confirmed (it failed or timed out, and may still have been carried out) or was not sent. */
   unconfirmed?: ControlSetting[];
 }
 
