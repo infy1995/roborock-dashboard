@@ -578,7 +578,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   modes is named and presses nothing. The water of a slider robot (every option
   221 to 250) is a native range with the marks 5, 15 and 25; any other list is
   chips. `editable: false` shows plain label and value rows: no button, no
-  chevron, no choice.
+  chevron, no choice. A push that removes the open row gives a focus in it to
+  Mode; one that removes a focused option of a row that stays gives it to that
+  row's button.
 - **One pending and one notice for both paths.** A choice is a call of
   `useControls` like a button's: while it is pending Clean, Resume, the
   station's actions and the other rows are disabled, Pause and the way to the
@@ -587,15 +589,20 @@ are the rules of the controls, which the pull requests that add them keep; where
   connection changes, or 10 s after an `ok`; every other answer, `partial`
   included, ends it at once with its notice (`settings.*`: not confirmed,
   busy, refused, partial with both lists; a failure and a refusal of Home
-  Assistant are `controls.failed_plain`, a lost connection as a timeout). A
-  tap on the option already pressed sends nothing.
+  Assistant are `controls.failed_plain`, a lost connection as a timeout). The
+  notice belongs to the vacuum and the moment of the choice, not to its pending
+  entry: a push that ended the pending choice does not hide it; the card gone,
+  another vacuum, a change of the state or connection, or a newer choice or tap
+  does. A tap on the option already pressed sends nothing.
 - **The unknown mode.** On a robot with Vac followed by Mop whose mode is not
   read (`mode` null), Mode is a dash, dimmed and closed, with the line "The
   vacuum hasn't told the mode yet."; rows with no options are dimmed; the others
   work. A tap on Mode or on its line (not while the rows wait) asks the read
   once more (`ask`), under its gates; a busy, unavailable or timed-out answer
-  leaves Mode as it was and sends nothing more. Mode null on a robot without Vac followed by Mop is a dash, enabled,
-  nothing pressed, no line.
+  leaves Mode as it was and sends nothing more. A tap while the card's own read
+  runs waits for it and asks once when it settles, only if it told no mode and
+  the gates still hold then. Mode null on a robot without Vac followed by Mop
+  is a dash, enabled, nothing pressed, no line.
 - **The card's read of the mode** (`useCleaningRead`): only while the rows are
   on screen (`useVisible`) and `modes` has Vac followed by Mop; once when they
   come on screen, then on a change of the values of the live `cleaning` that
@@ -608,11 +615,14 @@ are the rules of the controls, which the pull requests that add them keep; where
   the user's request, not a timer or a retry.
 - **The last values.** A regular mode button sends the suction, water and route
   of the last regular mode the card showed (`last`, per vacuum, in memory
-  only); SmartPlan and Customize send none.
+  only), taken when the call goes: the regular mode shown then counts, also
+  one a read that the choice waited for brought. SmartPlan and Customize send
+  none.
 - **The water slider** sends on release of a pointer; keys move it and send on
   Enter, on blur or 1 s after the last key, at most once per value; a push
-  that changes its value, a call that becomes pending, a press of a pointer and
-  an unmount clear that wait, so nothing keyed is sent during a drag, and
+  that changes its value (also from one value outside the steps to another),
+  a call that becomes pending, a press of a pointer and an unmount clear that
+  wait, so nothing keyed is sent during a drag, and
   nothing is sent after an unmount. A press that moves nothing fires no change
   (a click on the thumb, a drag back to where it started): its release sends
   the step shown when the keys or a drag moved it, and the first step where a
@@ -620,8 +630,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   follow from sending twice. Only the release (or the change) of a press of
   the main button that began on the slider, while no call was pending, sends;
   a push or a call becoming pending ends the press, so the rest of that drag
-  sends nothing, and a cancelled press drops what it moved. Keys during a press
-  start their wait only when the press ends.
+  sends nothing, and a cancelled press drops what it moved and sends nothing,
+  also by a change after it. Keys during a press start their wait only when the
+  press ends, and Enter during a press sends nothing.
   No value reported (a dash) is not outside: a click alone sends nothing.
   While a call is pending it takes no change and shows the robot's value. A
   chip's `aria-pressed` is the vacuum's value; the pending option has the ring.

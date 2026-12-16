@@ -150,8 +150,10 @@ already chosen sends nothing. A phone does not show the settings yet.
   Mode shows a dash and "The vacuum hasn't told the mode yet.", it and the
   passes cannot be changed, and the other rows work. A tap on Mode or on that
   line asks the vacuum once more; if it answers busy or not at all, Mode stays
-  as it was: tap again a little later. A tap while that read runs
-  waits for it and is then sent once. A tap right after "The vacuum hasn't told
+  as it was: tap again a little later. A tap on Mode while the card reads the
+  mode on its own waits for that read and asks once more only if it did not tell
+  the mode. A choice tapped while a read runs waits for it and is then sent
+  once. A tap right after "The vacuum hasn't told
   the mode yet." or while another open card reads the mode may be told the
   vacuum is busy: tap again. A mode changed in the app that changes no value
   shows at the next change the card sees.
@@ -169,8 +171,11 @@ already chosen sends nothing. A phone does not show the settings yet.
   it.", "The vacuum is busy, try again.", "The vacuum can't change this setting
   now." (in a state where the robot refuses settings, for example while it is
   driven by hand), or, for a mode whose values went partly through, "Changed:
-  Suction. Not confirmed: Water and route.". The card sends nothing again; the
-  next tap clears the notice.
+  Suction. Not confirmed: Water and route.". The card sends nothing again. The
+  notice shows also when the value changed meanwhile, and goes with the next
+  choice of a setting or tap of a button, or when the vacuum's state changes or
+  the connection comes back; the answer to a choice that a newer tap followed
+  gives none.
 - A mode button also sends the suction, water and route you last had in a
   regular mode, as the app does, so that a mode comes back with them. The card
   keeps them in memory only.

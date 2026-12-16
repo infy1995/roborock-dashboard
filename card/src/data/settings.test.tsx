@@ -491,11 +491,44 @@ describe('useCleaningRead', () => {
     await act(() => view!.ask());
     expect(reads(ws.calls)).toBe(2);
     expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: cleaning read: asked by a tap');
-    // A second tap while that read is in flight sends nothing.
+    // Taps while that read is in flight wait for it: one read more once it settles without the mode.
+    await act(() => view!.ask());
     await act(() => view!.ask());
     expect(reads(ws.calls)).toBe(2);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: cleaning read: a tap waits for the read in flight');
     await answer(ws.calls[1], { read: 'timeout', cleaning: null });
-    expect(reads(ws.calls)).toBe(2);
+    await act(() => Promise.resolve());
+    expect(reads(ws.calls)).toBe(3);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: cleaning read: asked by a tap, after the read');
+    // That one settles without the mode too: nothing more by itself.
+    await answer(ws.calls[2], { read: 'busy', cleaning: null });
+    await act(() => Promise.resolve());
+    expect(reads(ws.calls)).toBe(3);
+  });
+
+  it('a tap during an automatic read asks after it only if the mode is still not told, and only where the card reads', async () => {
+    // The read told the mode: the tap asks nothing more.
+    const told = await start({ live: liveOf(saros({ mode: null })) });
+    await act(() => view!.ask());
+    await answer(told.ws.calls[0], { read: 'ok', cleaning: saros({ mode: 'vac_then_mop' }) });
+    await act(() => Promise.resolve());
+    expect(reads(told.ws.calls)).toBe(1);
+    document.body.replaceChildren();
+    // The read told nothing, but the rows went meanwhile: the gates of the moment hold it back.
+    const gone = await start({ live: liveOf(saros({ mode: null })) });
+    await act(() => view!.ask());
+    await gone.again({ visible: false });
+    await answer(gone.ws.calls[0], { read: 'timeout', cleaning: null });
+    await act(() => Promise.resolve());
+    expect(reads(gone.ws.calls)).toBe(1);
+    document.body.replaceChildren();
+    // The read told nothing and a call became pending meanwhile: nothing either.
+    const pending = await start({ live: liveOf(saros({ mode: null })) });
+    await act(() => view!.ask());
+    await pending.again({ busy: true });
+    await answer(pending.ws.calls[0], { read: 'timeout', cleaning: null });
+    await act(() => Promise.resolve());
+    expect(reads(pending.ws.calls)).toBe(1);
   });
 
   it('a tap asks nothing where the card reads nothing', async () => {

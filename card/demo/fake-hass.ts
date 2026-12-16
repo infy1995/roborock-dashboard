@@ -240,12 +240,37 @@ const WATER_STEPS = Array.from({ length: 30 }, (_, index) => 221 + index);
 const MODE_OPTIONS: Readonly<Record<string, Partial<Record<'fan' | 'water' | 'route' | 'passes', number[]>>>> = {
   vac_and_mop: { fan: [101, 102, 103, 104], water: WATER_STEPS, route: [304, 300], passes: [1, 2] },
   vac_then_mop: { fan: [101, 102, 103, 104], water: WATER_STEPS, route: [304, 300], passes: [1] },
-  vacuum: { fan: [101, 102, 103, 104, 108], passes: [1, 2] },
+  vacuum: { fan: [101, 102, 103, 104, 108], route: [304, 300], passes: [1, 2] },
   mop: { water: WATER_STEPS, route: [304, 300, 301, 303], passes: [1, 2] },
 };
+/** A choice of a setting as the card sends it; a mode carries the last values of a regular mode. */
+type ControlMessage = { setting: string; option: string; last?: Partial<Record<'fan' | 'water' | 'route', number>> };
 /** The values the made vacuum holds, by setting: they stay when the mode changes, as on the robot. */
 type Held = Record<'fan' | 'water' | 'route' | 'passes', number>;
 const SAROS_START: Held = { fan: 104, water: 225, route: 300, passes: 1 };
+
+/**
+ * The values a mode button writes, as the integration does (the app's rules,
+ * shortened to what the made vacuum offers): each the last value of a regular
+ * mode, else the one held, unless the mode resets it or does not offer it: then
+ * the mode's default. Mopping only writes suction 105, vacuum only water 200.
+ */
+function modeValues(mode: string, held: Held, last: Partial<Record<'fan' | 'water' | 'route', number>>): Held {
+  const offered = MODE_OPTIONS[mode] ?? {};
+  const tab = mode === 'vac_then_mop' ? 'vac_and_mop' : mode;
+  const kept = (key: 'fan' | 'water' | 'route', reset: number[], fallback: number) => {
+    const pick = last[key] ?? held[key];
+    return reset.includes(pick) || !(offered[key] ?? []).includes(pick) ? fallback : pick;
+  };
+  const fanReset = tab === 'vacuum' ? [105, 106, 110] : [105, 106, 108, 110];
+  const routeReset = tab === 'mop' ? [302, 306] : [301, 302, 303, 305, 306];
+  return {
+    fan: mode === 'mop' ? 105 : kept('fan', fanReset, 102),
+    water: mode === 'vacuum' ? 200 : kept('water', [200, 204, 209], 237),
+    route: kept('route', routeReset, 300),
+    passes: held.passes,
+  };
+}
 
 /** The cleaning settings a mode shows with the values held, as the integration sends them. */
 function settingsOf(mode: string | null, held: Held, stored: boolean): CleaningPayload['settings'] {
@@ -651,7 +676,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     };
   }
   /** Takes a choice as the integration does once the robot confirmed it, or answers as the scenario fails. */
-  function control(message: { setting: string; option: string }): object {
+  function control(message: ControlMessage): object {
     report(`answered ${CONTROL} ${message.setting}`);
     if (scenario === 'settings-fails') {
       return FAILING[message.setting] ?? { code: 'failed' };
@@ -668,6 +693,9 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     }
     if (message.setting === 'mode') {
       chosenMode = message.option;
+      if (MODE_OPTIONS[message.option]) {
+        Object.assign(held, modeValues(message.option, held, message.last ?? {}));
+      }
     } else {
       held[message.setting as keyof Held] = Number(message.option);
     }
@@ -998,7 +1026,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             return changePhoto(type, uid, starred) as T;
           }
           if (type === CONTROL) {
-            return control(message as { setting: string; option: string }) as T;
+            return control(message as ControlMessage) as T;
           }
           if (type === READ_CLEANING) {
             return readCleaning() as T;

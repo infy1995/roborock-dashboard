@@ -5,6 +5,7 @@ import type { CleaningPayload } from '../data/types';
 import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
 import { ControlsSection } from './controls';
+import { ICONS } from './icons';
 import { KEY_WAIT_MS, SettingRows } from './settings';
 
 const t = createTranslator('en');
@@ -127,6 +128,21 @@ describe('the setting rows', () => {
     expect(rowButton(root, 'Suction').getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('a push that removes the focused option but keeps its row gives the focus to the row', async () => {
+    const root = await show(saros());
+    await open(root, 'Passes and route');
+    chip(root, '×2').focus();
+    // Vac followed by Mop offers one pass only: ×2 goes, the row stays open.
+    await again(withRow(saros(), 'passes', { options: [1] }));
+    expect(root.querySelector('.setting-choice')).not.toBeNull();
+    expect(chip(root, '×2')).toBeUndefined();
+    expect(document.activeElement).toBe(rowButton(root, 'Passes and route'));
+    // A focus on an option that stays stays where it is.
+    chip(root, 'Fast').focus();
+    await again(withRow(saros(), 'passes', { options: [1, 2] }));
+    expect(document.activeElement).toBe(chip(root, 'Fast'));
+  });
+
   it('a push that removes the open row leaves a focus elsewhere', async () => {
     const outside = document.body.appendChild(document.createElement('button'));
     const root = await show(saros());
@@ -148,7 +164,11 @@ describe('the setting rows', () => {
     const root = await show(saros({ editable: false }));
     expect(root.querySelectorAll('button')).toHaveLength(0);
     expect(texts(root, '.setting-value')).toEqual(['Vac & Mop', 'Max', 'Low, 5', '×1, standard']);
-    expect(root.querySelector('.icon-next, [aria-expanded]')).toBeNull();
+    expect(root.querySelector('[aria-expanded]')).toBeNull();
+    // Each row has its setting's icon only: no chevron.
+    const paths = [...root.querySelectorAll('.setting-row svg.icon path')].map((path) => path.getAttribute('d'));
+    expect(paths).toEqual([ICONS.cleaningMode, ICONS.suction, ICONS.water, ICONS.route]);
+    expect(paths).not.toContain(ICONS.next);
   });
 
   it('rows dim while updating, building a map or in error, and while any call is pending', async () => {
@@ -363,6 +383,7 @@ describe('the water slider', () => {
     await wait(KEY_WAIT_MS * 2);
     expect(controls.choose).not.toHaveBeenCalled();
     await fire(input, 'change');
+    await fire(input, 'pointerup');
     expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '229');
     // A drag back to a value the keys sent before is sent again on release.
     await key(input, 'ArrowLeft');
@@ -584,6 +605,38 @@ describe('the water slider', () => {
     await fire(input, 'change');
     expect(controls.choose).not.toHaveBeenCalled();
     expect(pending.choose).not.toHaveBeenCalled();
+  });
+
+  it('a push from one old level to another in the middle of a drag ends it too', async () => {
+    const controls = controlsOf();
+    const root = await show(withRow(saros(), 'water', { current: 201 }), controls);
+    await open(root, 'Water');
+    await fire(slider(root), 'pointerdown');
+    await move(slider(root), 3);
+    // 201 and 202 are both outside the steps: nothing is pressed before or after.
+    await again(withRow(saros(), 'water', { current: 202 }), controls);
+    await fire(slider(root), 'pointerup');
+    await fire(slider(root), 'change');
+    expect(controls.choose).not.toHaveBeenCalled();
+  });
+
+  it('Enter during a press sends nothing: the release decides', async () => {
+    const { input, controls } = await water();
+    await fire(input, 'pointerdown');
+    await move(input, 6);
+    await key(input, 'Enter');
+    expect(controls.choose).not.toHaveBeenCalled();
+    await fire(input, 'pointerup');
+    expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '227');
+  });
+
+  it('a cancelled press sends nothing by the change that may follow', async () => {
+    const { input, controls } = await water();
+    await fire(input, 'pointerdown');
+    await move(input, 3);
+    await fire(input, 'pointercancel');
+    await fire(input, 'change');
+    expect(controls.choose).not.toHaveBeenCalled();
   });
 
   it('a push in the middle of a drag ends it: the rest of the drag sends nothing', async () => {

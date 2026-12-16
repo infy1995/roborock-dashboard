@@ -12,7 +12,7 @@ import type { Translate } from '../i18n';
 import { failed } from './client';
 import type { StationAction, StationSwitch } from './facts';
 import type { Hass } from './hass';
-import { choosable, settingCall, settingNotice, settingValue } from './settings';
+import { choosable, rememberLast, settingCall, settingNotice, settingValue } from './settings';
 import type { CleaningPayload } from './types';
 
 export type { StationAction } from './facts';
@@ -562,7 +562,6 @@ export function useControls(
     started.current.set(mine.id, 'setting');
     setFailure(null);
     setCalls((old) => [...old, mine]);
-    const call = settingCall(key, option, now.settings.last?.());
     const send = () => {
       const at = latest.current;
       // Not after the card went, nor for another vacuum than the one tapped, nor
@@ -594,6 +593,10 @@ export function useControls(
           return;
         }
       }
+      // Built when it goes: a mode sends the values of the last regular mode as the
+      // card shows them now (the read may have brought newer ones), not as they were
+      // at the tap, and without waiting for the card to have kept them.
+      const call = settingCall(key, option, rememberLast(at.settings.last?.() ?? {}, at.settings.cleaning));
       console.debug('roborock-dashboard-card: control %s: sending set_setting', key);
       sendControl(at.hass, at.entityId, call).then((answer) => {
         started.current.delete(mine.id);
@@ -613,10 +616,14 @@ export function useControls(
           timers.current.add(timer);
           return;
         }
-        // Nothing is sent again; the rows follow what the vacuum reports.
-        const alive = done.calls.some((one) => one.id === mine.id);
+        // Nothing is sent again; the rows follow what the vacuum reports. The notice
+        // belongs to the vacuum and the moment of the choice, not to its pending
+        // entry: a push of the settings that ended that entry does not hide it;
+        // another vacuum, a change of state or connection, or a newer tap does.
+        const told =
+          mounted.current && done.entityId === now.entityId && holds(mine, done.now) && counter.current === mine.id;
         drop(mine.id);
-        if (alive) {
+        if (told) {
           setFailure({ ...mine, text: notice[0] });
         }
       });

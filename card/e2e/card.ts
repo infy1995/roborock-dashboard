@@ -301,3 +301,26 @@ export async function withoutContainerUnits(card: Locator) {
   expect(left).toBeNull();
   await drawn(card.page());
 }
+
+/**
+ * Keeps every line of the demo's log, which shows only the latest (a read of the
+ * cleaning settings may answer after the record), and returns them. The demo
+ * writes a line where it answers a call of the card. Called before the page opens.
+ */
+export async function keepLog(page: Page): Promise<() => Promise<string[]>> {
+  await page.addInitScript(() => {
+    const lines: string[] = [];
+    (window as { logLines?: string[] }).logLines = lines;
+    document.addEventListener('DOMContentLoaded', () => {
+      const log = document.getElementById('log')!;
+      // What it already shows, then each change (also the same line again).
+      lines.push(log.textContent ?? '');
+      new MutationObserver(() => lines.push(log.textContent ?? '')).observe(log, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+    });
+  });
+  return () => page.evaluate(() => (window as { logLines?: string[] }).logLines ?? []);
+}

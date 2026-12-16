@@ -78,7 +78,9 @@ function WaterSlider({
     },
     [],
   );
-  // A push that changes the robot's value, and a call that becomes pending, end what the keys and a press started.
+  // A push that changes the robot's value (also from one old level outside the steps
+  // to another, which presses the same nothing), and a call that becomes pending, end
+  // what the keys and a press started.
   useLayoutEffect(() => {
     clearWait();
     if (pressing.current) {
@@ -86,7 +88,7 @@ function WaterSlider({
     }
     pressing.current = false;
     setLocal(null);
-  }, [group.pressed, disabled]);
+  }, [group.current, disabled]);
   const send = (index: number) => {
     clearWait();
     const value = steps[index]?.value;
@@ -134,6 +136,7 @@ function WaterSlider({
         onPointerCancel={() => {
           // A press the browser took back: what it moved is dropped, so no later release sends it.
           pressing.current = false;
+          pressLost.current = true;
           setLocal(null);
         }}
         onPointerUp={(event) => {
@@ -159,7 +162,9 @@ function WaterSlider({
         }}
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
-            if (shown.current !== null && !disabled) {
+            // Enter sends the step shown, but not during a press: its release decides,
+            // and a drag can still be cancelled.
+            if (shown.current !== null && !disabled && !pressing.current) {
               send(shown.current);
             }
             return;
@@ -301,17 +306,26 @@ export function SettingRows({
   const [open, setOpen] = useState<RowId | null>(null);
   const items = useRef(new Map<RowId, HTMLElement>());
   const buttons = useRef(new Map<RowId, HTMLButtonElement>());
-  // An open row that a push took away closes; a focus in it goes to Mode, what took its place.
+  // An open row that a push took away closes; a focus in it goes to Mode, what took
+  // its place. A focused option that a push took away from a row that stays gives
+  // the focus to that row's button.
   const gone = open !== null && !view.rows.some((row) => row.id === open);
-  const focusWasIn = gone && holdsFocus(items.current.get(open) ?? null);
+  const focusWasIn = open !== null && holdsFocus(items.current.get(open) ?? null);
   useLayoutEffect(() => {
-    if (!gone) {
+    if (!focusWasIn && !gone) {
       return;
     }
-    setOpen(null);
-    const mode = buttons.current.get('mode');
-    if (focusWasIn && mode && focusIfLost(mode)) {
-      console.debug('roborock-dashboard-card: settings: the open row went; focus to Mode');
+    if (gone) {
+      setOpen(null);
+      const mode = buttons.current.get('mode');
+      if (focusWasIn && mode && focusIfLost(mode)) {
+        console.debug('roborock-dashboard-card: settings: the open row went; focus to Mode');
+      }
+      return;
+    }
+    const row = open === null ? undefined : buttons.current.get(open);
+    if (row && focusIfLost(row)) {
+      console.debug('roborock-dashboard-card: settings: the focused option went; focus to its row');
     }
   });
 

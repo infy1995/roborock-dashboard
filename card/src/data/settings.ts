@@ -134,6 +134,8 @@ export interface SettingGroup {
   pressed: string | null;
   /** Whether the vacuum reports a value at all (false: the row shows a dash). */
   reported: boolean;
+  /** The value reported, as a code, also outside the options (an old level); null where none is. */
+  current: string | null;
   /** The current value as the row would show it, also when it is not one of the options. */
   valueText: string;
   /** No options now: shown, dimmed, and not changed (the mode is not read yet). */
@@ -214,6 +216,7 @@ function group(
     options,
     pressed: options.some((option) => option.value === current) ? current : null,
     reported: current !== null,
+    current,
     valueText: valueText(key, row.current, t),
     waiting: options.length === 0,
     slider: key === 'water' && row.options.length > 1 && row.options.every((code) => isWaterLevel(code - 200)),
@@ -237,6 +240,7 @@ export function settingRows(cleaning: CleaningPayload, t: Translate): SettingsVi
     options: modes,
     pressed: cleaning.mode !== null && cleaning.modes.includes(cleaning.mode) ? cleaning.mode : null,
     reported: cleaning.mode !== null,
+    current: cleaning.mode,
     valueText: valueText('mode', cleaning.mode, t),
     waiting: mode === 'unknown' || modes.length === 0,
     slider: false,
@@ -398,7 +402,9 @@ export interface CleaningView {
   reading(): Promise<void> | null;
   /**
    * A user's tap on the mode not read yet: asks once, as a trigger does (not
-   * with one in flight or a call pending, nor where the card reads nothing).
+   * with a call pending, nor where the card reads nothing). A tap while a read
+   * is in flight waits for it: if that read brings no mode, the tap asks once
+   * when it settles, under the gates of that moment.
    */
   ask(): void;
 }
@@ -412,9 +418,10 @@ export interface CleaningView {
  * entity. A tap on the mode not read yet asks once more (`ask`), under the
  * same gates. Never on a re-render or another live payload with the same values,
  * never while a call of the controls is pending (`busy`), at most one in flight
- * (a trigger meanwhile is dropped), and never while `enabled` is false (the
- * controls off, or no state of the vacuum). An answer of another vacuum than the
- * one shown is dropped. It changes nothing of the vacuum.
+ * (a change meanwhile is dropped, not read after it; a tap waits for it), and
+ * never while `enabled` is false (the controls off, or no state of the vacuum).
+ * An answer of another vacuum than the one shown is dropped. It changes nothing
+ * of the vacuum.
  */
 export function useCleaningRead(
   hass: Hass,
@@ -430,8 +437,10 @@ export function useCleaningRead(
     null,
   );
   const inFlight = useRef<Promise<void> | null>(null);
-  const latest = useRef({ hass, entityId, live, mounted: true, on: false });
-  latest.current = { hass, entityId, live, mounted: true, on: false };
+  // The vacuum whose tap on the unread mode waits for the read in flight.
+  const tapWaits = useRef<string | null>(null);
+  const latest = useRef({ hass, entityId, live, busy, mounted: true, on: false });
+  latest.current = { hass, entityId, live, busy, mounted: true, on: false };
   const seen = useRef<{ on: boolean; key: string; updated: string; answered: string }>({
     on: false,
     key: '',
@@ -462,11 +471,12 @@ export function useCleaningRead(
 
   /** Starts a read, unless one is in flight or a call is pending. */
   function start(): void {
-    if (inFlight.current || busy()) {
+    if (inFlight.current || latest.current.busy()) {
       console.debug('roborock-dashboard-card: cleaning read: dropped (%s)', inFlight.current ? 'one in flight' : 'a call pending');
       return;
     }
     const asked = latest.current.entityId;
+    let told = false;
     const read: Promise<void> = readCleaning(latest.current.hass, asked)
       .then((result) => {
         const now = latest.current;
@@ -479,6 +489,7 @@ export function useCleaningRead(
           if (result.cleaning && ['ok', 'fresh', 'not_needed'].includes(result.read)) {
             seen.current = { ...seen.current, answered: valuesKey(result.cleaning) };
             setAnswer({ cleaning: result.cleaning, live: now.live, entityId: asked });
+            told = result.cleaning.mode !== null;
           }
         } else {
           console.debug('roborock-dashboard-card: cleaning read: %s', `rejected ${result.error}`);
@@ -488,6 +499,15 @@ export function useCleaningRead(
         if (inFlight.current === read) {
           inFlight.current = null;
         }
+        const tapped = tapWaits.current;
+        tapWaits.current = null;
+        const now = latest.current;
+        // A tap that waited asks once, unless this read told the mode, the card went
+        // or shows another vacuum, or it no longer reads (the gates of now).
+        if (tapped !== null && !told && now.mounted && now.on && now.entityId === tapped) {
+          console.debug('roborock-dashboard-card: cleaning read: asked by a tap, after the read');
+          start();
+        }
       });
     inFlight.current = read;
   }
@@ -495,6 +515,11 @@ export function useCleaningRead(
   const ask = () => {
     // Only where the card reads: the rows on screen, a vacuum with Vac followed by Mop, the controls on.
     if (!latest.current.on) {
+      return;
+    }
+    if (inFlight.current) {
+      console.debug('roborock-dashboard-card: cleaning read: a tap waits for the read in flight');
+      tapWaits.current = latest.current.entityId;
       return;
     }
     console.debug('roborock-dashboard-card: cleaning read: asked by a tap');

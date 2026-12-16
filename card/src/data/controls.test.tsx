@@ -849,9 +849,18 @@ describe('useControls: the settings', () => {
     reading?: () => Promise<unknown> | null;
     epoch?: number;
     entityId?: string;
+    station?: StationSwitch[];
   };
-  function SettingsProbe({ state = 'docked', live = { state: null, active: false }, cleaning = saros(), reading, epoch = 0, entityId = VACUUM }: Props) {
-    latest = useControls(hass, entityId, state, live, t, epoch, [], {
+  function SettingsProbe({
+    state = 'docked',
+    live = { state: null, active: false },
+    cleaning = saros(),
+    reading,
+    epoch = 0,
+    entityId = VACUUM,
+    station = [],
+  }: Props) {
+    latest = useControls(hass, entityId, state, live, t, epoch, station, {
       cleaning,
       reading,
       last: () => ({ fan: 103, water: 230, route: 304 }),
@@ -881,9 +890,29 @@ describe('useControls: the settings', () => {
   });
 
   it('a mode sends the last values', async () => {
-    await show();
+    // From SmartPlan the card shows no regular mode: the values kept go.
+    await show({ cleaning: saros({ mode: 'smart_mode', settings: [] }) });
     await choose('mode', 'vacuum');
     expect(sent()[0]).toMatchObject({ setting: 'mode', option: 'vacuum', last: { fan: 103, water: 230, route: 304 } });
+  });
+
+  it('a mode sends the values of the regular mode shown when it goes, also after a read', async () => {
+    // Shown now: the card has not kept these yet (the kept ones are 103, 230, 304).
+    await show();
+    await choose('mode', 'vacuum');
+    expect(sent()[0]).toMatchObject({ last: { fan: 104, water: 225, route: 300 } });
+    target.remove();
+    let settle!: () => void;
+    const read = new Promise<void>((resolve) => (settle = resolve));
+    await show({ reading: () => read });
+    await choose('mode', 'vacuum');
+    // The read shows another suction; Vacuum is still offered.
+    await again({ reading: () => read, cleaning: withFan(102) });
+    await act(async () => {
+      settle();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(sent()[1]).toMatchObject({ setting: 'mode', option: 'vacuum', last: { fan: 102, water: 225, route: 300 } });
   });
 
   it('nothing is offered or sent where the choice is not there', async () => {
@@ -1008,9 +1037,15 @@ describe('useControls: the settings', () => {
     await show({ state: 'cleaning', live: { state: 'cleaning', active: true } });
     await choose('water', '230');
     expect(latest!.buttons.main).toMatchObject({ kind: 'pause', disabled: false });
-    await show({ state: 'docked' });
+    // At the dock, with a switch of the station: it waits too, and a tap on it calls nothing.
+    await show({ state: 'docked', station: switches().slice(0, 1) });
+    expect(latest!.station).toHaveLength(1);
+    expect(latest!.station[0].disabled).toBe(false);
     await choose('fan', '102');
     expect(latest!.buttons.main).toMatchObject({ kind: 'clean', disabled: true });
+    expect(latest!.station[0].disabled).toBe(true);
+    await act(() => latest!.press(latest!.station[0].action));
+    expect(callService).not.toHaveBeenCalled();
   });
 
   it('a pending start disables the rows', async () => {
@@ -1119,6 +1154,26 @@ describe('useControls: the settings', () => {
     await again({ state: 'idle' });
     await answer(0, { code: 'busy' });
     expect(latest!.notice).toBeNull();
+  });
+
+  it('a notice is shown also when a push of the settings ended the pending choice', async () => {
+    await show();
+    await choose('fan', '102');
+    // Another suction is pushed before the answer: the choice is no longer pending.
+    await again({ cleaning: withFan(103) });
+    expect(latest!.pendingSetting).toBeNull();
+    await answer(0, { code: 'timeout' });
+    expect(latest!.notice).toBe("The vacuum didn't confirm the new suction; it may have changed it.");
+  });
+
+  it('a notice of a choice a newer tap followed is not shown', async () => {
+    await show();
+    await choose('fan', '102');
+    await again({ cleaning: withFan(103) });
+    await choose('water', '230');
+    await answer(0, { code: 'timeout' });
+    expect(latest!.notice).toBeNull();
+    expect(latest!.pendingSetting).toEqual({ key: 'water', option: '230' });
   });
 
   it('the next tap clears the notice', async () => {

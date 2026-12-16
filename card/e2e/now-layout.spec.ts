@@ -4,7 +4,7 @@
 // Details that does not fit, and text that keeps to its box. Where the zones
 // stand is in zones.spec.ts; what each block holds is in the unit tests.
 import type { Locator, Page } from '@playwright/test';
-import { drawn, expect, loadedMap, openDemo, setNarrow, shot, sticking, test } from './card';
+import { drawn, expect, keepLog, loadedMap, openDemo, setNarrow, shot, sticking, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the times.
 const NOON = new Date('2026-06-15T12:00:00Z');
@@ -37,41 +37,21 @@ async function open(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
   return card;
 }
 
-/**
- * Keeps every line of the demo's log, which shows only the latest: the read of
- * the cleaning settings may answer after the record. Called before the page opens.
- */
-const keepLog = (page: Page) =>
-  page.addInitScript(() => {
-    const lines: string[] = [];
-    (window as { logLines?: string[] }).logLines = lines;
-    document.addEventListener('DOMContentLoaded', () => {
-      const log = document.getElementById('log')!;
-      // What it already shows, then each change.
-      lines.push(log.textContent ?? '');
-      new MutationObserver(() => lines.push(log.textContent ?? '')).observe(log, {
-        childList: true,
-        characterData: true,
-        subtree: true,
-      });
-    });
-  });
-
 /** Waits until the integration answered the read of the last clean. */
-const answered = (page: Page) =>
+const answered = (lines: () => Promise<string[]>) =>
   expect
-    .poll(() => page.evaluate(() => (window as { logLines?: string[] }).logLines ?? []))
+    .poll(lines)
     .toContainEqual(expect.stringContaining('answered roborock_dashboard/record'));
 
 test('a last clean without steps keeps its height, the cleans before it at the bottom', {
   tag: '@desktop',
 }, async ({ page }) => {
   await page.setViewportSize({ width: 2400, height: 1250 });
-  await keepLog(page);
+  const lines = await keepLog(page);
   // Its steps come later than the clean itself.
   const card = await open(page, { view: 'panel', state: 'late-timeline' });
   await expect(card.locator('.shell')).toHaveClass('shell wide full fixed');
-  await answered(page);
+  await answered(lines);
   await expect(card.locator('.zone-details > .last-clean')).toBeVisible();
   await expect(card.locator('.last-steps')).toHaveCount(0);
   // "Before that" stays at the bottom of Details, under the last clean.

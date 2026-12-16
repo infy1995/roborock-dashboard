@@ -2,28 +2,33 @@
 // slider sends, by a drag of a real pointer and by real keys. What each row holds
 // and what a choice sends is in the unit tests (src/ui/settings.test.tsx).
 import type { Locator, Page } from '@playwright/test';
-import { expect, openDemo, test } from './card';
+import { expect, keepLog, openDemo, test } from './card';
 
-/** Counts the controls the card sends, by its debug line. */
-function countSends(page: Page): () => number {
-  let sent = 0;
-  page.on('console', (message) => {
-    if (message.text().includes('sending set_setting')) {
-      sent += 1;
-    }
-  });
-  return () => sent;
+/** Counts the controls that reach the demo's integration, by the line it writes when it answers one. */
+async function countSends(page: Page): Promise<() => Promise<number>> {
+  const lines = await keepLog(page);
+  return async () => (await lines()).filter((line) => line.startsWith('answered roborock_dashboard/control ')).length;
 }
 
 /** The step the slider shows, from its value text ("Medium, 15"). */
 const step = async (slider: Locator) => Number((await slider.getAttribute('aria-valuetext'))!.split(', ').pop());
+
+/** The keys' wait of the slider (KEY_WAIT_MS of src/ui/settings.tsx, which the browser tests do not import). */
+const KEY_WAIT_MS = 1000;
+
+/** Stops the page's timers a moment from now: from there they run only as the test steps them. */
+async function pause(page: Page): Promise<void> {
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
+}
 
 /** Waits until the choice sent before is no longer pending. */
 const settled = (slider: Locator) => expect(slider).not.toHaveAttribute('aria-disabled', 'true');
 
 test('the water slider sends once: on release, and once after arrow keys', { tag: '@desktop' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const sent = countSends(page);
+  const sent = await countSends(page);
+  // The page's own clock, so that the keys' wait is stepped through, not waited for.
+  await page.clock.install();
   const card = await openDemo(page, { state: 'settings' });
   const row = card.locator('button.setting-row', { hasText: 'Water' });
   await row.click();
@@ -38,20 +43,23 @@ test('the water slider sends once: on release, and once after arrow keys', { tag
   for (const index of [6, 9, 12, 14]) {
     await page.mouse.move(at(index), y + height / 2, { steps: 3 });
   }
-  expect(sent()).toBe(0);
+  expect(await sent()).toBe(0);
   await page.mouse.up();
   await expect.poll(sent).toBe(1);
   await settled(slider);
   const dropped = await step(slider);
   expect(dropped).toBeGreaterThan(5);
 
-  // Three arrow keys move it here and send one, a moment after the last.
+  // Three arrow keys move it here and send one, a second after the last.
   await slider.focus();
+  await pause(page);
   for (let index = 0; index < 3; index += 1) {
     await page.keyboard.press('ArrowRight');
   }
-  await page.waitForTimeout(300);
-  expect(sent()).toBe(1);
+  await page.clock.runFor(KEY_WAIT_MS - 100);
+  expect(await sent()).toBe(1);
+  await page.clock.runFor(100);
+  await page.clock.resume();
   await expect.poll(sent).toBe(2);
   await settled(slider);
   expect(await step(slider)).toBe(dropped + 3);
@@ -62,7 +70,8 @@ test('the water slider sends once: on release, and once after arrow keys', { tag
   await page.keyboard.press('Tab');
   await expect.poll(sent).toBe(3);
   await settled(slider);
-  await page.waitForTimeout(1500);
-  expect(sent()).toBe(3);
+  await pause(page);
+  await page.clock.runFor(KEY_WAIT_MS * 2);
+  expect(await sent()).toBe(3);
   expect(await step(slider)).toBe(dropped + 2);
 });
