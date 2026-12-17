@@ -119,11 +119,9 @@ the card does not have them yet, so a comparison skips them:
   editing full screen in `now-zones-fullscreen-phone`;
 - the station buttons of the Dock section (Empty the bin, Wash the mop, Stop
   drying): every `now-docked-*` board;
-- with the later controls: on a phone, Settings and What to clean below the
-  action row (`now-cleaning-phone`, `now-cleaning-section-narrow`,
-  `now-paused-phone`, `now-no-map-phone`, `now-docked-phone` and
-  `now-docked-zones-phone`), and `now-settings-sheet-phone` as a whole (the
-  settings sheet How to clean).
+- with the later controls: on a phone, What to clean below the action row
+  (`now-docked-phone` and `now-docked-zones-phone`); the Settings line and the
+  settings sheet How to clean (`now-settings-sheet-phone`) are built.
 
 ## The controls
 
@@ -148,10 +146,17 @@ redraws a board only for a state it adds.
   `now-cleaning-section-narrow`):
   the action row stands right under the map (under the No map notice without
   one): Clean and a round To the dock, or Pause or Resume and "End and go to the
-  dock". The Clean section follows it: What to clean while docked or idle, and
-  Settings, which opens the settings sheet (`now-settings-sheet-phone`); while
-  a clean runs Settings alone, the sheet offering every setting as when
-  docked, without Clean at its bottom.
+  dock". The Clean section follows it, one frame as on the wide card: What to
+  clean while docked or idle (later), a divider, then Settings as its last row.
+  While a clean runs the section holds Settings alone. The Settings row has the
+  settings icon in the primary colour, the name in the strong text with the
+  settings in one line below it in the secondary text (it wraps, never cut), and
+  a chevron in the text colour; it opens the settings sheet
+  (`now-settings-sheet-phone`), which offers every setting as when docked,
+  without Clean at its bottom while a clean runs. The card draws it as the
+  boards do (the Clean section's frame with its head and the row, right under
+  the frameless action row); the differences are What to clean and its divider
+  (later), and the summary, which is the demo robot's own settings.
 - **The settings** (`now-settings-sheet-phone`, `now-settings-wide`): Mode,
   Suction, Water, Passes and Route work as in the Roborock app: each offers the
   options the robot offers for the chosen mode, never a fixed list, and what can
@@ -276,7 +281,7 @@ guard.
 | [now-docked-zones-wide](now-docked-zones-wide.html) | Now docked, zones | 1440×900 | `long-clean`, panel | now |
 | [now-docked-zones-phone](now-docked-zones-phone.html) | Now docked, zones, phone | 390 wide | `long-clean`, card | now |
 | [now-cleaning-rooms-wide](now-cleaning-rooms-wide.html) | Now, cleaning, the rooms of the clean | 1440×900 | none | later |
-| [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 1800 wide (four screens of 390×844) | none | later |
+| [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 1800 wide (four screens of 390×844) | none for the guard (a board of four screens); compared by hand, card 390 wide, the Settings line opened: with `settings` (screens 1 and 4), `settings-fails` (the notice of the second screen: a choice in the sheet that the demo refuses) and a choice in `settings` (the pending state of the third). No board draws the sheet with the mode not read (`settings-unknown`): its groups without options show a dash, dimmed, as the rows of board 7 of `now-settings-wide` do | now |
 | [now-settings-wide](now-settings-wide.html) | Now, the settings choice, wide and medium | 1440 wide | none for the guard (a board of many states); compared by hand with `settings` (made: a vacuum like the Saros, Vac & Mop), panel, its rows opened one by one; the other states by choices there and `settings-unknown`, `settings-readonly`, `settings-fails` (during a clean); the running rows `settings-cleaning` (the recorded clean, whose simulated vacuum has its own settings) | now |
 | [now-zones-fullscreen-phone](now-zones-fullscreen-phone.html) | Zones, full screen on a phone | 390×844 | none | later |
 | [now-controls-states-wide](now-controls-states-wide.html) | Now, the states of the controls | 1440 wide | none | later |

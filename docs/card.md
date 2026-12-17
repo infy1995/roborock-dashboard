@@ -129,7 +129,8 @@ On a wide or medium card, the Clean section starts with the cleaning settings,
 one row each, as the Roborock app offers them for your vacuum and its current
 mode: **Mode**, **Suction**, **Water** and **Passes and route** (only Route
 where the vacuum does not keep its passes, or only Passes where it has no
-route). Each row names its value ("Max", "Low, 5", "×1, standard"). A tap on a
+route). Suction and Route list their options in the app's order, Gentle and
+Fast first. Each row names its value ("Max", "Low, 5", "×1, standard"). A tap on a
 row opens its choice right under it, one row at a time, and a tap on an option
 applies it at once: the card sends it to the vacuum through the integration's
 control command, and nothing is sent before you tap. The water of a vacuum with
@@ -144,7 +145,20 @@ bubble over the thumb and the Water row show the step under it ("Medium, 15"),
 so that you can stop on the one you want; a drag that sends nothing (the
 vacuum's value changed meanwhile) shows the vacuum's value again. After a send
 the thumb stays on the step you chose until the vacuum answers. A tap on the option
-already chosen sends nothing. A phone does not show the settings yet.
+already chosen sends nothing.
+
+On a phone the Clean section has one row, **Settings**, in place of the rows,
+framed like the other sections of the card and right under the buttons: it names the settings in one line ("Vac & Mop, suction: max,
+water: 5, ×1"). A tap on it opens the sheet **How to clean** from the bottom of
+the screen, with every setting as a group of options (the same choices as the
+rows, the same water slider). A choice applies at once and the sheet stays open;
+the notice of a choice the vacuum did not take shows at the top of the sheet.
+While the vacuum is docked or idle, **Clean** at the bottom of the sheet starts
+a clean and closes it; during a clean the sheet has no Clean. Close, Esc or a tap
+beside the sheet close it, and the focus goes back to the Settings line. The line
+is dimmed and opens nothing while the rows would be; a vacuum whose settings the
+card cannot change shows the line without a way on. The card reads the mode while
+the sheet is open, as it does while the rows are on screen.
 
 - **SmartPlan** and **Customize** set suction, water, passes and route
   themselves: under Mode the card says so, and shows no other row.

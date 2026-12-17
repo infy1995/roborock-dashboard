@@ -61,7 +61,7 @@ const BLOCKS = {
     list: '.this-clean',
     stage: '.map-frame',
     details: ['.steps'],
-    phone: ['section-warning', 'map-frame', 'controls', 'this-clean', 'steps', 'previous-cleans', 'parts', 'totals'],
+    phone: ['section-warning', 'map-frame', 'controls', 'controls-settings', 'this-clean', 'steps', 'previous-cleans', 'parts', 'totals'],
   },
   // History with a clean opened: on a phone the way back stands in List, and
   // the heading of the clean above its map.
@@ -630,6 +630,6 @@ test.describe('the phone order of a docked Now', { tag: '@desktop' }, () => {
         .sort((a, b) => a.y - b.y)
         .map((block) => block.name),
     );
-    expect(order).toEqual(['part-warnings', 'map-frame', 'part-controls', 'part-last-clean', 'part-station', 'part-parts', 'part-earlier-b', 'part-totals']);
+    expect(order).toEqual(['part-warnings', 'map-frame', 'part-controls', 'part-settings', 'part-last-clean', 'part-station', 'part-parts', 'part-earlier-b', 'part-totals']);
   });
 });

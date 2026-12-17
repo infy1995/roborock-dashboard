@@ -2,16 +2,21 @@
 // vacuum to the dock (data/controls.ts). One tree for every width: on a phone it
 // is the row under the map (the stylesheet sets it apart), elsewhere the first
 // block of List after the warnings, with the setting rows (ui/settings.tsx)
-// above the buttons; on a phone the rows are not shown yet. The station's
+// above the buttons; on a phone the rows give way to the Settings line, the row of
+// a Clean section of its own after the buttons, which opens the settings sheet
+// (ui/settings-sheet.tsx): one tree, the stylesheet shows the rows or that section. The station's
 // buttons (empty, wash, dry and their Stop) are drawn by the same button, in the
 // Dock section.
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ButtonKind, ControlButton, Controls, StationAction, StationButton } from '../data/controls';
 import type { CleaningPayload } from '../data/types';
 import type { MessageKey, Translate } from '../i18n';
 import { Icon } from './icon';
 import type { IconName } from './icons';
 import { Section } from './section';
-import { SettingRows } from './settings';
+import { SettingRows, SettingsLine } from './settings';
+import { SettingsSheet } from './settings-sheet';
+import type { Form } from './form';
 
 const ICON_OF: Record<ButtonKind, IconName> = {
   clean: 'start',
@@ -137,6 +142,7 @@ export function ControlsSection({
   cleaning = null,
   onShown,
   onAskMode,
+  form = 'narrow',
 }: {
   controls: Controls;
   clean: string;
@@ -144,45 +150,137 @@ export function ControlsSection({
   cleaning?: CleaningPayload | null;
   onShown?: (shown: boolean) => void;
   onAskMode?: () => void;
+  /** The card's form: the sheet and its line are for the phone forms only. */
+  form?: Form;
 }) {
   const { main, dock } = controls.buttons;
-  const rows = cleaning && <SettingRows cleaning={cleaning} controls={controls} t={t} onShown={onShown} onAskMode={onAskMode} />;
+  // Whether the rows (wide and medium) can be seen; the open sheet counts as on screen too.
+  const [rowsOn, setRowsOn] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [showing, setShowing] = useState(0);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const section = useRef<HTMLElement>(null);
+  // The Settings line is drawn in the phone forms only: a card that left them closes the sheet.
+  const phone = form === 'narrow' || form === 'split';
+  const widened = useRef(false);
+  // The sheet is only for a vacuum whose settings can be changed, in a section that is shown.
+  const sheet = !!cleaning && cleaning.editable && (!!main || !!dock || controls.blocked);
+  // A card that left the phone forms closes the sheet: the open state alone would keep it.
+  const sheetOpen = open && sheet && phone;
+  // Noted in a layout effect, in the commit that closes the dialog: its close event
+  // can come before a passive effect, and `onClose` must find the note.
+  useLayoutEffect(() => {
+    // No sheet any more (read-only, unavailable): its dialog goes without a close event
+    // that `onClose` would hear, so the note must not outlive it.
+    widened.current = open && sheet && !phone ? true : sheet ? widened.current : false;
+  });
+  useEffect(() => {
+    if (open && !sheet) {
+      setOpen(false);
+    } else if (open && !phone) {
+      // What opened it is gone from the page: the focus goes where its place is now, the rows.
+      console.debug('roborock-dashboard-card: settings sheet: the card is wide now; closed');
+      setOpen(false);
+    }
+  }, [open, sheet, phone]);
+  const report = useRef(onShown);
+  report.current = onShown;
+  useEffect(() => {
+    report.current?.(rowsOn || sheetOpen);
+  }, [rowsOn, sheetOpen]);
+  useEffect(() => () => report.current?.(false), []);
+  const rows = cleaning && <SettingRows cleaning={cleaning} controls={controls} t={t} onShown={setRowsOn} onAskMode={onAskMode} />;
+  const line = cleaning && (
+    <>
+      <SettingsLine
+        cleaning={cleaning}
+        t={t}
+        disabled={controls.settingsDisabled}
+        onOpen={() => {
+          setShowing((count) => count + 1);
+          setOpen(true);
+        }}
+      />
+      {sheet && (
+        <SettingsSheet
+          dialogRef={dialog}
+          wanted={sheetOpen}
+          showing={showing}
+          onClose={() => {
+            setOpen(false);
+            if (widened.current) {
+              widened.current = false;
+              section.current?.querySelector<HTMLElement>('button.setting-row')?.focus();
+            }
+          }}
+          cleaning={cleaning}
+          controls={controls}
+          onAskMode={onAskMode}
+          clean={
+            main?.kind === 'clean'
+              ? {
+                  label: clean,
+                  disabled: main.disabled,
+                  pending: controls.pending.has('clean'),
+                  press: () => controls.press('clean'),
+                }
+              : null
+          }
+          t={t}
+        />
+      )}
+    </>
+  );
+  // On a phone the Settings line is the row of a Clean section of its own, framed as the
+  // other sections, after the action row (the stylesheet hides it elsewhere, where the
+  // rows are in the first section).
+  const settings = line && (
+    <Section class="controls-settings part-settings" icon="start" title={t('controls.title')}>
+      {line}
+    </Section>
+  );
   if (!main && !dock) {
     // In an error nothing can start: the section stays, and says when Clean comes back.
     return controls.blocked ? (
-      <Section class="controls part-controls" icon="start" title={t('controls.title')}>
-        {rows}
-        <p class="control-note">{t('controls.error')}</p>
-      </Section>
+      <>
+        <Section class="controls part-controls" icon="start" title={t('controls.title')} sectionRef={section}>
+          {rows}
+          <p class="control-note">{t('controls.error')}</p>
+        </Section>
+        {settings}
+      </>
     ) : null;
   }
   const text = (button: ControlButton): string =>
     button.kind === 'clean' ? clean : t(`controls.${button.kind}` satisfies MessageKey);
   return (
-    <Section class="controls part-controls" icon="start" title={t('controls.title')}>
-      {rows}
-      <div class={`control-row${dock ? ` has-${dock.kind === 'dock' ? 'dock' : 'end'}` : ''}`}>
-        {main && (
-          <ControlButtonView
-            key="main"
-            button={main}
-            pending={controls.pending.has(main.kind)}
-            label={text(main)}
-            controls={controls}
-            t={t}
-          />
-        )}
-        {dock && (
-          <ControlButtonView
-            key="dock"
-            button={dock}
-            pending={controls.pending.has(dock.kind)}
-            label={text(dock)}
-            controls={controls}
-            t={t}
-          />
-        )}
-      </div>
-    </Section>
+    <>
+      <Section class="controls part-controls" icon="start" title={t('controls.title')} sectionRef={section}>
+        {rows}
+        <div class={`control-row${dock ? ` has-${dock.kind === 'dock' ? 'dock' : 'end'}` : ''}`}>
+          {main && (
+            <ControlButtonView
+              key="main"
+              button={main}
+              pending={controls.pending.has(main.kind)}
+              label={text(main)}
+              controls={controls}
+              t={t}
+            />
+          )}
+          {dock && (
+            <ControlButtonView
+              key="dock"
+              button={dock}
+              pending={controls.pending.has(dock.kind)}
+              label={text(dock)}
+              controls={controls}
+              t={t}
+            />
+          )}
+        </div>
+      </Section>
+      {settings}
+    </>
   );
 }

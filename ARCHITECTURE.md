@@ -118,12 +118,13 @@ as a Home Assistant error. It adds no request of ours, so nothing of the
 integration's request rules changes for it.
 
 In the card the second path is the cleaning settings (`card/src/ui/settings.tsx`
-draws the rows, `card/src/data/settings.ts` names the values, builds the
+draws the rows and the Settings line of a phone, `card/src/ui/settings-sheet.tsx` the
+sheet that line opens (a `ModalDialog`), `card/src/data/settings.ts` names the values, builds the
 `set_setting` call with `last` for a mode and words the answer): a choice is
 `useControls().choose`, one call of the same slot of calls as the buttons, sent
 once with `sendControl` on a tap only. The card also asks `read_cleaning` for
 the cleaning sequence (`useCleaningRead`), on a robot with vac then mop only
-and only while the rows are on screen: when they come on screen, on a change of
+and only while the rows are on screen (or, on a phone, the sheet is open): when they come on screen, on a change of
 the values of the live `cleaning` that the last answer did not bring, or of
 core's vacuum entity (`last_updated`), and on a tap on the Mode row or its line
 while the mode is not read (`ask`), never with a call pending and at most one

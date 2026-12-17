@@ -233,6 +233,7 @@ function NowZones(
               cleaning={data.controls.cleaning}
               onShown={data.controls.settingsShown}
               onAskMode={data.controls.askMode}
+              form={props.form}
               t={t}
             />
           )}

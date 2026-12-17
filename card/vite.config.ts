@@ -60,7 +60,7 @@ export default defineConfig(({ command }) => ({
         'src/ui/pin-viewer.tsx': CRITICAL,
         // The one modal of the card: opening, closing, the clicks it ignores.
         'src/ui/dialog.tsx': CRITICAL,
-        // The warnings and the notices of the controls, shown by Now (the settings sheet joins in C8.4).
+        // The warnings and the notices of the controls, shown by Now and by the settings sheet.
         'src/ui/warnings.tsx': CRITICAL,
         // The one photo viewer: its guards, its focus, star and delete.
         'src/ui/media-viewer.tsx': CRITICAL,
@@ -85,6 +85,8 @@ export default defineConfig(({ command }) => ({
         'src/ui/no-map-line.tsx': CRITICAL,
         // The setting rows and the one choice of a setting, shared by the rows and the sheet.
         'src/ui/settings.tsx': CRITICAL,
+        // The settings sheet of a phone: its focus, its notices.
+        'src/ui/settings-sheet.tsx': CRITICAL,
       },
     },
   },

@@ -1,14 +1,16 @@
 // The cleaning settings of the Clean section on wide and medium screens: one
 // row per setting (Mode, Suction, Water, Passes and route), each opening its
-// choice right under it, one row at a time (the boards' now-settings-wide). The
-// choice of one setting (`SettingChoice`: chips, or the water slider) is shared
-// with the phone's settings sheet. What a choice sends is `controls.choose`
-// (data/controls.ts); the words and what is offered are data/settings.ts.
+// choice right under it, one row at a time (the boards' now-settings-wide). On a
+// phone the Settings line stands in their place and opens the sheet
+// (ui/settings-sheet.tsx). The choice of one setting (`SettingChoice`: chips, or
+// the water slider) is shared by the rows and the sheet. What a choice sends is
+// `controls.choose` (data/controls.ts); the words and what is offered are data/settings.ts.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Controls, PendingSetting, SettingKey } from '../data/controls';
-import { settingRows, type RowId, type SettingGroup, type SettingRow } from '../data/settings';
+import { settingRows, settingsSummary, type RowId, type SettingGroup, type SettingRow } from '../data/settings';
 import type { CleaningPayload } from '../data/types';
 import type { Translate } from '../i18n';
+import { DASH } from '../format/values';
 import { Spinner } from './controls';
 import { focusIfLost, holdsFocus } from './focus';
 import { Icon } from './icon';
@@ -303,12 +305,15 @@ export function SettingChoice({
   name,
   disabled,
   pending,
+  heading,
   onChoose,
   onDraft,
 }: {
   group: SettingGroup;
   /** The name of the choice where it has no label of its own (the row's). */
   name: string;
+  /** What is written above it where that is more than its name (the sheet adds the value); its name for assistive technology stays. */
+  heading?: string;
   disabled: boolean;
   /** The option chosen that waits for the vacuum, if it is of this setting. */
   pending: string | null;
@@ -319,8 +324,11 @@ export function SettingChoice({
   const off = disabled || group.waiting;
   return (
     <div class={`setting-group${off ? ' off' : ''}${pending !== null ? ' pending' : ''}`}>
-      {group.label !== null && <span class="setting-group-label">{group.label}</span>}
-      {group.slider ? (
+      {(heading ?? group.label) !== null && <span class="setting-group-label">{heading ?? group.label}</span>}
+      {group.options.length === 0 ? (
+        // Nothing to choose from yet (the mode is not read): a dash, dimmed, not an empty strip.
+        <p class="setting-empty">{DASH}</p>
+      ) : group.slider ? (
         <WaterSlider group={group} name={group.label ?? name} disabled={off} onChoose={onChoose} onDraft={onDraft} pending={pending} />
       ) : (
         <div class="setting-options" role="group" aria-label={group.label ?? name} aria-disabled={off || undefined}>
@@ -349,9 +357,69 @@ export function SettingChoice({
 }
 
 /** The value a row shows: the option chosen while it waits, else the value of the payload. */
-function rowValue(row: SettingRow, pending: PendingSetting | null): string {
+export function rowValue(row: SettingRow, pending: PendingSetting | null): string {
   const group = pending && row.groups.find((one) => one.key === pending.key);
   return group?.options.find((option) => option.value === pending!.option)?.text ?? row.value;
+}
+
+/**
+ * The tap on the mode not read yet (its row or line, in the rows and in the
+ * sheet): it asks the vacuum once more, not while the settings wait.
+ */
+export function askModeOf(view: { mode: string; editable: boolean }, disabled: boolean, onAskMode?: () => void): () => void {
+  return () => {
+    if (view.mode === 'unknown' && view.editable && !disabled) {
+      onAskMode?.();
+    }
+  };
+}
+
+/**
+ * The Settings line of a phone, in the place of the rows: the settings in one
+ * line, a button that opens the sheet (`onOpen`). It waits (dimmed, opens
+ * nothing) as the rows do; a read-only vacuum shows the line without a button.
+ */
+export function SettingsLine({
+  cleaning,
+  t,
+  disabled,
+  onOpen,
+}: {
+  cleaning: CleaningPayload;
+  t: Translate;
+  /** The settings wait: the rows would be dimmed. */
+  disabled: boolean;
+  onOpen(): void;
+}) {
+  const head = [
+    <Icon key="icon" name="cleaningMode" size={24} />,
+    <span key="text" class="settings-line-text">
+      <span>{t('settings.line')}</span>
+      <span class="settings-line-summary">{settingsSummary(cleaning, t)}</span>
+    </span>,
+  ];
+  if (!cleaning.editable) {
+    return (
+      <div class="settings-line">
+        {head}
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      class={`settings-line${disabled ? ' dim' : ''}`}
+      aria-disabled={disabled || undefined}
+      onClick={() => {
+        if (!disabled) {
+          onOpen();
+        }
+      }}
+    >
+      {head}
+      <Icon name="next" size={24} />
+    </button>
+  );
 }
 
 /**
@@ -420,12 +488,7 @@ export function SettingRows({
 
   const pending = controls.pendingSetting;
   const disabled = controls.settingsDisabled;
-  // The mode not read yet: a tap on its row or line asks the vacuum once more (not while the rows wait).
-  const askMode = () => {
-    if (view.mode === 'unknown' && view.editable && !disabled) {
-      onAskMode?.();
-    }
-  };
+  const askMode = askModeOf(view, disabled, onAskMode);
   return (
     <div class="setting-rows" ref={box}>
       {view.rows.map((row) => {

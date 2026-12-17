@@ -46,7 +46,7 @@ const scrolling = (dialog: Locator) =>
           (scrolls(overflowX) && one.scrollWidth > one.clientWidth + 1)
         );
       })
-      .map((one) => one.tagName.toLowerCase() + (one.className ? `.${one.className}` : '')),
+      .map((one) => (one === element ? 'dialog' : one.tagName.toLowerCase() + (one.className ? `.${one.className}` : ''))),
   );
 
 test('a swipe steps on a phone, a vertical drag does not', { tag: '@phone' }, async ({ page }) => {
@@ -94,7 +94,7 @@ for (const [project, most] of [
     await expect(strip.locator('[aria-current="true"]')).toHaveAccessibleName(/, 11 of 24$/);
     expect(await scrolling(dialog)).toEqual(
       (await dialog.evaluate((element) => element.scrollHeight > element.clientHeight + 1))
-        ? ['dialog.media-viewer']
+        ? ['dialog']
         : [],
     );
     // Every item inside the strip, and the strip inside the dialog.
@@ -123,7 +123,7 @@ test('a low window scrolls the dialog as one, in a box in the middle', { tag: '@
   const box = (await dialog.boundingBox())!;
   expect(box.width).toBeLessThan(1280);
   expect(box.x + box.width / 2).toBeCloseTo(1280 / 2, 0);
-  expect(await scrolling(dialog)).toEqual(['dialog.media-viewer']);
+  expect(await scrolling(dialog)).toEqual(['dialog']);
   // Named by its title, and fading while more lies below.
   await expect(dialog).toHaveAttribute('aria-labelledby', /.+/);
   await expect(dialog).toHaveAttribute('data-scroll-name', 'Footwear');
