@@ -19,4 +19,4 @@ pytest-cov==7.1.0
 # it.
 pytest-timeout==2.4.0
 python-roborock==7.26.1
-ruff==0.17.6
+ruff==0.17.7
