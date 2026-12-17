@@ -219,6 +219,9 @@ test('the settings sheet keeps the focus and closes with Esc', { tag: '@phone' }
   // focus goes to the Mode row, which took its place.
   await page.keyboard.press('Enter');
   await expect(sheet).toBeVisible();
+  // With the line scrolled out of the viewport behind the sheet (it still has its box then).
+  await page.evaluate(() => document.scrollingElement!.scrollTo(0, 1e6));
+  await expect.poll(async () => (await line.boundingBox())!.y).toBeLessThan(0);
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(sheet).toBeHidden();
   await expect(card.locator('button.setting-row').first()).toBeFocused();

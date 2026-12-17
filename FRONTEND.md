@@ -523,11 +523,12 @@ What the card does today, in every panel:
   warnings); Clean at its bottom, only while docked or idle, sends and closes it.
   The line waits (dimmed, `aria-disabled`) as the rows do; a read-only vacuum
   shows it without a button or a way on, and opens nothing. The open sheet counts
-  as the rows on screen for the card's read of the mode. A card that becomes
-  wide while it is open closes it (the line is not drawn there), and the focus
-  goes to the Mode row; if the line was scrolled out of view at that moment, the
-  sheet closes once the line is back in view (the browser tells a change of
-  what is drawn only then). A group without options (the mode not read yet) shows a
+  as the rows on screen for the card's read of the mode. A card that leaves the
+  phone forms (`narrow`, `split`) while it is open closes it, wherever the line
+  stood on the page, and the focus goes to the Mode row. A focused option that a
+  push takes away leaves the focus on Close, as the rows give it to what took
+  their place; a tap on the mode not read yet, or its line, asks again as the
+  rows do. A group without options (the mode not read yet) shows a
   dash, dimmed, not an empty strip.
 
 ## Controls

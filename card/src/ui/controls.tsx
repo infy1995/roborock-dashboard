@@ -16,7 +16,7 @@ import type { IconName } from './icons';
 import { Section } from './section';
 import { SettingRows, SettingsLine } from './settings';
 import { SettingsSheet } from './settings-sheet';
-import { useRendered } from './visible';
+import type { Form } from './form';
 
 const ICON_OF: Record<ButtonKind, IconName> = {
   clean: 'start',
@@ -142,6 +142,7 @@ export function ControlsSection({
   cleaning = null,
   onShown,
   onAskMode,
+  form = 'narrow',
 }: {
   controls: Controls;
   clean: string;
@@ -149,6 +150,8 @@ export function ControlsSection({
   cleaning?: CleaningPayload | null;
   onShown?: (shown: boolean) => void;
   onAskMode?: () => void;
+  /** The card's form: the sheet and its line are for the phone forms only. */
+  form?: Form;
 }) {
   const { main, dock } = controls.buttons;
   // Whether the rows (wide and medium) can be seen; the open sheet counts as on screen too.
@@ -157,30 +160,29 @@ export function ControlsSection({
   const [showing, setShowing] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const section = useRef<HTMLElement>(null);
-  const lineEl = useRef<HTMLElement>(null);
-  // The Settings line is drawn on a phone only: a card that became wide closes the sheet.
-  const lineDrawn = useRendered(lineEl);
+  // The Settings line is drawn in the phone forms only: a card that left them closes the sheet.
+  const phone = form === 'narrow' || form === 'split';
   const widened = useRef(false);
   // The sheet is only for a vacuum whose settings can be changed, in a section that is shown.
   const sheet = !!cleaning && cleaning.editable && (!!main || !!dock || controls.blocked);
-  // `lineDrawn` is in `wanted` so that the dialog closes in this very commit.
-  const sheetOpen = open && sheet && lineDrawn;
+  // `phone` is in `wanted` so that the dialog closes in this very commit.
+  const sheetOpen = open && sheet && phone;
   // Noted in a layout effect, in the commit that closes the dialog: its close event
   // can come before a passive effect, and `onClose` must find the note.
   useLayoutEffect(() => {
     // No sheet any more (read-only, unavailable): its dialog goes without a close event
     // that `onClose` would hear, so the note must not outlive it.
-    widened.current = open && sheet && !lineDrawn ? true : sheet ? widened.current : false;
+    widened.current = open && sheet && !phone ? true : sheet ? widened.current : false;
   });
   useEffect(() => {
     if (open && !sheet) {
       setOpen(false);
-    } else if (open && !lineDrawn) {
+    } else if (open && !phone) {
       // What opened it is gone from the page: the focus goes where its place is now, the rows.
       console.debug('roborock-dashboard-card: settings sheet: the card is wide now; closed');
       setOpen(false);
     }
-  }, [open, sheet, lineDrawn]);
+  }, [open, sheet, phone]);
   const report = useRef(onShown);
   report.current = onShown;
   useEffect(() => {
@@ -194,7 +196,6 @@ export function ControlsSection({
         cleaning={cleaning}
         t={t}
         disabled={controls.settingsDisabled}
-        lineRef={lineEl}
         onOpen={() => {
           setShowing((count) => count + 1);
           setOpen(true);
@@ -214,6 +215,7 @@ export function ControlsSection({
           }}
           cleaning={cleaning}
           controls={controls}
+          onAskMode={onAskMode}
           clean={
             main?.kind === 'clean'
               ? {

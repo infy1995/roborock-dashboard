@@ -5,6 +5,7 @@ import type { CleaningPayload } from '../data/types';
 import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
 import { ControlsSection } from './controls';
+import type { Form } from './form';
 
 const t = createTranslator('en');
 const WATER = Array.from({ length: 30 }, (_, index) => 221 + index);
@@ -45,7 +46,7 @@ let root: HTMLElement;
 const section = (
   cleaning: CleaningPayload,
   controls: Controls,
-  more: { onShown?: (shown: boolean) => void; onAskMode?: () => void } = {},
+  more: { onShown?: (shown: boolean) => void; onAskMode?: () => void; form?: Form } = {},
 ) => <ControlsSection controls={controls} clean="Clean: whole home" cleaning={cleaning} t={t} {...more} />;
 const show = async (cleaning = saros(), controls = controlsOf(), more = {}) => {
   root = await mount(section(cleaning, controls, more));
@@ -72,22 +73,6 @@ class Hidden {
   disconnect() {}
 }
 
-/** An observer the test drives: it tells what it is told, to every element watched. */
-const watchers = new Set<(width: number) => void>();
-class Driven {
-  private report?: (width: number) => void;
-  constructor(private readonly callback: IntersectionObserverCallback) {}
-  observe() {
-    this.report = (width) => {
-      const entry = { isIntersecting: width > 0, boundingClientRect: { width, height: width } };
-      this.callback([entry as IntersectionObserverEntry], this as unknown as IntersectionObserver);
-    };
-    watchers.add(this.report);
-  }
-  disconnect() {
-    watchers.delete(this.report!);
-  }
-}
 
 describe('the settings sheet', () => {
   beforeEach(() => {
@@ -96,7 +81,6 @@ describe('the settings sheet', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-    watchers.clear();
     document.body.replaceChildren();
   });
 
@@ -296,34 +280,64 @@ describe('the settings sheet', () => {
     expect(slider.getAttribute('aria-valuetext')).toBe('Low, 5');
   });
 
-  it('the sheet closes when the card becomes wide, and the focus goes to the Mode row', async () => {
-    vi.stubGlobal('IntersectionObserver', Driven);
+  it('a focused option that a push took away leaves the focus on Close, not on the page', async () => {
+    await show();
+    await openSheet();
+    chip('Quiet').focus();
+    expect(document.activeElement).toBe(chip('Quiet'));
+    // The suction group goes (a mode without it): its focused option goes with it.
+    await again(saros({ settings: saros().settings.filter((one) => one.key !== 'fan') }), controlsOf());
+    expect(chip('Quiet')).toBeUndefined();
+    expect((document.activeElement as HTMLElement).getAttribute('aria-label')).toBe('Close');
+    // A focus the user has elsewhere stays there.
+    chip('Vac & Mop').focus();
+    await again(saros({ settings: saros().settings.filter((one) => one.key !== 'passes') }), controlsOf());
+    expect(document.activeElement).toBe(chip('Vac & Mop'));
+  });
+
+  it('a tap on the mode not read yet asks again, unless the settings wait', async () => {
+    const ask = vi.fn();
+    await show(saros({ mode: null }), controlsOf(), { onAskMode: ask });
+    await openSheet();
+    await act(() => sheet().querySelector<HTMLElement>('.setting-group-label')!.click());
+    await act(() => sheet().querySelector<HTMLElement>('.setting-line')!.click());
+    expect(ask).toHaveBeenCalledTimes(2);
+    // Another group's tap asks nothing, and nor does a mode that is read.
+    await act(() => sheet().querySelectorAll<HTMLElement>('.sheet-setting')[1].click());
+    expect(ask).toHaveBeenCalledTimes(2);
+    await again(saros({ mode: null }), controlsOf('docked', undefined, { settingsDisabled: true }), { onAskMode: ask });
+    await act(() => sheet().querySelector<HTMLElement>('.setting-line')!.click());
+    expect(ask).toHaveBeenCalledTimes(2);
+    await again(saros(), controlsOf(), { onAskMode: ask });
+    await act(() => sheet().querySelector<HTMLElement>('.sheet-setting')!.click());
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it('the sheet closes when the card leaves the phone forms, and the focus goes to the Mode row', async () => {
     await show();
     await openSheet();
     expect(sheet().open).toBe(true);
-    // The Settings line is not drawn any more (the stylesheet hides it on a wide card).
-    await act(() => watchers.forEach((report) => report(0)));
+    // The Settings line is not drawn any more (the stylesheet hides it on a wide card), wherever it stood.
+    await again(saros(), controlsOf(), { form: 'medium' });
     await later();
     expect(sheet().querySelector('.sheet')).toBeNull();
     expect(sheet().open).toBe(false);
     expect((document.activeElement as HTMLElement).textContent).toContain('Mode');
     expect(document.activeElement!.classList.contains('setting-row')).toBe(true);
     // A phone again: the line opens it as before.
-    await act(() => watchers.forEach((report) => report(10)));
+    await again(saros(), controlsOf(), { form: 'split' });
     await openSheet();
     expect(sheet().open).toBe(true);
   });
 
   it('a sheet that goes with its dialog still closing leaves no note for the next close', async () => {
-    vi.stubGlobal('IntersectionObserver', Driven);
     await show();
     await openSheet();
-    await act(() => watchers.forEach((report) => report(0)));
+    await again(saros(), controlsOf(), { form: 'wide' });
     // Its close event has not come, and the vacuum turns read-only: the dialog is gone.
-    await again(saros({ editable: false }), controlsOf());
+    await again(saros({ editable: false }), controlsOf(), { form: 'wide' });
     await later();
     await again(saros(), controlsOf());
-    await act(() => watchers.forEach((report) => report(10)));
     await openSheet();
     await close();
     await later();

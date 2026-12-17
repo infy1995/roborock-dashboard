@@ -42,34 +42,3 @@ export function useVisible(ref: RefObject<Element | null>): boolean {
 
   return visible;
 }
-
-/**
- * False while an element is not drawn at all (`display: none`, as the stylesheet
- * hides what another form of the card shows), as the browser reports it with a
- * zero box; true otherwise, also scrolled out of view and before any report, and
- * without `IntersectionObserver`.
- */
-export function useRendered(ref: RefObject<Element | null>): boolean {
-  const [rendered, setRendered] = useState(true);
-  // The element may come after the first render (the line waits for its data): the
-  // observer follows whichever element the ref holds after each render.
-  const watching = useRef<{ element: Element; observer: IntersectionObserver } | null>(null);
-  useEffect(() => {
-    const element = ref.current;
-    if (typeof IntersectionObserver === 'undefined' || element === watching.current?.element) {
-      return;
-    }
-    watching.current?.observer.disconnect();
-    watching.current = null;
-    if (element) {
-      const observer = new IntersectionObserver((entries) => {
-        const { width, height } = entries[entries.length - 1].boundingClientRect;
-        setRendered(width > 0 || height > 0);
-      });
-      observer.observe(element);
-      watching.current = { element, observer };
-    }
-  });
-  useEffect(() => () => watching.current?.observer.disconnect(), []);
-  return rendered;
-}

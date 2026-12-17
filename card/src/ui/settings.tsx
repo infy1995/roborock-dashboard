@@ -5,7 +5,6 @@
 // (ui/settings-sheet.tsx). The choice of one setting (`SettingChoice`: chips, or
 // the water slider) is shared by the rows and the sheet. What a choice sends is
 // `controls.choose` (data/controls.ts); the words and what is offered are data/settings.ts.
-import type { Ref } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Controls, PendingSetting, SettingKey } from '../data/controls';
 import { settingRows, settingsSummary, type RowId, type SettingGroup, type SettingRow } from '../data/settings';
@@ -372,7 +371,6 @@ export function SettingsLine({
   cleaning,
   t,
   disabled,
-  lineRef,
   onOpen,
 }: {
   cleaning: CleaningPayload;
@@ -380,7 +378,6 @@ export function SettingsLine({
   /** The settings wait: the rows would be dimmed. */
   disabled: boolean;
   /** The element, for the card to tell whether the line is drawn (it is not on a wide card). */
-  lineRef?: Ref<HTMLElement>;
   onOpen(): void;
 }) {
   const head = [
@@ -392,7 +389,7 @@ export function SettingsLine({
   ];
   if (!cleaning.editable) {
     return (
-      <div class="settings-line" ref={lineRef as Ref<HTMLDivElement>}>
+      <div class="settings-line">
         {head}
       </div>
     );
@@ -400,7 +397,6 @@ export function SettingsLine({
   return (
     <button
       type="button"
-      ref={lineRef as Ref<HTMLButtonElement>}
       class={`settings-line${disabled ? ' dim' : ''}`}
       aria-disabled={disabled || undefined}
       onClick={() => {

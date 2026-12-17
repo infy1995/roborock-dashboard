@@ -6,7 +6,7 @@
 // card's warnings), and Clean at its bottom closes it. The focus starts on
 // Close, Esc and a click beside it close it, and the browser gives the focus
 // back to the Settings line.
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import type { Controls, PendingSetting } from '../data/controls';
 import { settingRows, type SettingGroup, type SettingRow } from '../data/settings';
@@ -15,6 +15,7 @@ import type { Translate } from '../i18n';
 import { IconButton } from './blocks';
 import { ActionButton } from './controls';
 import { ModalDialog } from './dialog';
+import { focusIfLost, holdsFocus } from './focus';
 import { Section } from './section';
 import { rowValue, SettingChoice } from './settings';
 import { WarningList } from './warnings';
@@ -51,6 +52,7 @@ export function SettingsSheet({
   cleaning,
   controls,
   clean,
+  onAskMode,
   t,
 }: {
   dialogRef: RefObject<HTMLDialogElement | null>;
@@ -62,12 +64,30 @@ export function SettingsSheet({
   controls: Controls;
   /** Clean, where the vacuum can be started (docked or idle); null shows none. */
   clean: SheetClean | null;
+  /** A tap on the mode not read yet, which asks the vacuum once more. */
+  onAskMode?: () => void;
   t: Translate;
 }) {
   const view = settingRows(cleaning, t);
   const pending = controls.pendingSetting;
   // What the water slider was moved to: its label shows it until the robot's value comes.
   const [draft, setDraft] = useState<string | null>(null);
+  // A focused control that a push took away (a group, an option) leaves the focus on the
+  // page: it goes to Close, which stays, as SettingRows gives it to what took the place.
+  const body = useRef<HTMLDivElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const focusWasIn = holdsFocus(body.current);
+  useLayoutEffect(() => {
+    if (focusWasIn && closeButton.current && focusIfLost(closeButton.current)) {
+      console.debug('roborock-dashboard-card: settings sheet: the focused option went; focus to Close');
+    }
+  });
+  // As the rows do: a tap on the mode not read yet, or its line, asks once more.
+  const askMode = () => {
+    if (view.mode === 'unknown' && view.editable && !controls.settingsDisabled) {
+      onAskMode?.();
+    }
+  };
   return (
     <ModalDialog
       dialogRef={dialogRef}
@@ -80,7 +100,7 @@ export function SettingsSheet({
       scrollName={t('settings.sheet_title')}
     >
       {wanted && (
-        <div class="sheet">
+        <div class="sheet" ref={body}>
           <span class="sheet-grip" aria-hidden="true" />
           <div class="sheet-head">
             <h2 id="settings-sheet-title">{t('settings.sheet_title')}</h2>
@@ -88,6 +108,7 @@ export function SettingsSheet({
               icon="close"
               label={t('settings.sheet_close')}
               onClick={() => dialogRef.current?.close()}
+              buttonRef={closeButton}
               autofocus
             />
           </div>
@@ -100,7 +121,7 @@ export function SettingsSheet({
             row.groups.map((group) => {
               const own = pending !== null && pending.key === group.key;
               return (
-                <div key={group.key} class="sheet-setting">
+                <div key={group.key} class="sheet-setting" onClick={row.id === 'mode' ? askMode : undefined}>
                   <SettingChoice
                     group={group}
                     heading={labelOf(row, group, own ? pending : null, draft)}
