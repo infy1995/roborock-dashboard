@@ -1682,6 +1682,25 @@ async def test_an_old_level_pushed_before_the_answer_is_no_newer_water(
     assert rows_shown(saros)["water"] == 245
 
 
+async def test_the_hold_starts_from_core_s_code_before_the_command(
+    saros: Setup,
+) -> None:
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 235}, seconds=0)
+    # Core shows the route sent before the control ends.
+    push_after_first_command(saros, {"mop_mode": 304})
+
+    assert await send(saros, "route", "304") == ControlResult("ok")
+    assert rows_shown(saros)["route"] == 304
+
+    # A poll started before the command still holds the old route: the hold,
+    # based on core's code from before the command, keeps the route sent.
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 235}, seconds=0)
+    assert rows_shown(saros)["route"] == 304
+    # The next update is core's own.
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 235, "mop_mode": 304})
+    assert rows_shown(saros)["route"] == 304
+
+
 def rows_shown(setup: Setup) -> dict[str, int | None]:
     cleaning = setup.manager.live.cleaning
     assert cleaning is not None

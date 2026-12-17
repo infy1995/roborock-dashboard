@@ -217,15 +217,15 @@ is normally core's read-back, which HA's debouncer may delay up to 10 s; a count
 of updates, not a timer, so a value the robot did not take never sticks, also
 on a model the card never reads). When no push comes before the read-back,
 the read-back is the first update and keeps the hold: a value the robot did
-not take shows until core's next poll, up to about 30 s later (often a route:
-the robot never pushes one). If a second core update comes before a
+not take shows until core's next poll (30 s to 1 min; often a route: the robot
+never pushes one). If a second core update comes before a
 delayed read-back (a mode button sends 2-3 commands, and HA may delay the
 read-back by up to 10 s), the hold ends and the card shows core's old value
 until that read-back arrives. The hold's base is core's code just before the
 command of that setting went (`core_setting_codes`); a setting that core
-showed with a newer code before a later command of the same control ended
-keeps core's code and is not held. A slider model pushes an
-old water level (201-203, 208) after a change, which core's pinned
+showed with a newer code after its command went (also a single setting, while
+the command waits for its answer) keeps core's code and is not held. A slider
+model pushes an old water level (201-203, 208) after a change, which core's pinned
 `python-roborock` stores until its next poll (7.29.1, pull request 1067, drops
 such a push): `is_unresolvable_water_level` of `parsing/clean_modes.py` tells it, the
 card keeps the water shown before (none if nothing was seen, if it was off, or

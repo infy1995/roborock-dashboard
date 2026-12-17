@@ -86,8 +86,8 @@ type ShownCodes = tuple[int | None, int | None, int | None, int | None]
 # core still shows the old ones: the robot's push of another setting comes
 # first; the next, normally core's read-back (debounced: up to 10 s later),
 # shows core's codes (with no push before it, the read-back keeps them and
-# core's next poll shows them). A count, not a timer; one a model gets without
-# our answer.
+# core's next poll, 30 s to 1 min later, shows them). A count, not a timer; one
+# a model gets without our answer.
 HELD_CORE_UPDATES: Final = 1
 # Where each setting a control sets is in ``ShownCodes``.
 _SHOWN_INDEX: Final = {"fan": 0, "water": 1, "route": 2, "passes": 3}
@@ -512,7 +512,8 @@ class VacuumManager:
                 and features is not None
                 and is_unresolvable_water_level(core[index], features)
             ):
-                # Core showed a newer code while a later command was pending.
+                # Core showed a newer code after its command went (also a
+                # single setting, before the command's answer).
                 self._held.pop(index, None)
                 newer.append(key)
                 continue
