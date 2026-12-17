@@ -168,9 +168,9 @@ export function ControlsSection({
   // Noted in a layout effect, in the commit that closes the dialog: its close event
   // can come before a passive effect, and `onClose` must find the note.
   useLayoutEffect(() => {
-    if (open && sheet && !lineDrawn) {
-      widened.current = true;
-    }
+    // No sheet any more (read-only, unavailable): its dialog goes without a close event
+    // that `onClose` would hear, so the note must not outlive it.
+    widened.current = open && sheet && !lineDrawn ? true : sheet ? widened.current : false;
   });
   useEffect(() => {
     if (open && !sheet) {

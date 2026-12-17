@@ -314,6 +314,32 @@ describe('the settings sheet', () => {
     expect(sheet().open).toBe(true);
   });
 
+  it('a sheet that goes with its dialog still closing leaves no note for the next close', async () => {
+    vi.stubGlobal('IntersectionObserver', Driven);
+    await show();
+    await openSheet();
+    await act(() => watchers.forEach((report) => report(0)));
+    // Its close event has not come, and the vacuum turns read-only: the dialog is gone.
+    await again(saros({ editable: false }), controlsOf());
+    await later();
+    await again(saros(), controlsOf());
+    await act(() => watchers.forEach((report) => report(10)));
+    await openSheet();
+    await close();
+    await later();
+    // An ordinary close: the focus is not moved to the Mode row.
+    expect(document.activeElement!.classList.contains('setting-row')).toBe(false);
+  });
+
+  it('the line under Mode in the sheet dims as the row does', async () => {
+    const controls = controlsOf();
+    await show(saros({ mode: null }), controls);
+    await openSheet();
+    expect(sheet().querySelector('.setting-line')!.classList.contains('dim')).toBe(false);
+    await again(saros({ mode: null }), { ...controls, settingsDisabled: true, busy: true });
+    expect(sheet().querySelector('.setting-line')!.classList.contains('dim')).toBe(true);
+  });
+
   it('a browser that closes the sheet (Esc) leaves no content and the line', async () => {
     await show();
     await openSheet();

@@ -2089,12 +2089,12 @@ dialog.settings-sheet {
   margin: 0;
   border-radius: 16px 16px 0 0;
 }
+/* 0.6, as the board draws it (the viewer's is 0.55). */
 .settings-sheet::backdrop {
   background: rgba(0, 0, 0, 0.6);
 }
 .sheet {
   gap: 14px;
-  box-sizing: border-box;
   padding: 8px max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
 .sheet-grip {

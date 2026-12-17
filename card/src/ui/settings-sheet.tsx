@@ -110,7 +110,7 @@ export function SettingsSheet({
                     onDraft={group.slider ? setDraft : undefined}
                     onChoose={(value) => controls.choose(group.key, value)}
                   />
-                  {row.id === 'mode' && view.line !== null && <p class="setting-line">{view.line}</p>}
+                  {row.id === 'mode' && view.line !== null && <p class={`setting-line${controls.settingsDisabled ? ' dim' : ''}`}>{view.line}</p>}
                 </div>
               );
             }),
