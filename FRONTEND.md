@@ -640,7 +640,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   over what lies above the track) shows the step it stands on in the words of
   the row ("Medium, 15"), and the thumb has a ring of the primary colour; the
   release, a cancel, a push or a release of that pointer away from it ends
-  them (not the release of another finger). The Water row
+  them (not the release of another finger); a second finger on the slider
+  leaves the press of the first alone. The Water row
   shows the step the slider was moved to (by a pointer or keys) until the
   robot's value comes; a press that ends without a send (cancelled, or ended
   by a push or a pending call) shows the robot's value again.

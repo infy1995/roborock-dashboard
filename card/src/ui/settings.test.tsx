@@ -504,6 +504,19 @@ describe('the water slider', () => {
     expect([bubble(root), held(root)]).toEqual([null, false]);
   });
 
+  it('a second finger on the slider leaves the press of the first alone', async () => {
+    const { root, input, controls } = await water();
+    await fire(input, 'pointerdown', { pointerId: 7 });
+    await move(input, 14);
+    await fire(input, 'pointerdown', { pointerId: 8, isPrimary: false });
+    await fire(input, 'pointerup', { pointerId: 8, isPrimary: false });
+    await fire(input, 'pointercancel', { pointerId: 8, isPrimary: false });
+    expect([bubble(root), held(root)]).toEqual(['Medium, 15', true]);
+    expect(controls.choose).not.toHaveBeenCalled();
+    await fire(input, 'pointerup', { pointerId: 7 });
+    expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '235');
+  });
+
   it('no bubble while a call is pending, nor for another button than the main one', async () => {
     const open_ = await water();
     // Another setting was sent meanwhile: the rows wait.

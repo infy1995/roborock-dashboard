@@ -180,6 +180,10 @@ function WaterSlider({
         aria-valuetext={text}
         aria-disabled={disabled || undefined}
         onPointerDown={(event) => {
+          // A second finger while one presses it leaves that press alone.
+          if (pressing.current && !event.isPrimary && event.pointerId !== holder.current) {
+            return;
+          }
           // A pointer ends what the keys started: nothing keyed is sent in the middle of a drag.
           clearWait();
           sent.current = null;
@@ -191,7 +195,10 @@ function WaterSlider({
           holder.current = event.pointerId;
           setHeld(pressing.current);
         }}
-        onPointerCancel={() => {
+        onPointerCancel={(event) => {
+          if (pressing.current && event.pointerId !== holder.current) {
+            return;
+          }
           // A press the browser took back: what it moved is dropped, so no later release sends it.
           pressing.current = false;
           pressLost.current = true;
@@ -199,6 +206,10 @@ function WaterSlider({
           setHeld(false);
         }}
         onPointerUp={(event) => {
+          // The release of another finger than the one that presses it ends nothing.
+          if (pressing.current && event.pointerId !== holder.current) {
+            return;
+          }
           // A press that moved nothing fires no change: a click on the thumb at the
           // step the keys left it on, or a drag back to where it started. The step it
           // shows is sent here, as is the first step where an old value outside the

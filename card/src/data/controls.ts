@@ -647,7 +647,8 @@ export function useControls(
           counter.current === mine.id;
         drop(mine.id);
         if (told) {
-          setFailure({ ...mine, text: notice[0] });
+          // The moment of now: a finer state that filled in meanwhile then ends it as it changes.
+          setFailure({ ...done.now, text: notice[0] });
         }
       });
     };

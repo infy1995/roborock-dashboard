@@ -1193,6 +1193,9 @@ describe('useControls: the settings', () => {
     await again({ state: 'docked', live: { state: 'charging', active: false } });
     await answer(0, { code: 'timeout' });
     expect(latest!.notice).toBe("The vacuum didn't confirm the new suction; it may have changed it.");
+    // A change of that finer state, the core state the same, ends it.
+    await again({ state: 'docked', live: { state: 'idle', active: false } });
+    expect(latest!.notice).toBeNull();
   });
 
   it('a notice of a choice a newer tap followed is not shown', async () => {
