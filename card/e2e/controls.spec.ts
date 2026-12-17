@@ -109,6 +109,8 @@ for (const [layout, px, lang] of [
     const card = await openDemo(page, { state: 'settings', lang });
     await resize(page, px);
     await expect(card.locator('.shell')).toHaveClass(new RegExp(`\\b${layout}\\b`));
+    // The Settings section of a phone is not there: the rows are in the first section.
+    await expect(card.locator('section.part-settings')).toBeHidden();
     const row = card.locator('button.setting-row').nth(2);
     await row.click();
     const slider = card.locator('.setting-slider input');

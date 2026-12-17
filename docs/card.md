@@ -129,7 +129,8 @@ On a wide or medium card, the Clean section starts with the cleaning settings,
 one row each, as the Roborock app offers them for your vacuum and its current
 mode: **Mode**, **Suction**, **Water** and **Passes and route** (only Route
 where the vacuum does not keep its passes, or only Passes where it has no
-route). Each row names its value ("Max", "Low, 5", "×1, standard"). A tap on a
+route). Suction and Route list their options in the app's order, Gentle and
+Fast first. Each row names its value ("Max", "Low, 5", "×1, standard"). A tap on a
 row opens its choice right under it, one row at a time, and a tap on an option
 applies it at once: the card sends it to the vacuum through the integration's
 control command, and nothing is sent before you tap. The water of a vacuum with
