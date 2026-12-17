@@ -165,7 +165,7 @@ export function ControlsSection({
   const widened = useRef(false);
   // The sheet is only for a vacuum whose settings can be changed, in a section that is shown.
   const sheet = !!cleaning && cleaning.editable && (!!main || !!dock || controls.blocked);
-  // `phone` is in `wanted` so that the dialog closes in this very commit.
+  // A card that left the phone forms closes the sheet: the open state alone would keep it.
   const sheetOpen = open && sheet && phone;
   // Noted in a layout effect, in the commit that closes the dialog: its close event
   // can come before a passive effect, and `onClose` must find the note.

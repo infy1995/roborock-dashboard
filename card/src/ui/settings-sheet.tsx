@@ -17,7 +17,7 @@ import { ActionButton } from './controls';
 import { ModalDialog } from './dialog';
 import { focusIfLost, holdsFocus } from './focus';
 import { Section } from './section';
-import { rowValue, SettingChoice } from './settings';
+import { askModeOf, rowValue, SettingChoice } from './settings';
 import { WarningList } from './warnings';
 
 /** The Clean button of the sheet: the section's own button, as the section shows it. */
@@ -82,12 +82,7 @@ export function SettingsSheet({
       console.debug('roborock-dashboard-card: settings sheet: the focused option went; focus to Close');
     }
   });
-  // As the rows do: a tap on the mode not read yet, or its line, asks once more.
-  const askMode = () => {
-    if (view.mode === 'unknown' && view.editable && !controls.settingsDisabled) {
-      onAskMode?.();
-    }
-  };
+  const askMode = askModeOf(view, controls.settingsDisabled, onAskMode);
   return (
     <ModalDialog
       dialogRef={dialogRef}

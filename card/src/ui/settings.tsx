@@ -363,6 +363,18 @@ export function rowValue(row: SettingRow, pending: PendingSetting | null): strin
 }
 
 /**
+ * The tap on the mode not read yet (its row or line, in the rows and in the
+ * sheet): it asks the vacuum once more, not while the settings wait.
+ */
+export function askModeOf(view: { mode: string; editable: boolean }, disabled: boolean, onAskMode?: () => void): () => void {
+  return () => {
+    if (view.mode === 'unknown' && view.editable && !disabled) {
+      onAskMode?.();
+    }
+  };
+}
+
+/**
  * The Settings line of a phone, in the place of the rows: the settings in one
  * line, a button that opens the sheet (`onOpen`). It waits (dimmed, opens
  * nothing) as the rows do; a read-only vacuum shows the line without a button.
@@ -377,7 +389,6 @@ export function SettingsLine({
   t: Translate;
   /** The settings wait: the rows would be dimmed. */
   disabled: boolean;
-  /** The element, for the card to tell whether the line is drawn (it is not on a wide card). */
   onOpen(): void;
 }) {
   const head = [
@@ -477,12 +488,7 @@ export function SettingRows({
 
   const pending = controls.pendingSetting;
   const disabled = controls.settingsDisabled;
-  // The mode not read yet: a tap on its row or line asks the vacuum once more (not while the rows wait).
-  const askMode = () => {
-    if (view.mode === 'unknown' && view.editable && !disabled) {
-      onAskMode?.();
-    }
-  };
+  const askMode = askModeOf(view, disabled, onAskMode);
   return (
     <div class="setting-rows" ref={box}>
       {view.rows.map((row) => {

@@ -73,7 +73,6 @@ class Hidden {
   disconnect() {}
 }
 
-
 describe('the settings sheet', () => {
   beforeEach(() => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
