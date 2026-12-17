@@ -7,7 +7,7 @@
 // stylesheet shows the rows or the line. The station's
 // buttons (empty, wash, dry and their Stop) are drawn by the same button, in the
 // Dock section.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ButtonKind, ControlButton, Controls, StationAction, StationButton } from '../data/controls';
 import type { CleaningPayload } from '../data/types';
 import type { MessageKey, Translate } from '../i18n';
@@ -163,14 +163,21 @@ export function ControlsSection({
   const widened = useRef(false);
   // The sheet is only for a vacuum whose settings can be changed, in a section that is shown.
   const sheet = !!cleaning && cleaning.editable && (!!main || !!dock || controls.blocked);
+  // `lineDrawn` is in `wanted` so that the dialog closes in this very commit.
   const sheetOpen = open && sheet && lineDrawn;
+  // Noted in a layout effect, in the commit that closes the dialog: its close event
+  // can come before a passive effect, and `onClose` must find the note.
+  useLayoutEffect(() => {
+    if (open && sheet && !lineDrawn) {
+      widened.current = true;
+    }
+  });
   useEffect(() => {
     if (open && !sheet) {
       setOpen(false);
     } else if (open && !lineDrawn) {
       // What opened it is gone from the page: the focus goes where its place is now, the rows.
       console.debug('roborock-dashboard-card: settings sheet: the card is wide now; closed');
-      widened.current = true;
       setOpen(false);
     }
   }, [open, sheet, lineDrawn]);
