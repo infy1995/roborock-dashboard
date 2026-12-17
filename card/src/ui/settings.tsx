@@ -384,7 +384,7 @@ export function SettingsLine({
   onOpen(): void;
 }) {
   const head = [
-    <Icon key="icon" name="cleaningMode" size={20} />,
+    <Icon key="icon" name="cleaningMode" size={24} />,
     <span key="text" class="settings-line-text">
       <span>{t('settings.line')}</span>
       <span class="settings-line-summary">{settingsSummary(cleaning, t)}</span>
@@ -410,7 +410,7 @@ export function SettingsLine({
       }}
     >
       {head}
-      <Icon name="next" size={20} />
+      <Icon name="next" size={24} />
     </button>
   );
 }

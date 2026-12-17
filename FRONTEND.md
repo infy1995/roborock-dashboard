@@ -510,8 +510,12 @@ What the card does today, in every panel:
   away (another mode) closes it, and a focus in it goes to the Mode row, what
   took its place; a push that keeps it keeps it open with its new options.
 - **The settings sheet** (phone, `ui/settings-sheet.tsx`): the Settings line
-  (`SettingsLine`: the name over the settings in one line) stands where the rows
-  stand on wide and medium cards, after the buttons; it is a button that opens the
+  (`SettingsLine`: the name over the settings in one line, a 24px icon in the
+  primary ink and a 24px chevron) stands where the rows stand on wide and medium
+  cards: on a phone as the row of a Clean section of its own (`part-settings`, the
+  one `Section` frame with its head "Clean"), right after the action row, which
+  stays frameless under the map; with What to clean it will follow it after a
+  divider, inside that one frame. It is a button that opens the
   sheet "How to clean", a modal `ModalDialog` from the bottom. The focus starts
   on Close, Tab stays inside, Esc, Close and a tap beside it close it, and the
   focus goes back to the Settings line. A choice sends and keeps the sheet open;

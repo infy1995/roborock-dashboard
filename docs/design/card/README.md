@@ -153,7 +153,10 @@ redraws a board only for a state it adds.
   settings in one line below it in the secondary text (it wraps, never cut), and
   a chevron in the text colour; it opens the settings sheet
   (`now-settings-sheet-phone`), which offers every setting as when docked,
-  without Clean at its bottom while a clean runs.
+  without Clean at its bottom while a clean runs. The card draws it as the
+  boards do (the Clean section's frame with its head and the row, right under
+  the frameless action row); the differences are What to clean and its divider
+  (later), and the summary, which is the demo robot's own settings.
 - **The settings** (`now-settings-sheet-phone`, `now-settings-wide`): Mode,
   Suction, Water, Passes and Route work as in the Roborock app: each offers the
   options the robot offers for the chosen mode, never a fixed list, and what can

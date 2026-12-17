@@ -2,9 +2,9 @@
 // vacuum to the dock (data/controls.ts). One tree for every width: on a phone it
 // is the row under the map (the stylesheet sets it apart), elsewhere the first
 // block of List after the warnings, with the setting rows (ui/settings.tsx)
-// above the buttons; on a phone the rows give way to the Settings line after the
-// buttons, which opens the settings sheet (ui/settings-sheet.tsx): one tree, the
-// stylesheet shows the rows or the line. The station's
+// above the buttons; on a phone the rows give way to the Settings line, the row of
+// a Clean section of its own after the buttons, which opens the settings sheet
+// (ui/settings-sheet.tsx): one tree, the stylesheet shows the rows or that section. The station's
 // buttons (empty, wash, dry and their Stop) are drawn by the same button, in the
 // Dock section.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -229,44 +229,56 @@ export function ControlsSection({
       )}
     </>
   );
+  // On a phone the Settings line is the row of a Clean section of its own, framed as the
+  // other sections, after the action row (the stylesheet hides it elsewhere, where the
+  // rows are in the first section).
+  const settings = line && (
+    <Section class="controls-settings part-settings" icon="start" title={t('controls.title')}>
+      {line}
+    </Section>
+  );
   if (!main && !dock) {
     // In an error nothing can start: the section stays, and says when Clean comes back.
     return controls.blocked ? (
-      <Section class="controls part-controls" icon="start" title={t('controls.title')} sectionRef={section}>
-        {rows}
-        {line}
-        <p class="control-note">{t('controls.error')}</p>
-      </Section>
+      <>
+        <Section class="controls part-controls" icon="start" title={t('controls.title')} sectionRef={section}>
+          {rows}
+          <p class="control-note">{t('controls.error')}</p>
+        </Section>
+        {settings}
+      </>
     ) : null;
   }
   const text = (button: ControlButton): string =>
     button.kind === 'clean' ? clean : t(`controls.${button.kind}` satisfies MessageKey);
   return (
-    <Section class="controls part-controls" icon="start" title={t('controls.title')} sectionRef={section}>
-      {rows}
-      <div class={`control-row${dock ? ` has-${dock.kind === 'dock' ? 'dock' : 'end'}` : ''}`}>
-        {main && (
-          <ControlButtonView
-            key="main"
-            button={main}
-            pending={controls.pending.has(main.kind)}
-            label={text(main)}
-            controls={controls}
-            t={t}
-          />
-        )}
-        {dock && (
-          <ControlButtonView
-            key="dock"
-            button={dock}
-            pending={controls.pending.has(dock.kind)}
-            label={text(dock)}
-            controls={controls}
-            t={t}
-          />
-        )}
-      </div>
-      {line}
-    </Section>
+    <>
+      <Section class="controls part-controls" icon="start" title={t('controls.title')} sectionRef={section}>
+        {rows}
+        <div class={`control-row${dock ? ` has-${dock.kind === 'dock' ? 'dock' : 'end'}` : ''}`}>
+          {main && (
+            <ControlButtonView
+              key="main"
+              button={main}
+              pending={controls.pending.has(main.kind)}
+              label={text(main)}
+              controls={controls}
+              t={t}
+            />
+          )}
+          {dock && (
+            <ControlButtonView
+              key="dock"
+              button={dock}
+              pending={controls.pending.has(dock.kind)}
+              label={text(dock)}
+              controls={controls}
+              t={t}
+            />
+          )}
+        </div>
+      </Section>
+      {settings}
+    </>
   );
 }

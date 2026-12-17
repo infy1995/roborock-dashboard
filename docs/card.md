@@ -146,8 +146,8 @@ vacuum's value changed meanwhile) shows the vacuum's value again. After a send
 the thumb stays on the step you chose until the vacuum answers. A tap on the option
 already chosen sends nothing.
 
-On a phone the Clean section has one line, **Settings**, in place of the rows,
-after the buttons: it names the settings in one line ("Vac & Mop, suction: max,
+On a phone the Clean section has one row, **Settings**, in place of the rows,
+framed like the other sections of the card and right under the buttons: it names the settings in one line ("Vac & Mop, suction: max,
 water: 5, ×1"). A tap on it opens the sheet **How to clean** from the bottom of
 the screen, with every setting as a group of options (the same choices as the
 rows, the same water slider). A choice applies at once and the sheet stays open;

@@ -160,6 +160,13 @@ test('the settings sheet keeps the focus and closes with Esc', { tag: '@phone' }
   const line = card.locator('button.settings-line');
   await expect(line).toBeVisible();
   await expect(card.locator('.setting-rows')).toBeHidden();
+  // The line is the row of a framed Clean section under the action row, not a section of its own look.
+  const own = card.locator('section.part-settings');
+  await expect(own.locator('.section-title')).toHaveText('Clean');
+  await expect(own.locator('button.settings-line')).toBeVisible();
+  expect(await own.evaluate((element) => getComputedStyle(element).paddingTop)).toBe('16px');
+  const buttons = (await card.locator('.control-row').boundingBox())!;
+  expect((await own.boundingBox())!.y).toBeGreaterThanOrEqual(buttons.y + buttons.height);
   const sheet = card.locator('dialog.settings-sheet');
   await expect(sheet).toBeHidden();
   await line.focus();

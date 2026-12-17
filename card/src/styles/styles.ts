@@ -1706,7 +1706,7 @@ dialog > .viewer {
 :is(.narrow, .split) .zones .zone-stage > * {
   order: 1;
 }
-:is(.narrow, .split) .zones .part-controls {
+:is(.narrow, .split) .zones :is(.part-controls, .part-settings) {
   order: 2;
 }
 :is(.narrow, .split) .zones .part-this-clean {
@@ -2037,13 +2037,16 @@ button.setting-row {
 /* The Settings line stands in the place of the rows on a phone: the icon, the
    name over the settings in one line, and the way on. It waits, dimmed, as the
    rows do; read-only it is the same without the way on. */
-.settings-line {
+.settings-line, .part-settings {
   display: none;
+}
+:is(.narrow, .split) .part-settings {
+  display: block;
 }
 :is(.narrow, .split) .settings-line {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) 20px;
-  gap: 10px;
+  grid-template-columns: 24px minmax(0, 1fr) 24px;
+  gap: 12px;
   align-items: center;
   box-sizing: border-box;
   width: 100%;
@@ -2057,7 +2060,10 @@ button.setting-row {
   cursor: pointer;
 }
 :is(.narrow, .split) .settings-line > .icon:first-child {
-  color: var(--secondary-text-color);
+  color: var(--rr-primary-ink);
+}
+.settings-line-text > :first-child {
+  font-weight: 500;
 }
 :is(.narrow, .split) div.settings-line {
   grid-template-columns: 24px minmax(0, 1fr);
@@ -2074,7 +2080,6 @@ button.setting-row {
 }
 .settings-line-summary {
   color: var(--secondary-text-color);
-  font-size: 12px;
 }
 /* The settings sheet of a phone (ui/settings-sheet.tsx): the modal dialog from the
    bottom, the width of the window and at most its height; its box, scroll and

@@ -349,3 +349,32 @@ describe('the settings sheet', () => {
     expect(line().isConnected).toBe(true);
   });
 });
+
+describe('the Settings line on a phone', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it('is the row of a Clean section of its own, after the section of the buttons', async () => {
+    root = await mount(section(saros(), controlsOf()));
+    const [buttons, own] = [...root.querySelectorAll<HTMLElement>('section.section')];
+    expect(buttons.classList.contains('part-controls')).toBe(true);
+    expect(own.classList.contains('part-settings')).toBe(true);
+    expect(own.querySelector('.section-title')!.textContent).toBe('Clean');
+    // The line is its row; the buttons and the rows stay in the first.
+    expect(own.querySelector('.settings-line')).not.toBeNull();
+    expect(buttons.querySelector('.settings-line')).toBeNull();
+    expect(buttons.querySelector('.control-row')).not.toBeNull();
+    expect(buttons.querySelector('.setting-rows')).not.toBeNull();
+    expect(own.querySelector('.control-row, .setting-rows')).toBeNull();
+  });
+
+  it('stays after the note in an error, and is not there without settings', async () => {
+    root = await mount(section(saros(), controlsOf('error')));
+    const sections = [...root.querySelectorAll<HTMLElement>('section.section')];
+    expect(sections.map((one) => one.classList.contains('part-settings'))).toEqual([false, true]);
+    expect(sections[0].querySelector('.control-note')).not.toBeNull();
+    await again(null as unknown as CleaningPayload, controlsOf());
+    expect(root.querySelector('.part-settings')).toBeNull();
+  });
+});
