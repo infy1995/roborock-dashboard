@@ -42,7 +42,8 @@ class Totals:
     failed: int = 0
     skipped: int = 0
     seconds: float = 0.0
-    files: set[str] = field(default_factory=set)
+    # Each file seen, with whether one of its cases failed.
+    files: dict[str, bool] = field(default_factory=dict)
     failed_names: list[str] = field(default_factory=list)
 
     @property
@@ -86,12 +87,27 @@ def _add_report(totals: Totals, root: ET.Element) -> None:
                 suite_name if suite_name != _PYTEST_SUITE else ""
             )
             if file:
-                totals.files.add(file)
+                totals.files.setdefault(file, False)
             if case.find("failure") is not None or case.find("error") is not None:
+                if file:
+                    totals.files[file] = True
                 totals.failed += 1
                 totals.failed_names.append(_name(case))
             elif case.find("skipped") is not None:
                 totals.skipped += 1
+
+
+def _counts(failed: int, skipped: int, passed: int, total: int) -> str:
+    """Return the parts of a Vitest summary line; parts that are 0 are left out."""
+    parts = []
+    if failed:
+        parts.append(f"❌ {failed} failed")
+    if skipped:
+        parts.append(f"⏭️ {skipped} skipped")
+    if passed or not (failed or skipped):
+        parts.append(f"✅ {passed} passes")
+    parts.append(f"{total} total")
+    return " · ".join(parts)
 
 
 def summarize(title: str, paths: list[str]) -> str:
@@ -112,18 +128,24 @@ def summarize(title: str, paths: list[str]) -> str:
     if notes:
         lines.append("")
     if totals.files:
-        lines.append(f"- **Test Files** {len(totals.files)}")
-    lines.append(f"- **Tests** {totals.tests}")
-    lines.append(f"- **Passed** {totals.passed}")
-    lines.append(f"- **Failed** {totals.failed}")
-    lines.append(f"- **Skipped** {totals.skipped}")
-    lines.append(f"- **Duration** {totals.seconds:.1f} s")
+        failed_files = sum(totals.files.values())
+        lines.append(
+            "- **Test Files:** "
+            + _counts(
+                failed_files, 0, len(totals.files) - failed_files, len(totals.files)
+            )
+        )
+    lines.append(
+        "- **Test Results:** "
+        + _counts(totals.failed, totals.skipped, totals.passed, totals.tests)
+    )
+    lines.append(f"- **Duration:** {totals.seconds:.1f} s")
     if totals.failed_names:
         shown = totals.failed_names[:MAX_FAILED]
         lines += [
             "",
             "<details>",
-            f"<summary>Failed tests ({totals.failed})</summary>",
+            f"<summary>❌ Failed tests ({totals.failed})</summary>",
             "",
         ]
         lines += [f"- `{name}`" for name in shown]

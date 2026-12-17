@@ -52,12 +52,11 @@ def test_a_pytest_report_is_counted(tmp_path):
         "Python summary", [_write(tmp_path, "p.xml", PYTEST_XML)]
     )
     assert out.startswith("## Python summary\n")
-    assert "- **Test Files** 2\n" in out
-    assert "- **Tests** 4\n" in out
-    assert "- **Passed** 1\n" in out
-    assert "- **Failed** 2\n" in out
-    assert "- **Skipped** 1\n" in out
-    assert "- **Duration** 2.5 s\n" in out
+    assert "- **Test Files:** ❌ 2 failed · 2 total\n" in out
+    assert (
+        "- **Test Results:** ❌ 2 failed · ⏭️ 1 skipped · ✅ 1 passes · 4 total\n" in out
+    )
+    assert "- **Duration:** 2.5 s\n" in out
 
 
 def test_the_failed_tests_are_listed_in_a_collapsible_block(tmp_path):
@@ -65,7 +64,7 @@ def test_the_failed_tests_are_listed_in_a_collapsible_block(tmp_path):
         "Python summary", [_write(tmp_path, "p.xml", PYTEST_XML)]
     )
     assert "<details>" in out
-    assert "Failed tests (2)" in out
+    assert "❌ Failed tests (2)" in out
     assert "- `tests.a test_bad`" in out
     assert "- `tests.b test_err`" in out
     assert "test_ok" not in out
@@ -75,12 +74,11 @@ def test_a_playwright_report_uses_the_wall_time_and_the_suite_names(tmp_path):
     out = test_summary.summarize(
         "E2E summary", [_write(tmp_path, "e.xml", PLAYWRIGHT_XML)]
     )
-    assert "- **Test Files** 2\n" in out
-    assert "- **Tests** 3\n" in out
-    assert "- **Passed** 1\n" in out
-    assert "- **Failed** 1\n" in out
-    assert "- **Skipped** 1\n" in out
-    assert "- **Duration** 7.5 s\n" in out
+    assert "- **Test Files:** ❌ 1 failed · ✅ 1 passes · 2 total\n" in out
+    assert (
+        "- **Test Results:** ❌ 1 failed · ⏭️ 1 skipped · ✅ 1 passes · 3 total\n" in out
+    )
+    assert "- **Duration:** 7.5 s\n" in out
 
 
 def test_reports_are_summed(tmp_path):
@@ -89,8 +87,7 @@ def test_reports_are_summed(tmp_path):
         _write(tmp_path, "e.xml", PLAYWRIGHT_XML),
     ]
     out = test_summary.summarize("All", paths)
-    assert "- **Tests** 7\n" in out
-    assert "- **Failed** 3\n" in out
+    assert "❌ 3 failed · ⏭️ 2 skipped · ✅ 2 passes · 7 total\n" in out
 
 
 def test_no_files_line_without_file_information(tmp_path):
@@ -100,7 +97,7 @@ def test_no_files_line_without_file_information(tmp_path):
     )
     out = test_summary.summarize("Python summary", [_write(tmp_path, "p.xml", xml)])
     assert "Test Files" not in out
-    assert "- **Tests** 1\n" in out
+    assert "- **Test Results:** ✅ 1 passes · 1 total\n" in out
     assert "<details>" not in out
 
 
@@ -109,8 +106,8 @@ def test_a_lone_testsuite_root_is_read(tmp_path):
         '<testsuite name="pytest" time="1"><testcase name="t" file="f.py"/></testsuite>'
     )
     out = test_summary.summarize("T", [_write(tmp_path, "p.xml", xml)])
-    assert "- **Tests** 1\n" in out
-    assert "- **Passed** 1\n" in out
+    assert "- **Test Files:** ✅ 1 passes · 1 total\n" in out
+    assert "- **Test Results:** ✅ 1 passes · 1 total\n" in out
 
 
 def test_only_the_first_failed_tests_are_listed(tmp_path):
@@ -128,7 +125,7 @@ def test_only_the_first_failed_tests_are_listed(tmp_path):
 def test_a_missing_file_is_a_note(tmp_path):
     out = test_summary.summarize("Python summary", [str(tmp_path / "none.xml")])
     assert "No readable test report at `none.xml`." in out
-    assert "Tests" not in out
+    assert "Test Results" not in out
 
 
 def test_a_malformed_file_is_a_note_and_the_others_are_still_counted(tmp_path):
@@ -136,7 +133,7 @@ def test_a_malformed_file_is_a_note_and_the_others_are_still_counted(tmp_path):
     good = _write(tmp_path, "p.xml", PYTEST_XML)
     out = test_summary.summarize("Python summary", [bad, good])
     assert "No readable test report at `bad.xml`." in out
-    assert "- **Tests** 4\n" in out
+    assert "· 4 total\n" in out
 
 
 def test_the_script_prints_and_exits_zero_on_a_missing_file(
