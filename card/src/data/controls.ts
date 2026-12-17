@@ -391,6 +391,15 @@ export function useControls(
   // changes, or the connection is ready again, they go; a live payload that only
   // fills in the same state does not end them.
   const now: Moment = { state, live: live.state ?? '', epoch };
+  // How often the state or the connection moved on (a finer state that fills in does
+  // not count): a late answer of a choice gives no notice once it did, also if the
+  // vacuum came back to the same state.
+  const eras = useRef(0);
+  const lastMoment = useRef(now);
+  if (!holds(lastMoment.current, now)) {
+    eras.current += 1;
+  }
+  lastMoment.current = now;
   const [calls, setCalls] = useState<Call[]>([]);
   const [failure, setFailure] = useState<(Moment & { text: string }) | null>(null);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
@@ -564,6 +573,7 @@ export function useControls(
     started.current.set(mine.id, 'setting');
     setFailure(null);
     setCalls((old) => [...old, mine]);
+    const era = eras.current;
     const send = () => {
       const at = latest.current;
       // Not after the card went, nor for another vacuum than the one tapped, nor
@@ -627,9 +637,14 @@ export function useControls(
         // Nothing is sent again; the rows follow what the vacuum reports. The notice
         // belongs to the vacuum and the moment of the choice, not to its pending
         // entry: a push of the settings that ended that entry does not hide it;
-        // another vacuum, a change of state or connection, or a newer tap does.
+        // another vacuum, a change of state or connection (also one that came back),
+        // or a newer tap does.
         const told =
-          mounted.current && done.entityId === now.entityId && holds(mine, done.now) && counter.current === mine.id;
+          mounted.current &&
+          done.entityId === now.entityId &&
+          eras.current === era &&
+          holds(mine, done.now) &&
+          counter.current === mine.id;
         drop(mine.id);
         if (told) {
           setFailure({ ...mine, text: notice[0] });

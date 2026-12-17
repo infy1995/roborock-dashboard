@@ -4,11 +4,27 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, keepLog, openDemo, resize, test } from './card';
 
-/** Counts the controls that reach the demo's integration, by the line it writes when it answers one. */
-async function countSends(page: Page): Promise<() => Promise<number>> {
+/**
+ * Counts the controls the card sends, by its debug line at the moment it sends one
+ * (the demo answers 150 ms later: a count of the answers would let an early send
+ * pass), and the answers, by the line the demo writes then.
+ */
+async function countControls(page: Page): Promise<{ sent: () => number; answered: () => Promise<number> }> {
+  let sent = 0;
+  page.on('console', (message) => {
+    if (message.text().includes('sending set_setting')) {
+      sent += 1;
+    }
+  });
   const lines = await keepLog(page);
-  return async () => (await lines()).filter((line) => line.startsWith('answered roborock_dashboard/control ')).length;
+  return {
+    sent: () => sent,
+    answered: async () => (await lines()).filter((line) => line.startsWith('answered roborock_dashboard/control ')).length,
+  };
 }
+
+/** Waits for a round trip to the page, so that its console lines before now have arrived. */
+const flushed = (page: Page) => page.evaluate(() => undefined);
 
 /** The step the slider shows, from its value text ("Medium, 15"). */
 const step = async (slider: Locator) => Number((await slider.getAttribute('aria-valuetext'))!.split(', ').pop());
@@ -26,7 +42,7 @@ const settled = (slider: Locator) => expect(slider).not.toHaveAttribute('aria-di
 
 test('the water slider sends once: on release, and once after arrow keys', { tag: '@desktop' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const sent = await countSends(page);
+  const { sent, answered } = await countControls(page);
   // The page's own clock, so that the keys' wait is stepped through, not waited for.
   await page.clock.install();
   const card = await openDemo(page, { state: 'settings' });
@@ -43,9 +59,11 @@ test('the water slider sends once: on release, and once after arrow keys', { tag
   for (const index of [6, 9, 12, 14]) {
     await page.mouse.move(at(index), y + height / 2, { steps: 3 });
   }
-  expect(await sent()).toBe(0);
+  await flushed(page);
+  expect(sent()).toBe(0);
   await page.mouse.up();
   await expect.poll(sent).toBe(1);
+  await expect.poll(answered).toBe(1);
   await settled(slider);
   const dropped = await step(slider);
   expect(dropped).toBeGreaterThan(5);
@@ -57,10 +75,12 @@ test('the water slider sends once: on release, and once after arrow keys', { tag
     await page.keyboard.press('ArrowRight');
   }
   await page.clock.runFor(KEY_WAIT_MS - 100);
-  expect(await sent()).toBe(1);
+  await flushed(page);
+  expect(sent()).toBe(1);
   await page.clock.runFor(100);
-  await page.clock.resume();
   await expect.poll(sent).toBe(2);
+  await page.clock.resume();
+  await expect.poll(answered).toBe(2);
   await settled(slider);
   expect(await step(slider)).toBe(dropped + 3);
 
@@ -69,10 +89,12 @@ test('the water slider sends once: on release, and once after arrow keys', { tag
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
   await expect.poll(sent).toBe(3);
+  await expect.poll(answered).toBe(3);
   await settled(slider);
   await pause(page);
   await page.clock.runFor(KEY_WAIT_MS * 2);
-  expect(await sent()).toBe(3);
+  await flushed(page);
+  expect(sent()).toBe(3);
   expect(await step(slider)).toBe(dropped + 2);
 });
 

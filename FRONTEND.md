@@ -592,7 +592,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   Assistant are `controls.failed_plain`, a lost connection as a timeout). The
   notice belongs to the vacuum and the moment of the choice, not to its pending
   entry: a push that ended the pending choice does not hide it; the card gone,
-  another vacuum, a change of the state or connection, or a newer choice or tap
+  another vacuum, a change of the state or connection (also one that came back
+  to the same state), or a newer choice or tap
   does. A tap on the option already pressed sends nothing.
 - **The unknown mode.** On a robot with Vac followed by Mop whose mode is not
   read (`mode` null), Mode is a dash, dimmed and closed, with the line "The
@@ -638,7 +639,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   bubble over the thumb (`.setting-bubble`, the pressed chip's surface, 12 px,
   over what lies above the track) shows the step it stands on in the words of
   the row ("Medium, 15"), and the thumb has a ring of the primary colour; the
-  release, a cancel, a push or a release away from it ends them. The Water row
+  release, a cancel, a push or a release of that pointer away from it ends
+  them (not the release of another finger). The Water row
   shows the step the slider was moved to (by a pointer or keys) until the
   robot's value comes; a press that ends without a send (cancelled, or ended
   by a push or a pending call) shows the robot's value again.

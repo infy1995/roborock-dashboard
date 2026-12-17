@@ -76,6 +76,8 @@ function WaterSlider({
   const [local, setLocal] = useState<number | null>(null);
   // A press of a pointer on it is on: the bubble shows and the thumb has its ring.
   const [held, setHeld] = useState(false);
+  // The pointer whose press shows the bubble: another finger's release elsewhere does not end it.
+  const holder = useRef<number | null>(null);
   // Whether a key moved it since the last press of a pointer.
   const keyed = useRef(false);
   const wait = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -118,7 +120,11 @@ function WaterSlider({
     if (!held) {
       return;
     }
-    const release = () => setHeld(false);
+    const release = (event: PointerEvent) => {
+      if (event.pointerId === holder.current) {
+        setHeld(false);
+      }
+    };
     window.addEventListener('pointerup', release);
     window.addEventListener('pointercancel', release);
     return () => {
@@ -182,6 +188,7 @@ function WaterSlider({
           // settled; nor does one of another button than the main one (a right click).
           pressing.current = !disabled && event.button === 0 && event.isPrimary;
           pressLost.current = disabled;
+          holder.current = event.pointerId;
           setHeld(pressing.current);
         }}
         onPointerCancel={() => {

@@ -332,13 +332,14 @@ describe('the water slider', () => {
     document.body.replaceChildren();
   });
 
-  const fire = (input: HTMLInputElement, type: string, init: { isPrimary?: boolean; button?: number; key?: string } = {}) =>
+  const fire = (input: HTMLInputElement, type: string, init: { isPrimary?: boolean; pointerId?: number; button?: number; key?: string } = {}) =>
     act(() => {
       const Event_ = type.startsWith('key') ? KeyboardEvent : type.startsWith('pointer') ? MouseEvent : Event;
       const event = new Event_(type, { bubbles: true, ...init });
       if (type.startsWith('pointer')) {
         // jsdom has no PointerEvent: a mouse event with the main pointer's flag stands in.
         Object.defineProperty(event, 'isPrimary', { value: init.isPrimary ?? true });
+        Object.defineProperty(event, 'pointerId', { value: init.pointerId ?? 1 });
       }
       input.dispatchEvent(event);
     });
@@ -346,6 +347,8 @@ describe('the water slider', () => {
     input.value = String(to);
     await fire(input, 'input');
   };
+  /** A release of a pointer away from the slider, which the window hears. */
+  const released = (pointerId: number) => Object.defineProperty(new MouseEvent('pointerup'), 'pointerId', { value: pointerId });
   const key = (input: HTMLInputElement, name: string) => fire(input, 'keydown', { key: name });
   const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
@@ -390,7 +393,7 @@ describe('the water slider', () => {
     await move(input, 20);
     expect(rowValue(root)).toBe('Moderate, 21');
     // Let go away from it: the browser sends it no pointerup, only the change.
-    await act(() => void window.dispatchEvent(new MouseEvent('pointerup')));
+    await act(() => void window.dispatchEvent(released(1)));
     await fire(input, 'change');
     expect(rowValue(root)).toBe('High, 25');
     expect(controls.choose).not.toHaveBeenCalled();
@@ -400,7 +403,7 @@ describe('the water slider', () => {
     const { root, input } = await water();
     await fire(input, 'pointerdown');
     expect(bubble(root)).not.toBeNull();
-    await act(() => void window.dispatchEvent(new MouseEvent('pointerup')));
+    await act(() => void window.dispatchEvent(released(1)));
     expect(bubble(root)).toBeNull();
     await key(input, 'ArrowRight');
     await move(input, 5);
@@ -490,6 +493,15 @@ describe('the water slider', () => {
     }
     await wait(KEY_WAIT_MS);
     expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '247');
+  });
+
+  it('the release of another finger elsewhere leaves the bubble of the one on the slider', async () => {
+    const { root, input } = await water();
+    await fire(input, 'pointerdown', { pointerId: 7 });
+    await act(() => void window.dispatchEvent(released(8)));
+    expect([bubble(root), held(root)]).toEqual(['Low, 5', true]);
+    await act(() => void window.dispatchEvent(released(7)));
+    expect([bubble(root), held(root)]).toEqual([null, false]);
   });
 
   it('no bubble while a call is pending, nor for another button than the main one', async () => {

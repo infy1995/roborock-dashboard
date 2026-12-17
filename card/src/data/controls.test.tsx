@@ -1173,6 +1173,20 @@ describe('useControls: the settings', () => {
     expect(latest!.notice).toBe("The vacuum didn't confirm the new suction; it may have changed it.");
   });
 
+  it('a late answer gives no notice once the state moved on, also if it came back', async () => {
+    await show();
+    await choose('fan', '102');
+    await again({ state: 'cleaning' });
+    await again({ state: 'docked' });
+    await answer(0, { code: 'timeout' });
+    expect(latest!.notice).toBeNull();
+    // Nor once the connection was lost and came back to the same state.
+    await choose('fan', '101');
+    await again({ epoch: 1 });
+    await answer(1, { code: 'timeout' });
+    expect(latest!.notice).toBeNull();
+  });
+
   it('a notice of a choice a newer tap followed is not shown', async () => {
     await show();
     await choose('fan', '102');
