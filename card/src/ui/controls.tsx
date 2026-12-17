@@ -14,9 +14,9 @@ import type { MessageKey, Translate } from '../i18n';
 import { Icon } from './icon';
 import type { IconName } from './icons';
 import { Section } from './section';
-import { modeState } from '../data/settings';
 import { SettingRows, SettingsLine } from './settings';
 import { SettingsSheet } from './settings-sheet';
+import { useRendered } from './visible';
 
 const ICON_OF: Record<ButtonKind, IconName> = {
   clean: 'start',
@@ -156,14 +156,24 @@ export function ControlsSection({
   const [open, setOpen] = useState(false);
   const [showing, setShowing] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
+  const section = useRef<HTMLElement>(null);
+  const lineEl = useRef<HTMLElement>(null);
+  // The Settings line is drawn on a phone only: a card that became wide closes the sheet.
+  const lineDrawn = useRendered(lineEl);
+  const widened = useRef(false);
   // The sheet is only for a vacuum whose settings can be changed, in a section that is shown.
   const sheet = !!cleaning && cleaning.editable && (!!main || !!dock || controls.blocked);
-  const sheetOpen = open && sheet;
+  const sheetOpen = open && sheet && lineDrawn;
   useEffect(() => {
     if (open && !sheet) {
       setOpen(false);
+    } else if (open && !lineDrawn) {
+      // What opened it is gone from the page: the focus goes where its place is now, the rows.
+      console.debug('roborock-dashboard-card: settings sheet: the card is wide now; closed');
+      widened.current = true;
+      setOpen(false);
     }
-  }, [open, sheet]);
+  }, [open, sheet, lineDrawn]);
   const report = useRef(onShown);
   report.current = onShown;
   useEffect(() => {
@@ -177,13 +187,10 @@ export function ControlsSection({
         cleaning={cleaning}
         t={t}
         disabled={controls.settingsDisabled}
+        lineRef={lineEl}
         onOpen={() => {
           setShowing((count) => count + 1);
           setOpen(true);
-          // A tap on the mode not read yet asks the vacuum once more, as the rows do.
-          if (modeState(cleaning) === 'unknown') {
-            onAskMode?.();
-          }
         }}
       />
       {sheet && (
@@ -191,7 +198,13 @@ export function ControlsSection({
           dialogRef={dialog}
           wanted={sheetOpen}
           showing={showing}
-          onClose={() => setOpen(false)}
+          onClose={() => {
+            setOpen(false);
+            if (widened.current) {
+              widened.current = false;
+              section.current?.querySelector<HTMLElement>('button.setting-row')?.focus();
+            }
+          }}
           cleaning={cleaning}
           controls={controls}
           clean={
@@ -212,7 +225,7 @@ export function ControlsSection({
   if (!main && !dock) {
     // In an error nothing can start: the section stays, and says when Clean comes back.
     return controls.blocked ? (
-      <Section class="controls part-controls" icon="start" title={t('controls.title')}>
+      <Section class="controls part-controls" icon="start" title={t('controls.title')} sectionRef={section}>
         {rows}
         {line}
         <p class="control-note">{t('controls.error')}</p>
@@ -222,7 +235,7 @@ export function ControlsSection({
   const text = (button: ControlButton): string =>
     button.kind === 'clean' ? clean : t(`controls.${button.kind}` satisfies MessageKey);
   return (
-    <Section class="controls part-controls" icon="start" title={t('controls.title')}>
+    <Section class="controls part-controls" icon="start" title={t('controls.title')} sectionRef={section}>
       {rows}
       <div class={`control-row${dock ? ` has-${dock.kind === 'dock' ? 'dock' : 'end'}` : ''}`}>
         {main && (

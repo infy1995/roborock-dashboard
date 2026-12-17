@@ -1422,6 +1422,45 @@ describe('the cleaning settings of the shell', () => {
     expect(reads()).toBe(2);
   });
 
+  describe('on a phone, where the rows are not drawn', () => {
+    // The rows are hidden (nothing of them is on screen); the Settings line is drawn.
+    class RowsHidden {
+      constructor(private readonly callback: IntersectionObserverCallback) {}
+      observe() {
+        const entry = { isIntersecting: false, boundingClientRect: { width: 10, height: 10 } };
+        this.callback([entry as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+      }
+      disconnect() {}
+    }
+    beforeEach(() => {
+      vi.stubGlobal('IntersectionObserver', RowsHidden);
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('opening the settings sheet reads the mode once, and the closed sheet reads nothing', async () => {
+      const { root, calls } = await showSettings();
+      expect(reads(calls)).toBe(0);
+      await settle(() => root.querySelector<HTMLButtonElement>('button.settings-line')!.click());
+      expect(root.querySelector<HTMLDialogElement>('dialog.settings-sheet')!.open).toBe(true);
+      expect(reads(calls)).toBe(1);
+    });
+
+    it('reads nothing in an error: the line waits and opens nothing', async () => {
+      const { root, calls } = await showSettings(undefined, 'error');
+      await settle(() => root.querySelector<HTMLButtonElement>('button.settings-line')!.click());
+      expect(root.querySelector<HTMLDialogElement>('dialog.settings-sheet')!.open).toBe(false);
+      expect(reads(calls)).toBe(0);
+    });
+
+    it('controls false has no line and reads nothing', async () => {
+      const { root, calls } = await showSettings(false);
+      expect(root.querySelector('.settings-line')).toBeNull();
+      expect(calls).toEqual([]);
+    });
+  });
+
   it('a mode button sends the values of the last regular mode', async () => {
     const { root, calls } = await showSettings();
     const cleaning = (liveActive as unknown as LivePayload).cleaning!;

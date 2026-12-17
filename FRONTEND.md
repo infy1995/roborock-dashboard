@@ -519,7 +519,10 @@ What the card does today, in every panel:
   warnings); Clean at its bottom, only while docked or idle, sends and closes it.
   The line waits (dimmed, `aria-disabled`) as the rows do; a read-only vacuum
   shows it without a button or a way on, and opens nothing. The open sheet counts
-  as the rows on screen for the card's read of the mode.
+  as the rows on screen for the card's read of the mode. A card that becomes
+  wide while it is open closes it (the line is not drawn there), and the focus
+  goes to the Mode row. A group without options (the mode not read yet) shows a
+  dash, dimmed, not an empty strip.
 
 ## Controls
 

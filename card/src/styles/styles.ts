@@ -873,29 +873,33 @@ dt {
    window the dialog is the one box that scrolls; nothing inside it does. Inline
    (beside the grid of Photos) it is the same viewer on the surface of its zone,
    without a box of its own. */
-dialog.media-viewer {
+/* The one modal of the card (ui/dialog.tsx): its box on the card's surface, the
+   one box that scrolls, with the dimmed page behind it and the fade of a box that
+   scrolls (as the zones'), here for the dialog, which is outside the zones. The
+   viewer and the settings sheet add their place and size. */
+dialog.modal-dialog {
   box-sizing: border-box;
-  width: min(56rem, calc(100vw - 48px));
   max-width: none;
-  max-height: calc(100dvh - 48px);
   padding: 0;
   border: 0;
-  border-radius: 12px;
   background: var(--card-background-color);
   color: var(--primary-text-color);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
   overflow: auto;
   overscroll-behavior: contain;
 }
-.media-viewer::backdrop {
+.modal-dialog::backdrop {
   background: rgba(0, 0, 0, 0.55);
 }
-/* The fade of a box that scrolls (as the zones'), here for the dialog, which is
-   outside the zones. */
-.media-viewer[data-scroll-name][data-more] {
+.modal-dialog[data-scroll-name][data-more] {
   ${FADE}
 }
-.viewer {
+dialog.media-viewer {
+  width: min(56rem, calc(100vw - 48px));
+  max-height: calc(100dvh - 48px);
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+}
+.viewer, .sheet {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -905,7 +909,7 @@ dialog > .viewer {
   min-height: 100%;
   padding: 16px;
 }
-.viewer-head {
+.viewer-head, .sheet-head {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -914,7 +918,7 @@ dialog > .viewer {
   flex: 1;
   min-width: 0;
 }
-.viewer-title h2 {
+.viewer-title h2, .sheet-head h2 {
   margin: 0;
   font-size: 16px;
   font-weight: 500;
@@ -2072,35 +2076,23 @@ button.setting-row {
   color: var(--secondary-text-color);
   font-size: 12px;
 }
-/* The settings sheet of a phone (ui/settings-sheet.tsx): a modal dialog from the
-   bottom, the width of the window and at most its height; it is the one box that
-   scrolls, its bottom edge fading while more lies below (as the viewer's). */
+/* The settings sheet of a phone (ui/settings-sheet.tsx): the modal dialog from the
+   bottom, the width of the window and at most its height; its box, scroll and
+   fade are the dialog's own (.modal-dialog), and so are its head and its
+   column (.sheet-head, .sheet, as the viewer's). */
 dialog.settings-sheet {
   position: fixed;
   inset: auto 0 0;
-  box-sizing: border-box;
   width: 100%;
-  max-width: none;
   max-height: 100vh;
   max-height: 100dvh;
   margin: 0;
-  padding: 0;
-  border: 0;
   border-radius: 16px 16px 0 0;
-  background: var(--card-background-color);
-  color: var(--primary-text-color);
-  overflow: auto;
-  overscroll-behavior: contain;
 }
 .settings-sheet::backdrop {
   background: rgba(0, 0, 0, 0.6);
 }
-.settings-sheet[data-scroll-name][data-more] {
-  ${FADE}
-}
 .sheet {
-  display: flex;
-  flex-direction: column;
   gap: 14px;
   box-sizing: border-box;
   padding: 8px max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
@@ -2112,15 +2104,15 @@ dialog.settings-sheet {
   border-radius: 2px;
   background: var(--divider-color);
 }
-.sheet-head {
-  display: flex;
-  align-items: center;
-}
 .sheet-head h2 {
   flex: 1;
+}
+.setting-empty {
   margin: 0;
-  font-size: 16px;
-  font-weight: 500;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--rr-tile);
+  color: var(--secondary-text-color);
 }
 .sheet .setting-group {
   gap: 6px;

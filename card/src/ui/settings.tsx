@@ -5,11 +5,13 @@
 // (ui/settings-sheet.tsx). The choice of one setting (`SettingChoice`: chips, or
 // the water slider) is shared by the rows and the sheet. What a choice sends is
 // `controls.choose` (data/controls.ts); the words and what is offered are data/settings.ts.
+import type { Ref } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Controls, PendingSetting, SettingKey } from '../data/controls';
 import { settingRows, settingsSummary, type RowId, type SettingGroup, type SettingRow } from '../data/settings';
 import type { CleaningPayload } from '../data/types';
 import type { Translate } from '../i18n';
+import { DASH } from '../format/values';
 import { Spinner } from './controls';
 import { focusIfLost, holdsFocus } from './focus';
 import { Icon } from './icon';
@@ -304,12 +306,15 @@ export function SettingChoice({
   name,
   disabled,
   pending,
+  heading,
   onChoose,
   onDraft,
 }: {
   group: SettingGroup;
   /** The name of the choice where it has no label of its own (the row's). */
   name: string;
+  /** What is written above it where that is more than its name (the sheet adds the value); its name for assistive technology stays. */
+  heading?: string;
   disabled: boolean;
   /** The option chosen that waits for the vacuum, if it is of this setting. */
   pending: string | null;
@@ -320,8 +325,11 @@ export function SettingChoice({
   const off = disabled || group.waiting;
   return (
     <div class={`setting-group${off ? ' off' : ''}${pending !== null ? ' pending' : ''}`}>
-      {group.label !== null && <span class="setting-group-label">{group.label}</span>}
-      {group.slider ? (
+      {(heading ?? group.label) !== null && <span class="setting-group-label">{heading ?? group.label}</span>}
+      {group.options.length === 0 ? (
+        // Nothing to choose from yet (the mode is not read): a dash, dimmed, not an empty strip.
+        <p class="setting-empty">{DASH}</p>
+      ) : group.slider ? (
         <WaterSlider group={group} name={group.label ?? name} disabled={off} onChoose={onChoose} onDraft={onDraft} pending={pending} />
       ) : (
         <div class="setting-options" role="group" aria-label={group.label ?? name} aria-disabled={off || undefined}>
@@ -364,12 +372,15 @@ export function SettingsLine({
   cleaning,
   t,
   disabled,
+  lineRef,
   onOpen,
 }: {
   cleaning: CleaningPayload;
   t: Translate;
   /** The settings wait: the rows would be dimmed. */
   disabled: boolean;
+  /** The element, for the card to tell whether the line is drawn (it is not on a wide card). */
+  lineRef?: Ref<HTMLElement>;
   onOpen(): void;
 }) {
   const head = [
@@ -380,11 +391,16 @@ export function SettingsLine({
     </span>,
   ];
   if (!cleaning.editable) {
-    return <div class="settings-line">{head}</div>;
+    return (
+      <div class="settings-line" ref={lineRef as Ref<HTMLDivElement>}>
+        {head}
+      </div>
+    );
   }
   return (
     <button
       type="button"
+      ref={lineRef as Ref<HTMLButtonElement>}
       class={`settings-line${disabled ? ' dim' : ''}`}
       aria-disabled={disabled || undefined}
       onClick={() => {

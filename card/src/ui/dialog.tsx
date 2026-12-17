@@ -124,7 +124,7 @@ export function ModalDialog({
   return (
     <dialog
       ref={dialogRef}
-      class={className}
+      class={className ? `modal-dialog ${className}` : 'modal-dialog'}
       aria-labelledby={labelledBy}
       data-scroll-name={scrollName}
       onPointerDown={(event) => {

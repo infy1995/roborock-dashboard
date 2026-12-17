@@ -102,7 +102,8 @@ export function SettingsSheet({
               return (
                 <div key={group.key} class="sheet-setting">
                   <SettingChoice
-                    group={{ ...group, label: labelOf(row, group, own ? pending : null, draft) }}
+                    group={group}
+                    heading={labelOf(row, group, own ? pending : null, draft)}
                     name={row.label}
                     disabled={controls.settingsDisabled}
                     pending={own ? pending.option : null}

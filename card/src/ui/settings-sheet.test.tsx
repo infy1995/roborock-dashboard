@@ -62,13 +62,31 @@ const chip = (text: string) =>
 const later = () => act(() => new Promise<void>((done) => setTimeout(done)));
 const close = () => act(() => sheet().querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click());
 
-/** An observer that reports the rows as not on screen, as a phone's `display: none` does. */
+/** An observer that reports the rows as not on screen, as a phone's `display: none` does, and the rest as drawn. */
 class Hidden {
   constructor(private readonly callback: IntersectionObserverCallback) {}
   observe() {
-    this.callback([{ isIntersecting: false } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+    const entry = { isIntersecting: false, boundingClientRect: { width: 10, height: 10 } };
+    this.callback([entry as IntersectionObserverEntry], this as unknown as IntersectionObserver);
   }
   disconnect() {}
+}
+
+/** An observer the test drives: it tells what it is told, to every element watched. */
+const watchers = new Set<(width: number) => void>();
+class Driven {
+  private report?: (width: number) => void;
+  constructor(private readonly callback: IntersectionObserverCallback) {}
+  observe() {
+    this.report = (width) => {
+      const entry = { isIntersecting: width > 0, boundingClientRect: { width, height: width } };
+      this.callback([entry as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+    };
+    watchers.add(this.report);
+  }
+  disconnect() {
+    watchers.delete(this.report!);
+  }
 }
 
 describe('the settings sheet', () => {
@@ -78,6 +96,7 @@ describe('the settings sheet', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    watchers.clear();
     document.body.replaceChildren();
   });
 
@@ -240,21 +259,62 @@ describe('the settings sheet', () => {
     expect(shown).toHaveBeenLastCalledWith(false);
   });
 
-  it('a tap on the line with the mode not read yet asks it once', async () => {
-    const ask = vi.fn();
-    await show(saros({ mode: null }), controlsOf(), { onAskMode: ask });
+  it('the mode not read yet: the groups without options show a dash, not an empty strip', async () => {
+    const unknown = saros({ mode: null });
+    const waiting = { ...unknown, settings: unknown.settings.map((one) => (one.key === 'passes' ? { ...one, options: [] } : one)) };
+    await show(waiting);
     await openSheet();
-    expect(ask).toHaveBeenCalledOnce();
-    expect(sheet().open).toBe(true);
     expect(texts(sheet(), '.setting-line')).toEqual(["The vacuum hasn't told the mode yet."]);
-    await close();
-    await later();
-    await again(saros(), controlsOf(), { onAskMode: ask });
-    await openSheet();
-    expect(ask).toHaveBeenCalledOnce();
+    // Mode and the passes wait, dimmed; no strip of chips without a chip.
+    expect([...sheet().querySelectorAll('.setting-options')].every((strip) => strip.children.length > 0)).toBe(true);
+    expect(texts(sheet(), '.setting-empty')).toEqual(['–']);
+    expect(sheet().querySelector('.setting-empty')!.closest('.setting-group')!.classList.contains('off')).toBe(true);
+    expect(texts(sheet(), '.setting-group-label')).toContain('Passes');
+    // The other groups work.
+    expect(chip('Quiet').getAttribute('aria-disabled')).toBeNull();
   });
 
-  it('Esc closes the sheet and the line stays', async () => {
+  it('a group without steps draws no slider', async () => {
+    const empty = saros();
+    await show({ ...empty, settings: empty.settings.map((one) => (one.key === 'water' ? { ...one, options: [] } : one)) });
+    await openSheet();
+    expect(sheet().querySelector('.setting-slider')).toBeNull();
+    expect(texts(sheet(), '.setting-empty')).toEqual(['–']);
+  });
+
+  it('the groups are named for assistive technology by the setting alone, the board label is for the eye', async () => {
+    await show();
+    await openSheet();
+    expect([...sheet().querySelectorAll('[role="group"]')].map((one) => one.getAttribute('aria-label'))).toEqual([
+      'Mode',
+      'Suction',
+      'Passes',
+      'Route',
+    ]);
+    const slider = sheet().querySelector('.setting-slider input')!;
+    expect(slider.getAttribute('aria-label')).toBe('Water');
+    expect(slider.getAttribute('aria-valuetext')).toBe('Low, 5');
+  });
+
+  it('the sheet closes when the card becomes wide, and the focus goes to the Mode row', async () => {
+    vi.stubGlobal('IntersectionObserver', Driven);
+    await show();
+    await openSheet();
+    expect(sheet().open).toBe(true);
+    // The Settings line is not drawn any more (the stylesheet hides it on a wide card).
+    await act(() => watchers.forEach((report) => report(0)));
+    await later();
+    expect(sheet().querySelector('.sheet')).toBeNull();
+    expect(sheet().open).toBe(false);
+    expect((document.activeElement as HTMLElement).textContent).toContain('Mode');
+    expect(document.activeElement!.classList.contains('setting-row')).toBe(true);
+    // A phone again: the line opens it as before.
+    await act(() => watchers.forEach((report) => report(10)));
+    await openSheet();
+    expect(sheet().open).toBe(true);
+  });
+
+  it('a browser that closes the sheet (Esc) leaves no content and the line', async () => {
     await show();
     await openSheet();
     sheet().close();
