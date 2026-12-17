@@ -119,11 +119,9 @@ the card does not have them yet, so a comparison skips them:
   editing full screen in `now-zones-fullscreen-phone`;
 - the station buttons of the Dock section (Empty the bin, Wash the mop, Stop
   drying): every `now-docked-*` board;
-- with the later controls: on a phone, Settings and What to clean below the
-  action row (`now-cleaning-phone`, `now-cleaning-section-narrow`,
-  `now-paused-phone`, `now-no-map-phone`, `now-docked-phone` and
-  `now-docked-zones-phone`), and `now-settings-sheet-phone` as a whole (the
-  settings sheet How to clean).
+- with the later controls: on a phone, What to clean below the action row
+  (`now-docked-phone` and `now-docked-zones-phone`); the Settings line and the
+  settings sheet How to clean (`now-settings-sheet-phone`) are built.
 
 ## The controls
 
@@ -276,7 +274,7 @@ guard.
 | [now-docked-zones-wide](now-docked-zones-wide.html) | Now docked, zones | 1440×900 | `long-clean`, panel | now |
 | [now-docked-zones-phone](now-docked-zones-phone.html) | Now docked, zones, phone | 390 wide | `long-clean`, card | now |
 | [now-cleaning-rooms-wide](now-cleaning-rooms-wide.html) | Now, cleaning, the rooms of the clean | 1440×900 | none | later |
-| [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 1800 wide (four screens of 390×844) | none | later |
+| [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 1800 wide (four screens of 390×844) | none for the guard (a board of four screens); compared by hand with `settings` and `settings-fails` (the notice), card 390 wide, the Settings line opened | now |
 | [now-settings-wide](now-settings-wide.html) | Now, the settings choice, wide and medium | 1440 wide | none for the guard (a board of many states); compared by hand with `settings` (made: a vacuum like the Saros, Vac & Mop), panel, its rows opened one by one; the other states by choices there and `settings-unknown`, `settings-readonly`, `settings-fails` (during a clean); the running rows `settings-cleaning` (the recorded clean, whose simulated vacuum has its own settings) | now |
 | [now-zones-fullscreen-phone](now-zones-fullscreen-phone.html) | Zones, full screen on a phone | 390×844 | none | later |
 | [now-controls-states-wide](now-controls-states-wide.html) | Now, the states of the controls | 1440 wide | none | later |

@@ -1,12 +1,13 @@
 // The cleaning settings of the Clean section on wide and medium screens: one
 // row per setting (Mode, Suction, Water, Passes and route), each opening its
-// choice right under it, one row at a time (the boards' now-settings-wide). The
-// choice of one setting (`SettingChoice`: chips, or the water slider) is shared
-// with the phone's settings sheet. What a choice sends is `controls.choose`
-// (data/controls.ts); the words and what is offered are data/settings.ts.
+// choice right under it, one row at a time (the boards' now-settings-wide). On a
+// phone the Settings line stands in their place and opens the sheet
+// (ui/settings-sheet.tsx). The choice of one setting (`SettingChoice`: chips, or
+// the water slider) is shared by the rows and the sheet. What a choice sends is
+// `controls.choose` (data/controls.ts); the words and what is offered are data/settings.ts.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Controls, PendingSetting, SettingKey } from '../data/controls';
-import { settingRows, type RowId, type SettingGroup, type SettingRow } from '../data/settings';
+import { settingRows, settingsSummary, type RowId, type SettingGroup, type SettingRow } from '../data/settings';
 import type { CleaningPayload } from '../data/types';
 import type { Translate } from '../i18n';
 import { Spinner } from './controls';
@@ -349,9 +350,53 @@ export function SettingChoice({
 }
 
 /** The value a row shows: the option chosen while it waits, else the value of the payload. */
-function rowValue(row: SettingRow, pending: PendingSetting | null): string {
+export function rowValue(row: SettingRow, pending: PendingSetting | null): string {
   const group = pending && row.groups.find((one) => one.key === pending.key);
   return group?.options.find((option) => option.value === pending!.option)?.text ?? row.value;
+}
+
+/**
+ * The Settings line of a phone, in the place of the rows: the settings in one
+ * line, a button that opens the sheet (`onOpen`). It waits (dimmed, opens
+ * nothing) as the rows do; a read-only vacuum shows the line without a button.
+ */
+export function SettingsLine({
+  cleaning,
+  t,
+  disabled,
+  onOpen,
+}: {
+  cleaning: CleaningPayload;
+  t: Translate;
+  /** The settings wait: the rows would be dimmed. */
+  disabled: boolean;
+  onOpen(): void;
+}) {
+  const head = [
+    <Icon key="icon" name="cleaningMode" size={20} />,
+    <span key="text" class="settings-line-text">
+      <span>{t('settings.line')}</span>
+      <span class="settings-line-summary">{settingsSummary(cleaning, t)}</span>
+    </span>,
+  ];
+  if (!cleaning.editable) {
+    return <div class="settings-line">{head}</div>;
+  }
+  return (
+    <button
+      type="button"
+      class={`settings-line${disabled ? ' dim' : ''}`}
+      aria-disabled={disabled || undefined}
+      onClick={() => {
+        if (!disabled) {
+          onOpen();
+        }
+      }}
+    >
+      {head}
+      <Icon name="next" size={20} />
+    </button>
+  );
 }
 
 /**

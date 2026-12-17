@@ -144,7 +144,20 @@ bubble over the thumb and the Water row show the step under it ("Medium, 15"),
 so that you can stop on the one you want; a drag that sends nothing (the
 vacuum's value changed meanwhile) shows the vacuum's value again. After a send
 the thumb stays on the step you chose until the vacuum answers. A tap on the option
-already chosen sends nothing. A phone does not show the settings yet.
+already chosen sends nothing.
+
+On a phone the Clean section has one line, **Settings**, in place of the rows,
+after the buttons: it names the settings in one line ("Vac & Mop, suction: max,
+water: 5, ×1"). A tap on it opens the sheet **How to clean** from the bottom of
+the screen, with every setting as a group of options (the same choices as the
+rows, the same water slider). A choice applies at once and the sheet stays open;
+the notice of a choice the vacuum did not take shows at the top of the sheet.
+While the vacuum is docked or idle, **Clean** at the bottom of the sheet starts
+a clean and closes it; during a clean the sheet has no Clean. Close, Esc or a tap
+beside the sheet close it, and the focus goes back to the Settings line. The line
+is dimmed and opens nothing while the rows would be; a vacuum whose settings the
+card cannot change shows the line without a way on. The card reads the mode while
+the sheet is open, as it does while the rows are on screen.
 
 - **SmartPlan** and **Customize** set suction, water, passes and route
   themselves: under Mode the card says so, and shows no other row.

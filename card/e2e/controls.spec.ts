@@ -1,6 +1,7 @@
 // The cleaning settings where only a browser can tell: how often the water
 // slider sends, by a drag of a real pointer and by real keys. What each row holds
-// and what a choice sends is in the unit tests (src/ui/settings.test.tsx).
+// and what a choice sends is in the unit tests (src/ui/settings.test.tsx), and the
+// sheet of a phone, which needs a real modal dialog.
 import type { Locator, Page } from '@playwright/test';
 import { expect, keepLog, openDemo, resize, test } from './card';
 
@@ -149,3 +150,60 @@ for (const [layout, px, lang] of [
     await expect(bubble).toHaveCount(0);
   });
 }
+
+// A phone shows the Settings line instead of the rows; it opens the sheet, a modal
+// dialog: the focus starts on Close, Tab stays inside it, Esc closes it and the
+// focus goes back to the line. The water slider is the same one as in the rows,
+// and its bubble is not cut by the sheet that scrolls.
+test('the settings sheet keeps the focus and closes with Esc', { tag: '@phone' }, async ({ page }) => {
+  const card = await openDemo(page, { state: 'settings' });
+  const line = card.locator('button.settings-line');
+  await expect(line).toBeVisible();
+  await expect(card.locator('.setting-rows')).toBeHidden();
+  const sheet = card.locator('dialog.settings-sheet');
+  await expect(sheet).toBeHidden();
+  await line.focus();
+  await page.keyboard.press('Enter');
+  await expect(sheet).toBeVisible();
+  // Modal: the page behind it is inert, which a dialog shown otherwise is not.
+  expect(await sheet.evaluate((dialog) => dialog.matches(':modal'))).toBe(true);
+  const close = sheet.getByRole('button', { name: 'Close' });
+  await expect(close).toBeFocused();
+  // Tab goes round inside the sheet (or out to the browser), never to the card behind it.
+  const behind = () =>
+    sheet.evaluate((dialog) => {
+      const active = (dialog.getRootNode() as ShadowRoot).activeElement;
+      return active !== null && !dialog.contains(active);
+    });
+  const count = await sheet.locator('button, input').count();
+  for (let key = 0; key < count + 2; key += 1) {
+    await page.keyboard.press('Tab');
+    expect(await behind()).toBe(false);
+  }
+  // The sheet from the bottom, the width of the window and no higher than it.
+  const box = (await sheet.boundingBox())!;
+  const view = page.viewportSize()!;
+  expect(box.width).toBe(view.width);
+  expect(box.y + box.height).toBe(view.height);
+  expect(box.height).toBeLessThanOrEqual(view.height);
+  // Its slider shows the bubble whole while it is dragged.
+  const slider = sheet.locator('.setting-slider input');
+  await slider.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = (await slider.boundingBox())!;
+  const at = (index: number) => x + 12 + ((width - 24) * index) / 29;
+  await page.mouse.move(at(4), y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at(29), y + height / 2, { steps: 4 });
+  const bubble = sheet.locator('.setting-bubble');
+  await expect(bubble).toHaveText(/, 30$/);
+  const shown = (await bubble.boundingBox())!;
+  const around = (await sheet.boundingBox())!;
+  expect(shown.x).toBeGreaterThanOrEqual(around.x);
+  expect(shown.x + shown.width).toBeLessThanOrEqual(around.x + around.width);
+  expect(shown.y).toBeGreaterThanOrEqual(around.y);
+  await page.mouse.move(at(4), y + height / 2, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await expect(line).toBeFocused();
+});

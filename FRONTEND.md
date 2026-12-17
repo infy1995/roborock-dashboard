@@ -321,7 +321,7 @@ Checking) and does not renumber this rule as 6. -->
     `ModalDialog` (`ui/dialog.tsx`: no other `<dialog>` in `ui/` or the panels), the one list of
     warnings and notices `WarningList` (`ui/warnings.tsx`), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
-    the rows and the phone's sheet), the ring and the button of the controls
+    the rows and the phone's sheet `SettingsSheet`), the ring and the button of the controls
     `Spinner` and `ActionButton` (`ui/controls.tsx`)
     and the focus and scroll helpers (`ui/focus.ts`, `ui/stick.ts`). When a panel needs something that
     another panel already shows, it is extracted into one shared component that
@@ -509,6 +509,17 @@ What the card does today, in every panel:
   never `disabled`, so that a focus on it stays. A push that takes the open row
   away (another mode) closes it, and a focus in it goes to the Mode row, what
   took its place; a push that keeps it keeps it open with its new options.
+- **The settings sheet** (phone, `ui/settings-sheet.tsx`): the Settings line
+  (`SettingsLine`: the name over the settings in one line) stands where the rows
+  stand on wide and medium cards, after the buttons; it is a button that opens the
+  sheet "How to clean", a modal `ModalDialog` from the bottom. The focus starts
+  on Close, Tab stays inside, Esc, Close and a tap beside it close it, and the
+  focus goes back to the Settings line. A choice sends and keeps the sheet open;
+  the notice of a setting stands at the top of the open sheet (it covers the
+  warnings); Clean at its bottom, only while docked or idle, sends and closes it.
+  The line waits (dimmed, `aria-disabled`) as the rows do; a read-only vacuum
+  shows it without a button or a way on, and opens nothing. The open sheet counts
+  as the rows on screen for the card's read of the mode.
 
 ## Controls
 
@@ -516,8 +527,9 @@ The card has the controls of the first path (start, pause, resume and the way to
 the dock and the station's actions, `card/src/ui/controls.tsx` and
 `card/src/data/controls.ts`) and, of the second path, the cleaning settings on
 wide and medium cards (the rows of `card/src/ui/settings.tsx`, their words, calls
-and read in `card/src/data/settings.ts`); the settings on a phone, rooms and
-zones come in later pull requests. These
+and read in `card/src/data/settings.ts`) and on a phone (the Settings line and its
+sheet, `card/src/ui/settings-sheet.tsx`); rooms and zones come in later pull
+requests. These
 are the rules of the controls, which the pull requests that add them keep; where each control stands is in
 [the boards' README](docs/design/card/README.md#the-controls).
 

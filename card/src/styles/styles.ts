@@ -1219,16 +1219,16 @@ dialog > .viewer {
   margin-inline: auto;
 }
 /* A warning: its icon (the ink of the warning) and its text, in the strong ink. */
-.now-warnings li {
+.now-warnings li, .sheet-notice li {
   display: flex;
   align-items: flex-start;
   gap: 10px;
   line-height: 20px;
 }
-.now-warnings li + li {
+.now-warnings li + li, .sheet-notice li + li {
   margin-top: 4px;
 }
-.now-warnings li > .icon {
+.now-warnings li > .icon, .sheet-notice li > .icon {
   flex: none;
   color: var(--rr-warning-ink);
 }
@@ -2029,6 +2029,107 @@ button.setting-row {
 }
 :is(.narrow, .split) .setting-rows {
   display: none;
+}
+/* The Settings line stands in the place of the rows on a phone: the icon, the
+   name over the settings in one line, and the way on. It waits, dimmed, as the
+   rows do; read-only it is the same without the way on. */
+.settings-line {
+  display: none;
+}
+:is(.narrow, .split) .settings-line {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 20px;
+  gap: 10px;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+:is(.narrow, .split) .settings-line > .icon:first-child {
+  color: var(--secondary-text-color);
+}
+:is(.narrow, .split) div.settings-line {
+  grid-template-columns: 24px minmax(0, 1fr);
+  cursor: default;
+}
+:is(.narrow, .split) .settings-line.dim {
+  opacity: 0.45;
+  cursor: default;
+}
+.settings-line-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.settings-line-summary {
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+/* The settings sheet of a phone (ui/settings-sheet.tsx): a modal dialog from the
+   bottom, the width of the window and at most its height; it is the one box that
+   scrolls, its bottom edge fading while more lies below (as the viewer's). */
+dialog.settings-sheet {
+  position: fixed;
+  inset: auto 0 0;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  max-height: 100vh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 16px 16px 0 0;
+  background: var(--card-background-color);
+  color: var(--primary-text-color);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.settings-sheet::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+.settings-sheet[data-scroll-name][data-more] {
+  ${FADE}
+}
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+  padding: 8px max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.sheet-grip {
+  align-self: center;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--divider-color);
+}
+.sheet-head {
+  display: flex;
+  align-items: center;
+}
+.sheet-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+}
+.sheet .setting-group {
+  gap: 6px;
+}
+.sheet .setting-line {
+  padding: 6px 0 0;
+}
+.sheet-clean {
+  height: 52px;
 }
 :is(.narrow, .split) .part-controls {
   padding: 0;
