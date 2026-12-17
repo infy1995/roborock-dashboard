@@ -1810,6 +1810,226 @@ dialog > .viewer {
 .station-action.station-stop {
   border-color: transparent;
 }
+/* The setting rows of the Clean section (ui/settings.tsx), above the buttons as
+   now-settings-wide draws them: rows of 44px, the icon, the label at the left
+   in the secondary colour, the value at the right, the chevron; a thin line
+   between rows; a row opens its choice under it. A row that waits is dimmed
+   (\`aria-disabled\`, never \`disabled\`); the pending one keeps its look and shows
+   its new value with the ring. Not on a phone yet. */
+.setting-rows {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 4px;
+}
+.setting-item + .setting-item {
+  border-top: 1px solid var(--divider-color);
+}
+.setting-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto 20px;
+  gap: 10px;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary-text-color);
+  font: inherit;
+  text-align: start;
+}
+/* The narrower List of a medium card (280px), as on the medium board. */
+.medium .setting-row {
+  grid-template-columns: 20px minmax(0, 1fr) auto 20px;
+  gap: 8px;
+}
+button.setting-row {
+  cursor: pointer;
+}
+.setting-row > .icon, .setting-label {
+  color: var(--secondary-text-color);
+}
+.setting-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+.setting-row[aria-busy='true'] .setting-value {
+  color: var(--secondary-text-color);
+}
+.setting-row[aria-disabled='true'] {
+  cursor: default;
+}
+.setting-row.dim,
+.setting-line.dim {
+  opacity: 0.45;
+}
+.setting-line {
+  margin: 0;
+  padding: 4px 0 8px 34px;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.setting-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0 12px;
+}
+/* The choice of one setting, shared with the phone's sheet: chips that wrap
+   onto more lines instead of shrinking, on the tile's tint; the pressed one a
+   little lighter. A group that waits is dimmed, the pending one is not. */
+.setting-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.setting-group.off:not(.pending) > :not(.setting-group-label) {
+  opacity: 0.45;
+}
+.setting-group-label {
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.setting-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--rr-tile);
+}
+.setting-option {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 64px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--secondary-text-color);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.setting-option[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--rr-card) 85%, var(--primary-text-color));
+  color: var(--primary-text-color);
+}
+.setting-option[aria-disabled='true'] {
+  cursor: default;
+}
+/* The water slider: a native range of the robot's steps, its track 8px on the
+   tile's tint, filled in the primary colour up to the thumb (24px), with the
+   app's marks under it, placed where the thumb's centre stands. */
+.setting-slider {
+  position: relative;
+  padding: 8px 12px 0;
+}
+.setting-slider input {
+  display: block;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.setting-slider input[aria-disabled='true'] {
+  cursor: default;
+}
+.setting-slider input::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--primary-color) calc(12px + (100% - 24px) * var(--fill)), var(--rr-tile) 0);
+}
+.setting-slider input::-moz-range-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--primary-color) calc(12px + (100% - 24px) * var(--fill)), var(--rr-tile) 0);
+}
+.setting-slider input::-webkit-slider-thumb {
+  width: 24px;
+  height: 24px;
+  margin-top: -8px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary-text-color);
+  -webkit-appearance: none;
+}
+.setting-slider input::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary-text-color);
+}
+/* Pressed by a pointer: the thumb has a ring of the primary colour, and a bubble
+   over its centre (as the marks are placed) shows the step it stands on. It lies
+   over what is above the track and takes no pointer. */
+.setting-slider.held input::-webkit-slider-thumb {
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary-color) 30%, transparent);
+}
+.setting-slider.held input::-moz-range-thumb {
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary-color) 30%, transparent);
+}
+/* No step to show (no value reported, or an old level outside the steps): no
+   fill and no thumb until it is moved; a press still lands where it is made. */
+.setting-slider.unset input::-webkit-slider-runnable-track {
+  background: var(--rr-tile);
+}
+.setting-slider.unset input::-moz-range-track {
+  background: var(--rr-tile);
+}
+.setting-slider.unset input::-webkit-slider-thumb {
+  opacity: 0;
+}
+.setting-slider.unset input::-moz-range-thumb {
+  opacity: 0;
+}
+.setting-bubble {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: calc(24px + (100% - 48px) * var(--fill));
+  /* Its point over the thumb slides from its left edge (step 1) to its right edge
+     (the last step), so that it never passes the ends of the slider. */
+  transform: translate(calc(var(--fill) * -100%), -100%);
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--rr-card) 85%, var(--primary-text-color));
+  color: var(--primary-text-color);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 50%);
+  pointer-events: none;
+}
+.setting-marks {
+  position: relative;
+  height: 18px;
+  margin: 4px 12px 0;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.setting-marks span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+:is(.narrow, .split) .setting-rows {
+  display: none;
+}
 :is(.narrow, .split) .part-controls {
   padding: 0;
   background: none;

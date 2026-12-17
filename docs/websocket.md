@@ -591,7 +591,27 @@ integration asks that `get_status` at most once per vacuum in 10 seconds,
 answered or not: a control that needs it sooner after a read that brought none
 is `busy`. The mode and the values a control goes by are those of the newest
 source: that answer until core's next successful update or a control's send, else core's
-status; the card shows the same. The vac then mop button answers `ok` and sends
+status. The `cleaning` of the live payload shows the values of the newest of
+three: that answer, core's last successful update, and the values a control
+just set. It has no 10 seconds limit. Once a control's commands went through
+(also the ones of a `partial` answer), `cleaning` shows the values they set at
+once, in one push with the sequence. Each of them stays until our next answer,
+until core shows a new value of that setting, or at the latest until core's
+second update after the send: normally its read-back, or core's next poll (30 s
+to 1 min) when no push came before the read-back. The first update, a push
+that changed only another setting, keeps it. A setting whose new value core
+showed after its command went (also a single setting, before the command's
+answer) shows core's value. If the second update comes before
+a delayed read-back, a value the robot did take can show core's old one until
+that read-back arrives. `read_cleaning` answers the same
+`cleaning` that the push carries. A robot with the water slider pushes an old water level (201-203,
+208) after a change of any setting, in every mode with water, which core
+keeps until its next status read: `cleaning` then keeps the water shown before
+(no water row and no mode if none was seen, or if it was off: the level says
+the water is on now), and a mode button first reads
+the robot's status (as for the sequence, within the same 10 seconds limit).
+This goes when Home Assistant ships python-roborock 7.29.1, which drops such a
+push. The vac then mop button answers `ok` and sends
 nothing, with no read-back, when that answer (not core's status) shows the
 robot in vac then mop already, as the app does; every other mode button always
 sends, also for the mode the robot seems to be in. The commands
@@ -644,8 +664,13 @@ by itself, on an update, a reconnect or a reload.
 ```
 
 Asks for the cleaning settings with the robot's cleaning sequence (vac then
-mop or not), which core's status does not hold. The card sends it as it shows
-the settings. On a robot with vac then mop the integration reads it with one
+mop or not), which core's status does not hold. The card sends it on a robot
+with vac then mop only, while it shows the settings: when they come on screen,
+on a change of the settings or of core's vacuum state that it sees, and on a
+user's tap on the mode it does not know yet, never while
+a control of its own is pending and never two at once: a change seen while one
+is in flight is dropped, not read after it (the next change reads again), and a
+tap then waits for it and asks once if it told no mode. On a robot with vac then mop the integration reads it with one
 `get_status` (read-only), unless it was asked in the last 10 seconds, answered
 or not; it waits
 for a request of its own in flight, like a control, but abandons none and is

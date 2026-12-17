@@ -83,6 +83,8 @@ export default defineConfig(({ command }) => ({
         'src/ui/controls.tsx': CRITICAL,
         // The line that stands in Stage where there is no map, shared by Now and History.
         'src/ui/no-map-line.tsx': CRITICAL,
+        // The setting rows and the one choice of a setting, shared by the rows and the sheet.
+        'src/ui/settings.tsx': CRITICAL,
       },
     },
   },

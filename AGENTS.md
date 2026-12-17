@@ -51,10 +51,19 @@ state of a board says so (FRONTEND rule 10).
 - `python-roborock` is the copy core ships. Reads are read-only `get_*`
   commands, among them `get_clean_record_map` with a record's start time, which
   reads the map of a past clean and changes nothing of core's own map, and, when
-  the card shows the cleaning settings, our own `get_status` for the cleaning
-  sequence (`seq_type`, vac then mop), which core's status lacks: no timer, at
+  the card shows the cleaning settings: as they come on screen, on a change of
+  the settings or of core's vacuum state the card sees, on a user's tap on the
+  mode not read yet, and while a user's tap waits for it, our own `get_status`
+  for the cleaning
+  sequence (`seq_type`, vac then mop), which core's status lacks, and for the
+  water of a mode button while core's status holds an old level that a slider
+  model pushed: no timer, at
   most one per vacuum every 10 s, answered or not, in the control slot, and
-  gone once core ships a `python-roborock` that reads it. Writes are only the
+  gone once core ships a `python-roborock` that reads it (the water: 7.29.1,
+  which drops such a push and reads the status back about 1 s later; until
+  then our layer only drops that level for display, without a read: the card
+  shows the water seen before, or no water row when none was seen or it was
+  off). Writes are only the
   allowlisted commands of `control.py`, each pinned with its builder in
   `tests/integration/test_control.py` and `tests/sim/commands.py`. A new write
   command or a new action needs the owner's yes on its row and its

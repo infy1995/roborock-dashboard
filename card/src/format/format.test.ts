@@ -338,10 +338,10 @@ describe('detail lines', () => {
   it('names a water level of the slider', () => {
     const values = { '3': 4, '4': 35, '5': 0 };
     expect(detail('segment_clean_start', values)).toBe(
-      'Vac & Mop, suction: max, mop: level 15 (medium), route: standard',
+      'Vac & Mop, suction: max, mop: medium, 15, route: standard',
     );
     expect(detail('segment_clean_start', values, pl)).toBe(
-      'Odkurzanie i mopowanie, tryb ssania: maksymalny, mop: poziom 15 (średni), tryb trasy: standardowy',
+      'Odkurzanie i mopowanie, tryb ssania: maksymalny, mop: średni, 15, tryb trasy: standardowy',
     );
   });
 
@@ -360,9 +360,9 @@ describe('detail lines', () => {
     [47, 27, 'high'],
     [48, 28, 'extreme'],
     [50, 30, 'extreme'],
-  ])('names water %i as level %i (%s)', (value, level, name) => {
+  ])('names water %i as step %i of %s', (value, level, name) => {
     expect(detail('segment_clean_start', { '4': value })).toBe(
-      `Vac & Mop, mop: level ${level} (${name})`,
+      `Vac & Mop, mop: ${name}, ${level}`,
     );
   });
 
@@ -376,7 +376,7 @@ describe('detail lines', () => {
     [48, 'bardzo duży'],
   ])('names the range of water %i in Polish', (value, name) => {
     expect(detail('segment_clean_start', { '4': value }, pl)).toBe(
-      `Odkurzanie i mopowanie, mop: poziom ${value - 20} (${name})`,
+      `Odkurzanie i mopowanie, mop: ${name}, ${value - 20}`,
     );
   });
 
@@ -468,19 +468,19 @@ describe('detail lines', () => {
     );
     const kuchnia = { '2': 3, '421': 0, '3': 4, '4': 25, '5': 0, '6': 1, '422': 14 };
     expect(detail('segment_clean_start', kuchnia)).toBe(
-      'Vac & Mop, suction: max, mop: level 5 (low), route: standard, passes: 1',
+      'Vac & Mop, suction: max, mop: low, 5, route: standard, passes: 1',
     );
     expect(detail('segment_clean_start', kuchnia, pl)).toBe(
-      'Odkurzanie i mopowanie, tryb ssania: maksymalny, mop: poziom 5 (niski), ' +
+      'Odkurzanie i mopowanie, tryb ssania: maksymalny, mop: niski, 5, ' +
         'tryb trasy: standardowy, przejścia: 1',
     );
     for (const id of [6, 1]) {
       const room = { ...kuchnia, '2': id, '6': 2 };
       expect(detail('segment_clean_start', room)).toBe(
-        'Vac & Mop, suction: max, mop: level 5 (low), route: standard, passes: 2',
+        'Vac & Mop, suction: max, mop: low, 5, route: standard, passes: 2',
       );
       expect(detail('segment_clean_start', room, pl)).toBe(
-        'Odkurzanie i mopowanie, tryb ssania: maksymalny, mop: poziom 5 (niski), ' +
+        'Odkurzanie i mopowanie, tryb ssania: maksymalny, mop: niski, 5, ' +
           'tryb trasy: standardowy, przejścia: 2',
       );
     }
@@ -495,10 +495,10 @@ describe('detail lines', () => {
   it('names mop only with its settings', () => {
     const values = { '3': 5, '4': 25, '5': 0 };
     expect(detail('segment_clean_start', values)).toBe(
-      'Mop, suction: off (mop only), mop: level 5 (low), route: standard',
+      'Mop, suction: off (mop only), mop: low, 5, route: standard',
     );
     expect(detail('segment_clean_start', values, pl)).toBe(
-      'Mopowanie, tryb ssania: wyłączony (tylko mopowanie), mop: poziom 5 (niski), ' +
+      'Mopowanie, tryb ssania: wyłączony (tylko mopowanie), mop: niski, 5, ' +
         'tryb trasy: standardowy',
     );
   });
@@ -549,12 +549,12 @@ describe('settings steps', () => {
   it('words the three steps of a real clean as the app does, in Polish', () => {
     expect(label('parameter_set', mode, pl)).toBe('Ręczna zmiana trybu sprzątania');
     expect(detail(mode, pl)).toBe(
-      'Odkurzanie i mopowanie, tryb ssania: zrównoważony, mop: poziom 5 (niski), ' +
+      'Odkurzanie i mopowanie, tryb ssania: zrównoważony, mop: niski, 5, ' +
         'tryb trasy: standardowy',
     );
     expect(label('parameter_set', params, pl)).toBe('Ręczna zmiana mocy ssania i ilości wody');
     expect(detail(params, pl)).toBe(
-      'Tryb ssania: maksymalny, mop: poziom 5 (niski), tryb trasy: standardowy',
+      'Tryb ssania: maksymalny, mop: niski, 5, tryb trasy: standardowy',
     );
     expect(label('parameter_set', count, pl)).toBe('Ręczna zmiana liczby przejść');
     expect(detail(count, pl)).toBe('Przejścia: 2');
@@ -562,9 +562,9 @@ describe('settings steps', () => {
 
   it('words them in English', () => {
     expect(label('parameter_set', mode)).toBe('Switch cleaning mode manually');
-    expect(detail(mode)).toBe('Vac & Mop, suction: balanced, mop: level 5 (low), route: standard');
+    expect(detail(mode)).toBe('Vac & Mop, suction: balanced, mop: low, 5, route: standard');
     expect(label('parameter_set', params)).toBe('Switch suction power and water flow manually');
-    expect(detail(params)).toBe('Switch to suction: max, mop: level 5 (low), route: standard');
+    expect(detail(params)).toBe('Switch to suction: max, mop: low, 5, route: standard');
     expect(label('parameter_set', count)).toBe('Switch cleaning count manually');
     expect(detail(count)).toBe('Switch to 2 time(s)');
   });
@@ -604,8 +604,8 @@ describe('settings steps', () => {
     ],
     [
       { '212': 0x10192, '213': 0x10195, '6': 2 },
-      'Mop, suction: off (mop only), mop: level 5 (low), route: standard, passes: 2',
-      'Mopowanie, tryb ssania: wyłączony (tylko mopowanie), mop: poziom 5 (niski), ' +
+      'Mop, suction: off (mop only), mop: low, 5, route: standard, passes: 2',
+      'Mopowanie, tryb ssania: wyłączony (tylko mopowanie), mop: niski, 5, ' +
         'tryb trasy: standardowy, przejścia: 2',
     ],
   ])('names the flow of %j with its settings', (values, english, polish) => {
@@ -615,16 +615,16 @@ describe('settings steps', () => {
 
   it('adds the passes to new settings, and leaves out 0', () => {
     expect(detail({ ...mode, '6': 2 })).toBe(
-      'Vac & Mop, suction: balanced, mop: level 5 (low), route: standard, passes: 2',
+      'Vac & Mop, suction: balanced, mop: low, 5, route: standard, passes: 2',
     );
     expect(detail({ ...mode, '6': 0 })).toBe(
-      'Vac & Mop, suction: balanced, mop: level 5 (low), route: standard',
+      'Vac & Mop, suction: balanced, mop: low, 5, route: standard',
     );
     expect(detail({ ...params, '6': 1 }, pl)).toBe(
-      'Tryb ssania: maksymalny, mop: poziom 5 (niski), tryb trasy: standardowy, przejścia: 1',
+      'Tryb ssania: maksymalny, mop: niski, 5, tryb trasy: standardowy, przejścia: 1',
     );
     expect(detail({ ...params, '6': 0 })).toBe(
-      'Switch to suction: max, mop: level 5 (low), route: standard',
+      'Switch to suction: max, mop: low, 5, route: standard',
     );
   });
 
@@ -642,7 +642,7 @@ describe('settings steps', () => {
     expect(detail({ '3': 4 })).toBe('Switch to suction: max');
     expect(detail({ '3': 4, '6': 2 })).toBe('Switch to suction: max, passes: 2');
     expect(detail({ '4': 35, '5': 0 }, pl)).toBe(
-      'Mop: poziom 15 (średni), tryb trasy: standardowy',
+      'Mop: średni, 15, tryb trasy: standardowy',
     );
   });
 

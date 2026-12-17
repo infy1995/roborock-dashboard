@@ -123,6 +123,69 @@ The notice goes when the vacuum's state changes or the connection comes back.
 The buttons follow the state that core reports, which it refreshes after a call
 and then on its own schedule, so a button may take a little while to change.
 
+#### Cleaning settings
+
+On a wide or medium card, the Clean section starts with the cleaning settings,
+one row each, as the Roborock app offers them for your vacuum and its current
+mode: **Mode**, **Suction**, **Water** and **Passes and route** (only Route
+where the vacuum does not keep its passes, or only Passes where it has no
+route). Each row names its value ("Max", "Low, 5", "×1, standard"). A tap on a
+row opens its choice right under it, one row at a time, and a tap on an option
+applies it at once: the card sends it to the vacuum through the integration's
+control command, and nothing is sent before you tap. The water of a vacuum with
+the app's slider is a slider of 30 steps with the marks 5, 15 and 25: a drag
+sends the step where you let go. While the vacuum reports no water level, or
+an old level outside the slider, the slider shows no thumb and no fill: drag
+it, or click a step past the first one (with no level reported, a click on the
+first step chooses nothing; with an old level it chooses step 1). With
+the keyboard, arrows move it and the step is sent a second after the last key,
+or at once on Enter or when the slider loses the focus. While you drag it, a
+bubble over the thumb and the Water row show the step under it ("Medium, 15"),
+so that you can stop on the one you want; a drag that sends nothing (the
+vacuum's value changed meanwhile) shows the vacuum's value again. After a send
+the thumb stays on the step you chose until the vacuum answers. A tap on the option
+already chosen sends nothing. A phone does not show the settings yet.
+
+- **SmartPlan** and **Customize** set suction, water, passes and route
+  themselves: under Mode the card says so, and shows no other row.
+- A vacuum with **Vac followed by Mop** reports that mode like Vac & Mop, so
+  while the settings are shown the card asks the vacuum for its mode (a read,
+  which changes nothing): when they come on screen, when a setting changes and
+  when core's state of the vacuum changes. Until the vacuum has told the mode,
+  Mode shows a dash and "The vacuum hasn't told the mode yet.", it and the
+  passes cannot be changed, and the other rows work. A tap on Mode or on that
+  line asks the vacuum once more; if it answers busy or not at all, Mode stays
+  as it was: tap again a little later. A tap on Mode while the card reads the
+  mode on its own waits for that read and asks once more only if it did not tell
+  the mode. A choice tapped while a read runs waits for it and is then sent
+  once. A tap right after "The vacuum hasn't told
+  the mode yet." or while another open card reads the mode may be told the
+  vacuum is busy: tap again. A mode changed in the app that changes no value
+  shows at the next change the card sees.
+- The passes of a vacuum that does not keep them (it takes them with each clean)
+  are not shown: they come with the choice of rooms and zones.
+- A choice waits (a ring turns in its row, with the new value) until the
+  vacuum's value changes, at most 10 seconds after the vacuum answered. While it
+  waits, the other rows, Clean, Resume and the Dock's buttons are off; Pause and
+  the way to the dock stay on, and a pending start or dock action keeps the
+  rows off too. The rows are also off, dimmed, while the robot updates, builds
+  a map or is in an error (then the section shows them above its note); dock
+  work, a clean and a pause change nothing.
+- When the vacuum does not take a choice, a notice in the warnings says what
+  happened: "The vacuum didn't confirm the new suction; it may have changed
+  it.", "The vacuum is busy, try again.", "The vacuum can't change this setting
+  now." (in a state where the robot refuses settings, for example while it is
+  driven by hand), or, for a mode whose values went partly through, "Changed:
+  Suction. Not confirmed: Water and route.". The card sends nothing again. The
+  notice shows also when the value changed meanwhile, and goes with the next
+  choice of a setting or tap of a button, or when the vacuum's state changes or
+  the connection comes back; the answer to a choice that a newer tap followed
+  gives none.
+- A mode button also sends the suction, water and route you last had in a
+  regular mode, as the app does, so that a mode comes back with them. The card
+  keeps them in memory only.
+- A vacuum whose settings cannot be changed shows the rows as values only.
+
 ### Warnings
 
 Warnings come first: at the top of the list, and at the top of the page on a
@@ -161,10 +224,9 @@ The robot reports far more steps than are worth reading, so the card follows
 what the Roborock app shows. It also points out problems, marked in your theme's
 warning colour (darker in a light theme, so that it can be read): a robot error
 by name, a mop wash that did not finish with the reason, and a skipped room. Some steps carry a second line, such as the mop wash
-mode or the settings of a clean or a room. The mop water of a room shows as a
-level of the robot's slider with its range name, for example "level 15
-(medium)", as the app's settings panel names it; a value outside the slider
-shows its name or its number. A mop wash mode the app does not name gets no second line.
+mode or the settings of a clean or a room. The mop water of a room shows as its
+range name and the step of the robot's slider, for example "low, 5", as the
+setting rows name it; a value outside the slider shows its name or its number. A mop wash mode the app does not name gets no second line.
 A change of settings during a clean names what changed, as the app does: the
 cleaning mode (for example "Vac & Mop" or "SmartPlan"), the suction, mop and
 route it switched to, or the number of passes, and whether it was changed by
@@ -769,5 +831,6 @@ Settings > Dashboards > Resources.
 Features arrive in later versions. Planned, not available yet:
 
 - reset buttons for the parts (from the core integration) and more statistics;
-- later, more controls (the dock's actions, cleaning modes, rooms and zones),
-  each as its own reviewed step.
+- the cleaning settings on a phone;
+- later, more controls (rooms and zones, with their passes), each as its own
+  reviewed step.

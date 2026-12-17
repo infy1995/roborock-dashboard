@@ -1,7 +1,8 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { deletePhoto, requestObstaclePhoto, updatePhoto } from '../data/client';
-import { mapName, roomShown, useControls } from '../data/controls';
+import { mapName, roomShown, useControls, type LastValues } from '../data/controls';
+import { rememberLast, useCleaningRead } from '../data/settings';
 import { vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, usePastMap, usePhotos, useRecord } from '../data/hooks';
@@ -41,6 +42,8 @@ export interface CardMemory {
    * another tab is open or the card shows another vacuum.
    */
   photoChanges: Map<string, PhotoChanges>;
+  /** The suction, water and route of the last regular mode, by vacuum, in memory only: a mode button sends them. */
+  last: Map<string, LastValues>;
 }
 
 export const newCardMemory = (): CardMemory => ({
@@ -50,7 +53,11 @@ export const newCardMemory = (): CardMemory => ({
   pastMapShape: {},
   pastMapZoom: { places: new Map(), volatile: true },
   photoChanges: new Map(),
+  last: new Map(),
 });
+
+/** States of the vacuum without the settings: none is known, or core cannot reach it. */
+const NO_STATE: ReadonlySet<string> = new Set(['unavailable', 'unknown', '']);
 
 /** Those of one vacuum, new the first time. */
 function photoChangesOf(memory: CardMemory, entityId: string): PhotoChanges {
@@ -150,6 +157,25 @@ export function Shell(props: {
   const room = ready && roomShown(props.state, ready) ? cleanTarget(ready, t).room : null;
   const stateWords = capitalize(props.stateText);
   const pillText = room ? t('header.state_room', { state: stateWords, room }) : stateWords;
+  // The cleaning settings: none with the controls off, and none, nor a read,
+  // while the vacuum has no state or core cannot reach it.
+  const controlsOn = props.controls !== false;
+  const stated = !NO_STATE.has(props.state);
+  const [settingsOnScreen, setSettingsOnScreen] = useState(false);
+  const busy = useRef(false);
+  const read = useCleaningRead(
+    hass,
+    entityId,
+    ready,
+    hass.states[entityId],
+    settingsOnScreen,
+    controlsOn && stated && props.state !== 'error',
+    () => busy.current,
+  );
+  const cleaning = stated ? read.cleaning : null;
+  useEffect(() => {
+    memory.last.set(entityId, rememberLast(memory.last.get(entityId) ?? {}, cleaning));
+  }, [cleaning, entityId]);
   const buttons = useControls(
     hass,
     entityId,
@@ -158,7 +184,9 @@ export function Shell(props: {
     t,
     epoch,
     facts.station,
+    { cleaning, reading: read.reading, last: () => memory.last.get(entityId) ?? {} },
   );
+  busy.current = buttons.busy;
   const map = mapName(hass, entityId, ready?.map_entity);
 
   const data: DashboardData = {
@@ -200,6 +228,9 @@ export function Shell(props: {
         : {
             ...buttons,
             cleanLabel: map === null ? t('controls.clean') : t('controls.clean_map', { map }),
+            cleaning,
+            settingsShown: setSettingsOnScreen,
+            askMode: read.ask,
           },
     photoChanges: photoChangesOf(memory, entityId),
   };

@@ -226,7 +226,16 @@ function NowZones(
             t={t}
             memory={data.photoChanges}
           />
-          {data.controls && <ControlsSection controls={data.controls} clean={data.controls.cleanLabel} t={t} />}
+          {data.controls && (
+            <ControlsSection
+              controls={data.controls}
+              clean={data.controls.cleanLabel}
+              cleaning={data.controls.cleaning}
+              onShown={data.controls.settingsShown}
+              onAskMode={data.controls.askMode}
+              t={t}
+            />
+          )}
           {cleaning ? (
             <ThisClean live={live} facts={data.facts} state={data.stateText} t={t} language={language} />
           ) : (

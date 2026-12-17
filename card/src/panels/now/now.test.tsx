@@ -838,7 +838,13 @@ describe('the controls in Now', () => {
       blocked: false,
       notice,
       press: vi.fn(),
+      pendingSetting: null,
+      settingsDisabled: false,
+      choose: vi.fn(),
       cleanLabel: 'Clean: whole home',
+      cleaning: null,
+      settingsShown: vi.fn(),
+      askMode: vi.fn(),
     },
   });
 

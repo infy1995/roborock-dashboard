@@ -219,12 +219,23 @@ const WATER_RANGE_NAMES = [
   'water_range.7',
 ] as const;
 
-/** The mop water of a room: a level of the slider, else the value's name or number. */
+/** Whether a water value is a level of the robot's slider (the code less 200). */
+export function isWaterLevel(value: number): boolean {
+  return Number.isInteger(value) && value >= FIRST_WATER_VALUE && value <= LAST_WATER_VALUE;
+}
+
+/** The step of the slider a water level is (1 to 30). */
+export const waterStep = (value: number): number => value - WATER_VALUE_OFFSET;
+
+/**
+ * The mop water: a level of the slider by its range name and step ("low, 5", as
+ * the setting rows word it too), else the value's name or number.
+ */
 export function waterText(value: number, t: Translate): string {
-  if (!Number.isInteger(value) || value < FIRST_WATER_VALUE || value > LAST_WATER_VALUE) {
+  if (!isWaterLevel(value)) {
     return valueText('water', value, t);
   }
-  const level = value - WATER_VALUE_OFFSET;
+  const level = waterStep(value);
   const range = WATER_RANGE_ENDS.findIndex((end) => level <= end);
   return t('format.water_level', { level, name: t(WATER_RANGE_NAMES[range]) });
 }

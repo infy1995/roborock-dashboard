@@ -3,6 +3,8 @@
 export interface HassEntity {
   entity_id: string;
   state: string;
+  /** When its state or attributes last changed (ISO text), as Home Assistant gives it. */
+  last_updated?: string;
   attributes: {
     friendly_name?: string;
     entity_picture?: string;

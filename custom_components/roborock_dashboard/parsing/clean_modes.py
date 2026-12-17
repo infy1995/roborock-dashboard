@@ -79,6 +79,7 @@ __all__ = [
     "has_vac_then_mop",
     "is_mode_customized",
     "is_smart_mode_set",
+    "is_unresolvable_water_level",
     "parse_clean_status",
     "product_nickname",
 ]
@@ -1121,6 +1122,32 @@ def get_cleaning_settings(  # noqa: PLR0913 - the robot's values, by name
         modes=tuple(get_app_modes(features)),
         settings=rows,
         passes_stored=stored,
+    )
+
+
+# Non-slider codes that a slider model reports as its water (custom, smart mode).
+_WATER_MODE_CODES_KEPT: Final = frozenset(
+    {WaterModes.CUSTOMIZED.code, WaterModes.SMART_MODE.code}
+)
+
+
+def is_unresolvable_water_level(code: int | None, features: CleanModeFeatures) -> bool:
+    """Whether a water code of core's status is one a slider model cannot name.
+
+    A slider model pushes the old levels (201-203, 208) after a change, while
+    its ``get_status`` returns slider codes (200, 221-250): the pushed code is
+    not its water. Kept: off, smart water, smart mode, custom and the slider,
+    and the custom water flow (207) where the model has it. The rule of
+    python-roborock 7.29.1 (its pull request 1067), which drops such a push;
+    this goes when core ships it.
+    """
+    if code is None or not features.is_water_slide_mode_supported:
+        return False
+    if code in _WATER_MODE_CODES_KEPT or _slide_mode(code) is not None:
+        return False
+    return not (
+        code == WaterModes.CUSTOM.code
+        and features.is_custom_water_box_distance_supported
     )
 
 

@@ -39,6 +39,7 @@ from .parsing.clean_modes import (
     get_mode_button_commands,
     get_setting_options,
     has_vac_then_mop,
+    is_unresolvable_water_level,
 )
 from .source import ControlAnswerError, ControlFeatures, ControlTimeout
 from .util import short_id
@@ -142,6 +143,14 @@ class ControlRefused(Exception):
 
 class SequenceNeeded(Exception):
     """A rule needs the robot's cleaning sequence, which is not known now."""
+
+
+class WaterNeeded(SequenceNeeded):
+    """A rule needs the robot's water: core's status holds an old level.
+
+    The same read as for the sequence (our own ``get_status``). Goes with
+    ``is_unresolvable_water_level`` when core ships python-roborock 7.29.1.
+    """
 
 
 class AlreadySet(Exception):
@@ -248,10 +257,11 @@ def _build_set_setting(
     option that the current mode does not offer (``not_offered``). Allowed
     during a clean, a pause and the dock's work. What needs no robot is checked
     before the cleaning sequence is asked for. The values are those of our own
-    ``get_status`` when it was just asked, else core's. The vac then mop button
-    sends nothing (``AlreadySet``) only when that answer shows the robot in vac
-    then mop; any other mode button always sends, also the mode the robot
-    seems to be in (the same values again change nothing).
+    ``get_status`` when it was just asked, else core's; a mode button reads the
+    robot first while core's water is an old level (``WaterNeeded``). The vac
+    then mop button sends nothing (``AlreadySet``) only when that answer shows
+    the robot in vac then mop; any other mode button always sends, also the
+    mode the robot seems to be in (the same values again change nothing).
     """
     features = context.features.clean_modes
     setting = cast(str, data["setting"])
@@ -262,6 +272,15 @@ def _build_set_setting(
     if has_vac_then_mop(features) and sequence is None:
         raise SequenceNeeded
     answer = context.answer
+    if (
+        setting == "mode"
+        and answer is None
+        and is_unresolvable_water_level(water, features)
+    ):
+        # Core's status holds an old level the robot pushed, not its water: a
+        # mode button would keep the wrong step (a single setting does not use
+        # the water, and the mode is told the same). Read the robot first.
+        raise WaterNeeded
     if answer is not None:
         fan, water, route = answer.fan_power, answer.water_box_mode, answer.mop_mode
         if fan is None:
@@ -415,18 +434,22 @@ async def _async_run(
         return commands
     done = 0
     manager.forget_clean_values()
+    # Core's codes just before each command that went through.
+    befores: list[dict[str, int | None]] = []
     for name, params in commands:
         progress.sent = True
+        before = manager.core_setting_codes()
         outcome = await _async_send(manager, action, name, params)
         if outcome is not None:
             break
+        befores.append(before)
         done += 1
     else:
-        _note_sequence(manager, commands, done)
+        _note_control(manager, commands, befores)
         _read_back(manager, action)
         _LOGGER.debug("Control %s of %s: ok", action, short)
         return ControlResult("ok")
-    _note_sequence(manager, commands, done)
+    _note_control(manager, commands, befores)
     if done == 0:
         return ControlResult(outcome)
     _read_back(manager, action)
@@ -479,6 +502,25 @@ def _settings_of(commands: list[RobotCommand]) -> tuple[PartialSetting, ...]:
     return tuple(key for key in _PARAM_KEYS.values() if key in found)
 
 
+def _sent_values(commands: list[RobotCommand]) -> dict[str, int]:
+    """The codes that commands the robot took set: fan, water, route, passes.
+
+    From the parameters as ``_settings_of`` reads them; a single setting's
+    command carries its code first, the passes come as ``repeat``.
+    """
+    values: dict[str, int] = {}
+    for name, params in commands:
+        single = _COMMAND_KEYS.get(name)
+        for item in params if isinstance(params, list) else [params]:
+            if single is not None and type(item) is int:
+                values[single] = item
+            elif isinstance(item, dict):
+                for param, key in (*_PARAM_KEYS.items(), ("repeat", "passes")):
+                    if type(item.get(param)) is int:
+                        values[key] = item[param]
+    return values
+
+
 async def _async_build(
     manager: VacuumManager, rule: CommandRule, data: Mapping[str, object]
 ) -> list[RobotCommand] | ControlResult:
@@ -490,15 +532,14 @@ async def _async_build(
     action = rule.action
     short = short_id(manager.duid)
     commands = _build(manager, rule, data)
-    if commands is None:
+    if isinstance(commands, str):
         # Read the cleaning sequence (one ``get_status``), then build again.
         if manager.status_asked_recently:
             _LOGGER.debug(
-                "Control %s of %s: busy (cleaning sequence asked less than %s s "
-                "ago, no sequence known)",
+                "Control %s of %s: busy (%s)",
                 action,
                 short,
-                SEQUENCE_FRESH_SECONDS,
+                _ASKED_RECENTLY[commands] % SEQUENCE_FRESH_SECONDS,
             )
             return ControlResult("busy")
         try:
@@ -519,7 +560,7 @@ async def _async_build(
             )
             return ControlResult("unavailable")
         commands = _build(manager, rule, data)
-        if commands is None:
+        if isinstance(commands, str):
             _LOGGER.debug(
                 "Control %s of %s: refused (robot_busy: no cleaning sequence)",
                 action,
@@ -527,6 +568,28 @@ async def _async_build(
             )
             return ControlResult("refused", "robot_busy")
     return commands
+
+
+def _note_control(
+    manager: VacuumManager,
+    commands: list[RobotCommand],
+    befores: list[dict[str, int | None]],
+) -> None:
+    """Show what the commands that went through set, in one push.
+
+    ``befores`` holds core's codes just before each of them went. The values
+    and the sequence are noted first, then the card's settings are built once,
+    so that no state between them goes out.
+    """
+    sent: dict[str, int] = {}
+    before: dict[str, int | None] = {}
+    for command, core in zip(commands, befores, strict=False):
+        for key, code in _sent_values([command]).items():
+            sent[key] = code
+            before[key] = core[key]
+    manager.note_sent_values(sent, before)
+    _note_sequence(manager, commands, len(befores))
+    manager.refresh_cleaning()
 
 
 def _note_sequence(
@@ -547,10 +610,10 @@ def _note_sequence(
 
 def _build(
     manager: VacuumManager, rule: CommandRule, data: Mapping[str, object]
-) -> list[RobotCommand] | ControlResult | None:
+) -> list[RobotCommand] | ControlResult | ReadFirst:
     """The commands of a rule, or why nothing goes; never raises.
 
-    ``None``: the rule needs the robot's cleaning sequence read first.
+    A ``ReadFirst``: the rule needs our own ``get_status`` read first.
     """
     action = rule.action
     short = short_id(manager.duid)
@@ -566,7 +629,9 @@ def _build(
         return ControlResult("unavailable")
     built = _built(rule, context, data, short)
     if built is _READ_FIRST:
-        return None
+        return "sequence"
+    if built is _READ_WATER_FIRST:
+        return "water"
     if isinstance(built, ControlResult):
         return built
     commands = _well_formed(built, rule.sends)
@@ -580,8 +645,16 @@ def _build(
     return commands
 
 
-# A build that needs the cleaning sequence read first.
+# A build that needs the cleaning sequence read first, or the robot's water.
 _READ_FIRST: Final = object()
+_READ_WATER_FIRST: Final = object()
+# Why a control needs our own ``get_status`` first.
+type ReadFirst = Literal["sequence", "water"]
+# Why it is not asked again yet, by that need.
+_ASKED_RECENTLY: Final[dict[str, str]] = {
+    "sequence": "cleaning sequence asked less than %s s ago, no sequence known",
+    "water": "robot's status asked less than %s s ago, core's water is an old level",
+}
 
 
 def _built(
@@ -597,6 +670,14 @@ def _built(
     except ControlRefused as err:
         _LOGGER.debug("Control %s of %s: refused (%s)", action, short, err.reason)
         return ControlResult("refused", err.reason)
+    except WaterNeeded:
+        _LOGGER.debug(
+            "Control %s of %s: reads the robot's status first (core's water is "
+            "an old level)",
+            action,
+            short,
+        )
+        return _READ_WATER_FIRST
     except SequenceNeeded:
         _LOGGER.debug(
             "Control %s of %s: reads the cleaning sequence first", action, short

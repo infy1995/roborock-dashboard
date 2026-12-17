@@ -123,6 +123,9 @@ function stationControls(on: StationAction[] = [], more: Partial<Controls> = {})
     blocked: false,
     notice: null,
     press: vi.fn(),
+    pendingSetting: null,
+    settingsDisabled: false,
+    choose: vi.fn(),
     ...more,
   };
 }

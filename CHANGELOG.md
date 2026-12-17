@@ -26,6 +26,11 @@ changes bump the minor version.
   that switch on when you tap it, and the button becomes "Stop emptying",
   "Stop washing" or "Stop drying" while the dock does it. The time left of drying
   shows while the dock dries.
+- **Choose the cleaning mode, suction, water, route and passes from the card**,
+  as the Roborock app offers them for your vacuum, also during a clean. A choice
+  applies at once. On a vacuum with Vac followed by Mop the card asks the vacuum
+  for its mode while the settings are shown. The mop water of a room now reads
+  like the settings, for example "low, 5".
 
 ## [0.10.0] - 2026-12-14
 
