@@ -10,6 +10,7 @@ card/dist/
 .mypy_cache/
 .coverage
 coverage.json
+junit-*.xml
 htmlcov/
 # Not a uv project: "uv run" would leave an empty lock
 uv.lock
