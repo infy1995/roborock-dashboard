@@ -1187,6 +1187,14 @@ describe('useControls: the settings', () => {
     expect(latest!.notice).toBeNull();
   });
 
+  it('the live state filling in for the same state keeps the notice', async () => {
+    await show({ state: 'docked', live: { state: null, active: false } });
+    await choose('fan', '102');
+    await again({ state: 'docked', live: { state: 'charging', active: false } });
+    await answer(0, { code: 'timeout' });
+    expect(latest!.notice).toBe("The vacuum didn't confirm the new suction; it may have changed it.");
+  });
+
   it('a notice of a choice a newer tap followed is not shown', async () => {
     await show();
     await choose('fan', '102');
