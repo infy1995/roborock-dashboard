@@ -146,15 +146,14 @@ redraws a board only for a state it adds.
   `now-cleaning-section-narrow`):
   the action row stands right under the map (under the No map notice without
   one): Clean and a round To the dock, or Pause or Resume and "End and go to the
-  dock". The Clean section follows it with What to clean while docked or idle
-  (later). Settings is a section of its own after it, framed as the other
-  sections of the card (the same background, radius and padding as Last clean
-  or Dock, no title): the settings icon in the primary colour, the name in the
-  strong text with the settings in one line below it in the secondary text (it
-  wraps, never cut), and a chevron in the text colour; it opens the settings
-  sheet (`now-settings-sheet-phone`). While a clean runs it is the only
-  section of the controls, the sheet offering every setting as when docked,
-  without Clean at its bottom.
+  dock". The Clean section follows it, one frame as on the wide card: What to
+  clean while docked or idle (later), a divider, then Settings as its last row.
+  While a clean runs the section holds Settings alone. The Settings row has the
+  settings icon in the primary colour, the name in the strong text with the
+  settings in one line below it in the secondary text (it wraps, never cut), and
+  a chevron in the text colour; it opens the settings sheet
+  (`now-settings-sheet-phone`), which offers every setting as when docked,
+  without Clean at its bottom while a clean runs.
 - **The settings** (`now-settings-sheet-phone`, `now-settings-wide`): Mode,
   Suction, Water, Passes and Route work as in the Roborock app: each offers the
   options the robot offers for the chosen mode, never a fixed list, and what can
