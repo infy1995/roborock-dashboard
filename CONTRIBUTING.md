@@ -412,6 +412,17 @@ cd card && npm test
 npx vitest run --coverage --coverage.reporter=html   # card/coverage/index.html
 ```
 
+The Summary tab of a CI run shows the counts of the Python tests and of the
+browser tests (tests, passed, failed, skipped, duration, the failed ones listed).
+They come from JUnit files that the jobs write (`junit-python.xml` from pytest,
+`card/junit-e2e.xml` from the Playwright `junit` reporter; both gitignored) and
+`scripts/test_summary.py`, which never fails a job when a file is missing. The
+card's own summary is Vitest's.
+
+```bash
+python scripts/test_summary.py "Python summary" junit-python.xml   # markdown on stdout
+```
+
 Mutation testing (changing a condition on purpose and seeing whether a test
 fails) is a way to check that the critical modules are well tested rather than
 only run; it has no required score. It is not part of CI.
