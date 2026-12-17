@@ -845,6 +845,23 @@ def get_app_mode(
     return None if mode is None else mode.value
 
 
+# What the app lists first, where the library lists it last: Fast of the routes, and
+# Gentle of the suction levels. The rest keeps the library's order, which is
+# the app's (compared with the app plugin).
+_APP_FIRST: Final[dict[str, int]] = {
+    "route": CleanRoutes.FAST.code,
+    "fan": VacuumModes.GENTLE.code,
+}
+
+
+def _in_app_order(key: SettingKey, codes: list[int]) -> list[int]:
+    """The codes in the order the app lists them."""
+    first = _APP_FIRST.get(key)
+    if first is None or first not in codes:
+        return codes
+    return [first, *(code for code in codes if code != first)]
+
+
 def get_setting_options(
     key: SettingKey, mode: AppMode | None, features: CleanModeFeatures, region: str
 ) -> list[int]:
@@ -873,7 +890,7 @@ def get_setting_options(
         if codes and features.is_water_slide_mode_supported:
             codes = [code for code in codes if code not in _SLIDE_CODES]
             codes.extend(_SLIDE_CODES)
-    return codes
+    return _in_app_order(key, codes)
 
 
 # What a mode button takes over from the last values (the card's memory, as the

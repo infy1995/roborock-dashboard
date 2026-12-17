@@ -166,7 +166,7 @@ def options(mode: AppMode | None, model: CleanModeFeatures = SAROS_10R) -> dict:
             {
                 "fan": [101, 102, 103, 104],
                 "water": SLIDER,
-                "route": [300, 304],
+                "route": [304, 300],
                 "passes": [1],
             },
         ),
@@ -175,14 +175,14 @@ def options(mode: AppMode | None, model: CleanModeFeatures = SAROS_10R) -> dict:
             {
                 "fan": [101, 102, 103, 104],
                 "water": SLIDER,
-                "route": [300, 304],
+                "route": [304, 300],
                 "passes": [1, 2],
             },
         ),
-        ("mop", {"water": SLIDER, "route": [300, 301, 303, 304], "passes": [1, 2]}),
+        ("mop", {"water": SLIDER, "route": [304, 300, 301, 303], "passes": [1, 2]}),
         (
             "vacuum",
-            {"fan": [101, 102, 103, 104, 108], "route": [300, 304], "passes": [1, 2]},
+            {"fan": [101, 102, 103, 104, 108], "route": [304, 300], "passes": [1, 2]},
         ),
         ("smart_mode", {}),
         ("custom", {}),
@@ -488,7 +488,7 @@ def test_the_settings_of_the_saros_in_vac_and_mop() -> None:
         settings=(
             SettingRow("fan", 104, (101, 102, 103, 104)),
             SettingRow("water", 225, tuple(SLIDER)),
-            SettingRow("route", 300, (300, 304)),
+            SettingRow("route", 300, (304, 300)),
             SettingRow("passes", 2, (1, 2)),
         ),
         passes_stored=True,
@@ -536,7 +536,7 @@ def test_unknown_sequence_with_vac_and_mop_values_gives_the_rows_of_vac_and_mop(
     assert shown.settings == (
         SettingRow("fan", 104, (101, 102, 103, 104)),
         SettingRow("water", 225, tuple(SLIDER)),
-        SettingRow("route", 300, (300, 304)),
+        SettingRow("route", 300, (304, 300)),
         SettingRow("passes", 2, ()),
     )
     assert shown.modes == APP_MODE_ORDER
@@ -575,7 +575,7 @@ def test_a_known_mode_is_unchanged() -> None:
     assert known.settings == (
         SettingRow("fan", 104, (101, 102, 103, 104)),
         SettingRow("water", 225, tuple(SLIDER)),
-        SettingRow("route", 300, (300, 304)),
+        SettingRow("route", 300, (304, 300)),
         SettingRow("passes", 1, (1,)),
     )
     # What a control is checked against is the same while the mode is unknown:
@@ -843,3 +843,17 @@ def test_an_old_water_level_is_unresolvable_only_on_a_slider_model(
 ) -> None:
     features = dataclasses.replace(SAROS_10R, **changes)
     assert is_unresolvable_water_level(code, features) is unresolvable
+
+
+def test_the_routes_and_the_gentle_suction_come_first_as_in_the_app() -> None:
+    # Compared with the app plugin: Fast leads the routes (the library lists it
+    # last), Gentle leads the suction levels; the rest keeps the library's order.
+    assert get_setting_options("route", "vac_and_mop", SAROS_10R, "") == [304, 300]
+    assert get_setting_options("route", "mop", SAROS_10R, "")[0] == 304
+    assert get_setting_options("route", "mop", SAROS_10R, "")[1:] == [300, 301, 303]
+    soft = features(is_soft_clean_mode_supported=True)
+    assert get_setting_options("fan", "vacuum", soft, "")[:2] == [105, 101]
+    # Without a Gentle level or a Fast route nothing moves.
+    assert get_setting_options("fan", "vacuum", SAROS_10R, "")[0] == 101
+    plain = features(is_clean_route_fast_mode_supported=False)
+    assert get_setting_options("route", "mop", plain, "")[0] == 300
