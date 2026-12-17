@@ -52,6 +52,7 @@ from .parsing import (
 )
 from .parsing.clean_modes import (
     CleaningSettings,
+    CleanModeFeatures,
     CleanStatus,
     WaterModes,
     get_cleaning_settings,
@@ -84,7 +85,9 @@ type ShownCodes = tuple[int | None, int | None, int | None, int | None]
 # How many successful core updates after a control keep the values it set where
 # core still shows the old ones: the robot's push of another setting comes
 # first; the next, normally core's read-back (debounced: up to 10 s later),
-# shows core's codes. A count, not a timer; one a model gets without our answer.
+# shows core's codes (with no push before it, the read-back keeps them and
+# core's next poll shows them). A count, not a timer; one a model gets without
+# our answer.
 HELD_CORE_UPDATES: Final = 1
 # Where each setting a control sets is in ``ShownCodes``.
 _SHOWN_INDEX: Final = {"fan": 0, "water": 1, "route": 2, "passes": 3}
@@ -417,7 +420,8 @@ class VacuumManager:
         whose code changed since the send, and keeps the sent code where core
         still shows the code from before it (another setting was pushed), for
         at most ``HELD_CORE_UPDATES`` successful core updates after the send:
-        the next one, normally core's read-back, shows core's codes.
+        the next one, normally core's read-back (core's next poll when no push
+        came before it), shows core's codes.
         """
         if not answer and self._held:
             self._held_updates += 1
@@ -434,6 +438,13 @@ class VacuumManager:
             codes = (taken[0], taken[1], taken[2], taken[3])
         self._shown_codes = self._trusted_codes(codes, source)
 
+    def _clean_mode_features(self) -> CleanModeFeatures | None:
+        """The model's setting rules; ``None`` when they cannot be read."""
+        try:
+            return self.source.features().clean_modes
+        except Exception:  # as in a core update: log, never raise
+            return None  # the settings log their own failure
+
     def _trusted_codes(self, codes: ShownCodes, source: str) -> ShownCodes:
         """The codes of a source as the card may show them.
 
@@ -446,10 +457,7 @@ class VacuumManager:
         """
         fan, water, route, repeat = codes
         untrusted: str | None = None
-        try:
-            features = self.source.features().clean_modes
-        except Exception:  # as in a core update: log, never raise
-            features = None  # the settings log their own failure
+        features = self._clean_mode_features()
         if features is None:
             water = None
         elif is_unresolvable_water_level(water, features):
@@ -469,30 +477,62 @@ class VacuumManager:
                 )
         return (fan, water, route, repeat)
 
-    def note_sent_values(self, sent: Mapping[str, int]) -> None:
+    def core_setting_codes(self) -> dict[str, int | None]:
+        """Core's codes now, by the setting a control sets; no request."""
+        codes = cleaning_values(self.coordinator.properties_api.status)
+        return dict(zip(_SHOWN_INDEX, codes, strict=True))
+
+    def note_sent_values(
+        self, sent: Mapping[str, int], before: Mapping[str, int | None]
+    ) -> None:
         """Show what a control's commands set, as the robot took them.
 
-        Display only (a control goes by its own source): each code is held until
-        our own answer, or until core shows a new code of that setting
-        (``_take_shown_codes``), so a push of another setting or an old water
-        level keeps the value just set. The caller then calls
-        ``refresh_cleaning``, so that one push carries the final state.
+        ``before`` holds core's code of each setting just before its command
+        went. Display only (a control goes by its own source): each code is
+        held until our own answer, or until core shows a new code of that
+        setting (``_take_shown_codes``), so a push of another setting or an old
+        water level keeps the value just set. A setting whose code core already
+        showed changed since its command went (neither the code from before nor
+        the one sent, and not an old water level) keeps core's newer one. The
+        caller then calls ``refresh_cleaning``, so that one push carries the
+        final state.
         """
         if not sent:
             return
         shown = list(self._shown_values())
         core = cleaning_values(self.coordinator.properties_api.status)
+        features = self._clean_mode_features()
         self._held_updates = 0
+        taken: list[str] = []
+        newer: list[str] = []
         for key, code in sent.items():
             index = _SHOWN_INDEX[key]
+            if core[index] not in (before[key], code) and not (
+                index == _SHOWN_INDEX["water"]
+                and features is not None
+                and is_unresolvable_water_level(core[index], features)
+            ):
+                # Core showed a newer code while a later command was pending.
+                self._held.pop(index, None)
+                newer.append(key)
+                continue
             shown[index] = code
-            self._held[index] = (code, core[index])
+            self._held[index] = (code, before[key])
+            taken.append(key)
         self._shown_codes = (shown[0], shown[1], shown[2], shown[3])
-        _LOGGER.debug(
-            "Cleaning settings of %s: showing what the control set (%s)",
-            short_id(self.duid),
-            ", ".join(sorted(sent)),
-        )
+        if taken:
+            _LOGGER.debug(
+                "Cleaning settings of %s: showing what the control set (%s)",
+                short_id(self.duid),
+                ", ".join(sorted(taken)),
+            )
+        if newer:
+            _LOGGER.debug(
+                "Cleaning settings of %s: core showed a newer value during the "
+                "control, kept (%s)",
+                short_id(self.duid),
+                ", ".join(sorted(newer)),
+            )
 
     def refresh_cleaning(self) -> None:
         """Build the settings again; the card hears of a change only."""

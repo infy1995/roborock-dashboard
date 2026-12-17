@@ -597,8 +597,11 @@ just set. It has no 10 seconds limit. Once a control's commands went through
 (also the ones of a `partial` answer), `cleaning` shows the values they set at
 once, in one push with the sequence. Each of them stays until our next answer,
 until core shows a new value of that setting, or at the latest until core's
-second update after the send (normally its read-back): the first update, a push
-that changed only another setting, keeps it. If the second update comes before
+second update after the send: normally its read-back, or core's next poll (up
+to about 30 s) when no push came before the read-back. The first update, a push
+that changed only another setting, keeps it. A setting whose new value core
+showed while a later command of the same control was still pending shows
+core's value. If the second update comes before
 a delayed read-back, a value the robot did take can show core's old one until
 that read-back arrives. `read_cleaning` answers the same
 `cleaning` that the push carries. A robot with the water slider pushes an old water level (201-203,

@@ -434,18 +434,22 @@ async def _async_run(
         return commands
     done = 0
     manager.forget_clean_values()
+    # Core's codes just before each command that went through.
+    befores: list[dict[str, int | None]] = []
     for name, params in commands:
         progress.sent = True
+        before = manager.core_setting_codes()
         outcome = await _async_send(manager, action, name, params)
         if outcome is not None:
             break
+        befores.append(before)
         done += 1
     else:
-        _note_control(manager, commands, done)
+        _note_control(manager, commands, befores)
         _read_back(manager, action)
         _LOGGER.debug("Control %s of %s: ok", action, short)
         return ControlResult("ok")
-    _note_control(manager, commands, done)
+    _note_control(manager, commands, befores)
     if done == 0:
         return ControlResult(outcome)
     _read_back(manager, action)
@@ -567,15 +571,24 @@ async def _async_build(
 
 
 def _note_control(
-    manager: VacuumManager, commands: list[RobotCommand], done: int
+    manager: VacuumManager,
+    commands: list[RobotCommand],
+    befores: list[dict[str, int | None]],
 ) -> None:
     """Show what the commands that went through set, in one push.
 
-    The values and the sequence are noted first, then the card's settings are
-    built once, so that no state between them goes out.
+    ``befores`` holds core's codes just before each of them went. The values
+    and the sequence are noted first, then the card's settings are built once,
+    so that no state between them goes out.
     """
-    manager.note_sent_values(_sent_values(commands[:done]))
-    _note_sequence(manager, commands, done)
+    sent: dict[str, int] = {}
+    before: dict[str, int | None] = {}
+    for command, core in zip(commands, befores, strict=False):
+        for key, code in _sent_values([command]).items():
+            sent[key] = code
+            before[key] = core[key]
+    manager.note_sent_values(sent, before)
+    _note_sequence(manager, commands, len(befores))
     manager.refresh_cleaning()
 
 
