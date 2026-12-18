@@ -17,6 +17,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from .const import (
     MAX_RETENTION,
     MAX_ROOM_ID,
+    MAX_ZONES,
     ROBOROCK_DOMAIN,
     SIGNAL_MANAGER_ADDED,
 )
@@ -50,9 +51,6 @@ COMMAND_RECORD_MAP = "roborock_dashboard/record_map"
 COMMAND_CONTROL = "roborock_dashboard/control"
 COMMAND_READ_CLEANING = "roborock_dashboard/read_cleaning"
 COMMAND_MAP_ROOMS = "roborock_dashboard/map_rooms"
-# Room ids go up to ``MAX_ROOM_ID`` on a Roborock map, and the app sends at most
-# five zones at once.
-MAX_ZONES = 5
 
 DEFAULT_HISTORY_LIMIT = 50
 ERR_UNAVAILABLE = "unavailable"
@@ -674,6 +672,8 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
     "zones": probatio.Schema(
         {
             probatio.Required("map"): _MAP,
+            # The version of the grid and frame the zones were drawn on.
+            probatio.Required("map_rooms_version"): _MAP_ROOMS_VERSION,
             probatio.Required("zones"): probatio.All(
                 [probatio.ExactSequence([_fraction] * 4)],
                 probatio.Length(min=1, max=MAX_ZONES),

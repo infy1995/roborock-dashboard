@@ -90,6 +90,12 @@ CONTROL_SPACING_SECONDS = 2
 # The highest room id a map has (the app's limit of rooms on a map); a room
 # clean names each room once, so at most this many.
 MAX_ROOM_ID = 32
+# The app sends at most five zones at once.
+MAX_ZONES = 5
+# The smallest side of a zone the integration sends, in mm after rounding to
+# the robot's 50 mm cells: the app has no minimum of its own, so this is ours,
+# a clean of less than half a metre being no use.
+MIN_ZONE_MM = 500
 # How long a read of the cleaning sequence (``seq_type``) counts as current: a
 # control reads it again after this, and the card's read is not sent again
 # within it.

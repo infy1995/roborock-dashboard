@@ -22,7 +22,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), and which timeline events are new. |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, and the switch "Keep maps of past cleans", on unless it is false. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`). |
-| `control.py` | The control command of the second path of the writes: the allowlist `COMMANDS` (the rows so far: `set_setting`, the cleaning settings and the passes, and `rooms`, a clean of the chosen rooms), its rows (`CommandRule`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
+| `control.py` | The control command of the second path of the writes: the allowlist `COMMANDS` (the rows: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, and `zones`, a clean of drawn zones), its rows (`CommandRule`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
 | `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: sending one request at a time (a record or its timeline), by the fill or on demand, second reads of early records and notifying listeners. |
 | `history_jobs.py` | The order of the requests: which record or timeline comes next. |
 | `history_cache.py` | `HistoryCache`, the records, their timelines, silent ids and second reads held in memory: which ids belong in it, the request order of missing records and pruning. |
@@ -56,7 +56,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/past_map.py` | The map of a past clean: `PastMap` (its PNG and the obstacles placed on it, none for a rotated map), `past_map_from_content` which builds it from the library's parsed `MapContent`, and `PastMapUnavailable` with the reasons `empty` and `unparseable`. |
 | `parsing/map_file.py` | The container of the robot's map file: `split_map_file` reads its header and cuts it into `MapBlock`s with every length bounded, and keeps the blocks before any damage (`MapFile.truncated`). Only `parsing/map_rooms.py` uses it. |
 | `parsing/map_blocks.py` | The blocks of the map file with a known layout, decoded into typed records in millimetres (`decode_map` gives a `MapData`): the grid with its cell kinds, room boxes and the one conversion from millimetres to cells (`MapGrid`, `classify_cell`, `to_cells`), the carpet flags, the positions, paths, zones, walls and obstacles, and the smaller blocks. A block that does not fit its layout, a repeated one that is superseded and every block without a decoder stay as raw bytes in `MapData.raw`, a misfit with a `Problem` that names a fixed reason (`length`, `header`, `size`, or `records` for more than `MAX_RECORDS` of them) and never any bytes. Only the grid is used, by `parsing/map_rooms.py` (through `decode_grid`); the integration does not call `decode_map`. |
-| `parsing/map_rooms.py` | The rooms of the current map for the card: `read_map_rooms` splits the map file bytes core holds and builds `MapRooms` from the grid (`map_rooms`): the room of each cell as compact runs of letters (`ROOM_LETTERS`, top row first), one place inside each room for its name (`RoomLabel`, the cell farthest from the room's edge by a two-pass chamfer distance over the grid, ties to the cell nearest the room's centre of mass, then the leftmost, then the highest, so in the middle of an L-shaped room and never outside it), the `MapFrame` that turns a place on the picture (fractions of its width and height) into the robot's millimetres and back (the inverse of the library's `dimensions.to_img` that `parsing/obstacles.py` places pins by), and a `version` that follows the rooms, their labels, the frame and the map flag, not the robot's path. `MapRoomsError` names a file without a usable grid. It logs nothing. `map_rooms` keeps the `MapRooms` of the last 4 grids it built (least recently used out first, keyed by flag, grid and removed cells), so the labels are worked out once per grid however often core refreshes the map; that cache retains those grids' cell bytes (the grid, never the map file or its path). |
+| `parsing/map_rooms.py` | The rooms of the current map for the card: `read_map_rooms` splits the map file bytes core holds and builds `MapRooms` from the grid (`map_rooms`): the room of each cell as compact runs of letters (`ROOM_LETTERS`, top row first; `cell_letters` expands them again, for the zones of a control), one place inside each room for its name (`RoomLabel`, the cell farthest from the room's edge by a two-pass chamfer distance over the grid, ties to the cell nearest the room's centre of mass, then the leftmost, then the highest, so in the middle of an L-shaped room and never outside it), the `MapFrame` that turns a place on the picture (fractions of its width and height) into the robot's millimetres and back (the inverse of the library's `dimensions.to_img` that `parsing/obstacles.py` places pins by), and a `version` that follows the rooms, their labels, the frame and the map flag, not the robot's path. `MapRoomsError` names a file without a usable grid. It logs nothing. `map_rooms` keeps the `MapRooms` of the last 4 grids it built (least recently used out first, keyed by flag, grid and removed cells), so the labels are worked out once per grid however often core refreshes the map; that cache retains those grids' cell bytes (the grid, never the map file or its path). |
 | `parsing/clean_modes.py` | The Roborock app's rules of the cleaning settings: the library-shaped part with the names, signatures and codes of python-roborock's pull requests 1055 and 1064 (implemented from the app's rules; it goes once core ships a python-roborock with them) and ours on top: the modes the card shows (`get_app_mode`, with vac then mop from the robot's `seq_type`), the options of each setting (`get_setting_options`), what a mode button writes (`get_mode_button_codes`, `get_mode_button_commands`), the settings of the live payload (`get_cleaning_settings`), the sequence of a `get_status` answer and the old water level a slider model pushes (`is_unresolvable_water_level`, the rule of python-roborock 7.29.1; it goes when core ships it). |
 | `parsing/blob.py` | A blob decoder that joins the 300 and 301 frames of a large obstacle photo, with limits on size and on unfinished responses (`create_blob_response_decoder`). |
 
@@ -89,10 +89,9 @@ card tap on a map obstacle -> websocket -> VacuumManager -> PhotoCollector
 The requests above only read. The first path of the writes is built (the card's
 start, pause, resume, the way to the dock and the station's actions). Of the
 second, the command, the control slot and the allowlist are built; the
-allowlist holds the settings and the passes (`set_setting`) and a clean of
-the chosen rooms (`rooms`), and zones are
-answered `not_allowed` until their row lands with a later pull request, which
-turns its part here into what the code does. The rules are in
+allowlist holds the settings and the passes (`set_setting`), a clean of
+the chosen rooms (`rooms`) and a clean of drawn zones (`zones`, not offered
+by the card yet). The rules are in
 [AGENTS.md](AGENTS.md#scope-and-safety), the card's side in
 [FRONTEND.md](FRONTEND.md#controls).
 
@@ -219,6 +218,26 @@ allowlist (`custom_per_room`). It reads nothing first. A row's `describe`
 says in the debug log how its commands go (the counts of rooms and passes). Its passes are the
 clean's, not the robot's setting: `_sent_values` and `_settings_of` read only
 the commands of the settings (`_SETTING_COMMANDS`).
+
+The row `zones` (`_build_zones`) starts a clean of zones drawn on the map's
+picture as the app's home screen does (compared with the app plugin):
+`app_zoned_clean` with one `[x1, y1, x2, y2, repeat]` for each zone, in the
+robot's mm. The request's zones are fractions of the picture; the frame of
+`map_rooms` (the same `ControlContext.rooms`) turns them into mm. The frame
+gives the place of a cell (the library's `to_img`), a zone's edges are the
+edges of cells: as the app computes them (`top + height - y` in cells), so one
+cell (50 mm) higher in the robot's y than the frame's place. Each edge is
+rounded to a whole cell half away from zero, as the app's `toFixed`, and the
+corners go lower left first whatever order the card drew them in. The checks
+are those of `rooms` for the robot (`robot_busy`), the map and its grid
+(`map_changed`: the frame changes with the grid), the passes and custom mode
+(`custom_per_room`: the app cleans each zone with its own settings by another
+command there), and for the zones: 1 to 5 lists of four places from 0 to 1
+(`not_offered`; more than 5 `too_many`), each side at least 500 mm after the
+rounding (`too_small`, `MIN_ZONE_MM`: the app has no minimum, this one is
+ours), and on a map with rooms each zone holding at least one cell of a room
+(`outside_map`; `cell_letters` of `parsing/map_rooms.py` expands the grid's
+runs). Its `describe` logs the counts of zones and passes, never a place.
 
 The cleaning sequence (`seq_type`, vac then mop) is not in core's status, so
 the manager reads it with our own `get_status` (`source.clean_status`, a

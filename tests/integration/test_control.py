@@ -2,7 +2,8 @@
 
 Most tests register a stub rule of their own; which robot commands the real
 rows send is pinned by their own tests (``test_control_settings.py``,
-``test_control_rooms.py``).
+``test_control_rooms.py``,
+``test_control_zones.py``).
 """
 
 from __future__ import annotations
@@ -129,7 +130,7 @@ def later(setup: Setup) -> None:
 
 def test_the_allowlist() -> None:
     """The rows allowed so far; each row comes with its own pull request."""
-    assert sorted(COMMANDS) == ["rooms", "set_setting"]
+    assert sorted(COMMANDS) == ["rooms", "set_setting", "zones"]
     assert all(action == rule.action for action, rule in COMMANDS.items())
     assert isinstance(COMMANDS, MappingProxyType)
     # The robot commands the rows may send, and so the writes of ours the
@@ -138,6 +139,7 @@ def test_the_allowlist() -> None:
     ours: list[str] = [
         "app_segment_clean",
         "app_set_clean_sequence_type",
+        "app_zoned_clean",
         "set_clean_motor_mode",
         "set_clean_repeat_times",
         "set_custom_mode",
@@ -149,7 +151,7 @@ def test_the_allowlist() -> None:
     assert sorted(name for name, who in WRITES.items() if "ours" in who) == ours
 
 
-@pytest.mark.parametrize("action", ["zones", "app_stop"])
+@pytest.mark.parametrize("action", ["app_stop", "app_zoned_clean"])
 async def test_an_action_without_a_row_is_not_allowed_and_nothing_is_sent(
     setup: Setup, caplog: pytest.LogCaptureFixture, action: str
 ) -> None:

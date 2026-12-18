@@ -332,3 +332,35 @@ async def test_a_room_clean_reaches_the_simulated_robot(
     entry = {"clean_mop": 0, "segments": chosen, "repeat": 2, "clean_order_mode": 0}
     assert writes == [("app_segment_clean", [entry])]
     check_received(simulated.vacuum)
+
+
+async def test_a_zone_clean_reaches_the_simulated_robot(
+    hass: HomeAssistant, simulated: Simulated
+) -> None:
+    """A control of zones goes over core's command channel as the app's command.
+
+    Through the real source, on the frame of the map core holds: a zone over
+    the whole picture reaches the robot as ``app_zoned_clean`` with the
+    picture's edges in mm (the grid's cell edges) and the passes, and the
+    command passes the check of the allowed writes.
+    """
+    [manager] = async_get_managers(hass)
+    rooms = manager.map_rooms
+    assert rooms is not None
+    frame = rooms.frame
+    before = len(simulated.vacuum.sent)
+
+    data = {
+        "map": rooms.map,
+        "map_rooms_version": rooms.version,
+        "zones": [[0.0, 0.0, 1.0, 1.0]],
+        "repeat": 1,
+    }
+    assert await async_control(manager, "zones", data) == ControlResult("ok")
+
+    writes = [item for item in simulated.vacuum.sent[before:] if item[0] in WRITES]
+    # The top edge of the picture is one cell above the place of its top row.
+    top = round(frame.f) + 50
+    zone = [round(frame.c), top + round(frame.e), round(frame.c + frame.a), top, 1]
+    assert writes == [("app_zoned_clean", [zone])]
+    check_received(simulated.vacuum)

@@ -11,22 +11,25 @@ validates and builds; the manager's control slot decides when, and
 Each row comes with its own pull request, the owner's yes on it, and its pins
 in ``tests/integration/test_control.py`` and ``tests/sim/commands.py``. The rows
 now: ``set_setting`` (the cleaning settings and the passes, as the Roborock app
-sends them; the rules are those of ``parsing/clean_modes.py``) and ``rooms``
-(a clean of the chosen rooms of the current map, as the app starts it).
+sends them; the rules are those of ``parsing/clean_modes.py``), ``rooms``
+(a clean of the chosen rooms of the current map, as the app starts it) and
+``zones`` (a clean of zones drawn on the current map, as the app starts it).
 """
 
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Literal, cast
 
 from .activity import is_clean_open, read_attr
-from .const import MAX_ROOM_ID, SEQUENCE_FRESH_SECONDS
+from .const import MAX_ROOM_ID, MAX_ZONES, MIN_ZONE_MM, SEQUENCE_FRESH_SECONDS
 from .live import cleaning_values
 from .manager import ControlSlotRefusal
+from .parsing import MM_PER_CELL, ROOM_LETTERS, cell_letters
 from .parsing.clean_modes import (
     APP_MODE_ORDER,
     SEQ_TYPE_CLEAN_THEN_MOP,
@@ -333,12 +336,12 @@ _SETTING_COMMANDS: Final = frozenset(
     }
 )
 ROOMS_COMMAND: Final = "app_segment_clean"
-# The states a room clean may start in, as the app's home screen starts one:
+# The states a room or zone clean may start in, as the app's home screen starts one:
 # idle, or on the dock charging or charged. Any other (a clean, a pause, the
 # way home, the dock's work, an update, building a map, an error, an unknown
 # state) is ``robot_busy``: the app would end or replace what runs.
 _ROOMS_STATES: Final = frozenset({"idle", "charging", "charging_complete"})
-# The most passes a room clean takes, as the app sends them: the robot's own
+# The most passes a room or zone clean takes, as the app sends them: the robot's own
 # passes setting (1 or 2) on a model that keeps it, else the app's cycle
 # button (1 to 3).
 _ROOMS_MAX_REPEAT_STORED: Final = 2
@@ -346,7 +349,7 @@ _ROOMS_MAX_REPEAT: Final = 3
 
 
 def _check_rooms_robot(context: ControlContext) -> None:
-    """Refuse a room clean unless the robot waits idle or on its dock.
+    """Refuse a room or zone clean unless the robot waits idle or on its dock.
 
     ``robot_busy`` while a clean is open (also docked in the middle of one),
     in a state outside ``_ROOMS_STATES``, while being located, or without a
@@ -387,15 +390,7 @@ def _rooms_of_request(
     mop (by the cleaning sequence when it is known already; nothing is read
     for it).
     """
-    flag = data.get("map")
-    rooms = context.rooms
-    if type(flag) is not int or flag != context.map_flag:
-        raise ControlRefused("map_changed", "not the current map")
-    if rooms is None or rooms.map != flag:
-        raise ControlRefused("map_changed", "no rooms of the current map")
-    if data.get("map_rooms_version") != rooms.version:
-        # The same map, but its rooms (or frame) changed since the card's grid.
-        raise ControlRefused("map_changed", "an older grid of the map")
+    rooms = _current_rooms(context, data)
     segments = data.get("segments")
     known = {label.id for label in rooms.labels}
     if (
@@ -407,6 +402,40 @@ def _rooms_of_request(
         raise ControlRefused("not_offered", "not a list of rooms")
     if any(room not in known for room in segments):
         raise ControlRefused("not_offered", "a room not on the map")
+    repeat = _passes_of_request(context, data)
+    if repeat != 1 and not context.features.segment_clean_options:
+        # The bare list carries no passes: the robot would clean once.
+        raise ControlRefused("not_offered", "passes without feature 114")
+    _check_one_pass_in_vac_then_mop(context, repeat)
+    return cast(list[int], segments), repeat
+
+
+def _current_rooms(context: ControlContext, data: Mapping[str, object]) -> MapRooms:
+    """The rooms of the map the request was made on, if they are the current ones.
+
+    ``map_changed`` unless the request names the current map, the rooms of that
+    map are known and the request was made on their grid (its
+    ``map_rooms_version``: the rooms of the same floor may have been divided or
+    merged in the app since, and the frame changes with the grid).
+    """
+    flag = data.get("map")
+    rooms = context.rooms
+    if type(flag) is not int or flag != context.map_flag:
+        raise ControlRefused("map_changed", "not the current map")
+    if rooms is None or rooms.map != flag:
+        raise ControlRefused("map_changed", "no rooms of the current map")
+    if data.get("map_rooms_version") != rooms.version:
+        # The same map, but its rooms (or frame) changed since the card's grid.
+        raise ControlRefused("map_changed", "an older grid of the map")
+    return rooms
+
+
+def _passes_of_request(context: ControlContext, data: Mapping[str, object]) -> int:
+    """The passes of a room or zone clean, as the app sends them.
+
+    ``not_offered`` out of 1 to 2 on a model that keeps its passes (the
+    robot's own setting) and out of 1 to 3 on another (the app's cycle button).
+    """
     repeat = data.get("repeat")
     most = (
         _ROOMS_MAX_REPEAT_STORED
@@ -415,13 +444,16 @@ def _rooms_of_request(
     )
     if type(repeat) is not int or not 1 <= repeat <= most:
         raise ControlRefused("not_offered", "passes out of range")
-    if repeat != 1 and not context.features.segment_clean_options:
-        # The bare list carries no passes: the robot would clean once.
-        raise ControlRefused("not_offered", "passes without feature 114")
+    return repeat
+
+
+def _check_one_pass_in_vac_then_mop(context: ControlContext, repeat: int) -> None:
+    """Vac then mop takes one pass, as in the app (``not_offered``).
+
+    By the cleaning sequence when it is known already; nothing is read for it.
+    """
     if repeat != 1 and context.sequence == SEQ_TYPE_CLEAN_THEN_MOP:
-        # Vac then mop takes one pass, as in the app.
         raise ControlRefused("not_offered", "one pass in vac then mop")
-    return cast(list[int], segments), repeat
 
 
 def _is_custom(context: ControlContext) -> bool:
@@ -477,6 +509,139 @@ def _describe_rooms(commands: list[RobotCommand]) -> str:
             return f"{len(params)} room(s), as the bare list (no feature 114)"
 
 
+ZONES_COMMAND: Final = "app_zoned_clean"
+# A zone as the robot takes it: x1, y1, x2, y2 in mm (x1 < x2, y1 < y2), and
+# the passes.
+type RobotZone = list[int]
+# A zone, or the picture, in the robot's cells: x1, y1, x2, y2.
+type Box = tuple[int, int, int, int]
+
+
+def _is_fraction(value: object) -> bool:
+    """A place on the picture: a number (not a bool) from 0 to 1."""
+    return (
+        type(value) in {int, float}
+        and math.isfinite(cast(float, value))
+        and 0 <= cast(float, value) <= 1
+    )
+
+
+def _to_cells(mm: float) -> int:
+    """Round a place in mm to whole 50 mm cells, as the app does.
+
+    The app rounds the place in cells half away from zero (JavaScript's
+    ``toFixed``) and sends that times 50.
+    """
+    cells = mm / MM_PER_CELL
+    return int(math.copysign(math.floor(abs(cells) + 0.5), cells))
+
+
+def _zone_cells(rooms: MapRooms, zone: list[float]) -> Box:
+    """A zone drawn on the picture in the robot's cells: x1, y1, x2, y2.
+
+    The corners in any order. The frame of ``map_rooms`` gives the place of a
+    cell (the library's ``to_img``: a cell's lower edge in the robot's y is the
+    top edge of its pixel row), while a zone's edges are the edges of cells: as
+    the app computes them (``top + height - y`` in cells, compared with the app
+    plugin), one cell higher in y than the frame's place. Each edge is rounded
+    to whole cells; the robot's y grows upwards, the picture's downwards.
+    """
+    x1, y1, x2, y2 = zone
+    frame = rooms.frame
+    (ax, ay), (bx, by) = frame.to_mm(x1, y1), frame.to_mm(x2, y2)
+    xs = sorted((_to_cells(ax), _to_cells(bx)))
+    ys = sorted((_to_cells(ay + MM_PER_CELL), _to_cells(by + MM_PER_CELL)))
+    return xs[0], ys[0], xs[1], ys[1]
+
+
+def _covers_a_room(width: int, letters: str, picture: Box, box: Box) -> bool:
+    """Whether a zone holds at least one cell of a room.
+
+    ``picture`` and ``box`` in the robot's cells (``_zone_cells``), ``letters``
+    the cells of the grid, ``width`` wide, top row first.
+    """
+    left, _, _, top = picture
+    x1, y1, x2, y2 = box
+    # The rows of the picture the zone covers, top first.
+    for row in range(top - y2, top - y1):
+        start = row * width + x1 - left
+        if letters[start : start + x2 - x1].strip(ROOM_LETTERS[0]):
+            return True
+    return False
+
+
+def _zones_of_request(
+    context: ControlContext, data: Mapping[str, object]
+) -> tuple[list[Box], int]:
+    """The zones of a zone clean in the robot's cells, and the passes.
+
+    ``map_changed`` as for rooms (the frame comes with the grid); ``not_offered``
+    for no list of 1 to 5 zones of four places from 0 to 1, or passes the app
+    would not send; ``too_many`` for more than ``MAX_ZONES``; ``outside_map``
+    for a zone that holds no cell of a room, on a map that has rooms (the
+    places from 0 to 1 keep it on the picture); ``too_small`` for a side under
+    ``MIN_ZONE_MM`` after the rounding.
+    """
+    rooms = _current_rooms(context, data)
+    zones = data.get("zones")
+    if not isinstance(zones, list) or not zones:
+        raise ControlRefused("not_offered", "not a list of zones")
+    if len(zones) > MAX_ZONES:
+        raise ControlRefused("too_many", f"more than {MAX_ZONES} zones")
+    if any(
+        not isinstance(zone, list)
+        or len(zone) != 4  # noqa: PLR2004 - the four places of a zone
+        or not all(_is_fraction(place) for place in zone)
+        for zone in zones
+    ):
+        raise ControlRefused("not_offered", "not a list of zones")
+    repeat = _passes_of_request(context, data)
+    _check_one_pass_in_vac_then_mop(context, repeat)
+    # The picture in cells: its left, bottom, right and top edges.
+    picture = _zone_cells(rooms, [0.0, 0.0, 1.0, 1.0])
+    letters = cell_letters(rooms.cells)
+    boxes = [_zone_cells(rooms, cast(list[float], zone)) for zone in zones]
+    for box in boxes:
+        x1, y1, x2, y2 = box
+        if min(x2 - x1, y2 - y1) * MM_PER_CELL < MIN_ZONE_MM:
+            raise ControlRefused("too_small", f"a side under {MIN_ZONE_MM} mm")
+        # Places from 0 to 1 keep it on the picture; it must hold a room too.
+        if rooms.labels and not _covers_a_room(rooms.width, letters, picture, box):
+            raise ControlRefused("outside_map", "a zone on no room")
+    return boxes, repeat
+
+
+def _build_zones(
+    context: ControlContext, data: Mapping[str, object]
+) -> list[RobotCommand]:
+    """The command of a clean of drawn zones, as the app's home screen sends it.
+
+    ``app_zoned_clean`` with one entry for each zone: its corners in the
+    robot's mm (multiples of 50, the lower left first) and the passes.
+    Refused as a room clean is while the robot is not idle or on its dock
+    (``robot_busy``), for a map or grid that is not the current one
+    (``map_changed``), in custom mode on a robot with the exact custom mode
+    (``custom_per_room``: the app then cleans each zone with its own settings
+    by another command), and for zones the robot should not get (see
+    ``_zones_of_request``).
+    """
+    _check_rooms_robot(context)
+    boxes, repeat = _zones_of_request(context, data)
+    if context.features.is_exact_custom_mode_supported and _is_custom(context):
+        raise ControlRefused("custom_per_room")
+    zones: list[object] = [
+        [*(cells * MM_PER_CELL for cells in box), repeat] for box in boxes
+    ]
+    return [(ZONES_COMMAND, zones)]
+
+
+def _describe_zones(commands: list[RobotCommand]) -> str:
+    """How a zone clean goes: the count of zones and passes, never a place."""
+    [(_, params)] = commands  # the one command of ``_build_zones``
+    zones = cast(list[RobotZone], params)
+    return f"{len(zones)} zone(s), {zones[0][4]} pass(es)"
+
+
 # The allowlist, by action.
 COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
     {
@@ -490,6 +655,12 @@ COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
             sends=frozenset({ROOMS_COMMAND}),
             build=_build_rooms,
             describe=_describe_rooms,
+        ),
+        "zones": CommandRule(
+            action="zones",
+            sends=frozenset({ZONES_COMMAND}),
+            build=_build_zones,
+            describe=_describe_zones,
         ),
     }
 )

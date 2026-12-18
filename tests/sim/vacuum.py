@@ -303,11 +303,12 @@ class SimulatedVacuum(V1VacuumSimulator):
             "get_random_pkey": lambda params: {
                 "pub_key": {"e": "010001", "n": "00c0ffee"}
             },
-            # The one write of ours the stock simulator lacks that a test sends
-            # through core: a room clean, taken as a robot does (the clean
-            # itself is not simulated). Whether it may be sent at all is
-            # `check_received`'s question (tests/sim/commands.py).
+            # The writes of ours the stock simulator lacks that a test sends
+            # through core: a room clean and a zone clean, taken as a robot
+            # does (the clean itself is not simulated). Whether they may be
+            # sent at all is `check_received`'s question (tests/sim/commands.py).
             "app_segment_clean": lambda params: ["ok"],
+            "app_zoned_clean": lambda params: ["ok"],
         }
 
     def _clean_record(self, params: Any) -> Any:

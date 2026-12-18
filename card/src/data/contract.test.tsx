@@ -217,6 +217,7 @@ describe('the control command', () => {
       {
         action: 'zones',
         map: 0,
+        map_rooms_version: '208732d03d5584ab',
         zones: [
           [0.1, 0.2, 0.4, 0.5],
           [0.5, 0.5, 1, 1],
