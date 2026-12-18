@@ -671,7 +671,7 @@ holds now. It is
 ### `zones`
 
 ```json
-{"id": 13, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "zones", "map": 0, "map_rooms_version": "208732d03d5584ab", "zones": [[0.1, 0.2, 0.4, 0.5], [0.5, 0.5, 1, 1]], "repeat": 1}
+{"id": 13, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "zones", "map": 0, "map_rooms_version": "5f0c3a9e81d2b467", "zones": [[0.1, 0.2, 0.4, 0.5], [0.5, 0.5, 1, 1]], "repeat": 1}
 ```
 
 A clean of zones drawn on the current map, started as the Roborock app's home
@@ -679,6 +679,13 @@ screen starts one (compared with the app plugin). `map` and
 `map_rooms_version` are those of [`map_rooms`](#roborock_dashboardmap_rooms),
 each zone two opposite corners on its picture as fractions of its width and
 height from its top left corner (in any order), `repeat` the passes.
+
+The example is drawn on a map of 8 by 6 metres (the [`map_rooms`](#roborock_dashboardmap_rooms)
+example below is a tiny grid of 0.4 by 0.3 metres, on which no zone reaches
+the minimum of 500 mm), whose `frame` is
+`{"a": 8000.0, "b": 0.0, "c": 20000.0, "d": 0.0, "e": -6000.0, "f": 28450.0}`
+and whose rooms cover both zones. The robot gets
+`app_zoned_clean [[20800, 25500, 23200, 27300, 1], [24000, 22500, 28000, 25500, 1]]`.
 
 The robot gets `app_zoned_clean` with one `[x1, y1, x2, y2, repeat]` for each
 zone, in its millimetres: the corners through the `frame` of `map_rooms`, with
@@ -690,16 +697,18 @@ first. That formula is the older map plugin's; what the Saros app sends from
 its newer map view was not compared. `repeat` is as
 for [`rooms`](#rooms): 1 or 2 on a robot that keeps its passes, 1 to 3 on
 another, 1 in vac then mop when that is known. Nothing is read from the robot
-first. It is `refused` with these reasons, and sends nothing:
+first. A `zones` that is no list of 1 to 5 zones, or a zone that is not four
+numbers from 0 to 1, is `invalid_format` (the [schema](#roborock_dashboardcontrol)
+above), before the control runs. It is `refused` with these reasons, and sends
+nothing:
 
 | `reason` | When |
 | --- | --- |
 | `robot_busy` | As for `rooms`: the robot is neither idle nor on its dock charging or charged (also off its dock with the charger disconnected), a clean is still open, it is being located, or there is no suction of it. |
 | `map_changed` | As for `rooms`: not the current map, no rooms (and so no frame) of it, or another `map_rooms_version` (the grid and its frame changed since the zones were drawn). Ask `map_rooms` again. |
-| `not_offered` | `zones` is not a list of 1 to 5 zones of four numbers from 0 to 1, or `repeat` is out of range as for `rooms`, or more than one pass in vac then mop. |
-| `too_many` | More than 5 zones (the schema refuses them already). |
+| `not_offered` | `repeat` is out of range for the robot as for `rooms` (3 on a robot that keeps its passes), or more than one pass in vac then mop. |
 | `too_small` | A zone narrower or lower than 500 mm after the rounding. The app has no minimum; this one is the integration's. |
-| `outside_map` | On a map with rooms, a zone that holds no cell of a room (only the outside, walls or floor of no room). On a map without rooms any zone on the picture goes. |
+| `outside_map` | On a map with rooms, a zone that holds no cell of a room (only the outside, walls or floor of no room). This is stricter than the app, which would clean floor that belongs to no room: a zone that works in the app can be refused here. On a map without rooms any zone on the picture goes. |
 | `custom_per_room` | As for `rooms`: custom mode on a robot with the exact custom mode, where the app cleans each zone with its own settings by a command the integration does not send. |
 
 ### Answers
