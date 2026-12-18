@@ -1799,6 +1799,7 @@ class VacuumManager:
                 short_id(self.duid),
                 type(err).__name__,
             )
+        self._schedule_dock_map()  # its turn, before photos; never raises
         # A photo that waited for this request goes now, not at the next update.
         try:
             self._schedule_photos()
@@ -2101,8 +2102,10 @@ class VacuumManager:
         self._waited_for_photo = None
         # A live read that waited goes first; then the next photo, at once if
         # this one was answered, else with the next update; then the history.
+        # A due map refresh after a clean goes before the next photo.
         try:
             self._schedule()
+            self._schedule_dock_map()
             try:
                 if self.photos.last_answered:
                     self._schedule_photos(chained=True)
@@ -2490,10 +2493,11 @@ class VacuumManager:
         self._map_task = None
         self._map_record = None
         self._waited_for_map = None
-        # A live read, a photo or a history request that waited starts now; the
-        # next map waits for the next update.
+        # A live read, the map refresh after a clean, a photo or a history
+        # request that waited starts now; the next map waits for the next update.
         try:
             self._schedule()
+            self._schedule_dock_map()
             try:
                 self._schedule_photos()
             except Exception as err:  # the history goes on
@@ -2792,7 +2796,7 @@ class VacuumManager:
             self._control_done()
 
     def _control_done(self) -> None:
-        """A live read that is due (or the closing read), a photo and the history go on.
+        """A due live read (or the closing read), map refresh, photo and history go on.
 
         At once, not with the next core update, in that order and under their
         own gates; past maps wait for it.
@@ -2805,6 +2809,7 @@ class VacuumManager:
                 short_id(self.duid),
                 type(err).__name__,
             )
+        self._schedule_dock_map()  # never raises
         try:
             self._schedule_photos()
         except Exception as err:  # as in a core update: log, never raise
@@ -2848,8 +2853,9 @@ class VacuumManager:
         """Which request of this vacuum the map refresh waits for, if any.
 
         It abandons nothing: it waits for a control, a live read, a history,
-        photo or past map request, and goes at a later update or at the end
-        of a live read. The pause of photo and map requests does not hold it.
+        photo or past map request, and goes as that request ends (its done
+        callback) or at a later update. The pause of photo and map requests
+        does not hold it.
         """
         if self._control_pending:
             return REASON_CONTROL

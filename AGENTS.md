@@ -85,18 +85,20 @@ state of a board says so (FRONTEND rule 10).
   the same gates as background reads (the map: see its rules below; a record or
   timeline given up after repeated failures is asked without the six hours the
   background waits for it). Our own `get_status` for the cleaning sequence
-  (above) is the other read a client may set off. Once per clean, at the first
-  core update at least 20 s after core showed the robot charging after the
-  clean, the integration asks core for one refresh of the current map
-  (`update_map`: `get_multi_maps_list`, `get_map_v1`, `get_room_mapping`; it
-  replaces core's map with the robot's newest, as core's refresh at a change of
-  state does), only while core holds every map of the robot (so that the
-  library never cycles the maps with `load_multi_map`) and not when core read
-  the map itself after that. It takes the vacuum's one request slot after live
-  reads and before photos, the history and past maps, abandons nothing (a
-  control waits for it within its 5 s, a tap or an open is told `busy`), and is
-  not asked again after a failure. Requests to a robot stay few, and a vacuum
-  has at most one in flight.
+  (above) is the other read a client may set off. Once per clean, at least 20 s
+  after core showed the robot charging after the clean (at the first core
+  update then, or as a request of ours that held it back ends), the
+  integration asks core for one refresh of the current map (`update_map`:
+  `get_multi_maps_list`, `get_map_v1`, `get_room_mapping`; it replaces core's
+  map with the robot's newest, as core's refresh at a change of state does),
+  only while core holds every map of the robot (so that the library does not
+  cycle the maps with `load_multi_map`; it still would when core's copy in
+  memory is full while its persisted copy is empty or cannot be parsed) and
+  not when core read the map itself after that. It takes the vacuum's one
+  request slot after live reads and before photos, the history and past maps,
+  abandons nothing (a control waits for it within its 5 s, a tap or an open is
+  told `busy`), and is not asked again after a failure. Requests to a robot
+  stay few, and a vacuum has at most one in flight.
 - A user's tap on an obstacle of the map may ask for that one photo, also during
   a clean and with saving off, and without the question whether the robot takes
   photos. It keeps the one-request-per-vacuum gate and the one photo request of

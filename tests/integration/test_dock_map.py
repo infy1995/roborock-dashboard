@@ -13,7 +13,7 @@ from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from homeassistant.util import dt as dt_util
@@ -393,9 +393,70 @@ async def test_it_waits_for_a_request_in_flight_and_goes_after_it(
     assert await setup.poll(seconds=5) == []
     # Logged once per reason, not on every update.
     assert caplog.messages.count(WAITS.format("history request in flight")) == 1
+    # It goes as the history request ends, not at the next update.
+    assert MAP in await setup.release()
+
+
+async def test_it_goes_before_the_next_photo_of_a_chain(
+    setup: Setup, core_map: CoreMap, caplog: pytest.LogCaptureFixture
+) -> None:
+    await docked(setup)
+    # Two photos on the map: the first is in flight when the map is due.
+    setup.robot.refs = [ObstaclePhotoRef(IDS[0], 49), ObstaclePhotoRef(IDS[1], 49)]
+    setup.robot.held = {"photo"}
+    setup.robot.gate = asyncio.Event()
+    assert await setup.poll(seconds=10) == [f"photo {IDS[0]}"]
+    assert MAP not in await setup.poll(seconds=15)
+    assert WAITS.format("obstacle photo request in flight") in caplog.messages
+    after = await setup.release()
+    # The answered photo would chain the next one at once: the map goes first.
+    assert MAP in after
+    assert f"photo {IDS[1]}" in after
+    assert after.index(MAP) < after.index(f"photo {IDS[1]}")
+
+
+async def test_it_goes_as_a_control_ends(setup: Setup, core_map: CoreMap) -> None:
+    manager = setup.manager
+    await docked(setup)
+    setup.robot.held = {"control"}
+    setup.robot.gate = asyncio.Event()
+
+    async def job() -> str:
+        await setup.robot.async_send("app_start", [])
+        return "sent"
+
+    control = asyncio.ensure_future(manager.async_control(job))
+    for _ in range(10):
+        await asyncio.sleep(0)
+    assert MAP not in await setup.poll(seconds=25)
+    before = len(setup.robot.requests)
     await setup.release()
-    # It goes at the next update, before the history's next request.
-    assert (await setup.poll(seconds=1))[:1] == [MAP]
+    async with asyncio.timeout(5):
+        assert await control == "sent"
+    await setup.settle()
+    # No core update in between: the end of the control let it go.
+    assert MAP in setup.robot.requests[before:]
+
+
+async def test_a_past_map_that_ends_lets_it_go_before_photos(setup: Setup) -> None:
+    manager = setup.manager
+    task = asyncio.get_running_loop().create_future()
+    task.set_result(None)
+    calls = Mock()
+    with (
+        patch.object(manager, "_map_task", task),
+        patch.object(manager, "_schedule", calls.live),
+        patch.object(manager, "_schedule_dock_map", calls.dock_map),
+        patch.object(manager, "_schedule_photos", calls.photos),
+        patch.object(manager, "_schedule_history", calls.history),
+    ):
+        manager._map_done(task)
+    assert [name for name, _, _ in calls.mock_calls] == [
+        "live",
+        "dock_map",
+        "photos",
+        "history",
+    ]
 
 
 async def test_photos_and_the_history_go_after_it(

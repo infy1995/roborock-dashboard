@@ -161,7 +161,8 @@ vacuum for it (`VacuumManager.async_control`):
   was sent is not waited for and is answered `timeout`); `job_in_flight` says
   `control` while the slot is taken;
 - when it ends, `_control_done` lets a due live read (also the closing read),
-  then a due photo and then the history go at once, each under its own gates,
+  then a due map refresh after a clean, a due photo and then the history go at
+  once, each under its own gates,
   without waiting for core's next update;
 - it takes no turn of the account-wide photo run;
 - the [pause of photo and map requests](#the-pause-of-photo-and-map-requests)
@@ -364,13 +365,20 @@ clean (`DockMapRefresh` of `activity.py`, the job in `manager.py`):
   `charging_complete`, seen live as 8 after 15 docking) records that moment, on
   the monotonic clock and in UTC; a model that sits on the dock in another state
   never gets it;
-- it is due at the first core update, or the end of a live read that
-  delivered (`_refresh_done`), at least `DOCK_MAP_DELAY_SECONDS` (20 s) after
-  that moment (with 30 s polls, the next poll);
+- it is due at least `DOCK_MAP_DELAY_SECONDS` (20 s) after that moment and
+  goes at the first core update after that (the next poll: 30 s apart on a
+  cloud connection while the dock works, up to 60 s when the robot is idle), or
+  at once when a request that held it back ends: a live read that delivered
+  (`_refresh_done`), a control (`_control_done`), a history request
+  (`_history_done`), a photo (`_photo_done`, before the next photo of a chain)
+  or a past map (`_map_done`), each after a due live read and before photos and
+  the history;
 - it is disarmed by a new clean, by the end of the dock tail (a clean that ended
-  away from the dock never docks in it), by `async_stop`, or as it starts,
-  whatever comes of it; the armed state lives in memory only, so a reload in
-  between forgets it;
+  away from the dock never docks in it; a refresh still waiting for another
+  request then is dropped too, and the tail lasts at most
+  `LIVE_TAIL_MAX_SECONDS`, 900 s), by `async_stop`, or as it starts, whatever
+  comes of it; the armed state lives in memory only, so a reload in between
+  forgets it;
 - it is skipped (and logged) when core's last update failed, when core's
   `last_home_update` is later than docking plus 20 s (core read the map itself;
   the value is read before the request starts, as the request sets it), and
@@ -389,11 +397,15 @@ clean (`DockMapRefresh` of `activity.py`, the job in `manager.py`):
   `get_map_v1`, `get_room_mapping`, all reads), as core's refresh at a change of
   state does; it replaces core's map and home cache with the robot's newest, and
   core's image takes the new `last_home_update`. A failure is logged by its type
-  and not asked again; nothing is raised into core;
+  and not asked again; nothing is raised into core. Core's own refresh at a
+  change of state is not one of our requests and is not gated by our slot: when
+  the poll that makes it due also changes the state, core's `update_map` and
+  ours may overlap, which is two sets of the same reads and no write;
 - it takes the vacuum's one request slot as `_dock_map_task`, after live reads
   and before photos, the history and past maps: it starts only when no control,
   live read, history, photo or past map request is in flight (else it waits for
-  a later update, logged once per reason) and abandons nothing. Every gate sees
+  the end of that request or a later update, logged once per reason) and
+  abandons nothing. Every gate sees
   it: `_schedule` (a live read waits, also a forced one), `_record_blocker` (so
   the history, a record on demand and a user's past map open, which are told
   `busy`), the photo gates, `_tap_busy` (a tap is told `busy`),

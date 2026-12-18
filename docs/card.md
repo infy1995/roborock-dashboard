@@ -420,9 +420,9 @@ integration draws in its image entity of that map, so the card shows what Home
 Assistant shows there, and it changes when the integration draws a new one.
 The core integration reads the map when the state changes, and right after a
 clean the robot's own map may still show it where the clean ended. So once
-per clean, about 20 to 30 seconds after the robot starts charging on its dock,
-Roborock Dashboard asks the core integration to read the map once more, and
-the map shows the robot on its dock (see
+per clean, from about 20 seconds to a minute after the robot starts charging
+on its dock, Roborock Dashboard asks the core integration to read the map once
+more, so that it shows the robot on its dock (see
 [Troubleshooting](troubleshooting.md), the lines that start with `Map of`).
 
 Where the map stands goes by the width of the card, see

@@ -107,7 +107,9 @@ async def test_a_clean_that_ends_on_the_dock_reads_the_map_once_more(
     }
     lines = caplog.messages
     assert lines.count(f"Map of {SHORT}: charging after the clean; refresh due in 20 s")
-    done = f"Map of {SHORT} refreshed after the clean, 25 s after charging was first seen"
+    done = (
+        f"Map of {SHORT} refreshed after the clean, 25 s after charging was first seen"
+    )
     assert lines.count(done) == 1
     after = counts(simulated, *MAP_READS)
     for _ in range(3):
@@ -149,8 +151,7 @@ async def test_a_robot_with_maps_core_does_not_hold_gets_no_request(
 
     assert counts(simulated, *MAP_READS, "load_multi_map") == before
     skipped = (
-        f"Map of {SHORT}: refresh after the clean skipped: core does not hold "
-        "every map"
+        f"Map of {SHORT}: refresh after the clean skipped: core does not hold every map"
     )
     assert caplog.messages.count(skipped) == 1
     assert not vacuum.unknown_commands()
