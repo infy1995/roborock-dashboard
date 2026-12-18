@@ -1,5 +1,8 @@
 """The rooms of a map as a compact grid over its picture, and its frame."""
 
+import hashlib
+import time
+
 import pytest
 from vacuum_map_parser_base.map_data import Point
 
@@ -113,6 +116,113 @@ def test_labels_are_in_the_order_of_the_room_numbers() -> None:
     found = map_rooms(MapGrid(0, 0, 1, 5, cells), 0)
 
     assert [label.id for label in found.labels] == [1, 16, 17]
+
+
+def labelled(rows: list[str], room: int = 15) -> tuple[float, float]:
+    """The label of a picture drawn as text, top row first: '#' is the room."""
+    height, width = len(rows), len(rows[0])
+    cells = bytes(room if char == "#" else 0 for row in reversed(rows) for char in row)
+    (label,) = map_rooms(MapGrid(0, 0, height, width, cells), 0).labels
+    return label.x * width - 0.5, label.y * height - 0.5
+
+
+def test_a_label_is_in_the_middle_of_a_room_not_at_the_median_cell() -> None:
+    # The old label of this L is the median cell of its median row, which is
+    # the thin arm; the most inner point is the middle of the thick bar.
+    rows = [
+        "..........",
+        ".####.....",
+        ".####.....",
+        ".####.....",
+        ".####.....",
+        ".####.....",
+        ".####.....",
+        ".#########",
+        ".#########",
+        "..........",
+    ]
+
+    x, y = labelled(rows)
+
+    # Two cells from the wall on every side of the bar, and of those the one
+    # nearest the centre of mass of the whole L.
+    assert (x, y) == (3.0, 5.0)
+
+
+def test_ties_go_to_the_cell_nearest_the_centre_of_mass() -> None:
+    # Every cell of a room three rows high is as far from its edge as any other
+    # (one cell): the label is its middle cell.
+    assert labelled(["....", ".###.", ".###.", ".###.", "...."]) == (2.0, 2.0)
+    # An L whose bend is not its middle: the middle of the mass, not of the box.
+    rows = [".....", ".#...", ".#...", ".###.", "....."]
+    assert labelled(rows) == (1.0, 2.0)
+
+
+def test_ties_that_stay_go_to_the_left_one_then_to_the_highest() -> None:
+    # Two cells as near the centre of mass as each other, side by side.
+    assert labelled(["....", ".##.", "...."]) == (1.0, 1.0)
+    # Two cells one above the other: the one higher in the picture.
+    assert labelled(["...", ".#.", ".#.", "..."]) == (1.0, 1.0)
+    # Four cells in a square: the upper left.
+    assert labelled(["....", ".##.", ".##.", "...."]) == (1.0, 1.0)
+
+
+def test_the_edge_of_the_grid_is_an_edge_of_the_room() -> None:
+    # No margin of "no room": the middle is still the farthest from the border.
+    assert labelled(["###", "###", "###"]) == (1.0, 1.0)
+    assert labelled(["#####", "#####", "#####"]) == (2.0, 1.0)
+
+
+def test_another_room_is_an_edge_too() -> None:
+    # Rows from the bottom: room 1 is one row, room 2 the two above it.
+    cells = bytes([15] * 3 + [23] * 6)
+    found = map_rooms(MapGrid(0, 0, 3, 3, cells), 0)
+
+    # Room 2 is one cell from room 1 or the border everywhere: its upper middle.
+    assert [(m.id, m.x, m.y) for m in found.labels] == [
+        (1, 0.5, 0.8333),
+        (2, 0.5, 0.1667),
+    ]
+
+
+def test_a_notch_in_a_wall_is_kept_away_from_like_a_wall() -> None:
+    # A bedroom with a notch cut out of its lower side (the demo map's, in
+    # tens of millimetres): the label is the middle of the circle that fits.
+    cells = bytearray()
+    for y in range(0, 20):
+        for x in range(0, 40):
+            inside = 1 <= x <= 38 and 1 <= y <= 18 and not (16 <= x <= 24 and y < 5)
+            cells.append(15 if inside else 0)
+    grid = MapGrid(0, 0, 20, 40, bytes(cells))
+
+    (label,) = map_rooms(grid, 0).labels
+
+    x, y = label.x * 40 - 0.5, label.y * 20 - 0.5
+    # The most inner point is left or right of the notch, on the top side.
+    assert x < 16
+    assert 6 <= y <= 12
+    depth = min(
+        ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5
+        for cx in range(40)
+        for cy in range(20)
+        if not (1 <= cx <= 38 and 1 <= cy <= 18 and not (16 <= cx <= 24 and cy < 5))
+    )
+    # Within a cell of the real inscribed circle, which is 6 cells there.
+    assert depth >= 5.0
+
+
+def test_a_grid_of_the_size_of_a_real_map_is_labelled_fast() -> None:
+    width, height = 392, 407
+    cells = bytearray(width * height)
+    for y in range(20, height - 20):
+        for x in range(20, width - 20):
+            cells[y * width + x] = 1 if (x % 120 < 2 or y % 130 < 2) else 15
+    start = time.perf_counter()
+    found = map_rooms(MapGrid(0, 0, height, width, bytes(cells)), 0)
+    # About 0.07 s where this was written; the bound is only for a slip back to
+    # something that grows faster than the grid.
+    assert time.perf_counter() - start < 2
+    assert len(found.labels) == 1
 
 
 def test_a_map_without_rooms_has_its_frame_and_no_labels() -> None:
@@ -285,3 +395,11 @@ def test_bytes_whose_block_11_cannot_be_read_are_unreadable(data: bytes) -> None
 
     assert raised.value.reason == "unreadable"
     assert "SECRET" not in repr(raised.value)
+
+
+def test_the_version_includes_the_labels() -> None:
+    found = read_map_rooms(the_file(), 1)
+
+    text = f"1,{WIDTH},{HEIGHT},{found.frame},{found.cells},{found.labels}"
+
+    assert found.version == hashlib.sha256(text.encode()).hexdigest()[:16]

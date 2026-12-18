@@ -549,7 +549,7 @@ log lines.
 ## `roborock_dashboard/control`
 
 ```json
-{"id": 10, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "rooms", "map": 0, "map_rooms_version": "32b07b7266444e80", "segments": [17, 16], "repeat": 1}
+{"id": 10, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "rooms", "map": 0, "map_rooms_version": "208732d03d5584ab", "segments": [17, 16], "repeat": 1}
 ```
 
 A user's control of the vacuum: settings, passes, rooms and zones. Start, pause,
@@ -636,7 +636,7 @@ app.
 ### `rooms`
 
 ```json
-{"id": 12, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "rooms", "map": 0, "map_rooms_version": "32b07b7266444e80", "segments": [17, 16], "repeat": 2}
+{"id": 12, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "rooms", "map": 0, "map_rooms_version": "208732d03d5584ab", "segments": [17, 16], "repeat": 2}
 ```
 
 A clean of the chosen rooms of the current map, started as the Roborock app's
@@ -748,7 +748,7 @@ of core, and sends nothing to the robot. Cells the robot marks as removed count
 as no room.
 
 ```json
-{"map": 0, "version": "32b07b7266444e80", "width": 8, "height": 6, "cells": "a13d2a2b3aca3b3ac2a2b3ac2a9", "labels": [{"id": 1, "x": 0.3125, "y": 0.5833}, {"id": 2, "x": 0.8125, "y": 0.5833}, {"id": 3, "x": 0.8125, "y": 0.25}], "frame": {"a": 400.0, "b": 0.0, "c": 250.0, "d": 0.0, "e": -300.0, "f": 400.0}}
+{"map": 0, "version": "208732d03d5584ab", "width": 8, "height": 6, "cells": "a13d2a2b3aca3b3ac2a2b3ac2a9", "labels": [{"id": 1, "x": 0.3125, "y": 0.5833}, {"id": 2, "x": 0.6875, "y": 0.5833}, {"id": 3, "x": 0.6875, "y": 0.25}], "frame": {"a": 400.0, "b": 0.0, "c": 250.0, "d": 0.0, "e": -300.0, "f": 400.0}}
 ```
 
 The answer is `null` for a rotated map and without the bytes of the map (no
@@ -760,7 +760,7 @@ current map, or core holds none), and for bytes that are no usable map.
 | `version` | string | As `map_rooms_version` of the live payload. |
 | `width`, `height` | integer | The size of the grid in cells. |
 | `cells` | string | The room of each cell, left to right and top to bottom (the picture's own order), as runs: a letter and, when more than one cell, its count in digits. The letters are `abcdefghijklmnopqrstuvwxyzABCDEF` for no room (`a`) and for room 1, 2, 3 and so on (`b`, `c`, `d`...). A run goes on across the end of a line, and the runs add up to `width * height` cells. |
-| `labels` | list | One place for each room's name, `{id, x, y}`: the middle of a cell of that room (so strictly inside the picture and never outside the room), as fractions of the width and the height of the picture from its top left corner. |
+| `labels` | list | One place for each room's name, `{id, x, y}`: the middle of the cell of that room farthest from its edge, the room's most inner point (so strictly inside the picture and never outside the room, and in the middle of an L-shaped or irregular room, not at its edge; ties go to the cell nearest the middle of the room, then to the left one, then to the higher one), as fractions of the width and the height of the picture from its top left corner. |
 | `frame` | object | `{a, b, c, d, e, f}`, the map from the picture to the robot's millimetres: `x_mm = a * x + b * y + c` and `y_mm = d * x + e * y + f` for a place `(x, y)` in fractions of the picture, from its top left corner. It is the inverse of how the obstacles are placed, so a pin, a room and a point sent back to the robot agree. |
 
 ## Errors
