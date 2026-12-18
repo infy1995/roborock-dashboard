@@ -470,3 +470,47 @@ def test_only_the_last_few_grids_are_kept() -> None:
     # The oldest was dropped, the newest are still there.
     assert (0, grids[0], frozenset()) not in rooms_module._BUILT
     assert (0, grids[-1], frozenset()) in rooms_module._BUILT
+
+
+def test_the_map_in_use_stays_while_others_come_and_go() -> None:
+    # Five maps polled in turn, the first read again between the others: it is
+    # the least recently used only if hits do not renew it.
+    grids = [MapGrid(0, 0, 1, 2, bytes([15, value])) for value in (15, 23, 31, 39, 47)]
+    keep = grids[0]
+    kept = map_rooms(keep, 0)
+    for grid in grids[1:]:
+        map_rooms(grid, 0)
+        assert map_rooms(keep, 0) is kept
+    assert (0, keep, frozenset()) in rooms_module._BUILT
+    # The ones not used again went, the oldest first.
+    assert (0, grids[1], frozenset()) not in rooms_module._BUILT
+
+
+@pytest.mark.parametrize(
+    ("rows", "label"),
+    [
+        # A diagonal step of 3 (as long as a straight one) would pick another cell.
+        (
+            [".....", "..#..", ".###.", "..#..", ".###.", "....."],
+            (2.0, 2.0),
+        ),
+        # So would a step of 5.
+        (
+            [
+                "........",
+                ".#####..",
+                ".######.",
+                ".#####..",
+                ".######.",
+                ".######.",
+                "..#####.",
+                "........",
+            ],
+            (3.0, 3.0),
+        ),
+    ],
+)
+def test_the_diagonal_step_is_four_thirds_of_a_straight_one(
+    rows: list[str], label: tuple[float, float]
+) -> None:
+    assert labelled(rows) == pytest.approx(label, abs=0.01)

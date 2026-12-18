@@ -527,6 +527,21 @@ describe('the names of the rooms outside Rooms', () => {
     await show({ rooms: ready(), always: true, pins: [{ x: 0.3125, y: 0.6 }], at: place({ scale: 2 }) });
     expect(names()[0].style.getPropertyValue('--spot-dy')).toBe('14px');
   });
+
+  it('are shorter, and step by their own height, on a narrow or split card', async () => {
+    const pins = [{ x: 0.3125, y: 0.6 }];
+    const wide = document.createElement('div');
+    await show({ rooms: ready(), always: true, pins, at: place({ frame: wide }) });
+    expect(names()[0].style.getPropertyValue('--name-height')).toBe('28px');
+    expect(names()[0].style.getPropertyValue('--spot-dy')).toBe('28px');
+    for (const form of ['narrow', 'split']) {
+      const frame = document.createElement('div');
+      frame.className = form;
+      await show({ rooms: ready(), always: true, pins, at: place({ frame }) });
+      expect(names()[0].style.getPropertyValue('--name-height')).toBe('24px');
+      expect(names()[0].style.getPropertyValue('--spot-dy')).toBe('24px');
+    }
+  });
 });
 
 describe('clearOfPins', () => {

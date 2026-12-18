@@ -286,7 +286,7 @@ def _labels(grid: MapGrid) -> tuple[RoomLabel, ...]:
     )
 
 
-# The rooms built last, by what they are built from, so that the labels (the
+# The rooms built last (least recently used out first), by what they are built from, so that the labels (the
 # slow part, on the event loop) are worked out once for a grid however often
 # core's map is read again (the robot's path changes the bytes, not the grid).
 _BUILT: dict[tuple[int, MapGrid, frozenset[int]], MapRooms] = {}
@@ -303,12 +303,13 @@ def map_rooms(
     flag and removed cells give the rooms built before, not worked out again.
     """
     key = (map_flag, grid, frozenset(removed))
-    found = _BUILT.get(key)
+    found = _BUILT.pop(key, None)
     if found is None:
         found = _build_rooms(grid, map_flag, removed)
         while len(_BUILT) >= _KEPT:
             del _BUILT[next(iter(_BUILT))]
-        _BUILT[key] = found
+    # Newest last: the one used least recently goes first.
+    _BUILT[key] = found
     return found
 
 
