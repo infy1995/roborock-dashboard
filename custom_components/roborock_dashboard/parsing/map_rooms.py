@@ -23,6 +23,7 @@ from .map_blocks import (
     MapGrid,
     decode_carpet_flags,
     decode_grid,
+    decode_selected_rooms,
     room_of,
 )
 from .map_file import MapBlock, MapFileParseError, split_map_file
@@ -229,3 +230,19 @@ def read_map_rooms(data: bytes, map_flag: int) -> MapRooms:
     return map_rooms(
         grid, map_flag, _removed_cells(map_file.find(BlockType.CARPET_FLAGS), grid)
     )
+
+
+def read_selected_rooms(data: bytes) -> frozenset[int]:
+    """Return the rooms of the robot's task in a map file's bytes (block 11).
+
+    A set: the block names the rooms of a room clean, not the order in which
+    they are cleaned. An empty set without the block. Raises ``MapRoomsError``
+    (``unreadable``: not a map file, or a block that is no list of rooms).
+    """
+    try:
+        map_file = split_map_file(data)
+        block = map_file.find(BlockType.SELECTED_ROOMS)
+        rooms = () if block is None else decode_selected_rooms(block)
+    except (MapFileParseError, MapBlockError) as err:
+        raise MapRoomsError("unreadable") from err
+    return frozenset(rooms)

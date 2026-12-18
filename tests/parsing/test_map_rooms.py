@@ -9,6 +9,7 @@ from custom_components.roborock_dashboard.parsing import (
     frame_of,
     map_rooms,
     read_map_rooms,
+    read_selected_rooms,
     room_of,
 )
 from custom_components.roborock_dashboard.parsing.map_blocks import MapGrid
@@ -254,3 +255,33 @@ def test_a_label_stays_inside_its_cell_in_a_long_grid(wide: bool, last: bool) ->
     assert 0 < label.x < 1
     assert 0 < label.y < 1
     assert room_at(found.cells, width, height, label.x, label.y) == 1
+
+
+def test_the_rooms_of_the_task_are_a_set_of_block_11() -> None:
+    data = map_file(
+        grid_block(WIDTH, HEIGHT, CELLS, origin=(TOP, LEFT)),
+        block(11, bytes([3, 1, 3])),
+    )
+
+    # The order of the block is not kept: it says which rooms, not their order.
+    assert read_selected_rooms(data) == frozenset({1, 3})
+
+
+def test_a_map_without_block_11_has_no_rooms_of_a_task() -> None:
+    assert read_selected_rooms(the_file()) == frozenset()
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"SECRETBYTES",
+        # The header counts two rooms, the payload holds three.
+        map_file(block(11, bytes([1, 2, 3]), count=2)),
+    ],
+)
+def test_bytes_whose_block_11_cannot_be_read_are_unreadable(data: bytes) -> None:
+    with pytest.raises(MapRoomsError) as raised:
+        read_selected_rooms(data)
+
+    assert raised.value.reason == "unreadable"
+    assert "SECRET" not in repr(raised.value)

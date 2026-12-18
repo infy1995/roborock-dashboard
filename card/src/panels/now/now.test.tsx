@@ -50,6 +50,7 @@ const FULL_FACTS: VacuumFacts = {
   warnings: [{ key: 'dirty_water_full' }],
   parts: [{ key: 'filter', percent: 93, used: 12, life: 150, left: 0.92, text: null, overdue: false }],
   totals: { count: '321', area: '4567 m²', time: '89 h', hours: 89 },
+  currentRoom: null,
 };
 
 type Layout = Pick<PanelProps, 'form' | 'full' | 'fixed'>;
@@ -999,6 +1000,104 @@ describe('the controls in Now', () => {
         const root = await withMap(controls);
         expect(root.querySelector('.map-room, .map-rooms-dim, .map-hint')).toBeNull();
       }
+    });
+
+    describe('the rooms of a running room clean', () => {
+      const NAMES = { '1': 'Bedroom', '2': 'Living room', '3': 'Hallway' };
+      const roomClean = (task: number[] | null = [1, 3], names: Record<string, string> = NAMES): LivePayload => ({
+        ...active,
+        rooms: names,
+        task_rooms: task,
+      });
+      /** Now during a clean, the map loaded, the grid of the map known (Whole home). */
+      async function during(
+        live: LivePayload,
+        currentRoom: string | null = 'Hallway',
+        rooms = roomChoice({ grid }),
+        state = 'cleaning',
+        robot: string | null = null,
+      ) {
+        const facts = { ...noFacts(), currentRoom };
+        const base = withControls(state, null, rooms);
+        // The robot's own state, with the clean open (dock work, a recharge).
+        const controls = { ...base.controls!, buttons: controlState(state, { state: robot, active: true }) };
+        const { root } = await show({ ...base, controls, facts, mapPicture: () => picture, live: ready(live) }, {}, 'en', { form: 'wide' });
+        await act(() => {
+          const img = root.querySelector<HTMLImageElement>('img.map')!;
+          Object.defineProperty(img, 'naturalWidth', { value: 400, configurable: true });
+          Object.defineProperty(img, 'naturalHeight', { value: 300, configurable: true });
+          img.dispatchEvent(new Event('load'));
+        });
+        return root;
+      }
+      const ring = (root: ParentNode) => root.querySelector('svg.map-room-ring')?.getAttribute('data-room') ?? null;
+
+      it('dims the rooms that are not of the clean and rings the room the robot is in, read-only', async () => {
+        const putImageData = vi.fn();
+        const createImageData = (width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4) });
+        vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+          createImageData,
+          putImageData,
+        } as unknown as CanvasRenderingContext2D);
+        const root = await during(roomClean());
+        const layer = root.querySelector('.map-over')!;
+        expect(layer.firstElementChild!.matches('canvas.map-rooms-dim')).toBe(true);
+        const alpha = (putImageData.mock.lastCall![0] as { data: Uint8ClampedArray }).data.filter((_, i) => i % 4 === 3);
+        // Only the cells of room 2, the one room not of the clean.
+        expect([...grid.cells].map((cell, i) => (alpha[i] > 0 ? cell : 0)).filter(Boolean)).toEqual(
+          [...grid.cells].filter((cell) => cell === 2),
+        );
+        expect(ring(root)).toBe('3');
+        expect(texts(root, '.map-hint')).toEqual(['The rooms of this clean; the ring is the room cleaned now; read-only']);
+        // No names, nothing to choose: the map takes no tap.
+        expect(root.querySelector('.map-room, .clean-tab')).toBeNull();
+        expect(lines()).toContain('roborock-dashboard-card: the rooms of the clean on the map: %s 2, ring: the room the robot is in');
+      });
+
+      it('rings no room for a name that two rooms have, or none of the clean, and says so', async () => {
+        const twice = await during(roomClean([1, 3], { ...NAMES, '2': 'Hallway' }));
+        expect(twice.querySelector('canvas.map-rooms-dim')).not.toBeNull();
+        expect(ring(twice)).toBeNull();
+        expect(texts(twice, '.map-hint')).toEqual(['The rooms of this clean; read-only']);
+        expect(lines()).toContain('roborock-dashboard-card: the rooms of the clean on the map: %s 2, ring: none (not one room of the name)');
+        document.body.replaceChildren();
+        // A room renamed since, the robot in a room not of the clean, no sensor.
+        for (const [room, why] of [['Office', 'not one room of the name'], ['Living room', 'not of the clean'], [null, 'no room']] as const) {
+          const root = await during(roomClean(), room);
+          expect(ring(root)).toBeNull();
+          expect(lines()).toContain(`roborock-dashboard-card: the rooms of the clean on the map: %s 2, ring: none (${why})`);
+          document.body.replaceChildren();
+        }
+      });
+
+      it('dims nothing without rooms of the clean or the grid', async () => {
+        for (const root of [
+          await during(roomClean(null)),
+          await during(roomClean([])),
+          await during(roomClean(), 'Hallway', roomChoice({ grid: null })),
+        ]) {
+          expect(root.querySelector('.map-rooms-dim, .map-room-ring, .map-hint')).toBeNull();
+        }
+      });
+
+      it('shows the rooms of the clean, not the choice, when Clean comes back mid-clean with Rooms chosen', async () => {
+        const chosen = roomChoice({ grid, area: 'rooms', names: NAMES });
+        // On the dock to recharge (core says docked), and washing the mop on the way.
+        for (const [state, robot] of [['docked', 'charging'], ['docked', 'washing_the_mop']] as const) {
+          const root = await during(roomClean(), 'Hallway', chosen, state, robot);
+          expect(ring(root)).toBe('3');
+          expect(root.querySelector('.map-room')).toBeNull();
+          expect(texts(root, '.map-hint')).toEqual(['The rooms of this clean; the ring is the room cleaned now; read-only']);
+          document.body.replaceChildren();
+        }
+        // Once the clean's rooms are gone the choice is back.
+        vi.mocked(console.debug).mockClear();
+        const after = await during(roomClean(null), 'Hallway', chosen, 'docked');
+        expect(after.querySelector('.map-room-ring')).toBeNull();
+        expect(after.querySelectorAll('.map-room').length).toBeGreaterThan(0);
+        expect(texts(after, '.map-hint')).toEqual(['Tap rooms to choose them']);
+        expect(lines()).toContain('roborock-dashboard-card: the rooms of the clean on the map: %s none');
+      });
     });
   });
 });

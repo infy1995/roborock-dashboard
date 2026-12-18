@@ -36,6 +36,9 @@ class LiveClean:
     # The version of the rooms of that map (``MapRooms.version``), ``None``
     # without them; the card asks for the grid when it changes.
     map_rooms_version: str | None = None
+    # The rooms of a room clean that runs, on those rooms (block 11 of the same
+    # map), sorted; ``None`` for any other clean or none.
+    task_rooms: tuple[int, ...] | None = None
     # The cleaning settings as the card shows them, once core read the status.
     cleaning: CleaningSettings | None = None
 

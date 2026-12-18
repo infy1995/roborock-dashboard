@@ -3,7 +3,7 @@
 // and what a choice sends is in the unit tests (src/ui/settings.test.tsx), and the
 // sheet of a phone, which needs a real modal dialog.
 import type { Locator, Page } from '@playwright/test';
-import { expect, keepLog, loadedMap, openDemo, resize, test } from './card';
+import { drawn, expect, keepLog, loadedMap, openDemo, resize, test } from './card';
 
 /**
  * Counts the controls the card sends, by its debug line at the moment it sends one
@@ -258,3 +258,98 @@ test('a tap inside a room chooses it, a tap on a pin still opens its photo', { t
   await expect(card.locator('dialog.media-viewer')).toBeVisible();
   await expect(card.locator('.map-room[aria-pressed="true"]')).toHaveCount(1);
 });
+
+// The rooms of a room clean that runs: that the dimming and the ring are drawn
+// over the picture itself, at its size and place, needs a real browser. Which
+// rooms dim and which is ringed is in the unit tests (src/panels/now/now.test.tsx).
+test('a room clean dims the other rooms on the map and rings the room the robot is in', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const card = await openDemo(page, { state: 'cleaning-rooms', view: 'panel' });
+  await loadedMap(card);
+  const dim = card.locator('canvas.map-rooms-dim');
+  const ring = card.locator('svg.map-room-ring');
+  await expect(dim).toBeVisible();
+  await expect(ring).toBeVisible();
+  await expect(card.locator('.map-hint')).toHaveText('The rooms of this clean; the ring is the room cleaned now; read-only');
+  await expect(card.locator('.map-room')).toHaveCount(0);
+  const drawing = await card.evaluate((host) => {
+    const root = host.shadowRoot!;
+    const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();
+    const canvas = root.querySelector<HTMLCanvasElement>('canvas.map-rooms-dim')!;
+    const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+    const dimmed = pixels.filter((value, index) => index % 4 === 3 && value > 0).length;
+    const line = root.querySelector<SVGPathElement>('.map-room-ring-line')!;
+    return {
+      img: box('img.map').toJSON() as DOMRect,
+      dim: box('canvas.map-rooms-dim').toJSON() as DOMRect,
+      ring: box('svg.map-room-ring').toJSON() as DOMRect,
+      path: line.getBoundingClientRect().toJSON() as DOMRect,
+      colour: getComputedStyle(line).stroke.match(/\d+/g)!.slice(0, 3).map(Number),
+      dimmed,
+      cells: canvas.width * canvas.height,
+    };
+  });
+  // The dimming and the ring lie exactly over the picture.
+  for (const layer of [drawing.dim, drawing.ring]) {
+    for (const side of ['x', 'y', 'width', 'height'] as const) {
+      expect(Math.abs(layer[side] - drawing.img[side]), side).toBeLessThanOrEqual(1);
+    }
+  }
+  // Some cells are dimmed, not all; the ring is inside the picture.
+  expect(drawing.dimmed).toBeGreaterThan(0);
+  expect(drawing.dimmed).toBeLessThan(drawing.cells);
+  expect(drawing.path.width).toBeGreaterThan(10);
+  expect(drawing.path.x).toBeGreaterThanOrEqual(drawing.img.x);
+  expect(drawing.path.x + drawing.path.width).toBeLessThanOrEqual(drawing.img.x + drawing.img.width);
+  // The line is drawn about 3 px wide on screen, not 3 units of the grid, which
+  // the map scales up, and stays so when the map is zoomed in.
+  const before = await strokePixels(card, drawing.colour);
+  expect(before).toBeGreaterThanOrEqual(2);
+  expect(before).toBeLessThanOrEqual(5);
+  // Zoomed in step by step, to well over twice the size: a line that grew with
+  // the zoom would be 6 px or more; a pixel either way is the rounding of an
+  // edge that no longer falls on a whole pixel.
+  const zoom = card.locator('.map-zoom');
+  for (let step = 0; step < 3; step += 1) {
+    const transform = await zoom.evaluate((layer: HTMLElement) => layer.style.transform);
+    await card.getByRole('button', { name: 'Zoom in', exact: true }).click();
+    await expect.poll(() => zoom.evaluate((layer: HTMLElement) => layer.style.transform)).not.toBe(transform);
+  }
+  await drawn(page);
+  expect(Math.abs((await strokePixels(card, drawing.colour)) - before)).toBeLessThanOrEqual(1);
+});
+
+/**
+ * The pixels of the ring line's colour across its top edge on screen, in a
+ * column just inside the part of the ring the map shows (clear of its left
+ * edge and of the robot's icon in the middle).
+ */
+async function strokePixels(card: Locator, [r, g, b]: number[]): Promise<number> {
+  const page = card.page();
+  const path = await card.locator('.map-room-ring-line').evaluate((line) => line.getBoundingClientRect().toJSON() as DOMRect);
+  const view = await card.locator('.map-view').evaluate((box) => box.getBoundingClientRect().toJSON() as DOMRect);
+  const x = Math.round(Math.max(path.x, view.x) + 30);
+  const y = Math.round(path.y);
+  const shot = await page.screenshot({ clip: { x, y: y - 15, width: 1, height: 30 } });
+  return page.evaluate(
+    async ([data, colour]) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let count = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (Math.abs(pixels[i] - colour[0]) + Math.abs(pixels[i + 1] - colour[1]) + Math.abs(pixels[i + 2] - colour[2]) < 30) {
+          count += 1;
+        }
+      }
+      return count;
+    },
+    [shot.toString('base64'), [r, g, b]] as const,
+  );
+}

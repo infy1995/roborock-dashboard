@@ -3,7 +3,8 @@ the map of a past clean, the map file and blob responses, shaped like a future
 python-roborock module.
 
 Must not import anything from Home Assistant. The map file parser is read for
-the rooms of the current map (``map_rooms``) only.
+the rooms of the current map (``map_rooms``) and the rooms of its task
+(``read_selected_rooms``) only.
 """
 
 from .blob import create_blob_response_decoder
@@ -62,6 +63,7 @@ from .map_rooms import (
     frame_of,
     map_rooms,
     read_map_rooms,
+    read_selected_rooms,
 )
 from .models import CleanTimeline, CleanTimelineEvent, TimelinePage
 from .obstacles import (
@@ -143,6 +145,7 @@ __all__ = [
     "past_map_from_content",
     "photo_uid",
     "read_map_rooms",
+    "read_selected_rooms",
     "room_of",
     "split_map_file",
     "to_cells",

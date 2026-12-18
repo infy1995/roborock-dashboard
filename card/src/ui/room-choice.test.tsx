@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import commands from '../../../tests/fixtures/websocket/commands.json';
-import { gridOf, type MapRoomsState } from '../data/map-rooms';
+import { gridOf, roomOutline, type MapRoomsState } from '../data/map-rooms';
 import type { CleaningPayload, MapRoomsPayload } from '../data/types';
 import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
@@ -14,6 +14,7 @@ import {
   roomsLabel,
   RoomTabs,
   tapRoom,
+  TaskRoomLayer,
   useRoomChoice,
   type RoomChoice,
 } from './room-choice';
@@ -431,5 +432,28 @@ describe('the rooms on the map', () => {
     await click(room(1));
     // The cells of rooms 2 and 3.
     expect(dimmed()).toBe(gridOf(example)!.cells.filter((cell) => cell === 2 || cell === 3).length);
+  });
+});
+
+describe('the rooms of a running clean on the map', () => {
+  const grid = gridOf(example)!;
+
+  it('rings the room the robot is in along its outline, over the dimmed others, and nothing to tap', async () => {
+    const root = await mount(<TaskRoomLayer grid={grid} rooms={[1, 3]} ring={3} />);
+    expect(root.firstElementChild!.matches('canvas.map-rooms-dim')).toBe(true);
+    const svg = root.querySelector('svg.map-room-ring')!;
+    expect(svg.getAttribute('viewBox')).toBe('0 0 8 6');
+    expect(svg.getAttribute('aria-hidden')).toBe('true');
+    expect([...svg.querySelectorAll('path')].map((path) => [path.getAttribute('class'), path.getAttribute('d')])).toEqual([
+      ['map-room-ring-halo', roomOutline(grid, 3)],
+      ['map-room-ring-line', roomOutline(grid, 3)],
+    ]);
+    expect(root.querySelector('button, [tabindex]')).toBeNull();
+  });
+
+  it('draws no ring without a room to ring', async () => {
+    const root = await mount(<TaskRoomLayer grid={grid} rooms={[1, 3]} ring={null} />);
+    expect(root.querySelector('canvas.map-rooms-dim')).not.toBeNull();
+    expect(root.querySelector('svg')).toBeNull();
   });
 });

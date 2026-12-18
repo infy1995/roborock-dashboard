@@ -13,6 +13,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import async_get_platforms
+from roborock import RoborockInCleaning
 
 from .activity import CleanActivity, read_attr
 from .const import (
@@ -51,6 +52,7 @@ from .parsing import (
     PastMap,
     PastMapUnavailable,
     photo_uid,
+    read_selected_rooms,
 )
 from .parsing.clean_modes import (
     CleaningSettings,
@@ -340,6 +342,10 @@ class VacuumManager:
         self._map_rooms: MapRooms | None = None
         self._map_rooms_key: tuple[int | None, object | None] | None = None
         self._map_rooms_logged: str | None = None
+        # The rooms of the task (block 11) in the same bytes as those rooms;
+        # ``None`` for a block that cannot be read.
+        self._selected_rooms: frozenset[int] | None = frozenset()
+        self._task_rooms_logged: str | None = None
         _LOGGER.debug("Manager created for vacuum %s", short_id(self.duid))
         _LOGGER.debug(
             "Vacuum %s reports a count of dust emptyings: %s",
@@ -935,6 +941,7 @@ class VacuumManager:
             note = f"none ({err.reason})"
         except Exception as err:
             self._map_rooms, self._map_rooms_key = None, None
+            self._selected_rooms = frozenset()
             self._log_map_rooms(f"none (unavailable: {type(err).__name__})")
             return None
         else:
@@ -943,8 +950,42 @@ class VacuumManager:
             else:
                 note = f"version {found.version}"
         self._map_rooms, self._map_rooms_key = found, key
+        self._selected_rooms = frozenset()
+        if found is not None and isinstance(raw, bytes):
+            # The task's rooms come from the very bytes of the grid, so they
+            # belong to its map.
+            try:
+                self._selected_rooms = read_selected_rooms(raw)
+            except MapRoomsError:
+                self._selected_rooms = None
         self._log_map_rooms(note)
         return found
+
+    def _task_rooms(self, map_rooms: MapRooms | None) -> tuple[int, ...] | None:
+        """Return the rooms of the room clean that runs, on the current map's grid.
+
+        Block 11 of the bytes the grid came from, only while core's status says
+        a room clean runs (``in_cleaning`` 3, also paused or recharging during
+        it): a set, given sorted, without the rooms the grid lacks. ``None``
+        otherwise, also for none of the grid's rooms. Sends nothing.
+        """
+        in_cleaning = read_attr(self.coordinator.properties_api.status, "in_cleaning")
+        selected = self._selected_rooms
+        rooms: tuple[int, ...] | None = None
+        if in_cleaning != RoborockInCleaning.segment_clean_not_complete:
+            note = f"none (in_cleaning {getattr(in_cleaning, 'name', in_cleaning)})"
+        elif map_rooms is None:
+            note = "none (no rooms of the map)"
+        elif selected is None:
+            note = "none (block 11 unreadable)"
+        else:
+            grid = {label.id for label in map_rooms.labels}
+            rooms = tuple(sorted(selected & grid)) or None
+            note = f"{len(rooms or ())} of {len(selected)} in block 11"
+        if note != self._task_rooms_logged:
+            self._task_rooms_logged = note
+            _LOGGER.debug("Task rooms of %s: %s", short_id(self.duid), note)
+        return rooms
 
     def _log_map_rooms(self, note: str) -> None:
         if note != self._map_rooms_logged:
@@ -1106,6 +1147,7 @@ class VacuumManager:
             map_entity=map_entity,
             obstacles=obstacles,
             map_rooms_version=map_rooms.version if map_rooms else None,
+            task_rooms=self._task_rooms(map_rooms),
         )
         # Sends nothing: what core's status says about the photos is known before
         # the first update, so no question goes and the tab is right after a reload.
@@ -1180,6 +1222,7 @@ class VacuumManager:
                 "map_entity": map_entity,
                 "obstacles": self._read_obstacles(map_entity),
                 "map_rooms_version": map_rooms.version if map_rooms else None,
+                "task_rooms": self._task_rooms(map_rooms),
             }
             now = time.monotonic()
             activity = self._activity

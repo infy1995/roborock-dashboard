@@ -38,6 +38,7 @@
     ]
   },
   "map_rooms_version": "0123456789abcdef",
+  "task_rooms": [16, 17],
   "events": [
     {
       "time": 1700000000,
