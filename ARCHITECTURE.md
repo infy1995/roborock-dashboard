@@ -325,10 +325,16 @@ the old ones only while the map entity is the same. A change of them alone is a
 change of `LiveClean`; the counts of what was left out are only logged.
 
 The rooms of the current map are read the same way, at the start and on each
-core update, from the bytes of core's current map (`core_map_response()`, the
-response already compared by identity for the request pause), with
-`source.map_rooms()`: nothing is sent to the robot, and the bytes are parsed
-only when the response object or the map flag is another one. The manager keeps
+core update, from the raw bytes of the parsed content of the current map
+(`home_map_content[flag]`, the content the map picture and the obstacles come
+from; not `core_map_response()`, which is the last map core fetched and may be
+another floor's after a switch), with `source.map_rooms()`: nothing is sent to
+the robot, and the bytes are parsed only when the map flag, that content or its
+bytes is another object (the library keeps them while the map stays the same).
+The parse runs on the event loop for a new response (about 0.03 s for a real
+map, about 0.9 s in the worst synthetic case of the largest grid). Cells the
+robot marks as removed (the carpet block's flags) count as outside, as in the
+library's picture, so a room left with none has no label. The manager keeps
 the last result; the live payload carries only its `version`
 (`map_rooms_version`), never the grid, and the card asks `map_rooms` when the
 version changes. A rotated map, no map flag or bytes, or bytes without a usable

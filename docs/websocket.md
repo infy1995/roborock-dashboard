@@ -704,7 +704,9 @@ live subscribers.
 The room of each cell of the current map and the frame of its picture. The card
 asks when `map_rooms_version` of the [live payload](#live-payload) changes; it
 is never pushed. Read-only: it answers from the bytes of the map core already
-holds, as of the last update of core, and sends nothing to the robot.
+holds for the current map (never those of another floor), as of the last update
+of core, and sends nothing to the robot. Cells the robot marks as removed count
+as no room.
 
 ```json
 {"map": 0, "version": "32b07b7266444e80", "width": 8, "height": 6, "cells": "a13d2a2b3aca3b3ac2a2b3ac2a9", "labels": [{"id": 1, "x": 0.3125, "y": 0.5833}, {"id": 2, "x": 0.8125, "y": 0.5833}, {"id": 3, "x": 0.8125, "y": 0.25}], "frame": {"a": 400.0, "b": 0.0, "c": 250.0, "d": 0.0, "e": -300.0, "f": 400.0}}

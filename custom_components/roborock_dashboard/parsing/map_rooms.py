@@ -12,7 +12,8 @@ Nothing here logs or echoes the bytes of a map.
 
 import hashlib
 import re
-from dataclasses import dataclass
+from collections.abc import Set as AbstractSet
+from dataclasses import dataclass, replace
 from itertools import accumulate
 
 from .map_blocks import (
@@ -20,10 +21,11 @@ from .map_blocks import (
     BlockType,
     MapBlockError,
     MapGrid,
+    decode_carpet_flags,
     decode_grid,
     room_of,
 )
-from .map_file import MapFileParseError, split_map_file
+from .map_file import MapBlock, MapFileParseError, split_map_file
 
 # The letter of a room in ``cells``: the first is "no room", then the room
 # numbers 1 to 31 (the grid holds at most 30).
@@ -151,8 +153,20 @@ def _label(grid: MapGrid, rows: list[bytes], value: int) -> RoomLabel:
     )
 
 
-def map_rooms(grid: MapGrid, map_flag: int) -> MapRooms:
-    """Return the rooms of a grid, the map's flag being ``map_flag``."""
+def map_rooms(
+    grid: MapGrid, map_flag: int, removed: AbstractSet[int] = frozenset()
+) -> MapRooms:
+    """Return the rooms of a grid, the map's flag being ``map_flag``.
+
+    The cells whose index is in ``removed`` count as outside, as in the library's
+    picture: a room left with no cell has no label and no cells.
+    """
+    if removed:
+        kept = bytearray(grid.cells)
+        for index in removed:
+            if 0 <= index < len(kept):
+                kept[index] = 0
+        grid = replace(grid, cells=bytes(kept))
     rows = [
         grid.cells[y * grid.width : (y + 1) * grid.width] for y in range(grid.height)
     ]
@@ -178,6 +192,13 @@ def map_rooms(grid: MapGrid, map_flag: int) -> MapRooms:
     )
 
 
+def _removed_cells(block: MapBlock | None, grid: MapGrid) -> frozenset[int]:
+    """Return the cells the robot marks as removed; none for a block that misfits."""
+    if block is None or len(block.payload) != grid.width * grid.height:
+        return frozenset()
+    return decode_carpet_flags(block.payload).removed
+
+
 def read_map_rooms(data: bytes, map_flag: int) -> MapRooms:
     """Return the rooms of a map file's bytes.
 
@@ -194,4 +215,6 @@ def read_map_rooms(data: bytes, map_flag: int) -> MapRooms:
         grid = decode_grid(block)
     except MapBlockError as err:
         raise MapRoomsError("unreadable") from err
-    return map_rooms(grid, map_flag)
+    return map_rooms(
+        grid, map_flag, _removed_cells(map_file.find(BlockType.CARPET_FLAGS), grid)
+    )

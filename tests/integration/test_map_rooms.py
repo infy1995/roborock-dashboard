@@ -1,5 +1,6 @@
 """The rooms and the frame of the current map: the source, the manager, the card."""
 
+import dataclasses
 import logging
 from types import SimpleNamespace
 from typing import Any
@@ -42,10 +43,20 @@ def same_rooms_other_path() -> bytes:
     )
 
 
+def hold(api: Any, raw: object, *, flag: int = 1, rotated: bool = False) -> None:
+    """Core holds the parsed content of the map ``flag`` with these bytes."""
+    api.home.home_map_content[flag] = dataclasses.replace(
+        content(rotation=90 if rotated else 0), raw_api_response=raw
+    )
+
+
 def api_of(raw: object, flag: int | None = 1, rotated: bool = False) -> Any:
     api = make_properties_api(**map_traits(flag))
-    api.map_content = SimpleNamespace(raw_api_response=raw)
-    api.home.home_map_content = {1: content(rotation=90 if rotated else 0)}
+    api.home.home_map_content = {}
+    # What core fetched last, whatever the current map: never the source of rooms.
+    api.map_content = SimpleNamespace(raw_api_response=b"another floor, fetched last")
+    if flag is not None:
+        hold(api, raw, flag=flag, rotated=rotated)
     return api
 
 
@@ -79,11 +90,25 @@ def test_the_source_gives_none_without_core_s_map_trait() -> None:
     assert RawCommandSource(make_properties_api(**map_traits(1))).map_rooms() is None
 
 
-def test_a_map_without_parsed_content_is_not_taken_for_a_rotated_one() -> None:
+def test_a_flag_without_content_gives_none_not_the_last_fetched_map() -> None:
+    # Core's map trait still holds other bytes (the last map it fetched).
     api = api_of(the_file())
-    api.home.home_map_content = {}
+    api.maps.current_map = 2
 
-    assert RawCommandSource(api).map_rooms() is not None
+    assert RawCommandSource(api).map_rooms() is None
+
+
+def test_after_a_floor_switch_the_rooms_are_those_of_the_new_current_map() -> None:
+    api = api_of(the_file())
+    hold(api, another_file(), flag=2)
+    api.maps.current_map = 2
+    # The status moved to floor 2 while the last fetched map is still floor 1's.
+    api.map_content.raw_api_response = the_file()
+
+    found = RawCommandSource(api).map_rooms()
+
+    assert found == read_map_rooms(another_file(), 2)
+    assert found != read_map_rooms(the_file(), 2)
 
 
 def test_a_rotated_map_gives_null() -> None:
@@ -123,19 +148,21 @@ async def test_the_manager_reads_the_rooms_again_only_for_a_new_response(
     assert calls == [1]
 
     # A response of other bytes with the same rooms: read, but the same version.
-    api.map_content.raw_api_response = same_rooms_other_path()
+    hold(api, same_rooms_other_path())
     same = manager._read_map_rooms()
     assert same is not None
     assert same.version == first.version
     assert calls == [1, 1]
 
     # Other rooms: a new version.
-    api.map_content.raw_api_response = another_file()
+    shared = another_file()
+    hold(api, shared)
     other = manager._read_map_rooms()
     assert other is not None
     assert other.version != first.version
 
     # The same bytes under another map flag: another version too.
+    hold(api, shared, flag=2)
     api.maps.current_map = 2
     assert manager._read_map_rooms() != other
 
@@ -155,16 +182,14 @@ async def test_the_manager_says_why_there_are_no_rooms(
     manager = manager_with(hass, api)
     assert manager._read_map_rooms() is not None
 
-    api.map_content.raw_api_response = None
+    hold(api, None)
     assert manager._read_map_rooms() is None
     assert manager._read_map_rooms() is None
-    api.home.home_map_content = {1: content(rotation=90)}
-    api.map_content.raw_api_response = the_file()
+    hold(api, the_file(), rotated=True)
     assert manager._read_map_rooms() is None
-    api.home.home_map_content = {1: content()}
-    api.map_content.raw_api_response = SECRET
+    hold(api, SECRET)
     assert manager._read_map_rooms() is None
-    api.map_content.raw_api_response = b"rr"
+    hold(api, b"rr")
     assert manager._read_map_rooms() is None
 
     notes = [m.split(": ", 1)[1] for m in caplog.messages if "map_rooms of" in m]
@@ -223,7 +248,7 @@ async def test_the_live_push_holds_the_version_and_never_the_grid(
     assert "labels" not in str(live)
 
     # A core update with other rooms moves the version; the grid is asked for.
-    api.map_content.raw_api_response = another_file()
+    hold(api, another_file())
     manager._on_update()
     assert manager.live.map_rooms_version != version
     assert manager.live.map_rooms_version == read_map_rooms(another_file(), 1).version

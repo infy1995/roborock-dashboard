@@ -361,7 +361,7 @@ def test_the_example_of_the_rooms_is_what_the_integration_builds() -> None:
 
     assert as_json(built) == as_json(example)
     assert COMMANDS["answers"]["map_rooms"]["example_none"] is None
-    assert ERRORS["map_rooms"] == []
+    assert ERRORS["map_rooms"] == ["not_found"]
     # Fractions of the picture and cells: what the card reads them by.
     assert len(expand(example["cells"])) == example["width"] * example["height"]
     assert {label["id"] for label in example["labels"]} <= set(expand(example["cells"]))

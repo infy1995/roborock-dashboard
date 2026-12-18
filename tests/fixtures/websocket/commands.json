@@ -175,7 +175,7 @@
   "errors": {
     "control": [],
     "read_cleaning": [],
-    "map_rooms": [],
+    "map_rooms": ["not_found"],
     "record": ["not_found", "unavailable"],
     "record_map": ["busy", "not_found", "unavailable"],
     "photo_update": ["not_found", "unavailable"],

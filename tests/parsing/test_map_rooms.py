@@ -189,3 +189,51 @@ def test_a_file_without_a_usable_grid_names_the_reason(
 
     assert raised.value.reason == reason
     assert str(raised.value) == reason
+
+
+# Room 1 (15) left, room 2 (23) right, room 3 (31) only in the top row. Rows
+# from the bottom.
+REMOVED_ROWS = [[15, 15, 23, 23], [15, 15, 23, 23], [15, 15, 31, 31]]
+
+
+def removal_file(flags: bytes | None) -> bytes:
+    cells = bytes(value for row in REMOVED_ROWS for value in row)
+    blocks = [grid_block(4, 3, cells)]
+    if flags is not None:
+        blocks.append(block(17, flags))
+    return map_file(*blocks)
+
+
+def test_cells_the_robot_marks_as_removed_count_as_outside() -> None:
+    flags = bytearray(12)
+    # All of room 3, and the whole middle row of room 1 (a border and an area).
+    flags[10] = flags[11] = 8
+    flags[4] = 16
+    flags[5] = 8 | 1
+
+    found = read_map_rooms(removal_file(bytes(flags)), 0)
+
+    assert [label.id for label in found.labels] == [1, 2]
+    # Top row first: the grid's row 2, 1, 0.
+    assert expand(found.cells) == [1, 1, 0, 0, 0, 0, 2, 2, 1, 1, 2, 2]
+    for label in found.labels:
+        assert room_at(found.cells, 4, 3, label.x, label.y) == label.id
+    # Without the flags nothing is removed, and a carpet alone removes nothing.
+    assert [m.id for m in read_map_rooms(removal_file(None), 0).labels] == [1, 2, 3]
+    carpet = read_map_rooms(removal_file(bytes([1] * 12)), 0)
+    assert carpet == read_map_rooms(removal_file(None), 0)
+
+
+def test_a_carpet_block_of_another_size_removes_nothing() -> None:
+    flags = bytes([8] * 5)
+
+    assert read_map_rooms(removal_file(flags), 0) == read_map_rooms(
+        removal_file(None), 0
+    )
+
+
+def test_removed_indexes_outside_the_grid_are_ignored() -> None:
+    grid = MapGrid(0, 0, 1, 2, bytes([15, 15]))
+
+    assert map_rooms(grid, 0, frozenset({-1, 2, 99})) == map_rooms(grid, 0)
+    assert expand(map_rooms(grid, 0, frozenset({0})).cells) == [0, 1]

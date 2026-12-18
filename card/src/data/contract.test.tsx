@@ -313,7 +313,7 @@ describe('the control command', () => {
     expect(rooms?.labels.map(({ id }) => id)).toEqual([1, 2, 3]);
     expect(none).toBeNull();
     expect(requests.map_rooms.type).toBe('roborock_dashboard/map_rooms');
-    expect(errors.map_rooms).toEqual([]);
+    expect(errors.map_rooms).toEqual(['not_found']);
     // Only the version goes with the live payload; the grid is asked for.
     expect(liveActive.map_rooms_version).toBe('0123456789abcdef');
     expect(liveIdle.map_rooms_version).toBeNull();

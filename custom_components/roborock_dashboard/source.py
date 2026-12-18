@@ -298,12 +298,22 @@ class CleanDataSource(Protocol):
         """
         ...
 
-    def map_rooms(self) -> MapRooms | None:
-        """Return the rooms of the current map, from the bytes core holds.
+    def map_rooms_origin(self) -> tuple[object | None, object | None]:
+        """Return what the rooms of the current map are read from, for comparing.
 
-        Sends nothing. ``None`` without a current map or its bytes. Raises
-        ``MapRotated`` for a rotated one and ``MapRoomsError`` for bytes that
-        hold no usable grid.
+        The parsed content of the current map core holds (the one its picture and
+        the obstacles come from) and its raw bytes, each ``None`` without one.
+        Compared by identity: the library keeps the objects while the map stays
+        the same. Sends nothing.
+        """
+        ...
+
+    def map_rooms(self) -> MapRooms | None:
+        """Return the rooms of the current map, from the bytes of its own content.
+
+        Sends nothing. ``None`` without a current map or bytes of that very map
+        (never those of another floor). Raises ``MapRotated`` for a rotated one
+        and ``MapRoomsError`` for bytes that hold no usable grid.
         """
         ...
 
@@ -720,14 +730,24 @@ class RawCommandSource:
             raise MapRotated("the current map is rotated")
         return map_obstacles(content, other_dock=self._has_other_dock())
 
+    def map_rooms_origin(self) -> tuple[object | None, object | None]:
+        """Return the current map's content and its raw bytes; sends nothing."""
+        content = self._current_map_content()
+        raw: object | None = getattr(content, "raw_api_response", None)
+        return content, raw
+
     def map_rooms(self) -> MapRooms | None:
-        """Return the rooms of the current map from core's bytes; sends nothing."""
+        """Return the rooms of the current map from its own bytes; sends nothing.
+
+        The bytes are those of ``home_map_content[flag]``, the content the map
+        picture and the obstacles come from, not the last map core fetched (which
+        may be another floor's after a switch).
+        """
         flag = self.current_map_flag()
-        raw = self.core_map_response()
+        content, raw = self.map_rooms_origin()
         if flag is None or not isinstance(raw, bytes) or not raw:
             return None
-        content = self._current_map_content()
-        if content is not None and is_rotated_map(content):
+        if is_rotated_map(content):
             raise MapRotated("the current map is rotated")
         return read_map_rooms(raw, flag)
 
