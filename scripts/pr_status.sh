@@ -2,8 +2,8 @@
 # Short, read-only status of a pull request after a push: head, merge state,
 # checks, the CodeRabbit review clock, unresolved threads and the items that sit
 # only in the body of the latest CodeRabbit review.
-# Usage: scripts/pr_status.sh [--wait] <pr-number>
-# Needs only `gh` (its built-in --jq) and GNU date. Never posts, merges or resolves.
+# Usage: bash scripts/pr_status.sh [--wait] <pr-number>
+# Needs `gh` (its built-in --jq; Git Bash or bash started from PowerShell, WSL has no gh) and GNU date. Never posts, merges or resolves.
 # Env: REPO (default infy1995/roborock-dashboard), CR_GAP_MIN (default 60).
 set -u
 
@@ -55,7 +55,9 @@ load() {
   now=$(date +%s)
   NEXT=0
   if [ -n "$LAST_AT" ]; then last_s=$(date -d "$LAST_AT" +%s); NEXT=$((last_s + GAP)); fi
-  if [ "$LAST_SHA" = "$HEAD" ]; then
+  if [ "$STATE" != "OPEN" ]; then
+    VERDICT=""
+  elif [ "$LAST_SHA" = "$HEAD" ]; then
     VERDICT="CODERABBIT: review present for head ${HEAD:0:7}"
   elif [ -n "$ASKED" ] && { [ -z "$LAST_AT" ] || [[ "$ASKED" > "$LAST_AT" ]]; }; then
     VERDICT="CODERABBIT: asked at $ASKED, no review for head yet"
@@ -75,12 +77,15 @@ snapshot() {
 if [ "$WAIT" -eq 1 ]; then
   start=$(date +%s); prev=""
   while :; do
-    if ! load; then echo "gh failed, retrying"; sleep 30; continue; fi
-    cur="${HEAD:0:7} $MERGE p$PASS f$FAIL w$PEND | ${VERDICT#CODERABBIT: }"
+    if ! load; then
+      if [ $(( $(date +%s) - start )) -ge 540 ]; then echo "TIMEOUT after 9 min (gh kept failing), run again"; exit 2; fi
+      echo "gh failed, retrying"; sleep 30; continue
+    fi
+    cur="${HEAD:0:7} $MERGE p$PASS f$FAIL w$PEND ${VERDICT:+| ${VERDICT#CODERABBIT: }}"
     [ "$cur" != "$prev" ] && { echo "$(date +%H:%M:%S) $cur"; prev=$cur; }
     if [ "$STATE" != "OPEN" ]; then echo "PR is $STATE"; exit 0; fi
     if [ "$PEND" -eq 0 ] && [[ "$VERDICT" != *"asked at"* ]]; then
-      echo "DONE: checks finished (fail:$FAIL${FAILING:+: $FAILING}); $VERDICT"
+      echo "DONE: checks finished (fail:$FAIL${FAILING:+: $FAILING})${VERDICT:+; $VERDICT}"
       exit 0
     fi
     if [ $(( $(date +%s) - start )) -ge 540 ]; then echo "TIMEOUT after 9 min, run again"; exit 2; fi
@@ -96,7 +101,7 @@ if [ -n "$LAST_AT" ]; then
 else
   echo "no CodeRabbit review yet"
 fi
-echo "$VERDICT"
+[ -n "$VERDICT" ] && echo "$VERDICT"
 
 # drop CodeRabbit's HTML: markers, tags (an image keeps its alt text), entities
 clean() {
