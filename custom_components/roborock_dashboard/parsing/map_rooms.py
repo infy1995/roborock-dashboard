@@ -135,6 +135,17 @@ def _runs(letters: bytes) -> str:
     )
 
 
+def _middle(cell: int, size: int) -> float:
+    """Return the middle of a cell as a fraction of ``size`` cells.
+
+    Rounded to four decimals unless that moves it out of its cell (a long
+    grid, where a cell is thinner than the rounding): then it stays exact.
+    """
+    exact = (cell + 0.5) / size
+    rounded = round(exact, _PLACES)
+    return rounded if int(rounded * size) == cell else exact
+
+
 def _label(grid: MapGrid, rows: list[bytes], value: int) -> RoomLabel:
     """Return a place inside the room: the middle cell of its middle row.
 
@@ -148,8 +159,8 @@ def _label(grid: MapGrid, rows: list[bytes], value: int) -> RoomLabel:
     x = columns[len(columns) // 2]
     return RoomLabel(
         value >> 3,
-        round((x + 0.5) / width, _PLACES),
-        round((grid.height - 1 - y + 0.5) / grid.height, _PLACES),
+        _middle(x, width),
+        _middle(grid.height - 1 - y, grid.height),
     )
 
 

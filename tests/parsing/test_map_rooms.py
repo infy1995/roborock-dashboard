@@ -237,3 +237,20 @@ def test_removed_indexes_outside_the_grid_are_ignored() -> None:
 
     assert map_rooms(grid, 0, frozenset({-1, 2, 99})) == map_rooms(grid, 0)
     assert expand(map_rooms(grid, 0, frozenset({0})).cells) == [0, 1]
+
+
+@pytest.mark.parametrize("last", [False, True])
+@pytest.mark.parametrize("wide", [True, False])
+def test_a_label_stays_inside_its_cell_in_a_long_grid(wide: bool, last: bool) -> None:
+    # Cells thinner than four decimals: rounding the middle would reach the edge.
+    size = 10_000
+    cells = bytearray(size)
+    cells[size - 1 if last else 0] = 15
+    width, height = (size, 1) if wide else (1, size)
+
+    found = map_rooms(MapGrid(0, 0, height, width, bytes(cells)), 0)
+
+    (label,) = found.labels
+    assert 0 < label.x < 1
+    assert 0 < label.y < 1
+    assert room_at(found.cells, width, height, label.x, label.y) == 1

@@ -721,7 +721,7 @@ current map, or core holds none), and for bytes that are no usable map.
 | `version` | string | As `map_rooms_version` of the live payload. |
 | `width`, `height` | integer | The size of the grid in cells. |
 | `cells` | string | The room of each cell, left to right and top to bottom (the picture's own order), as runs: a letter and, when more than one cell, its count in digits. The letters are `abcdefghijklmnopqrstuvwxyzABCDEF` for no room (`a`) and for room 1, 2, 3 and so on (`b`, `c`, `d`...). A run goes on across the end of a line, and the runs add up to `width * height` cells. |
-| `labels` | list | One place for each room's name, `{id, x, y}`: a cell of that room (never outside it), as fractions of the width and the height of the picture from its top left corner. |
+| `labels` | list | One place for each room's name, `{id, x, y}`: the middle of a cell of that room (so strictly inside the picture and never outside the room), as fractions of the width and the height of the picture from its top left corner. |
 | `frame` | object | `{a, b, c, d, e, f}`, the map from the picture to the robot's millimetres: `x_mm = a * x + b * y + c` and `y_mm = d * x + e * y + f` for a place `(x, y)` in fractions of the picture, from its top left corner. It is the inverse of how the obstacles are placed, so a pin, a room and a point sent back to the robot agree. |
 
 ## Errors
