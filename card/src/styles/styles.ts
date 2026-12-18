@@ -814,7 +814,8 @@ dt {
 .map-spot {
   position: absolute;
   left: calc(var(--img-left, 0%) + var(--img-width, 100%) * var(--x));
-  top: calc(var(--img-top, 0%) + var(--img-height, 100%) * var(--y));
+  /* --spot-dy: a name that stands clear of a pin (room-choice.tsx: clearOfPins). */
+  top: calc(var(--img-top, 0%) + var(--img-height, 100%) * var(--y) + var(--spot-dy, 0px));
   box-sizing: border-box;
   transform: translate(-50%, calc(-1 * var(--spot-y, 50%))) scale(var(--unzoom, 1));
   transform-origin: 50% var(--spot-y, 50%);
@@ -874,13 +875,14 @@ dt {
 .map-pin:focus-visible .pin-focus {
   display: inline;
 }
-/* The rooms on the map in Rooms (ui/room-choice.tsx), under the pins: the rooms
-   not chosen dimmed by a picture of one pixel per cell of the grid, stretched
-   over the map's picture without smoothing; and each room's name, a button at
-   the place the integration gives, as large at any zoom as the pins. A chosen
-   room has a check in the primary colour before its name, never a number; while
-   some are chosen the names of the others are grey. The focus rings the name as
-   it rings a pin. */
+/* The names of the rooms on the map (ui/room-choice.tsx), under the pins, and in
+   Rooms the rooms not chosen dimmed by a picture of one pixel per cell of the
+   grid, stretched over the map's picture without smoothing. A name is at the place
+   the integration gives (the room's most inner point), as large at any zoom as the
+   pins: a button in Rooms, plain text elsewhere (.read). A chosen room has a check
+   in the primary colour before its name, never a number; while some are chosen,
+   or on the rooms a running clean leaves dimmed, the names of the others are
+   grey. The focus rings a button as it rings a pin. */
 /* The box of the picture (.map), stretched: the grid spans the picture. */
 .map-rooms-dim {
   object-fit: fill;
@@ -921,7 +923,7 @@ dt {
   /* What does not fit (the check of a name cut to almost nothing) is cut too,
      never drawn over the next name. */
   overflow: hidden;
-  min-height: 28px;
+  min-height: var(--name-height, 28px);
   /* Never wider than the width it is given, also one under its padding. */
   padding: 2px min(6px, calc(var(--name-width, 12px) / 2));
   border: 0;
@@ -943,7 +945,6 @@ dt {
 /* On a phone, where the map is narrow, the names are smaller, as the phone's
    board draws them. */
 :is(.narrow, .split) .map-room {
-  min-height: 24px;
   padding: 2px min(4px, calc(var(--name-width, 8px) / 2));
   font-size: 12px;
 }
@@ -951,6 +952,12 @@ dt {
   color: #bdbdbd;
 }
 .map-room[aria-disabled='true'] {
+  cursor: default;
+}
+/* The name of a room outside Rooms: the same text, plain: no tap, no focus, so
+   a tap on the map goes through it. */
+.map-room.read {
+  pointer-events: none;
   cursor: default;
 }
 .map-room-check {

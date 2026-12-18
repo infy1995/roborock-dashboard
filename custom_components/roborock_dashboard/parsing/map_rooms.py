@@ -14,7 +14,6 @@ import hashlib
 import re
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
-from itertools import accumulate
 
 from .map_blocks import (
     MM_PER_CELL,
@@ -78,7 +77,7 @@ class MapFrame:
 
 @dataclass(frozen=True, slots=True)
 class RoomLabel:
-    """Where a room's name stands: a cell of that room, as fractions of the picture."""
+    """Where a room's name stands: the middle of a cell of that room, as fractions."""
 
     id: int
     x: float
@@ -147,22 +146,152 @@ def _middle(cell: int, size: int) -> float:
     return rounded if int(rounded * size) == cell else exact
 
 
-def _label(grid: MapGrid, rows: list[bytes], value: int) -> RoomLabel:
-    """Return a place inside the room: the middle cell of its middle row.
+# The weights of the two-pass chamfer distance: a step along a row or a column
+# costs 3, a diagonal one 4 (a distance in thirds of a cell, within 6% of the
+# straight line).
+_ORTHOGONAL = 3
+_DIAGONAL = 4
+_FAR = 1 << 30
+# Whether a cell value is a room; a wall, the scan and the outside are not.
+_IS_ROOM = tuple(bool(room_of(value)) for value in range(256))
 
-    ``rows`` are the rows of the grid, the lowest first.
+
+def _depths(grid: MapGrid) -> tuple[list[list[int]], list[list[int]]]:
+    """Return the grid with a margin and, for each room cell, its depth.
+
+    The depth is the chamfer distance to the nearest cell of another value (a
+    wall, another room, the outside) or to the border of the grid: 3 for a step
+    along a row or a column, 4 for a diagonal one, in two passes over the grid.
     """
     width = grid.width
-    counts = [row.count(value) for row in rows]
-    middle = (sum(counts) + 1) // 2
-    y = next(y for y, seen in enumerate(accumulate(counts)) if seen >= middle)
-    columns = [x for x, cell in enumerate(rows[y]) if cell == value]
-    x = columns[len(columns) // 2]
-    return RoomLabel(
-        value >> 3,
-        _middle(x, width),
-        _middle(grid.height - 1 - y, grid.height),
+    height = grid.height
+    # Each row has a cell of no room on both sides and a row of them above and
+    # below, so no neighbour needs a check.
+    rows = [[-1] * (width + 2)]
+    rows.extend(
+        [-1, *grid.cells[y * width : (y + 1) * width], -1] for y in range(height)
     )
+    rows.append([-1] * (width + 2))
+    depth = [[_FAR] * (width + 2) for _ in rows]
+    for y in range(1, height + 1):
+        above, row, above_depth, row_depth = (
+            rows[y - 1],
+            rows[y],
+            depth[y - 1],
+            depth[y],
+        )
+        for x in range(1, width + 1):
+            value = row[x]
+            if not _IS_ROOM[value]:
+                continue
+            # A neighbour of another value is an edge, one step away; one of
+            # the same value is as far from an edge as it is, plus the step.
+            seen = row[x - 1]
+            reach = _ORTHOGONAL if seen != value else row_depth[x - 1] + _ORTHOGONAL
+            seen = above[x - 1]
+            other = _DIAGONAL if seen != value else above_depth[x - 1] + _DIAGONAL
+            reach = min(reach, other)
+            seen = above[x]
+            other = _ORTHOGONAL if seen != value else above_depth[x] + _ORTHOGONAL
+            reach = min(reach, other)
+            seen = above[x + 1]
+            other = _DIAGONAL if seen != value else above_depth[x + 1] + _DIAGONAL
+            best = min(reach, other)
+            row_depth[x] = best
+    for y in range(height, 0, -1):
+        below, row, below_depth, row_depth = (
+            rows[y + 1],
+            rows[y],
+            depth[y + 1],
+            depth[y],
+        )
+        for x in range(width, 0, -1):
+            value = row[x]
+            if not _IS_ROOM[value]:
+                continue
+            best = row_depth[x]
+            seen = row[x + 1]
+            other = _ORTHOGONAL if seen != value else row_depth[x + 1] + _ORTHOGONAL
+            best = min(best, other)
+            seen = below[x + 1]
+            other = _DIAGONAL if seen != value else below_depth[x + 1] + _DIAGONAL
+            best = min(best, other)
+            seen = below[x]
+            other = _ORTHOGONAL if seen != value else below_depth[x] + _ORTHOGONAL
+            best = min(best, other)
+            seen = below[x - 1]
+            other = _DIAGONAL if seen != value else below_depth[x - 1] + _DIAGONAL
+            best = min(best, other)
+            row_depth[x] = best
+    return rows, depth
+
+
+def _inner_cells(grid: MapGrid) -> dict[int, tuple[int, int]]:
+    """Return, for each room's cell value, its cell farthest from the room's edge.
+
+    The depth is ``_depths``, so a grid of 160,000 cells takes a fraction of a
+    second. Ties, which a map of straight walls has many of, go to the cell
+    nearest the room's centre of mass, then to the leftmost one, then to the
+    highest in the picture; a cell is ``(x, y)`` with ``y`` counted from the
+    lowest row.
+    """
+    rows, depth = _depths(grid)
+    farthest: dict[int, int] = {}
+    ties: dict[int, list[tuple[int, int]]] = {}
+    sums: dict[int, list[int]] = {}
+    for y in range(1, grid.height + 1):
+        for x in range(1, grid.width + 1):
+            value = rows[y][x]
+            if not _IS_ROOM[value]:
+                continue
+            total = sums.setdefault(value, [0, 0, 0])
+            total[0] += 1
+            total[1] += x - 1
+            total[2] += y - 1
+            if depth[y][x] > farthest.get(value, 0):
+                farthest[value] = depth[y][x]
+                ties[value] = [(x - 1, y - 1)]
+            elif depth[y][x] == farthest[value]:
+                ties[value].append((x - 1, y - 1))
+    inner: dict[int, tuple[int, int]] = {}
+    for value, cells in ties.items():
+        count, sum_x, sum_y = sums[value]
+        inner[value] = min(
+            cells,
+            key=lambda cell: (
+                (count * cell[0] - sum_x) ** 2 + (count * cell[1] - sum_y) ** 2,
+                cell[0],
+                -cell[1],
+            ),
+        )
+    return inner
+
+
+def _labels(grid: MapGrid) -> tuple[RoomLabel, ...]:
+    """Return one label for each room, in the order of the room numbers.
+
+    A label stands at the most inner point of its room (see ``_inner_cells``),
+    so a name is drawn in the middle of an L-shaped or irregular room, never at
+    an edge of it.
+    """
+    return tuple(
+        RoomLabel(
+            value >> 3,
+            _middle(x, grid.width),
+            _middle(grid.height - 1 - y, grid.height),
+        )
+        for value, (x, y) in sorted(
+            _inner_cells(grid).items(), key=lambda item: item[0] >> 3
+        )
+    )
+
+
+# The rooms built last (least recently used out first), by what they are built
+# from, so that the labels (the slow part, on the event loop) are worked out
+# once for a grid however often core's map is read again (the robot's path
+# changes the bytes, not the grid).
+_BUILT: dict[tuple[int, MapGrid, frozenset[int]], MapRooms] = {}
+_KEPT = 4
 
 
 def map_rooms(
@@ -171,27 +300,33 @@ def map_rooms(
     """Return the rooms of a grid, the map's flag being ``map_flag``.
 
     The cells whose index is in ``removed`` count as outside, as in the library's
-    picture: a room left with no cell has no label and no cells.
+    picture: a room left with no cell has no label and no cells. The same grid,
+    flag and removed cells give the rooms built before, not worked out again.
     """
+    key = (map_flag, grid, frozenset(removed))
+    found = _BUILT.pop(key, None)
+    if found is None:
+        found = _build_rooms(grid, map_flag, removed)
+        while len(_BUILT) >= _KEPT:
+            del _BUILT[next(iter(_BUILT))]
+    # Newest last: the one used least recently goes first.
+    _BUILT[key] = found
+    return found
+
+
+def _build_rooms(grid: MapGrid, map_flag: int, removed: AbstractSet[int]) -> MapRooms:
+    """Work out the rooms of a grid; see ``map_rooms``."""
     if removed:
         kept = bytearray(grid.cells)
         for index in removed:
             if 0 <= index < len(kept):
                 kept[index] = 0
         grid = replace(grid, cells=bytes(kept))
-    rows = [
-        grid.cells[y * grid.width : (y + 1) * grid.width] for y in range(grid.height)
-    ]
-    labels = tuple(
-        sorted(
-            (_label(grid, rows, value) for value in set(grid.cells) if room_of(value)),
-            key=lambda label: label.id,
-        )
-    )
+    labels = _labels(grid)
     frame = frame_of(grid)
     cells = _runs(_top_down(grid).translate(_LETTER_OF_VALUE))
     digest = hashlib.sha256(
-        f"{map_flag},{grid.width},{grid.height},{frame},{cells}".encode()
+        f"{map_flag},{grid.width},{grid.height},{frame},{cells},{labels}".encode()
     )
     return MapRooms(
         map_flag,

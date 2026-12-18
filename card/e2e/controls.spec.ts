@@ -233,16 +233,26 @@ test('a tap inside a room chooses it, a tap on a pin still opens its photo', { t
   await page.setViewportSize({ width: 1440, height: 900 });
   const card = await openDemo(page, { state: 'past-map' });
   await loadedMap(card);
+  // With Whole home the names are on the map already, read only: a tap on one
+  // goes through it to the map.
+  const read = card.locator('.map-room.read');
+  await expect(read).not.toHaveCount(0);
+  const readBox = (await read.first().boundingBox())!;
+  expect(
+    await card.evaluate(
+      (host, point) => !!host.shadowRoot!.elementFromPoint(point.x, point.y)?.closest('.map-room'),
+      { x: readBox.x + readBox.width / 2, y: readBox.y + readBox.height / 2 },
+    ),
+  ).toBe(false);
   await card.getByRole('radio', { name: 'Rooms' }).click();
   const names = card.locator('.map-room');
   await expect(names).not.toHaveCount(0);
   await expect(card.locator('.map-hint')).toHaveText('Tap rooms to choose them');
-  // A spot of the picture below the name of a room, where the tap hits the map
-  // itself: neither a name nor a pin.
+  // A spot of the picture beside a name, where the tap hits the map itself:
+  // neither a name nor a pin.
   const name = names.first();
-  const label = (await name.textContent())!;
-  const { x, y, height } = (await name.boundingBox())!;
-  const at = { x: x + 4, y: y + height + 16 };
+  const { x, y, width, height } = (await name.boundingBox())!;
+  const at = { x: x + width / 2, y: y + height + 4 };
   expect(
     await card.evaluate(
       (host, point) => host.shadowRoot!.elementFromPoint(point.x, point.y)?.matches('img.map') ?? false,
@@ -250,7 +260,10 @@ test('a tap inside a room chooses it, a tap on a pin still opens its photo', { t
     ),
   ).toBe(true);
   await page.mouse.click(at.x, at.y);
-  await expect(name).toHaveAttribute('aria-pressed', 'true');
+  // The tap chose the room under it, whichever it is.
+  const chosen = card.locator('.map-room[aria-pressed="true"]');
+  await expect(chosen).toHaveCount(1);
+  const label = (await chosen.textContent())!;
   await expect(card.getByRole('radio', { name: 'Rooms (1)' })).toBeChecked();
   await expect(card.locator('.control-clean .control-label')).toHaveText(`Clean: ${label}`);
   // A pin over a room opens its photo and chooses nothing.
@@ -271,7 +284,9 @@ test('a room clean dims the other rooms on the map and rings the room the robot 
   await expect(dim).toBeVisible();
   await expect(ring).toBeVisible();
   await expect(card.locator('.map-hint')).toHaveText('The rooms of this clean; the ring is the room cleaned now; read-only');
-  await expect(card.locator('.map-room')).toHaveCount(0);
+  // No name to choose: the names are read only.
+  await expect(card.locator('button.map-room')).toHaveCount(0);
+  await expect(card.locator('.map-room.read')).not.toHaveCount(0);
   const drawing = await card.evaluate((host) => {
     const root = host.shadowRoot!;
     const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();

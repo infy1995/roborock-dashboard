@@ -56,9 +56,50 @@ const HEAD = 26 / 32;
  * How wide a pin is on a map shown this large: a twentieth of the box the view
  * fits it in, which is the map as drawn divided by `INSET`, from 32 to 56 px.
  */
-function pinWidth(whole: { width: number } | null): number {
+export function pinWidth(whole: { width: number } | null): number {
   const width = whole ? (whole.width / INSET) * OF_MAP : NARROWEST;
   return Math.round(Math.min(WIDEST, Math.max(NARROWEST, width)) * 10) / 10;
+}
+
+/** A pin is as tall as it is wide times this (the stylesheet draws it so). */
+export const PIN_RATIO = 42 / 32;
+
+/** The markers for these obstacles on a map shown as `shown`, at `scale`; none are drawn before it is measured. */
+let lastGroups: { items: readonly MapObstacle[]; width: number; height: number; scale: number; pin: number; groups: Group[] } | null = null;
+
+function groupsOf(
+  items: readonly MapObstacle[],
+  shown: OverlayPlace['shown'],
+  scale: number,
+  width: number,
+): Group[] {
+  // The pins and the names that keep clear of them ask for the same markers: grouped once.
+  const last = lastGroups;
+  if (last && last.items === items && last.width === shown?.width && last.height === shown?.height && last.scale === scale && last.pin === width) {
+    return last.groups;
+  }
+  const groups = shown
+    ? cluster(items, shown, scale, width)
+    : // Not measured: each on its own.
+      items.map(({ key, x, y }) => ({ keys: [key], x, y }));
+  lastGroups = { items, width: shown?.width ?? 0, height: shown?.height ?? 0, scale, pin: width, groups };
+  return groups;
+}
+
+/**
+ * The markers drawn on this map as it is shown, at their places (the tip of a
+ * pin, in fractions of the picture) and how wide a pin is: none while they are
+ * hidden (`hiddenBecause`: the card editor, a picture of another size). What
+ * else on the map keeps clear of the pins asks this, not the raw obstacles.
+ */
+export function shownPins(
+  obstacles: MapObstacles | null | undefined,
+  place: OverlayPlace,
+  preview: boolean,
+): { pins: Group[]; width: number } {
+  const width = pinWidth(place.whole);
+  const items = hiddenBecause(obstacles, place, preview) === null ? obstacles!.items : NONE;
+  return { pins: groupsOf(items, place.shown, place.scale, width), width };
 }
 
 /** The pin with the focus and the obstacles it holds. */
@@ -138,11 +179,7 @@ export function ObstaclePins({
   const width = pinWidth(place.whole);
   const { shown, scale } = place;
   const groups: Group[] = useMemo(
-    () =>
-      shown
-        ? cluster(items, shown, scale, width)
-        : // Not measured: each on its own.
-          items.map(({ key, x, y }) => ({ keys: [key], x, y })),
+    () => groupsOf(items, shown, scale, width),
     [items, shown?.width, shown?.height, scale, width],
   );
   // The head, in fractions of the picture, which is what is seen of a pin.

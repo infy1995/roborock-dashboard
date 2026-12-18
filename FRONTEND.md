@@ -685,9 +685,20 @@ are the rules of the controls, which the pull requests that add them keep; where
   rows included, whatever settings are still held, and no read.
 - **Choosing rooms** (the boards' `now-rooms-states-wide` and `now-docked-*`;
   `ui/room-choice.tsx`): What to clean offers Whole home and Rooms, only where
-  Clean is offered (Zones comes with zone editing). With Whole home the map is core's alone: no room names, no
-  room to focus or tap. In Rooms the names stand on the map and each room is a
-  control there (Tab, Enter or Space, its name as its label, the ring of a
+  Clean is offered (Zones comes with zone editing). The room names are always on
+  the map of Now while the grid of its rooms is known, each in the middle of its
+  room (the label the integration gives, the room's most inner point), white, and
+  grey on a room that is dimmed. Outside Rooms (Whole home, and while a room
+  clean runs, whatever is chosen) they are read only: plain text, no focus, no
+  tap (`pointer-events: none`, so a tap goes through to the map), no check;
+  without the grid, or with `controls: false`, there are none. A name that a pin
+  would cover moves one or two of its own heights down or up where that clears
+  every pin and stays in its own room and off another name (`clearOfPins`), else it
+  stays; it does not avoid the robot marker or the ring, which the boards keep
+  clear (a named difference). A chosen room's check and name are not
+  slid sideways into the room where they would cross a wall (a difference from
+  the board). In Rooms each room's name is a
+  control (Tab, Enter or Space, its name as its label, the ring of a
   focused pin); a tap that hits no pin goes to the room under it, a tap on a
   pin still opens its photo. A tap adds a room or removes it; the order of the
   taps does not count, as in the Roborock app, which sends the same command
@@ -736,7 +747,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   room's cells (`roomOutline`), drawn with a stroke of a fixed width on screen
   (`vector-effect: non-scaling-stroke` against the grid's scale, and the
   layer's inverse zoom `--unzoom`, as the pins use it, against the zoom).
-  It is read-only: no names, no focus, no tap (pins keep theirs). While
+  It is read-only: no focus, no tap (pins keep theirs); the names of the rooms stand over it, read only, grey on the dimmed rooms. While
   `task_rooms` is not empty no choice is drawn on the map, also when Clean
   comes back during the clean (dock work, a recharge on the dock) with Rooms
   chosen; the choice comes back once the clean's rooms are gone. Its words are

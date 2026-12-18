@@ -1276,7 +1276,7 @@ describe('useControls: Clean of the chosen rooms', () => {
   const ROOMS = {
     action: 'rooms',
     map: 0,
-    map_rooms_version: '32b07b7266444e80',
+    map_rooms_version: '208732d03d5584ab',
     segments: [17, 16],
     repeat: 2,
   } as const satisfies RoomsCall;

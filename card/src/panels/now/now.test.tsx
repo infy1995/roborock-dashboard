@@ -976,14 +976,23 @@ describe('the controls in Now', () => {
       await rerender(root, withControls('docked', null, inRooms({ grid: null })));
       await act(async () => {});
       expect(document.activeElement).toBe(root.querySelector('.clean-tab[data-area="rooms"]'));
-      // A clean started: no What to clean, no names, a map that is not zoomed. (One card
+      // A clean started: no What to clean, no choosing (the names stand read-only), a map that is not zoomed. (One card
       // on the page: a card looks in its own shadow root.)
       document.body.replaceChildren();
       const other = await withMap(withControls('docked', null, inRooms()));
       other.querySelector<HTMLElement>('.map-room')!.focus();
       await rerender(other, withControls('cleaning', null, inRooms()));
       await act(async () => {});
-      expect(other.querySelector('.clean-tab, .map-room')).toBeNull();
+      expect(other.querySelector('.clean-tab, button.map-room')).toBeNull();
+      // The names stay, read only (once the new map picture is measured).
+      await act(() => {
+        const img = other.querySelector<HTMLImageElement>('img.map')!;
+        Object.defineProperty(img, 'naturalWidth', { value: 400, configurable: true });
+        Object.defineProperty(img, 'naturalHeight', { value: 300, configurable: true });
+        vi.spyOn(img, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 300));
+        img.dispatchEvent(new Event('load'));
+      });
+      expect(other.querySelectorAll('span.map-room.read').length).toBeGreaterThan(0);
       expect(document.activeElement).not.toBe(document.body);
       expect(document.activeElement).toBe(other.querySelector('.part-controls'));
     });
@@ -996,9 +1005,13 @@ describe('the controls in Now', () => {
     });
 
     it('leaves the map as core draws it with the whole home, and while a clean runs', async () => {
-      for (const controls of [withControls('docked'), withControls('cleaning', null, inRooms())]) {
+      for (const controls of [withControls('docked', null, roomChoice({ grid })), withControls('cleaning', null, inRooms())]) {
         const root = await withMap(controls);
-        expect(root.querySelector('.map-room, .map-rooms-dim, .map-hint')).toBeNull();
+        expect(root.querySelector('.map-rooms-dim, .map-hint, button.map-room')).toBeNull();
+        // The names are on the map all the same, read only: plain text, no tap, no focus.
+        const names = [...root.querySelectorAll<HTMLElement>('.map-room')];
+        expect(names.length).toBeGreaterThan(0);
+        expect(names.every((name) => name.tagName === 'SPAN' && name.matches('.read') && !name.matches('.dim, [tabindex]'))).toBe(true);
       }
     });
 
@@ -1049,8 +1062,11 @@ describe('the controls in Now', () => {
         );
         expect(ring(root)).toBe('3');
         expect(texts(root, '.map-hint')).toEqual(['The rooms of this clean; the ring is the room cleaned now; read-only']);
-        // No names, nothing to choose: the map takes no tap.
-        expect(root.querySelector('.map-room, .clean-tab')).toBeNull();
+        // Nothing to choose: the map takes no tap, and the names are read only, grey on the dimmed room 2.
+        expect(root.querySelector('button.map-room, .clean-tab')).toBeNull();
+        expect([...root.querySelectorAll('.map-room.read')].map((name) => [name.getAttribute('data-room'), name.matches('.dim')])).toEqual(
+          [['1', false], ['2', true], ['3', false]],
+        );
         expect(lines()).toContain('roborock-dashboard-card: the rooms of the clean on the map: %s 2, ring: the room the robot is in');
       });
 
@@ -1086,7 +1102,7 @@ describe('the controls in Now', () => {
         for (const [state, robot] of [['docked', 'charging'], ['docked', 'washing_the_mop']] as const) {
           const root = await during(roomClean(), 'Hallway', chosen, state, robot);
           expect(ring(root)).toBe('3');
-          expect(root.querySelector('.map-room')).toBeNull();
+          expect(root.querySelector('button.map-room')).toBeNull();
           expect(texts(root, '.map-hint')).toEqual(['The rooms of this clean; the ring is the room cleaned now; read-only']);
           document.body.replaceChildren();
         }

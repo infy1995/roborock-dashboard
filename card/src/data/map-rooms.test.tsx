@@ -128,7 +128,7 @@ describe('the control of a clean of rooms', () => {
     expect(roomsCall(grid, [3, 1], cleaning())).toEqual({
       action: 'rooms',
       map: 0,
-      map_rooms_version: '32b07b7266444e80',
+      map_rooms_version: '208732d03d5584ab',
       segments: [3, 1],
       repeat: 2,
     });

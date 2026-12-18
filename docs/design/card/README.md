@@ -221,6 +221,14 @@ redraws a board only for a state it adds.
   above them, its time left, shown while it dries.
 - **The map**: Rooms makes a tap on a room choose it, on the map in its place at
   every width, and the room names stand on the map, never in a list beside it.
+  The names are always shown, in every state and on every board that draws the
+  map, read only outside Rooms (not focusable, no tap, the style of Rooms, no
+  check), each at the middle of its room: the point of the room farthest from
+  its edge (the largest circle that fits in it), never at an edge of an L-shaped
+  room, the name centred on that point. A chosen room's check stands left of its
+  name and the pair is centred on the point, slid along the line into the room
+  where it would cross a wall (Living room on `now-rooms-states-wide`). With no
+  grid of the map (the last map of that board) there are no names. On the boards a name stays clear of a pin, the robot and a ring where it can (Living room on `now-cleaning-rooms-wide`; Hallway there stays under a pin, with no clear place). The card differs from the boards in five things: (1) it moves a name aside from the obstacle pins only, so a name can stand under the robot marker or a ring (they are not in the layer's reach); (2) it does not slide a chosen room's check and name sideways into the room (Living room on `now-rooms-states-wide`; the pair is centred on the point and the name is cut where it would reach the next one); (3) it moves a name that a pin would cover one or two of its heights down or up, where the boards nudge by hand. (4) the boards' room names have no dark text shadow and the card's have one (contrast on light fills); (5) `now-settings-sheet-phone` still marks the chosen rooms of its docked maps with the numbers 1 and 2 and shows its order hint (a staged board; the card marks them with checks and shows no order).
   Each room on the map is also reached with Tab and chosen with Enter or Space,
   so the map is the one place to choose rooms. The order of the taps does not
   count, as in the Roborock app, which sends the same command; a chosen room
@@ -229,8 +237,8 @@ redraws a board only for a state it adds.
   `now-docked-phone` draw, with their hint "the number is the order", belong
   to Cleaning order (C11b, a later stage), which shows and changes the order.
   The states
-  are on `now-rooms-states-wide`: with Whole home chosen the map is core's
-  alone, without room names and without rooms to focus or tap; Rooms with
+  are on `now-rooms-states-wide`: with Whole home chosen the map is core's,
+  with its room names, read only, and without rooms to focus or tap; Rooms with
   none chosen dims no room, says "Tap rooms to choose them" and has Clean
   disabled as "Choose rooms"; with some chosen the other rooms dim, a chosen
   room has a check, and Clean names up to two rooms ("Clean: Bedroom, Living
@@ -258,7 +266,7 @@ redraws a board only for a state it adds.
   `cleaning-rooms`): the rooms the robot reports for the clean keep the colours
   of core's picture and the other rooms are dimmed as in the choice, and the
   room the robot is in, by the name core's sensor gives, is ringed in the
-  primary colour; read-only (no names, no checks, no tap), only while a room
+  primary colour; read-only (the names stand over the dimmed rooms, grey there, no checks, no tap), only while a room
   clean runs; nothing dims for a whole-home, zone or spot clean. While it shows,
   no choice of rooms is drawn on the map, also when Clean comes back during the
   clean (dock work, a recharge on the dock) with Rooms chosen. The ring is the

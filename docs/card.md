@@ -205,10 +205,10 @@ the sheet is open, as it does while the rows are on screen.
 
 While the vacuum is docked or idle, "What to clean" at the top of the Clean
 section (on a phone in the Clean section under the buttons) offers **Whole
-home** and **Rooms**. With Whole home the map is the core integration's alone.
+home** and **Rooms**. With Whole home the map is the core integration's, with the names of the rooms on it (read only).
 In Rooms:
 
-- the names of the rooms stand on the map, and the line "Tap rooms to choose
+- the names of the rooms, on the map already, become buttons, and the line "Tap rooms to choose
   them" over its corner. A tap inside a room, or on its name, chooses it; a
   second tap takes it back. A tap on an obstacle's pin still opens its photo.
   With the keyboard, Tab reaches each room's name and Enter or Space chooses it.
@@ -278,7 +278,8 @@ steps stay open.
 - During a clean of chosen rooms, also while it is paused, the map dims the
   rooms that are not among the rooms the robot reports for the clean and rings
   the room the vacuum is in, with the line "The rooms of this clean; the ring
-  is the room cleaned now; read-only". Nothing on it can be tapped but the
+  is the room cleaned now; read-only". The names of the rooms stay on the map,
+  read only and grey on the dimmed rooms. Nothing on it can be tapped but the
   obstacles, and no choice of rooms is drawn, also when Clean comes back
   during the clean (a mop wash, a recharge on the dock). The ring follows the
   name the core Roborock integration's current room sensor gives: it is the
