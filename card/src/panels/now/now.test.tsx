@@ -960,6 +960,11 @@ describe('the controls in Now', () => {
       expect(rooms.toggle).toHaveBeenCalledTimes(1);
     });
 
+    it('has no hint and no names in Rooms while the rooms of the map are not known', async () => {
+      const root = await withMap(withControls('docked', null, inRooms({ grid: null })));
+      expect(root.querySelector('.map-hint, .map-room, .map-rooms-dim')).toBeNull();
+    });
+
     it('takes no tap on the map while the settings wait', async () => {
       const rooms = inRooms();
       const root = await withMap(withControls('docked', null, rooms, true));

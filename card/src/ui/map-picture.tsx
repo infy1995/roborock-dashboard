@@ -36,11 +36,6 @@ export interface ShapeMemory {
   whole?: Whole;
 }
 
-/**
- * What a layer over the loaded picture, such as its obstacles, needs to know.
- * The layer has the box of the whole map and is zoomed with it; the stylesheet
- * places a point of the picture in it by the picture's box (`--img-*`).
- */
 /** A fraction to six decimals: 0.27500000000000004 is 0.275. */
 const rounded = (fraction: number) => String(Math.round(fraction * 1e6) / 1e6);
 
@@ -51,6 +46,11 @@ const rounded = (fraction: number) => String(Math.round(fraction * 1e6) / 1e6);
  */
 export const spotStyle = (x: number, y: number) => ({ '--x': rounded(x), '--y': rounded(y) });
 
+/**
+ * What a layer over the loaded picture, such as its obstacles, needs to know.
+ * The layer has the box of the whole map and is zoomed with it; the stylesheet
+ * places a point of the picture in it by the picture's box (`--img-*`).
+ */
 export interface OverlayPlace {
   /** The size of the loaded picture, in its own pixels. */
   natural: Size;
