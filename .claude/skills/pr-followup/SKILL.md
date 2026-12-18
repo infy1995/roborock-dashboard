@@ -6,8 +6,9 @@ description: Use after pushing a branch of this repository that has an open pull
 # Following up a pull request
 
 The pull request is open and pushed. The steps below get it from "pushed" to
-"ready to merge". Status comes from `bash scripts/pr_status.sh` (needs `gh`: Git Bash or a bash
-started from PowerShell, not WSL), which only reads.
+"ready to merge". Status comes from `bash scripts/pr_status.sh` (needs `gh` and GNU
+`date`: Git Bash or a bash started from PowerShell, not WSL), which only reads. A
+read that failed shows as "unavailable", not as empty; "head moved" means run it again.
 
 ## 1. Watch in the background
 
@@ -19,9 +20,11 @@ prints the full short report at any time.
 
 ## 2. Ask CodeRabbit only when allowed
 
+CodeRabbit is only for pull requests into `develop`. A release pull request into
+`main` needs no review (the script prints no CodeRabbit verdict).
 There is no automatic review here. When the checks are green and the report says
 `ready to ask`, comment `@coderabbitai review` on the pull request. The free
-limit is about one review per hour, so before the time in
+limit is about one review per hour for the whole repo (any PR), so before the time in
 `waiting until <time>` no comment is posted, and a second ask is never posted
 while the first is unanswered (`asked at ...`). Start the wait again afterwards.
 
@@ -60,6 +63,8 @@ owner about the open ones.
 
 - `BLOCKED` with green checks: re-run the cancelled runs (`gh run rerun`,
   usually `changelog` and `e2e-updated`). Never `--admin`.
-- Merge only on the owner's go:
-  `gh pr merge <pr> --squash --subject "<title>" --body ""`.
+- Check the base branch first (the report shows it). Merge only on the owner's go:
+  into `develop`, squash: `gh pr merge <pr> --squash --subject "<title>" --body ""`;
+  a release from `develop` into `main`, a merge commit (`gh pr merge <pr> --merge`),
+  never squash (AGENTS.md, "Branches and releases").
 - Never merge, resolve or comment on your own initiative beyond the steps above.
