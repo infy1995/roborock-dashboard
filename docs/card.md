@@ -418,6 +418,12 @@ Between cleans it is the vacuum's current
 map, not the map of the last clean. The picture is the one the core Roborock
 integration draws in its image entity of that map, so the card shows what Home
 Assistant shows there, and it changes when the integration draws a new one.
+The core integration reads the map when the state changes, and right after a
+clean the robot's own map may still show it where the clean ended. So once
+per clean, about 20 to 30 seconds after the robot starts charging on its dock,
+Roborock Dashboard asks the core integration to read the map once more, and
+the map shows the robot on its dock (see
+[Troubleshooting](troubleshooting.md), the lines that start with `Map of`).
 
 Where the map stands goes by the width of the card, see
 [Where things stand](#where-things-stand). In a card the map is as high as its
