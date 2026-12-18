@@ -15,7 +15,11 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import async_get_platforms
 from roborock import RoborockInCleaning
 
-from .activity import CleanActivity, read_attr
+from .activity import (
+    CleanActivity,
+    begin_matches,
+    read_attr,
+)
 from .const import (
     CONTROL_SPACING_SECONDS,
     CONTROL_WAIT_SECONDS,
@@ -2866,8 +2870,9 @@ class VacuumManager:
     def _take_clean_begin(self, begin: int | None) -> None:
         """Note the begin of this clean's live timeline as the history limit.
 
-        Only during a clean, and never a begin that is the id of a clean the
-        robot lists or the history holds, nor one up to the begin of the live
+        Only during a clean, and never a begin whose clean the robot lists or the
+        history holds (its record's id lies 0 to ``RECORD_BEGIN_SKEW_SECONDS``
+        after it), nor one up to the begin of the live
         timeline known when this clean started: that clean is finished, so the
         robot answered with its timeline still. The limit only goes up, so a
         late answer of an earlier clean does not lower it; in a routine the next
@@ -2880,10 +2885,8 @@ class VacuumManager:
         ):
             return
         previous = self._begin_before_clean
-        if (
-            (previous is not None and begin <= previous)
-            or self.history.get(begin) is not None
-            or self.history.is_listed(begin)
+        if (previous is not None and begin <= previous) or self._finished_clean_known(
+            begin
         ):
             if begin != self._refused_begin:
                 self._refused_begin = begin
@@ -2900,6 +2903,18 @@ class VacuumManager:
             short_id(self.duid),
             begin,
         )
+
+    def _finished_clean_known(self, live_begin: int) -> bool:
+        """Whether the history holds or the robot lists the clean of a live begin.
+
+        Its record may begin a moment after the live timeline (``begin_matches``,
+        a second on a Saros), so every id listed or held is matched by that rule.
+        """
+        known = {
+            *self.history.listed_ids(),
+            *(e.record_id for e in self.history.entries()),
+        }
+        return any(begin_matches(live_begin, record_id) for record_id in known)
 
     def _forget_clean_begin(self) -> None:
         """A clean started or ended: the begin of the clean in progress is unknown."""

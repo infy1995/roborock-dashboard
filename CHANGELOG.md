@@ -62,6 +62,11 @@ changes bump the minor version.
   Clean cleans the zones with your passes. A change of the map or of its rooms
   clears the zones.
 
+### Fixed
+
+- The steps and the map of a clean show as soon as it ends, as 0.10.0 promised,
+  not only after the robot finishes its work at the dock.
+
 ## [0.10.0] - 2026-12-14
 
 ### Added

@@ -63,6 +63,32 @@ _CLEANING_AGAIN = frozenset(
 )
 
 
+# The robot stamps a record's begin one second after the first live event of
+# its clean (seen live on a Saros only: 1 s every time, three cleans), so the
+# record's begin may lie this many seconds after the live timeline's begin, never
+# before it. Cleans are minutes apart, so a few
+# seconds never take an older clean's timeline for the newest one.
+RECORD_BEGIN_SKEW_SECONDS = 5
+
+
+def begin_skew(live_begin: int | None, record_begin: int) -> int | None:
+    """Return how many seconds a record's begin lies after the live begin.
+
+    ``None`` if the live timeline has no begin. Only ``begin_matches`` decides.
+    """
+    return None if live_begin is None else record_begin - live_begin
+
+
+def begin_matches(live_begin: int | None, record_begin: int) -> bool:
+    """Whether a live timeline and a record are of the same clean.
+
+    The one place that states the rule: the record's begin is the live begin or
+    up to ``RECORD_BEGIN_SKEW_SECONDS`` after it, never before it.
+    """
+    skew = begin_skew(live_begin, record_begin)
+    return skew is not None and 0 <= skew <= RECORD_BEGIN_SKEW_SECONDS
+
+
 def read_attr(obj: Any, name: str) -> Any:
     """Read an attribute of a status object; odd objects give ``None``."""
     try:
@@ -250,9 +276,12 @@ class CleanActivity:
             return "clean in progress"
         if not timeline.events:
             return "no live events"
-        if timeline.begin != begin:
+        if not begin_matches(timeline.begin, begin):
+            skew = begin_skew(timeline.begin, begin)
+            apart = "" if skew is None else f" ({skew:+d} s)"
             return (
-                f"the live timeline begins at {timeline.begin}, the record at {begin}"
+                f"the live timeline begins at {timeline.begin}, "
+                f"the record at {begin}{apart}"
             )
         return None
 
