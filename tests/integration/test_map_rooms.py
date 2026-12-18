@@ -8,11 +8,15 @@ from typing import Any
 import pytest
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
+from roborock import RoborockInCleaning, RoborockStateCode
 
 from custom_components.roborock_dashboard.manager import VacuumManager
 from custom_components.roborock_dashboard.parsing import MapRoomsError, read_map_rooms
 from custom_components.roborock_dashboard.source import MapRotated, RawCommandSource
-from custom_components.roborock_dashboard.websocket import map_rooms_payload
+from custom_components.roborock_dashboard.websocket import (
+    live_payload,
+    map_rooms_payload,
+)
 from tests.entity_helpers import coordinator, manager_of, setup_ours
 from tests.integration.test_map_obstacles import content
 from tests.integration.test_websocket import _register_core_vacuum
@@ -28,6 +32,7 @@ from tests.map_helpers import block, grid_block, le, map_file
 from tests.parsing.test_map_rooms import CELLS, HEIGHT, LEFT, TOP, WIDTH, the_file
 
 SECRET = b"SECRETBYTES"
+ROOM_CLEAN = RoborockInCleaning.segment_clean_not_complete
 
 
 def another_file() -> bytes:
@@ -333,3 +338,138 @@ async def test_a_rotated_map_answers_null_and_has_no_version(
 
 def test_the_payload_of_no_rooms_is_null() -> None:
     assert map_rooms_payload(None) is None
+
+
+def with_task(*rooms: int) -> bytes:
+    """The map of ``the_file`` with block 11: the rooms of a room clean."""
+    return map_file(
+        block(1, le(2600, 4) + le(3100, 4) + le(90, 4)),
+        grid_block(WIDTH, HEIGHT, CELLS, origin=(TOP, LEFT)),
+        block(11, bytes(rooms)),
+    )
+
+
+def task_manager(
+    hass: HomeAssistant, raw: object, in_cleaning: object, **held: Any
+) -> tuple[VacuumManager, Any]:
+    api = api_of(raw, **held)
+    api.status = FakeStatus(in_cleaning=in_cleaning)
+    return manager_with(hass, api), api
+
+
+def task_rooms_now(manager: VacuumManager) -> tuple[int, ...] | None:
+    """What a core update now puts into the live payload."""
+    return manager._task_rooms(manager._read_map_rooms())
+
+
+@pytest.mark.parametrize(
+    ("in_cleaning", "expected"),
+    [
+        (RoborockInCleaning.segment_clean_not_complete, (1, 3)),
+        (RoborockInCleaning.complete, None),
+        (RoborockInCleaning.global_clean_not_complete, None),
+        (RoborockInCleaning.zone_clean_not_complete, None),
+        (RoborockInCleaning.unknown, None),
+        # A quick map build, which the library does not name.
+        (4, None),
+        (None, None),
+    ],
+)
+async def test_the_rooms_of_the_task_only_during_a_room_clean(
+    hass: HomeAssistant, in_cleaning: object, expected: tuple[int, ...] | None
+) -> None:
+    # Block 11 may linger after the clean, or come with another kind of clean.
+    manager, api = task_manager(hass, with_task(3, 1), in_cleaning)
+
+    assert task_rooms_now(manager) == expected
+    api.command.send.assert_not_called()
+
+
+async def test_the_rooms_of_the_task_are_only_rooms_of_the_grid(
+    hass: HomeAssistant,
+) -> None:
+    # Room 9 is not on this map: left out; none left is no rooms at all.
+    manager, api = task_manager(hass, with_task(9, 2), ROOM_CLEAN)
+    assert task_rooms_now(manager) == (2,)
+
+    hold(api, with_task(9))
+    assert task_rooms_now(manager) is None
+
+
+async def test_without_block_11_a_room_clean_has_no_rooms(hass: HomeAssistant) -> None:
+    manager, _ = task_manager(hass, the_file(), ROOM_CLEAN)
+
+    assert task_rooms_now(manager) is None
+
+
+async def test_the_rooms_of_the_task_come_from_the_current_map_only(
+    hass: HomeAssistant,
+) -> None:
+    # The map core fetched last (another floor) has block 11; the current one not.
+    manager, api = task_manager(hass, the_file(), ROOM_CLEAN)
+    api.map_content.raw_api_response = with_task(1, 2)
+    assert task_rooms_now(manager) is None
+
+    # Floor 2 becomes the current map; the task of floor 1 does not follow.
+    hold(api, with_task(1, 2))
+    assert task_rooms_now(manager) == (1, 2)
+    hold(api, the_file(), flag=2)
+    api.maps.current_map = 2
+    assert task_rooms_now(manager) is None
+
+
+async def test_a_rotated_map_or_no_bytes_give_no_rooms_of_the_task(
+    hass: HomeAssistant,
+) -> None:
+    manager, api = task_manager(hass, with_task(1), ROOM_CLEAN, rotated=True)
+    assert task_rooms_now(manager) is None
+
+    hold(api, None)
+    assert task_rooms_now(manager) is None
+
+
+async def test_the_rooms_of_the_task_are_logged_on_change_without_ids(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    manager, api = task_manager(hass, with_task(3, 1), ROOM_CLEAN)
+
+    task_rooms_now(manager)
+    task_rooms_now(manager)
+    hold(api, with_task(1, 2))
+    task_rooms_now(manager)
+    hold(api, map_file(grid_block(WIDTH, HEIGHT, CELLS), block(11, b"\x01", count=2)))
+    task_rooms_now(manager)
+    api.status.in_cleaning = RoborockInCleaning.complete
+    task_rooms_now(manager)
+
+    notes = [m.split(": ", 1)[1] for m in caplog.messages if "Task rooms of" in m]
+    assert notes == [
+        "2 of 2 in block 11",
+        "none (block 11 unreadable)",
+        "none (in_cleaning complete)",
+    ]
+
+
+async def test_the_live_push_holds_the_rooms_of_a_room_clean(
+    hass: HomeAssistant, make_roborock_entry, hass_ws_client
+) -> None:
+    api = api_of(with_task(3, 1))
+    api.status = FakeStatus(in_cleaning=ROOM_CLEAN, state=RoborockStateCode.cleaning)
+    core = make_roborock_entry([coordinator("a", properties_api=api)])
+    vacuum = _register_core_vacuum(hass, core, "a", "Vac a")
+    entry = await setup_ours(hass)
+    manager = manager_of(entry, "a")
+
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id(
+        {"type": "roborock_dashboard/live", "entity_id": vacuum}
+    )
+    assert (await client.receive_json())["result"]["task_rooms"] == [1, 3]
+
+    # A core update after the clean: none, though block 11 lingers.
+    api.status.in_cleaning = RoborockInCleaning.complete
+    api.status.state = RoborockStateCode.charging
+    manager._on_update()
+    assert manager.live.task_rooms is None
+    assert live_payload(manager.live, False)["task_rooms"] is None

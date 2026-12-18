@@ -19,7 +19,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), the request of a tap (`async_tap`), the pictures held in memory, expiring old photos, the photo failures counted for the Home Assistant run, and the vacuum's pause of photo and map requests as the requests and core's map show it (`may_send`, `note_timeout`, `note_answer`, `observe_core_map`). |
 | `request_pause.py` | `RequestPause`, one per vacuum in `PhotoRun`: the row of timeouts, the steps of the pause and its probe, the signs that MQTT works, the map timeouts per record and the photos asked again after a timeout (`retry_delay`). Pure state with the time passed in; it sends and logs nothing. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate. It sends nothing and does not log. |
-| `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), and which timeline events are new. |
+| `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), and which timeline events are new. |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, and the switch "Keep maps of past cleans", on unless it is false. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`). |
 | `control.py` | The control command of the second path of the writes: the allowlist `COMMANDS` (the rows so far: `set_setting`, the cleaning settings and the passes, and `rooms`, a clean of the chosen rooms), its rows (`CommandRule`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
@@ -365,6 +365,16 @@ the last result; the live payload carries only its `version`
 (`map_rooms_version`), never the grid. The card asks `map_rooms` when the
 version changes (`card/src/data/map-rooms.ts`), for the room choice on the map. A rotated map, no map flag or bytes, or bytes without a usable
 grid give none (logged on change, with the reason).
+
+The rooms of a room clean that runs (`task_rooms` of the live payload) come
+from the same bytes, read together with the grid (`read_selected_rooms`, block
+11 of the map file: a set of room numbers, not the order of the clean), so they
+are always of the grid's map. They are given only while core's status says a
+room clean runs (`in_cleaning` 3, paused or recharging included: the block may
+linger after the clean and says nothing of the kind of clean), sorted, without
+the rooms the grid lacks; null otherwise (`Task rooms of` in the log, on
+change). The card dims the other rooms of the map with them
+(`card/src/ui/room-choice.tsx`).
 
 Reads go directly through core's library (`properties_api.command.send`, which
 returns the device's answer), not through the service `vacuum.send_command`,

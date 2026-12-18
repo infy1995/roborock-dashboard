@@ -44,6 +44,12 @@ export interface LivePayload {
    */
   map_rooms_version?: string | null;
   /**
+   * The rooms of a room clean that runs, by room number, on the rooms of
+   * `map_rooms_version`: a set, not an order. Null for any other clean or none.
+   * Missing in an older integration, which counts as null.
+   */
+  task_rooms?: number[] | null;
+  /**
    * The cleaning settings as the Roborock app offers them; null until core
    * reports the robot's suction. Missing in an older integration.
    */

@@ -316,6 +316,7 @@ def live_payload(live: LiveClean, photos_tab: bool) -> dict[str, Any]:
         "map_entity": live.map_entity,
         "obstacles": obstacles_payload(live.obstacles),
         "map_rooms_version": live.map_rooms_version,
+        "task_rooms": None if live.task_rooms is None else list(live.task_rooms),
         "events": events_payload(live.timeline.events),
         "cleaning": cleaning_payload(live.cleaning),
     }

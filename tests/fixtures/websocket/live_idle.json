@@ -15,6 +15,7 @@
   "map_entity": "image.saros_10r_downstairs",
   "obstacles": null,
   "map_rooms_version": null,
+  "task_rooms": null,
   "events": [],
   "cleaning": {
     "mode": "smart_mode",

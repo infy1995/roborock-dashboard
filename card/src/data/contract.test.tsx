@@ -323,6 +323,13 @@ describe('the control command', () => {
     expect('cells' in liveActive).toBe(false);
   });
 
+  it('the rooms of a running room clean are a sorted list or null', () => {
+    const active: LivePayload['task_rooms'] = liveActive.task_rooms;
+    expect(active).toEqual([16, 17]);
+    expect(liveIdle.task_rooms).toBeNull();
+    expect(liveModeUnknown.task_rooms).toBeNull();
+  });
+
   it('the card renders the unknown-mode live fixture', () => {
     // The rows of Vac & Mop with no mode: typed as the card reads them, the passes without options.
     const live: Required<LivePayload> = { ...liveModeUnknown, events: [] };
