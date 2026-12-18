@@ -309,7 +309,7 @@ steps stay open.
 - During a clean of chosen rooms, also while it is paused, the map dims the
   rooms that are not among the rooms the robot reports for the clean and rings
   the room the vacuum is in with a white line over a dark edge, along the
-  room's outside (furniture inside the room gets no ring). The names of the rooms stay on the map,
+  room's outside (no ring round furniture enclosed in the room). The names of the rooms stay on the map,
   read only and grey on the dimmed rooms. Nothing on it can be tapped but the
   obstacles, and no choice of rooms is drawn, also when Clean comes back
   during the clean (a mop wash, a recharge on the dock). The ring follows the

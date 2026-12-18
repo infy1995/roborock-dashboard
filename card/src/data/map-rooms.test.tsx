@@ -48,6 +48,9 @@ describe('the rooms of a running clean', () => {
     expect(roomOutline(of(5, [0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1, 1, 0]), 1)).toBe(
       'M1 1H4M1 5H4M1 1V5M4 1V5',
     );
+    // Room cells that touch only at their corners around a hole: the outside does
+    // not get in through a corner, so the hole is the room's, as a filled plus.
+    expect(roomOutline(of(3, [0, 1, 0, 1, 0, 1, 0, 1, 0]), 1)).toBe(roomOutline(of(3, [0, 1, 0, 1, 1, 1, 0, 1, 0]), 1));
   });
 
   it('keeps a gap open to the outside as the outside, and a room of two parts in two outlines', () => {
