@@ -219,7 +219,7 @@ redraws a board only for a state it adds.
   room, the name centred on that point. A chosen room's check stands left of its
   name and the pair is centred on the point, slid along the line into the room
   where it would cross a wall (Living room on `now-rooms-states-wide`). With no
-  grid of the map (the last map of that board) there are no names. On the boards a name stays clear of a pin, the robot and a ring where it can (Living room on `now-cleaning-rooms-wide`; Hallway there stays under a pin, with no clear place). The card differs from the boards in five things: (1) it moves a name aside from the obstacle pins only, so a name can stand under the robot marker or a ring (they are not in the layer's reach); (2) it does not slide a chosen room's check and name sideways into the room (Living room on `now-rooms-states-wide`; the pair is centred on the point and the name is cut where it would reach the next one); (3) it moves a name that a pin would cover one or two of its heights down or up, where the boards nudge by hand. (4) the boards' room names have no dark text shadow and the card's have one (contrast on light fills); (5) `now-settings-sheet-phone` still marks the chosen rooms of its docked maps with the numbers 1 and 2 and shows its order hint (a staged board; the card marks them with checks and shows no order).
+  grid of the map (the last map of that board) there are no names. On the boards a name stays clear of a pin, the robot and a ring where it can (Living room on `now-cleaning-rooms-wide`; Hallway there stays under a pin, with no clear place). The names on the boards carry the card's dark text shadow (contrast on light fills), and on the boards of a clean Living room stands clear of the robot marker. The card differs from the boards in four things: (1) it moves a name aside from the obstacle pins only, so a name can stand under the robot marker or a ring (they are not in the layer's reach); (2) it does not slide a chosen room's check and name sideways into the room (Living room on `now-rooms-states-wide`; the pair is centred on the point and the name is cut where it would reach the next one); (3) it moves a name that a pin would cover one or two of its heights down or up, where the boards nudge by hand; (4) `now-settings-sheet-phone` still marks the chosen rooms of its docked maps with the numbers 1 and 2 and shows its order hint (a staged board; the card marks them with checks and shows no order).
   Each room on the map is also reached with Tab and chosen with Enter or Space,
   so the map is the one place to choose rooms. The order of the taps does not
   count, as in the Roborock app, which sends the same command; a chosen room
@@ -268,10 +268,10 @@ redraws a board only for a state it adds.
   on the full screen the hint and Add zone stand at the corners of the map's
   picture, as on the tab's map, where the board puts them at the top and the
   bottom of the screen, and the zoom buttons stand at the picture's lower right
-  corner as everywhere. The boards `now-docked-zones-wide` and
-  `now-docked-zones-phone` let the name "Living room" run into the size of zone
-  2 ("2.4 × 2.8 m"); the card keeps the names under the zones, as they are,
-  and draws the size over them with a shadow.
+  corner as everywhere. As in the card, a room's name stays at its
+  place under a zone and the number and size stand at the zone's upper left
+  corner, both with the dark text shadow; the boards draw zone 2 below the
+  name "Living room", so that the name and the size stay apart.
 - **The rooms of a running room clean** (`now-cleaning-rooms-wide`, demo state
   `cleaning-rooms`): the rooms the robot reports for the clean keep the colours
   of core's picture and the other rooms are dimmed as in the choice, and the

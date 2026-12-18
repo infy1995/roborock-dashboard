@@ -820,7 +820,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   choice), until `task_rooms` comes, which always wins. They go at once on a
   refusal or a failure of the call, another grid (map or version), another
   vacuum, a reconnect, or the end of the clean after core's state or the live
-  payload showed it open; and `STARTING_MS` (60 s, a timer of the display only)
+  payload showed it open, only when that state came after the tap (a state
+  that was already open at the tap does not count, so the rooms are not
+  dropped by the end of an earlier clean); and `STARTING_MS` (60 s, a timer of the display only)
   after the integration took the call with no clean open since. They are kept
   in memory only, once per vacuum, and logged when shown and when they go, with
   the reason.
