@@ -100,6 +100,10 @@
       "type": "roborock_dashboard/map_rooms",
       "entity_id": "vacuum.robot"
     },
+    "refresh": {
+      "type": "roborock_dashboard/refresh",
+      "entity_id": "vacuum.robot"
+    },
     "control_rooms": {
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",
@@ -154,6 +158,14 @@
       },
       "example_none": null
     },
+    "refresh": {
+      "codes": ["ok", "busy", "unavailable"],
+      "examples": {
+        "ok": { "code": "ok" },
+        "busy": { "code": "busy" },
+        "unavailable": { "code": "unavailable" }
+      }
+    },
     "read_cleaning": {
       "reads": ["ok", "fresh", "not_needed", "busy", "unavailable", "timeout", "failed"],
       "example": { "read": "not_needed", "cleaning": null },
@@ -178,6 +190,7 @@
   "errors": {
     "control": [],
     "read_cleaning": [],
+    "refresh": [],
     "map_rooms": ["not_found"],
     "record": ["not_found", "unavailable"],
     "record_map": ["busy", "not_found", "unavailable"],

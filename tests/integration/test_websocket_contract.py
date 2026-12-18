@@ -35,6 +35,8 @@ from custom_components.roborock_dashboard.manager import (
     PastMapStatus,
     PhotoError,
     SequenceRead,
+    StateRefresh,
+    async_get_managers,
 )
 from custom_components.roborock_dashboard.parsing import read_map_rooms
 from custom_components.roborock_dashboard.parsing.clean_modes import (
@@ -116,6 +118,7 @@ async def test_every_request_of_the_card_is_accepted(
         ("control_set_mode", {"last": {"passes": 2}}),
         ("control_set_mode", {"last": [102, 235, 300]}),
         ("read_cleaning", {"option": "fan"}),
+        ("refresh", {"option": "fan"}),
         ("control_rooms", {"segments": []}),
         ("control_rooms", {"segments": list(range(1, 34))}),
         ("control_rooms", {"segments": [33]}),
@@ -359,6 +362,35 @@ def test_the_cleaning_example_of_an_unknown_mode_is_what_the_integration_builds(
     # The Saros 10R takes passes with a room clean (feature 114).
     shown = dataclasses.replace(shown, rooms_take_passes=True)
     assert cleaning_payload(shown) == example["cleaning"]
+
+
+def test_the_answers_of_a_refresh_are_the_listed_ones() -> None:
+    answers = COMMANDS["answers"]["refresh"]
+    assert answers["codes"] == list(get_args(StateRefresh.__value__))
+    assert list(answers["examples"]) == answers["codes"]
+    assert ERRORS["refresh"] == []
+
+
+async def test_a_refresh_answers_as_the_examples(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_ws_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _core, _, (entity,) = await _setup(hass, make_roborock_entry, "a")
+    client = await hass_ws_client(hass)
+    examples = COMMANDS["answers"]["refresh"]["examples"]
+    # The test vacuum holds no maps; a refresh needs core to hold every one.
+    manager = async_get_managers(hass)[0]
+    monkeypatch.setattr(manager.source, "core_holds_every_map", lambda: True)
+
+    first = await _send(client, REQUESTS["refresh"], entity)
+    second = await _send(client, REQUESTS["refresh"], entity)
+    nothing = await _send(client, REQUESTS["refresh"], "vacuum.nothing")
+
+    assert first["result"] == examples["ok"]
+    assert second["result"] == examples["busy"]
+    assert nothing["result"] == examples["unavailable"]
 
 
 async def test_a_cleaning_read_answers_as_the_example(

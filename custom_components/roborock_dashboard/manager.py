@@ -33,6 +33,7 @@ from .const import (
     PAST_MAP_TIMEOUTS_TO_THE_BACK,
     ROBOROCK_DOMAIN,
     SEQUENCE_FRESH_SECONDS,
+    STATE_REFRESH_SPACING_SECONDS,
     THROTTLE_SLACK_SECONDS,
 )
 from .history import CleanHistory
@@ -160,6 +161,11 @@ type SequenceRead = Literal[
     "ok", "fresh", "not_needed", "busy", "unavailable", "timeout", "failed"
 ]
 
+# The answer of a refresh of core's state for the card: ``ok`` (core's refresh
+# ran), ``busy`` (one runs, or was asked less than
+# ``STATE_REFRESH_SPACING_SECONDS`` ago) and ``unavailable``.
+type StateRefresh = Literal["ok", "busy", "unavailable"]
+
 
 def device_model(coordinator: Any) -> str | None:
     """The product model core registered the vacuum with, if it has one."""
@@ -232,6 +238,10 @@ class VacuumManager:
         # When our own ``get_status`` was last asked, answered or not, and the
         # cleaning values of its answer until a control may have changed them.
         self._status_asked: float | None = None
+        # The refresh of core's state a client asked for: when it was last asked
+        # (``time.monotonic()``, answered or not) and whether one runs.
+        self._state_refresh_asked: float | None = None
+        self._state_refresh_running = False
         self._status_values: CleanStatus | None = None
         # Display only, never what a control decides from: the suction, water,
         # route and passes codes the card shows, from our own answer or core's
@@ -729,6 +739,86 @@ class VacuumManager:
             _LOGGER.debug("Cleaning sequence of %s not asked: %s", short, answer.reason)
             return answer.code
         return answer
+
+    def _state_refresh_refusal(self, short: str) -> StateRefresh | None:
+        """Why a client's refresh of core's state is not run, as its answer; else None.
+
+        Logged with its reason. The spacing counts from the last one that ran,
+        answered or not: a timestamp, not a timer.
+        """
+        if self._stopped:
+            reason: StateRefresh = "unavailable"
+            why = "stopping"
+        elif not self.core_available:
+            reason = "unavailable"
+            why = "core's last update failed"
+        elif not self._core_holds_every_map():
+            # Core's refresh may read the map at a change of state, and its
+            # ``update_map`` would then discover the home again and switch the
+            # robot's maps one after the other (``load_multi_map``, a write).
+            reason = "unavailable"
+            why = "core does not hold every map"
+        elif self._state_refresh_running:
+            reason = "busy"
+            why = "one runs"
+        elif (
+            self._state_refresh_asked is not None
+            and (ago := time.monotonic() - self._state_refresh_asked)
+            < STATE_REFRESH_SPACING_SECONDS
+        ):
+            _LOGGER.debug(
+                "State refresh of %s: not asked (asked %s s ago)", short, int(ago)
+            )
+            return "busy"
+        else:
+            return None
+        _LOGGER.debug("State refresh of %s: not asked (%s)", short, why)
+        return reason
+
+    def _core_holds_every_map(self) -> bool:
+        """Whether core holds every map of the robot; False when that cannot be read."""
+        try:
+            return self.source.core_holds_every_map()
+        except Exception:
+            return False
+
+    async def async_refresh_state(self) -> StateRefresh:
+        """Run core's own refresh of the vacuum once, on a client's request.
+
+        Core's poll brought forward (``async_refresh``, as core's entities do
+        after a command): it reads the robot through core's own objects and
+        takes no slot of ours. It is read-only only while core holds every map
+        of the robot (else core's map refresh at a change of state could switch
+        the maps), so without that it is ``unavailable``. At most one per vacuum every
+        ``STATE_REFRESH_SPACING_SECONDS``, answered or not, and never on our own.
+        Core's refresh logs its failures itself; nothing is raised.
+        """
+        short = short_id(self.duid)
+        if (refused := self._state_refresh_refusal(short)) is not None:
+            return refused
+        self._state_refresh_asked = time.monotonic()
+        self._state_refresh_running = True
+        before = self._state_name()
+        try:
+            await self.coordinator.async_refresh()
+        except Exception as err:  # core logs its own failures; never raise
+            _LOGGER.debug("State refresh of %s failed: %s", short, type(err).__name__)
+            return "unavailable"
+        finally:
+            self._state_refresh_running = False
+        _LOGGER.debug(
+            "State refresh of %s: core's state %s -> %s",
+            short,
+            before,
+            self._state_name(),
+        )
+        return "ok"
+
+    def _state_name(self) -> str | None:
+        """The name of core's state of the vacuum, for the log."""
+        status = self.coordinator.properties_api.status
+        state: str | None = status_fields(status, False, False)["state"]
+        return state
 
     def _observe_clean(self, now: float) -> bool:
         """Let the activity take the status; log what concerns a clean's start.

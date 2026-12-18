@@ -28,6 +28,9 @@ import {
 import {
   CONTROL,
   sendControl,
+  sendRefresh,
+  REFRESH,
+  type RefreshCode,
   type ControlAnswer,
   type ControlCall,
   type ControlCode,
@@ -309,6 +312,23 @@ describe('the control command', () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
     const lost = fakeHass({ callWS: (() => Promise.reject(3)) as never });
     expect(await readCleaning(lost, VACUUM)).toEqual({ code: 'rejected', error: 'connection_lost' });
+  });
+
+  it('asks for one refresh as the integration expects, and knows its answers', async () => {
+    const { refresh } = commands.answers;
+    const callWS = vi.fn<(message: object) => Promise<unknown>>(() => Promise.resolve(refresh.examples.busy));
+    const hass = fakeHass({ callWS: callWS as never });
+    expect(await sendRefresh(hass, VACUUM)).toEqual(refresh.examples.busy);
+    expect(callWS.mock.calls.map(([message]) => message)).toEqual([requests.refresh]);
+    expect(REFRESH).toBe(requests.refresh.type);
+    // Typed without a cast: `npm run typecheck` fails when the card misses one.
+    const codes: Record<RefreshCode, true> = { ok: true, busy: true, unavailable: true };
+    expect(Object.keys(codes)).toEqual(refresh.codes);
+    expect(Object.keys(refresh.examples)).toEqual(refresh.codes);
+    expect(errors.refresh).toEqual([]);
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const lost = fakeHass({ callWS: (() => Promise.reject(3)) as never });
+    expect(await sendRefresh(lost, VACUUM)).toEqual({ code: 'rejected', error: 'connection_lost' });
   });
 
   it('the rooms of the current map are typed as the integration builds them', () => {

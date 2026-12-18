@@ -92,7 +92,10 @@ export function fakeHass(overrides: Partial<Hass> = {}): Hass {
     config: { components: ['roborock_dashboard'] },
     language: 'en',
     formatEntityState: ({ state }) => state.charAt(0).toUpperCase() + state.slice(1),
-    callWS: vi.fn() as Hass['callWS'],
+    // Only the refresh of the state is answered by itself (the card sends it after a call); any other command is the test's.
+    callWS: vi.fn((message: object) =>
+      (message as { type?: string }).type === 'roborock_dashboard/refresh' ? Promise.resolve({ code: 'ok' }) : undefined,
+    ) as unknown as Hass['callWS'],
     callService: vi.fn(() => Promise.resolve()) as Hass['callService'],
     connection: fakeConnection().connection,
     ...overrides,

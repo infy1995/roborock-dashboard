@@ -69,6 +69,10 @@ changes bump the minor version.
 - **The map is read once more after a clean**, from about 20 seconds to a
   minute after the robot starts charging, so that it shows the robot on its
   dock rather than where the clean ended.
+- **The card shows the new state sooner after a tap.** About 5 seconds after
+  Clean, Pause, To the dock, an action of the dock or a clean of rooms or
+  zones, the card asks Home Assistant to read the vacuum once more instead of
+  waiting up to a minute.
 
 ## [0.10.0] - 2026-12-14
 

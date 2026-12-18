@@ -105,6 +105,9 @@ MIN_ZONE_MM = 500
 # control reads it again after this, and the card's read is not sent again
 # within it.
 SEQUENCE_FRESH_SECONDS = 10
+# The least time between two refreshes of core's state that a client asks for
+# (`roborock_dashboard/refresh`), per vacuum, answered or not.
+STATE_REFRESH_SPACING_SECONDS = 10
 
 CARD_URL = f"/{DOMAIN}/roborock-dashboard-card.js"
 

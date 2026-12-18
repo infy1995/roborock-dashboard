@@ -15,7 +15,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | Module | What it does |
 | --- | --- |
 | `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo and past map views once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded (and shows a repair issue while none is set up or all are disabled), reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted and loads its past map stores, and deletes the histories, photos and maps when the integration is removed. |
-| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), asks core once after a clean for a refresh of its current map (see [Live clean](#live-clean)), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`): it prunes it to the history's records at the start, and flushes it and tells the history's change listeners of a kept map. |
+| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), asks core once after a clean for a refresh of its current map (see [Live clean](#live-clean)), runs core's own refresh of the vacuum on a client's request (`async_refresh_state`, see [Writes to the vacuum](#writes-to-the-vacuum)), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`): it prunes it to the history's records at the start, and flushes it and tells the history's change listeners of a kept map. |
 | `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), the request of a tap (`async_tap`), the pictures held in memory, expiring old photos, the photo failures counted for the Home Assistant run, and the vacuum's pause of photo and map requests as the requests and core's map show it (`may_send`, `note_timeout`, `note_answer`, `observe_core_map`). |
 | `request_pause.py` | `RequestPause`, one per vacuum in `PhotoRun`: the row of timeouts, the steps of the pause and its probe, the signs that MQTT works, the map timeouts per record and the photos asked again after a timeout (`retry_delay`). Pure state with the time passed in; it sends and logs nothing. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate, and `DockMapRefresh`, when the one map refresh after a clean is due (`is_on_dock`). It sends nothing and does not log. |
@@ -41,7 +41,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `entity.py` | `DashboardEntity`, the base of the entities, linked to the vacuum device core registered, available exactly when the vacuum is (writing its state on a change), and `LiveDashboardEntity` for those following the live clean; adds the entities of each manager once that device exists. |
 | `event.py` | The event entities: "Clean timeline", one event per new timeline step, and "Clean finished", one per clean newly added to the history. |
 | `sensor.py` | The "Last clean event" and "Live timeline events" sensors. |
-| `websocket.py` | The commands that serve the live clean and the clean history to the card, among them `record_map` and the `past_map` of a record, `control` with one schema per action, and `map_rooms`, the room grid and frame of the current map ([docs/websocket.md](docs/websocket.md)). |
+| `websocket.py` | The commands that serve the live clean and the clean history to the card, among them `record_map` and the `past_map` of a record, `control` with one schema per action, `map_rooms`, the room grid and frame of the current map, and `refresh`, which has core read the vacuum once more ([docs/websocket.md](docs/websocket.md)). |
 | `card.py` | Serves the built card bundle and registers it as a dashboard resource, or as an extra JavaScript URL with YAML-mode resources. |
 | `config_flow.py` | The confirm-only config flow and the options flow. |
 | `const.py` | Domain, option names, defaults and limits, timing constants and signal names. |
@@ -107,6 +107,10 @@ settings, passes, rooms, zones:
   card -> websocket roborock_dashboard/control -> VacuumManager (control slot)
        -> control module (allowlist, checks, command builders)
        -> source.py -> core's properties_api.command.send -> robot
+
+the state after a call of either path (not a setting):
+  card -(5 s after the call went through)-> websocket roborock_dashboard/refresh
+       -> VacuumManager.async_refresh_state -> core's coordinator.async_refresh
 ```
 
 The first path is what Home Assistant's own vacuum card does (in the card,
@@ -117,6 +121,35 @@ draws them): core sends the
 app's commands, refreshes its status and reports a robot that does not answer
 as a Home Assistant error. It adds no request of ours, so nothing of the
 integration's request rules changes for it.
+
+Core refreshes its state at the moment a call is answered, before the robot
+changed state, and then waits for its next poll, so the card showed the old
+state for up to a minute. After a call that went through (a button, a station
+action, rooms or zones; never a setting, which changes no state) the card asks
+once for `roborock_dashboard/refresh`: `useControls` keeps one one-shot timer
+(`REFRESH_DELAY_MS`, 5 s, in `timers` beside the pending timers) that a newer call
+replaces and an unmount clears, and sends only if the call still holds when it
+fires (core's state, the connection and, for the station, its switch unchanged);
+its answer shows nothing. The delay is in the card, not the integration, which
+keeps no timer of its own: the integration only answers (`async_refresh_state`),
+and runs core's own `async_refresh` (as core's entities do after a command),
+not the debounced request, which after a read-back would land 10 s later. It is
+core's poll brought forward (about 13 reads), not a request of ours: it takes
+none of the vacuum's slots and sends no command of ours. It is read-only only
+while core holds every map of the robot (`core_holds_every_map`, as for the one
+map refresh after a clean): at a change of state, the very moment the card
+asks, core's poll calls `update_map`, which discovers the home again where
+core's cache lacks a map and then switches the robot's maps one after the other
+(`load_multi_map`, a write). So without every map the answer is `unavailable`
+(a lasting condition, not `busy`); what remains is the case named under [Live
+clean](#live-clean) (the persisted copy of core's maps empty or unreadable while the one in memory is full: core would then read the maps again and could still switch them, as the docs of the map refresh after a clean say). At most one per vacuum every
+`STATE_REFRESH_SPACING_SECONDS` counted from the start of the one that ran (a
+timestamp, answered or not), `busy` while one runs, `unavailable` after a failed
+core update or while stopping. Only core's own poll can make it wait for Home
+Assistant's refresh lock: it then follows that poll. It
+may overlap the one map refresh after a clean (see [Live clean](#live-clean)):
+both only read, and the 20 s that one waits keeps it rare. The debug line gives
+the state before and after, which measures the robot's own delay.
 
 In the card the second path is the cleaning settings (`card/src/ui/settings.tsx`
 draws the rows and the Settings line of a phone, `card/src/ui/settings-sheet.tsx` the

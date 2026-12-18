@@ -4,7 +4,8 @@
 // path, the integration's control command (`sendControl`): the cleaning settings
 // (`choose`, worded and checked by data/settings.ts). Only a tap or a key sends
 // anything; a mount, a re-render, a push, a read or a reconnect never does, and
-// nothing is sent again by itself. One call of the settings at a time: while any
+// nothing is sent again by itself. The one exception: a call that went through
+// (not a setting) asks once, `REFRESH_DELAY_MS` later, for the integration's refresh of core's state. One call of the settings at a time: while any
 // call is pending the settings wait, and a tap during the card's own read of the
 // cleaning settings waits for that read to settle.
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -163,6 +164,14 @@ export function callSwitch(hass: Hass, entityId: string, on: boolean): Promise<u
 
 /** The integration's control command: the second path of the writes (settings, passes, rooms, zones). */
 export const CONTROL = 'roborock_dashboard/control';
+/** The integration's one refresh of core's state of the vacuum, asked a few seconds after a call went through. */
+export const REFRESH = 'roborock_dashboard/refresh';
+
+/** How the integration answered a refresh: it ran, one was asked a moment ago or runs, or the vacuum is not loaded. */
+export type RefreshCode = 'ok' | 'busy' | 'unavailable';
+
+/** How long after a call that went through the card asks for one refresh of core's state. */
+export const REFRESH_DELAY_MS = 5_000;
 
 /** The settings a control may change, named as the integration names them. */
 export type SettingKey = 'mode' | 'fan' | 'water' | 'route' | 'passes';
@@ -267,6 +276,17 @@ export function sendControl(hass: Hass, entityId: string, call: ControlCall): Pr
   return hass.callWS<ControlAnswer>({ type: CONTROL, entity_id: entityId, ...call }).then(
     (answer) => answer,
     (error: unknown) => ({ code: 'rejected' as const, error: failed(CONTROL, error) }),
+  );
+}
+
+/**
+ * Asks the integration to run core's own refresh of the vacuum once. Sent only
+ * by the timer of `useControls`, never by itself; its answer shows nothing.
+ */
+export function sendRefresh(hass: Hass, entityId: string): Promise<{ code: RefreshCode | 'rejected'; error?: string }> {
+  return hass.callWS<{ code: RefreshCode }>({ type: REFRESH, entity_id: entityId }).then(
+    (answer) => answer,
+    (error: unknown) => ({ code: 'rejected' as const, error: failed(REFRESH, error) }),
   );
 }
 
@@ -495,6 +515,8 @@ export function useControls(
   const [calls, setCalls] = useState<Call[]>([]);
   const [failure, setFailure] = useState<(Moment & { text: string }) | null>(null);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  // The one waiting refresh of core's state (also in `timers`, which an unmount clears).
+  const refresh = useRef<ReturnType<typeof setTimeout> | null>(null);
   const counter = useRef(0);
   const mounted = useRef(true);
   // The calls that have started and not yet settled, by id, set at once (a second
@@ -587,6 +609,40 @@ export function useControls(
 
   const drop = (id: number) => setCalls((old) => old.filter((call) => call.id !== id));
 
+  /**
+   * One refresh of core's state, `REFRESH_DELAY_MS` after a call of ours went
+   * through (a setting never asks): sent only if that call still holds when the
+   * timer fires (core's state, the connection and, for the station, its switch
+   * unchanged). A newer call replaces the waiting one; an unmount or a
+   * reconnect drops it. Its answer shows nothing.
+   */
+  const askRefresh = (mine: Call, entity: string) => {
+    // A call that ended after the card went (its timers are cleared) asks for nothing.
+    if (!mounted.current) {
+      return;
+    }
+    if (refresh.current !== null) {
+      clearTimeout(refresh.current);
+      timers.current.delete(refresh.current);
+    }
+    const timer = setTimeout(() => {
+      timers.current.delete(timer);
+      refresh.current = null;
+      const at = latest.current;
+      // A call that was dropped meanwhile (its notice, or the end of its wait) is still judged by its moment.
+      const kept = at.calls.find((one) => one.id === mine.id) ?? mine;
+      if (at.entityId !== entity || !at.callHolds(kept)) {
+        console.debug('roborock-dashboard-card: control %s: state refresh not sent, the call ended', mine.kind);
+        return;
+      }
+      sendRefresh(at.hass, at.entityId).then((answer) =>
+        console.debug('roborock-dashboard-card: control %s: state refresh answered %s', mine.kind, answer.code),
+      );
+    }, REFRESH_DELAY_MS);
+    timers.current.add(timer);
+    refresh.current = timer;
+  };
+
   const press = (pressed: PressKind) => {
     const now = latest.current;
     const action = ACTIONS.find((name) => name === pressed);
@@ -629,6 +685,10 @@ export function useControls(
             latest.current.settings.roomsSent?.(call, notice === null);
           }
           console.debug('roborock-dashboard-card: control clean: answered %s', notice ? notice[1] : 'ok');
+          // A clean that went through, also in part, changes the robot's state: core's reads it once.
+          if (notice === null || answer.code === 'partial') {
+            askRefresh(mine, now.entityId);
+          }
           if (notice === null) {
             // It waits for core's state, as a start does.
             const timer = setTimeout(() => {
@@ -688,6 +748,7 @@ export function useControls(
       () => {
         started.current.delete(mine.id);
         console.debug('roborock-dashboard-card: control %s: answered', pressed);
+        askRefresh(mine, now.entityId);
         const timer = setTimeout(() => {
           timers.current.delete(timer);
           drop(mine.id);

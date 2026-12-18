@@ -13,6 +13,8 @@ import {
   PENDING_MS,
   SERVICE_OF,
   CONTROL,
+  REFRESH,
+  REFRESH_DELAY_MS,
   useControls,
   roomsNotice,
   type ButtonKind,
@@ -393,7 +395,8 @@ describe('useControls with calls in flight together', () => {
     const target = await mount(<Probe hass={hass} state="idle" />);
     await press('clean');
     await flush();
-    expect(vi.getTimerCount()).toBe(1);
+    // Its pending end and the waiting refresh of core's state.
+    expect(vi.getTimerCount()).toBe(2);
     await act(() => render(null, target));
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -1538,5 +1541,221 @@ describe('useControls: Clean of the chosen rooms', () => {
     [{ code: 'timeout' }, "The vacuum didn't confirm starting; it may have done it."],
   ] as const)('words %j of zones for the user, never its code', (answer, text) => {
     expect(roomsNotice(answer as Parameters<typeof roomsNotice>[0], t, 'zones')![0]).toBe(text);
+  });
+});
+
+describe("useControls: one refresh of core's state after a call", () => {
+  const ROOMS = {
+    action: 'rooms',
+    map: 0,
+    map_rooms_version: '208732d03d5584ab',
+    segments: [16],
+    repeat: 1,
+  } as const satisfies RoomsCall;
+  const running = { state: 'cleaning', active: true };
+  const docked = { state: null, active: false };
+  let ws: ReturnType<typeof pendingWS>;
+  let callService: ReturnType<typeof vi.fn>;
+  let hass: Hass;
+  let debug: ReturnType<typeof vi.spyOn>;
+  let target: HTMLElement;
+  type Props = {
+    state?: string;
+    live?: { state: string | null; active: boolean };
+    epoch?: number;
+    station?: StationSwitch[];
+    rooms?: boolean;
+    cleaning?: CleaningPayload | null;
+    entityId?: string;
+  };
+  function RefreshProbe({
+    state = 'docked',
+    live = docked,
+    epoch = 0,
+    station = [],
+    rooms = false,
+    cleaning = null,
+    entityId = VACUUM,
+  }: Props) {
+    latest = useControls(hass, entityId, state, live, t, epoch, station, {
+      cleaning,
+      ...(rooms ? { target: () => ROOMS } : {}),
+    });
+    return null;
+  }
+  const show = async (props: Props = {}) => {
+    target = await mount(<RefreshProbe {...props} />);
+  };
+  const again = (props: Props) => act(() => render(<RefreshProbe {...props} />, target));
+  const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const refreshes = () => ws.calls.filter((call) => call.message.type === REFRESH).map((call) => call.message);
+  const asked = [{ type: REFRESH, entity_id: VACUUM }];
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    ws = pendingWS();
+    callService = vi.fn().mockResolvedValue(undefined);
+    hass = fakeHass({ callWS: ws.callWS, callService: callService as Hass['callService'] });
+    latest = null;
+    debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  it('a call that went through asks for one refresh 5 s later, once', async () => {
+    await show();
+    await press('clean');
+    await wait(REFRESH_DELAY_MS - 1);
+    expect(refreshes()).toEqual([]);
+    await wait(1);
+    expect(refreshes()).toEqual(asked);
+    await wait(PENDING_MS * 3);
+    expect(refreshes()).toEqual(asked);
+    expect(REFRESH_DELAY_MS).toBe(5_000);
+  });
+
+  it.each([
+    ['Pause', 'cleaning', running, 'pause'],
+    ['To the dock', 'cleaning', running, 'end'],
+    ['a station action', 'docked', docked, 'wash'],
+  ] as const)('%s asks for one too', async (_, state, live, kind) => {
+    await show({ state, live, station: SWITCHES.map((one) => ({ ...one, on: false })) });
+    await press(kind);
+    await wait(REFRESH_DELAY_MS);
+    expect(refreshes()).toEqual(asked);
+  });
+
+  it("asks for none when core's state moved on first", async () => {
+    await show();
+    await press('clean');
+    await again({ state: 'cleaning', live: running });
+    await wait(REFRESH_DELAY_MS);
+    expect(refreshes()).toEqual([]);
+    expect(JSON.stringify(debug.mock.calls)).toContain('control %s: state refresh not sent, the call ended');
+  });
+
+  it('asks for none after a reconnect (a new epoch)', async () => {
+    await show();
+    await press('clean');
+    await again({ epoch: 1 });
+    await wait(REFRESH_DELAY_MS);
+    expect(refreshes()).toEqual([]);
+  });
+
+  it("asks for none when the station's switch flipped first", async () => {
+    const off = SWITCHES.map((one) => ({ ...one, on: false }));
+    await show({ station: off });
+    await press('wash');
+    await again({ station: off.map((one) => ({ ...one, on: one.action === 'wash' })) });
+    await wait(REFRESH_DELAY_MS);
+    expect(refreshes()).toEqual([]);
+  });
+
+  it('asks for the vacuum of the call, and for none once the card shows another', async () => {
+    await show({ entityId: 'vacuum.other' });
+    await press('clean');
+    await wait(REFRESH_DELAY_MS);
+    expect(refreshes()).toEqual([{ type: REFRESH, entity_id: 'vacuum.other' }]);
+    await wait(PENDING_MS);
+    await press('clean');
+    await again({ entityId: VACUUM });
+    await wait(REFRESH_DELAY_MS);
+    expect(refreshes()).toHaveLength(1);
+  });
+
+  it('asks for none when its call ended after the card went', async () => {
+    let end!: () => void;
+    callService.mockReturnValue(new Promise<void>((resolve) => (end = resolve)));
+    await show();
+    await press('clean');
+    await act(() => render(null, target));
+    await act(async () => end());
+    await wait(REFRESH_DELAY_MS * 2);
+    expect(refreshes()).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a newer call replaces the waiting one', async () => {
+    await show({ state: 'cleaning', live: running });
+    await press('pause');
+    await wait(2_000);
+    await press('end');
+    await wait(REFRESH_DELAY_MS - 1);
+    expect(refreshes()).toEqual([]);
+    await wait(1);
+    expect(refreshes()).toEqual(asked);
+    await wait(PENDING_MS * 3);
+    expect(refreshes()).toEqual(asked);
+  });
+
+  it('an unmount clears it', async () => {
+    await show();
+    await press('clean');
+    await act(() => render(null, target));
+    expect(vi.getTimerCount()).toBe(0);
+    await wait(REFRESH_DELAY_MS * 2);
+    expect(refreshes()).toEqual([]);
+  });
+
+  it('a setting asks for none', async () => {
+    const fan: CleaningPayload = {
+      mode: 'vac_and_mop',
+      modes: ['vac_and_mop'],
+      settings: [{ key: 'fan', current: 104, options: [101, 102, 103, 104] }],
+      passes_stored: true,
+      editable: true,
+      rooms_take_passes: true,
+    };
+    await show({ cleaning: fan });
+    await act(() => latest!.choose('fan', '102'));
+    await act(async () => ws.calls[0].resolve({ code: 'ok' }));
+    await wait(REFRESH_DELAY_MS * 2);
+    expect(ws.calls.map((call) => call.message.type)).toEqual([CONTROL]);
+  });
+
+  it('a failed or refused call asks for none', async () => {
+    callService.mockRejectedValue(new Error('no'));
+    await show();
+    await press('clean');
+    await wait(REFRESH_DELAY_MS * 2);
+    expect(refreshes()).toEqual([]);
+    await again({ rooms: true });
+    await press('clean');
+    await act(async () => ws.calls[0].resolve({ code: 'refused', reason: 'not_offered' }));
+    await wait(REFRESH_DELAY_MS * 2);
+    expect(refreshes()).toEqual([]);
+  });
+
+  it('a clean of rooms that went through asks for one', async () => {
+    await show({ rooms: true });
+    await press('clean');
+    await act(async () => ws.calls[0].resolve({ code: 'ok' }));
+    await wait(REFRESH_DELAY_MS);
+    expect(refreshes()).toEqual(asked);
+  });
+
+  it('a partial clean of rooms asks for one too', async () => {
+    await show({ rooms: true });
+    await press('clean');
+    await act(async () => ws.calls[0].resolve({ code: 'partial', applied: [], unconfirmed: [] }));
+    await wait(REFRESH_DELAY_MS);
+    expect(refreshes()).toEqual(asked);
+  });
+
+  it('its answer shows no notice, whatever it is', async () => {
+    await show();
+    await press('clean');
+    await wait(REFRESH_DELAY_MS);
+    await act(async () => ws.calls[0].resolve({ code: 'busy' }));
+    expect(latest!.notice).toBeNull();
+    await wait(PENDING_MS);
+    await press('clean');
+    await wait(REFRESH_DELAY_MS);
+    await act(async () => ws.calls[1].reject({ code: 'unknown_command' }));
+    expect(latest!.notice).toBeNull();
+    expect(JSON.stringify(debug.mock.calls)).toContain('state refresh answered %s');
   });
 });
