@@ -569,7 +569,7 @@ async def test_the_dock_work_without_a_reported_end_still_refuses(
             CleanTimeline(
                 N2, [timeline_event(CleanTimelineEventType.task_end, N2 + 1)]
             ),
-            f"the live timeline begins at {N2}, the record at {N1}",
+            f"the live timeline begins at {N2}, the record at {N1} (-1000 s)",
         ),
         (
             CleanTimeline(N1, [timeline_event(CleanTimelineEventType.clean_start, N1)]),
@@ -591,6 +591,27 @@ async def test_a_record_not_read_for_good_needs_a_reported_end(
     assert (answer.status, answer.reason) == ("busy", NOT_FINAL + why)
     assert f"Past map of {SHORT}: not requested: {answer.reason}" in caplog.messages
     no_map_requests(setup.robot.requests)
+
+
+@pytest.mark.parametrize(
+    ("live_begin", "status"),
+    [(N1, "ready"), (N1 - 1, "ready"), (N1 - 5, "ready"), (N1 - 6, "busy")],
+    ids=["same second", "record one second later", "the largest skew", "too far"],
+)
+async def test_the_early_open_takes_a_record_begun_a_moment_after_the_live_timeline(
+    setup: Setup, live_begin: int, status: str
+) -> None:
+    await news(setup, N1)
+    setup.manager.history._cache.reread.add(N1)  # its second read is still to come
+    live = CleanTimeline(
+        live_begin,
+        [
+            timeline_event(CleanTimelineEventType.clean_start, live_begin),
+            timeline_event(CleanTimelineEventType.task_end, live_begin + 100),
+        ],
+    )
+    setup.manager.live = replace(setup.manager.live, timeline=live)
+    assert (await asked(setup, N1)).status == status
 
 
 def nothing_left(setup: Setup) -> None:
