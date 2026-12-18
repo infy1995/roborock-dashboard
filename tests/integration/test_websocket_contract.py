@@ -189,7 +189,8 @@ def test_the_answers_of_a_control_are_the_listed_ones() -> None:
         # status: the settings are refused (robot_busy), nothing is written.
         ("control_set_setting", {"code": "refused", "reason": "robot_busy"}),
         ("control_set_mode", {"code": "refused", "reason": "robot_busy"}),
-        ("control_rooms", COMMANDS["answers"]["control"]["examples"]["not_allowed"]),
+        # A room clean too: without a suction the robot's mode cannot be told.
+        ("control_rooms", {"code": "refused", "reason": "robot_busy"}),
         ("control_zones", COMMANDS["answers"]["control"]["examples"]["not_allowed"]),
     ],
 )

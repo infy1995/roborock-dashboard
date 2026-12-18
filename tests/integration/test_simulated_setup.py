@@ -26,6 +26,7 @@ from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.roborock_typing import RoborockCommand
 from roborock.testing import V1VacuumSimulator
 
+from custom_components.roborock_dashboard.control import ControlResult, async_control
 from custom_components.roborock_dashboard.manager import async_get_managers
 from tests.sim.commands import CONTROL_WRITES, READ_ONLY, WRITES, check_received
 from tests.sim.core import SEAMS, Simulated
@@ -299,4 +300,30 @@ async def test_core_services_of_the_card_reach_the_robot(
     await hass.services.async_call("vacuum", "return_to_base", target, blocking=True)
     methods = [method for method, _ in sent if method in WRITES]
     assert methods == ["app_start", "app_pause", "app_charge"]
+    check_received(simulated.vacuum)
+
+
+async def test_a_room_clean_reaches_the_simulated_robot(
+    hass: HomeAssistant, simulated: Simulated
+) -> None:
+    """A control of rooms goes over core's command channel as the app's command.
+
+    Through the real source, on the rooms of the map core holds: the robot (the
+    simulator lists feature 114) gets ``app_segment_clean`` with the rooms in
+    the order chosen and the passes, and nothing else of ours, and the command
+    passes the check of the allowed writes.
+    """
+    [manager] = async_get_managers(hass)
+    assert manager.source.features().segment_clean_options is True
+    rooms = manager.map_rooms
+    assert rooms is not None
+    chosen = [label.id for label in reversed(rooms.labels)]
+    before = len(simulated.vacuum.sent)
+
+    data = {"map": rooms.map, "segments": chosen, "repeat": 2}
+    assert await async_control(manager, "rooms", data) == ControlResult("ok")
+
+    writes = [item for item in simulated.vacuum.sent[before:] if item[0] in WRITES]
+    entry = {"clean_mop": 0, "segments": chosen, "repeat": 2, "clean_order_mode": 0}
+    assert writes == [("app_segment_clean", [entry])]
     check_received(simulated.vacuum)

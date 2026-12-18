@@ -11,7 +11,8 @@ Assistant, `obstacle_photo`, which may ask the robot for a photo and, with
 saving on, saves it, and `record_map`, which may ask the robot for the map of a
 past clean and, with "Keep maps of past cleans" on, keeps it. Only
 [`control`](#roborock_dashboardcontrol) may change something on the vacuum, and
-only what its allowlist holds: the cleaning settings and the passes.
+only what its allowlist holds: the cleaning settings and the passes, and a
+clean of the chosen rooms.
 [`read_cleaning`](#roborock_dashboardread_cleaning) asks the robot only for its
 cleaning sequence, which it reads and changes nothing.
 
@@ -554,8 +555,8 @@ resume, the way to the dock and the station's actions are not here: the card
 calls the core Roborock integration's own services for them. The integration
 checks each control itself against its allowlist, as any signed-in client can
 send one, and sends only the robot commands of the allowlist's row. The
-allowlist holds `set_setting`; `rooms` and `zones` are answered `not_allowed`
-and send nothing.
+allowlist holds `set_setting` and `rooms`; `zones` is answered `not_allowed`
+and sends nothing.
 
 | `action` | Its other fields |
 | --- | --- |
@@ -630,6 +631,33 @@ It is `refused` with these reasons, and sends nothing:
 A setting may change during a clean, a pause and the station's work, as in the
 app.
 
+### `rooms`
+
+```json
+{"id": 12, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "rooms", "map": 0, "segments": [17, 16], "repeat": 2}
+```
+
+A clean of the chosen rooms of the current map, started as the Roborock app's
+home screen starts one (compared with the app plugin). `map` is the `map` of
+[`map_rooms`](#roborock_dashboardmap_rooms), `segments` the ids of its
+`labels` in the order to clean, `repeat` the passes.
+
+| Robot | What it gets |
+| --- | --- |
+| With the ordered room clean (robot feature 114) | `app_segment_clean` with one entry: the rooms in the order given, the passes, `clean_mop` 0 and `clean_order_mode` 0. |
+| Without it | `app_segment_clean` with the bare list of ids; the robot takes no passes with it, so `repeat` is 1. |
+
+Nothing is read from the robot first. The passes are the clean's: the passes
+setting of the live `cleaning` does not change with them. It is `refused` with
+these reasons, and sends nothing:
+
+| `reason` | When |
+| --- | --- |
+| `robot_busy` | The robot is neither idle nor on its dock charging or charged: it cleans, is paused, returns, docks, empties the bin, washes the mop or goes to wash it, updates, builds a map, is in error, or its state is unknown; or a clean is still open (also on the dock in the middle of one), the robot is being located, or core or the robot's answer has no suction of it. |
+| `map_changed` | `map` is not the robot's current map, or the integration holds no rooms of it (`map_rooms` answers `null`, or the map changed since core's last update). Ask `map_rooms` again. |
+| `not_offered` | An id that is no room of the map, a room twice, `repeat` out of 1 to 3, or more than one pass on a robot without the ordered room clean. |
+| `custom_per_room` | The robot is in custom mode (any of its suction, water and route is custom's) and has the exact custom mode: the app then cleans each room with that room's own settings, by a command the integration does not send. Choose another mode first. |
+
 ### Answers
 
 Every answer is a result with a `code`, also a refusal, so that it needs no
@@ -643,7 +671,7 @@ message:
 | --- | --- |
 | `ok` | All the commands of the control went through. Core is asked to read the vacuum again, once. |
 | `not_allowed` | The action is not in the allowlist, or its row built no command it may send (a mistake of the row). Nothing was sent. |
-| `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small` or `outside_map` (those of `set_setting`: [above](#set_setting)). Nothing was sent. |
+| `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small` or `outside_map` (those of [`set_setting`](#set_setting) and [`rooms`](#rooms) above). Nothing was sent. |
 | `busy` | Another control of this vacuum is in flight or ended less than 2 seconds ago, a read of the integration (a live timeline read, a photo, a past map or a record asked on demand) was still in flight after 5 seconds, or the control needs the cleaning sequence, which was asked less than 10 seconds ago and is not known (no answer, none in it, or a sequence command that did not go through). Nothing was sent. |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited, and while it read the cleaning sequence), the robot's features or its cleaning sequence cannot be read, or the integration is stopping or failed before anything was sent. |
 | `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent: it may have been carried out. It is not sent again. |

@@ -1,0 +1,564 @@
+"""The row ``rooms``: a clean of the chosen rooms of the current map.
+
+What the robot gets, compared with the app plugin (with robot feature 114 the
+rooms in the user's order and the passes, without it the bare list of ids), and
+the checks the integration makes itself before anything goes: the robot waits
+idle or on its dock, the map is the current one, the rooms are rooms of it, and
+no custom mode on a robot whose app cleans each room with its own settings.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import dataclasses
+import logging
+from collections.abc import Mapping
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from roborock import RoborockInCleaning
+from roborock.data.v1.v1_code_mappings import RoborockStateCode
+
+from custom_components.roborock_dashboard import control
+from custom_components.roborock_dashboard.const import CONTROL_SPACING_SECONDS
+from custom_components.roborock_dashboard.control import (
+    COMMANDS,
+    ControlContext,
+    ControlRefused,
+    ControlResult,
+    async_control,
+)
+from custom_components.roborock_dashboard.parsing import MapRooms
+from custom_components.roborock_dashboard.parsing.clean_modes import CleanStatus
+from custom_components.roborock_dashboard.parsing.map_rooms import (
+    MapFrame,
+    RoomLabel,
+)
+from custom_components.roborock_dashboard.source import (
+    ControlAnswerError,
+    ControlFeatures,
+    ControlTimeout,
+)
+from tests.live_helpers import set_update_success
+from tests.parsing.test_clean_modes import SAROS_10R
+from tests.photo_robot import SHORT, Setup
+
+PACKAGE = "custom_components.roborock_dashboard"
+LINE = "Control rooms of " + SHORT + ": {}"
+SAROS = "roborock.vacuum.a144"
+# Docked and charged, vac and mop: max, the slider at 225, standard, one pass.
+DOCKED: dict[str, Any] = {
+    "state": RoborockStateCode.charging,
+    "in_cleaning": RoborockInCleaning.complete,
+    "fan_power": 104,
+    "water_box_mode": 225,
+    "mop_mode": 300,
+    "repeat": 1,
+}
+# Custom mode: the three values are custom's own codes.
+CUSTOM = {"fan_power": 106, "water_box_mode": 204, "mop_mode": 302}
+# The rooms of the current map (flag 0) as the card was given them.
+ROOMS = MapRooms(
+    map=0,
+    version="0123456789abcdef",
+    width=6,
+    height=1,
+    cells="b2c2d2",
+    labels=(
+        RoomLabel(16, 0.1667, 0.5),
+        RoomLabel(17, 0.5, 0.5),
+        RoomLabel(18, 0.8333, 0.5),
+    ),
+    frame=MapFrame(a=300.0, b=0.0, c=0.0, d=0.0, e=-50.0, f=0.0),
+)
+# The hallway, then the kitchen, each cleaned twice.
+DATA: dict[str, object] = {"map": 0, "segments": [18, 16], "repeat": 2}
+APP_ORDERED = (
+    "app_segment_clean",
+    [{"clean_mop": 0, "segments": [18, 16], "repeat": 2, "clean_order_mode": 0}],
+)
+
+
+@pytest.fixture(autouse=True)
+def debug_logs(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG, logger=PACKAGE)
+
+
+@pytest.fixture
+def hass_config_dir(tmp_path: Path) -> str:
+    """Photos a test saves go to its own folder, never into the repository."""
+    return str(tmp_path)
+
+
+def features(*, order: bool = True, exact: bool = True) -> ControlFeatures:
+    """A Saros 10R; ``order``: robot feature 114, ``exact``: the exact custom mode."""
+    return ControlFeatures(
+        segment_clean_options=order,
+        clean_modes=SAROS_10R,
+        model=SAROS,
+        is_exact_custom_mode_supported=exact,
+    )
+
+
+def show_map(setup: Setup, flag: int | None, rooms: MapRooms | None) -> None:
+    """Core's current map: its flag, and the rooms read from its bytes."""
+    raw = object()  # other bytes: the manager reads the rooms again
+    setup.robot.current_map_flag = lambda: flag  # type: ignore[method-assign]
+    setup.robot.map_rooms_origin = lambda: (None, raw)  # type: ignore[attr-defined]
+    setup.robot.map_rooms = lambda: rooms  # type: ignore[attr-defined]
+
+
+@pytest.fixture
+async def docked(setup: Setup) -> Setup:
+    """A Saros 10R on its dock, map 0 with three rooms, nothing in flight."""
+    setup.robot.refs = []
+    setup.robot.camera = 0x400
+    setup.robot.control_features = features()
+    show_map(setup, 0, ROOMS)
+    await setup.poll(DOCKED)
+    assert setup.manager.map_rooms == ROOMS
+    return setup
+
+
+async def send(
+    setup: Setup, data: Mapping[str, object] = DATA, action: str = "rooms"
+) -> ControlResult:
+    async with asyncio.timeout(5):
+        return await async_control(setup.manager, action, data)
+
+
+def later(setup: Setup) -> None:
+    """Move the clock past the spacing of controls."""
+    setup.clock.now += CONTROL_SPACING_SECONDS
+
+
+def room_cleans(setup: Setup) -> list[tuple[str, object]]:
+    return [item for item in setup.robot.sent if item[0] == "app_segment_clean"]
+
+
+# What goes
+
+
+def test_the_row_sends_only_the_room_clean() -> None:
+    assert COMMANDS["rooms"].sends == frozenset({"app_segment_clean"})
+
+
+async def test_with_114_the_order_and_passes_are_sent(
+    docked: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert await send(docked) == ControlResult("ok")
+    await docked.settle()
+
+    # In the user's order (not sorted), with the passes, as the app sends it.
+    assert docked.robot.sent == [APP_ORDERED]
+    # One read-back by core; no status read of ours first.
+    assert docked.core.refreshes == 1
+    assert "sequence" not in docked.robot.requests
+    assert "Rooms: 2 in the chosen order, 2 pass(es) (feature 114)" in caplog.messages
+    assert LINE.format("sent (app_segment_clean)") in caplog.messages
+    assert LINE.format("ok") in caplog.messages
+    assert LINE.format("read back asked") in caplog.messages
+    # No room id of the request is logged.
+    assert not [m for m in caplog.messages if "18" in m or "16" in m]
+
+
+async def test_without_114_the_bare_list(docked: Setup) -> None:
+    docked.robot.control_features = features(order=False)
+
+    data = {"map": 0, "segments": [17, 16], "repeat": 1}
+    assert await send(docked, data) == ControlResult("ok")
+
+    assert docked.robot.sent == [("app_segment_clean", [17, 16])]
+    assert docked.core.refreshes == 1
+
+
+async def test_without_114_more_than_one_pass_is_refused(
+    docked: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The bare list carries no passes: the robot would clean once.
+    docked.robot.control_features = features(order=False)
+
+    assert await send(docked) == ControlResult("refused", "not_offered")
+
+    assert docked.robot.sent == []
+    assert (
+        LINE.format("refused (not_offered: passes without feature 114)")
+        in caplog.messages
+    )
+
+
+async def test_the_passes_of_a_room_clean_are_not_the_robot_s_setting(
+    docked: Setup,
+) -> None:
+    # The room clean's passes are that clean's: the card's passes stay core's.
+    assert await send(docked) == ControlResult("ok")
+
+    cleaning = docked.manager.live.cleaning
+    assert cleaning is not None
+    passes = next(s for s in cleaning.settings if s.key == "passes")
+    assert passes.current == 1
+
+
+def test_the_values_of_a_control_come_from_the_setting_commands_only() -> None:
+    assert control._sent_values([APP_ORDERED]) == {}
+    assert control._settings_of([APP_ORDERED]) == ()
+    # The passes command sets the robot's passes; a code that is no integer
+    # sets nothing.
+    passes = ("set_clean_repeat_times", {"repeat": 2})
+    assert control._sent_values([passes]) == {"passes": 2}
+    assert control._sent_values([("set_custom_mode", ["103"])]) == {}
+
+
+# The map and the rooms
+
+
+@pytest.mark.parametrize(
+    ("flag", "rooms", "data", "detail"),
+    [
+        # The card chose on another map than the robot's current one.
+        (0, ROOMS, {**DATA, "map": 1}, "not the current map"),
+        # The robot switched maps; the card still shows the old one.
+        (1, ROOMS, DATA, "not the current map"),
+        # The current map's rooms are not known (rotated, no bytes).
+        (0, None, DATA, "no rooms of the current map"),
+        # Rooms of another map than the current one (not read again yet).
+        (
+            2,
+            dataclasses.replace(ROOMS, map=3),
+            {**DATA, "map": 2},
+            "no rooms of the current map",
+        ),
+        # No map at all.
+        (None, None, DATA, "not the current map"),
+    ],
+)
+async def test_another_map_is_refused_map_changed(  # noqa: PLR0913, PLR0917 - fixtures and parameters
+    docked: Setup,
+    caplog: pytest.LogCaptureFixture,
+    flag: int | None,
+    rooms: MapRooms | None,
+    data: dict[str, object],
+    detail: str,
+) -> None:
+    show_map(docked, flag, rooms)
+    await docked.poll(DOCKED)
+
+    assert await send(docked, data) == ControlResult("refused", "map_changed")
+
+    assert docked.robot.sent == []
+    assert docked.core.refreshes == 0
+    assert LINE.format(f"refused (map_changed: {detail})") in caplog.messages
+
+
+@pytest.mark.parametrize(
+    ("segments", "detail"),
+    [
+        ([16, 19], "a room not on the map"),
+        ([16, 16], "not a list of rooms"),
+        ([], "not a list of rooms"),
+        (list(range(1, 34)), "not a list of rooms"),
+        ([16, "17"], "not a list of rooms"),
+        ([16, True], "not a list of rooms"),
+        ([[16]], "not a list of rooms"),
+        ("16", "not a list of rooms"),
+    ],
+)
+async def test_an_unknown_room_is_refused(
+    docked: Setup,
+    caplog: pytest.LogCaptureFixture,
+    segments: object,
+    detail: str,
+) -> None:
+    data = {**DATA, "segments": segments}
+
+    assert await send(docked, data) == ControlResult("refused", "not_offered")
+
+    assert docked.robot.sent == []
+    assert LINE.format(f"refused (not_offered: {detail})") in caplog.messages
+
+
+@pytest.mark.parametrize("repeat", [0, 4, "2", 1.0, None])
+async def test_passes_out_of_range_are_refused(
+    docked: Setup, caplog: pytest.LogCaptureFixture, repeat: object
+) -> None:
+    assert await send(docked, {**DATA, "repeat": repeat}) == ControlResult(
+        "refused", "not_offered"
+    )
+
+    assert docked.robot.sent == []
+    assert LINE.format("refused (not_offered: passes out of range)") in caplog.messages
+
+
+@pytest.mark.parametrize("repeat", [1, 3])
+async def test_the_passes_go_from_1_to_3(docked: Setup, repeat: int) -> None:
+    assert await send(docked, {**DATA, "repeat": repeat}) == ControlResult("ok")
+    [(_, [entry])] = docked.robot.sent
+    assert entry["repeat"] == repeat
+
+
+# Custom mode
+
+
+async def test_custom_on_an_exact_custom_mode_model_is_refused_custom_per_room(
+    docked: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    await docked.poll(DOCKED | CUSTOM)
+
+    assert await send(docked) == ControlResult("refused", "custom_per_room")
+
+    assert docked.robot.sent == []
+    assert docked.core.refreshes == 0
+    assert LINE.format("refused (custom_per_room)") in caplog.messages
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        # One custom value is custom mode, as the app counts it.
+        {"fan_power": 106},
+        {"water_box_mode": 204},
+        {"mop_mode": 302},
+    ],
+)
+async def test_any_custom_value_is_custom_mode(
+    docked: Setup, values: dict[str, int]
+) -> None:
+    await docked.poll(DOCKED | values)
+
+    assert await send(docked) == ControlResult("refused", "custom_per_room")
+    assert docked.robot.sent == []
+
+
+async def test_custom_on_a_model_without_the_exact_custom_mode_goes(
+    docked: Setup,
+) -> None:
+    # The app sends the plain room clean there, in custom mode too.
+    docked.robot.control_features = features(exact=False)
+    await docked.poll(DOCKED | CUSTOM)
+
+    assert await send(docked) == ControlResult("ok")
+    assert docked.robot.sent == [APP_ORDERED]
+
+
+async def test_smart_mode_on_an_exact_custom_mode_model_goes(docked: Setup) -> None:
+    await docked.poll(
+        DOCKED | {"fan_power": 110, "water_box_mode": 209, "mop_mode": 306}
+    )
+
+    assert await send(docked) == ControlResult("ok")
+    assert docked.robot.sent == [APP_ORDERED]
+
+
+# The robot's state
+
+
+@pytest.mark.parametrize(
+    ("values", "detail"),
+    [
+        (
+            {
+                "state": RoborockStateCode.segment_cleaning,
+                "in_cleaning": RoborockInCleaning.segment_clean_not_complete,
+            },
+            "state segment_cleaning",
+        ),
+        (
+            {
+                "state": RoborockStateCode.cleaning,
+                "in_cleaning": RoborockInCleaning.global_clean_not_complete,
+            },
+            "state cleaning",
+        ),
+        (
+            {
+                "state": RoborockStateCode.paused,
+                "in_cleaning": RoborockInCleaning.global_clean_not_complete,
+            },
+            "state paused",
+        ),
+        ({"state": RoborockStateCode.returning_home}, "state returning_home"),
+        ({"state": RoborockStateCode.docking}, "state docking"),
+        ({"state": RoborockStateCode.emptying_the_bin}, "state emptying_the_bin"),
+        ({"state": RoborockStateCode.washing_the_mop}, "state washing_the_mop"),
+        (
+            {"state": RoborockStateCode.going_to_wash_the_mop},
+            "state going_to_wash_the_mop",
+        ),
+        ({"state": RoborockStateCode.updating}, "state updating"),
+        ({"state": RoborockStateCode.mapping}, "state mapping"),
+        ({"state": RoborockStateCode.error}, "state error"),
+        ({"state": RoborockStateCode.unknown}, "state unknown"),
+        ({"state": None}, "no state"),
+        # Docked in the middle of a clean (charging to resume, or washing).
+        (
+            {"in_cleaning": RoborockInCleaning.global_clean_not_complete},
+            "a clean is open",
+        ),
+        ({"is_locating": 1}, "being located"),
+        ({"fan_power": None}, "no suction"),
+    ],
+)
+async def test_while_cleaning_returning_or_at_dock_work_refused_robot_busy(
+    docked: Setup,
+    caplog: pytest.LogCaptureFixture,
+    values: dict[str, Any],
+    detail: str,
+) -> None:
+    await docked.poll(DOCKED | values)
+
+    assert await send(docked) == ControlResult("refused", "robot_busy")
+
+    assert docked.robot.sent == []
+    assert docked.core.refreshes == 0
+    assert LINE.format(f"refused (robot_busy: {detail})") in caplog.messages
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        RoborockStateCode.idle,
+        RoborockStateCode.charging,
+        RoborockStateCode.charging_complete,
+    ],
+)
+async def test_idle_or_on_the_dock_the_rooms_go(
+    docked: Setup, state: RoborockStateCode
+) -> None:
+    await docked.poll(DOCKED | {"state": state})
+
+    assert await send(docked) == ControlResult("ok")
+    assert docked.robot.sent == [APP_ORDERED]
+
+
+def context(**changes: Any) -> ControlContext:
+    """The context of a docked robot in vac and mop on map 0."""
+    values = {
+        "features": features(),
+        "status": SimpleNamespace(**DOCKED),
+        "map_flag": 0,
+        "rooms": ROOMS,
+    }
+    return ControlContext(**(values | changes))
+
+
+VAC_AND_MOP_ANSWER = CleanStatus(
+    fan_power=104, water_box_mode=225, mop_mode=300, is_locating=0
+)
+
+
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        # Our own answer of a moment ago wins over core's status.
+        (VAC_AND_MOP_ANSWER, None),
+        (
+            dataclasses.replace(
+                VAC_AND_MOP_ANSWER, fan_power=106, water_box_mode=204, mop_mode=302
+            ),
+            "custom_per_room",
+        ),
+        (dataclasses.replace(VAC_AND_MOP_ANSWER, fan_power=None), "robot_busy"),
+        (dataclasses.replace(VAC_AND_MOP_ANSWER, is_locating=1), "robot_busy"),
+        # An answer without the flag: core's (being located) decides.
+        (dataclasses.replace(VAC_AND_MOP_ANSWER, is_locating=None), "robot_busy"),
+    ],
+)
+def test_our_own_answer_decides_over_core_s_status(
+    answer: CleanStatus, reason: str | None
+) -> None:
+    # Core shows custom mode and the robot being located; the answer is newer.
+    status = SimpleNamespace(**(DOCKED | CUSTOM | {"is_locating": 1}))
+    rule = COMMANDS["rooms"]
+    found = context(status=status, answer=answer)
+    if reason is None:
+        assert rule.build(found, DATA) == [APP_ORDERED]
+        return
+    with pytest.raises(ControlRefused) as refused:
+        rule.build(found, DATA)
+    assert refused.value.reason == reason
+
+
+# Only on a user's request, one at a time
+
+
+async def test_nothing_is_sent_on_an_update_a_reconnect_or_a_reload(
+    docked: Setup,
+) -> None:
+    assert await send(docked) == ControlResult("ok")
+    await docked.settle()
+
+    await docked.poll(DOCKED)
+    set_update_success(docked.core, False)
+    set_update_success(docked.core, True)
+    await docked.poll(DOCKED, seconds=3600)
+    await docked.reload()
+    await docked.poll(DOCKED)
+
+    assert room_cleans(docked) == [APP_ORDERED]
+    assert docked.core.refreshes == 1
+
+
+async def test_a_second_control_in_flight_is_busy(
+    docked: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    docked.robot.held = {"control"}
+    docked.robot.gate = asyncio.Event()
+    first = asyncio.ensure_future(send(docked))
+    for _ in range(10):
+        await asyncio.sleep(0)
+
+    assert await send(docked) == ControlResult("busy")
+
+    await docked.release()
+    assert await first == ControlResult("ok")
+    assert room_cleans(docked) == [APP_ORDERED]
+
+
+async def test_a_second_control_within_2_s_is_busy(docked: Setup) -> None:
+    assert await send(docked) == ControlResult("ok")
+    assert await send(docked) == ControlResult("busy")
+
+    later(docked)
+    assert await send(docked) == ControlResult("ok")
+    assert room_cleans(docked) == [APP_ORDERED, APP_ORDERED]
+
+
+@pytest.mark.parametrize(
+    ("error", "code", "why"),
+    [
+        (
+            ControlTimeout("a control request timed out"),
+            "timeout",
+            "timeout (the robot did not answer)",
+        ),
+        (
+            ControlAnswerError("RoborockException"),
+            "failed",
+            "failed (RoborockException)",
+        ),
+        (
+            RuntimeError("no connection"),
+            "timeout",
+            "timeout (the request failed: RuntimeError)",
+        ),
+    ],
+)
+async def test_a_command_that_does_not_go_through_is_not_retried_nor_read_back(
+    docked: Setup,
+    caplog: pytest.LogCaptureFixture,
+    error: Exception,
+    code: str,
+    why: str,
+) -> None:
+    docked.robot.errors["control"] = [error]
+
+    assert await send(docked) == ControlResult(code)  # type: ignore[arg-type]
+    await docked.settle()
+    await docked.poll(DOCKED)
+
+    # Sent once, never again, and nothing read back.
+    assert room_cleans(docked) == [APP_ORDERED]
+    assert docked.core.refreshes == 0
+    assert LINE.format(why) in caplog.messages

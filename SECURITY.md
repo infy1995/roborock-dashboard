@@ -21,8 +21,10 @@ call: the integration checks each request itself against an allowlist and
 sends only what that holds: for now the cleaning settings (suction, water,
 route, passes and the mode buttons), on every model: the single settings as
 the Roborock app sends them on the Saros 10R, the mode buttons by the app's
-and the library's rules. Only the Saros 10R was checked on a real robot; other
-models are unverified live. Besides that, the only changes it makes are to what Home
+and the library's rules; and a clean of chosen rooms of the current map
+(`app_segment_clean`, as the app starts one), only while the robot is idle or
+on its dock. Only the Saros 10R was checked on a real robot (the room clean not
+yet); other models are unverified live. Besides that, the only changes it makes are to what Home
 Assistant saved: any signed-in user can add saved
 obstacle photos to favorites, remove them from favorites and delete them. Any
 signed-in user can also make it ask a vacuum for the photo of an obstacle on its

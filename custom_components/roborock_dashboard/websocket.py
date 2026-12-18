@@ -14,7 +14,12 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
-from .const import MAX_RETENTION, ROBOROCK_DOMAIN, SIGNAL_MANAGER_ADDED
+from .const import (
+    MAX_RETENTION,
+    MAX_ROOM_ID,
+    ROBOROCK_DOMAIN,
+    SIGNAL_MANAGER_ADDED,
+)
 from .control import ACTIONS, SETTING_KEYS, ControlResult, async_control
 from .history import CleanHistory
 from .history_entry import HistoryEntry
@@ -45,9 +50,8 @@ COMMAND_RECORD_MAP = "roborock_dashboard/record_map"
 COMMAND_CONTROL = "roborock_dashboard/control"
 COMMAND_READ_CLEANING = "roborock_dashboard/read_cleaning"
 COMMAND_MAP_ROOMS = "roborock_dashboard/map_rooms"
-# Room ids go up to 32 on a Roborock map (the app's ``MAX_BLOCK_NO``), and the
-# app sends at most five zones at once.
-MAX_ROOM_ID = 32
+# Room ids go up to ``MAX_ROOM_ID`` on a Roborock map, and the app sends at most
+# five zones at once.
 MAX_ZONES = 5
 
 DEFAULT_HISTORY_LIMIT = 50
