@@ -176,7 +176,7 @@
       "width": 1440,
       "height": null,
       "stage": "later",
-      "later": "The whole board: choosing rooms on the map (Whole home, Rooms with none chosen, rooms in order with the focus on a room, rooms without an order, three rooms or more, the rooms not known yet). Zones comes with zone editing.",
+      "later": "The whole board: choosing rooms on the map (Whole home, Rooms with none chosen, two rooms chosen with the focus on a room, three rooms or more, the rooms not known yet); a chosen room has a check, no number. Zones comes with zone editing.",
       "demo": null
     },
     {

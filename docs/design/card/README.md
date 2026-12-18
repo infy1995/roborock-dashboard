@@ -227,15 +227,18 @@ redraws a board only for a state it adds.
 - **The map**: Rooms makes a tap on a room choose it, on the map in its place at
   every width, and the room names stand on the map, never in a list beside it.
   Each room on the map is also reached with Tab and chosen with Enter or Space,
-  so the map is the one place to choose rooms. Where the robot cleans rooms in a chosen order, each chosen room
-  gets its number, otherwise the chosen rooms are only marked. The states
+  so the map is the one place to choose rooms. As in the Roborock app the
+  order of the taps does not count: the robot cleans the chosen rooms in the
+  order it keeps, and a chosen room is marked with a check, never a number.
+  The order numbers that `now-docked-wide`, `now-docked-medium`,
+  `now-docked-cramped-medium` and `now-docked-phone` draw, with their hint
+  "the number is the order", belong to Cleaning order (C11b, a later stage),
+  which shows and changes the order the robot keeps. The states
   are on `now-rooms-states-wide`: with Whole home chosen the map is core's
   alone, without room names and without rooms to focus or tap; Rooms with
-  none chosen dims no room, says "Tap a room to add it" and has Clean
+  none chosen dims no room, says "Tap rooms to choose them" and has Clean
   disabled as "Choose rooms"; with some chosen the other rooms dim, a chosen
-  room has its number (a robot with ordered room cleans; "Tap a room to add
-  it; the number is the order") or a check (a robot without them; "Tap rooms
-  to choose them"), and Clean names up to two rooms ("Clean: Bedroom, Living
+  room has a check, and Clean names up to two rooms ("Clean: Bedroom, Living
   room") and counts three or more ("Clean: 3 rooms"); a room reached with
   Tab has the ring of a focused pin around its name. A change of the map
   clears the choice and stays in Rooms with none chosen. While the rooms of
