@@ -62,8 +62,8 @@ arguments also checks the coverage minimums; a run of some tests only shows
 their coverage.
 
 `bash scripts/pr_status.sh [--wait] <pr>` (needs `gh`) prints the read-only status of a
-pull request after a push; the maintainer's `after-push` skill
-(`.claude/skills/after-push/`) uses it.
+pull request after a push; the maintainer's `pr-followup` skill
+(`.claude/skills/pr-followup/`) uses it.
 
 `python-roborock` is pinned to the version required by the Home Assistant
 release that the test plugin pins, because the integration runs on core's copy

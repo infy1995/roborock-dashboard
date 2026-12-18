@@ -1,9 +1,9 @@
 ---
-name: after-push
+name: pr-followup
 description: Use after pushing a branch of this repository that has an open pull request, to watch its checks and the CodeRabbit review, handle the findings and get it ready to merge.
 ---
 
-# After a push
+# Following up a pull request
 
 The pull request is open and pushed. The steps below get it from "pushed" to
 "ready to merge". Status comes from `bash scripts/pr_status.sh` (needs `gh`: Git Bash or a bash
