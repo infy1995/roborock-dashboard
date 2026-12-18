@@ -221,6 +221,14 @@ redraws a board only for a state it adds.
   above them, its time left, shown while it dries.
 - **The map**: Rooms makes a tap on a room choose it, on the map in its place at
   every width, and the room names stand on the map, never in a list beside it.
+  The names are always shown, in every state and on every board that draws the
+  map, read only outside Rooms (not focusable, no tap, the style of Rooms, no
+  check), each at the middle of its room: the point of the room farthest from
+  its edge (the largest circle that fits in it), never at an edge of an L-shaped
+  room, the name centred on that point. A chosen room's check stands left of its
+  name and the pair is centred on the point, slid along the line into the room
+  where it would cross a wall (Living room on `now-rooms-states-wide`). With no
+  grid of the map (the last map of that board) there are no names. A name never hides under a pin, the robot or a ring where it can slide clear inside its room (Living room on `now-cleaning-rooms-wide`); Hallway there stays under a pin, with no clear place.
   Each room on the map is also reached with Tab and chosen with Enter or Space,
   so the map is the one place to choose rooms. The order of the taps does not
   count, as in the Roborock app, which sends the same command; a chosen room
@@ -229,8 +237,8 @@ redraws a board only for a state it adds.
   `now-docked-phone` draw, with their hint "the number is the order", belong
   to Cleaning order (C11b, a later stage), which shows and changes the order.
   The states
-  are on `now-rooms-states-wide`: with Whole home chosen the map is core's
-  alone, without room names and without rooms to focus or tap; Rooms with
+  are on `now-rooms-states-wide`: with Whole home chosen the map is core's,
+  with its room names, read only, and without rooms to focus or tap; Rooms with
   none chosen dims no room, says "Tap rooms to choose them" and has Clean
   disabled as "Choose rooms"; with some chosen the other rooms dim, a chosen
   room has a check, and Clean names up to two rooms ("Clean: Bedroom, Living
