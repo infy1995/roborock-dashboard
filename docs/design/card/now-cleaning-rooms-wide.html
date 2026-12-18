@@ -11,7 +11,7 @@ button{font:inherit}
 </head>
 <body>
 <!-- Mockup board of the card (docs/design/card/README.md). Invented data. -->
-<!-- Board note: the clean covers Bedroom, Living room and Hallway (the timeline). Their rooms keep their colours; the other rooms are dimmed as on the zones boards (#4a4a4a). Read-only: no order numbers, no tap, no hint. Hallway is the room cleaned now (ring in white with a near-black halo, colours the rooms and paths of the map do not use, so it never merges with the light blue paths and holds 3:1 on the pale and the dimmed fills; only the outer edge of the room, never round a hole of furniture in it; named once, by the section heading "Hallway"); Bedroom and Living room are done rooms of the same clean, in colour without the ring (a queued room would look the same). The current room is the robot position on the map: it may lag a map refresh and can be wrong in a hallway. Only while a room clean runs (also one started in the Roborock app); nothing dims for a whole-home, zone or spot clean. -->
+<!-- Board note: the clean covers Bedroom, Living room and Hallway (the timeline). Their rooms keep their colours; the other rooms are dimmed as on the other boards (desaturated and lightly darkened, so that the robot stays visible). Read-only: no order numbers, no tap, no hint. Hallway is the room cleaned now (ring in white with a near-black halo, colours the rooms and paths of the map do not use, so it never merges with the light blue paths and holds 3:1 on the pale and the dimmed fills; only the outer edge of the room, never round a hole of furniture in it; named once, by the section heading "Hallway"); Bedroom and Living room are done rooms of the same clean, in colour without the ring (a queued room would look the same). The current room is the robot position on the map: it may lag a map refresh and can be wrong in a hallway. Only while a room clean runs (also one started in the Roborock app); nothing dims for a whole-home, zone or spot clean. -->
 <div style="width:1440px;height:900px;box-sizing:border-box;padding:16px;background:#1c1c1c;color:#e1e1e1;font-family:Roboto,system-ui,sans-serif;font-size:14px;line-height:1.45;display:flex;flex-direction:column;gap:16px">
 
 <header style="display:flex;flex-direction:column;gap:6px">
@@ -69,13 +69,16 @@ button{font:inherit}
 <svg viewBox="0 0 600 600" width="100%" height="100%" role="img" aria-label="Floor map with the vacuum's position and 9 obstacles; the rooms of this clean (Bedroom, Living room, Hallway) in colour, Hallway ringed as the room cleaned now, the other rooms dimmed">
 <g stroke="#3d4b5c" stroke-width="6" stroke-linejoin="round">
 <path d="M90 70 H470 V250 H330 V210 H250 V250 H90 Z" fill="#d9776d"/>
-<path d="M60 70 H90 V330 H60 Z" fill="#4a4a4a"/>
+<path d="M60 70 H90 V330 H60 Z" fill="#f0a63a"/>
 <path d="M90 250 H250 V330 H90 Z" fill="#8cc4ee"/>
 <path d="M250 250 H330 V210 H470 V370 H250 Z" fill="#3d97dc"/>
-<path d="M60 330 H250 V380 H170 V470 H60 Z" fill="#4a4a4a"/>
-<path d="M250 370 H470 V560 H330 V420 H250 Z" fill="#4a4a4a"/>
-<path d="M60 470 H220 V560 H60 Z" fill="#4a4a4a"/>
+<path d="M60 330 H250 V380 H170 V470 H60 Z" fill="#f0a63a"/>
+<path d="M250 370 H470 V560 H330 V420 H250 Z" fill="#8cc4ee"/>
+<path d="M60 470 H220 V560 H60 Z" fill="#f2b483"/>
 </g>
+<!-- Rooms not chosen: the colour taken out (a saturation blend of grey at 82 %) and a light dark layer over it (the card's canvases map-rooms-dim and map-rooms-shade). -->
+<g fill="#303030" stroke="none" style="mix-blend-mode:saturation;opacity:.82"><path d="M60 70 H90 V330 H60 Z"/><path d="M60 330 H250 V380 H170 V470 H60 Z"/><path d="M250 370 H470 V560 H330 V420 H250 Z"/><path d="M60 470 H220 V560 H60 Z"/></g>
+<g fill="#303030" stroke="none" style="opacity:.31"><path d="M60 70 H90 V330 H60 Z"/><path d="M60 330 H250 V380 H170 V470 H60 Z"/><path d="M250 370 H470 V560 H330 V420 H250 Z"/><path d="M60 470 H220 V560 H60 Z"/></g>
 <g font-family="Roboto,sans-serif" font-size="15">
 <text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="178" y="163" text-anchor="middle" fill="#fff">Bedroom</text>
 <text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="170" y="295" text-anchor="middle" fill="#fff">Hallway</text>
