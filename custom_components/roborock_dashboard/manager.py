@@ -7,22 +7,26 @@ import logging
 import time
 from collections.abc import Callable, Coroutine, Mapping
 from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta
 from typing import Any, Final, Literal
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import async_get_platforms
+from homeassistant.util import dt as dt_util
 from roborock import RoborockInCleaning
 
 from .activity import (
     CleanActivity,
+    DockMapRefresh,
     begin_matches,
     read_attr,
 )
 from .const import (
     CONTROL_SPACING_SECONDS,
     CONTROL_WAIT_SECONDS,
+    DOCK_MAP_DELAY_SECONDS,
     DOMAIN,
     HISTORY_YIELD_SECONDS,
     LIVE_INTERVAL_SECONDS,
@@ -127,6 +131,10 @@ type PastMapStatus = Literal["ready", "pending", "unavailable", "busy"]
 
 # The one reason of an answer that the card is told: the option is off.
 REASON_SAVING_OFF = "saving off"
+
+# Why a request of ours waits, or one on demand is told ``busy``: core's map is
+# being refreshed after a clean.
+REASON_DOCK_MAP = "current map refresh in flight"
 
 # Why reads of ours wait, or a request on demand is refused: a control holds
 # the vacuum.
@@ -303,6 +311,12 @@ class VacuumManager:
         self._maps_off_logged = False
         # The deletion of expired photos, while it runs.
         self._expire_task: asyncio.Task[None] | None = None
+        # The one refresh of core's current map after a clean (memory only: a
+        # reload in between forgets it), the request while it runs (in the one
+        # request slot of this vacuum) and why it last waited (logged on change).
+        self._dock_map = DockMapRefresh()
+        self._dock_map_task: asyncio.Task[None] | None = None
+        self._dock_map_waits: str | None = None
         # The control slot: taken as a user's control arrives, before it waits
         # for a read in flight, so that no read of ours starts until it ends.
         self._control_pending = False
@@ -1234,28 +1248,18 @@ class VacuumManager:
             active = self._observe_clean(now)
             fields = {**self._status_fields(), **source_fields}
             if active and not was_active:
-                # A new clean must not inherit the previous clean's events, so
-                # abandon a read that would still deliver them. A history
-                # request goes on: it is for a finished clean.
-                self._cancel_refresh()
-                activity.start_clean(self._handled.seen)
-                self._noted_old_timeline = False
-                self._forget_clean_begin()
-                self._begin_before_clean = self._handled.seen[0]
-                self.live = replace(
-                    self.live,
-                    timeline=CleanTimeline(None, []),
-                    last_event=None,
-                    room_id=None,
-                )
-                self._handled.baseline_pending = False
+                self._begin_clean()
             elif was_active and not active:
                 activity.end_clean(now)
                 self._forget_clean_begin()
+                self._dock_map.arm()
             elif activity.in_tail:
                 activity.follow_tail(self.coordinator.properties_api.status, now)
             if not active and not activity.in_tail:
                 self._forget_yielded()
+            if not activity.in_tail:
+                self._disarm_dock_map("the dock tail ended")
+            self._observe_dock(now)
             changed = any(
                 getattr(self.live, key) != value for key, value in fields.items()
             )
@@ -1263,6 +1267,8 @@ class VacuumManager:
             if changed:
                 self._notify(())
             self._schedule()
+            # After a live read that is due, before photos and the history.
+            self._schedule_dock_map()
             self.history.async_observe()
             # A new map from the robot may end a pause of the photo requests; the
             # status says whether the robot takes photos (no request).
@@ -1289,6 +1295,25 @@ class VacuumManager:
                 type(err).__name__,
             )
 
+    def _begin_clean(self) -> None:
+        """A new clean began (seen on a core update)."""
+        # A new clean must not inherit the previous clean's events, so abandon
+        # a read that would still deliver them. A history request goes on: it
+        # is for a finished clean.
+        self._cancel_refresh()
+        self._activity.start_clean(self._handled.seen)
+        self._noted_old_timeline = False
+        self._forget_clean_begin()
+        self._begin_before_clean = self._handled.seen[0]
+        self.live = replace(
+            self.live,
+            timeline=CleanTimeline(None, []),
+            last_event=None,
+            room_id=None,
+        )
+        self._handled.baseline_pending = False
+        self._disarm_dock_map("a new clean began")
+
     async def async_refresh_live(self, force: bool = False) -> None:
         """Refresh the live timeline now, if the throttle and state allow it.
 
@@ -1311,11 +1336,14 @@ class VacuumManager:
     def _schedule(self, force: bool = False) -> asyncio.Task[None] | None:
         """Decide synchronously whether to refresh and start at most one task."""
         # A control holds the vacuum: what is due stays due (also the throttle
-        # slot and the closing read), and starts when the control ends.
+        # slot and the closing read), and starts when the control ends. So does
+        # the map refresh after a clean, which nothing abandons (it lasts a few
+        # seconds, and cancelling it would cut into core's own code).
         if (
             self._stopped
             or self._control_pending
             or self._task is not None
+            or self._dock_map_task is not None
             or not self.source.supports_live
         ):
             return None
@@ -1452,6 +1480,7 @@ class VacuumManager:
         history = "history on demand" if self._history_on_demand else "history"
         jobs = (
             ("live timeline", self._task),
+            ("current map", self._dock_map_task),
             (history, self._history_task),
             (photo, self._photo_task),
             ("past map", self._map_task),
@@ -1511,6 +1540,9 @@ class VacuumManager:
             # the closing events now instead of waiting for another update.
             self._schedule()
         if delivered:
+            # The map refresh after a clean that waited for this read goes
+            # first, before a photo or a record.
+            self._schedule_dock_map()
             # The robot just answered: a photo or a record that may be read now
             # need not wait for the next update; photos first. After a failed
             # read they wait for it: the robot just did not answer. (A read that
@@ -1554,6 +1586,8 @@ class VacuumManager:
             return "dock tail"
         if self._task is not None:
             return "timeline request in flight"
+        if self._dock_map_task is not None:
+            return REASON_DOCK_MAP
         if self._history_task is not None:
             return f"{self.history.request_kind} request in flight"
         if read_attr(self.coordinator, "last_update_success") is False:
@@ -1782,6 +1816,7 @@ class VacuumManager:
             self._stopped
             or self._control_pending
             or self._task is not None
+            or self._dock_map_task is not None
             or self._history_task is not None
             or self._photo_task is not None
             or self._map_task is not None
@@ -1988,6 +2023,8 @@ class VacuumManager:
             return REASON_CONTROL
         if self._task is not None:
             return "timeline request in flight"
+        if self._dock_map_task is not None:
+            return REASON_DOCK_MAP
         if self._history_task is not None:
             if self._waited_for is self._history_task:
                 # Abandoning the fill would start the read's wait anew, for us.
@@ -2121,6 +2158,7 @@ class VacuumManager:
         if (
             self._control_pending
             or self._task is not None
+            or self._dock_map_task is not None
             or self._history_task is not None
             or self._photo_task is not None
             or self._map_task is not None
@@ -2620,9 +2658,10 @@ class VacuumManager:
         after the last ended. The slot is taken as the control arrives, before
         any wait: from then on no read of ours starts. A background history
         request is abandoned, and the control waits for it to end; a live read,
-        a photo (background or tap), a past map or a record on demand is waited
-        for, all within the same ``CONTROL_WAIT_SECONDS`` budget (a wait on the
-        user's request, not a timer), else the answer is ``busy``. The pause of
+        the map refresh after a clean, a photo (background or tap), a past map
+        or a record on demand is waited for, all within the same
+        ``CONTROL_WAIT_SECONDS`` budget (a wait on the user's request, not a
+        timer), else the answer is ``busy``. The pause of
         photo and map requests does not hold a control back, and nothing of a
         control counts in it: the job sends through the source, never through
         the photo collector. A caller
@@ -2711,6 +2750,7 @@ class VacuumManager:
         """
         reads: tuple[tuple[str, asyncio.Task[Any] | None], ...] = (
             ("live timeline read", self._task),
+            ("current map refresh", self._dock_map_task),
             ("record on demand", self._history_task),
             ("abandoned history request", abandoned),
             ("obstacle photo request", self._photo_task),
@@ -2779,6 +2819,182 @@ class VacuumManager:
         except Exception as err:  # as in a core update: log, never raise
             _LOGGER.debug(
                 "History request of %s after the control skipped: %s",
+                short_id(self.duid),
+                type(err).__name__,
+            )
+
+    def _observe_dock(self, now: float) -> None:
+        """Note the first status on the dock after a clean (logged once)."""
+        if self._dock_map.observe(
+            self.coordinator.properties_api.status, now, dt_util.utcnow()
+        ):
+            _LOGGER.debug(
+                "Map of %s: charging after the clean; refresh due in %d s",
+                short_id(self.duid),
+                DOCK_MAP_DELAY_SECONDS,
+            )
+
+    def _disarm_dock_map(self, reason: str) -> None:
+        """Forget the map refresh after a clean, if it was still to come."""
+        if self._dock_map.disarm():
+            self._dock_map_waits = None
+            _LOGGER.debug(
+                "Map of %s: refresh after the clean skipped: %s",
+                short_id(self.duid),
+                reason,
+            )
+
+    def _dock_map_blocker(self) -> str | None:
+        """Which request of this vacuum the map refresh waits for, if any.
+
+        It abandons nothing: it waits for a control, a live read, a history,
+        photo or past map request, and goes at a later update or at the end
+        of a live read. The pause of photo and map requests does not hold it.
+        """
+        if self._control_pending:
+            return REASON_CONTROL
+        requests = (
+            ("timeline request", self._task),
+            ("history request", self._history_task),
+            ("obstacle photo request", self._photo_task),
+            ("past map request", self._map_task),
+        )
+        return next(
+            (f"{kind} in flight" for kind, task in requests if task is not None),
+            None,
+        )
+
+    def _dock_map_skip(self, docked: datetime) -> str | None:
+        """Why the due map refresh is not asked at all, if it is not.
+
+        ``docked``: when the robot was first seen on the dock (UTC). Core's
+        ``last_home_update`` is read here, before the request starts: the
+        request sets it itself.
+        """
+        if not self.core_available:
+            return "the vacuum is unavailable"
+        last = read_attr(self.coordinator, "last_home_update")
+        if isinstance(last, datetime) and last > docked + timedelta(
+            seconds=DOCK_MAP_DELAY_SECONDS
+        ):
+            return "core read it"
+        # Else core's ``update_map`` could discover the home again, which
+        # switches the robot's maps one after the other (``load_multi_map``).
+        if not self.source.core_holds_every_map():
+            return "core does not hold every map"
+        return None
+
+    def _schedule_dock_map(self) -> None:
+        """Start the one map refresh after a clean, if it is due; never raises.
+
+        Called on core updates (after a live read that is due) and at the end
+        of a live read that delivered, before photos and the history.
+        """
+        try:
+            self._start_dock_map()
+        except Exception as err:  # as in a core update: log, never raise
+            _LOGGER.debug(
+                "Map of %s: refresh after the clean not started: %s",
+                short_id(self.duid),
+                type(err).__name__,
+            )
+
+    def _start_dock_map(self) -> None:
+        refresh = self._dock_map
+        if self._stopped or self._dock_map_task is not None:
+            return
+        if not refresh.due(time.monotonic()) or refresh.docked is None:
+            return
+        if (waits := self._dock_map_blocker()) is not None:
+            if waits != self._dock_map_waits:
+                self._dock_map_waits = waits
+                _LOGGER.debug(
+                    "Map of %s: refresh after the clean waits: %s",
+                    short_id(self.duid),
+                    waits,
+                )
+            return
+        docked, docked_utc = refresh.docked
+        # Once per clean, whatever comes of it; first, so that the core update
+        # the request itself sets off does not start it again.
+        refresh.disarm()
+        self._dock_map_waits = None
+        if (reason := self._dock_map_skip(docked_utc)) is not None:
+            _LOGGER.debug(
+                "Map of %s: refresh after the clean skipped: %s",
+                short_id(self.duid),
+                reason,
+            )
+            return
+        run = self._refresh_dock_map(docked)
+        try:
+            # Not eager: the slot is taken before any of core's code runs, so
+            # that every gate sees it in the core update the request sets off.
+            task = self.entry.async_create_background_task(
+                self.hass,
+                run,
+                f"{DOMAIN} current map {short_id(self.duid)}",
+                eager_start=False,
+            )
+        except BaseException:
+            run.close()
+            raise
+        self._dock_map_task = task
+        task.add_done_callback(self._dock_map_done)
+
+    async def _refresh_dock_map(self, docked: float) -> None:
+        """Ask core for one refresh of its current map; never raises.
+
+        Core's own ``update_map`` (the map list, the current map and its
+        rooms, all reads), as core's refresh at a change of state does. The
+        update of core's home trait it sets off runs ``_on_update`` inside
+        this request: its new map counts as one of core's. Not asked again
+        after a failure, and nothing of it counts for the photo and map pause.
+        """
+        short = short_id(self.duid)
+        seconds = round(time.monotonic() - docked)
+        _LOGGER.debug(
+            "Map of %s: refresh after the clean asked, %d s after charging was "
+            "first seen",
+            short,
+            seconds,
+        )
+        try:
+            await self.coordinator.update_map()
+        except Exception as err:
+            _LOGGER.debug(
+                "Map of %s: refresh after the clean failed: %s",
+                short,
+                type(err).__name__,
+            )
+            return
+        _LOGGER.debug(
+            "Map of %s refreshed after the clean, %d s after charging was first seen",
+            short,
+            seconds,
+        )
+
+    def _dock_map_done(self, task: asyncio.Task[None]) -> None:
+        if self._dock_map_task is not task:
+            return  # stopping: async_stop took it before it set anything else
+        self._dock_map_task = None
+        # A live read that waited goes first, then a photo and the history; the
+        # past maps wait for the next update.
+        try:
+            self._schedule()
+            try:
+                self._schedule_photos()
+            except Exception as err:  # the history goes on
+                self._photo_failed = True
+                _LOGGER.debug(
+                    "Obstacle photo request of %s after the map refresh skipped: %s",
+                    short_id(self.duid),
+                    type(err).__name__,
+                )
+            self._schedule_history()
+        except Exception as err:  # as in a core update: log, never raise
+            _LOGGER.debug(
+                "Requests of %s after the map refresh skipped: %s",
                 short_id(self.duid),
                 type(err).__name__,
             )
@@ -2932,14 +3148,17 @@ class VacuumManager:
         """Stop collecting. Safe to call more than once or before the start ends."""
         self._stopped = True
         self._activity.stop()
+        self._dock_map.disarm()
         unsubscribe, self._unsubscribe_updates = self._unsubscribe_updates, None
         if unsubscribe is not None:
             unsubscribe()
         expire, self._expire_task = self._expire_task, None
+        dock_map, self._dock_map_task = self._dock_map_task, None
         tasks: set[asyncio.Task[Any]] = {
             task
             for task in (
                 self._task,
+                dock_map,
                 self._history_task,
                 self._photo_task,
                 self._map_task,
@@ -2947,6 +3166,8 @@ class VacuumManager:
             )
             if task
         }
+        if dock_map is not None:
+            dock_map.cancel()
         self._cancel_refresh()
         self._cancel_history("stop")
         self._cancel_photo("stop")

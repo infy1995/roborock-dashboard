@@ -1,0 +1,156 @@
+"""The map refresh after a clean on the simulated vacuum, with core's real code.
+
+Core's ``update_map`` runs unchanged on python-roborock's simulator, so what
+reaches the robot is what a real one would get: the reads of one refresh, and
+nothing for a robot whose maps core does not all hold (else the library would
+switch them with ``load_multi_map``, which ``tests/sim/commands.py`` lists in
+neither ``READ_ONLY`` nor ``WRITES``).
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
+from roborock import RoborockInCleaning, RoborockStateCode
+
+from tests.sim.core import Simulated
+from tests.sim.house import KITCHEN
+from tests.sim.script import RoomSettings, Script
+from tests.sim.vacuum import SimulatedVacuum
+
+pytestmark = pytest.mark.timeout(30)
+
+LOGGER = "custom_components.roborock_dashboard"
+SHORT = "...0001"
+SETTINGS = RoomSettings(fan_power=3, water_level=2, route=1)
+# What core's `update_map` reads: the map list, the current map, its rooms.
+MAP_READS = ("get_multi_maps_list", "get_map_v1", "get_room_mapping")
+
+
+@pytest.fixture
+def hass_config_dir(tmp_path: Path) -> str:
+    return str(tmp_path)
+
+
+@pytest.fixture(autouse=True)
+def debug_logs(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+
+
+def two_maps(vacuum: SimulatedVacuum) -> None:
+    """Two maps, and a clean in progress when Home Assistant starts.
+
+    Core does not discover the home of a cleaning robot (that would switch its
+    maps), so its cache stays empty and it makes no image entity.
+    """
+    vacuum.handle(
+        "get_multi_maps_list",
+        lambda params: [
+            {
+                "max_multi_map": 4,
+                "max_bak_map": 1,
+                "multi_map_count": 2,
+                "map_info": [
+                    {
+                        "mapFlag": flag,
+                        "add_time": 1765000000 + flag,
+                        "length": len(name),
+                        "name": name,
+                        "bak_maps": [],
+                    }
+                    for flag, name in ((0, "Downstairs"), (1, "Upstairs"))
+                ],
+            }
+        ],
+    )
+    vacuum.status.state = RoborockStateCode.cleaning
+    vacuum.clean_task = RoborockInCleaning.global_clean_not_complete
+    vacuum.has_map = False
+
+
+@pytest.fixture
+def simulated_vacuum(request: pytest.FixtureRequest) -> SimulatedVacuum:
+    vacuum = SimulatedVacuum()
+    if getattr(request, "param", None) == "two maps":
+        two_maps(vacuum)
+    return vacuum
+
+
+def counts(simulated: Simulated, *methods: str) -> dict[str, int]:
+    sent = [method for method, _ in simulated.vacuum.sent]
+    return {method: sent.count(method) for method in methods}
+
+
+async def test_a_clean_that_ends_on_the_dock_reads_the_map_once_more(
+    hass: HomeAssistant,
+    simulated: Simulated,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    script = Script(hass, simulated, freezer)
+    await script.start([KITCHEN], SETTINGS)
+    await script.enter(KITCHEN)
+    await script.room_done(KITCHEN)
+    # Back on the dock: core reads the map at the change of state.
+    await script.finish()
+    before = counts(simulated, *MAP_READS)
+    await script.wait(25)
+    assert counts(simulated, *MAP_READS) == {
+        method: count + 1 for method, count in before.items()
+    }
+    lines = caplog.messages
+    assert lines.count(f"Map of {SHORT}: charging after the clean; refresh due in 20 s")
+    done = f"Map of {SHORT} refreshed after the clean, 25 s after charging was first seen"
+    assert lines.count(done) == 1
+    after = counts(simulated, *MAP_READS)
+    for _ in range(3):
+        await script.wait(30)
+    assert counts(simulated, *MAP_READS) == after
+
+
+@pytest.mark.parametrize("simulated_vacuum", ["two maps"], indirect=True)
+async def test_a_robot_with_maps_core_does_not_hold_gets_no_request(
+    hass: HomeAssistant,
+    simulated: Simulated,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    api: Any = simulated.coordinator.properties_api
+    # Core refreshes the current map of a cleaning robot only, without
+    # discovering the home: it then holds one of the two maps.
+    await api.home.refresh()
+    assert [info.map_flag for info in api.maps.map_info] == [0, 1]
+    assert set(api.home.home_map_info) == {0}
+    assert not simulated.vacuum.unknown_commands()
+    # A map read of core's long ago says nothing about what its cache holds.
+    simulated.coordinator.last_home_update = dt_util.utcnow() - timedelta(hours=1)
+
+    script = Script(hass, simulated, freezer)
+    vacuum = simulated.vacuum
+    before = counts(simulated, *MAP_READS, "load_multi_map")
+    # The clean ends on the dock. No poll of core's (at this change of state it
+    # would discover the home itself): its status trait reads the status, and
+    # core's coordinator tells its listeners, as at a push of the robot.
+    vacuum.clean_task = RoborockInCleaning.complete
+    vacuum.status.state = RoborockStateCode.charging
+    coordinator = simulated.coordinator
+    for seconds in (0, 25):
+        freezer.tick(timedelta(seconds=seconds))
+        await api.status.refresh()
+        coordinator.async_update_listeners()
+        await script.settle()
+
+    assert counts(simulated, *MAP_READS, "load_multi_map") == before
+    skipped = (
+        f"Map of {SHORT}: refresh after the clean skipped: core does not hold "
+        "every map"
+    )
+    assert caplog.messages.count(skipped) == 1
+    assert not vacuum.unknown_commands()

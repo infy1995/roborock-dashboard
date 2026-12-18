@@ -66,6 +66,10 @@ changes bump the minor version.
 
 - The steps and the map of a clean show as soon as it ends, as 0.10.0 promised,
   not only after the robot finishes its work at the dock.
+- **After a clean the map shows the robot on its dock**, a short while after it
+  docks, without waiting for the core Roborock integration's next map refresh:
+  the map is read once more about half a minute after the robot started
+  charging.
 
 ## [0.10.0] - 2026-12-14
 
