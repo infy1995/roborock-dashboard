@@ -2,12 +2,12 @@
 
 # Roborock Dashboard
 
-An unofficial Home Assistant integration and dashboard card for Roborock
-vacuums. It builds on the core Roborock integration and adds the clean history
-and the live clean timeline as entities, plus a card with **Now**, **History**
-and **Photos** views, optional saved obstacle photos and kept maps of past
-cleans. The card can also control the vacuum, but only when you tap. There is no
-account or connection of its own.
+A Home Assistant custom integration and dashboard card for your Roborock
+vacuums, built on the core Roborock integration. It adds the clean history and
+the live clean timeline as entities, plus a card with **Now**, **History** and
+**Photos** views, optional saved obstacle photos and kept maps of past cleans.
+The card can also control the vacuum, but only when you tap. There is no account
+or connection of its own.
 
 ## What you get
 
