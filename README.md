@@ -50,7 +50,7 @@ hidden.
 ```yaml
 type: custom:roborock-dashboard-card
 entity: vacuum.my_vacuum
-controls: false
+controls: false  # optional: hides all vacuum controls
 ```
 
 [![Open your Home Assistant instance and open a repository inside the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=infy1995&repository=roborock-dashboard&category=integration)
