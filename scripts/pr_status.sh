@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Short, read-only status of a pull request after a push: head, merge state,
-# checks (the latest run of each name), the CodeRabbit review clock, unresolved
+# checks (the latest run of each check of each workflow), the CodeRabbit review clock, unresolved
 # threads and the findings that sit only in the body of the latest CodeRabbit
 # review. A failed `gh` read is reported as "unavailable", never as an empty result.
 # CodeRabbit is only for pull requests into `develop`: with base `main` (a release)
@@ -54,7 +54,7 @@ global_latest() {
 load() {
   local v rv now lat h2
   # head, merge state, state and checks from ONE response; of the runs of a check
-  # name only the latest counts (a cancelled or superseded run is not a failure)
+  # name of a workflow only the latest counts (a cancelled or superseded run is not a failure)
   v=$(gh pr view "$PR" -R "$REPO" --json headRefOid,mergeStateStatus,state,baseRefName,statusCheckRollup --jq '
     (["H",.headRefOid,.mergeStateStatus,.state,.baseRefName]|@tsv),
     ([.statusCheckRollup[] |
@@ -62,7 +62,7 @@ load() {
         {n:.context, t:(.startedAt // ""),
          b:(if .state == "SUCCESS" then "pass" elif (.state == "PENDING" or .state == "EXPECTED") then "pend" else "fail" end)}
       else
-        {n:.name, t:(if .status != "COMPLETED" then "9" else (.startedAt // "") end),
+        {n:((.workflowName // "") + " / " + .name), t:(if .status != "COMPLETED" then "9" else (.startedAt // "") end),
          b:(if .status != "COMPLETED" then "pend"
             elif .conclusion == "SUCCESS" then "pass"
             elif (.conclusion == "NEUTRAL" or .conclusion == "SKIPPED") then "skip"
