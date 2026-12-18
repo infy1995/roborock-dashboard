@@ -1,7 +1,7 @@
 """The row ``rooms``: a clean of the chosen rooms of the current map.
 
 What the robot gets, compared with the app plugin (with robot feature 114 the
-rooms in the user's order and the passes, without it the bare list of ids), and
+room ids as chosen and the passes, without it the bare list of ids), and
 the checks the integration makes itself before anything goes: the robot waits
 idle or on its dock, the map is the current one, the rooms are rooms of it, and
 no custom mode on a robot whose app cleans each room with its own settings.
@@ -41,6 +41,7 @@ from custom_components.roborock_dashboard.source import (
     ControlFeatures,
     ControlTimeout,
 )
+from custom_components.roborock_dashboard.websocket import cleaning_payload
 from tests.live_helpers import set_update_success
 from tests.parsing.test_clean_modes import SAROS_10R
 from tests.photo_robot import SHORT, Setup
@@ -74,7 +75,12 @@ ROOMS = MapRooms(
     frame=MapFrame(a=300.0, b=0.0, c=0.0, d=0.0, e=-50.0, f=0.0),
 )
 # The hallway, then the kitchen, each cleaned twice.
-DATA: dict[str, object] = {"map": 0, "segments": [18, 16], "repeat": 2}
+DATA: dict[str, object] = {
+    "map": 0,
+    "map_rooms_version": ROOMS.version,
+    "segments": [18, 16],
+    "repeat": 2,
+}
 APP_ORDERED = (
     "app_segment_clean",
     [{"clean_mop": 0, "segments": [18, 16], "repeat": 2, "clean_order_mode": 0}],
@@ -156,15 +162,12 @@ async def test_with_114_the_order_and_passes_are_sent(
     assert await send(docked) == ControlResult("ok")
     await docked.settle()
 
-    # In the user's order (not sorted), with the passes, as the app sends it.
+    # As chosen (not sorted), with the passes, as the app sends it.
     assert docked.robot.sent == [APP_ORDERED]
     # One read-back by core; no status read of ours first.
     assert docked.core.refreshes == 1
     assert "sequence" not in docked.robot.requests
-    assert (
-        LINE.format("2 room(s) in the chosen order, 2 pass(es) (feature 114)")
-        in caplog.messages
-    )
+    assert LINE.format("2 room(s), 2 pass(es) (feature 114)") in caplog.messages
     assert LINE.format("sent (app_segment_clean)") in caplog.messages
     assert LINE.format("ok") in caplog.messages
     assert LINE.format("read back asked") in caplog.messages
@@ -177,7 +180,7 @@ async def test_without_114_the_bare_list(
 ) -> None:
     docked.robot.control_features = features(order=False)
 
-    data = {"map": 0, "segments": [17, 16], "repeat": 1}
+    data = {**DATA, "segments": [17, 16], "repeat": 1}
     assert await send(docked, data) == ControlResult("ok")
 
     assert docked.robot.sent == [("app_segment_clean", [17, 16])]
@@ -214,6 +217,23 @@ async def test_the_passes_of_a_room_clean_are_not_the_robot_s_setting(
     assert passes.current == 1
 
 
+async def test_the_live_cleaning_says_whether_rooms_take_passes(
+    docked: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The card sends passes with a room clean only with feature 114.
+    for takes in (False, True):
+        docked.robot.control_features = features(order=takes)
+        await docked.poll(DOCKED)
+        await docked.poll(DOCKED)
+
+        cleaning = docked.manager.live.cleaning
+        assert cleaning is not None
+        assert cleaning_payload(cleaning)["rooms_take_passes"] is takes
+        # Logged on change only.
+        line = f"Room cleans of {SHORT} take passes: {takes}"
+        assert caplog.messages.count(line) == 1
+
+
 def test_the_values_of_a_control_come_from_the_setting_commands_only() -> None:
     assert control._sent_values([APP_ORDERED]) == {}
     assert control._settings_of([APP_ORDERED]) == ()
@@ -245,6 +265,21 @@ def test_the_values_of_a_control_come_from_the_setting_commands_only() -> None:
         ),
         # No map at all.
         (None, None, DATA, "not the current map"),
+        # The same floor divided again in the app: the ids the card chose are
+        # still rooms of it, but of another grid than the card's.
+        (
+            0,
+            dataclasses.replace(ROOMS, version="fedcba9876543210"),
+            DATA,
+            "an older grid of the map",
+        ),
+        # A request without the grid it was chosen on.
+        (
+            0,
+            ROOMS,
+            {k: v for k, v in DATA.items() if k != "map_rooms_version"},
+            "an older grid of the map",
+        ),
     ],
 )
 async def test_another_map_is_refused_map_changed(  # noqa: PLR0913, PLR0917 - fixtures and parameters

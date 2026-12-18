@@ -105,6 +105,7 @@
       "entity_id": "vacuum.robot",
       "action": "rooms",
       "map": 0,
+      "map_rooms_version": "32b07b7266444e80",
       "segments": [17, 16],
       "repeat": 1
     },
@@ -167,7 +168,8 @@
             { "key": "passes", "current": 1, "options": [] }
           ],
           "passes_stored": true,
-          "editable": true
+          "editable": true,
+          "rooms_take_passes": true
         }
       }
     }

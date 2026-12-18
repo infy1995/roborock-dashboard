@@ -176,7 +176,7 @@ describe('obstacle pins', () => {
     // Filled with the colour of its kind, which the stylesheet takes.
     expect(pet.style.color).toBe('rgb(232, 89, 12)');
     expect(colourOf('pet')).toBe('#e8590c');
-    expect(pet.className).toBe('map-pin');
+    expect(pet.className).toBe('map-spot map-pin');
     expect(pet.dataset.keys).toBe(PET.key);
     expect(pet.tabIndex).toBe(0);
     expect(pet.querySelector('.pin-glyph path')!.getAttribute('d')).toBe(GLYPHS.pet);
@@ -574,7 +574,7 @@ describe('obstacle pins', () => {
     it('become one, filled and counted, at their mean place', async () => {
       const { root } = await shown(withItems([PET, near, WIRE]));
       const group = pin(root, '2 obstacles');
-      expect(group.className).toBe('map-pin group');
+      expect(group.className).toBe('map-spot map-pin group');
       expect(group.dataset.keys).toBe(`${PET.key} near`);
       expect(group.style.getPropertyValue('--x')).toBe('0.275');
       expect(group.style.color).toBe('');

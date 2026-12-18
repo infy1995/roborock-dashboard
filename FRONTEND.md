@@ -538,8 +538,9 @@ the dock and the station's actions, `card/src/ui/controls.tsx` and
 `card/src/data/controls.ts`) and, of the second path, the cleaning settings on
 wide and medium cards (the rows of `card/src/ui/settings.tsx`, their words, calls
 and read in `card/src/data/settings.ts`) and on a phone (the Settings line and its
-sheet, `card/src/ui/settings-sheet.tsx`); rooms and zones come in later pull
-requests. These
+sheet, `card/src/ui/settings-sheet.tsx`), and the choice of rooms on the map
+(`card/src/ui/room-choice.tsx`, over the grid that `card/src/data/map-rooms.ts`
+asks); zones come in a later pull request. These
 are the rules of the controls, which the pull requests that add them keep; where each control stands is in
 [the boards' README](docs/design/card/README.md#the-controls).
 
@@ -682,6 +683,47 @@ are the rules of the controls, which the pull requests that add them keep; where
 - **Where the section stops.** In an error the section shows the rows dimmed
   above its note; while the vacuum is unavailable or has no state, nothing,
   rows included, whatever settings are still held, and no read.
+- **Choosing rooms** (the boards' `now-rooms-states-wide` and `now-docked-*`;
+  `ui/room-choice.tsx`): What to clean offers Whole home and Rooms, only where
+  Clean is offered (Zones comes with zone editing). With Whole home the map is core's alone: no room names, no
+  room to focus or tap. In Rooms the names stand on the map and each room is a
+  control there (Tab, Enter or Space, its name as its label, the ring of a
+  focused pin); a tap that hits no pin goes to the room under it, a tap on a
+  pin still opens its photo. A tap adds a room or removes it; the order of the
+  taps does not count, as in the Roborock app, which sends the same command
+  (the order is shown and changed by Cleaning order, a later stage). The
+  hint says "Tap rooms to choose them". With none chosen no room is dimmed and
+  Clean is disabled as "Choose rooms"; with some chosen the other rooms dim, a
+  chosen room has a check, never a number, and Clean names up to two rooms and
+  counts three or more ("Clean: 3 rooms"). Another map, a new
+  `map_rooms_version` of the same map, the loss of the grid (also while it is
+  read again) and the answer `refused map_changed` clear the choice and stay in
+  Rooms (never a silent switch to Whole home); a grid that comes back does not
+  bring the choice back. The chosen rooms are worked out while drawing, against
+  the grid of the live version, so that no drawing has an older grid's rooms as
+  what Clean sends. A name, its padding and check included, is never wider than
+  the gap to the next name on its line, however close they are (an ellipsis
+  cuts it, down to nothing; its label stays whole): names never overlap. A name
+  of two rooms on almost one spot may so be cut to nothing, the accepted trade
+  of a name that cannot be read against two drawn over each other. The
+  pins stand over the names (`.map-spot` places both) and take a tap first. A
+  name that goes while it has the focus gives it, in this order, to Rooms of
+  What to clean, else the Clean section, else the map (both held with
+  `tabIndex` -1, `focusFirstIfLost` of `ui/focus.ts`), never to the page. Clean of chosen rooms waits for the card's read
+  of the cleaning settings in flight, as a setting does, and then sends the
+  rooms as they are, or nothing if the state changed or none is chosen. A
+  `refused map_changed` clears only a choice made on the version that was sent.
+  A tap on the map counts only once the picture loaded, and not after a press
+  that strayed, also one that came back.
+  While the rooms of the map are not known Rooms is dimmed (`aria-disabled`)
+  with the line "The rooms of the map are not known yet". There is no list or
+  chip of rooms beside the map. The card asks `map_rooms` when it first shows
+  the controls (also when they turn on), on every reconnect, when it switches
+  to another vacuum and when `map_rooms_version` changes, never on a timer; a grid whose version is not the
+  live one is not used. Clean of chosen rooms sends the map flag, the
+  version and the ids, and the passes only where the live payload says the
+  rooms take them (`rooms_take_passes`) and the mode is not vac then mop;
+  otherwise 1.
 
 ## Checking
 

@@ -806,22 +806,31 @@ dt {
    the count grow with it. Filled with the colour of its kind in every theme, with
    a white outline and glyph; several in one are in the primary colour and
    counted. */
-.map-pin {
+/* A spot of the picture on the layer over it, a pin or a room's name
+   (spotStyle of ui/map-picture.tsx): --x and --y are fractions of the picture,
+   placed in its box as the picture is; as large at any zoom (it undoes the zoom
+   of its layer around --spot-y of its height, the middle by default); it takes
+   its own taps. */
+.map-spot {
   position: absolute;
-  /* --x and --y are fractions of the picture, placed in its box as the picture is. */
   left: calc(var(--img-left, 0%) + var(--img-width, 100%) * var(--x));
   top: calc(var(--img-top, 0%) + var(--img-height, 100%) * var(--y));
   box-sizing: border-box;
+  transform: translate(-50%, calc(-1 * var(--spot-y, 50%))) scale(var(--unzoom, 1));
+  transform-origin: 50% var(--spot-y, 50%);
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+.map-pin {
+  /* Its tip is the spot. */
+  --spot-y: 100%;
   width: var(--pin, 32px);
   height: calc(var(--pin, 32px) * 42 / 32);
   min-height: 0;
   padding: 0;
-  transform: translate(-50%, -100%) scale(var(--unzoom, 1));
-  transform-origin: 50% 100%;
-  /* The lower ones over those above them (obstacles.tsx counts it). */
-  z-index: var(--rank, 0);
-  pointer-events: auto;
-  -webkit-tap-highlight-color: transparent;
+  /* The lower ones over those above them (obstacles.tsx counts it), and every
+     one over the rooms' names, so that a pin takes its tap first. */
+  z-index: calc(1 + var(--rank, 0));
 }
 .map-pin svg {
   display: block;
@@ -864,6 +873,92 @@ dt {
 }
 .map-pin:focus-visible .pin-focus {
   display: inline;
+}
+/* The rooms on the map in Rooms (ui/room-choice.tsx), under the pins: the rooms
+   not chosen dimmed by a picture of one pixel per cell of the grid, stretched
+   over the map's picture without smoothing; and each room's name, a button at
+   the place the integration gives, as large at any zoom as the pins. A chosen
+   room has a check in the primary colour before its name, never a number; while
+   some are chosen the names of the others are grey. The focus rings the name as
+   it rings a pin. */
+/* The box of the picture (.map), stretched: the grid spans the picture. */
+.map-rooms-dim {
+  object-fit: fill;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+/* A name is at most --name-width wide (room-choice.tsx: nameWidths keeps it from
+   the next name on its line) and cut with an ellipsis; its label is whole. */
+.map-room {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: var(--name-width, none);
+  /* What does not fit (the check of a name cut to almost nothing) is cut too,
+     never drawn over the next name. */
+  overflow: hidden;
+  min-height: 28px;
+  /* Never wider than the width it is given, also one under its padding. */
+  padding: 2px min(6px, calc(var(--name-width, 12px) / 2));
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.85), 0 1px 2px rgba(0, 0, 0, 0.85);
+  cursor: pointer;
+}
+.map-room-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* On a phone, where the map is narrow, the names are smaller, as the phone's
+   board draws them. */
+:is(.narrow, .split) .map-room {
+  min-height: 24px;
+  padding: 2px min(4px, calc(var(--name-width, 8px) / 2));
+  font-size: 12px;
+}
+.map-room.dim {
+  color: #bdbdbd;
+}
+.map-room[aria-disabled='true'] {
+  cursor: default;
+}
+.map-room-check {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--primary-color);
+  color: #0b0b0b;
+}
+/* Not raised over the pins: they keep their taps. */
+.map-room:focus-visible {
+  outline: 3px solid var(--primary-color);
+  outline-offset: 1px;
+}
+/* A short line over the top left corner of the map, as the boards draw "Tap
+   rooms to choose them"; it takes no tap. */
+.map-hint {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  box-sizing: border-box;
+  max-width: calc(100% - 16px);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--rr-section) 92%, transparent);
+  color: var(--primary-text-color);
+  font-size: 13px;
+  pointer-events: none;
 }
 /* The photo viewer (ui/media-viewer.tsx), over the card a modal dialog with
    styles of its own: the forms of the card do not reach it. Where the window is
@@ -1820,6 +1915,57 @@ dialog > .viewer {
    between rows; a row opens its choice under it. A row that waits is dimmed
    (\`aria-disabled\`, never \`disabled\`); the pending one keeps its look and shows
    its new value with the ring. Not on a phone yet. */
+/* What to clean (ui/room-choice.tsx), above the setting rows as
+   now-rooms-states-wide draws it: a track of two halves, the chosen one raised;
+   one that cannot be chosen dimmed, with the line why under the track. On a
+   phone it stands in the section of the Settings line, above it after a
+   divider; the first section does not show it there. */
+.clean-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.clean-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--rr-tile);
+}
+.clean-tab {
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--secondary-text-color);
+  font: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.clean-tab[aria-checked='true'] {
+  background: color-mix(in srgb, var(--rr-tile) 85%, var(--primary-text-color));
+  color: var(--primary-text-color);
+}
+.clean-tab[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+.clean-choice-line {
+  margin: 0;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.clean-choice-divider {
+  margin: 12px 0 4px;
+  border: 0;
+  border-top: 1px solid var(--divider-color);
+}
+:is(.narrow, .split) .part-controls .clean-choice {
+  display: none;
+}
 .setting-rows {
   display: flex;
   flex-direction: column;

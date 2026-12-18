@@ -127,6 +127,7 @@ app plugin). Every value is the robot's own code; the card names them.
 | `settings` | list | The settings that can be changed in `mode`, each `{key, current, options}`; empty in SmartPlan and custom, which set them themselves. While `mode` is null on a robot with vac then mop and its values are those of Vac & Mop, the rows of Vac & Mop are sent for display only (the robot is in Vac & Mop or in vac then mop, its sequence not read yet): suction, water and route with their options, and the passes with no options. A [control](#roborock_dashboardcontrol) for a setting reads the cleaning sequence first; once the sequence is known, a value the setting does not offer is `not_offered`; if the sequence is still missing after that read, the control answers `refused` with `robot_busy`. On a robot with a mop, any other null mode has no rows; a vacuum-only robot may have a null mode with rows (fan and passes). |
 | `passes_stored` | boolean | Whether the robot keeps the passes. Where it does not, the card keeps them and sends them with a room or zone clean. |
 | `editable` | boolean | Whether a [control](#roborock_dashboardcontrol) may change them: true on every model, which goes by its own rules (the options above): the single settings as the app sends them on the Saros 10R, the mode buttons by the app's and the library's rules. Only the Saros 10R was checked on a real robot; other models are unverified live. |
+| `rooms_take_passes` | boolean | Whether a clean of chosen [rooms](#rooms) takes passes (robot feature 114). Without it the robot cleans each room once. |
 
 Each item of `settings`:
 
@@ -547,7 +548,7 @@ log lines.
 ## `roborock_dashboard/control`
 
 ```json
-{"id": 10, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "rooms", "map": 0, "segments": [17, 16], "repeat": 1}
+{"id": 10, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "rooms", "map": 0, "map_rooms_version": "32b07b7266444e80", "segments": [17, 16], "repeat": 1}
 ```
 
 A user's control of the vacuum: settings, passes, rooms and zones. Start, pause,
@@ -561,7 +562,7 @@ and sends nothing.
 | `action` | Its other fields |
 | --- | --- |
 | `set_setting` | `setting`: `mode`, `fan`, `water`, `route` or `passes`; `option`: a text of 1 to 64 characters; `last`: optional, for `mode` only, the suction, water and route that the card kept from the last time the user chose them (`{"fan": 103, "water": 230, "route": 304}`, each optional: suction 101 to 110, water 200 to 250, route 300 to 306). |
-| `rooms` | `map`: the map flag, an integer from 0 to 62 (63 is the robot's "no map"); `segments`: 1 to 32 room ids, each from 1 to 32, each once, in the order to clean; `repeat`: the passes, 1 to 3. |
+| `rooms` | `map`: the map flag, an integer from 0 to 62 (63 is the robot's "no map"); `map_rooms_version`: the `version` of the [`map_rooms`](#roborock_dashboardmap_rooms) the rooms were chosen on, 16 lowercase hexadecimal digits; `segments`: 1 to 32 room ids, each from 1 to 32, each once, as chosen (tap order, as the app sends them); `repeat`: the passes, 1 to 3. |
 | `zones` | `map`: as for `rooms`; `zones`: 1 to 5 zones, each `[x1, y1, x2, y2]` as fractions from 0 to 1 of the map's picture; `repeat`: as for `rooms`. |
 
 A field of another action, or one out of these bounds, is `invalid_format`.
@@ -634,17 +635,19 @@ app.
 ### `rooms`
 
 ```json
-{"id": 12, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "rooms", "map": 0, "segments": [17, 16], "repeat": 2}
+{"id": 12, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "rooms", "map": 0, "map_rooms_version": "32b07b7266444e80", "segments": [17, 16], "repeat": 2}
 ```
 
 A clean of the chosen rooms of the current map, started as the Roborock app's
 home screen starts one (compared with the app plugin). `map` is the `map` of
-[`map_rooms`](#roborock_dashboardmap_rooms), `segments` the ids of its
-`labels` in the order to clean, `repeat` the passes.
+[`map_rooms`](#roborock_dashboardmap_rooms), `map_rooms_version` its
+`version`, `segments` room ids of its `labels` as chosen (tap order, as the
+app sends them: the order of the taps does not count, as in the Roborock app,
+which sends the same command), `repeat` the passes.
 
 | Robot | What it gets |
 | --- | --- |
-| With the ordered room clean (robot feature 114) | `app_segment_clean` with one entry: the rooms in the order given, the passes, `clean_mop` 0 and `clean_order_mode` 0. |
+| With the room clean that takes passes (robot feature 114) | `app_segment_clean` with one entry: the room ids as given, the passes, `clean_mop` 0 and `clean_order_mode` 0. |
 | Without it | `app_segment_clean` with the bare list of ids; the robot takes no passes with it, so `repeat` is 1. |
 
 `repeat` is what the app sends: 1 or 2 on a robot that keeps its passes as a
@@ -652,16 +655,17 @@ setting (`passes_stored` of the live `cleaning`), 1 to 3 on another, and 1 in
 vac then mop when the integration knows the robot is in it (its cleaning
 sequence was read in the last 10 seconds; nothing is read for a room clean).
 Nothing is read from the robot first. The passes are the clean's: the passes
-setting of the live `cleaning` does not change with them. The request carries
-only the map flag: rooms chosen on an older grid of the same map (edited in the
-app since) are checked against the grid the integration holds now. It is
+setting of the live `cleaning` does not change with them. Rooms chosen on an
+older grid of the same map (its rooms divided or merged in the app since) are
+not sent: `map_rooms_version` must be the version of the grid the integration
+holds now. It is
 `refused` with these reasons, and sends nothing:
 
 | `reason` | When |
 | --- | --- |
 | `robot_busy` | The robot is neither idle nor on its dock charging or charged (also off its dock with the charger disconnected): it cleans, is paused, returns, docks, empties the bin, washes the mop or goes to wash it, updates, builds a map, is in error, or its state is unknown; or a clean is still open (also on the dock in the middle of one), the robot is being located, or core or the robot's answer has no suction of it. |
-| `map_changed` | `map` is not the robot's current map, or the integration holds no rooms of it (`map_rooms` answers `null`, or the map changed since core's last update). Ask `map_rooms` again. |
-| `not_offered` | An id that is no room of the map, a room twice, `repeat` out of 1 to 2 on a robot that keeps its passes or out of 1 to 3 on another, or more than one pass on a robot without the ordered room clean or in vac then mop. |
+| `map_changed` | `map` is not the robot's current map, or the integration holds no rooms of it (`map_rooms` answers `null`, or the map changed since core's last update), or `map_rooms_version` is not the version of the rooms it holds now (the rooms or the frame changed since the client's `map_rooms`). Ask `map_rooms` again. |
+| `not_offered` | An id that is no room of the map, a room twice, `repeat` out of 1 to 2 on a robot that keeps its passes or out of 1 to 3 on another, or more than one pass on a robot whose room clean takes no passes (no feature 114) or in vac then mop. |
 | `custom_per_room` | The robot is in custom mode (any of its suction, water and route is custom's) and has the exact custom mode: the app then cleans each room with that room's own settings, by a command the integration does not send. Choose another mode first. |
 
 ### Answers
@@ -714,7 +718,7 @@ not counted in the 2 seconds between controls. A change is also pushed to the
 live subscribers.
 
 ```json
-{"read": "ok", "cleaning": {"mode": "smart_mode", "modes": ["smart_mode", "vac_then_mop", "vac_and_mop", "mop", "vacuum", "custom"], "settings": [], "passes_stored": true, "editable": true}}
+{"read": "ok", "cleaning": {"mode": "smart_mode", "modes": ["smart_mode", "vac_then_mop", "vac_and_mop", "mop", "vacuum", "custom"], "settings": [], "passes_stored": true, "editable": true, "rooms_take_passes": true}}
 ```
 
 `cleaning` is as in the [live payload](#cleaning-settings); `read` is one of:
@@ -736,8 +740,8 @@ live subscribers.
 ```
 
 The room of each cell of the current map and the frame of its picture. The card
-is meant to ask when `map_rooms_version` of the [live payload](#live-payload)
-changes (it does not yet; a later card release will); it is never pushed. Read-only: it answers from the bytes of the map core already
+asks when `map_rooms_version` of the [live payload](#live-payload)
+changes; it is never pushed. Read-only: it answers from the bytes of the map core already
 holds for the current map (never those of another floor), as of the last update
 of core, and sends nothing to the robot. Cells the robot marks as removed count
 as no room.

@@ -152,6 +152,7 @@
       }
     ],
     "passes_stored": true,
-    "editable": true
+    "editable": true,
+    "rooms_take_passes": true
   }
 }

@@ -1283,6 +1283,82 @@ describe('the controls of the shell', () => {
   });
 });
 
+describe('the rooms of the shell', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  const example = commands.answers.map_rooms.example;
+  /** The choice as the panels get it, and a way to choose room 1 and press Clean. */
+  function Probe({ data }: PanelProps) {
+    const rooms = data.controls?.rooms;
+    return (
+      <div>
+        <p>{rooms ? `${rooms.area} ${rooms.grid ? 'grid' : 'no grid'} [${rooms.chosen.join()}]` : 'none'}</p>
+        <button onClick={() => rooms?.choose('rooms')}>rooms</button>
+        <button onClick={() => rooms?.toggle(1)}>room 1</button>
+        <button onClick={() => data.controls?.press('clean')}>clean</button>
+      </div>
+    );
+  }
+
+  async function showRooms(answer: object) {
+    const fake = fakeConnection();
+    const sent: { type: string; action?: string }[] = [];
+    const hass = fakeHass({
+      connection: fake.connection,
+      callWS: <T,>(message: object) => {
+        const { type } = message as { type: string };
+        sent.push(message as { type: string });
+        const reply =
+          type === 'roborock_dashboard/map_rooms'
+            ? example
+            : type === 'roborock_dashboard/read_cleaning'
+              ? { read: 'busy', cleaning: null }
+              : answer;
+        return Promise.resolve(reply as T);
+      },
+    });
+    const root = await mount(
+      <Shell
+        hass={hass}
+        entityId={VACUUM}
+        name="Robot"
+        state="docked"
+        stateText="Docked"
+        panels={[{ id: 'now', titleKey: 'panel.now', icon: 'now', component: Probe }]}
+        t={createTranslator('en')}
+      />,
+    );
+    const live = (version: string) => ({ ...liveActive, active: false, state: 'charging', map_rooms_version: version });
+    await settle(() => fake.latest('live').send(live(example.version)));
+    return { root, sent, send: (version: string) => settle(() => fake.latest('live').send(live(version))) };
+  }
+
+  it('chooses rooms on the grid of the live version, and not on an older one', async () => {
+    const { root, send } = await showRooms({ code: 'ok' });
+    await act(() => button(root, 'rooms')!.click());
+    await act(() => button(root, 'room 1')!.click());
+    expect(texts(root, '.panel p')).toEqual(['rooms grid [1]']);
+    // The live payload moved on: the grid read for the old version is not used.
+    await send('ffffffffffffffff');
+    expect(texts(root, '.panel p')).toEqual(['rooms no grid []']);
+  });
+
+  it('clears the choice when the integration says the map changed', async () => {
+    const { root, sent } = await showRooms({ code: 'refused', reason: 'map_changed' });
+    await act(() => button(root, 'rooms')!.click());
+    await act(() => button(root, 'room 1')!.click());
+    await settle(() => button(root, 'clean')!.click());
+    expect(sent.filter((one) => one.action === 'rooms')).toHaveLength(1);
+    expect(texts(root, '.panel p')).toEqual(['rooms grid []']);
+  });
+});
+
 describe('the cleaning settings of the shell', () => {
   beforeEach(() => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});

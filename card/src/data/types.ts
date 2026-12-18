@@ -39,8 +39,8 @@ export interface LivePayload {
   obstacles?: MapObstacles | null;
   /**
    * The version of the rooms of the current map; null without them (a rotated map,
-   * no bytes). The card is meant to ask `map_rooms` when it changes (not yet; C11). Missing in an older
-   * integration.
+   * no bytes). The card asks `map_rooms` when it changes (data/map-rooms.ts). Missing in an
+   * older integration.
    */
   map_rooms_version?: string | null;
   /**
@@ -76,6 +76,11 @@ export interface CleaningPayload {
    * the rows as values only, without a chevron and without a choice.
    */
   editable: boolean;
+  /**
+   * Whether a clean of chosen rooms carries passes (robot feature 114);
+   * without it the robot cleans each room once.
+   */
+  rooms_take_passes: boolean;
 }
 
 /** One obstacle on the picture of the current map. */

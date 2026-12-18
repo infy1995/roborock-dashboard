@@ -293,6 +293,7 @@ def cleaning_payload(cleaning: CleaningSettings | None) -> dict[str, Any] | None
         ],
         "passes_stored": cleaning.passes_stored,
         "editable": cleaning.editable,
+        "rooms_take_passes": cleaning.rooms_take_passes,
     }
 
 
@@ -644,6 +645,8 @@ _LAST = probatio.Schema(
 _REPEAT = probatio.All(_integer, probatio.Range(min=1, max=3))
 # A map flag: 63 is the robot's "no map" (``NO_MAP``), so a real one is below.
 _MAP = probatio.All(_integer, probatio.Range(min=0, max=NO_MAP - 1))
+# The ``version`` of ``map_rooms``: 16 lowercase hexadecimal digits.
+_MAP_ROOMS_VERSION = cv.matches_regex(r"[0-9a-f]{16}\Z")
 CONTROL_FIELDS: dict[str, probatio.Schema] = {
     "set_setting": probatio.Schema(
         {
@@ -657,6 +660,8 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
     "rooms": probatio.Schema(
         {
             probatio.Required("map"): _MAP,
+            # The version of the grid the rooms were chosen on (``map_rooms``).
+            probatio.Required("map_rooms_version"): _MAP_ROOMS_VERSION,
             probatio.Required("segments"): probatio.All(
                 [probatio.All(_integer, probatio.Range(min=1, max=MAX_ROOM_ID))],
                 probatio.Length(min=1, max=MAX_ROOM_ID),
@@ -767,9 +772,9 @@ async def ws_map_rooms(
     """Send the rooms and the frame of the current map.
 
     Read-only: it sends what the last core update left in the manager (nothing
-    is read from the robot). The card is meant to ask when
-    ``map_rooms_version`` of the live payload changes (not yet; C11); it is never
-    pushed. ``null`` for a rotated map or without the map's bytes.
+    is read from the robot). The card asks when ``map_rooms_version`` of
+    the live payload changes; it is never pushed. ``null`` for a rotated map
+    or without the map's bytes.
     """
     manager = require_manager(hass, connection, msg)
     if manager is not None:

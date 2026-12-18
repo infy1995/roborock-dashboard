@@ -3,7 +3,7 @@
 // and what a choice sends is in the unit tests (src/ui/settings.test.tsx), and the
 // sheet of a phone, which needs a real modal dialog.
 import type { Locator, Page } from '@playwright/test';
-import { expect, keepLog, openDemo, resize, test } from './card';
+import { expect, keepLog, loadedMap, openDemo, resize, test } from './card';
 
 /**
  * Counts the controls the card sends, by its debug line at the moment it sends one
@@ -225,4 +225,36 @@ test('the settings sheet keeps the focus and closes with Esc', { tag: '@phone' }
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(sheet).toBeHidden();
   await expect(card.locator('button.setting-row').first()).toBeFocused();
+});
+
+// Choosing rooms on the map: which element a tap hits needs a real browser. The
+// rooms' names and the dimming are in the unit tests (src/ui/room-choice.test.tsx).
+test('a tap inside a room chooses it, a tap on a pin still opens its photo', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const card = await openDemo(page, { state: 'past-map' });
+  await loadedMap(card);
+  await card.getByRole('radio', { name: 'Rooms' }).click();
+  const names = card.locator('.map-room');
+  await expect(names).not.toHaveCount(0);
+  await expect(card.locator('.map-hint')).toHaveText('Tap rooms to choose them');
+  // A spot of the picture below the name of a room, where the tap hits the map
+  // itself: neither a name nor a pin.
+  const name = names.first();
+  const label = (await name.textContent())!;
+  const { x, y, height } = (await name.boundingBox())!;
+  const at = { x: x + 4, y: y + height + 16 };
+  expect(
+    await card.evaluate(
+      (host, point) => host.shadowRoot!.elementFromPoint(point.x, point.y)?.matches('img.map') ?? false,
+      at,
+    ),
+  ).toBe(true);
+  await page.mouse.click(at.x, at.y);
+  await expect(name).toHaveAttribute('aria-pressed', 'true');
+  await expect(card.getByRole('radio', { name: 'Rooms (1)' })).toBeChecked();
+  await expect(card.locator('.control-clean .control-label')).toHaveText(`Clean: ${label}`);
+  // A pin over a room opens its photo and chooses nothing.
+  await card.locator('.map-pin').first().click();
+  await expect(card.locator('dialog.media-viewer')).toBeVisible();
+  await expect(card.locator('.map-room[aria-pressed="true"]')).toHaveCount(1);
 });

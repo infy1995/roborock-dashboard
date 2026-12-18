@@ -231,6 +231,7 @@ class VacuumManager:
         self._held: dict[int, tuple[int, int | None]] = {}
         self._held_updates = 0
         self._cleaning_logged: tuple[str | None, bool] | str | None = None
+        self._rooms_passes_logged: bool | None = None
         self.live = LiveClean(
             **self._status_fields(), supports_live=self.source.supports_live
         )
@@ -407,7 +408,13 @@ class VacuumManager:
                     if shown.mode is None and shown.settings
                     else "",
                 )
-        return shown
+        if shown is None:
+            return None
+        take_passes = features.segment_clean_options
+        if take_passes != self._rooms_passes_logged:
+            self._rooms_passes_logged = take_passes
+            _LOGGER.debug("Room cleans of %s take passes: %s", short, take_passes)
+        return replace(shown, rooms_take_passes=take_passes)
 
     def _shown_values(self) -> ShownCodes:
         """The codes the card shows; before any source was taken, core's now."""

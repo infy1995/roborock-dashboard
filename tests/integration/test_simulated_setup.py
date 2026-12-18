@@ -310,7 +310,7 @@ async def test_a_room_clean_reaches_the_simulated_robot(
 
     Through the real source, on the rooms of the map core holds: the robot (the
     simulator lists feature 114) gets ``app_segment_clean`` with the rooms in
-    the order chosen and the passes, and nothing else of ours, and the command
+    the order of the taps and the passes, and nothing else of ours, and the command
     passes the check of the allowed writes.
     """
     [manager] = async_get_managers(hass)
@@ -320,7 +320,12 @@ async def test_a_room_clean_reaches_the_simulated_robot(
     chosen = [label.id for label in reversed(rooms.labels)]
     before = len(simulated.vacuum.sent)
 
-    data = {"map": rooms.map, "segments": chosen, "repeat": 2}
+    data = {
+        "map": rooms.map,
+        "map_rooms_version": rooms.version,
+        "segments": chosen,
+        "repeat": 2,
+    }
     assert await async_control(manager, "rooms", data) == ControlResult("ok")
 
     writes = [item for item in simulated.vacuum.sent[before:] if item[0] in WRITES]

@@ -375,10 +375,12 @@ def _check_rooms_robot(context: ControlContext) -> None:
 def _rooms_of_request(
     context: ControlContext, data: Mapping[str, object]
 ) -> tuple[list[int], int]:
-    """The room ids, in the user's order, and the passes of a room clean.
+    """The room ids, as chosen (tap order), and the passes of a room clean.
 
-    ``map_changed`` unless the request names the current map and the rooms of
-    that map are known; ``not_offered`` for an id that is no room of it, a room
+    ``map_changed`` unless the request names the current map, the rooms of that
+    map are known and the request was chosen on their grid (its
+    ``map_rooms_version``: the rooms of the same floor may have been divided or
+    merged in the app since); ``not_offered`` for an id that is no room of it, a room
     twice, more than ``MAX_ROOM_ID`` rooms, passes out of 1 to 2 on a model
     that keeps its passes and 1 to 3 on another, or more than one pass on a
     robot that takes no passes with its rooms (no feature 114) or in vac then
@@ -391,6 +393,9 @@ def _rooms_of_request(
         raise ControlRefused("map_changed", "not the current map")
     if rooms is None or rooms.map != flag:
         raise ControlRefused("map_changed", "no rooms of the current map")
+    if data.get("map_rooms_version") != rooms.version:
+        # The same map, but its rooms (or frame) changed since the card's grid.
+        raise ControlRefused("map_changed", "an older grid of the map")
     segments = data.get("segments")
     known = {label.id for label in rooms.labels}
     if (
@@ -438,13 +443,14 @@ def _build_rooms(
 ) -> list[RobotCommand]:
     """The command of a clean of the chosen rooms, as the app's home screen sends it.
 
-    With robot feature 114 one entry with the rooms in the user's order, the
-    passes, no extra mop pass (``clean_mop`` 0) and ``clean_order_mode`` 0;
-    without it the bare list of ids. Refused while the robot is not idle or on
-    its dock (``robot_busy``), for a map that is not the current one
-    (``map_changed``), for rooms or passes it cannot take (``not_offered``), and
-    in custom mode on a robot with the exact custom mode (``custom_per_room``),
-    where the app cleans each room with its own settings by another command.
+    With robot feature 114 one entry with the room ids as chosen (the order of
+    the taps, which does not count, as in the app), the passes, no extra mop
+    pass (``clean_mop`` 0) and ``clean_order_mode`` 0; without it the bare list
+    of ids. Refused while the robot is not idle or on its dock
+    (``robot_busy``), for a map that is not the current one (``map_changed``),
+    for rooms or passes it cannot take (``not_offered``), and in custom mode
+    on a robot with the exact custom mode (``custom_per_room``), where the app
+    cleans each room with its own settings by another command.
     """
     _check_rooms_robot(context)
     segments, repeat = _rooms_of_request(context, data)
@@ -466,10 +472,7 @@ def _describe_rooms(commands: list[RobotCommand]) -> str:
     [(_, params)] = commands  # the one command of ``_build_rooms``
     match params:
         case [{"segments": list() as segments, "repeat": repeat}]:
-            return (
-                f"{len(segments)} room(s) in the chosen order, {repeat} pass(es) "
-                "(feature 114)"
-            )
+            return f"{len(segments)} room(s), {repeat} pass(es) (feature 114)"
         case _:
             return f"{len(params)} room(s), as the bare list (no feature 114)"
 

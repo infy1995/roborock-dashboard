@@ -12,6 +12,7 @@ import { MapPicture } from '../../ui/map-picture';
 import { NoMapLine } from '../../ui/no-map-line';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { DETAILS_FLOOR as FLOOR, fitMap, PanelLayout, px, sceneLine } from '../../ui/panel-layout';
+import { RoomLayer, tapRoom } from '../../ui/room-choice';
 import { sayOnChange } from '../../ui/said';
 import { forClean, type StickMemory, useStickToEnd } from '../../ui/stick';
 import { useObstacleView } from '../../ui/use-obstacle-view';
@@ -192,6 +193,18 @@ function NowZones(
       />
     ) : null;
 
+  // In Rooms, while Clean is offered, the rooms stand on the map and a tap chooses one.
+  const controls = data.controls;
+  const choosing =
+    controls && controls.buttons.main?.kind === 'clean' && controls.rooms.area === 'rooms' ? controls : null;
+  const roomsOverlay: typeof overlay = choosing
+    ? (place) => (
+        <>
+          <RoomLayer choice={choosing.rooms} place={place} disabled={choosing.settingsDisabled} t={t} />
+          {overlay?.(place)}
+        </>
+      )
+    : overlay;
   const picture = data.mapPicture(live.map_entity);
   const failed = picture !== null && picture !== 'held' && data.failedPictures.has(picture.url);
   const noMap = picture === null || failed;
@@ -234,6 +247,7 @@ function NowZones(
               onShown={data.controls.settingsShown}
               onAskMode={data.controls.askMode}
               form={props.form}
+              rooms={data.controls.rooms}
               t={t}
             />
           )}
@@ -258,7 +272,17 @@ function NowZones(
             entity={live.map_entity ?? ''}
             zoom={data.mapZoom}
             fixed={!!props.fixed}
-            overlay={overlay}
+            overlay={roomsOverlay}
+            onTap={
+              choosing
+                ? (x, y) => {
+                    if (!choosing.settingsDisabled) {
+                      tapRoom(choosing.rooms, x, y);
+                    }
+                  }
+                : undefined
+            }
+            hint={choosing?.rooms.grid ? t('rooms.hint') : undefined}
             onHidden={onHidden}
             onFailed={() => setFailed((count) => count + 1)}
             t={t}

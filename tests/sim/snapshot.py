@@ -195,6 +195,7 @@ class Recorder:
         live = await self._subscribe(frame, "subscribe_live")
         history = await self._subscribe(frame, "subscribe_history", limit=HISTORY_LIMIT)
         await self._subscribe(frame, "subscribe_photos")
+        await self._map_rooms(frame)
         await self._records(frame, history)
         for item in (live["obstacles"] or {}).get("items", []):
             if item["id"] is not None:
@@ -285,6 +286,12 @@ class Recorder:
         result: dict[str, Any] = await self._localize(answer["result"])
         self._keep(frame["replies"], request, "result", result)
         return result
+
+    async def _map_rooms(self, frame: dict[str, Any]) -> None:
+        """Record the rooms of the current map, which the card asks for."""
+        client = await self.ws_client()
+        await self._reply(client, frame, "map_rooms")
+        await client.close()
 
     async def _records(self, frame: dict[str, Any], history: dict[str, Any]) -> None:
         """Record every clean the card may open."""

@@ -1057,7 +1057,9 @@ class CleaningSettings:
     mode has no rows. ``passes_stored``: the robot keeps
     the passes (else the card keeps them for the next room or zone clean).
     ``editable``: whether a setting may be changed from the card at all; on
-    every model, by its own rules.
+    every model, by its own rules. ``rooms_take_passes``: a clean of chosen
+    rooms carries passes (robot feature 114); not one of the settings, set by
+    the caller, which knows the robot's features.
     """
 
     mode: AppMode | None
@@ -1065,6 +1067,7 @@ class CleaningSettings:
     settings: tuple[SettingRow, ...]
     passes_stored: bool
     editable: bool = True
+    rooms_take_passes: bool = False
 
 
 def _shown_while_unknown(

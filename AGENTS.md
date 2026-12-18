@@ -100,8 +100,9 @@ state of a board says so (FRONTEND rule 10).
   that core already holds (`home_map_content[flag]`, the content the map picture
   and the obstacles come from, never the last map core fetched, which may be
   another floor's): no request to the robot, no timer, nothing written. The live
-  push carries only their version; the card is meant to ask for the grid when it changes (not yet: C11). A
-  rotated map or no such bytes give none.
+  push carries only their version; the card asks for the grid when it first
+  shows the controls (also when they turn on), on every reconnect and when the
+  version changes, never on a timer. A rotated map or no such bytes give none.
 - While a clean runs the history may read older, finished cleans; the clean in
   progress is read only after it ended.
 - On its own (without a tap), the integration may read obstacle photos while a

@@ -15,6 +15,7 @@ import { Icon } from './icon';
 import type { IconName } from './icons';
 import { Section } from './section';
 import { SettingRows, SettingsLine } from './settings';
+import { RoomTabs, type RoomChoice } from './room-choice';
 import { SettingsSheet } from './settings-sheet';
 import type { Form } from './form';
 
@@ -134,6 +135,8 @@ export function StationButtons({ buttons, controls, t }: { buttons: readonly Sta
  * `clean` is the text of Clean, which names what it cleans and the map where
  * there are several; `cleaning` the settings to show, and `onShown` hears
  * whether their rows can be seen, `onAskMode` a tap on the mode not read yet.
+ * `rooms` is what Clean cleans: What to clean stands above the rows while the
+ * vacuum can start a clean (on a phone in the section of the Settings line).
  */
 export function ControlsSection({
   controls,
@@ -143,6 +146,7 @@ export function ControlsSection({
   onShown,
   onAskMode,
   form = 'narrow',
+  rooms = null,
 }: {
   controls: Controls;
   clean: string;
@@ -152,6 +156,7 @@ export function ControlsSection({
   onAskMode?: () => void;
   /** The card's form: the sheet and its line are for the phone forms only. */
   form?: Form;
+  rooms?: RoomChoice | null;
 }) {
   const { main, dock } = controls.buttons;
   // Whether the rows (wide and medium) can be seen; the open sheet counts as on screen too.
@@ -189,6 +194,10 @@ export function ControlsSection({
     report.current?.(rowsOn || sheetOpen);
   }, [rowsOn, sheetOpen]);
   useEffect(() => () => report.current?.(false), []);
+  // What to clean, only where Clean is offered (not while a clean runs or in an error).
+  const tabs = rooms && main?.kind === 'clean' && (
+    <RoomTabs choice={rooms} disabled={controls.settingsDisabled} t={t} />
+  );
   const rows = cleaning && <SettingRows cleaning={cleaning} controls={controls} t={t} onShown={setRowsOn} onAskMode={onAskMode} />;
   const line = cleaning && (
     <>
@@ -234,8 +243,11 @@ export function ControlsSection({
   // On a phone the Settings line is the row of a Clean section of its own, framed as the
   // other sections, after the action row (the stylesheet hides it elsewhere, where the
   // rows are in the first section).
-  const settings = line && (
+  // What to clean alone makes that section only where it is shown, on a phone.
+  const settings = (line || (tabs && phone)) && (
     <Section class="controls-settings part-settings" icon="start" title={t('controls.title')}>
+      {tabs}
+      {tabs && line && <hr class="clean-choice-divider" />}
       {line}
     </Section>
   );
@@ -256,6 +268,7 @@ export function ControlsSection({
   return (
     <>
       <Section class="controls part-controls" icon="start" title={t('controls.title')} sectionRef={section}>
+        {tabs}
         {rows}
         <div class={`control-row${dock ? ` has-${dock.kind === 'dock' ? 'dock' : 'end'}` : ''}`}>
           {main && (

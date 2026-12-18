@@ -56,6 +56,8 @@ export default defineConfig(({ command }) => ({
         'src/card/config.ts': CRITICAL,
         // The pins of a map and the focus that stays with them.
         'src/ui/obstacles.tsx': CRITICAL,
+        // The rooms Clean sends to the robot, and what clears them.
+        'src/ui/room-choice.tsx': CRITICAL,
         // A tap on an obstacle asks the robot for its photo; star and delete from a pin.
         'src/ui/pin-viewer.tsx': CRITICAL,
         // The one modal of the card: opening, closing, the clicks it ignores.

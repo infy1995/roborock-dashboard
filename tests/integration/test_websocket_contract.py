@@ -10,6 +10,7 @@ examples where they are made (test_websocket*.py).
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 from collections.abc import Mapping
@@ -126,6 +127,9 @@ async def test_every_request_of_the_card_is_accepted(
         ("control_rooms", {"repeat": 4}),
         ("control_rooms", {"map": -1}),
         ("control_rooms", {"map": 1.0}),
+        ("control_rooms", {"map_rooms_version": "32B07B7266444E80"}),
+        ("control_rooms", {"map_rooms_version": "32b07b7266444e8"}),
+        ("control_rooms", {"map_rooms_version": None}),
         ("control_rooms", {"option": "balanced"}),
         ("control_zones", {"zones": []}),
         ("control_zones", {"zones": [[0.1, 0.2, 0.4, 0.5]] * 6}),
@@ -261,7 +265,12 @@ async def test_a_control_answers_with_the_rule_s_outcome(
 
 # The bounds of each action, at their limits.
 SETTING = {"setting": "fan", "option": "balanced"}
-ROOMS = {"map": 0, "segments": [16], "repeat": 1}
+ROOMS = {
+    "map": 0,
+    "map_rooms_version": "0123456789abcdef",
+    "segments": [16],
+    "repeat": 1,
+}
 ZONES = {"map": 0, "zones": [[0.1, 0.2, 0.4, 0.5]], "repeat": 1}
 
 
@@ -295,6 +304,8 @@ def test_the_schema_takes_each_action_up_to_its_limits(
         ("rooms", ROOMS | {"map": 2**31}),
         ("rooms", ROOMS | {"segments": list(range(1, 34))}),
         ("rooms", ROOMS | {"extra": 1}),
+        # The grid the rooms were chosen on is required.
+        ("rooms", {key: v for key, v in ROOMS.items() if key != "map_rooms_version"}),
         ("zones", ZONES | {"zones": [[0.1, 0.2, 0.4, math.nan]]}),
         ("zones", ZONES | {"zones": [[0.1, 0.2, 0.4, math.inf]]}),
         ("zones", ZONES | {"zones": [[0, 0, 1, 1]] * 6}),
@@ -335,6 +346,9 @@ def test_the_cleaning_example_of_an_unknown_mode_is_what_the_integration_builds(
         seq_type=None,
     )
 
+    assert shown is not None
+    # The Saros 10R takes passes with a room clean (feature 114).
+    shown = dataclasses.replace(shown, rooms_take_passes=True)
     assert cleaning_payload(shown) == example["cleaning"]
 
 

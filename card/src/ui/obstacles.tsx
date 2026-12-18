@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo } from 'preact/hooks';
 import type { MapObstacle, MapObstacles } from '../data/types';
 import { obstacleName } from '../format/labels';
 import type { Translate } from '../i18n';
-import type { OverlayPlace } from './map-picture';
+import { spotStyle, type OverlayPlace } from './map-picture';
 import { INSET } from './zoom';
 import { cluster, type Group } from './cluster';
 import { colourOf, glyphOf } from './kinds';
@@ -23,9 +23,6 @@ export function obstacleLabel(obstacle: MapObstacle, t: Translate): string {
 
 /** No obstacles, the same each time, so that their pins are not grouped anew. */
 const NONE: readonly MapObstacle[] = [];
-
-/** A fraction to six decimals: 0.27500000000000004 is 0.275. */
-const rounded = (fraction: number) => String(Math.round(fraction * 1e6) / 1e6);
 
 /** Why no pin is drawn, or null if they are. */
 function hiddenBecause(
@@ -202,7 +199,7 @@ export function ObstaclePins({
             // By its first obstacle: a pin that takes in others stays, with its focus.
             key={group.keys[0]}
             type="button"
-            class={several ? 'map-pin group' : 'map-pin'}
+            class={several ? 'map-spot map-pin group' : 'map-spot map-pin'}
             data-keys={group.keys.join(' ')}
             aria-label={
               several ? t('map.obstacles', { count: group.keys.length }) : obstacleLabel(first, t)
@@ -213,8 +210,7 @@ export function ObstaclePins({
             tabIndex={scale > 1 && !place.seen(group.x, group.y - lift) ? -1 : 0}
             style={{
               // Fractions of the picture; the stylesheet places them in its box.
-              '--x': rounded(group.x),
-              '--y': rounded(group.y),
+              ...spotStyle(group.x, group.y),
               '--pin': `${width}px`,
               '--rank': String(ranks.get(group)),
               ...(several ? {} : { color: colourOf(first.type) }),

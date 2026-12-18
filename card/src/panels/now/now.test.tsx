@@ -1,16 +1,20 @@
+import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import history from '../../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
 import type { DashboardData, Nav, PanelProps } from '../../card/panels';
 import { controlState } from '../../data/controls';
+import { gridOf } from '../../data/map-rooms';
 import type { VacuumFacts } from '../../data/facts';
 import { PhotoChanges } from '../../data/photo-changes';
-import type { HistoryPayload, LivePayload, RecordSummary, TimelineEvent } from '../../data/types';
+import type { HistoryPayload, LivePayload, MapRoomsPayload, RecordSummary, TimelineEvent } from '../../data/types';
 import { formatTime } from '../../format/dates';
 import { groupSteps } from '../../format/steps';
 import { createTranslator } from '../../i18n';
 import { button, mount, noFacts, settle, texts } from '../../testing/fake-hass';
+import type { RoomChoice } from '../../ui/room-choice';
+import commands from '../../../../tests/fixtures/websocket/commands.json';
 import { arrange, NowPanel } from '.';
 
 // Watched, not replaced.
@@ -829,7 +833,22 @@ describe('what the zones tell the stylesheet', () => {
 });
 
 describe('the controls in Now', () => {
-  const withControls = (state: string, notice: string | null = null): Partial<DashboardData> => ({
+  const roomChoice = (more: Partial<RoomChoice> = {}): RoomChoice => ({
+    area: 'whole',
+    grid: null,
+    chosen: [],
+    names: {},
+    choose: vi.fn(),
+    toggle: vi.fn(),
+    clear: vi.fn(),
+    ...more,
+  });
+  const withControls = (
+    state: string,
+    notice: string | null = null,
+    rooms: RoomChoice = roomChoice(),
+    settingsDisabled = false,
+  ): Partial<DashboardData> => ({
     controls: {
       buttons: controlState(state, { state: null, active: state === 'cleaning' }),
       station: [],
@@ -839,12 +858,13 @@ describe('the controls in Now', () => {
       notice,
       press: vi.fn(),
       pendingSetting: null,
-      settingsDisabled: false,
+      settingsDisabled,
       choose: vi.fn(),
       cleanLabel: 'Clean: whole home',
       cleaning: null,
       settingsShown: vi.fn(),
       askMode: vi.fn(),
+      rooms,
     },
   });
 
@@ -886,5 +906,99 @@ describe('the controls in Now', () => {
       facts: { ...noFacts(), warnings: [{ key: 'dirty_water_full' }] },
     });
     expect(texts(root, '.now-warnings li')).toEqual(['Dirty water tank full', 'Notice']);
+  });
+
+  describe('choosing rooms', () => {
+    const grid = gridOf(commands.answers.map_rooms.example as MapRoomsPayload)!;
+    const inRooms = (more: Partial<RoomChoice> = {}) => roomChoice({ area: 'rooms', grid, names: { '1': 'Bedroom' }, ...more });
+    /** Now with the map loaded, 400 x 300 drawn at (0, 0). */
+    async function withMap(data: Partial<DashboardData>, form: PanelProps['form'] = 'wide') {
+      const { root } = await show({ ...data, mapPicture: () => picture, live: ready(idle) }, {}, 'en', { form });
+      await act(() => {
+        const img = root.querySelector<HTMLImageElement>('img.map')!;
+        Object.defineProperty(img, 'naturalWidth', { value: 400, configurable: true });
+        Object.defineProperty(img, 'naturalHeight', { value: 300, configurable: true });
+        vi.spyOn(img, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 300));
+        img.dispatchEvent(new Event('load'));
+      });
+      return root;
+    }
+    const tapAt = (root: ParentNode, x: number, y: number) =>
+      act(() => {
+        const img = root.querySelector('img.map')!;
+        img.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: x, clientY: y }));
+        img.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+      });
+
+    it('puts What to clean first in the Clean section, only while Clean is offered', async () => {
+      const { root } = await show(withControls('docked'), {}, 'en', { form: 'wide' });
+      const first = root.querySelector('.part-controls')!;
+      expect(first.querySelector(':scope > .section-head + *')?.classList.contains('clean-choice')).toBe(true);
+      expect(texts(first, '.clean-tab')).toEqual(['Whole home', 'Rooms']);
+      const running = await show(withControls('cleaning'), {}, 'en', { form: 'wide' });
+      expect(running.root.querySelector('.clean-choice')).toBeNull();
+    });
+
+    it('puts What to clean in the section of the Settings line on a phone, after a divider', async () => {
+      const { root } = await show(withControls('docked'), {}, 'en', { form: 'narrow' });
+      const own = root.querySelector('.part-settings')!;
+      expect(own.querySelector('.clean-choice')).not.toBeNull();
+      // Without settings there is no line, so no divider either.
+      expect(own.querySelector('.clean-choice-divider')).toBeNull();
+    });
+
+    it('shows the names of the rooms and the hint in Rooms, and chooses the room under a tap', async () => {
+      const rooms = inRooms();
+      const root = await withMap(withControls('docked', null, rooms));
+      expect(texts(root, '.map-over .map-room')).toEqual(['Bedroom', 'Room 2', 'Room 3']);
+      expect(texts(root, '.map-hint')).toEqual(['Tap rooms to choose them']);
+      // A tap on a pin's layer goes first: the names lie under the pins.
+      const layer = root.querySelector('.map-over')!;
+      expect(layer.firstElementChild!.matches('canvas.map-rooms-dim')).toBe(true);
+      await tapAt(root, 0.3125 * 400, 0.5833 * 300);
+      expect(rooms.toggle).toHaveBeenCalledWith(1);
+      await tapAt(root, 2, 2);
+      expect(rooms.toggle).toHaveBeenCalledTimes(1);
+    });
+
+    it('has no hint and no names in Rooms while the rooms of the map are not known', async () => {
+      const root = await withMap(withControls('docked', null, inRooms({ grid: null })));
+      expect(root.querySelector('.map-hint, .map-room, .map-rooms-dim')).toBeNull();
+    });
+
+    it('gives the focus of a room name that goes to Rooms, else the Clean section, never the page', async () => {
+      const rerender = (root: HTMLElement, data: Partial<DashboardData>) =>
+        act(() => render(element({ ...data, mapPicture: () => picture, live: ready(idle) }, {}, 'en', { form: 'wide' }), root));
+      // The rooms are lost: Rooms is there and takes it, before the Clean section.
+      const root = await withMap(withControls('docked', null, inRooms()));
+      root.querySelector<HTMLElement>('.map-room')!.focus();
+      await rerender(root, withControls('docked', null, inRooms({ grid: null })));
+      await act(async () => {});
+      expect(document.activeElement).toBe(root.querySelector('.clean-tab[data-area="rooms"]'));
+      // A clean started: no What to clean, no names, a map that is not zoomed. (One card
+      // on the page: a card looks in its own shadow root.)
+      document.body.replaceChildren();
+      const other = await withMap(withControls('docked', null, inRooms()));
+      other.querySelector<HTMLElement>('.map-room')!.focus();
+      await rerender(other, withControls('cleaning', null, inRooms()));
+      await act(async () => {});
+      expect(other.querySelector('.clean-tab, .map-room')).toBeNull();
+      expect(document.activeElement).not.toBe(document.body);
+      expect(document.activeElement).toBe(other.querySelector('.part-controls'));
+    });
+
+    it('takes no tap on the map while the settings wait', async () => {
+      const rooms = inRooms();
+      const root = await withMap(withControls('docked', null, rooms, true));
+      await tapAt(root, 0.3125 * 400, 0.5833 * 300);
+      expect(rooms.toggle).not.toHaveBeenCalled();
+    });
+
+    it('leaves the map as core draws it with the whole home, and while a clean runs', async () => {
+      for (const controls of [withControls('docked'), withControls('cleaning', null, inRooms())]) {
+        const root = await withMap(controls);
+        expect(root.querySelector('.map-room, .map-rooms-dim, .map-hint')).toBeNull();
+      }
+    });
   });
 });

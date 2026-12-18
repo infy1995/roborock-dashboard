@@ -57,6 +57,26 @@
    "pictures": {"image.demo_robot_downstairs": "map-0.png"},
    "replies": [
     {
+     "request": {"type": "roborock_dashboard/map_rooms", "entity_id": "vacuum.demo_robot"},
+     "result": {
+      "map": 0,
+      "version": "3266e0b40a5ef091",
+      "width": 184,
+      "height": 124,
+      "cells": "a555r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a42r8a81t8a51s178a6s178a6s178a6s178a6s178a6s178a6s178a6s178a6s178a6s178a6s178a6s178a6s178a26s8a39s8a29s8a35s8a29q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a555",
+      "labels": [
+       {"id": 16, "x": 0.1495, "y": 0.7621},
+       {"id": 17, "x": 0.2364, "y": 0.2218},
+       {"id": 18, "x": 0.5027, "y": 0.4798},
+       {"id": 19, "x": 0.7201, "y": 0.2218},
+       {"id": 20, "x": 0.606, "y": 0.7621},
+       {"id": 21, "x": 0.4049, "y": 0.7621},
+       {"id": 22, "x": 0.8397, "y": 0.7621}
+      ],
+      "frame": {"a": 9200.0, "b": 0.0, "c": 20000.0, "d": 0.0, "e": -6200.0, "f": 26150.0}
+     }
+    },
+    {
      "request": {"type": "roborock_dashboard/record", "entity_id": "vacuum.demo_robot", "record_id": 1796632202},
      "result": {
       "begin": "2026-12-07T08:30:02+00:00",
@@ -865,7 +885,8 @@
        "modes": ["vac_and_mop", "mop", "vacuum", "custom"],
        "settings": [{"key": "fan", "current": 102, "options": [101, 102, 103, 104, 108]}, {"key": "passes", "current": null, "options": [1, 2]}],
        "passes_stored": false,
-       "editable": true
+       "editable": true,
+       "rooms_take_passes": true
       }
      }
     },
@@ -1263,7 +1284,8 @@
        "modes": ["vac_and_mop", "mop", "vacuum", "custom"],
        "settings": [{"key": "fan", "current": 102, "options": [101, 102, 103, 104, 108]}, {"key": "passes", "current": null, "options": [1, 2]}],
        "passes_stored": false,
-       "editable": true
+       "editable": true,
+       "rooms_take_passes": true
       }
      }
     },
@@ -1490,7 +1512,8 @@
        "modes": ["vac_and_mop", "mop", "vacuum", "custom"],
        "settings": [{"key": "fan", "current": 102, "options": [101, 102, 103, 104, 108]}, {"key": "passes", "current": null, "options": [1, 2]}],
        "passes_stored": false,
-       "editable": true
+       "editable": true,
+       "rooms_take_passes": true
       }
      }
     }

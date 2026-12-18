@@ -31,6 +31,11 @@ changes bump the minor version.
   sheet on a phone. A choice applies at once. On a vacuum with Vac followed by Mop the card asks the vacuum
   for its mode while the settings are shown. The mop water of a room now reads
   like the settings, for example "low, 5".
+- **Choose rooms on the map and clean them from the card.** In Rooms, tap the
+  rooms on Now's map (or reach their names with Tab), and Clean cleans them,
+  with your passes where the vacuum takes passes with a room clean. The order of
+  the taps does not count, as in the Roborock app, which sends the same command.
+  A change of the map or of its rooms clears the choice.
 
 ## [0.10.0] - 2026-12-14
 

@@ -19,6 +19,7 @@ import { NowPanel } from '../panels/now';
 import { PhotosPanel } from '../panels/photos';
 import type { Form } from '../ui/form';
 import type { Picture, ShapeMemory } from '../ui/map-picture';
+import type { RoomChoice } from '../ui/room-choice';
 import type { IconName } from '../ui/icons';
 import type { ZoomMemory } from '../ui/zoom-store';
 
@@ -34,6 +35,8 @@ export type PanelControls = Controls & {
   settingsShown(shown: boolean): void;
   /** A tap on the mode not read yet: the card asks the vacuum once more. */
   askMode(): void;
+  /** What Clean cleans: the whole home or the rooms chosen on the map. */
+  rooms: RoomChoice;
 };
 
 export type PanelId = 'now' | 'history' | 'photos';

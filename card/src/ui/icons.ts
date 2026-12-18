@@ -8,6 +8,7 @@ import {
   mdiBatteryAlertVariantOutline,
   mdiBrush,
   mdiBrushVariant,
+  mdiCheck,
   mdiCheckCircleOutline,
   mdiChevronDown,
   mdiChevronLeft,
@@ -109,6 +110,8 @@ export const ICONS = {
   suction: mdiVacuumOutline,
   water: mdiWaterOutline,
   route: mdiRoutes,
+  // A room chosen on the map (ui/room-choice.tsx): a check, never a number.
+  chosen: mdiCheck,
 } as const satisfies Record<string, string>;
 
 /** What an icon can mean. */
