@@ -15,6 +15,8 @@ only what its allowlist holds: the cleaning settings and the passes, a clean
 of the chosen rooms and a clean of drawn zones.
 [`read_cleaning`](#roborock_dashboardread_cleaning) asks the robot only for its
 cleaning sequence, which it reads and changes nothing.
+[`refresh`](#roborock_dashboardrefresh) asks core to read the vacuum once more,
+which writes nothing either.
 
 | Command | What it returns |
 | --- | --- |
@@ -32,6 +34,7 @@ cleaning sequence, which it reads and changes nothing.
 | [`roborock_dashboard/control`](#roborock_dashboardcontrol) | The answer to a control of the vacuum: a cleaning setting or the passes. |
 | [`roborock_dashboard/read_cleaning`](#roborock_dashboardread_cleaning) | The cleaning settings, once the robot's cleaning sequence is read. |
 | [`roborock_dashboard/map_rooms`](#roborock_dashboardmap_rooms) | The room of each cell of the current map and the frame of its picture. |
+| [`roborock_dashboard/refresh`](#roborock_dashboardrefresh) | A code only; it has core read the vacuum once more. |
 
 ## Input
 
@@ -776,6 +779,31 @@ live subscribers.
 | `timeout` | The robot did not answer. |
 | `failed` | The robot answered with an error, or the request failed. |
 
+## `roborock_dashboard/refresh`
+
+```json
+{"id": 14, "type": "roborock_dashboard/refresh", "entity_id": "vacuum.my_vacuum"}
+```
+
+Has core's own refresh of the vacuum run once, so that its state shows what the
+robot did after a call. The card sends it about 5 seconds after a call of its
+own went through (a button, an action of the dock, a clean of rooms or zones; not
+a setting), if the call still waits for core's state; the integration never runs
+it on its own. It is core's poll brought forward (about 13 reads of the robot
+through core's own objects), not a request of the integration: it takes none of
+its slots and writes nothing, and a refresh already running makes this one wait
+for its turn. At most one per vacuum every 10 seconds, answered or not.
+
+```json
+{"code": "ok"}
+```
+
+| `code` | When |
+| --- | --- |
+| `ok` | Core's refresh ran (it logs its own failures). |
+| `busy` | One runs, or one was run less than 10 seconds ago. Nothing was run. |
+| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed, or the integration is stopping. |
+
 ## `roborock_dashboard/map_rooms`
 
 ```json
@@ -818,7 +846,7 @@ current map, or core holds none), and for bytes that are no usable map.
 
 `record_map` has its own [codes](#roborock_dashboardrecord_map): it answers
 `unavailable` for a vacuum that is not loaded, like `obstacle_photo`,
-`photo_update` and `photo_delete`. `map_rooms` answers `null` for what it cannot give and `not_found` for an unknown vacuum. `control` and `read_cleaning` answer with a
+`photo_update` and `photo_delete`. `map_rooms` answers `null` for what it cannot give and `not_found` for an unknown vacuum. `control`, `read_cleaning` and `refresh` answer with a
 result for every outcome, also for a vacuum that is not loaded; only
 `invalid_format` is an error of them.
 

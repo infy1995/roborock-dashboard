@@ -121,7 +121,11 @@ happened ("The vacuum didn't confirm pausing; it may have done it."): the card
 sends nothing again, so look at the vacuum or its app before you tap once more.
 The notice goes when the vacuum's state changes or the connection comes back.
 The buttons follow the state that core reports, which it refreshes after a call
-and then on its own schedule, so a button may take a little while to change.
+and then on its own schedule. So that the state does not lag, about 5 seconds
+after a call went through (a button, an action of the dock, a clean of rooms or
+zones, never a setting) the card asks the integration once to have core read the
+vacuum again, if the call still waits for the state; the state then follows
+within seconds, and a button may still take a little while to change.
 
 #### Cleaning settings
 
