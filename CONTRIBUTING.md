@@ -41,10 +41,10 @@ pytest --cov --cov-report=term-missing --cov-report=json
 python scripts/check_coverage.py   # the minimums, see Coverage below
 ```
 
-Dashboard card (Node LTS):
+Dashboard card (Node.js 20 or newer):
 
 ```bash
-cd card && npm ci && npm test && npm run build
+cd card && npm ci && npm run verify
 ```
 
 `requirements_test.txt` is the same file CI installs. Home Assistant and its

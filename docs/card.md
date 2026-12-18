@@ -2,10 +2,11 @@
 
 The card shows one vacuum: its name and battery level, a "Now" panel with the
 current clean or the last one, a "History" panel with the past cleans and, for a
-vacuum with obstacle photos, a "Photos" panel with the saved ones. It controls
-nothing on the vacuum. The only things it changes are the saved photos and maps
-in your Home Assistant: you can [add photos to favorites and delete
-them](#photos), with saving on, a photo you open
+vacuum with obstacle photos, a "Photos" panel with the saved ones. Its controls
+ask the core Roborock integration to start, pause or stop cleaning, send the
+vacuum to the dock, run dock actions or apply the cleaning settings;
+`controls: false` hides these controls. The card can also [add photos to favorites and delete
+them](#photos), and with saving on, a photo you open
 [on the map](#obstacles-on-the-map) is saved, except
 [one deleted before or one that cannot be written](photos.md#a-photo-from-the-map),
 and with "Keep maps of past cleans" on, opening a past clean whose map is not
@@ -392,8 +393,8 @@ and in a unit the card does not know, it is worded as Home Assistant words it.
 
 "Now" shows what the core Roborock integration's own entities tell about the
 vacuum and its dock in sections of their own: "This clean" while it cleans, the
-Dock, the parts and the totals. They change nothing on the vacuum; only the Dock
-has buttons, the dock's actions (see [Controls](#controls)).
+Dock, the parts and the totals. These sections show read-only values; only the
+Dock has buttons for dock actions (see [Controls](#controls)).
 
 | Section | While the vacuum cleans | Between cleans |
 | --- | --- | --- |
@@ -951,6 +952,4 @@ Settings > Dashboards > Resources.
 Features arrive in later versions. Planned, not available yet:
 
 - reset buttons for the parts (from the core integration) and more statistics;
-- the cleaning settings on a phone;
-- later, more controls (zones, and the cleaning order of the rooms), each as its
-  own reviewed step.
+- the cleaning order of selected rooms.

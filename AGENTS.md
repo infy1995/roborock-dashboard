@@ -49,7 +49,10 @@ state of a board says so (FRONTEND rule 10).
   `unavailable`); the remaining case is the persisted copy of core's maps that
   is empty or unreadable while the one in memory is full (see the map refresh
   after a clean, below).
-- Besides that, the integration changes only what Home Assistant saved:
+- Besides user-tapped card controls, the integration never changes anything on
+  a vacuum. The card's allowed actions go through core services or the explicit
+  websocket allowlist, and no control runs from an update or reconnect. It also
+  makes these changes to what Home Assistant saved:
   obstacle photos can be added to favorites, removed from them and deleted, by
   any signed-in user, and with saving on a user's tap on an obstacle of the map
   saves its photo; and with the option "Keep maps of past cleans" on (the

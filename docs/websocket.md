@@ -5,14 +5,13 @@ Commands of the Home Assistant websocket API serve the live clean, the
 [obstacle photos](photos.md) of a vacuum. They exist for the
 [dashboard card](card.md). The API is unstable while the integration is at
 version 0.x. Like other websocket commands they need an authenticated
-connection; none needs an administrator. They only read, except
-`photo_update` and `photo_delete`, which change the photos saved in Home
-Assistant, `obstacle_photo`, which may ask the robot for a photo and, with
-saving on, saves it, and `record_map`, which may ask the robot for the map of a
-past clean and, with "Keep maps of past cleans" on, keeps it. Only
-[`control`](#roborock_dashboardcontrol) may change something on the vacuum, and
-only what its allowlist holds: the cleaning settings and the passes, a clean
-of the chosen rooms and a clean of drawn zones.
+connection; none needs an administrator. Most commands only read. Start,
+pause, resume and dock actions shown by the card use core's Home Assistant
+services instead of this websocket API. Saved photos and kept maps are changed
+by `photo_update`, `photo_delete`, `obstacle_photo` and `record_map`.
+[`control`](#roborock_dashboardcontrol) is the direct websocket control path; it
+may change only what its allowlist holds: the cleaning settings and passes, a
+clean of chosen rooms and a clean of drawn zones.
 [`read_cleaning`](#roborock_dashboardread_cleaning) asks the robot only for its
 cleaning sequence, which it reads and changes nothing.
 [`refresh`](#roborock_dashboardrefresh) asks core to read the vacuum once more:

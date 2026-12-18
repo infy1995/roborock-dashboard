@@ -7,8 +7,8 @@ For what the integration is and how to install it, see the
   when the timeline is read, robot support and the options.
 - [Automations](automations.md): example automations for finished cleans and
   the clean timeline, and a dashboard card for the last clean.
-- [Dashboard card](card.md): how to add it, what it shows and how it is
-  registered.
+- [Dashboard card](card.md): how to add it, what it shows, how it is registered,
+  and which vacuum controls it offers.
 - [Obstacle photos](photos.md): what is saved and when, where the pictures are
   (the card's Photos tab and the Media panel), favorites and delete, who can see
   them and how long they stay.
