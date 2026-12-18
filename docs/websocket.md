@@ -683,9 +683,11 @@ height from its top left corner (in any order), `repeat` the passes.
 The robot gets `app_zoned_clean` with one `[x1, y1, x2, y2, repeat]` for each
 zone, in its millimetres: the corners through the `frame` of `map_rooms`, with
 the robot's y growing upwards (the picture's downwards), each edge on the edge
-of the robot's 50 mm cells as the app computes it (one cell above the frame's
-place of a cell, which is that cell's lower edge), rounded to a whole cell half
-away from zero, so multiples of 50, the lower left corner first. `repeat` is as
+of the robot's 50 mm cells as the app's map plugin computes it (one cell above
+the frame's place of a cell, which is that cell's lower edge), rounded to a
+whole cell half away from zero, so multiples of 50, the lower left corner
+first. That formula is the older map plugin's; what the Saros app sends from
+its newer map view was not compared. `repeat` is as
 for [`rooms`](#rooms): 1 or 2 on a robot that keeps its passes, 1 to 3 on
 another, 1 in vac then mop when that is known. Nothing is read from the robot
 first. It is `refused` with these reasons, and sends nothing:

@@ -527,10 +527,11 @@ def _is_fraction(value: object) -> bool:
 
 
 def _to_cells(mm: float) -> int:
-    """Round a place in mm to whole 50 mm cells, as the app does.
+    """Round a place in mm to whole 50 mm cells, as the app's map plugin computes it.
 
-    The app rounds the place in cells half away from zero (JavaScript's
-    ``toFixed``) and sends that times 50.
+    That plugin rounds the place in cells half away from zero (JavaScript's
+    ``toFixed``) and takes that times 50. It is the older map plugin's formula,
+    not checked against what the Saros app sends.
     """
     cells = mm / MM_PER_CELL
     return int(math.copysign(math.floor(abs(cells) + 0.5), cells))
@@ -542,8 +543,8 @@ def _zone_cells(rooms: MapRooms, zone: list[float]) -> Box:
     The corners in any order. The frame of ``map_rooms`` gives the place of a
     cell (the library's ``to_img``: a cell's lower edge in the robot's y is the
     top edge of its pixel row), while a zone's edges are the edges of cells: as
-    the app computes them (``top + height - y`` in cells, compared with the app
-    plugin), one cell higher in y than the frame's place. Each edge is rounded
+    the app's map plugin computes them (``top + height - y`` in cells), one
+    cell higher in y than the frame's place. Each edge is rounded
     to whole cells; the robot's y grows upwards, the picture's downwards.
     """
     x1, y1, x2, y2 = zone

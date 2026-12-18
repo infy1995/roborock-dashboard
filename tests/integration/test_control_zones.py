@@ -88,7 +88,7 @@ DATA: dict[str, object] = {
 
 
 def app_zone(zone: list[float], repeat: int) -> list[int]:
-    """A zone as the Roborock app sends it (compared with the app plugin).
+    """A zone as the app's map plugin computes it (the older map plugin's formula).
 
     The app's rectangle on the map picture in cells (``x``, ``y`` from the top
     left, ``width``, ``height``), then ``left + x``, ``top + height - (y +
@@ -204,7 +204,7 @@ async def test_zones_are_sent_in_robot_mm_multiples_of_50_y_flipped(
             [[25200, 20150, 26200, 20750, 2], [26000, 20000, 27000, 20900, 2]],
         )
     ]
-    # The app's own formula gives the same.
+    # The app's map plugin's formula gives the same.
     assert docked.robot.sent == [APP_ZONES]
     # One read-back by core; no status read of ours first.
     assert docked.core.refreshes == 1
@@ -326,9 +326,27 @@ async def test_outside_the_map_is_refused(
     assert LINE.format("refused (outside_map: a zone on no room)") in caplog.messages
 
 
-def test_a_zone_that_reaches_one_row_of_a_room_goes() -> None:
-    # 0.4 of the height: 12 rows, the last two of them room 16 and 17.
-    assert build(DATA | {"zones": [[0.1, 0.0, 0.6, 0.4]]})
+def test_a_zone_whose_last_row_is_a_room_goes() -> None:
+    # 11/30 of the height: 11 rows, only the last of them rooms 16 and 17.
+    assert build(DATA | {"zones": [[0.1, 0.0, 0.6, 0.3667]]})
+    # One row less stops just above the rooms.
+    assert refusal(DATA | {"zones": [[0.1, 0.0, 0.6, 0.3333]]}) == (
+        "outside_map",
+        "a zone on no room",
+    )
+
+
+def test_a_zone_whose_first_row_is_a_room_goes() -> None:
+    # The rooms in the top 10 rows instead: a zone from row 9 to row 19 holds
+    # a room in its first row only.
+    above = dataclasses.replace(ROOMS, cells="q20r20" * 10 + "a800")
+
+    assert build(DATA | {"zones": [[0.1, 0.3, 0.6, 0.6667]]}, rooms=above)
+    # One row lower holds none.
+    assert refusal(DATA | {"zones": [[0.1, 0.3333, 0.6, 0.7]]}, rooms=above) == (
+        "outside_map",
+        "a zone on no room",
+    )
 
 
 def test_on_a_map_without_rooms_any_zone_on_the_picture_goes() -> None:

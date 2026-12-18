@@ -225,9 +225,11 @@ picture as the app's home screen does (compared with the app plugin):
 robot's mm. The request's zones are fractions of the picture; the frame of
 `map_rooms` (the same `ControlContext.rooms`) turns them into mm. The frame
 gives the place of a cell (the library's `to_img`), a zone's edges are the
-edges of cells: as the app computes them (`top + height - y` in cells), so one
-cell (50 mm) higher in the robot's y than the frame's place. Each edge is
-rounded to a whole cell half away from zero, as the app's `toFixed`, and the
+edges of cells: as the app's map plugin computes them (`top + height - y` in
+cells), so one cell (50 mm) higher in the robot's y than the frame's place.
+Each edge is rounded to a whole cell half away from zero, as the app's map
+plugin computes it (that formula is the older map plugin's; what the Saros app
+sends from its newer map view is not checked), and the
 corners go lower left first whatever order the card drew them in. The checks
 are those of `rooms` for the robot (`robot_busy`), the map and its grid
 (`map_changed`: the frame changes with the grid), the passes and custom mode
