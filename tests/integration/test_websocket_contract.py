@@ -10,6 +10,7 @@ examples where they are made (test_websocket*.py).
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 from collections.abc import Mapping
@@ -345,6 +346,9 @@ def test_the_cleaning_example_of_an_unknown_mode_is_what_the_integration_builds(
         seq_type=None,
     )
 
+    assert shown is not None
+    # The Saros 10R takes passes with a room clean (feature 114).
+    shown = dataclasses.replace(shown, rooms_take_passes=True)
     assert cleaning_payload(shown) == example["cleaning"]
 
 

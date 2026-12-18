@@ -755,7 +755,8 @@
        "modes": ["vac_and_mop", "mop", "vacuum", "custom"],
        "settings": [{"key": "fan", "current": 102, "options": [101, 102, 103, 104, 108]}, {"key": "passes", "current": null, "options": [1, 2]}],
        "passes_stored": false,
-       "editable": true
+       "editable": true,
+       "rooms_take_passes": true
       }
      }
     },
@@ -1079,7 +1080,8 @@
        "modes": ["vac_and_mop", "mop", "vacuum", "custom"],
        "settings": [{"key": "fan", "current": 102, "options": [101, 102, 103, 104, 108]}, {"key": "passes", "current": null, "options": [1, 2]}],
        "passes_stored": false,
-       "editable": true
+       "editable": true,
+       "rooms_take_passes": true
       }
      }
     },

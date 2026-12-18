@@ -299,6 +299,7 @@ function madeSettings(scenario: Scenario, mode: string | null, held: Held): Clea
     settings: SELF_SETTING_MODES.includes(mode ?? '') ? [] : settingsOf(mode, held, true),
     passes_stored: true,
     editable: scenario !== 'settings-readonly',
+    rooms_take_passes: true,
   };
 }
 const SELF_SETTING_MODES = ['smart_mode', 'custom'];

@@ -127,6 +127,7 @@ app plugin). Every value is the robot's own code; the card names them.
 | `settings` | list | The settings that can be changed in `mode`, each `{key, current, options}`; empty in SmartPlan and custom, which set them themselves. While `mode` is null on a robot with vac then mop and its values are those of Vac & Mop, the rows of Vac & Mop are sent for display only (the robot is in Vac & Mop or in vac then mop, its sequence not read yet): suction, water and route with their options, and the passes with no options. A [control](#roborock_dashboardcontrol) for a setting reads the cleaning sequence first; once the sequence is known, a value the setting does not offer is `not_offered`; if the sequence is still missing after that read, the control answers `refused` with `robot_busy`. On a robot with a mop, any other null mode has no rows; a vacuum-only robot may have a null mode with rows (fan and passes). |
 | `passes_stored` | boolean | Whether the robot keeps the passes. Where it does not, the card keeps them and sends them with a room or zone clean. |
 | `editable` | boolean | Whether a [control](#roborock_dashboardcontrol) may change them: true on every model, which goes by its own rules (the options above): the single settings as the app sends them on the Saros 10R, the mode buttons by the app's and the library's rules. Only the Saros 10R was checked on a real robot; other models are unverified live. |
+| `rooms_take_passes` | boolean | Whether a clean of chosen [rooms](#rooms) takes passes (robot feature 114). Without it the robot cleans each room once. |
 
 Each item of `settings`:
 
@@ -717,7 +718,7 @@ not counted in the 2 seconds between controls. A change is also pushed to the
 live subscribers.
 
 ```json
-{"read": "ok", "cleaning": {"mode": "smart_mode", "modes": ["smart_mode", "vac_then_mop", "vac_and_mop", "mop", "vacuum", "custom"], "settings": [], "passes_stored": true, "editable": true}}
+{"read": "ok", "cleaning": {"mode": "smart_mode", "modes": ["smart_mode", "vac_then_mop", "vac_and_mop", "mop", "vacuum", "custom"], "settings": [], "passes_stored": true, "editable": true, "rooms_take_passes": true}}
 ```
 
 `cleaning` is as in the [live payload](#cleaning-settings); `read` is one of:

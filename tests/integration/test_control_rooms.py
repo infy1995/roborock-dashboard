@@ -41,6 +41,7 @@ from custom_components.roborock_dashboard.source import (
     ControlFeatures,
     ControlTimeout,
 )
+from custom_components.roborock_dashboard.websocket import cleaning_payload
 from tests.live_helpers import set_update_success
 from tests.parsing.test_clean_modes import SAROS_10R
 from tests.photo_robot import SHORT, Setup
@@ -166,10 +167,7 @@ async def test_with_114_the_order_and_passes_are_sent(
     # One read-back by core; no status read of ours first.
     assert docked.core.refreshes == 1
     assert "sequence" not in docked.robot.requests
-    assert (
-        LINE.format("2 room(s), 2 pass(es) (feature 114)")
-        in caplog.messages
-    )
+    assert LINE.format("2 room(s), 2 pass(es) (feature 114)") in caplog.messages
     assert LINE.format("sent (app_segment_clean)") in caplog.messages
     assert LINE.format("ok") in caplog.messages
     assert LINE.format("read back asked") in caplog.messages
@@ -217,6 +215,23 @@ async def test_the_passes_of_a_room_clean_are_not_the_robot_s_setting(
     assert cleaning is not None
     passes = next(s for s in cleaning.settings if s.key == "passes")
     assert passes.current == 1
+
+
+async def test_the_live_cleaning_says_whether_rooms_take_passes(
+    docked: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The card sends passes with a room clean only with feature 114.
+    for takes in (False, True):
+        docked.robot.control_features = features(order=takes)
+        await docked.poll(DOCKED)
+        await docked.poll(DOCKED)
+
+        cleaning = docked.manager.live.cleaning
+        assert cleaning is not None
+        assert cleaning_payload(cleaning)["rooms_take_passes"] is takes
+        # Logged on change only.
+        line = f"Room cleans of {SHORT} take passes: {takes}"
+        assert caplog.messages.count(line) == 1
 
 
 def test_the_values_of_a_control_come_from_the_setting_commands_only() -> None:

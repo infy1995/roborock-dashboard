@@ -293,6 +293,7 @@ def cleaning_payload(cleaning: CleaningSettings | None) -> dict[str, Any] | None
         ],
         "passes_stored": cleaning.passes_stored,
         "editable": cleaning.editable,
+        "rooms_take_passes": cleaning.rooms_take_passes,
     }
 
 

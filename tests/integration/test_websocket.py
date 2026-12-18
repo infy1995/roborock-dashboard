@@ -604,7 +604,8 @@ async def test_live_websocket_fixtures_match_manager_payload(
         seq_type=1,
     )
     assert vac_then_mop is not None
-    manager.live.cleaning = vac_then_mop
+    # A robot whose room clean takes passes (feature 114), as the Saros 10R.
+    manager.live.cleaning = dataclasses.replace(vac_then_mop, rooms_take_passes=True)
 
     client = await hass_ws_client(hass)
     await client.send_json_auto_id(
@@ -637,17 +638,18 @@ async def test_live_websocket_fixtures_match_manager_payload(
 
     # Vac and mop values and the cleaning sequence not read yet: the rows of
     # Vac & Mop without a mode, the passes without options.
+    unknown = get_cleaning_settings(
+        SAROS_10R,
+        "",
+        fan_power=104,
+        water_box_mode=225,
+        mop_mode=300,
+        repeat=1,
+        seq_type=None,
+    )
+    assert unknown is not None
     manager.live = dataclasses.replace(
-        manager.live,
-        cleaning=get_cleaning_settings(
-            SAROS_10R,
-            "",
-            fan_power=104,
-            water_box_mode=225,
-            mop_mode=300,
-            repeat=1,
-            seq_type=None,
-        ),
+        manager.live, cleaning=dataclasses.replace(unknown, rooms_take_passes=True)
     )
     await client.send_json_auto_id(
         {"type": "roborock_dashboard/live", "entity_id": vacuum_id}

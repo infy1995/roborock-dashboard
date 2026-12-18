@@ -819,6 +819,7 @@ describe('useControls: the settings', () => {
     ],
     passes_stored: true,
     editable: true,
+    rooms_take_passes: true,
     ...more,
   });
   const withFan = (current: number) =>

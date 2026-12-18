@@ -76,6 +76,11 @@ export interface CleaningPayload {
    * the rows as values only, without a chevron and without a choice.
    */
   editable: boolean;
+  /**
+   * Whether a clean of chosen rooms carries passes (robot feature 114);
+   * without it the robot cleans each room once.
+   */
+  rooms_take_passes: boolean;
 }
 
 /** One obstacle on the picture of the current map. */

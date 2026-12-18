@@ -39,6 +39,7 @@ function saros(more: Partial<CleaningPayload> = {}): CleaningPayload {
     ],
     passes_stored: true,
     editable: true,
+    rooms_take_passes: true,
     ...more,
   };
 }
