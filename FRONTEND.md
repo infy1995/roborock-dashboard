@@ -733,11 +733,12 @@ are the rules of the controls, which the pull requests that add them keep; where
   (`ringRoom` of `data/map-rooms.ts`). No ring when the sensor has no name,
   when two rooms of the map have that name or when it is not a room of the
   clean; the hint then drops the ring's words. The ring is an outline of the
-  room's cells (`roomOutline`), drawn with a stroke that keeps its width at
-  every zoom. It is read-only: no names, no focus, no tap (pins keep theirs).
-  The choice in Rooms wins over it while both could show (the choice is only
-  offered with Clean, so this holds only for a moment, while core's state and
-  the live payload disagree). Its words are
+  room's cells (`roomOutline`), drawn with a stroke of a fixed width on screen
+  (`vector-effect: non-scaling-stroke`), however much the map scales the grid.
+  It is read-only: no names, no focus, no tap (pins keep theirs). While
+  `task_rooms` is not empty no choice is drawn on the map, also when Clean
+  comes back during the clean (dock work, a recharge on the dock) with Rooms
+  chosen; the choice comes back once the clean's rooms are gone. Its words are
   logged on change, without names or ids.
 
 ## Checking

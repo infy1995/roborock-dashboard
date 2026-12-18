@@ -194,14 +194,17 @@ function NowZones(
       />
     ) : null;
 
-  // In Rooms, while Clean is offered, the rooms stand on the map and a tap chooses one.
+  // While a room clean is open (also paused, or back on the dock mid-clean), its
+  // rooms stand out on the map, read-only, on the grid of the same map (the
+  // integration gives them only for it), and no choice is drawn over them.
   const controls = data.controls;
-  const choosing =
-    controls && controls.buttons.main?.kind === 'clean' && controls.rooms.area === 'rooms' ? controls : null;
-  // While a room clean runs, its rooms stand out on the map, read-only, on the
-  // grid of the same map (the integration gives them only for it).
   const taskRooms = live.task_rooms ?? [];
-  const taskGrid = !choosing && taskRooms.length > 0 ? (controls?.rooms.grid ?? null) : null;
+  const taskGrid = taskRooms.length > 0 ? (controls?.rooms.grid ?? null) : null;
+  // Else in Rooms, while Clean is offered, the rooms stand on the map and a tap chooses one.
+  const choosing =
+    taskRooms.length === 0 && controls && controls.buttons.main?.kind === 'clean' && controls.rooms.area === 'rooms'
+      ? controls
+      : null;
   const ring = taskGrid ? ringRoom(taskRooms, live.rooms, data.facts.currentRoom) : null;
   const taskSaid = !taskGrid
     ? 'none'

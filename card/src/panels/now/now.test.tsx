@@ -1015,9 +1015,13 @@ describe('the controls in Now', () => {
         currentRoom: string | null = 'Hallway',
         rooms = roomChoice({ grid }),
         state = 'cleaning',
+        robot: string | null = null,
       ) {
         const facts = { ...noFacts(), currentRoom };
-        const { root } = await show({ ...withControls(state, null, rooms), facts, mapPicture: () => picture, live: ready(live) }, {}, 'en', { form: 'wide' });
+        const base = withControls(state, null, rooms);
+        // The robot's own state, with the clean open (dock work, a recharge).
+        const controls = { ...base.controls!, buttons: controlState(state, { state: robot, active: true }) };
+        const { root } = await show({ ...base, controls, facts, mapPicture: () => picture, live: ready(live) }, {}, 'en', { form: 'wide' });
         await act(() => {
           const img = root.querySelector<HTMLImageElement>('img.map')!;
           Object.defineProperty(img, 'naturalWidth', { value: 400, configurable: true });
@@ -1066,7 +1070,7 @@ describe('the controls in Now', () => {
         }
       });
 
-      it('dims nothing without rooms of the clean, the grid, or while rooms are being chosen', async () => {
+      it('dims nothing without rooms of the clean or the grid', async () => {
         for (const root of [
           await during(roomClean(null)),
           await during(roomClean([])),
@@ -1074,11 +1078,24 @@ describe('the controls in Now', () => {
         ]) {
           expect(root.querySelector('.map-rooms-dim, .map-room-ring, .map-hint')).toBeNull();
         }
-        // Where Clean is offered and Rooms chosen, the choice wins: its names, no ring.
+      });
+
+      it('shows the rooms of the clean, not the choice, when Clean comes back mid-clean with Rooms chosen', async () => {
+        const chosen = roomChoice({ grid, area: 'rooms', names: NAMES });
+        // On the dock to recharge (core says docked), and washing the mop on the way.
+        for (const [state, robot] of [['docked', 'charging'], ['docked', 'washing_the_mop']] as const) {
+          const root = await during(roomClean(), 'Hallway', chosen, state, robot);
+          expect(ring(root)).toBe('3');
+          expect(root.querySelector('.map-room')).toBeNull();
+          expect(texts(root, '.map-hint')).toEqual(['The rooms of this clean; the ring is the room cleaned now; read-only']);
+          document.body.replaceChildren();
+        }
+        // Once the clean's rooms are gone the choice is back.
         vi.mocked(console.debug).mockClear();
-        const choosing = await during(roomClean(), 'Hallway', roomChoice({ grid, area: 'rooms', names: NAMES }), 'docked');
-        expect(choosing.querySelector('.map-room-ring')).toBeNull();
-        expect(texts(choosing, '.map-hint')).toEqual(['Tap rooms to choose them']);
+        const after = await during(roomClean(null), 'Hallway', chosen, 'docked');
+        expect(after.querySelector('.map-room-ring')).toBeNull();
+        expect(after.querySelectorAll('.map-room').length).toBeGreaterThan(0);
+        expect(texts(after, '.map-hint')).toEqual(['Tap rooms to choose them']);
         expect(lines()).toContain('roborock-dashboard-card: the rooms of the clean on the map: %s none');
       });
     });

@@ -37,8 +37,8 @@ changes bump the minor version.
   the taps does not count, as in the Roborock app, which sends the same command.
   A change of the map or of its rooms clears the choice.
 - **A room clean shows its rooms on the map.** While the vacuum cleans chosen
-  rooms, also a clean started in the Roborock app, Now's map dims the other
-  rooms and rings the room the vacuum is in, as the core Roborock
+  rooms, Now's map dims the rooms that are not among those the robot reports
+  for the clean and rings the room the vacuum is in, as the core Roborock
   integration's current room sensor names it. Nothing dims for a whole-home,
   zone or spot clean.
 

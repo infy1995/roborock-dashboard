@@ -275,14 +275,16 @@ steps stay open.
   it follows the newest step, and its title stays in place.
 - "Before that" (the cleans before this one), the parts and the totals stay
   while the vacuum cleans; see [Parts, Dock and totals](#parts-dock-and-totals).
-- During a clean of chosen rooms, also one started in the Roborock app and
-  while it is paused, the map dims the rooms that are not part of it and rings
+- During a clean of chosen rooms, also while it is paused, the map dims the
+  rooms that are not among the rooms the robot reports for the clean and rings
   the room the vacuum is in, with the line "The rooms of this clean; the ring
   is the room cleaned now; read-only". Nothing on it can be tapped but the
-  obstacles. The ring follows the name the core Roborock integration's current
-  room sensor gives: it is the vacuum's position on the map, which may lag a
-  map refresh, while the state names the room of the clean's current step, so
-  the two may differ for a moment. There is no ring when that sensor is off or
+  obstacles, and no choice of rooms is drawn, also when Clean comes back
+  during the clean (a mop wash, a recharge on the dock). The ring follows the
+  name the core Roborock integration's current room sensor gives: it is the
+  vacuum's position on the map, which may lag a map refresh, while the state
+  names the room of the clean's current step, so the two may differ for a
+  moment. There is no ring when that sensor is off or
   unknown, when two rooms of the map have its name (rename one in the app) or
   when the vacuum is in a room outside the clean; the line then reads "The
   rooms of this clean; read-only". Nothing dims for a whole-home, zone or spot

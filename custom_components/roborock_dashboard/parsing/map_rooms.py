@@ -236,7 +236,7 @@ def read_selected_rooms(data: bytes) -> frozenset[int]:
     """Return the rooms of the robot's task in a map file's bytes (block 11).
 
     A set: the block names the rooms of a room clean, not the order in which
-    they are cleaned. None without the block. Raises ``MapRoomsError``
+    they are cleaned. An empty set without the block. Raises ``MapRoomsError``
     (``unreadable``: not a map file, or a block that is no list of rooms).
     """
     try:

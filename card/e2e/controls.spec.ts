@@ -284,7 +284,7 @@ test('a room clean dims the other rooms on the map and rings the room the robot 
       dim: box('canvas.map-rooms-dim').toJSON() as DOMRect,
       ring: box('svg.map-room-ring').toJSON() as DOMRect,
       path: line.getBoundingClientRect().toJSON() as DOMRect,
-      stroke: getComputedStyle(line).strokeWidth,
+      colour: getComputedStyle(line).stroke.match(/\d+/g)!.slice(0, 3).map(Number),
       dimmed,
       cells: canvas.width * canvas.height,
     };
@@ -295,12 +295,36 @@ test('a room clean dims the other rooms on the map and rings the room the robot 
       expect(Math.abs(layer[side] - drawing.img[side]), side).toBeLessThanOrEqual(1);
     }
   }
-  // Some cells are dimmed, not all; the ring is inside the picture and a few
-  // pixels wide whatever the size of the map.
+  // Some cells are dimmed, not all; the ring is inside the picture.
   expect(drawing.dimmed).toBeGreaterThan(0);
   expect(drawing.dimmed).toBeLessThan(drawing.cells);
   expect(drawing.path.width).toBeGreaterThan(10);
   expect(drawing.path.x).toBeGreaterThanOrEqual(drawing.img.x);
   expect(drawing.path.x + drawing.path.width).toBeLessThanOrEqual(drawing.img.x + drawing.img.width);
-  expect(drawing.stroke).toBe('3px');
+  // The line is drawn about 3 px wide on screen, not 3 units of the grid, which
+  // the map scales up: the pixels of the line's colour across its top edge, in
+  // a column at a quarter of its width (clear of the robot's icon).
+  const x = Math.round(drawing.path.x + drawing.path.width / 4);
+  const y = Math.round(drawing.path.y);
+  const shot = await page.screenshot({ clip: { x, y: y - 15, width: 1, height: 30 } });
+  const primary = await page.evaluate(async ([data, [r, g, b]]) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    let count = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (Math.abs(pixels[i] - r) + Math.abs(pixels[i + 1] - g) + Math.abs(pixels[i + 2] - b) < 30) {
+        count += 1;
+      }
+    }
+    return count;
+  }, [shot.toString('base64'), drawing.colour] as const);
+  expect(primary).toBeGreaterThanOrEqual(2);
+  expect(primary).toBeLessThanOrEqual(5);
 });

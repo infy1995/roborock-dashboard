@@ -366,9 +366,10 @@ the last result; the live payload carries only its `version`
 version changes (`card/src/data/map-rooms.ts`), for the room choice on the map. A rotated map, no map flag or bytes, or bytes without a usable
 grid give none (logged on change, with the reason).
 
-The rooms of a room clean that runs (`task_rooms` of the live payload) come
-from the same bytes, read together with the grid (`read_selected_rooms`, block
-11 of the map file: a set of room numbers, not the order of the clean), so they
+The rooms the robot reports for a room clean that runs (`task_rooms` of the
+live payload) come from the same bytes, read together with the grid
+(`read_selected_rooms`, block 11 of the map file, treated as a set of room
+numbers, not the order of the clean; not yet checked on a live robot), so they
 are always of the grid's map. They are given only while core's status says a
 room clean runs (`in_cleaning` 3, paused or recharging included: the block may
 linger after the clean and says nothing of the kind of clean), sorted, without
@@ -377,6 +378,8 @@ change). The card dims the other rooms of the map with them and rings the
 room whose name equals the state of core's `current_room` sensor
 (`TaskRoomLayer` of `card/src/ui/room-choice.tsx`, `ringRoom` of
 `card/src/data/map-rooms.ts`, the sensor read in `card/src/data/facts.ts`).
+While the list is not empty the card draws no choice of rooms on the map, also
+when Clean comes back during the clean (dock work, a recharge on the dock).
 
 Reads go directly through core's library (`properties_api.command.send`, which
 returns the device's answer), not through the service `vacuum.send_command`,

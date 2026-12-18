@@ -340,11 +340,11 @@ def test_the_payload_of_no_rooms_is_null() -> None:
     assert map_rooms_payload(None) is None
 
 
-def with_task(*rooms: int) -> bytes:
+def with_task(*rooms: int, cells: bytes = CELLS) -> bytes:
     """The map of ``the_file`` with block 11: the rooms of a room clean."""
     return map_file(
         block(1, le(2600, 4) + le(3100, 4) + le(90, 4)),
-        grid_block(WIDTH, HEIGHT, CELLS, origin=(TOP, LEFT)),
+        grid_block(WIDTH, HEIGHT, cells, origin=(TOP, LEFT)),
         block(11, bytes(rooms)),
     )
 
@@ -394,6 +394,15 @@ async def test_the_rooms_of_the_task_are_only_rooms_of_the_grid(
 
     hold(api, with_task(9))
     assert task_rooms_now(manager) is None
+
+
+async def test_the_rooms_of_the_task_are_sorted(hass: HomeAssistant) -> None:
+    # Room 3 of the grid becomes room 16 (cell value 16 * 8 + 7). A set of
+    # {16, 1} iterates 16 first, so only the sorting gives 1, 16.
+    cells = CELLS.replace(bytes([31]), bytes([135]))
+    manager, _ = task_manager(hass, with_task(16, 1, cells=cells), ROOM_CLEAN)
+
+    assert task_rooms_now(manager) == (1, 16)
 
 
 async def test_without_block_11_a_room_clean_has_no_rooms(hass: HomeAssistant) -> None:
