@@ -2,63 +2,77 @@
 
 # Roborock Dashboard
 
+**See what your Roborock is doing right now, what it did before, and control it from the same card.**
+
 A Home Assistant custom integration and dashboard card for your Roborock
 vacuums, built on the core Roborock integration. It adds the clean history and
 the live clean timeline as entities, plus a card with **Now**, **History** and
-**Photos** views, optional saved obstacle photos and kept maps of past cleans.
-The card can also control the vacuum, but only when you tap. There is no account
-or connection of its own.
+**Photos** views. There is no account or connection of its own.
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/card-now-wide-dark.png"><img alt="The Now view in the wide layout during a clean: chosen rooms on the map, the controls, the timeline and the parts" src="docs/images/card-now-wide-light.png"></picture></p>
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/card-now-phone-dark.png"><img alt="The same view on a phone" src="docs/images/card-now-phone-light.png" width="390"></picture></p>
+
+*The wide layout and the phone layout of the card, on made-up demo data.*
 
 ## What you get
 
-- **Entities** for every vacuum: events for a finished clean and for each step of
-  a live clean, and sensors for the latest step.
-- **The card**: the current or last clean with its timeline, map, dock and
-  totals; past cleans with their details and maps; start, pause and dock
-  controls, cleaning settings, and room or zone cleaning chosen on the map.
-- **Obstacle photos** saved from the robot's camera, with favorites and delete.
+- **A live clean.** The map with the rooms being cleaned, the progress, the
+  timeline of every step (mop washes included), the dock and the parts.
+- **Every past clean.** Area, time, how it started and its steps, with the map
+  of that clean and the obstacles the robot found.
+- **Obstacle photos.** If your robot takes them, they are saved in Home Assistant
+  by kind and day, with favorites and delete.
+- **Control on the map.** On supported robots: start, pause and send the vacuum
+  to the dock, change suction, water, route and passes, and clean rooms or drawn
+  zones.
+- **Entities for automations.** Events for a finished clean and for each step of
+  a live clean, and a sensor for the latest step.
 
-## Requirements
+## Safe to try
 
-- Home Assistant 2026.12.0 or newer, with the core Roborock integration set up.
-- A vacuum that uses the Roborock V1 protocol. The live timeline needs support
-  from the robot; it is verified on a Roborock Saros 10R.
+The integration changes something on a vacuum only when a signed-in user taps a
+control, and only what its allowlist holds. Nothing happens on a timer, a reload
+or a retry. It uses core's connection, so there is no second login and no
+credential of its own. History, photos and maps stay in your Home Assistant. To
+use the card for watching only, set `controls: false` and all controls are
+hidden.
 
-## Installation
+## Get started
 
 1. In the Marketplace built into Home Assistant, add a custom repository:
    `https://github.com/infy1995/roborock-dashboard`, category **Integration**.
-2. Download and set up **Roborock Dashboard**.
-
-A first download needs no restart; after an update Home Assistant may ask for
-one. Inclusion in the default HACS catalog is not planned yet.
-
-[![Open your Home Assistant instance and open a repository inside the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=infy1995&repository=roborock-dashboard&category=integration)
-
-## Setup
-
-Go to **Settings > Devices & services > Add integration** and choose
-**Roborock Dashboard**. Retention, obstacle photos and kept maps are set in
-**Configure** (defaults: 30 past cleans, photos for 7 days, maps of past cleans
-kept).
-
-The integration registers the card. Add **Roborock Dashboard** from the card
-picker, or use YAML; `controls: false` hides all vacuum controls:
+2. Download **Roborock Dashboard**, then go to **Settings > Devices & services >
+   Add integration** and choose it. A first download needs no restart; after an
+   update Home Assistant may ask for one.
+3. Add the card from the card picker, or in YAML (`controls` is optional):
 
 ```yaml
 type: custom:roborock-dashboard-card
 entity: vacuum.my_vacuum
-controls: false  # optional
+controls: false
 ```
+
+[![Open your Home Assistant instance and open a repository inside the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=infy1995&repository=roborock-dashboard&category=integration)
+
+Retention, obstacle photos and kept maps are set in **Configure** on the
+integration (defaults: 30 past cleans, photos for 7 days, maps of past cleans
+kept). Inclusion in the default HACS catalog is not planned yet.
+
+## Requirements
+
+- Home Assistant 2026.12 or newer.
+- The core Roborock integration, set up.
+- A vacuum that uses the Roborock V1 protocol. The live timeline needs support
+  from the robot; it is verified on a Roborock Saros 10R only.
 
 ## Privacy
 
 The integration reads core's data and, over core's own connection, asks the robot
 for the live timeline and the records. Clean history and, if enabled, obstacle
-photos and maps of past cleans are kept in Home Assistant and its backups. Photos
-are camera pictures of your home. No token or credential is stored, and no
-service of its own is contacted. It changes something on a vacuum only on a
-signed-in user's request.
+photos (camera pictures of your home) and maps of past cleans are kept in Home
+Assistant and its backups. No token or credential is stored, and no service of
+its own is contacted.
 
 ## Documentation
 
