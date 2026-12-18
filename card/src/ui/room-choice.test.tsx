@@ -383,7 +383,7 @@ describe('the rooms on the map', () => {
     await act(async () => {});
     expect(target.querySelector('.map-room')).toBeNull();
     expect(document.activeElement).toBe(tab('rooms'));
-    expect(said()).toContain('roborock-dashboard-card: rooms: the focused room went; the focus moves on');
+    expect(said()).toContain('roborock-dashboard-card: rooms: the focused room went; the focus goes to %s Rooms');
     // The names come back; the focus on Whole home stays when they go again.
     await show({ rooms: ready() });
     tab('whole').focus();

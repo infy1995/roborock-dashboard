@@ -1,3 +1,4 @@
+import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import history from '../../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../../tests/fixtures/websocket/live_active.json';
@@ -963,6 +964,27 @@ describe('the controls in Now', () => {
     it('has no hint and no names in Rooms while the rooms of the map are not known', async () => {
       const root = await withMap(withControls('docked', null, inRooms({ grid: null })));
       expect(root.querySelector('.map-hint, .map-room, .map-rooms-dim')).toBeNull();
+    });
+
+    it('gives the focus of a room name that goes to Rooms, else the Clean section, never the page', async () => {
+      const rerender = (root: HTMLElement, data: Partial<DashboardData>) =>
+        act(() => render(element({ ...data, mapPicture: () => picture, live: ready(idle) }, {}, 'en', { form: 'wide' }), root));
+      // The rooms are lost: Rooms is there and takes it, before the Clean section.
+      const root = await withMap(withControls('docked', null, inRooms()));
+      root.querySelector<HTMLElement>('.map-room')!.focus();
+      await rerender(root, withControls('docked', null, inRooms({ grid: null })));
+      await act(async () => {});
+      expect(document.activeElement).toBe(root.querySelector('.clean-tab[data-area="rooms"]'));
+      // A clean started: no What to clean, no names, a map that is not zoomed. (One card
+      // on the page: a card looks in its own shadow root.)
+      document.body.replaceChildren();
+      const other = await withMap(withControls('docked', null, inRooms()));
+      other.querySelector<HTMLElement>('.map-room')!.focus();
+      await rerender(other, withControls('cleaning', null, inRooms()));
+      await act(async () => {});
+      expect(other.querySelector('.clean-tab, .map-room')).toBeNull();
+      expect(document.activeElement).not.toBe(document.body);
+      expect(document.activeElement).toBe(other.querySelector('.part-controls'));
     });
 
     it('takes no tap on the map while the settings wait', async () => {

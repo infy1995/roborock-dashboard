@@ -238,7 +238,6 @@ function Frame({
   // view has changed its size since, which alone changes nothing stored.
   const store = () => writeZoom(memory, entity, readZoom(memory, entity));
   useZoomGestures(view, current, set, store, fixed, room, !!onTap);
-  // Where the last press began, to tell a tap from a drag.
   // Where the last press began, and whether it ever strayed (also one that came back).
   const pressed = useRef<{ x: number; y: number; strayed: boolean } | null>(null);
   const onClick = (event: MouseEvent) => {

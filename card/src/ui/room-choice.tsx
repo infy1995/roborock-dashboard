@@ -16,6 +16,7 @@ import {
 import type { CleaningPayload } from '../data/types';
 import { roomName } from '../format/labels';
 import type { Translate } from '../i18n';
+import { focusFirstIfLost } from './focus';
 import { Icon } from './icon';
 import { spotStyle, type OverlayPlace } from './map-picture';
 
@@ -314,11 +315,30 @@ export function RoomLayer({
 }
 
 /**
+ * Where the focus of a room's name that went goes, in this order: Rooms of What
+ * to clean (each of its places, one of which a form hides), else the Clean
+ * section, else the map, which hold it while out of the tab order (`tabIndex`
+ * -1, as a section the focus moves to elsewhere).
+ */
+function fallbacks(root: Document | ShadowRoot): (HTMLElement | null)[] {
+  const held = (element: HTMLElement | null) => {
+    if (element && !element.hasAttribute('tabindex')) {
+      element.tabIndex = -1;
+    }
+    return element;
+  };
+  return [
+    ...root.querySelectorAll<HTMLElement>('.clean-tab[data-area="rooms"]'),
+    held(root.querySelector<HTMLElement>('.part-controls')),
+    held(root.querySelector<HTMLElement>('.map-view')),
+  ];
+}
+
+/**
  * The button of a room's name: its name whole as its label, also where it is
  * cut, and a check before it when chosen. When it goes while it has the focus
- * (the rooms were lost, or the map no longer shows them), the focus goes to
- * Rooms of What to clean, or else to the map, instead of to nothing; a focus
- * elsewhere stays where it is.
+ * (the rooms were lost, or the map no longer shows them), the focus goes on
+ * (`fallbacks`) instead of to the page; a focus elsewhere stays where it is.
  */
 function RoomName({
   id,
@@ -347,9 +367,11 @@ function RoomName({
       }
       // Once the button is gone: it still has the focus while it goes.
       queueMicrotask(() => {
-        const next = root.querySelector<HTMLElement>('.clean-tab[data-area="rooms"], .map-view');
-        console.debug('roborock-dashboard-card: rooms: the focused room went; the focus moves on');
-        next?.focus();
+        const next = focusFirstIfLost(fallbacks(root));
+        console.debug(
+          'roborock-dashboard-card: rooms: the focused room went; the focus goes to %s',
+          next ? (next.dataset.area ? 'Rooms' : next.classList.contains('map-view') ? 'the map' : 'the Clean section') : 'nothing',
+        );
       });
     };
   }, []);

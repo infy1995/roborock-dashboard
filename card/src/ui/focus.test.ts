@@ -1,4 +1,4 @@
-import { focusIfLost, holdsFocus } from './focus';
+import { focusFirstIfLost, focusIfLost, holdsFocus } from './focus';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -10,6 +10,27 @@ describe('focusIfLost', () => {
     expect(document.activeElement).toBe(a);
     expect(focusIfLost(b)).toBe(false);
     expect(document.activeElement).toBe(a);
+  });
+});
+
+describe('focusFirstIfLost', () => {
+  it('gives a lost focus to the first candidate that takes it, in their order', () => {
+    // A div without tabindex cannot take the focus: it is passed over.
+    document.body.innerHTML = '<div id="no"></div><button id="a"></button><button id="b"></button>';
+    const [no, a, b] = ['no', 'a', 'b'].map((id) => document.getElementById(id)!);
+    expect(focusFirstIfLost([null, no, a, b])).toBe(a);
+    expect(document.activeElement).toBe(a);
+  });
+
+  it('leaves a focus that is elsewhere, and says when none took it', () => {
+    document.body.innerHTML = '<button id="a"></button><button id="b"></button><div id="no"></div>';
+    const [a, b, no] = ['a', 'b', 'no'].map((id) => document.getElementById(id)!);
+    b.focus();
+    expect(focusFirstIfLost([a])).toBeNull();
+    expect(document.activeElement).toBe(b);
+    b.blur();
+    expect(focusFirstIfLost([no, undefined])).toBeNull();
+    expect(document.activeElement).toBe(document.body);
   });
 });
 

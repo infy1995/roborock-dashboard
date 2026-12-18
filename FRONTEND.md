@@ -703,10 +703,13 @@ are the rules of the controls, which the pull requests that add them keep; where
   the grid of the live version, so that no drawing has an older grid's rooms as
   what Clean sends. A name, its padding and check included, is never wider than
   the gap to the next name on its line, however close they are (an ellipsis
-  cuts it, down to nothing; its label stays whole): names never overlap. The
+  cuts it, down to nothing; its label stays whole): names never overlap. A name
+  of two rooms on almost one spot may so be cut to nothing, the accepted trade
+  of a name that cannot be read against two drawn over each other. The
   pins stand over the names (`.map-spot` places both) and take a tap first. A
-  name that goes while it has the focus gives it to Rooms of What to clean (or
-  the map), never to the page. Clean of chosen rooms waits for the card's read
+  name that goes while it has the focus gives it, in this order, to Rooms of
+  What to clean, else the Clean section, else the map (both held with
+  `tabIndex` -1, `focusFirstIfLost` of `ui/focus.ts`), never to the page. Clean of chosen rooms waits for the card's read
   of the cleaning settings in flight, as a setting does, and then sends the
   rooms as they are, or nothing if the state changed or none is chosen. A
   `refused map_changed` clears only a choice made on the version that was sent.
@@ -715,8 +718,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   While the rooms of the map are not known Rooms is dimmed (`aria-disabled`)
   with the line "The rooms of the map are not known yet". There is no list or
   chip of rooms beside the map. The card asks `map_rooms` when it first shows
-  the controls (also when they turn on), on every reconnect and when
-  `map_rooms_version` changes, never on a timer; a grid whose version is not the
+  the controls (also when they turn on), on every reconnect, when it switches
+  to another vacuum and when `map_rooms_version` changes, never on a timer; a grid whose version is not the
   live one is not used. Clean of chosen rooms sends the map flag, the
   version and the ids, and the passes only where the live payload says the
   rooms take them (`rooms_take_passes`) and the mode is not vac then mop;

@@ -256,7 +256,9 @@ redraws a board only for a state it adds.
   name on its line (the board has room for whole names), the pins stand over
   the names and take their taps, the hint reads "Tap rooms to choose them"
   and a chosen room has a check instead of the board's order number (C11b),
-  and What to clean has no Zones. Zones draws the zones on the map in its
+  and What to clean has no Zones. Two names on almost one spot are cut,
+  down to nothing where the gap leaves no room (their labels stay whole), so
+  that they never overlap; no board shows a cut-down name. Zones draws the zones on the map in its
   place on wide and medium screens (`now-docked-zones-wide`); on a phone the
   map in the tab shows them read-only with Edit zones, which opens the map full
   screen to draw them (`now-zones-fullscreen-phone`).

@@ -1332,6 +1332,17 @@ describe('useControls: Clean of the chosen rooms', () => {
     expect(JSON.stringify(debug.mock.calls)).toContain('control clean: waits for the cleaning read');
   });
 
+  it('sends nothing after the read when the card went meanwhile', async () => {
+    let settle!: () => void;
+    const read = new Promise<void>((resolve) => (settle = resolve));
+    const root = await mount(<RoomsProbe target={() => ROOMS} reading={() => read} />);
+    await press('clean');
+    await act(() => render(null, root));
+    await act(async () => settle());
+    await flush();
+    expect(ws.calls).toHaveLength(0);
+  });
+
   it.each([
     ['the rooms were taken back', 'docked', 'none'],
     ['the vacuum started cleaning', 'cleaning', 'rooms'],
