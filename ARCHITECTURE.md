@@ -395,6 +395,10 @@ places as sent, by the same rounding to cells; the choice of
 with the grid). A rotated map, no map flag or bytes, or bytes without a usable
 grid give none (logged on change, with the reason).
 
+Until the robot's rooms come, the card shows the rooms a tap on Clean sent as
+the clean's (`useStartingRooms` of `card/src/ui/room-choice.tsx`, display only,
+in memory, gone on a refusal, another grid or vacuum, a reconnect, the end of
+the clean, or 60 s after an accepted call with no clean open).
 The rooms the robot reports for a room clean that runs (`task_rooms` of the
 live payload) come from the same bytes, read together with the grid
 (`read_selected_rooms`, block 11 of the map file, treated as a set of room

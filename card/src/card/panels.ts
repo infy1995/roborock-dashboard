@@ -37,6 +37,8 @@ export type PanelControls = Controls & {
   askMode(): void;
   /** What Clean cleans: the whole home or the rooms chosen on the map. */
   rooms: RoomChoice;
+  /** The rooms a tap on Clean sent, until the robot's own come (`useStartingRooms`). */
+  starting: readonly number[];
 };
 
 export type PanelId = 'now' | 'history' | 'photos';

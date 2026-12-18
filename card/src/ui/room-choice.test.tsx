@@ -1,11 +1,11 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import commands from '../../../tests/fixtures/websocket/commands.json';
-import { gridOf, roomOutline, type MapRoomsState } from '../data/map-rooms';
+import { gridOf, roomOutline, roomsCall, type MapRoomsState } from '../data/map-rooms';
 import type { CleaningPayload, MapRoomsPayload } from '../data/types';
 import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
-import { EMPTY_ZONE, HOUSE, ROOM_ZONE, THIN_ZONE } from '../testing/zones';
+import { EMPTY_ZONE, HOUSE, houseGrid, ROOM_ZONE, THIN_ZONE } from '../testing/zones';
 import type { OverlayPlace } from './map-picture';
 import type { CleanTarget } from '../data/controls';
 import {
@@ -17,8 +17,12 @@ import {
   RoomTabs,
   tapRoom,
   TaskRoomLayer,
+  STARTING_MS,
   useRoomChoice,
+  useStartingRooms,
+  type CleanSight,
   type RoomChoice,
+  type StartingRooms,
 } from './room-choice';
 
 const t = createTranslator('en');
@@ -822,5 +826,118 @@ describe('clearOfPins, a box that ends on the border of a cell', () => {
     };
     const label = { id: 1, x: 0.5, y: 0.5, name: 'Bedroom' };
     expect(clearOfPins([label], [{ x: 0.5, y: 0.5 }], new Map([[1, 20]]), clearing)).toEqual(new Map([[1, 28]]));
+  });
+});
+
+describe('the rooms sent, until the robot says its own', () => {
+  let starting: StartingRooms;
+  const docked: CleanSight = { entityId: 'vacuum.one', state: 'docked', active: false, taskRooms: [], epoch: 0 };
+  function Probe({ grid = houseGrid, sight = docked }: { grid?: typeof houseGrid | null; sight?: Partial<CleanSight> }) {
+    starting = useStartingRooms(grid, { ...docked, ...sight });
+    return <i data-rooms={starting.rooms.join(',')} />;
+  }
+  const shown = (root: HTMLElement) => root.querySelector('i')!.getAttribute('data-rooms');
+  const call = roomsCall(houseGrid, [1, 2], null);
+  /** A tap on Clean sent rooms 1 and 2, answered as given. */
+  async function sent(answer?: boolean) {
+    const root = await mount(<Probe />);
+    await act(() => starting.sent(call));
+    if (answer !== undefined) {
+      await act(() => starting.answered(answer));
+    }
+    return root;
+  }
+  const again = (root: HTMLElement, props: Parameters<typeof Probe>[0]) => mount(<Probe {...props} />, root);
+
+  it('shows the rooms sent from the tap, also once the integration took them, while the clean starts', async () => {
+    const root = await sent();
+    expect(shown(root)).toBe('1,2');
+    await act(() => starting.answered(true));
+    expect(shown(root)).toBe('1,2');
+    await again(root, { sight: { state: 'cleaning', active: true } });
+    expect(shown(root)).toBe('1,2');
+    expect(said()).toContain('roborock-dashboard-card: rooms sent: shown until the robot says its own (%s) 2');
+  });
+
+  it("gives way to the robot's rooms, which always win, and does not come back after them", async () => {
+    const root = await sent(true);
+    await again(root, { sight: { state: 'cleaning', active: true, taskRooms: [2] } });
+    expect(shown(root)).toBe('');
+    await again(root, { sight: { state: 'cleaning', active: true } });
+    expect(shown(root)).toBe('');
+    expect(said()).toContain("roborock-dashboard-card: rooms sent: no longer shown; %s the robot's rooms came");
+  });
+
+  it('goes at once when the call did not go through', async () => {
+    const root = await sent(false);
+    expect(shown(root)).toBe('');
+    expect(said()).toContain('roborock-dashboard-card: rooms sent: no longer shown; the call did not go through');
+  });
+
+  it('goes with another map or rooms, another vacuum or a reconnect', async () => {
+    const other = gridOf({ ...HOUSE, version: 'v2' })!;
+    for (const [props, why] of [
+      [{ grid: other }, 'another map or rooms'],
+      [{ grid: null }, 'another map or rooms'],
+      [{ sight: { entityId: 'vacuum.two' } }, 'another vacuum'],
+      [{ sight: { epoch: 1 } }, 'a reconnect'],
+    ] as const) {
+      const root = await sent(true);
+      await again(root, props);
+      expect(shown(root)).toBe('');
+      // Not back with the map, the vacuum or the connection it was sent on.
+      await again(root, {});
+      expect(shown(root)).toBe('');
+      expect(said()).toContain(`roborock-dashboard-card: rooms sent: no longer shown; %s ${why}`);
+      document.body.replaceChildren();
+    }
+  });
+
+  it('goes when the clean that started ended without the robot saying its rooms', async () => {
+    const root = await sent(true);
+    await again(root, { sight: { state: 'cleaning', active: true } });
+    await again(root, { sight: { state: 'docked', active: false } });
+    expect(shown(root)).toBe('');
+    expect(said()).toContain('roborock-dashboard-card: rooms sent: no longer shown; %s the clean ended');
+  });
+
+  it('goes a while after the integration took it with no clean started, and not before', async () => {
+    vi.useFakeTimers();
+    try {
+      const root = await sent();
+      // Not while the call is out, however long.
+      await act(() => {
+        vi.advanceTimersByTime(STARTING_MS * 2);
+      });
+      expect(shown(root)).toBe('1,2');
+      await act(() => starting.answered(true));
+      await act(() => {
+        vi.advanceTimersByTime(STARTING_MS - 1);
+      });
+      expect(shown(root)).toBe('1,2');
+      await act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(shown(root)).toBe('');
+      expect(said()).toContain('roborock-dashboard-card: rooms sent: no longer shown; no clean started');
+      // A clean that started is not timed.
+      const started = await sent(true);
+      await again(started, { sight: { state: 'cleaning', active: true } });
+      await act(() => {
+        vi.advanceTimersByTime(STARTING_MS * 2);
+      });
+      expect(shown(started)).toBe('1,2');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps nothing of rooms sent for another grid than the one shown', async () => {
+    const root = await mount(<Probe />);
+    await act(() => starting.sent(roomsCall(gridOf({ ...HOUSE, version: 'v2' })!, [1], null)));
+    expect(shown(root)).toBe('');
+    await mount(<Probe grid={null} />, root);
+    await act(() => starting.sent(call));
+    expect(shown(root)).toBe('');
   });
 });

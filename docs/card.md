@@ -322,7 +322,9 @@ steps stay open.
   Nothing dims for a whole-home, zone or spot
   clean, nor with the card option `controls: false`, which leaves out the rooms
   of the map. The rooms of the clean come from the map the vacuum last sent,
-  so they show with its next map refresh.
+  so they show with its next map refresh. Until then the rooms you chose stay
+  marked as the rooms of the clean from the moment you tap Clean; they go if
+  the clean is refused or ends, or after a minute if it never starts.
 
 The robot reports far more steps than are worth reading, so the card follows
 what the Roborock app shows. It also points out problems, marked in your theme's

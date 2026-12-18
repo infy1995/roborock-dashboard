@@ -52,6 +52,9 @@ changes bump the minor version.
   room. A name now stands at the point of its room farthest from its edges, not
   at the edge of an L-shaped room, and moves aside from an obstacle's pin where
   there is room.
+- **The rooms you chose stay marked while the clean starts.** After Clean in
+  Rooms they stand on the map as the rooms of the clean until the vacuum's own
+  come with the next map, and go if the clean is refused or never starts.
 - **Draw zones on the map and clean them from the card.** In Zones, drag on
   Now's map to draw up to five zones, resize them by a corner and remove them
   with ×; on a phone, Edit zones opens the map full screen. Each zone shows its

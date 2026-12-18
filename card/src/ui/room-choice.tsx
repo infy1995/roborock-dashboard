@@ -9,7 +9,7 @@
 // chosen room has a check, never a number. While a room clean runs, its rooms
 // stand out on the map the same way, read-only (`TaskRoomLayer`).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { CleanTarget } from '../data/controls';
+import type { CleanTarget, RoomsCall } from '../data/controls';
 import {
   dimMask,
   roomAt,
@@ -141,6 +141,126 @@ export function useRoomChoice(
   };
   return { area: held.area, grid, chosen, zones, frame: zoneFrame(grid), names, choose, toggle, setZones, clear };
 }
+
+/**
+ * How long the rooms sent stay on the map after the integration took the clean
+ * while no clean starts, in ms: the robot may not have started it.
+ */
+export const STARTING_MS = 60_000;
+
+/** Core's states of an open clean, in which the rooms sent wait for the robot's own. */
+const OPEN_CLEAN = new Set(['cleaning', 'paused', 'returning']);
+
+/** What the rooms sent are kept for: the vacuum, its map and the connection they were sent on. */
+export interface CleanSight {
+  entityId: string;
+  /** Core's state of the vacuum. */
+  state: string;
+  /** Whether the live payload says a clean is open. */
+  active: boolean;
+  /** The rooms the robot reports for the clean (`task_rooms`). */
+  taskRooms: readonly number[];
+  /** How often the connection was ready again. */
+  epoch: number;
+}
+
+/** The rooms a tap on Clean sent, until the robot's own come. */
+export interface StartingRooms {
+  /** The rooms to show as the clean's: none once the robot's come or they no longer hold. */
+  rooms: readonly number[];
+  /** A clean of rooms was sent: they show at once. */
+  sent(call: RoomsCall): void;
+  /** Its answer: `ok`, or not (refused, failed): then they go at once. */
+  answered(ok: boolean): void;
+}
+
+interface Starting {
+  rooms: readonly number[];
+  /** The grid they were chosen on (`keyOf`), the vacuum and the connection. */
+  on: string;
+  entityId: string;
+  epoch: number;
+  answered: boolean;
+  /** Whether core's state showed the clean open since. */
+  started: boolean;
+}
+
+/**
+ * The rooms a tap on Clean sent in Rooms, shown as the rooms of the clean from
+ * the tap (the user's request) until the robot's own `task_rooms` come, which
+ * always win. They never outlive a refusal or a failure of the call, another
+ * grid (map or version), another vacuum, a reconnect, the end of the clean
+ * after it opened, or `STARTING_MS` after the integration took it with no clean
+ * open. Nothing is sent for them; they are display only.
+ */
+export function useStartingRooms(grid: RoomGrid | null, sight: CleanSight): StartingRooms {
+  const [held, setHeld] = useState<Starting | null>(null);
+  const open = sight.active || OPEN_CLEAN.has(sight.state);
+  const key = grid ? keyOf(grid) : null;
+  // Why they no longer hold, if they do not: they show only while this is null.
+  const why = !held
+    ? null
+    : held.on !== key
+      ? 'another map or rooms'
+      : held.entityId !== sight.entityId
+        ? 'another vacuum'
+        : held.epoch !== sight.epoch
+          ? 'a reconnect'
+          : sight.taskRooms.length > 0
+            ? "the robot's rooms came"
+            : held.started && !open
+              ? 'the clean ended'
+              : null;
+  useEffect(() => {
+    if (why) {
+      console.debug('roborock-dashboard-card: rooms sent: no longer shown; %s', why);
+      setHeld(null);
+    } else if (held && open && !held.started) {
+      setHeld({ ...held, started: true });
+    }
+  }, [why, open, held]);
+  // The integration took it, and no clean opened: kept a while at most.
+  const waiting = !!held && held.answered && !held.started;
+  useEffect(() => {
+    if (!waiting) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      console.debug('roborock-dashboard-card: rooms sent: no longer shown; no clean started');
+      setHeld(null);
+    }, STARTING_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  const latest = useRef({ key, sight, open });
+  latest.current = { key, sight, open };
+  return {
+    rooms: held && why === null ? held.rooms : NO_ROOMS,
+    sent(call) {
+      const at = latest.current;
+      if (at.key === null || at.key !== `${call.map} ${call.map_rooms_version}`) {
+        return;
+      }
+      console.debug('roborock-dashboard-card: rooms sent: shown until the robot says its own (%s)', call.segments.length);
+      setHeld({
+        rooms: call.segments,
+        on: at.key,
+        entityId: at.sight.entityId,
+        epoch: at.sight.epoch,
+        answered: false,
+        started: at.open,
+      });
+    },
+    answered(ok) {
+      if (!ok) {
+        console.debug('roborock-dashboard-card: rooms sent: no longer shown; the call did not go through');
+      }
+      setHeld((old) => (old && ok ? { ...old, answered: true } : null));
+    },
+  };
+}
+
+/** No rooms sent: one array, so that what draws them sees no change. */
+const NO_ROOMS: readonly number[] = [];
 
 /**
  * What Clean cleans now (data/controls.ts): the whole home, the chosen rooms,

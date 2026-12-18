@@ -809,6 +809,20 @@ are the rules of the controls, which the pull requests that add them keep; where
   comes back during the clean (dock work, a recharge on the dock) with Rooms
   chosen; the choice comes back once the clean's rooms are gone. Its words are
   logged on change, without names or ids.
+- **The rooms sent, until the robot's** (`useStartingRooms` of
+  `ui/room-choice.tsx`; no board draws it). What the card shows right after a
+  tap is the user's request, replaced by the robot's data when it arrives, and
+  never kept past a refusal or a state that shows no clean: from a tap on Clean
+  in Rooms the rooms sent (`roomsSent` of the controls, which changes nothing
+  of what is sent) stand on the map as the clean's rooms, drawn as above (the
+  others dimmed, the ring once core's sensor names one of them, read-only, no
+  choice), until `task_rooms` comes, which always wins. They go at once on a
+  refusal or a failure of the call, another grid (map or version), another
+  vacuum, a reconnect, or the end of the clean after core's state or the live
+  payload showed it open; and `STARTING_MS` (60 s, a timer of the display only)
+  after the integration took the call with no clean open since. They are kept
+  in memory only, once per vacuum, and logged when shown and when they go, with
+  the reason.
 
 ## Checking
 

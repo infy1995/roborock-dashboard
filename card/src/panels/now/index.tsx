@@ -200,9 +200,11 @@ function NowZones(
 
   // While a room clean is open (also paused, or back on the dock mid-clean), its
   // rooms stand out on the map, read-only, on the grid of the same map (the
-  // integration gives them only for it), and no choice is drawn over them.
+  // integration gives them only for it), and no choice is drawn over them. From a
+  // tap on Clean in Rooms until the robot's own come, the rooms sent stand so.
   const controls = data.controls;
-  const taskRooms = live.task_rooms ?? [];
+  const robotRooms = live.task_rooms ?? [];
+  const taskRooms = robotRooms.length > 0 ? robotRooms : (controls?.starting ?? []);
   const taskGrid = taskRooms.length > 0 ? (controls?.rooms.grid ?? null) : null;
   // Else in Rooms, while Clean is offered, the rooms stand on the map and a tap chooses one.
   const choosing =
@@ -212,7 +214,7 @@ function NowZones(
   const ring = taskGrid ? ringRoom(taskRooms, live.rooms, data.facts.currentRoom) : null;
   const taskSaid = !taskGrid
     ? 'none'
-    : `${taskRooms.length}, ring: ${ring!.room !== null ? 'the room the robot is in' : `none (${ring!.why})`}`;
+    : `${taskRooms.length}${robotRooms.length > 0 ? '' : ' sent'}, ring: ${ring!.room !== null ? 'the room the robot is in' : `none (${ring!.why})`}`;
   useEffect(() => {
     sayOnChange(data.photoChanges, 'roborock-dashboard-card: the rooms of the clean on the map: %s', taskSaid);
   }, [taskSaid, data.photoChanges]);

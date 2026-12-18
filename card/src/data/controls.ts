@@ -320,6 +320,12 @@ export interface SettingsInput {
    * `map_rooms_version` they were sent with: a choice made on that version goes.
    */
   mapChanged?: (version: string) => void;
+  /**
+   * A clean of rooms was sent (`answer` undefined), then answered: whether the
+   * integration took it. For the card to show the rooms sent until the robot's
+   * own come; it changes nothing of what is sent.
+   */
+  roomsSent?: (call: RoomsCall, answer?: boolean) => void;
 }
 
 /** The words of a zone clean's refusal, by its reason; any other reason is `zones.failed_refused`. */
@@ -613,9 +619,15 @@ export function useControls(
           call.action === 'rooms' ? call.segments.length : call.zones.length,
           call.repeat,
         );
+        if (call.action === 'rooms') {
+          at.settings.roomsSent?.(call);
+        }
         sendControl(at.hass, at.entityId, call).then((answer) => {
           started.current.delete(mine.id);
           const notice = roomsNotice(answer, latest.current.t, call.action);
+          if (call.action === 'rooms') {
+            latest.current.settings.roomsSent?.(call, notice === null);
+          }
           console.debug('roborock-dashboard-card: control clean: answered %s', notice ? notice[1] : 'ok');
           if (notice === null) {
             // It waits for core's state, as a start does.

@@ -854,6 +854,7 @@ describe('the controls in Now', () => {
     notice: string | null = null,
     rooms: RoomChoice = roomChoice(),
     settingsDisabled = false,
+    starting: readonly number[] = [],
   ): Partial<DashboardData> => ({
     controls: {
       buttons: controlState(state, { state: null, active: state === 'cleaning' }),
@@ -871,6 +872,7 @@ describe('the controls in Now', () => {
       settingsShown: vi.fn(),
       askMode: vi.fn(),
       rooms,
+      starting,
     },
   });
 
@@ -1108,9 +1110,10 @@ describe('the controls in Now', () => {
         rooms = roomChoice({ grid }),
         state = 'cleaning',
         robot: string | null = null,
+        starting: readonly number[] = [],
       ) {
         const facts = { ...noFacts(), currentRoom };
-        const base = withControls(state, null, rooms);
+        const base = withControls(state, null, rooms, false, starting);
         // The robot's own state, with the clean open (dock work, a recharge).
         const controls = { ...base.controls!, buttons: controlState(state, { state: robot, active: true }) };
         const { root } = await show({ ...base, controls, facts, mapPicture: () => picture, live: ready(live) }, {}, 'en', { form: 'wide' });
@@ -1163,6 +1166,21 @@ describe('the controls in Now', () => {
           expect(lines()).toContain(`roborock-dashboard-card: the rooms of the clean on the map: %s 2, ring: none (${why})`);
           document.body.replaceChildren();
         }
+      });
+
+      it('shows the rooms a tap on Clean sent until the robot says its own, which win', async () => {
+        const chosen = roomChoice({ grid, area: 'rooms', names: NAMES });
+        // Just sent, the clean not started yet: no choice, the rooms sent as the clean's.
+        const root = await during(roomClean(null), 'Bedroom', chosen, 'docked', null, [1]);
+        expect(root.querySelector('button.map-room, .map-hint')).toBeNull();
+        expect(ring(root)).toBe('1');
+        expect([...root.querySelectorAll('.map-room.read')].map((name) => name.matches('.dim'))).toEqual([false, true, true]);
+        expect(lines()).toContain('roborock-dashboard-card: the rooms of the clean on the map: %s 1 sent, ring: the room the robot is in');
+        document.body.replaceChildren();
+        // The robot's rooms win.
+        const live = await during(roomClean([1, 3]), 'Hallway', chosen, 'cleaning', null, [1]);
+        expect(ring(live)).toBe('3');
+        expect([...live.querySelectorAll('.map-room.read')].map((name) => name.matches('.dim'))).toEqual([false, true, false]);
       });
 
       it('dims nothing without rooms of the clean or the grid', async () => {

@@ -1380,6 +1380,35 @@ describe('useControls: Clean of the chosen rooms', () => {
     expect(mapChanged).not.toHaveBeenCalled();
   });
 
+  function SentProbe({ roomsSent, target = ROOMS }: { roomsSent: () => void; target?: CleanTarget }) {
+    latest = useControls(hass, VACUUM, 'docked', { state: null, active: false }, t, 0, [], {
+      cleaning: null,
+      target: () => target,
+      roomsSent,
+    });
+    return null;
+  }
+
+  it('tells the rooms it sends, then whether the integration took them', async () => {
+    const roomsSent = vi.fn();
+    await mount(<SentProbe roomsSent={roomsSent} />);
+    await press('clean');
+    expect(roomsSent.mock.calls).toEqual([[ROOMS]]);
+    await act(async () => ws.calls[0].resolve({ code: 'ok' }));
+    await flush();
+    expect(roomsSent.mock.calls).toEqual([[ROOMS], [ROOMS, true]]);
+  });
+
+  it('tells rooms it sent that the integration refused as not taken', async () => {
+    const refused = vi.fn();
+    await mount(<SentProbe roomsSent={refused} />);
+    await press('clean');
+    await act(async () => ws.calls[0].resolve({ code: 'refused', reason: 'not_offered' }));
+    await flush();
+    expect(refused.mock.calls).toEqual([[ROOMS], [ROOMS, false]]);
+    expect(ws.calls.map((call) => call.message)).toEqual([{ type: CONTROL, entity_id: VACUUM, ...ROOMS }]);
+  });
+
   it('Clean sends map, version, segments, passes as one control, and core is not called', async () => {
     await mount(<RoomsProbe target={() => ROOMS} />);
     await press('clean');
