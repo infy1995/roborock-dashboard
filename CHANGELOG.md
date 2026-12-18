@@ -35,7 +35,7 @@ changes bump the minor version.
   rooms on Now's map (or reach their names with Tab), and Clean cleans them,
   with your passes where the vacuum takes passes with a room clean. The order of
   the taps does not count, as in the Roborock app, which sends the same command.
-  A change of the map clears the choice.
+  A change of the map or of its rooms clears the choice.
 
 ## [0.10.0] - 2026-12-14
 

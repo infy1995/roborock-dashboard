@@ -282,7 +282,7 @@ function NowZones(
                   }
                 : undefined
             }
-            hint={choosing ? t('rooms.hint') : undefined}
+            hint={choosing?.rooms.grid ? t('rooms.hint') : undefined}
             onHidden={onHidden}
             onFailed={() => setFailed((count) => count + 1)}
             t={t}

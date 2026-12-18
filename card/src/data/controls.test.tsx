@@ -1303,6 +1303,24 @@ describe('useControls: Clean of the chosen rooms', () => {
     return null;
   }
 
+  function MapChangedProbe({ mapChanged }: { mapChanged: () => void }) {
+    latest = useControls(hass, VACUUM, 'docked', { state: null, active: false }, t, 0, [], {
+      cleaning: null,
+      target: () => ROOMS,
+      mapChanged,
+    });
+    return null;
+  }
+
+  it('keeps the choice after any other refusal', async () => {
+    const mapChanged = vi.fn();
+    await mount(<MapChangedProbe mapChanged={mapChanged} />);
+    await press('clean');
+    await act(async () => ws.calls[0].resolve({ code: 'refused', reason: 'not_offered' }));
+    await flush();
+    expect(mapChanged).not.toHaveBeenCalled();
+  });
+
   it('Clean sends map, version, segments, passes as one control, and core is not called', async () => {
     await mount(<RoomsProbe target={() => ROOMS} />);
     await press('clean');
@@ -1337,12 +1355,28 @@ describe('useControls: Clean of the chosen rooms', () => {
     expect(ws.calls).toHaveLength(0);
   });
 
+  it('sends nothing when the rooms were taken back between the drawing and the tap', async () => {
+    // Clean was drawn with rooms; by the tap none is chosen (the map changed).
+    let target: CleanTarget = ROOMS;
+    await mount(<RoomsProbe target={() => target} />);
+    expect(latest!.buttons.main).toEqual({ kind: 'clean', disabled: false });
+    target = 'none';
+    await act(() => latest!.press('clean'));
+    expect(ws.calls).toHaveLength(0);
+    expect(callService).not.toHaveBeenCalled();
+    expect([...latest!.pending]).toEqual([]);
+  });
+
   it('says what a control that was not carried out may have done, and sends nothing again', async () => {
-    await mount(<RoomsProbe target={() => ROOMS} />);
+    const mapChanged = vi.fn();
+    latest = null;
+    await mount(<MapChangedProbe mapChanged={mapChanged} />);
     await press('clean');
     await act(async () => ws.calls[0].resolve({ code: 'refused', reason: 'map_changed' }));
     await flush();
     expect(latest!.notice).toBe('The map changed. Choose the rooms again.');
+    // The choice goes with it.
+    expect(mapChanged).toHaveBeenCalledTimes(1);
     expect([...latest!.pending]).toEqual([]);
     expect(JSON.stringify(debug.mock.calls)).toContain('answered %s","refused map_changed"');
     await act(async () => void (await vi.advanceTimersByTimeAsync(PENDING_MS * 3)));

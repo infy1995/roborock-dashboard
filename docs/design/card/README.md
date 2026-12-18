@@ -250,7 +250,13 @@ redraws a board only for a state it adds.
   draws it so, with two differences: Zones is hidden until zone editing, and
   the colours of the rooms under the names are those of core's map picture
   (the card dims the rooms not chosen over it, it does not paint the chosen
-  ones). Zones draws the zones on the map in its
+  ones). On a phone, compared with `now-docked-phone`: the names are smaller
+  (12 px, where the board's names, drawn in the map's own units, come out
+  about as small), each cut with an ellipsis where it would reach the next
+  name on its line (the board has room for whole names), the pins stand over
+  the names and take their taps, the hint reads "Tap rooms to choose them"
+  and a chosen room has a check instead of the board's order number (C11b),
+  and What to clean has no Zones. Zones draws the zones on the map in its
   place on wide and medium screens (`now-docked-zones-wide`); on a phone the
   map in the tab shows them read-only with Edit zones, which opens the map full
   screen to draw them (`now-zones-fullscreen-phone`).

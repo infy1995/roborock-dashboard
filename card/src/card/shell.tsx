@@ -179,7 +179,7 @@ export function Shell(props: {
   const cleaning = stated ? read.cleaning : null;
   // The rooms of the current map, asked as their version changes, and what Clean cleans.
   const mapRooms = useMapRooms(hass, entityId, ready?.map_rooms_version, controlsOn && stated, epoch);
-  const choice = useRoomChoice(mapRooms, ready?.rooms ?? NO_ROOMS);
+  const choice = useRoomChoice(mapRooms, ready?.rooms ?? NO_ROOMS, ready?.map_rooms_version);
   useEffect(() => {
     memory.last.set(entityId, rememberLast(memory.last.get(entityId) ?? {}, cleaning));
   }, [cleaning, entityId]);
@@ -196,6 +196,7 @@ export function Shell(props: {
       reading: read.reading,
       last: () => memory.last.get(entityId) ?? {},
       target: () => choiceTarget(choice, cleaning),
+      mapChanged: () => choice.clear(),
     },
   );
   busy.current = buttons.busy;

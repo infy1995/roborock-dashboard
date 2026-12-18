@@ -695,12 +695,21 @@ are the rules of the controls, which the pull requests that add them keep; where
   hint says "Tap rooms to choose them". With none chosen no room is dimmed and
   Clean is disabled as "Choose rooms"; with some chosen the other rooms dim, a
   chosen room has a check, never a number, and Clean names up to two rooms and
-  counts three or more ("Clean: 3 rooms"). A change of the map clears the choice and stays in Rooms.
+  counts three or more ("Clean: 3 rooms"). Another map, a new
+  `map_rooms_version` of the same map, the loss of the grid (also while it is
+  read again) and the answer `refused map_changed` clear the choice and stay in
+  Rooms (never a silent switch to Whole home); a grid that comes back does not
+  bring the choice back. The chosen rooms are worked out while drawing, against
+  the grid of the live version, so that no drawing has an older grid's rooms as
+  what Clean sends. A name is at most as wide as the gap to the next name on its
+  line (an ellipsis cuts it, its label stays whole), and the pins stand over the
+  names (`.map-spot` places both) and take a tap first.
   While the rooms of the map are not known Rooms is dimmed (`aria-disabled`)
   with the line "The rooms of the map are not known yet". There is no list or
-  chip of rooms beside the map. The card asks `map_rooms` only when
-  `map_rooms_version` changes (and on a reconnect), never on a timer, and keeps
-  the last grid while it asks. Clean of chosen rooms sends the map flag, the
+  chip of rooms beside the map. The card asks `map_rooms` when it first shows
+  the controls (also when they turn on), on every reconnect and when
+  `map_rooms_version` changes, never on a timer; a grid whose version is not the
+  live one is not used. Clean of chosen rooms sends the map flag, the
   version and the ids, and the passes only where the live payload says the
   rooms take them (`rooms_take_passes`) and the mode is not vac then mop;
   otherwise 1.

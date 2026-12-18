@@ -41,6 +41,16 @@ export interface ShapeMemory {
  * The layer has the box of the whole map and is zoomed with it; the stylesheet
  * places a point of the picture in it by the picture's box (`--img-*`).
  */
+/** A fraction to six decimals: 0.27500000000000004 is 0.275. */
+const rounded = (fraction: number) => String(Math.round(fraction * 1e6) / 1e6);
+
+/**
+ * The style of a spot of the picture on the layer over it (a pin, a room's
+ * name; the stylesheet's `.map-spot` places it): `x` and `y` are fractions of
+ * the picture.
+ */
+export const spotStyle = (x: number, y: number) => ({ '--x': rounded(x), '--y': rounded(y) });
+
 export interface OverlayPlace {
   /** The size of the loaded picture, in its own pixels. */
   natural: Size;

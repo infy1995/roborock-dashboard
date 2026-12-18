@@ -304,6 +304,8 @@ export interface SettingsInput {
   last?: () => LastValues;
   /** What Clean cleans, as the user chose it; the whole home without it. */
   target?: () => CleanTarget;
+  /** The rooms sent no longer match the map (`refused map_changed`): the choice goes. */
+  mapChanged?: () => void;
 }
 
 /**
@@ -588,6 +590,9 @@ export function useControls(
           }, PENDING_MS);
           timers.current.add(timer);
           return;
+        }
+        if (answer.code === 'refused' && answer.reason === 'map_changed') {
+          latest.current.settings.mapChanged?.();
         }
         const alive = latest.current.calls.some((call) => call.id === mine.id);
         drop(mine.id);

@@ -10,7 +10,6 @@ import {
   dimMask,
   roomAt,
   roomsCall,
-  roomsOf,
   type MapRoomsState,
   type RoomGrid,
 } from '../data/map-rooms';
@@ -18,70 +17,67 @@ import type { CleaningPayload } from '../data/types';
 import { roomName } from '../format/labels';
 import type { Translate } from '../i18n';
 import { Icon } from './icon';
-import type { OverlayPlace } from './map-picture';
+import { spotStyle, type OverlayPlace } from './map-picture';
 
 export type CleanArea = 'whole' | 'rooms';
 
 /** The choice of what Clean cleans, shared by the Clean section and the map. */
 export interface RoomChoice {
-  /** What Clean cleans: Rooms only while the rooms of the map are known. */
+  /** What Clean cleans. Rooms stays while the rooms of the map are not known. */
   area: CleanArea;
-  /** The rooms of the map; null while they are not known. */
+  /**
+   * The rooms of the map the choice is for: the grid of the live
+   * `map_rooms_version`; null while they are not known or still being read.
+   */
   grid: RoomGrid | null;
-  /** The rooms chosen, in the order of the taps (which does not count). */
+  /** The rooms chosen on that grid, in the order of the taps (which does not count). */
   chosen: readonly number[];
   /** The names of the rooms of the map, by id. */
   names: Record<string, string>;
   choose(area: CleanArea): void;
   /** Adds a room, or removes it if it was chosen. */
   toggle(id: number): void;
+  /** Takes back every chosen room (the vacuum said the map changed). */
+  clear(): void;
 }
 
 interface Held {
   area: CleanArea;
   chosen: number[];
-  /** The flag of the map the rooms were chosen on. */
-  map: number | null;
+  /** The grid the rooms were chosen on: its key (`keyOf`); null for none. */
+  on: string | null;
 }
 
+/** What a grid is told apart by: the map and the version of its rooms. */
+const keyOf = (grid: RoomGrid) => `${grid.payload.map} ${grid.payload.version}`;
+
 /**
- * The choice of what to clean. It starts with the whole home. A grid that is
- * being read anew keeps the last one meanwhile. Another map clears the chosen
- * rooms and stays in Rooms; a new version of the same map keeps those it still
- * has.
+ * The choice of what to clean. It starts with the whole home. The chosen rooms
+ * belong to one grid, the one of the live `map_rooms_version`: another map or
+ * a new version of the rooms clears them, and so does losing the grid, so that
+ * they never come back with it. Which rooms are chosen is worked out while
+ * drawing, so that no drawing has rooms of an older grid as what Clean cleans.
+ * Without a grid Rooms stays chosen, with none to clean.
  */
-export function useRoomChoice(rooms: MapRoomsState, names: Record<string, string>): RoomChoice {
-  const kept = useRef<RoomGrid | null>(null);
-  if (rooms.status === 'ready') {
-    kept.current = rooms.grid;
-  } else if (rooms.status !== 'loading') {
-    kept.current = null;
-  }
-  const grid = kept.current;
-  const [held, setHeld] = useState<Held>({ area: 'whole', chosen: [], map: null });
+export function useRoomChoice(
+  rooms: MapRoomsState,
+  names: Record<string, string>,
+  version?: string | null,
+): RoomChoice {
+  const grid = rooms.status === 'ready' && rooms.grid.payload.version === version ? rooms.grid : null;
+  const key = grid ? keyOf(grid) : null;
+  const [held, setHeld] = useState<Held>({ area: 'whole', chosen: [], on: null });
+  const chosen = key !== null && held.on === key ? held.chosen : [];
+  const latest = useRef(key);
+  latest.current = key;
+  // The drawing already has none chosen; this forgets them, so that a grid that
+  // comes back (the same one after a loss) does not bring them back.
   useEffect(() => {
-    if (!grid) {
-      return;
+    if (held.on !== null && held.on !== key) {
+      console.debug('roborock-dashboard-card: rooms: another map, new rooms or none; the choice is cleared');
+      setHeld((old) => ({ ...old, chosen: [], on: null }));
     }
-    setHeld((old) => {
-      const map = grid.payload.map;
-      if (old.map !== null && old.map !== map) {
-        if (old.chosen.length > 0) {
-          console.debug('roborock-dashboard-card: rooms: another map; the choice is cleared');
-        }
-        return { ...old, chosen: [], map };
-      }
-      const present = roomsOf(grid);
-      const chosen = old.chosen.filter((id) => present.has(id));
-      if (old.map === map && chosen.length === old.chosen.length) {
-        return old;
-      }
-      if (chosen.length < old.chosen.length) {
-        console.debug('roborock-dashboard-card: rooms: %s chosen, the others left the map', chosen.length);
-      }
-      return { ...old, chosen, map };
-    });
-  }, [grid]);
+  }, [key, held.on]);
   const choose = (area: CleanArea) => {
     setHeld((old) => {
       if (old.area === area) {
@@ -92,28 +88,35 @@ export function useRoomChoice(rooms: MapRoomsState, names: Record<string, string
     });
   };
   const toggle = (id: number) => {
+    const on = latest.current;
+    if (on === null) {
+      return;
+    }
     setHeld((old) => {
-      const chosen = old.chosen.includes(id) ? old.chosen.filter((one) => one !== id) : [...old.chosen, id];
-      console.debug('roborock-dashboard-card: rooms: %s chosen', chosen.length);
-      return { ...old, chosen };
+      const was = old.on === on ? old.chosen : [];
+      const next = was.includes(id) ? was.filter((one) => one !== id) : [...was, id];
+      console.debug('roborock-dashboard-card: rooms: %s chosen', next.length);
+      return { ...old, chosen: next, on };
     });
   };
-  return {
-    area: held.area === 'rooms' && grid ? 'rooms' : 'whole',
-    grid,
-    chosen: grid ? held.chosen : [],
-    names,
-    choose,
-    toggle,
+  const clear = () => {
+    setHeld((old) => {
+      if (old.chosen.length === 0) {
+        return old;
+      }
+      console.debug('roborock-dashboard-card: rooms: the map changed; the choice is cleared');
+      return { ...old, chosen: [], on: null };
+    });
   };
+  return { area: held.area, grid, chosen, names, choose, toggle, clear };
 }
 
 /** What Clean cleans now (data/controls.ts): the whole home, the chosen rooms, or none. */
 export function choiceTarget(choice: RoomChoice, cleaning: CleaningPayload | null): CleanTarget {
-  if (choice.area === 'whole' || !choice.grid) {
+  if (choice.area === 'whole') {
     return null;
   }
-  return choice.chosen.length === 0 ? 'none' : roomsCall(choice.grid, choice.chosen, cleaning);
+  return !choice.grid || choice.chosen.length === 0 ? 'none' : roomsCall(choice.grid, choice.chosen, cleaning);
 }
 
 /** The most rooms Clean names; from one more it counts them. */
@@ -204,14 +207,44 @@ export function RoomTabs({ choice, disabled, t }: { choice: RoomChoice; disabled
   );
 }
 
-/** A fraction to four decimals, as the integration places a name. */
-const rounded = (fraction: number) => String(Math.round(fraction * 1e4) / 1e4);
+/** The height of a room's name on the map, in pixels: two names nearer in height share a line. */
+const NAME_LINE = 28;
+/** The widest a room's name gets, as a share of the shown map. */
+const NAME_SHARE = 0.4;
+/** The narrowest a name is cut to (a letter or two and an ellipsis), in pixels. */
+const NAME_LEAST = 36;
+
+/**
+ * How wide each room's name may be, in pixels, so that names on one line do not
+ * overlap: a name is centred on its place, so it may take the gap to the nearest
+ * name on its line (half on each side, as much for that one), and at most a
+ * share of the map. `width` and `height` are the size the picture is shown at,
+ * zoom included (the names keep their size).
+ */
+export function nameWidths(
+  labels: readonly { id: number; x: number; y: number }[],
+  width: number,
+  height: number,
+): Map<number, number> {
+  const widths = new Map<number, number>();
+  for (const one of labels) {
+    let room = width * NAME_SHARE;
+    for (const other of labels) {
+      if (other !== one && Math.abs((other.y - one.y) * height) < NAME_LINE) {
+        room = Math.min(room, Math.abs(other.x - one.x) * width - 4);
+      }
+    }
+    widths.set(one.id, Math.max(NAME_LEAST, Math.floor(room)));
+  }
+  return widths;
+}
 
 /**
  * The rooms over the map in Rooms: the others dimmed while some are chosen, and
  * the name of each room where the integration places it, a button that adds or
- * removes it (a check before the name of a chosen one). Under the pins, which a
- * tap hits first.
+ * removes it (a check before the name of a chosen one), cut with an ellipsis
+ * where it would reach the next name. Under the pins, which are drawn over the
+ * names and so take a tap first.
  */
 export function RoomLayer({
   choice,
@@ -241,11 +274,14 @@ export function RoomLayer({
     return null;
   }
   const some = chosen.length > 0;
+  const widths = place.shown
+    ? nameWidths(grid.payload.labels, place.shown.width * place.scale, place.shown.height * place.scale)
+    : null;
   return (
     <>
       <canvas
         ref={canvas}
-        class="map-rooms-dim"
+        class="map map-rooms-dim"
         width={grid.payload.width}
         height={grid.payload.height}
         aria-hidden="true"
@@ -256,13 +292,18 @@ export function RoomLayer({
           <button
             key={id}
             type="button"
-            class={`map-room${on ? ' chosen' : some ? ' dim' : ''}`}
+            class={`map-spot map-room${on ? ' chosen' : some ? ' dim' : ''}`}
             data-room={id}
             aria-pressed={on ? 'true' : 'false'}
             aria-disabled={disabled ? 'true' : undefined}
             // As the pins: on a map that can move, only what the view shows.
             tabIndex={place.scale > 1 && !place.seen(x, y) ? -1 : 0}
-            style={{ '--x': rounded(x), '--y': rounded(y) }}
+            style={{
+              ...spotStyle(x, y),
+              ...(widths ? { '--name-width': `${widths.get(id)}px` } : {}),
+            }}
+            // The whole name, also where it is cut.
+            aria-label={roomName(id, choice.names, t)!}
             onClick={() => {
               if (!disabled) {
                 choice.toggle(id);

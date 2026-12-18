@@ -839,6 +839,7 @@ describe('the controls in Now', () => {
     names: {},
     choose: vi.fn(),
     toggle: vi.fn(),
+    clear: vi.fn(),
     ...more,
   });
   const withControls = (

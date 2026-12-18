@@ -221,12 +221,20 @@ In Rooms:
   (`roborock_dashboard/control`, `app_segment_clean`) with the passes shown in
   the settings, where the vacuum takes passes with a room clean; otherwise, and
   in Vac followed by Mop, each room is cleaned once.
-- When the map changes (another floor), the choice is cleared and Rooms stays.
-  If the rooms changed since you chose them, the card says "The map changed.
-  Choose the rooms again." and sends nothing.
+- When the map changes (another floor) or its rooms change (divided or merged
+  in the app, which gives them a new version), the choice is cleared and Rooms
+  stays: choose the rooms again. If the rooms changed after the tap on Clean,
+  the card says "The map changed. Choose the rooms again.", sends nothing and
+  clears the choice.
 - While the integration has no rooms of the map (a rotated map, or no map
   data yet), Rooms is off with the line "The rooms of the map are not known
-  yet".
+  yet". If that happens in Rooms (also for a moment while the card reads the
+  rooms again, after a reconnect), Rooms stays chosen, the chosen rooms are
+  cleared and Clean is off until the rooms are back and you choose again; the
+  card never switches to the whole home on its own.
+- On a narrow map a long room name is cut with an ellipsis where it would reach
+  the next name; its full name is its label. An obstacle's pin stays over the
+  names and takes its tap.
 - In Customize, on a vacuum that cleans each room with its own settings, the
   card does not start a room clean and says so: choose another mode first.
 

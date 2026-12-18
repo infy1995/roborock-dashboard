@@ -6,8 +6,10 @@ import type { CleaningPayload, MapRoomsPayload } from '../data/types';
 import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
 import type { OverlayPlace } from './map-picture';
+import type { CleanTarget } from '../data/controls';
 import {
   choiceTarget,
+  nameWidths,
   RoomLayer,
   roomsLabel,
   RoomTabs,
@@ -33,18 +35,27 @@ const place = (more: Partial<OverlayPlace> = {}): OverlayPlace => ({
 
 let choice: RoomChoice;
 let target: HTMLElement;
+/** What Clean would send, as each drawing has it. */
+let drawn: CleanTarget[] = [];
 
-/** The choice of one card: What to clean above the map's rooms, as Now draws them. */
+/**
+ * The choice of one card: What to clean above the map's rooms, as Now draws
+ * them. `version` is the live payload's `map_rooms_version`, by default the
+ * one of the rooms given.
+ */
 function Probe({
   rooms,
+  version = rooms.status === 'ready' ? rooms.grid.payload.version : example.version,
   disabled = false,
   at = place(),
 }: {
   rooms: MapRoomsState;
+  version?: string;
   disabled?: boolean;
   at?: OverlayPlace;
 }) {
-  choice = useRoomChoice(rooms, NAMES);
+  choice = useRoomChoice(rooms, NAMES, version);
+  drawn.push(choiceTarget(choice, null));
   return (
     <>
       <RoomTabs choice={choice} disabled={disabled} t={t} />
@@ -68,6 +79,7 @@ const said = () => vi.mocked(console.debug).mock.calls.map((call: unknown[]) => 
 
 beforeEach(() => {
   vi.spyOn(console, 'debug').mockImplementation(() => {});
+  drawn = [];
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -167,7 +179,7 @@ describe('the rooms on the map', () => {
     expect(room(2).classList.contains('chosen')).toBe(true);
     expect(room(2).querySelector('.map-room-check svg')).not.toBeNull();
     expect(room(2).textContent).toBe('Living room');
-    expect([room(1), room(3)].map((one) => one.className)).toEqual(['map-room dim', 'map-room dim']);
+    expect([room(1), room(3)].map((one) => one.className)).toEqual(['map-spot map-room dim', 'map-spot map-room dim']);
     expect(roomsLabel(choice, t)).toBe('Clean: Living room');
     expect(texts(target, '.clean-tab')).toEqual(['Whole home', 'Rooms (1)']);
     await click(room(1));
@@ -252,36 +264,114 @@ describe('the rooms on the map', () => {
     expect(choice.area).toBe('rooms');
     expect(choice.chosen).toEqual([]);
     expect(roomsLabel(choice, t)).toBe('Choose rooms');
-    expect(said()).toContain('roborock-dashboard-card: rooms: another map; the choice is cleared');
+    expect(said()).toContain('roborock-dashboard-card: rooms: another map, new rooms or none; the choice is cleared');
   });
 
-  it('keeps the rooms a new version of the same map still has', async () => {
+  it('clears the choice on a new version of the rooms of the same map, also one that keeps them', async () => {
     await inRooms();
     await click(room(1));
     await click(room(3));
-    // Room 3 merged into room 2.
+    // Room 3 merged into room 2: room 1 is still there, but its id may mean another room.
     const merged = { ...example, version: '2222222222222222', cells: example.cells.replaceAll('d', 'c') };
     await show({ rooms: ready(merged) });
-    expect(choice.chosen).toEqual([1]);
-    expect(said()).toContain('roborock-dashboard-card: rooms: %s chosen, the others left the map 1');
-    await show({ rooms: ready({ ...merged, version: '3333333333333333' }) });
-    expect(choice.chosen).toEqual([1]);
+    expect(choice.chosen).toEqual([]);
+    expect(choiceTarget(choice, null)).toBe('none');
+    expect(room(1).getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('keeps the last rooms while a new version is read, and drops them when there are none', async () => {
+  it('never has rooms of the old grid as what Clean sends, also in the first drawing after a change', async () => {
+    await inRooms();
+    // Another floor, then a new version of this one: each drawing has none, from the first.
+    for (const next of [
+      { ...example, map: 1, version: '1111111111111111' },
+      { ...example, version: '2222222222222222' },
+    ]) {
+      await click(room(1));
+      expect(drawn.at(-1)).toMatchObject({ segments: [1] });
+      drawn = [];
+      await show({ rooms: ready(next) });
+      expect(drawn.length).toBeGreaterThan(0);
+      expect(drawn).toEqual(drawn.map(() => 'none'));
+    }
+  });
+
+  it('has no grid while the live version is not the one of the rooms read', async () => {
     await inRooms();
     await click(room(1));
-    await show({ rooms: { status: 'loading' } });
-    expect(choice.area).toBe('rooms');
-    expect(choice.chosen).toEqual([1]);
-    await show({ rooms: { status: 'unknown' } });
-    expect(choice.area).toBe('whole');
+    // The live payload moved on; the answer for the new version is not here yet.
+    drawn = [];
+    await show({ rooms: ready(), version: '9999999999999999' });
+    expect(drawn).toEqual(drawn.map(() => 'none'));
+    expect(choice.grid).toBeNull();
+    expect(target.querySelector('.map-room')).toBeNull();
+  });
+
+  it('stays in Rooms with nothing to clean when the rooms are lost, and does not bring them back', async () => {
+    await inRooms();
+    await click(room(1));
+    for (const rooms of [{ status: 'loading' }, { status: 'unknown' }, { status: 'error', code: 'x' }, { status: 'none' }] as const) {
+      await show({ rooms });
+      expect(choice.area).toBe('rooms');
+      expect(tab('rooms').getAttribute('aria-checked')).toBe('true');
+      expect(choice.chosen).toEqual([]);
+      expect(choiceTarget(choice, null)).toBe('none');
+      expect(roomsLabel(choice, t)).toBe('Choose rooms');
+      expect(texts(target, '.clean-choice-line')).toEqual(['The rooms of the map are not known yet']);
+      // The same rooms come back, without the choice.
+      await show({ rooms: ready() });
+      expect(choice.area).toBe('rooms');
+      expect(choice.chosen).toEqual([]);
+      await click(room(1));
+    }
+  });
+
+  it('clears the choice when the vacuum says the map changed', async () => {
+    await inRooms();
+    await click(room(2));
+    await act(() => choice.clear());
     expect(choice.chosen).toEqual([]);
-    expect(choiceTarget(choice, null)).toBeNull();
-    // The wish for Rooms is kept: the rooms come back with it.
-    await show({ rooms: ready() });
     expect(choice.area).toBe('rooms');
-    expect(choice.chosen).toEqual([1]);
+    expect(said()).toContain('roborock-dashboard-card: rooms: the map changed; the choice is cleared');
+    // Nothing to clear: no log line.
+    await act(() => choice.clear());
+    expect(said().filter((line) => line.includes('the map changed'))).toHaveLength(1);
+  });
+
+  it('takes no tap of a room while the rooms are not known', async () => {
+    await inRooms();
+    await show({ rooms: { status: 'unknown' } });
+    let hit = true;
+    await act(() => {
+      hit = tapRoom(choice, 0.3125, 0.5833);
+    });
+    expect(hit).toBe(false);
+    await act(() => choice.toggle(1));
+    expect(choice.chosen).toEqual([]);
+  });
+
+  it('names a room in full in its label and cuts the name before the next one on its line', async () => {
+    await inRooms();
+    expect(room(2).getAttribute('aria-label')).toBe('Living room');
+    // Rooms 1 and 2 share a line, 200 px apart: more than a share of the map.
+    expect([1, 2, 3].map((id) => room(id).style.getPropertyValue('--name-width'))).toEqual(['160px', '160px', '160px']);
+    // Zoomed, the names keep their size and get the room between them.
+    await show({ rooms: ready(), at: place({ scale: 2 }) });
+    expect(room(1).style.getPropertyValue('--name-width')).toBe('320px');
+    expect(room(1).style.getPropertyValue('--x')).toBe('0.3125');
+    await show({ rooms: ready(), at: place({ shown: null }) });
+    expect(room(1).style.getPropertyValue('--name-width')).toBe('');
+  });
+
+  it('gives each name the gap to the nearest name on its line, at least a little', () => {
+    const labels = [
+      { id: 1, x: 0.2, y: 0.5 },
+      { id: 2, x: 0.4, y: 0.52 },
+      { id: 3, x: 0.41, y: 0.9 },
+      { id: 4, x: 0.42, y: 0.505 },
+    ];
+    // 300 x 200: 1 and 2 are 60 px apart on one line, 2 and 4 only 6 px (cut to the least);
+    // 3 is 76 px lower, alone (a share of 300 px).
+    expect(Object.fromEntries(nameWidths(labels, 300, 200))).toEqual({ 1: 56, 2: 36, 3: 120, 4: 36 });
   });
 
   it('dims the rooms not chosen on a picture of one pixel per cell', async () => {
