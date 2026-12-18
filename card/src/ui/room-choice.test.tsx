@@ -633,17 +633,62 @@ describe('clearOfPins, as rendered and over every cell', () => {
 });
 
 describe('the names of a zoomed map', () => {
+  const pins = [{ x: 0.3125, y: 0.6 }];
+  const button = () => target.querySelector<HTMLButtonElement>('.map-room[data-room="1"]')!;
+  // Room 1's name is at y 0.583; a pin at 0.6 moves it down 28 px, at 2x (600 px high) to about 0.63.
+  const inView = (from: number, to: number) => (_x: number, y: number) => y >= from && y <= to;
+
   it('count as reachable where they stand after moving aside, not where they were', async () => {
-    const pins = [{ x: 0.3125, y: 0.6 }];
-    // Room 1's name is at y 0.583 and steps down to about 0.63 at 2x; the view shows y from 0.6.
-    const seen = (_x: number, y: number) => y >= 0.6;
-    await show({ rooms: ready(), always: true, pins, at: place({ scale: 2, seen }) });
+    await show({ rooms: ready(), always: true, pins, at: place({ scale: 2, seen: inView(0.6, 0.7) }) });
     await click(tab('rooms'));
-    const button = target.querySelector<HTMLButtonElement>('.map-room[data-room="1"]')!;
-    expect(button.style.getPropertyValue('--spot-dy')).not.toBe('');
-    expect(button.tabIndex).toBe(0);
+    expect(button().style.getPropertyValue('--spot-dy')).not.toBe('');
+    expect(button().tabIndex).toBe(0);
     // Without the pin it stays at 0.583, outside the view.
-    await show({ rooms: ready(), always: true, pins: [], at: place({ scale: 2, seen }) });
-    expect(target.querySelector<HTMLButtonElement>('.map-room[data-room="1"]')!.tabIndex).toBe(-1);
+    await show({ rooms: ready(), always: true, pins: [], at: place({ scale: 2, seen: inView(0.6, 0.7) }) });
+    expect(button().tabIndex).toBe(-1);
+  });
+
+  it('are not reachable once they move out of the view', async () => {
+    await show({ rooms: ready(), always: true, pins: [], at: place({ scale: 2, seen: inView(0.5, 0.62) }) });
+    await click(tab('rooms'));
+    expect(button().tabIndex).toBe(0);
+    // The pin moves it down to 0.63, past the view's edge.
+    await show({ rooms: ready(), always: true, pins, at: place({ scale: 2, seen: inView(0.5, 0.62) }) });
+    expect(button().style.getPropertyValue('--spot-dy')).not.toBe('');
+    expect(button().tabIndex).toBe(-1);
+  });
+});
+
+describe('a chosen room name that a pin is beside', () => {
+  // 52 px from the middle of "Bedroom" (61 px wide): beside it, but under it with the check (24 px more).
+  const pins = [{ x: 0.3125 + 52 / 400, y: 0.5833 }];
+  const moved = () => target.querySelector<HTMLElement>('.map-room[data-room="1"]')!.style.getPropertyValue('--spot-dy');
+
+  it('moves aside, as the same room not chosen does not', async () => {
+    await show({ rooms: ready(), always: true, pins });
+    await click(tab('rooms'));
+    expect(moved()).toBe('');
+    await click(room(1));
+    expect(choice.chosen).toEqual([1]);
+    expect(moved()).toBe('28px');
+    await click(room(1));
+    expect(moved()).toBe('');
+  });
+});
+
+describe('clearOfPins, a box that ends on the border of a cell', () => {
+  it('does not count the next cell', () => {
+    // 40 x 30 cells over 400 x 300 px (10 px each): a name 20 px wide at the middle
+    // spans 190 to 210, exactly the cells 19 and 20 and no more.
+    const clearing = {
+      width: 400,
+      height: 300,
+      pin: 32,
+      nameHeight: 28,
+      cells: { width: 40, height: 30 },
+      inRoom: (_id: number, x: number) => [19, 20].includes(Math.floor(x * 40)),
+    };
+    const label = { id: 1, x: 0.5, y: 0.5, name: 'Bedroom' };
+    expect(clearOfPins([label], [{ x: 0.5, y: 0.5 }], new Map([[1, 20]]), clearing)).toEqual(new Map([[1, 28]]));
   });
 });
