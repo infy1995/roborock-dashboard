@@ -1,3 +1,4 @@
+import dataclasses
 import json
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,9 @@ from custom_components.roborock_dashboard.parsing import (
     MapObstacle,
     MapObstacles,
 )
+from custom_components.roborock_dashboard.parsing.clean_modes import (
+    get_cleaning_settings,
+)
 from custom_components.roborock_dashboard.websocket import live_payload
 from tests.entity_helpers import (
     coordinator,
@@ -37,6 +41,7 @@ from tests.live_helpers import (
     room_event,
     timeline_event,
 )
+from tests.parsing.test_clean_modes import SAROS_10R
 from tests.photo_helpers import UIDS
 from tests.timeline_helpers import BASE
 
@@ -53,7 +58,10 @@ KEYS = {
     "rooms",
     "map_entity",
     "obstacles",
+    "map_rooms_version",
+    "task_rooms",
     "events",
+    "cleaning",
 }
 
 
@@ -255,7 +263,10 @@ async def test_payload_of_an_empty_clean() -> None:
         "rooms": {},
         "map_entity": None,
         "obstacles": None,
+        "map_rooms_version": None,
+        "task_rooms": None,
         "events": [],
+        "cleaning": None,
     }
 
 
@@ -550,6 +561,7 @@ async def test_live_websocket_fixtures_match_manager_payload(
     fixtures = Path(__file__).parents[1] / "fixtures" / "websocket"
     active_fixture = json.loads((fixtures / "live_active.json").read_text())
     idle_fixture = json.loads((fixtures / "live_idle.json").read_text())
+    unknown_fixture = json.loads((fixtures / "live_mode_unknown.json").read_text())
 
     status = FakeStatus(**ACTIVE, battery=82, clean_area=14_200_000, clean_time=1080)
     core = make_roborock_entry([_vacuum("a", status)])
@@ -559,6 +571,9 @@ async def test_live_websocket_fixtures_match_manager_payload(
     manager.live.rooms = {16: "Kitchen", 17: "Living room"}
     manager.live.map_entity = "image.saros_10r_downstairs"
     manager.live.room_id = 16
+    manager.live.map_rooms_version = "0123456789abcdef"
+    # A room clean of the kitchen and the living room.
+    manager.live.task_rooms = (16, 17)
     manager.live.obstacles = MapObstacles(
         1024,
         768,
@@ -582,6 +597,19 @@ async def test_live_websocket_fixtures_match_manager_payload(
             ),
         ],
     )
+    # A Saros 10R in vac then mop, whose settings may be changed.
+    vac_then_mop = get_cleaning_settings(
+        SAROS_10R,
+        "",
+        fan_power=103,
+        water_box_mode=230,
+        mop_mode=304,
+        repeat=1,
+        seq_type=1,
+    )
+    assert vac_then_mop is not None
+    # A robot whose room clean takes passes (feature 114), as the Saros 10R.
+    manager.live.cleaning = dataclasses.replace(vac_then_mop, rooms_take_passes=True)
 
     client = await hass_ws_client(hass)
     await client.send_json_auto_id(
@@ -596,8 +624,38 @@ async def test_live_websocket_fixtures_match_manager_payload(
         battery=100,
         rooms={16: "Kitchen", 17: "Living room"},
         map_entity="image.saros_10r_downstairs",
+        # Another model in SmartPlan: no rows.
+        cleaning=get_cleaning_settings(
+            SAROS_10R,
+            "",
+            fan_power=110,
+            water_box_mode=209,
+            mop_mode=306,
+            repeat=1,
+            seq_type=None,
+        ),
     )
     await client.send_json_auto_id(
         {"type": "roborock_dashboard/live", "entity_id": vacuum_id}
     )
     assert as_json((await client.receive_json())["result"]) == as_json(idle_fixture)
+
+    # Vac and mop values and the cleaning sequence not read yet: the rows of
+    # Vac & Mop without a mode, the passes without options.
+    unknown = get_cleaning_settings(
+        SAROS_10R,
+        "",
+        fan_power=104,
+        water_box_mode=225,
+        mop_mode=300,
+        repeat=1,
+        seq_type=None,
+    )
+    assert unknown is not None
+    manager.live = dataclasses.replace(
+        manager.live, cleaning=dataclasses.replace(unknown, rooms_take_passes=True)
+    )
+    await client.send_json_auto_id(
+        {"type": "roborock_dashboard/live", "entity_id": vacuum_id}
+    )
+    assert as_json((await client.receive_json())["result"]) == as_json(unknown_fixture)

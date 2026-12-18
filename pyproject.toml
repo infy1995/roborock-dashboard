@@ -79,6 +79,7 @@ modules = [
   "custom_components/roborock_dashboard/parsing/enums.py",
   "custom_components/roborock_dashboard/parsing/map_blocks.py",
   "custom_components/roborock_dashboard/parsing/map_file.py",
+  "custom_components/roborock_dashboard/parsing/map_rooms.py",
   "custom_components/roborock_dashboard/parsing/models.py",
   "custom_components/roborock_dashboard/parsing/obstacles.py",
   "custom_components/roborock_dashboard/parsing/past_map.py",
@@ -124,4 +125,8 @@ modules = [
   "custom_components/roborock_dashboard/util.py",
   # The diagnostics a user attaches to a public issue: no ids, names or photos.
   "custom_components/roborock_dashboard/diagnostics.py",
+  # The allowlist of what may be written to a vacuum, and the answers of a control.
+  "custom_components/roborock_dashboard/control.py",
+  # The app's setting rules: what a control may write and what the card offers.
+  "custom_components/roborock_dashboard/parsing/clean_modes.py",
 ]

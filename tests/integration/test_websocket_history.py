@@ -18,6 +18,7 @@ from roborock.exceptions import RoborockException
 
 from custom_components.roborock_dashboard import history as history_module
 from custom_components.roborock_dashboard import manager as manager_module
+from custom_components.roborock_dashboard.activity import RECORD_BEGIN_SKEW_SECONDS
 from custom_components.roborock_dashboard.const import DOMAIN, ROBOROCK_DOMAIN
 from custom_components.roborock_dashboard.history_file import history_store_key
 from tests.entity_helpers import coordinator, entity_id, manager_of, setup_ours
@@ -1442,7 +1443,48 @@ async def test_the_live_steps_are_only_those_of_their_clean(
     begin = begins.get(record_id, record_id)
     assert live_steps_lines(caplog) == [
         not_served(
-            record_id, f"the live timeline begins at {BASE}, the record at {begin}"
+            record_id,
+            f"the live timeline begins at {BASE}, the record at {begin} "
+            f"({begin - BASE:+d} s)",
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    "skew",
+    [0, 1, RECORD_BEGIN_SKEW_SECONDS],
+    ids=["same second", "one second later (seen on a Saros)", "the largest skew"],
+)
+async def test_the_record_begun_a_moment_after_the_live_timeline_gets_its_steps(
+    vacuum: Vacuum,
+    clock: SimpleNamespace,
+    caplog: pytest.LogCaptureFixture,
+    skew: int,
+) -> None:
+    # The robot stamps the record's begin after the first live event.
+    vacuum.robot.begins = {BASE: BASE + skew}
+    await ended_clean(vacuum, clock)
+    caplog.clear()
+    result = await record(vacuum, BASE)
+    assert timeline_of(result) == ("ready", 2)
+    assert live_steps_lines(caplog) == [served(BASE, 2)]
+    assert vacuum.robot.details == []
+    assert vacuum.manager.history.timeline(BASE) is None
+
+
+async def test_a_record_begun_after_the_skew_gets_no_live_steps(
+    vacuum: Vacuum, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    late = RECORD_BEGIN_SKEW_SECONDS + 1
+    vacuum.robot.begins = {BASE: BASE + late}
+    await ended_clean(vacuum, clock)
+    caplog.clear()
+    assert timeline_of(await record(vacuum, BASE)) == ("pending", 0)
+    assert live_steps_lines(caplog) == [
+        not_served(
+            BASE,
+            f"the live timeline begins at {BASE}, the record at {BASE + late} "
+            f"(+{late} s)",
         )
     ]
 
@@ -1483,3 +1525,15 @@ async def test_no_live_steps_after_a_reload(
     caplog.clear()
     assert timeline_of(await record(vacuum, fetch=False)) == ("pending", 0)
     assert live_steps_lines(caplog) == [not_served(BASE, "no live events")]
+
+
+async def test_the_record_whose_id_is_its_begin_a_second_after_the_live_one(
+    vacuum: Vacuum, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    # As on a Saros: the listed id is the record's begin, live begin + 1.
+    await ended_clean(vacuum, clock, BASE + 1)
+    caplog.clear()
+    assert vacuum.manager.live.timeline.begin == BASE
+    assert timeline_of(await record(vacuum, BASE + 1)) == ("ready", 2)
+    assert live_steps_lines(caplog) == [served(BASE + 1, 2)]
+    assert vacuum.robot.details == []

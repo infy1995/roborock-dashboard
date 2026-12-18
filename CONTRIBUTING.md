@@ -41,10 +41,10 @@ pytest --cov --cov-report=term-missing --cov-report=json
 python scripts/check_coverage.py   # the minimums, see Coverage below
 ```
 
-Dashboard card (Node LTS):
+Dashboard card (Node.js 20 or newer):
 
 ```bash
-cd card && npm ci && npm test && npm run build
+cd card && npm ci && npm run verify
 ```
 
 `requirements_test.txt` is the same file CI installs. Home Assistant and its
@@ -140,7 +140,9 @@ see [ARCHITECTURE.md](ARCHITECTURE.md#tests)). Its clock is frozen at
 on the simulated core entry: a test updates core with
 `coordinator.async_refresh()`, so a core poll that arrives while one of our
 requests runs is not exercised. A new command core or the integration sends
-must be read only and go into `tests/sim/commands.py` with an answer in
+goes into `tests/sim/commands.py` (`READ_ONLY`, or for a write `WRITES`: core's
+on a tap by hand, ours taken from the `sends` of the rows of `control.COMMANDS`,
+see [AGENTS.md](AGENTS.md#scope-and-safety)) with an answer in
 `tests/sim/vacuum.py`. The robot starts with no past cleans, unless a module
 overrides the `simulated_vacuum` fixture with one that
 `tests/sim/history.py` `build_history(vacuum, days)` gave the past of a home
@@ -343,12 +345,17 @@ The critical modules are those where a bug costs most or shows least:
 
 - Python, strict: `photo_view.py` (serves photos without Home Assistant's auth
   check), `websocket_photos.py` (signed links, the user's changes of saved
-  photos), `util.py` (`short_id`, which keeps device ids out of logs) and
-  `diagnostics.py` (the download a user attaches to a public issue).
+  photos), `util.py` (`short_id`, which keeps device ids out of logs),
+  `diagnostics.py` (the download a user attaches to a public issue) and
+  `control.py` (the allowlist of what may be written to a vacuum) and
+  `parsing/clean_modes.py` (the app's setting rules, which decide the values
+  a control writes).
 - Python, critical: setup and unload (`__init__.py`), the state of the robot
   and the request gates (`manager.py`, `live.py`, `activity.py`,
   `record_retries.py`, `options.py`), the one door to `python-roborock`
-  (`source.py`), the parsers of what the robot sends (`parsing/`), the history
+  (`source.py`), the parsers of what the robot sends (`parsing/`, among them
+  `parsing/map_rooms.py`, the room grid and frame the card places rooms and
+  zones by), the history
   and its file (`history*.py`), the photos and their files (`photos.py`,
   `photo_store.py`, `media_source.py`), the websocket commands
   (`websocket.py`), and the scripts that gate pull requests and releases
@@ -405,6 +412,17 @@ pytest --cov --cov-report=html          # htmlcov/index.html, line by line
 # Card: the text report, and the minimums of vite.config.ts
 cd card && npm test
 npx vitest run --coverage --coverage.reporter=html   # card/coverage/index.html
+```
+
+The Summary tab of a CI run shows the counts of the Python tests and of the
+browser tests (tests, passed, failed, skipped, duration, the failed ones listed).
+They come from JUnit files that the jobs write (`junit-python.xml` from pytest,
+`card/junit-e2e.xml` from the Playwright `junit` reporter; both gitignored) and
+`scripts/test_summary.py`, which never fails a job when a file is missing. The
+card's own summary is Vitest's.
+
+```bash
+python scripts/test_summary.py "Python summary" junit-python.xml   # markdown on stdout
 ```
 
 Mutation testing (changing a condition on purpose and seeing whether a test
@@ -511,6 +529,14 @@ under `## [Unreleased]` in `CHANGELOG.md`:
    put entries about the same thing together and leave the details to `docs/`.
    Drop nothing a user needs to know. Then review the changes to
    `CHANGELOG.md` and `manifest.json`.
+
+   Also bring the screenshots and the wording of `README.md` and
+   `docs/card.md` up to date with the card and the integration as they are
+   in this release: retake the pictures in `docs/images/` from the card demo
+   (the wide layout and the phone layout, light and dark, for the README; the
+   views of the card guide in light), and check that what the README and the
+   card guide say the controls do still matches the card. Keep the pictures
+   small (optimised PNG) and made of demo data only.
 3. Commit as `chore(release): 0.2.0`, open a pull request into `develop` with
    that title and squash-merge it.
 4. Open a pull request from `develop` into `main`, titled

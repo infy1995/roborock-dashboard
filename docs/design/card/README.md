@@ -29,7 +29,8 @@ The map, in "Now" and in "History", is drawn straight on the card, with no
 panel of its own behind it and no frame radius; its zoom pill sits inside it. A box of the zones that scrolls fades out over its
 last 24 px, to what lies behind it, while more lies below it; a board draws
 that (a mask on the scrolling region) exactly where its own region holds more
-than it shows, as it stands: the list of `now-cleaning-medium`,
+than it shows, as it stands: the list of `now-cleaning-wide` and `now-cleaning-rooms-wide` (with the
+controls' Clean section of a later stage), `now-cleaning-medium`,
 `now-no-map-medium`, `now-docked-wide`, `now-docked-zones-wide`,
 `now-docked-medium` and `now-docked-cramped-medium`, the timeline of
 `now-cleaning-medium`, the last clean of `now-docked-wide`,
@@ -79,33 +80,242 @@ Each board has a stage, in the table below and in [boards.json](boards.json):
 - `redesign`: the approved target, being built; the card does not show it yet;
 - `later`: a later stage.
 
+## State pill
+
+The state pill names the room of the clean's current step, the room that the
+headline of "This clean" names ("Cleaning · Hallway"), only while the vacuum
+cleans or a clean is paused ("Paused · Hallway"), with the clean open. A zone
+clean, a clean without a room in its live data, a returning, docked, idle or
+failed vacuum, and a state that outlives its clean (cleaning, or a paused return
+to the dock, after the clean ended) say the plain state. The recorded no-map demo has no room in its live data, so its pill
+and its headline are plain there: that is the recorded data, not a rule.
+
 ## Later stages
 
 Some boards show regions that come in a later stage. They are the target, but
 the card does not have them yet, so a comparison skips them:
 
-- the controls section (Clean, Whole home, Rooms, Zones, the settings, To the
-  dock): `now-docked-wide`, `now-docked-medium`, `now-docked-cramped-medium`,
-  `now-docked-zones-wide`;
-- the rooms of a running room clean on the map (`now-cleaning-rooms-wide`): the
-  clean's rooms in full colour and the other rooms dimmed as on the zones
-  boards and the room cleaned now ringed in the primary colour (the robot's
-  position on the map, which may lag a map refresh and can be wrong in a
-  hallway), read-only (no order numbers, no tap), only while a room clean runs,
-  also one started in the Roborock app; nothing dims for a whole-home, zone or
-  spot clean;
-- the room choice on the map: `now-docked-wide`, `now-docked-medium`,
-  `now-docked-cramped-medium`, `now-docked-phone`;
-- the zones on the map with Add zone: `now-docked-zones-wide`,
-  `now-docked-zones-phone`;
+- the rest of the controls, placed as [The controls](#the-controls) below says:
+  `now-controls-states-wide` as far as it draws the station buttons. The
+  buttons (Clean, Pause, Resume, To the dock, End and go to the dock, their
+  pending form, the notice and `controls: false`), the setting rows of wide
+  and medium cards (Mode, Suction, Water, Passes and route, docked and in the
+  running form, a setting pending and its notices) and What to clean with
+  Whole home, Rooms and Zones are built and compared;
+- the order numbers of the chosen rooms and their hint "the number is the
+  order" in `now-docked-wide`, `now-docked-medium`,
+  `now-docked-cramped-medium` and `now-docked-phone`: they belong to Cleaning
+  order (C11b). The room choice itself is built and compared with
+  `now-rooms-states-wide`, where a chosen room has a check;
 - the station buttons of the Dock section (Empty the bin, Wash the mop, Stop
-  drying): every `now-docked-*` board;
-- with the controls (a later stage): the action buttons under the map, first
-  on a phone (Pause and To the dock in `now-cleaning-phone` and
-  `now-cleaning-section-narrow`, and under the notice in `now-no-map-phone`;
-  the start row and the Clean section in `now-docked-phone` and
-  `now-docked-zones-phone`), and `now-settings-sheet-phone` as a whole (the
-  settings sheet How to clean).
+  drying): every `now-docked-*` board. On a phone What to clean below the
+  action row with Whole home, Rooms and Zones, the Settings line and the
+  settings sheet How to clean (`now-settings-sheet-phone`) are built.
+
+## The controls
+
+The controls (start, pause, resume, to the dock, the station's actions, then
+the settings, rooms and zones) have one place each, fixed for the whole stage,
+so that nothing moves between its releases; a later task fills its place and
+redraws a board only for a state it adds.
+
+- **List, wide and medium** (`now-docked-*`, `now-cleaning-*`,
+  `now-no-map-medium`): the Clean section is the first block of List, right
+  after the warnings, in every state, also in a low window
+  (`now-docked-cramped-medium`, where List scrolls). Docked or idle it holds,
+  in this order, What to clean (Whole home, Rooms, Zones), the setting rows
+  (Mode, Suction, Water, Passes and route; each opens its choice), Clean (it
+  names what it cleans, and the map where there are several) and To the dock.
+  While a clean runs or is paused, What to clean is hidden, the rows stay as
+  they are when docked (nothing locks during a clean, as in the Roborock app),
+  Pause or Resume stands where Clean stood and "End and go to the dock" where
+  To the dock stood.
+- **A phone and a narrow card** (`now-docked-phone`, `now-docked-zones-phone`,
+  `now-cleaning-phone`, `now-paused-phone`, `now-no-map-phone`,
+  `now-cleaning-section-narrow`):
+  the action row stands right under the map (under the No map notice without
+  one): Clean and a round To the dock, or Pause or Resume and "End and go to the
+  dock". The Clean section follows it, one frame as on the wide card: What to
+  clean while docked or idle, a divider, then Settings as its last row.
+  While a clean runs the section holds Settings alone. The Settings row has the
+  settings icon in the primary colour, the name in the strong text with the
+  settings in one line below it in the secondary text (it wraps, never cut), and
+  a chevron in the text colour; it opens the settings sheet
+  (`now-settings-sheet-phone`), which offers every setting as when docked,
+  without Clean at its bottom while a clean runs. The card draws it as the
+  boards do (the Clean section's frame with its head and the row, right under
+  the frameless action row); the difference is the summary, which is the demo
+  robot's own settings.
+- **The settings** (`now-settings-sheet-phone`, `now-settings-wide`): Mode,
+  Suction, Water, Passes and Route work as in the Roborock app: each offers the
+  options the robot offers for the chosen mode, never a fixed list, and what can
+  be changed during a clean is what the app lets change then (all of it, also
+  paused and while the dock works):
+  as many routes or suction levels as it has, wrapping onto more lines instead of
+  shrinking; a choice the robot does not have is not shown, and a mode that
+  decides them itself (SmartPlan, Customize) hides Suction, Water, Passes and
+  Route, which the card then never changes, and a line under Mode says so. On
+  wide and medium screens a row opens its choice right under it, one row at a
+  time; on a phone they are in the sheet. A choice applies at once, with no
+  Save. The boards draw the Saros 10R's options: Vac & Mop and Vac followed by Mop
+  have four suction levels (Quiet to Max) and two routes (Fast, Standard),
+  Vacuum adds MAX+ and has no Water, Mop has no Suction and four routes (Fast,
+  Standard, Deep, Deep+), Vac followed by Mop one pass; Water is a slider of 30 steps
+  with the app's marks at 5, 15 and 25, the row naming the level and its step
+  ("Low, 5"; the same wording stands in the timeline of a clean, "mop: low, 5").
+  The modes come in the order of the Roborock app's tabs (SmartPlan, Vac followed
+  by Mop, Vac & Mop, Mop, Vacuum, Customize), under the names the card already
+  uses elsewhere.
+- **The water slider being dragged** (`now-settings-wide`, "Water being
+  dragged", and the fourth screen of `now-settings-sheet-phone`): while the
+  thumb is pressed, by a mouse or a finger, the row's value (on a phone the
+  label "Water: ...") follows the thumb, and a bubble over the thumb shows the
+  same name and step ("Medium, 15"), so that a step can be picked under a
+  finger; the pressed thumb has a ring of the accent. Nothing is sent until it
+  is let go; let go without a change, the value is the robot's again. The
+  bubble is new (no block of the card has one): the raised surface and the
+  primary text, 12 px, over the thumb, above what lies over the track. While
+  the vacuum reports no water level, or an old level that is none of the steps
+  (`now-settings-wide`, "Water not reported"), the slider has no fill and no
+  thumb until it is moved; after any send the thumb stays on the step sent
+  until the vacuum answers, not on its old step. The bubble's point slides
+  from its left edge at step 1 to its right edge at step 30, so it stays over
+  the slider at the ends (drawn centred at step 15).
+- **The mode not read yet** (`now-settings-wide`): core's status cannot tell
+  Vac followed by Mop from Vac & Mop, so on a robot that has Vac followed by Mop the card
+  reads the mode when the settings are shown. Until the first answer the Mode
+  row shows a dash, no mode is chosen and a line under Mode says that the
+  vacuum has not told it; Mode and Passes (one pass in Vac followed by Mop, two in Vac
+  & Mop) wait, dimmed as a disabled row is, while Suction, Water and Route,
+  which are the same in both, stay. It is drawn and not only "an unavailable
+  row" because its value (a dash, not a mode) and the line are its own, and
+  because only part of the rows wait. On a phone the sheet does the same. A tap
+  on the dimmed Mode row, or on the line under it, asks the vacuum once for the
+  mode (nothing new is drawn: the row stays as it is until the answer).
+- **A vacuum the card cannot change yet** (`now-settings-wide`): on a model
+  whose settings are not confirmed the rows show their values without a chevron
+  and do not open.
+- **The notices of a setting** (`now-settings-wide`, `now-settings-sheet-phone`):
+  a refusal, failure, busy, timeout or partial change of a setting is the
+  notice of the buttons (`now-controls-states-wide`), in the warnings first in
+  List; a setting pending is drawn there too. On a phone the sheet is modal and
+  covers the warnings, so while it is open the notice stands at the top of the
+  sheet, as the same warning block. A setting pending in the sheet (the third
+  screen of `now-settings-sheet-phone`) shows the ring in the option chosen and
+  dims the other groups, as the rows do on wide and medium screens.
+- **The station**: its buttons (Empty the bin, Wash the mop, Dry the mop) are
+  the last row of the Dock section, at every width, only with the robot on the
+  dock (hidden while it cleans), disabled while another call waits for the
+  robot, and only where core has the
+  dock's switch. While an action runs, its button turns into its Stop (Stop
+  emptying, Stop washing, Stop drying), which ends it. Only drying has a row
+  above them, its time left, shown while it dries.
+- **The map**: Rooms makes a tap on a room choose it, on the map in its place at
+  every width, and the room names stand on the map, never in a list beside it.
+  The names are always shown, in every state and on every board that draws the
+  map, read only outside Rooms (not focusable, no tap, the style of Rooms, no
+  check), each at the middle of its room: the point of the room farthest from
+  its edge (the largest circle that fits in it), never at an edge of an L-shaped
+  room, the name centred on that point. A chosen room's check stands left of its
+  name and the pair is centred on the point, slid along the line into the room
+  where it would cross a wall (Living room on `now-rooms-states-wide`). With no
+  grid of the map (the last map of that board) there are no names. On the boards a name stays clear of a pin, the robot and a ring where it can (Living room on `now-cleaning-rooms-wide`; Hallway there stays under a pin, with no clear place). The names on the boards carry the card's dark text shadow (contrast on light fills), and on the boards of a clean Living room stands clear of the robot marker. The card differs from the boards in four things: (1) it moves a name aside from the obstacle pins only, so a name can stand under the robot marker or a ring (they are not in the layer's reach); (2) it does not slide a chosen room's check and name sideways into the room (Living room on `now-rooms-states-wide`; the pair is centred on the point and the name is cut where it would reach the next one); (3) it moves a name that a pin would cover one or two of its heights down or up, where the boards nudge by hand; (4) `now-settings-sheet-phone` still marks the chosen rooms of its docked maps with the numbers 1 and 2 and shows its order hint (a staged board; the card marks them with checks and shows no order).
+  Each room on the map is also reached with Tab and chosen with Enter or Space,
+  so the map is the one place to choose rooms. The order of the taps does not
+  count, as in the Roborock app, which sends the same command; a chosen room
+  is marked with a check, never a number. The order numbers that
+  `now-docked-wide`, `now-docked-medium`, `now-docked-cramped-medium` and
+  `now-docked-phone` draw, with their hint "the number is the order", belong
+  to Cleaning order (C11b, a later stage), which shows and changes the order.
+  The states
+  are on `now-rooms-states-wide`: with Whole home chosen the map is core's,
+  with its room names, read only, and without rooms to focus or tap; Rooms with
+  none chosen dims no room, says "Tap rooms to choose them" and has Clean
+  disabled as "Choose rooms"; with some chosen the other rooms dim, a chosen
+  room has a check, and Clean names up to two rooms ("Clean: Bedroom, Living
+  room") and counts three or more ("Clean: 3 rooms"); a room reached with
+  Tab has the ring of a focused pin around its name. A change of the map
+  clears the choice and stays in Rooms with none chosen. While the rooms of
+  the map are not known (no grid of it, or it is still being read) Rooms is
+  dimmed with the line "The rooms of the map are not known yet". The card
+  draws it so, with one difference: the colours of the rooms under the names are those of core's map picture
+  (the card desaturates and lightly darkens the rooms not chosen over it, it does not paint the chosen
+  ones; the boards draw the same two layers over the rooms, with the same blend). On a phone, compared with `now-docked-phone`: the names are smaller
+  (12 px, where the board's names, drawn in the map's own units, come out
+  about as small), each cut with an ellipsis where it would reach the next
+  name on its line (the board has room for whole names), the pins stand over
+  the names and take their taps, the hint reads "Tap rooms to choose them"
+  and a chosen room has a check instead of the board's order number (C11b),
+  and What to clean offers Zones only where the map has a frame. Two names on
+  almost one spot are cut,
+  down to nothing where the gap leaves no room (their labels stay whole), so
+  that they never overlap; no board shows a cut-down name.
+- **Drawing zones** (`now-docked-zones-wide`, `now-docked-zones-phone`,
+  `now-zones-fullscreen-phone`, demo state `long-clean` with Zones chosen and
+  Add zone pressed twice; on a phone through Edit zones, then Done for the
+  tab): Zones draws the zones on the map in its place on wide and medium
+  screens, with the hint, the handles, the × and the number and size of each,
+  and Add zone in the map's lower left corner; on a phone the map in the tab
+  shows them read-only with Edit zones, which opens the map full screen (Close,
+  "Zones (n)", Done, the hint "Drag a finger to draw a zone", Add zone and the
+  note) to draw them. The card draws them so, with these differences: the demo's
+  zones are where Add zone puts them (2 m squares, the first in the middle of the
+  map on the screen, the second beside it with a gap where no zone is, over
+  a room), not where the boards drew them; the × is the close icon, keeping one
+  meaning (FRONTEND rule 11); the zone line is 3 px on screen at any zoom; a
+  zone the integration would refuse (too small, over no room), which no board
+  draws, is in the warning colour with "too small" or "no room" after its size;
+  on the full screen the hint and Add zone stand at the corners of the map's
+  picture, as on the tab's map, where the board puts them at the top and the
+  bottom of the screen, and the zoom buttons stand at the picture's lower right
+  corner as everywhere. As in the card, a room's name stays at its
+  place under a zone and the number and size stand at the zone's upper left
+  corner, both with the dark text shadow; the boards draw zone 2 below the
+  name "Living room", so that the name and the size stay apart.
+- **The rooms of a running room clean** (`now-cleaning-rooms-wide`, demo state
+  `cleaning-rooms`): the rooms the robot reports for the clean keep the colours
+  of core's picture and the other rooms are dimmed as in the choice, and the
+  room the robot is in, by the name core's sensor gives, is ringed in white
+  over a near-black halo, colours core's rooms and paths do not use, along the
+  room's outer edge only (no ring round a hole of furniture in it); no hint; read-only (the names stand over the dimmed rooms, grey there, no checks, no tap), only while a room
+  clean runs; nothing dims for a whole-home, zone or spot clean. While it shows,
+  no choice of rooms is drawn on the map, also when Clean comes back during the
+  clean (dock work, a recharge on the dock) with Rooms chosen. The ring is the
+  robot's position, which may lag a map refresh, while the state pill names the
+  room of the clean's current step, so the two may differ. The card draws it
+  so, as the board draws it (the ring along the edge of the room's cells, 3 px
+  over a 7 px halo on screen at every size and zoom of the map), with these
+  differences:
+  1. with no ring (no name from core's sensor, a name that two rooms have, or
+     the robot in a room outside the clean) only the dimming shows, a state no
+     board draws;
+  2. no board draws this state at medium, phone or section widths, where the
+     card draws the same layer over its map;
+  3. the recorded `cleaning` state has no rooms of the clean (its simulated
+     vacuum sends none), so `cleaning-rooms` adds them and core's sensor to
+     that recording;
+  4. while the room clean is paused (or the robot recharges or works at its
+     dock during it) the layer stays; the board draws only the running state;
+  5. with the card option `controls: false` the card reads no rooms of the map,
+     so nothing dims and nothing is ringed; no board draws it;
+  6. the board's room is a plain rectangle, while a room of core's picture has
+     holes of furniture, which the ring leaves out (the outer edge only);
+  7. from a tap on Clean in Rooms until the robot's rooms come (core's map
+     refresh, about 30 s), the card draws the rooms sent the same way, a state
+     no board draws;
+  8. the board's other regions (In total, its pins and setting rows) belong to
+     other stages and are not part of this comparison.
+- **States** (`now-controls-states-wide`): what each state of the robot puts
+  in these places, a pending button (Pause and To the dock, or End and go to
+  the dock, stay enabled), the notices, which stand in the warnings first in
+  List (rule 7 of [FRONTEND.md](../../../FRONTEND.md)), and the card option
+  `controls: false`, which hides every control. No control asks a question
+  first: each button names what it does.
+
+- In total (cleans, area and time of all cleans): no longer on Now; it stands
+  at the top of History's List, above the list of cleans, and stays in view
+  while the list scrolls under it, at every width (every `history-*` board,
+  the list screen of `history-phone`).
 
 [boards.json](boards.json) names them per board (`later`).
 
@@ -136,17 +346,22 @@ guard.
 | [now-cleaning-medium](now-cleaning-medium.html) | Now, medium layout | 900×1000 | `cleaning`, panel | now |
 | [now-cleaning-phone](now-cleaning-phone.html) | Now on a phone | 390 wide | `cleaning`, card | now |
 | [now-cleaning-section-narrow](now-cleaning-section-narrow.html) | Now in a narrow section of a dashboard | 1440 wide page, card 500 wide | `cleaning`, card, 500 px wide in a 900 px window | now |
-| [now-cleaning-section-wide](now-cleaning-section-wide.html) | Now in a wide section of a dashboard, medium arrangement | 1440×1206, card 1200 wide | `cleaning`, card, 1200 px wide in a 900 px window; the card view in a wide section uses the medium arrangement | now |
+| [now-cleaning-section-wide](now-cleaning-section-wide.html) | Now in a wide section of a dashboard, medium arrangement | 1440×1402, card 1200 wide | `cleaning`, card, 1200 px wide in a 900 px window; the card view in a wide section uses the medium arrangement | now |
+| [now-paused-phone](now-paused-phone.html) | Now paused, phone | 390 wide | `paused`, card | now |
 | [now-no-map-medium](now-no-map-medium.html) | Now without a map, medium layout | 900×1000 | `no-map`, panel | now |
 | [now-no-map-phone](now-no-map-phone.html) | Now without a map, phone | 390 wide | `no-map`, card | now |
 | [now-docked-wide](now-docked-wide.html) | Now, docked | 1440×900 | `long-clean`, panel | now |
 | [now-docked-medium](now-docked-medium.html) | Now docked, medium layout | 900×1000 | `long-clean`, panel | now |
 | [now-docked-cramped-medium](now-docked-cramped-medium.html) | Now docked, medium layout in a low window | 1280×644 | `long-clean`, panel (a window 700 px high) | now |
 | [now-docked-phone](now-docked-phone.html) | Now docked, phone | 390 wide | `long-clean`, card | now |
-| [now-docked-zones-wide](now-docked-zones-wide.html) | Now docked, zones | 1440×900 | `long-clean`, panel | now |
-| [now-docked-zones-phone](now-docked-zones-phone.html) | Now docked, zones, phone | 390 wide | `long-clean`, card | now |
-| [now-cleaning-rooms-wide](now-cleaning-rooms-wide.html) | Now, cleaning, the rooms of the clean | 1440×900 | none | later |
-| [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 390×844 | none | later |
+| [now-docked-zones-wide](now-docked-zones-wide.html) | Now docked, zones | 1440×900 | `long-clean`, panel: Zones, Add zone twice | now |
+| [now-docked-zones-phone](now-docked-zones-phone.html) | Now docked, zones, phone | 390 wide | `long-clean`, card: Zones, Edit zones, Add zone twice, Done | now |
+| [now-cleaning-rooms-wide](now-cleaning-rooms-wide.html) | Now, cleaning, the rooms of the clean | 1440×900 | `cleaning-rooms`, panel | now |
+| [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 1800 wide (four screens of 390×844) | none for the guard (a board of four screens); compared by hand, card 390 wide, the Settings line opened: with `settings` (screens 1 and 4), `settings-fails` (the notice of the second screen: a choice in the sheet that the demo refuses) and a choice in `settings` (the pending state of the third). No board draws the sheet with the mode not read (`settings-unknown`): its groups without options show a dash, dimmed, as the rows of board 7 of `now-settings-wide` do | now |
+| [now-settings-wide](now-settings-wide.html) | Now, the settings choice, wide and medium | 1440 wide | none for the guard (a board of many states); compared by hand with `settings` (made: a vacuum like the Saros, Vac & Mop), panel, its rows opened one by one; the other states by choices there and `settings-unknown`, `settings-readonly`, `settings-fails` (during a clean); the running rows `settings-cleaning` (the recorded clean, whose simulated vacuum has its own settings) | now |
+| [now-zones-fullscreen-phone](now-zones-fullscreen-phone.html) | Zones, full screen on a phone | 390×844 | `long-clean`, card: Zones, Edit zones, Add zone twice | now |
+| [now-controls-states-wide](now-controls-states-wide.html) | Now, the states of the controls | 1440 wide | none | later |
+| [now-rooms-states-wide](now-rooms-states-wide.html) | Now, choosing rooms | 1440 wide | none | now |
 | [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | now |
 | [history-wide-cramped](history-wide-cramped.html) | History, three columns in a low window | 1440×644 | `past-map`, panel, History tab (a window 700 px high) | now |
 | [history-wide-no-map](history-wide-no-map.html) | History, a clean without a map | 1440×900 | `no-map`, panel, History tab | now |

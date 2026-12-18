@@ -133,7 +133,7 @@ def timeline_page(begin: Any, events: list[dict[str, Any]], offset: int) -> Any:
 
 
 class SimulatedVacuum(V1VacuumSimulator):
-    """A V1 vacuum that answers what core and the integration ask, read only."""
+    """A V1 vacuum that answers what core and the integration ask."""
 
     def __init__(
         self,
@@ -303,6 +303,12 @@ class SimulatedVacuum(V1VacuumSimulator):
             "get_random_pkey": lambda params: {
                 "pub_key": {"e": "010001", "n": "00c0ffee"}
             },
+            # The writes of ours the stock simulator lacks that a test sends
+            # through core: a room clean and a zone clean, taken as a robot
+            # does (the clean itself is not simulated). Whether they may be
+            # sent at all is `check_received`'s question (tests/sim/commands.py).
+            "app_segment_clean": lambda params: ["ok"],
+            "app_zoned_clean": lambda params: ["ok"],
         }
 
     def _clean_record(self, params: Any) -> Any:
@@ -350,8 +356,9 @@ class SimulatedVacuum(V1VacuumSimulator):
         if request is None:
             if message.payload:
                 # Unreadable, so neither recorded nor checked against
-                # READ_ONLY: a change of the library's request encoding must
-                # fail the test, not leave the read-only check with nothing.
+                # the lists of tests/sim/commands.py: a change of the library's
+                # request encoding must fail the test, not leave that check
+                # with nothing.
                 _LOGGER.debug("Simulated vacuum cannot read a request")
                 self.undecoded.append(message)
             await super()._handle_publish(message, channel)

@@ -37,6 +37,56 @@ export interface LivePayload {
    * none to show. Missing in an older integration.
    */
   obstacles?: MapObstacles | null;
+  /**
+   * The version of the rooms of the current map; null without them (a rotated map,
+   * no bytes). The card asks `map_rooms` when it changes (data/map-rooms.ts). Missing in an
+   * older integration.
+   */
+  map_rooms_version?: string | null;
+  /**
+   * The rooms of a room clean that runs, by room number, on the rooms of
+   * `map_rooms_version`: a set, not an order. Null for any other clean or none.
+   * Missing in an older integration, which counts as null.
+   */
+  task_rooms?: number[] | null;
+  /**
+   * The cleaning settings as the Roborock app offers them; null until core
+   * reports the robot's suction. Missing in an older integration.
+   */
+  cleaning?: CleaningPayload | null;
+}
+
+/** One setting that can be changed in the current mode, by the robot's codes. */
+export interface CleaningSettingRow {
+  /** `fan`, `water`, `route` or `passes`. */
+  key: string;
+  /** The robot's code now, or the passes; null for passes it does not keep. */
+  current: number | null;
+  options: number[];
+}
+
+/** The cleaning settings of the live payload (docs/websocket.md). */
+export interface CleaningPayload {
+  /**
+   * `custom`, `smart_mode`, `vac_then_mop`, `vacuum`, `mop` or `vac_and_mop`;
+   * null when it cannot be told yet (the cleaning sequence is not read).
+   */
+  mode: string | null;
+  /** The modes the robot offers, in the order to show them. */
+  modes: string[];
+  settings: CleaningSettingRow[];
+  /** Whether the robot keeps the passes; else the card sends them with a clean. */
+  passes_stored: boolean;
+  /**
+   * Whether a control may change them: true on every model today. False shows
+   * the rows as values only, without a chevron and without a choice.
+   */
+  editable: boolean;
+  /**
+   * Whether a clean of chosen rooms carries passes (robot feature 114);
+   * without it the robot cleans each room once.
+   */
+  rooms_take_passes: boolean;
 }
 
 /** One obstacle on the picture of the current map. */
@@ -60,6 +110,44 @@ export interface MapObstacles {
   width: number;
   height: number;
   items: MapObstacle[];
+}
+
+/** The place of a room's name, in fractions of the picture, from its top left corner. */
+export interface RoomLabel {
+  id: number;
+  x: number;
+  y: number;
+}
+
+/**
+ * The rooms of the current map (`map_rooms`): `x_mm = a * x + b * y + c` and
+ * `y_mm = d * x + e * y + f` for a place `(x, y)` on the picture, in fractions of
+ * its width and height from its top left corner.
+ */
+export interface MapFrame {
+  a: number;
+  b: number;
+  c: number;
+  d: number;
+  e: number;
+  f: number;
+}
+
+/** The answer of `map_rooms`; null for a rotated map or without the map's bytes. */
+export interface MapRoomsPayload {
+  /** The flag of the map. */
+  map: number;
+  version: string;
+  width: number;
+  height: number;
+  /**
+   * The room of each cell, left to right, top to bottom, as runs: a letter and its
+   * count when more than one. `a` is no room, `b` room 1, `c` room 2, and so on
+   * through `abc…zABCDEF`.
+   */
+  cells: string;
+  labels: RoomLabel[];
+  frame: MapFrame;
 }
 
 /** One obstacle on the kept map of a past clean. It never asks the robot: `id` is null. */

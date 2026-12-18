@@ -5,8 +5,17 @@ entities are added to the vacuum's device page. Area, time and battery of the
 current or last clean stay with the entities of the core integration; these show
 what the robot reports step by step, and each clean that finished with its
 record. The integration keeps those records in a
-[clean history](#clean-history). It never changes anything on your vacuum. The
-only changes it makes are to what Home Assistant saved: any signed-in user can
+[clean history](#clean-history). It changes nothing on your vacuum by itself: the
+[card](card.md#controls) starts, pauses and resumes a clean, sends the vacuum
+to the dock and starts or stops the dock's emptying, mop washing and mop drying
+only when you tap a button, through the core integration's own
+services and switches. Its own [control command](websocket.md#roborock_dashboardcontrol)
+changes the cleaning settings (suction, water, route, passes and the mode),
+only on a signed-in user's request, with the commands the Roborock app sends for
+the model (checked on a real Saros 10R only), and can start a clean of chosen
+rooms or of drawn zones while the robot is idle or on its dock (the card offers
+zones too). Apart from these robot controls, the integration
+changes only what Home Assistant saved: any signed-in user can
 add [obstacle photos](photos.md) to favorites, remove them and delete them, and
 with saving on, [selecting an obstacle on the map](photos.md#a-photo-from-the-map)
 saves its photo.

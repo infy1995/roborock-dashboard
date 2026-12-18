@@ -63,7 +63,12 @@ def core_keys() -> frozenset[str]:
     source = (ROOT / "card" / "src" / "data" / "facts.ts").read_text(encoding="utf-8")
     found = re.search(r"const KEYS = \[(.*?)\] as const;", source, re.DOTALL)
     assert found, "card/src/data/facts.ts has no list KEYS"
-    return frozenset(re.findall(r"'(\w+)'", found[1]))
+    # Core's switches of the dock, which the card finds by their keys too.
+    switches = re.search(r"const SWITCHES\b.*?= \[(.*?)\n\];", source, re.DOTALL)
+    assert switches, "card/src/data/facts.ts has no list SWITCHES"
+    return frozenset(re.findall(r"'(\w+)'", found[1])) | frozenset(
+        re.findall(r"key: '(\w+)'", switches[1])
+    )
 
 
 def states_of(hass: HomeAssistant, simulated: Simulated) -> dict[str, Any]:
@@ -190,6 +195,7 @@ class Recorder:
         live = await self._subscribe(frame, "subscribe_live")
         history = await self._subscribe(frame, "subscribe_history", limit=HISTORY_LIMIT)
         await self._subscribe(frame, "subscribe_photos")
+        await self._map_rooms(frame)
         await self._records(frame, history)
         for item in (live["obstacles"] or {}).get("items", []):
             if item["id"] is not None:
@@ -280,6 +286,12 @@ class Recorder:
         result: dict[str, Any] = await self._localize(answer["result"])
         self._keep(frame["replies"], request, "result", result)
         return result
+
+    async def _map_rooms(self, frame: dict[str, Any]) -> None:
+        """Record the rooms of the current map, which the card asks for."""
+        client = await self.ws_client()
+        await self._reply(client, frame, "map_rooms")
+        await client.close()
 
     async def _records(self, frame: dict[str, Any], history: dict[str, Any]) -> None:
         """Record every clean the card may open."""

@@ -14,8 +14,12 @@ import {
   SUBSCRIBE_LIVE,
   SUBSCRIBE_PHOTOS,
 } from '../src/data/client';
+import { CONTROL, REFRESH } from '../src/data/controls';
+import { MAP_ROOMS } from '../src/data/map-rooms';
 import type { Hass, HassConnection, HassEntity } from '../src/data/hass';
+import { READ_CLEANING } from '../src/data/settings';
 import type {
+  CleaningPayload,
   HistoryPayload,
   LivePayload,
   PastMapPayload,
@@ -68,9 +72,27 @@ export const SCENARIOS = {
   'photos-broken': 'Photos: pictures that do not load',
   'photos-unsupported': 'Photos: one left, on a vacuum that sends none',
   obstacles: 'Obstacles on the map',
+  paused: 'Paused, the buttons resume or end the clean',
+  'control-fails': 'Controls: the vacuum does not confirm a call',
   warnings: 'Many warnings, gone after the next update',
   'long-clean': 'Resting, the last clean with many steps',
+  settings: 'Cleaning settings',
+  'settings-unknown': 'Cleaning settings: the mode not read yet',
+  'settings-readonly': 'Cleaning settings that cannot be changed',
+  'settings-fails': 'Cleaning settings: the vacuum does not take them',
+  'settings-cleaning': 'Cleaning settings during a clean',
+  'cleaning-rooms': 'Cleaning rooms: the rooms of the clean on the map',
 };
+
+/**
+ * The rooms of the recorded room clean (Bedroom, Living room, Hallway) and the
+ * room core's sensor puts the robot in: the simulated vacuum sends no list of the
+ * task's rooms in its map and core makes no such sensor of it, so the state
+ * `cleaning-rooms` adds both.
+ */
+const TASK_ROOMS = ['Bedroom', 'Living room', 'Hallway'];
+const ROBOT_ROOM = 'Hallway';
+const CURRENT_ROOM = 'sensor.demo_robot_current_room';
 export type Scenario = keyof typeof SCENARIOS;
 
 /** How long an answer takes, and how long a lost connection stays lost. */
@@ -222,9 +244,97 @@ const blank: RecordSummary = {
   result: 'completed',
 };
 
+/** The modes of a vacuum like the Saros, in the order of the app's tabs. */
+const SAROS_MODES = ['smart_mode', 'vac_then_mop', 'vac_and_mop', 'mop', 'vacuum', 'custom'];
+/** The robot's water slider: codes 221 to 250. */
+const WATER_STEPS = Array.from({ length: 30 }, (_, index) => 221 + index);
+/** What each mode of the made vacuum offers, as the integration lists it; SmartPlan and Customize offer none. */
+const MODE_OPTIONS: Readonly<Record<string, Partial<Record<'fan' | 'water' | 'route' | 'passes', number[]>>>> = {
+  vac_and_mop: { fan: [101, 102, 103, 104], water: WATER_STEPS, route: [304, 300], passes: [1, 2] },
+  vac_then_mop: { fan: [101, 102, 103, 104], water: WATER_STEPS, route: [304, 300], passes: [1] },
+  vacuum: { fan: [101, 102, 103, 104, 108], route: [304, 300], passes: [1, 2] },
+  mop: { water: WATER_STEPS, route: [304, 300, 301, 303], passes: [1, 2] },
+};
+/** A choice of a setting as the card sends it; a mode carries the last values of a regular mode. */
+type ControlMessage = {
+  action: string;
+  setting: string;
+  option: string;
+  last?: Partial<Record<'fan' | 'water' | 'route', number>>;
+  segments?: number[];
+  zones?: number[][];
+};
+/** The values the made vacuum holds, by setting: they stay when the mode changes, as on the robot. */
+type Held = Record<'fan' | 'water' | 'route' | 'passes', number>;
+const SAROS_START: Held = { fan: 104, water: 225, route: 300, passes: 1 };
+
+/**
+ * The values a mode button writes, as the integration does (the app's rules,
+ * shortened to what the made vacuum offers): each the last value of a regular
+ * mode, else the one held, unless the mode resets it or does not offer it: then
+ * the mode's default. Mopping only writes suction 105, vacuum only water 200.
+ * Entering or leaving Vac followed by Mop sends only the sequence command, but
+ * that command carries these values too, and one pass when entering.
+ */
+function modeValues(mode: string, held: Held, last: Partial<Record<'fan' | 'water' | 'route', number>>): Held {
+  const offered = MODE_OPTIONS[mode] ?? {};
+  const tab = mode === 'vac_then_mop' ? 'vac_and_mop' : mode;
+  const kept = (key: 'fan' | 'water' | 'route', reset: number[], fallback: number) => {
+    const pick = last[key] ?? held[key];
+    return reset.includes(pick) || !(offered[key] ?? []).includes(pick) ? fallback : pick;
+  };
+  const fanReset = tab === 'vacuum' ? [105, 106, 110] : [105, 106, 108, 110];
+  const routeReset = tab === 'mop' ? [302, 306] : [301, 302, 303, 305, 306];
+  return {
+    fan: mode === 'mop' ? 105 : kept('fan', fanReset, 102),
+    water: mode === 'vacuum' ? 200 : kept('water', [200, 204, 209], 237),
+    route: kept('route', routeReset, 300),
+    passes: mode === 'vac_then_mop' ? 1 : held.passes,
+  };
+}
+
+/** The cleaning settings a mode shows with the values held, as the integration sends them. */
+function settingsOf(mode: string | null, held: Held, stored: boolean): CleaningPayload['settings'] {
+  // While the mode is not read, the rows of Vac & Mop show, passes without options (the integration's rows of an unknown mode).
+  const offered = MODE_OPTIONS[mode ?? 'vac_and_mop'] ?? {};
+  return (['fan', 'water', 'route', 'passes'] as const).flatMap((key) => {
+    const options = offered[key];
+    if (!options) {
+      return [];
+    }
+    const unread = mode === null && key === 'passes';
+    return [{ key, current: key === 'passes' && !stored ? null : held[key], options: unread ? [] : options }];
+  });
+}
+
+/** The made vacuum's settings in a scenario of the settings, else null (the live examples keep theirs). */
+function madeSettings(scenario: Scenario, mode: string | null, held: Held): CleaningPayload | null {
+  if (!scenario.startsWith('settings') || scenario === 'settings-cleaning') {
+    return null;
+  }
+  return {
+    mode,
+    modes: SAROS_MODES,
+    settings: SELF_SETTING_MODES.includes(mode ?? '') ? [] : settingsOf(mode, held, true),
+    passes_stored: true,
+    editable: scenario !== 'settings-readonly',
+    rooms_take_passes: true,
+  };
+}
+const SELF_SETTING_MODES = ['smart_mode', 'custom'];
+
+/** The answer of the integration to each setting in the scenario where the vacuum does not take them. */
+const FAILING: Readonly<Record<string, object>> = {
+  fan: { code: 'timeout' },
+  water: { code: 'busy' },
+  route: { code: 'refused', reason: 'robot_busy' },
+  mode: { code: 'partial', applied: ['fan'], unconfirmed: ['water', 'route'] },
+  passes: { code: 'failed' },
+};
+
 /** `updated`: after "Next update". */
 function livePayload(scenario: Scenario, updated: boolean): LivePayload {
-  if (scenario === 'broken-map' || scenario === 'older-fails') {
+  if (scenario === 'broken-map' || scenario === 'older-fails' || scenario === 'settings-fails') {
     return cleaning;
   }
   if (scenario === 'zone') {
@@ -238,6 +348,9 @@ function livePayload(scenario: Scenario, updated: boolean): LivePayload {
   if (scenario === 'sparse') {
     // The next update: when the clean began.
     return updated ? { ...sparse, begin: cleaning.begin } : sparse;
+  }
+  if (scenario === 'paused') {
+    return { ...cleaning, state: 'paused' };
   }
   if (scenario === 'no-live') {
     // It keeps the steps, which the card must not show without live support, so
@@ -454,6 +567,16 @@ const CORE_ENTITIES: Hass['entities'] = Object.fromEntries(
     },
   ]),
 );
+/** Core's switches of the dock, by translation key, as the made states have them (the recordings have none). */
+const DOCK_SWITCHES = ['dust_emptying', 'mop_washing', 'mop_drying'] as const;
+const switchId = (key: string) => `switch.demo_robot_${key}`;
+const DOCK_SWITCH_ENTITIES: Hass['entities'] = Object.fromEntries(
+  DOCK_SWITCHES.map((key) => [
+    switchId(key),
+    { entity_id: switchId(key), platform: 'roborock', device_id: 'demo-dock', translation_key: key },
+  ]),
+);
+
 /** Every warning there is: each water warning and an error of the vacuum and the dock. */
 const ALL_WARNINGS: Record<string, string> = {
   vacuum_error: 'main_brush_jammed',
@@ -530,14 +653,116 @@ function formatState(entity: HassEntity, language: string): string {
   return STATE_TEXTS[language]?.[entity.state] ?? entity.state;
 }
 
-export function createFakeHass(scenario: Scenario, report: (text: string) => void) {
+/**
+ * `changed` is called when the fake changes by itself (core answering a tap of a
+ * control), so that the page gives the card a new `hass`.
+ */
+export function createFakeHass(scenario: Scenario, report: (text: string) => void, changed: () => void = () => {}) {
   let lost = false;
   let returns = 0;
   /** How often "Next update" was pressed. */
   let updates = 0;
   let updated = false;
   let refusedOlder = false;
+  /** The state a tap of a control put the vacuum in: core's own answer to it. */
+  let controlled: string | null = null;
+  /** What the dock does, by switch: the mop dries at first, as the sensor of its time says. */
+  const dock = new Map<string, boolean>([['mop_drying', scenario !== 'sparse']]);
   const recorded = isRecorded(scenario) ? loadScenario(scenario, new Date(now)) : null;
+  /**
+   * What a choice of a setting changed: the mode and the values held, over the
+   * settings the scenario starts with. Undefined until the first choice.
+   */
+  let chosenMode: string | null | undefined;
+  const held: Held = { ...SAROS_START };
+  /** How many times the card read the cleaning settings: the first answer is `ok`, the next `fresh`. */
+  let cleaningReads = 0;
+  /** The live payload of a recording. */
+  const recordedLive = () =>
+    fromRecording(() => frame().event({ type: SUBSCRIBE_LIVE, entity_id: VACUUM })) as LivePayload;
+  /** The settings the scenario starts with: the made vacuum's, else those of its live payload. */
+  function ownSettings(): CleaningPayload | null {
+    const made = madeSettings(scenario, scenario === 'settings-unknown' ? null : 'vac_and_mop', SAROS_START);
+    return made ?? (recorded ? recordedLive() : livePayload(scenario, updated)).cleaning ?? null;
+  }
+  /** The cleaning settings shown now, with what the choices changed. */
+  function shownSettings(): CleaningPayload | null {
+    const own = ownSettings();
+    if (!own || chosenMode === undefined) {
+      return own;
+    }
+    return {
+      ...own,
+      mode: chosenMode,
+      settings: SELF_SETTING_MODES.includes(chosenMode ?? '') ? [] : settingsOf(chosenMode, held, own.passes_stored),
+    };
+  }
+  /** Takes a choice as the integration does once the robot confirmed it, or answers as the scenario fails. */
+  function control(message: ControlMessage): object {
+    if (message.action === 'rooms') {
+      // As core does once the robot took the room clean: it cleans.
+      report(`answered ${CONTROL} rooms ${message.segments!.join(' ')}`);
+      controlled = 'cleaning';
+      setTimeout(changed);
+      return { code: 'ok' };
+    }
+    if (message.action === 'zones') {
+      // As core does once the robot took the zone clean: it cleans.
+      report(`answered ${CONTROL} zones ${message.zones!.length}`);
+      controlled = 'cleaning';
+      setTimeout(changed);
+      return { code: 'ok' };
+    }
+    report(`answered ${CONTROL} ${message.setting}`);
+    if (scenario === 'settings-fails') {
+      return FAILING[message.setting] ?? { code: 'failed' };
+    }
+    if (chosenMode === undefined) {
+      // From here the demo holds the settings: it starts from those shown.
+      const own = ownSettings();
+      chosenMode = own?.mode ?? null;
+      own?.settings.forEach((row) => {
+        if (row.current !== null) {
+          held[row.key as keyof Held] = row.current;
+        }
+      });
+    }
+    if (message.setting === 'mode') {
+      chosenMode = message.option;
+      if (MODE_OPTIONS[message.option]) {
+        Object.assign(held, modeValues(message.option, held, message.last ?? {}));
+      }
+    } else {
+      held[message.setting as keyof Held] = Number(message.option);
+    }
+    // The integration reads core again: the new values come by push.
+    setTimeout(() => livePushes.forEach((push) => push()));
+    return { code: 'ok' };
+  }
+  /** The pushes of the live subscriptions. */
+  const livePushes = new Set<() => void>();
+  /** The settings of a live payload, once the scenario or a choice set them. */
+  const withSettings = (): Partial<LivePayload> => {
+    const shown = shownSettings();
+    return shown ? { cleaning: shown } : {};
+  };
+  /**
+   * The card's read of the cleaning settings: a made vacuum answers `ok`, then
+   * `fresh`; the robot of a recording, which has no Vac followed by Mop,
+   * `not_needed`; the mode that is not read stays so (`busy`).
+   */
+  function readCleaning(): object {
+    report(`answered ${READ_CLEANING}`);
+    if (scenario === 'settings-unknown' && chosenMode === undefined) {
+      return { read: 'busy', cleaning: null };
+    }
+    const shown = shownSettings();
+    if (recorded) {
+      return { read: 'not_needed', cleaning: shown };
+    }
+    cleaningReads += 1;
+    return { read: cleaningReads === 1 ? 'ok' : 'fresh', cleaning: shown };
+  }
   /** The state of a recorded scenario that is shown. */
   const frame = () => recorded!.frame(updates);
   /** A recorded scenario holds the answer to a command or subscription of the card. */
@@ -708,7 +933,11 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
         if (type === SUBSCRIBE_LIVE) {
           // The battery drops with each return, to show that the card asked again.
           const live = payload as LivePayload;
-          payload = { ...live, battery: live.battery === null ? null : live.battery - returns };
+          payload = { ...live, battery: live.battery === null ? null : live.battery - returns, ...withSettings() };
+          if (scenario === 'cleaning-rooms') {
+            const ids = Object.keys(live.rooms).filter((id) => TASK_ROOMS.includes(live.rooms[id]));
+            payload = { ...(payload as LivePayload), task_rooms: ids.map(Number).sort((a, b) => a - b) };
+          }
         }
         callback(payload as T);
       };
@@ -720,10 +949,14 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
         if (type === SUBSCRIBE_PHOTOS || type === SUBSCRIBE_LIVE) {
           photoSubscribed.add(push);
         }
+        if (type === SUBSCRIBE_LIVE) {
+          livePushes.add(push);
+        }
         report(`answered ${type}`);
         return () => {
           subscribed.delete(push);
           photoSubscribed.delete(push);
+          livePushes.delete(push);
           return Promise.resolve();
         };
       });
@@ -733,11 +966,23 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   /** What the made states tell of the vacuum, its map and core's entities. */
   function madeStates(): Pick<Hass, 'states' | 'entities' | 'devices'> {
     const state =
-      scenario === 'no-live' || livePayload(scenario, updated).active ? 'cleaning' : 'docked';
+      scenario === 'paused'
+        ? 'paused'
+        : scenario === 'control-fails'
+          ? 'idle'
+          : scenario === 'no-live' || livePayload(scenario, updated).active
+            ? 'cleaning'
+            : 'docked';
     const broken = scenario === 'broken-map' && !updated;
     return {
       states: {
         ...coreStates(state === 'cleaning', scenario, updated),
+        ...Object.fromEntries(
+          DOCK_SWITCHES.map((key) => [
+            switchId(key),
+            { entity_id: switchId(key), state: dock.get(key) ? 'on' : 'off', attributes: {} },
+          ]),
+        ),
         [VACUUM]: { entity_id: VACUUM, state, attributes: { friendly_name: 'Demo robot' } },
         [OTHER]: { entity_id: OTHER, state, attributes: { friendly_name: 'Other vacuum' } },
         [MAP]: {
@@ -754,6 +999,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
         [VACUUM]: { entity_id: VACUUM, platform: 'roborock', device_id: 'demo' },
         [OTHER]: { entity_id: OTHER, platform: 'other', device_id: 'other' },
         ...CORE_ENTITIES,
+        ...DOCK_SWITCH_ENTITIES,
       },
       devices: DEVICES,
     };
@@ -761,13 +1007,60 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
 
   /** A new object each time, as Home Assistant replaces `hass`. */
   function hass(language: string): Hass {
+    const base = recorded
+      ? { states: frame().states, entities: recorded.entities, devices: recorded.devices }
+      : madeStates();
+    if (scenario === 'cleaning-rooms') {
+      base.entities = {
+        ...base.entities,
+        [CURRENT_ROOM]: { entity_id: CURRENT_ROOM, platform: 'roborock', device_id: 'demo', translation_key: 'current_room' },
+      };
+      base.states = { ...base.states, [CURRENT_ROOM]: { entity_id: CURRENT_ROOM, state: ROBOT_ROOM, attributes: {} } };
+    }
+    const own = base.states[VACUUM];
+    // A recording holds the dock's switches as they were; a tap changes the ones it touched.
+    const touched = recorded
+      ? Object.entries(base.entities).flatMap(([id, entry]) =>
+          entry.translation_key && dock.has(entry.translation_key) && base.states[id]
+            ? [[id, dock.get(entry.translation_key)!] as const]
+            : [],
+        )
+      : [];
+    const states = {
+      ...base.states,
+      ...Object.fromEntries(
+        touched.map(([id, on]) => [id, { ...base.states[id]!, state: on ? 'on' : 'off' }]),
+      ),
+    };
     return {
-      ...(recorded
-        ? { states: frame().states, entities: recorded.entities, devices: recorded.devices }
-        : madeStates()),
+      ...base,
+      states:
+        controlled !== null && own ? { ...states, [VACUUM]: { ...own, state: controlled } } : states,
       config: { components: loaded() ? ['roborock_dashboard'] : [] },
       language,
       formatEntityState: (entity) => formatState(entity, language),
+      callService(domain, service, _data, target) {
+        return answer('call_service', 0, () => {
+          if (scenario === 'control-fails') {
+            // Core's own words for a robot that does not answer.
+            throw { code: 'home_assistant_error', message: `Error while calling ${service}` };
+          }
+          report(`answered ${domain}.${service}`);
+          if (domain === 'switch') {
+            // The switch is found through the scenario's own registry (a recording has other ids).
+            const id = [target?.entity_id].flat()[0] ?? '';
+            const key = (recorded ? recorded.entities : DOCK_SWITCH_ENTITIES)[id]?.translation_key;
+            if (key && (DOCK_SWITCHES as readonly string[]).includes(key)) {
+              dock.set(key, service === 'turn_on');
+            }
+            setTimeout(changed);
+            return;
+          }
+          controlled = service === 'start' ? 'cleaning' : service === 'pause' ? 'paused' : 'returning';
+          // Core reads its status a moment later.
+          setTimeout(changed);
+        });
+      },
       callWS<T>(message: object) {
         const { type, record_id, uid, starred } = message as {
           type: string;
@@ -778,6 +1071,22 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
         return answer(type, 0, () => {
           if (type === PHOTO_UPDATE || type === PHOTO_DELETE) {
             return changePhoto(type, uid, starred) as T;
+          }
+          if (type === CONTROL) {
+            return control(message as ControlMessage) as T;
+          }
+          if (type === READ_CLEANING) {
+            return readCleaning() as T;
+          }
+          if (type === REFRESH) {
+            // Core's refresh of the state: the demo's state moves by its own script.
+            report(`answered ${type}`);
+            return { code: 'ok' } as T;
+          }
+          if (type === MAP_ROOMS && !recorded) {
+            // The made states have no grid of their picture.
+            report(`answered ${type}`);
+            return null as T;
           }
           if (recorded) {
             const answered = fromRecording(() => frame().reply(message)) as T;

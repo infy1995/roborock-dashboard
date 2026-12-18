@@ -685,6 +685,7 @@ class Script(CleanSteps):
                 task
                 for task in (
                     manager._task,
+                    manager._dock_map_task,
                     manager._history_task,
                     manager._photo_task,
                     manager._map_task,

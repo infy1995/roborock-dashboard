@@ -26,8 +26,9 @@ from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.roborock_typing import RoborockCommand
 from roborock.testing import V1VacuumSimulator
 
+from custom_components.roborock_dashboard.control import ControlResult, async_control
 from custom_components.roborock_dashboard.manager import async_get_managers
-from tests.sim.commands import READ_ONLY, check_received
+from tests.sim.commands import CONTROL_WRITES, READ_ONLY, WRITES, check_received
 from tests.sim.core import SEAMS, Simulated
 from tests.sim.house import OFFICE
 from tests.sim.script import RoomSettings, Script
@@ -143,6 +144,35 @@ async def test_unknown_command_fails(
         check_received(vacuum)
 
 
+async def test_write_outside_the_allowlist_fails(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vacuum = SimulatedVacuum()
+    vacuum.connect()
+    channel = vacuum.v1_channel
+    unsubscribe = await channel.subscribe(lambda message: None)
+    try:
+        # The card has no Stop, so no allowlist will hold this write.
+        await channel.rpc_channel.send_command("app_stop")
+    finally:
+        unsubscribe()
+        vacuum.close()
+    # The three that core sends for the card's start, pause and dock, and the
+    # writes of our allowlist.
+    assert {
+        "app_start": frozenset({"core on tap"}),
+        "app_pause": frozenset({"core on tap"}),
+        "app_charge": frozenset({"core on tap"}),
+        **dict.fromkeys(CONTROL_WRITES, frozenset({"ours"})),
+    } == WRITES
+    assert "app_stop" not in WRITES
+    with pytest.raises(AssertionError, match=r"reached the robot: \['app_stop'\]"):
+        check_received(vacuum)
+    # A write that is listed passes.
+    monkeypatch.setitem(WRITES, "app_stop", frozenset({"ours"}))
+    check_received(vacuum)
+
+
 async def test_unreadable_request_fails(hass: HomeAssistant) -> None:
     vacuum = SimulatedVacuum()
     vacuum.connect()
@@ -249,3 +279,88 @@ async def test_wait_in_vain_says_what_it_waited_for(
     with pytest.raises(AssertionError, match=r"waited 0\.05 s in vain for a sign"):
         await within(never.wait(), lambda: "a sign", seconds=0.05)
     assert await within(asyncio.sleep(0, "done"), lambda: "a sleep") == "done"
+
+
+async def test_core_services_of_the_card_reach_the_robot(
+    hass: HomeAssistant, simulated: Simulated
+) -> None:
+    """The card's three services (start, pause, to the dock) send the tap writes.
+
+    Nothing of ours writes (``test_only_read_only_commands`` holds every command
+    of a whole clean to the reads), so these names reach the robot only through
+    core's own services, on a user's tap.
+    """
+    target = {"entity_id": simulated.vacuum_entity_id}
+    sent = simulated.vacuum.sent
+    assert not any(m in WRITES for m, _ in sent)
+    # The simulator has no handler for a pause: answer plainly, as a robot does.
+    simulated.vacuum.handle("app_pause", lambda params: "ok")
+    await hass.services.async_call("vacuum", "start", target, blocking=True)
+    await hass.services.async_call("vacuum", "pause", target, blocking=True)
+    await hass.services.async_call("vacuum", "return_to_base", target, blocking=True)
+    methods = [method for method, _ in sent if method in WRITES]
+    assert methods == ["app_start", "app_pause", "app_charge"]
+    check_received(simulated.vacuum)
+
+
+async def test_a_room_clean_reaches_the_simulated_robot(
+    hass: HomeAssistant, simulated: Simulated
+) -> None:
+    """A control of rooms goes over core's command channel as the app's command.
+
+    Through the real source, on the rooms of the map core holds: the robot (the
+    simulator lists feature 114) gets ``app_segment_clean`` with the rooms in
+    the order of the taps and the passes, and nothing else of ours, and the command
+    passes the check of the allowed writes.
+    """
+    [manager] = async_get_managers(hass)
+    assert manager.source.features().segment_clean_options is True
+    rooms = manager.map_rooms
+    assert rooms is not None
+    chosen = [label.id for label in reversed(rooms.labels)]
+    before = len(simulated.vacuum.sent)
+
+    data = {
+        "map": rooms.map,
+        "map_rooms_version": rooms.version,
+        "segments": chosen,
+        "repeat": 2,
+    }
+    assert await async_control(manager, "rooms", data) == ControlResult("ok")
+
+    writes = [item for item in simulated.vacuum.sent[before:] if item[0] in WRITES]
+    entry = {"clean_mop": 0, "segments": chosen, "repeat": 2, "clean_order_mode": 0}
+    assert writes == [("app_segment_clean", [entry])]
+    check_received(simulated.vacuum)
+
+
+async def test_a_zone_clean_reaches_the_simulated_robot(
+    hass: HomeAssistant, simulated: Simulated
+) -> None:
+    """A control of zones goes over core's command channel as the app's command.
+
+    Through the real source, on the frame of the map core holds: a zone over
+    the whole picture reaches the robot as ``app_zoned_clean`` with the
+    picture's edges in mm (the grid's cell edges) and the passes, and the
+    command passes the check of the allowed writes.
+    """
+    [manager] = async_get_managers(hass)
+    rooms = manager.map_rooms
+    assert rooms is not None
+    frame = rooms.frame
+    before = len(simulated.vacuum.sent)
+
+    data = {
+        "map": rooms.map,
+        "map_rooms_version": rooms.version,
+        "zones": [[0.0, 0.0, 1.0, 1.0]],
+        "repeat": 1,
+    }
+    assert await async_control(manager, "zones", data) == ControlResult("ok")
+
+    writes = [item for item in simulated.vacuum.sent[before:] if item[0] in WRITES]
+    # The top edge of the picture is one cell above the place of its top row.
+    top = round(frame.f) + 50
+    zone = [round(frame.c), top + round(frame.e), round(frame.c + frame.a), top, 1]
+    assert writes == [("app_zoned_clean", [zone])]
+    check_received(simulated.vacuum)

@@ -1,0 +1,511 @@
+// The cleaning settings where only a browser can tell: how often the water
+// slider sends, by a drag of a real pointer and by real keys. What each row holds
+// and what a choice sends is in the unit tests (src/ui/settings.test.tsx), and the
+// sheet of a phone, which needs a real modal dialog.
+import type { Locator, Page } from '@playwright/test';
+import { drawn, expect, keepLog, loadedMap, openDemo, resize, test } from './card';
+
+/**
+ * Counts the controls the card sends, by its debug line at the moment it sends one
+ * (the demo answers 150 ms later: a count of the answers would let an early send
+ * pass), and the answers, by the line the demo writes then.
+ */
+async function countControls(page: Page): Promise<{ sent: () => number; answered: () => Promise<number> }> {
+  let sent = 0;
+  page.on('console', (message) => {
+    if (message.text().includes('sending set_setting')) {
+      sent += 1;
+    }
+  });
+  const lines = await keepLog(page);
+  return {
+    sent: () => sent,
+    answered: async () => (await lines()).filter((line) => line.startsWith('answered roborock_dashboard/control ')).length,
+  };
+}
+
+/** Waits for a round trip to the page, so that its console lines before now have arrived. */
+const flushed = (page: Page) => page.evaluate(() => undefined);
+
+/** The step the slider shows, from its value text ("Medium, 15"). */
+const step = async (slider: Locator) => Number((await slider.getAttribute('aria-valuetext'))!.split(', ').pop());
+
+/** The keys' wait of the slider (KEY_WAIT_MS of src/ui/settings.tsx, which the browser tests do not import). */
+const KEY_WAIT_MS = 1000;
+
+/** Stops the page's timers a moment from now: from there they run only as the test steps them. */
+async function pause(page: Page): Promise<void> {
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
+}
+
+/** Waits until the choice sent before is no longer pending. */
+const settled = (slider: Locator) => expect(slider).not.toHaveAttribute('aria-disabled', 'true');
+
+test('the water slider sends once: on release, and once after arrow keys', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { sent, answered } = await countControls(page);
+  // The page's own clock, so that the keys' wait is stepped through, not waited for.
+  await page.clock.install();
+  const card = await openDemo(page, { state: 'settings' });
+  const row = card.locator('button.setting-row', { hasText: 'Water' });
+  await row.click();
+  const slider = card.locator('.setting-slider input');
+  await expect(slider).toHaveAttribute('aria-valuetext', 'Low, 5');
+
+  // A drag sends one, on release, whatever it passed on the way.
+  const { x, y, width, height } = (await slider.boundingBox())!;
+  const at = (index: number) => x + 12 + ((width - 24) * index) / 29;
+  await page.mouse.move(at(4), y + height / 2);
+  await page.mouse.down();
+  for (const index of [6, 9, 12, 14]) {
+    await page.mouse.move(at(index), y + height / 2, { steps: 3 });
+  }
+  await flushed(page);
+  expect(sent()).toBe(0);
+  await page.mouse.up();
+  await expect.poll(sent).toBe(1);
+  await expect.poll(answered).toBe(1);
+  await settled(slider);
+  const dropped = await step(slider);
+  expect(dropped).toBeGreaterThan(5);
+
+  // Three arrow keys move it here and send one, a second after the last.
+  await slider.focus();
+  await pause(page);
+  for (let index = 0; index < 3; index += 1) {
+    await page.keyboard.press('ArrowRight');
+  }
+  await page.clock.runFor(KEY_WAIT_MS - 100);
+  await flushed(page);
+  expect(sent()).toBe(1);
+  await page.clock.runFor(100);
+  await expect.poll(sent).toBe(2);
+  await page.clock.resume();
+  await expect.poll(answered).toBe(2);
+  await settled(slider);
+  expect(await step(slider)).toBe(dropped + 3);
+
+  // Enter sends at once; leaving it then sends nothing more.
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect.poll(sent).toBe(3);
+  await expect.poll(answered).toBe(3);
+  await settled(slider);
+  await pause(page);
+  await page.clock.runFor(KEY_WAIT_MS * 2);
+  await flushed(page);
+  expect(sent()).toBe(3);
+  expect(await step(slider)).toBe(dropped + 2);
+});
+
+// Polish has the longest words ("Bardzo duży, 30"), at the end of the slider.
+for (const [layout, px, lang] of [
+  ['wide', 1440, 'en'],
+  ['medium', 800, 'pl'],
+] as const) {
+  test(`while dragged the water slider shows its step over the thumb, unclipped, in a ${layout} card (${lang})`, { tag: '@desktop' }, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const card = await openDemo(page, { state: 'settings', lang });
+    await resize(page, px);
+    await expect(card.locator('.shell')).toHaveClass(new RegExp(`\\b${layout}\\b`));
+    // The Settings section of a phone is not there: the rows are in the first section.
+    await expect(card.locator('section.part-settings')).toBeHidden();
+    const row = card.locator('button.setting-row').nth(2);
+    await row.click();
+    const slider = card.locator('.setting-slider input');
+    const { x, y, width, height } = (await slider.boundingBox())!;
+    const at = (index: number) => x + 12 + ((width - 24) * index) / 29;
+    await page.mouse.move(at(4), y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(at(14), y + height / 2, { steps: 4 });
+    const bubble = card.locator('.setting-bubble');
+    await expect(bubble).toHaveText(/, 15$/);
+    await expect(row.locator('.setting-value')).toHaveText((await bubble.textContent())!);
+    const box = (await bubble.boundingBox())!;
+    // Over the thumb: about its centre (its point slides from its left to its right edge along the slider), above the track.
+    expect(Math.abs(box.x + box.width / 2 - at(14))).toBeLessThan(4);
+    expect(box.y + box.height).toBeLessThanOrEqual(y + height / 2 - 12);
+    // Whole: nothing of the card cuts it, and it is drawn over the row above.
+    const section = (await card.locator('.setting-rows').boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(section.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(section.x + section.width);
+    expect(
+      await bubble.evaluate((element) => {
+        const { left, top, width: w, height: h } = element.getBoundingClientRect();
+        const root = element.getRootNode() as ShadowRoot;
+        element.style.pointerEvents = 'auto';
+        const hit = root.elementFromPoint(left + w / 2, top + h / 2);
+        element.style.pointerEvents = '';
+        return hit === element;
+      }),
+    ).toBe(true);
+    // At either end it stays within the rows.
+    for (const end of [0, 29]) {
+      await page.mouse.move(at(end), y + height / 2, { steps: 4 });
+      await expect(bubble).toHaveText(new RegExp(`, ${end + 1}$`));
+      const edge = (await bubble.boundingBox())!;
+      expect(edge.x).toBeGreaterThanOrEqual(section.x);
+      expect(edge.x + edge.width).toBeLessThanOrEqual(section.x + section.width);
+    }
+    await page.mouse.up();
+    await expect(bubble).toHaveCount(0);
+  });
+}
+
+// A phone shows the Settings line instead of the rows; it opens the sheet, a modal
+// dialog: the focus starts on Close, Tab stays inside it, Esc closes it and the
+// focus goes back to the line. The water slider is the same one as in the rows,
+// and its bubble is not cut by the sheet that scrolls.
+test('the settings sheet keeps the focus and closes with Esc', { tag: '@phone' }, async ({ page }) => {
+  const card = await openDemo(page, { state: 'settings' });
+  const line = card.locator('button.settings-line');
+  await expect(line).toBeVisible();
+  await expect(card.locator('.setting-rows')).toBeHidden();
+  // The line is the row of a framed Clean section under the action row, not a section of its own look.
+  const own = card.locator('section.part-settings');
+  await expect(own.locator('.section-title')).toHaveText('Clean');
+  await expect(own.locator('button.settings-line')).toBeVisible();
+  expect(await own.evaluate((element) => getComputedStyle(element).paddingTop)).toBe('16px');
+  const buttons = (await card.locator('.control-row').boundingBox())!;
+  expect((await own.boundingBox())!.y).toBeGreaterThanOrEqual(buttons.y + buttons.height);
+  const sheet = card.locator('dialog.settings-sheet');
+  await expect(sheet).toBeHidden();
+  await line.focus();
+  await page.keyboard.press('Enter');
+  await expect(sheet).toBeVisible();
+  // Modal: the page behind it is inert, which a dialog shown otherwise is not.
+  expect(await sheet.evaluate((dialog) => dialog.matches(':modal'))).toBe(true);
+  const close = sheet.getByRole('button', { name: 'Close' });
+  await expect(close).toBeFocused();
+  // Tab goes round inside the sheet (or out to the browser), never to the card behind it.
+  const behind = () =>
+    sheet.evaluate((dialog) => {
+      const active = (dialog.getRootNode() as ShadowRoot).activeElement;
+      return active !== null && !dialog.contains(active);
+    });
+  const count = await sheet.locator('button, input').count();
+  for (let key = 0; key < count + 2; key += 1) {
+    await page.keyboard.press('Tab');
+    expect(await behind()).toBe(false);
+  }
+  // The sheet from the bottom, the width of the window and no higher than it.
+  const box = (await sheet.boundingBox())!;
+  const view = page.viewportSize()!;
+  expect(box.width).toBe(view.width);
+  expect(box.y + box.height).toBe(view.height);
+  expect(box.height).toBeLessThanOrEqual(view.height);
+  // Its slider shows the bubble whole while it is dragged.
+  const slider = sheet.locator('.setting-slider input');
+  await slider.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = (await slider.boundingBox())!;
+  const at = (index: number) => x + 12 + ((width - 24) * index) / 29;
+  await page.mouse.move(at(4), y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at(29), y + height / 2, { steps: 4 });
+  const bubble = sheet.locator('.setting-bubble');
+  await expect(bubble).toHaveText(/, 30$/);
+  const shown = (await bubble.boundingBox())!;
+  const around = (await sheet.boundingBox())!;
+  expect(shown.x).toBeGreaterThanOrEqual(around.x);
+  expect(shown.x + shown.width).toBeLessThanOrEqual(around.x + around.width);
+  expect(shown.y).toBeGreaterThanOrEqual(around.y);
+  await page.mouse.move(at(4), y + height / 2, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await expect(line).toBeFocused();
+  // Open again, and the card becomes wide: the line is gone, the sheet closes and the
+  // focus goes to the Mode row, which took its place.
+  await page.keyboard.press('Enter');
+  await expect(sheet).toBeVisible();
+  // With the line scrolled out of the viewport behind the sheet (it still has its box then).
+  await page.evaluate(() => document.scrollingElement!.scrollTo(0, 1e6));
+  await expect.poll(async () => (await line.boundingBox())!.y).toBeLessThan(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(sheet).toBeHidden();
+  await expect(card.locator('button.setting-row').first()).toBeFocused();
+});
+
+// Choosing rooms on the map: which element a tap hits needs a real browser. The
+// rooms' names and the dimming are in the unit tests (src/ui/room-choice.test.tsx).
+test('a tap inside a room chooses it, a tap on a pin still opens its photo', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const card = await openDemo(page, { state: 'past-map' });
+  await loadedMap(card);
+  // With Whole home the names are on the map already, read only: a tap on one
+  // goes through it to the map.
+  const read = card.locator('.map-room.read');
+  await expect(read).not.toHaveCount(0);
+  const readBox = (await read.first().boundingBox())!;
+  expect(
+    await card.evaluate(
+      (host, point) => !!host.shadowRoot!.elementFromPoint(point.x, point.y)?.closest('.map-room'),
+      { x: readBox.x + readBox.width / 2, y: readBox.y + readBox.height / 2 },
+    ),
+  ).toBe(false);
+  await card.getByRole('radio', { name: 'Rooms' }).click();
+  const names = card.locator('.map-room');
+  await expect(names).not.toHaveCount(0);
+  await expect(card.locator('.map-hint')).toHaveText('Tap rooms to choose them');
+  // A spot of the picture beside a name, where the tap hits the map itself:
+  // neither a name nor a pin.
+  const name = names.first();
+  const { x, y, width, height } = (await name.boundingBox())!;
+  const at = { x: x + width / 2, y: y + height + 4 };
+  expect(
+    await card.evaluate(
+      (host, point) => host.shadowRoot!.elementFromPoint(point.x, point.y)?.matches('img.map') ?? false,
+      at,
+    ),
+  ).toBe(true);
+  await page.mouse.click(at.x, at.y);
+  // The tap chose the room under it, whichever it is.
+  const chosen = card.locator('.map-room[aria-pressed="true"]');
+  await expect(chosen).toHaveCount(1);
+  const label = (await chosen.textContent())!;
+  await expect(card.getByRole('radio', { name: 'Rooms (1)' })).toBeChecked();
+  await expect(card.locator('.control-clean .control-label')).toHaveText(`Clean: ${label}`);
+  // A pin over a room opens its photo and chooses nothing.
+  await card.locator('.map-pin').first().click();
+  await expect(card.locator('dialog.media-viewer')).toBeVisible();
+  await expect(card.locator('.map-room[aria-pressed="true"]')).toHaveCount(1);
+});
+
+// The rooms of a room clean that runs: that the dimming and the ring are drawn
+// over the picture itself, at its size and place, needs a real browser. Which
+// rooms dim and which is ringed is in the unit tests (src/panels/now/now.test.tsx).
+test('a room clean dims the other rooms on the map and rings the room the robot is in', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const card = await openDemo(page, { state: 'cleaning-rooms', view: 'panel' });
+  await loadedMap(card);
+  const dim = card.locator('canvas.map-rooms-dim');
+  const ring = card.locator('svg.map-room-ring');
+  await expect(dim).toBeVisible();
+  await expect(ring).toBeVisible();
+  // The dimming takes the colour out of the picture (a saturation blend) and
+  // darkens it lightly; the blend reaches the picture only if no layer between
+  // them is isolated: .map-zoom is the isolating ancestor of both, .map-over is not.
+  const blend = await card.evaluate((host) => {
+    const root = host.shadowRoot!;
+    const desaturate = root.querySelector<HTMLElement>('canvas.map-rooms-dim')!;
+    const shade = root.querySelector<HTMLElement>('canvas.map-rooms-shade');
+    const zoom = root.querySelector<HTMLElement>('.map-zoom')!;
+    const over = root.querySelector<HTMLElement>('.map-over')!;
+    return {
+      mode: getComputedStyle(desaturate).mixBlendMode,
+      shade: shade ? getComputedStyle(shade).opacity : null,
+      shadeMode: shade ? getComputedStyle(shade).mixBlendMode : null,
+      zoom: getComputedStyle(zoom).isolation,
+      over: getComputedStyle(over).isolation,
+      together: zoom.contains(desaturate) && zoom.contains(root.querySelector('img.map')),
+      isolating: [...root.querySelectorAll<HTMLElement>('*')].filter(
+        (element) => element.contains(desaturate) && getComputedStyle(element).isolation === 'isolate',
+      ).every((element) => element.contains(root.querySelector('img.map'))),
+    };
+  });
+  expect(blend).toEqual({
+    mode: 'saturation',
+    shade: '0.38',
+    shadeMode: 'normal',
+    zoom: 'isolate',
+    over: 'auto',
+    together: true,
+    isolating: true,
+  });
+  await expect(card.locator('.map-hint')).toHaveCount(0);
+  // No name to choose: the names are read only.
+  await expect(card.locator('button.map-room')).toHaveCount(0);
+  await expect(card.locator('.map-room.read')).not.toHaveCount(0);
+  const drawing = await card.evaluate((host) => {
+    const root = host.shadowRoot!;
+    const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();
+    const canvas = root.querySelector<HTMLCanvasElement>('canvas.map-rooms-dim')!;
+    const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+    const dimmed = pixels.filter((value, index) => index % 4 === 3 && value > 0).length;
+    const line = root.querySelector<SVGPathElement>('.map-room-ring-line')!;
+    return {
+      img: box('img.map').toJSON() as DOMRect,
+      dim: box('canvas.map-rooms-dim').toJSON() as DOMRect,
+      ring: box('svg.map-room-ring').toJSON() as DOMRect,
+      path: line.getBoundingClientRect().toJSON() as DOMRect,
+      colour: getComputedStyle(line).stroke.match(/\d+/g)!.slice(0, 3).map(Number),
+      dimmed,
+      cells: canvas.width * canvas.height,
+    };
+  });
+  // The dimming and the ring lie exactly over the picture.
+  for (const layer of [drawing.dim, drawing.ring]) {
+    for (const side of ['x', 'y', 'width', 'height'] as const) {
+      expect(Math.abs(layer[side] - drawing.img[side]), side).toBeLessThanOrEqual(1);
+    }
+  }
+  // Some cells are dimmed, not all; the ring is inside the picture.
+  expect(drawing.dimmed).toBeGreaterThan(0);
+  expect(drawing.dimmed).toBeLessThan(drawing.cells);
+  expect(drawing.path.width).toBeGreaterThan(10);
+  expect(drawing.path.x).toBeGreaterThanOrEqual(drawing.img.x);
+  expect(drawing.path.x + drawing.path.width).toBeLessThanOrEqual(drawing.img.x + drawing.img.width);
+  // The line is drawn about 3 px wide on screen, not 3 units of the grid, which
+  // the map scales up, and stays so when the map is zoomed in.
+  const before = await strokePixels(card, drawing.colour);
+  expect(before).toBeGreaterThanOrEqual(2);
+  expect(before).toBeLessThanOrEqual(5);
+  // Zoomed in step by step, to well over twice the size: a line that grew with
+  // the zoom would be 6 px or more; a pixel either way is the rounding of an
+  // edge that no longer falls on a whole pixel.
+  const zoom = card.locator('.map-zoom');
+  for (let step = 0; step < 3; step += 1) {
+    const transform = await zoom.evaluate((layer: HTMLElement) => layer.style.transform);
+    await card.getByRole('button', { name: 'Zoom in', exact: true }).click();
+    await expect.poll(() => zoom.evaluate((layer: HTMLElement) => layer.style.transform)).not.toBe(transform);
+  }
+  await drawn(page);
+  expect(Math.abs((await strokePixels(card, drawing.colour)) - before)).toBeLessThanOrEqual(1);
+});
+
+/**
+ * The pixels of the ring line's colour across its top edge on screen, in a
+ * column just inside the part of the ring the map shows (clear of its left
+ * edge and of the robot's icon in the middle).
+ */
+async function strokePixels(card: Locator, [r, g, b]: number[]): Promise<number> {
+  const page = card.page();
+  const path = await card.locator('.map-room-ring-line').evaluate((line) => line.getBoundingClientRect().toJSON() as DOMRect);
+  const view = await card.locator('.map-view').evaluate((box) => box.getBoundingClientRect().toJSON() as DOMRect);
+  const x = Math.round(Math.max(path.x, view.x) + 30);
+  const y = Math.round(path.y);
+  const shot = await page.screenshot({ clip: { x, y: y - 15, width: 1, height: 30 } });
+  return page.evaluate(
+    async ([data, colour]) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let count = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (Math.abs(pixels[i] - colour[0]) + Math.abs(pixels[i + 1] - colour[1]) + Math.abs(pixels[i + 2] - colour[2]) < 30) {
+          count += 1;
+        }
+      }
+      return count;
+    },
+    [shot.toString('base64'), [r, g, b]] as const,
+  );
+}
+
+// Zones on the map: which element a press hits, that a drag of the mouse draws
+// instead of moving a zoomed map, and that a finger draws on a phone's full
+// screen and hits a corner's handle need a real browser. What a zone is, what
+// Clean sends and what clears the zones are in the unit tests
+// (src/ui/zone-editor.test.tsx, src/ui/room-choice.test.tsx).
+const middleOf = async (found: Locator) => {
+  const { x, y, width, height } = (await found.boundingBox())!;
+  return { x: x + width / 2, y: y + height / 2 };
+};
+
+test('a drag draws instead of panning in Zones mode', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const card = await openDemo(page, { state: 'long-clean', view: 'panel' });
+  await loadedMap(card);
+  const zoom = card.locator('.map-zoom');
+  const transform = () => zoom.evaluate((layer: HTMLElement) => layer.style.transform);
+  const drag = async (from: { x: number; y: number }, by: number) => {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    for (let step = 1; step <= 5; step += 1) {
+      await page.mouse.move(from.x + (by * step) / 5, from.y + (by * step) / 5);
+    }
+    await page.mouse.up();
+    await drawn(page);
+  };
+  // Zoomed in, a drag of the map moves it: with Whole home it does.
+  await card.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  await expect.poll(transform).not.toBe('');
+  const middle = await middleOf(card.locator('.map-view'));
+  const zoomed = await transform();
+  await drag(middle, 60);
+  await expect.poll(transform).not.toBe(zoomed);
+  // In Zones the same drag draws a zone, and the map stays.
+  await card.getByRole('radio', { name: 'Zones' }).click();
+  await expect(card.locator('.zone-layer.editing')).toBeVisible();
+  const still = await transform();
+  await drag(middle, 60);
+  await expect(card.locator('.map-zone')).toHaveCount(1);
+  expect(await transform()).toBe(still);
+  await expect(card.getByRole('radio', { name: 'Zones (1)' })).toBeChecked();
+  // Drawn where the drag went: its corners under the pointer's start and end.
+  const zone = (await card.locator('.map-zone').boundingBox())!;
+  expect(Math.abs(zone.x - middle.x)).toBeLessThanOrEqual(4);
+  expect(Math.abs(zone.y - middle.y)).toBeLessThanOrEqual(4);
+  expect(Math.abs(zone.width - 60)).toBeLessThanOrEqual(6);
+  // A drag from inside moves it, not the map.
+  await drag({ x: zone.x + zone.width / 2, y: zone.y + zone.height / 2 }, 20);
+  const moved = (await card.locator('.map-zone').boundingBox())!;
+  expect(moved.x - zone.x).toBeGreaterThan(14);
+  expect(await transform()).toBe(still);
+});
+
+test('drawing with a finger on the phone happens full screen and its handles are hit', { tag: '@phone' }, async ({ page }) => {
+  const card = await openDemo(page, { state: 'long-clean' });
+  await loadedMap(card);
+  await card.getByRole('radio', { name: 'Zones' }).click();
+  // On the tab's map the zones are read-only: Edit zones opens them full screen.
+  await expect(card.locator('.zone-layer')).not.toHaveClass(/editing/);
+  await card.getByRole('button', { name: 'Edit zones' }).click();
+  const dialog = card.locator('dialog.zones-dialog');
+  await expect(dialog).toBeVisible();
+  const viewport = page.viewportSize()!;
+  const full = (await dialog.boundingBox())!;
+  expect([full.x, full.y, full.width, full.height]).toEqual([0, 0, viewport.width, viewport.height]);
+  const image = dialog.locator('img.map');
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect(dialog.locator('.zone-layer.editing')).toBeVisible();
+  await drawn(page);
+  const session = await page.context().newCDPSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', fingers: [number, number][]) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints: fingers.map(([x, y], id) => ({ x, y, id })) });
+  const swipe = async (from: [number, number], to: [number, number]) => {
+    await send('touchStart', [from]);
+    for (let step = 1; step <= 8; step += 1) {
+      await send('touchMove', [[from[0] + ((to[0] - from[0]) * step) / 8, from[1] + ((to[1] - from[1]) * step) / 8]]);
+    }
+    await send('touchEnd', []);
+    await drawn(page);
+  };
+  const picture = (await image.boundingBox())!;
+  const start: [number, number] = [picture.x + picture.width * 0.3, picture.y + picture.height * 0.3];
+  const scroll = await page.evaluate(() => window.scrollY);
+  await swipe(start, [start[0] + 80, start[1] + 60]);
+  const zones = dialog.locator('.map-zone');
+  await expect(zones).toHaveCount(1);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scroll);
+  await expect(dialog.locator('h2')).toHaveText('Zones (1)');
+  // Its lower right handle: a target of at least 40 px, which a finger on it hits.
+  const handle = zones.locator('.zone-handle[data-corner="se"]');
+  const target = (await handle.boundingBox())!;
+  expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(40);
+  const corner = await middleOf(handle);
+  // A finger a little off the corner, still on the handle.
+  const off: [number, number] = [corner.x + 12, corner.y + 12];
+  expect(
+    await card.evaluate((host, [x, y]) => host.shadowRoot!.elementFromPoint(x, y)?.matches('.zone-handle[data-corner="se"]') ?? false, off),
+  ).toBe(true);
+  const before = (await zones.boundingBox())!;
+  await swipe(off, [off[0] + 50, off[1] + 40]);
+  const after = (await zones.boundingBox())!;
+  expect(after.width - before.width).toBeGreaterThan(40);
+  expect(after.height - before.height).toBeGreaterThan(30);
+  expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1);
+  await expect(zones).toHaveCount(1);
+  // Done keeps it on the tab's map.
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(card.locator('.map-zone')).toHaveCount(1);
+  await expect(card.getByRole('radio', { name: 'Zones (1)' })).toBeChecked();
+});

@@ -14,7 +14,7 @@ const LINE = 16;
  */
 const NEARLY_WHOLE = 1.05;
 /** How far a press may stray, in pixels, and still be a click. */
-const STILL = 4;
+export const STILL = 4;
 
 /**
  * One or two fingers on the map: which, the point between them and how far they
@@ -46,6 +46,11 @@ function measure(touches: Touch[]): Fingers {
  * once, as it ends, by `store`, which stores where its last move left the map.
  * `room`: how many times as wide and as high as the whole map, in its middle,
  * the view is; the gestures count in fractions of that map, also beside it.
+ * `taps`: a tap on the map itself means something (a room is chosen), so one
+ * finger on a zoomed map moves it only once it strayed, as one on a marker.
+ * A press of the mouse or of one finger on the zones being edited
+ * (ui/zone-editor.tsx) is theirs: it draws, never pans; two fingers still pan
+ * and zoom.
  */
 export function useZoomGestures(
   view: RefObject<HTMLElement | null>,
@@ -54,10 +59,11 @@ export function useZoomGestures(
   store: () => void,
   fixed: boolean,
   room: Point,
+  taps = false,
 ): void {
   // For the listeners, which stay while these change with every draw.
-  const latest = useRef({ current, set, store, fixed, room });
-  latest.current = { current, set, store, fixed, room };
+  const latest = useRef({ current, set, store, fixed, room, taps });
+  latest.current = { current, set, store, fixed, room, taps };
   // The view is removed when a picture fails and is a new element with the next
   // one, so the listeners follow the element.
   const [element, setElement] = useState<HTMLElement | null>(null);
@@ -126,9 +132,11 @@ export function useZoomGestures(
     };
     const hasImage = () => element.querySelector('img') !== null;
     const onButtons = (target: EventTarget | null) =>
-      (target as Element).closest('.map-controls') !== null;
-    /** A marker on the map: a press on it may still drag the map, as on the map. */
-    const onPin = (target: EventTarget | null) => (target as Element).closest('.map-pin') !== null;
+      (target as Element).closest('.map-controls, .map-tools') !== null;
+    /** The zones being edited, which take a press of the mouse or of one finger themselves. */
+    const onZones = (target: EventTarget | null) => (target as Element).closest('.zone-layer.editing') !== null;
+    /** A marker or a room's name on the map: a press on it may still drag the map, as on the map. */
+    const onPin = (target: EventTarget | null) => (target as Element).closest('.map-pin, .map-room') !== null;
     const away = (x: number, y: number) => Math.hypot(x - start.x, y - start.y) > STILL;
     /** The fingers that started on the map, at most the two that count. */
     const onMap = (touches: TouchList) =>
@@ -163,7 +171,7 @@ export function useZoomGestures(
       start = { x: event.clientX, y: event.clientY };
       strayed = false;
       // A finger is for the touch events below.
-      if (event.button !== 0 || tapped || onButtons(event.target)) {
+      if (event.button !== 0 || tapped || onButtons(event.target) || onZones(event.target)) {
         return;
       }
       // Nothing to drag while the map is no larger than the view.
@@ -208,7 +216,7 @@ export function useZoomGestures(
       }
     };
     const onDoubleClick = (event: MouseEvent) => {
-      if (!hasImage() || tapped || onButtons(event.target) || onPin(event.target)) {
+      if (!hasImage() || tapped || onButtons(event.target) || onPin(event.target) || onZones(event.target)) {
         return;
       }
       // The browser counts a drag that follows a click as a double click too.
@@ -256,6 +264,11 @@ export function useZoomGestures(
       }
       const { current, room } = latest.current;
       const fingers = onMap(event.touches);
+      // One finger on the zones being edited draws: not a move of the map.
+      if (event.type === 'touchstart' && fingers.length === 1 && onZones(event.target)) {
+        letGo();
+        return;
+      }
       // One finger moves a map that can move, else it scrolls the page.
       const wanted = fingers.length === 2 || (fingers.length === 1 && movable(current(), room));
       if (!hasImage() || !wanted) {
@@ -270,9 +283,10 @@ export function useZoomGestures(
         return;
       }
       const now = measure(fingers);
-      // One finger on a marker: kept from the page only once it strays, so that
-      // a tap opens the marker; the map does not scroll the page meanwhile.
-      if (fingers.length === 1 && event.type === 'touchstart' && onPin(event.target)) {
+      // One finger on a marker, or anywhere where a tap chooses a room: kept
+      // from the page only once it strays, so that a tap opens the marker or
+      // chooses the room; the map does not scroll the page meanwhile.
+      if (fingers.length === 1 && event.type === 'touchstart' && (onPin(event.target) || latest.current.taps)) {
         onMarker = true;
         start = { x: now.x, y: now.y };
         held = now;

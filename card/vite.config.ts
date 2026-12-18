@@ -56,8 +56,16 @@ export default defineConfig(({ command }) => ({
         'src/card/config.ts': CRITICAL,
         // The pins of a map and the focus that stays with them.
         'src/ui/obstacles.tsx': CRITICAL,
+        // The rooms Clean sends to the robot, and what clears them.
+        'src/ui/room-choice.tsx': CRITICAL,
+        // The zones Clean sends to the robot: drawn, resized, removed, checked as the integration does.
+        'src/ui/zone-editor.tsx': CRITICAL,
         // A tap on an obstacle asks the robot for its photo; star and delete from a pin.
         'src/ui/pin-viewer.tsx': CRITICAL,
+        // The one modal of the card: opening, closing, the clicks it ignores.
+        'src/ui/dialog.tsx': CRITICAL,
+        // The warnings and the notices of the controls, shown by Now and by the settings sheet.
+        'src/ui/warnings.tsx': CRITICAL,
         // The one photo viewer: its guards, its focus, star and delete.
         'src/ui/media-viewer.tsx': CRITICAL,
         // The state around the pins and their view, shared by Now and History.
@@ -75,8 +83,14 @@ export default defineConfig(({ command }) => ({
         'src/ui/blocks.tsx': CRITICAL,
         // The three zones of every panel and what scrolls in them.
         'src/ui/panel-layout.tsx': CRITICAL,
+        // The Clean section: the buttons that start, pause, resume and send the vacuum to the dock.
+        'src/ui/controls.tsx': CRITICAL,
         // The line that stands in Stage where there is no map, shared by Now and History.
         'src/ui/no-map-line.tsx': CRITICAL,
+        // The setting rows and the one choice of a setting, shared by the rows and the sheet.
+        'src/ui/settings.tsx': CRITICAL,
+        // The settings sheet of a phone: its focus, its notices.
+        'src/ui/settings-sheet.tsx': CRITICAL,
       },
     },
   },

@@ -5,14 +5,17 @@ import { createTranslator } from '../i18n';
 export interface CardConfig {
   type: string;
   entity?: string;
+  /** False hides every control (a read-only dashboard); shown by default. */
+  controls?: boolean;
 }
 
 /** Reads a configuration. Unknown keys are ignored, so later versions can add some. */
 export function parseConfig(config: unknown): CardConfig {
-  const { type, entity } = (config ?? {}) as Partial<Record<keyof CardConfig, unknown>>;
+  const { type, entity, controls } = (config ?? {}) as Partial<Record<keyof CardConfig, unknown>>;
   return {
     type: String(type),
     ...(typeof entity === 'string' && entity ? { entity } : {}),
+    ...(controls === false ? { controls } : {}),
   };
 }
 
@@ -24,9 +27,11 @@ export function configForm() {
         required: true,
         selector: { entity: { domain: 'vacuum', integration: 'roborock' } },
       },
+      { name: 'controls', selector: { boolean: {} } },
     ],
     // Home Assistant sets the language of the page to the user's.
-    computeLabel: () => createTranslator(document.documentElement.lang)('editor.vacuum'),
+    computeLabel: (field?: { name: string }) =>
+      createTranslator(document.documentElement.lang)(field?.name === 'controls' ? 'editor.controls' : 'editor.vacuum'),
   };
 }
 

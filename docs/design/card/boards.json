@@ -7,6 +7,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
+      "later": "In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -15,6 +16,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
+      "later": "In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -23,7 +25,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The action buttons under the map (Pause, To the dock), with the controls (a later stage).",
+      "later": "The rest of the Clean section, with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "cleaning", "view": "card" }]
     },
     {
@@ -32,16 +34,26 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "The action buttons under the map (Pause, To the dock), with the controls (a later stage).",
+      "later": "The rest of the Clean section, with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "cleaning", "view": "card", "width": 500, "window": 900 }]
     },
     {
       "file": "now-cleaning-section-wide.html",
       "title": "Now in a wide section of a dashboard, medium arrangement",
       "width": 1440,
-      "height": 1206,
+      "height": 1402,
       "stage": "now",
+      "later": "In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "cleaning", "view": "card", "width": 1200, "window": 900 }]
+    },
+    {
+      "file": "now-paused-phone.html",
+      "title": "Now paused, phone",
+      "width": 390,
+      "height": null,
+      "stage": "now",
+      "later": "The rest of the Clean section (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
+      "demo": [{ "state": "paused", "view": "card" }]
     },
     {
       "file": "now-no-map-medium.html",
@@ -49,6 +61,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
+      "later": "In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "no-map", "view": "panel" }]
     },
     {
@@ -57,7 +70,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The action buttons under the notice (Pause, To the dock), with the controls (a later stage).",
+      "later": "The rest of the Clean section, with the controls (a later stage). In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "no-map", "view": "card" }]
     },
     {
@@ -66,7 +79,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The controls section (Clean, Whole home, Rooms, Zones, the settings and To the dock), the room choice on the map and the station buttons of the Dock section.",
+      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -75,7 +88,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The controls section, the room choice on the map and the station buttons of the Dock section.",
+      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -84,7 +97,7 @@
       "width": 1280,
       "height": 644,
       "stage": "now",
-      "later": "The controls section, the room choice on the map and the station buttons of the Dock section.",
+      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -93,7 +106,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The room choice on the map, the action buttons under the map and the Clean section (Clean, Whole home, Rooms, Zones, Settings), with the controls (a later stage), and the station buttons of the Dock section.",
+      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "long-clean", "view": "card", "wait": ".last-clean .step" }]
     },
     {
@@ -101,9 +114,9 @@
       "title": "Now, cleaning, the rooms of the clean",
       "width": 1440,
       "height": 900,
-      "stage": "later",
-      "later": "The rooms of a running room clean in colour and the other rooms dimmed on the map; read-only, only while a room clean runs.",
-      "demo": null
+      "stage": "now",
+      "later": "In total is no longer on Now: it moved to the top of History (a later stage). The rest is built: the rooms of a running room clean in colour, the other rooms dimmed, the ring (white over a near-black halo, the outer edge only) on the room core's sensor puts the robot in; no hint.",
+      "demo": [{ "state": "cleaning-rooms", "view": "panel", "wait": ".map-room-ring" }]
     },
     {
       "file": "now-docked-zones-wide.html",
@@ -111,8 +124,8 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The zones on the map with Add zone, the controls section and the station buttons of the Dock section.",
-      "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
+      "later": "In total is no longer on Now: it moved to the top of History (a later stage). The rest is built: the zones on the map with their number and size, the handles and the × of each, Add zone, the hint, Zones (2) in What to clean and Clean: 2 zones.",
+      "demo": [{ "state": "long-clean", "view": "panel", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-add", ".map-tool-add"], "wait": ".map-zone" }]
     },
     {
       "file": "now-docked-zones-phone.html",
@@ -120,16 +133,49 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The zones on the map with Add zone, the action buttons under the map and the Clean section, with the controls (a later stage), and the station buttons of the Dock section.",
-      "demo": [{ "state": "long-clean", "view": "card", "wait": ".last-clean .step" }]
+      "later": "In total is no longer on Now: it moved to the top of History (a later stage). The rest is built: the zones drawn read-only on the map with Edit zones (which opens now-zones-fullscreen-phone), Zones (2) in What to clean and Clean: 2 zones.",
+      "demo": [{ "state": "long-clean", "view": "card", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-edit", ".zones-dialog .map-tool-add", ".zones-dialog .map-tool-add", ".zones-done"], "wait": ".map-zone" }]
     },
     {
       "file": "now-settings-sheet-phone.html",
       "title": "Settings sheet on a phone",
+      "width": 1800,
+      "height": null,
+      "stage": "now",
+      "demo": null
+    },
+    {
+      "file": "now-settings-wide.html",
+      "title": "Now, the settings choice, wide and medium",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "demo": null
+    },
+    {
+      "file": "now-zones-fullscreen-phone.html",
+      "title": "Zones, full screen on a phone",
       "width": 390,
       "height": 844,
+      "stage": "now",
+      "demo": [{ "state": "long-clean", "view": "card", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-edit", ".zones-dialog .map-tool-add", ".zones-dialog .map-tool-add"], "wait": ".zones-dialog .map-zone" }]
+    },
+    {
+      "file": "now-controls-states-wide.html",
+      "title": "Now, the states of the controls",
+      "width": 1440,
+      "height": null,
       "stage": "later",
-      "later": "The whole board: the settings sheet How to clean over the docked Now tab, with the controls (a later stage).",
+      "later": "Built: the buttons (Clean, Pause, Resume, To the dock, End and go to the dock) in every state, pending, the notice and controls: false, and the settings rows (a setting pending, dimmed in an error). Not built: What to clean and the station buttons (later stages).",
+      "demo": null
+    },
+    {
+      "file": "now-rooms-states-wide.html",
+      "title": "Now, choosing rooms",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built. Choosing rooms on the map (Whole home, Rooms with none chosen, two rooms chosen with the focus on a room, three rooms or more, the rooms not known yet); a chosen room has a check, no number: the order of the taps does not count, as in the Roborock app, which sends the same command.",
       "demo": null
     },
     {
@@ -138,6 +184,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
+      "later": "In total at the top of List, above the list of cleans and kept in view while it scrolls, moved there from Now (a later stage).",
       "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
     },
     {
@@ -146,6 +193,7 @@
       "width": 1440,
       "height": 644,
       "stage": "now",
+      "later": "In total at the top of List, above the list of cleans and kept in view while it scrolls, moved there from Now (a later stage).",
       "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
     },
     {
@@ -154,6 +202,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
+      "later": "In total at the top of List, above the list of cleans and kept in view while it scrolls, moved there from Now (a later stage).",
       "demo": [{ "state": "no-map", "view": "panel", "tab": "History", "wait": ".clean-facts" }]
     },
     {
@@ -162,6 +211,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
+      "later": "In total at the top of List, above the list of cleans and kept in view while it scrolls, moved there from Now (a later stage).",
       "demo": [
         {
           "state": "idle",
@@ -178,6 +228,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
+      "later": "In total at the top of List, above the list of cleans and kept in view while it scrolls, moved there from Now (a later stage).",
       "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
     },
     {
@@ -187,6 +238,7 @@
       "height": null,
       "screens": "Two phone screens of 390 px: the list, and a clean opened from it.",
       "stage": "now",
+      "later": "In total at the top of List, above the list of cleans and kept in view while it scrolls, moved there from Now (a later stage).",
       "demo": [
         { "state": "past-map", "view": "card", "tab": "History" },
         { "state": "past-map", "view": "card", "tab": "History", "click": ".record >> nth=3", "wait": ".past-map img.map" }

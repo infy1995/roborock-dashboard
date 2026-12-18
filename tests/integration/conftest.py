@@ -90,8 +90,8 @@ async def simulated(  # noqa: PLR0913, PLR0917 - fixtures
     Ours with ``simulated_options``, on ``simulated_vacuum``. The clock is
     frozen; a test moves it with ``freezer.tick`` and
     ``async_fire_time_changed``. At the end every request
-    the vacuum received must be readable, known and read only
-    (``tests/sim/commands.py``).
+    the vacuum received must be readable, known, and a read or an allowed
+    write (``tests/sim/commands.py``).
     """
     # The files of the saved photos and kept maps go under the configuration
     # folder, the index of them into Home Assistant's mocked storage. Every

@@ -6,6 +6,7 @@ import commands from '../../../tests/fixtures/websocket/commands.json';
 import history from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
+import liveModeUnknown from '../../../tests/fixtures/websocket/live_mode_unknown.json';
 import obstaclePhoto from '../../../tests/fixtures/websocket/obstacle_photo.json';
 import pastMaps from '../../../tests/fixtures/websocket/past_map.json';
 import photos from '../../../tests/fixtures/websocket/photos.json';
@@ -24,10 +25,24 @@ import {
   subscribePhotos,
   updatePhoto,
 } from './client';
+import {
+  CONTROL,
+  sendControl,
+  sendRefresh,
+  REFRESH,
+  type RefreshCode,
+  type ControlAnswer,
+  type ControlCall,
+  type ControlCode,
+  type ControlSetting,
+  type RefusalReason,
+} from './controls';
+import { READ_CLEANING, readCleaning, settingCall, type CleaningRead } from './settings';
 import { usePastMap, type PastMapView } from './hooks';
 import type {
   HistoryPayload,
   LivePayload,
+  MapRoomsPayload,
   PastMapPayload,
   PhotosPayload,
   RecordPayload,
@@ -85,7 +100,7 @@ describe('the payload examples', () => {
     expect(pins.map((pin) => pin.photo_uid)).toEqual(['00000000000000000001', null, '00000000000000000002']);
     expect(pins[0].photo_url).toContain(`/${pins[0].photo_uid}?`);
     expect(pins.map((pin) => pin.photo_url === null)).toEqual([false, true, true]);
-    const live: Required<LivePayload>[] = [liveActive, liveIdle].map((payload) => ({
+    const live: Required<LivePayload>[] = [liveActive, liveIdle, liveModeUnknown].map((payload) => ({
       ...payload,
       events: steps(payload.events),
     }));
@@ -97,7 +112,7 @@ describe('the payload examples', () => {
     };
     const saved: PhotosPayload = photos;
     expect([live.length, list.records.length, one.record_id, saved.photos.length]).toEqual([
-      2,
+      3,
       history.records.length,
       record.record_id,
       photos.photos.length,
@@ -184,6 +199,199 @@ describe('the requests', () => {
     const hass = fakeHass({ callWS: (() => Promise.reject(obstaclePhoto.error)) as never });
     vi.spyOn(console, 'debug').mockImplementation(() => {});
     expect(await requestObstaclePhoto(hass, VACUUM, UID)).toEqual({ code: obstaclePhoto.error.code });
+  });
+});
+
+describe('the control command', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const { control: answers } = commands.answers;
+  const calls: [ControlCall, object][] = [
+    [{ action: 'set_setting', setting: 'fan', option: '102' }, requests.control_set_setting],
+    [
+      { action: 'set_setting', setting: 'mode', option: 'vac_and_mop', last: { fan: 103, water: 230, route: 304 } },
+      requests.control_set_mode,
+    ],
+    [
+      { action: 'rooms', map: 0, map_rooms_version: '208732d03d5584ab', segments: [17, 16], repeat: 1 },
+      requests.control_rooms,
+    ],
+    [
+      {
+        action: 'zones',
+        map: 0,
+        map_rooms_version: '208732d03d5584ab',
+        zones: [
+          [0.1, 0.2, 0.4, 0.5],
+          [0.5, 0.5, 1, 1],
+        ],
+        repeat: 2,
+      },
+      requests.control_zones,
+    ],
+  ];
+
+  it('sends each action as the integration expects', async () => {
+    const callWS = vi.fn<(message: object) => Promise<unknown>>(() => Promise.resolve(answers.examples.not_allowed));
+    const hass = fakeHass({ callWS: callWS as never });
+    for (const [call] of calls) {
+      expect(await sendControl(hass, VACUUM, call)).toEqual({ code: 'not_allowed' });
+    }
+    expect(callWS.mock.calls.map(([message]) => message)).toEqual(calls.map(([, request]) => request));
+    expect(CONTROL).toBe(requests.control_rooms.type);
+  });
+
+  it('set_setting requests of the card match commands.json', async () => {
+    const callWS = vi.fn<(message: object) => Promise<unknown>>(() => Promise.resolve(answers.examples.ok));
+    const hass = fakeHass({ callWS: callWS as never });
+    // As a choice of the rows builds them (data/settings.ts).
+    const chosen: [ControlCall, object][] = [
+      [settingCall('mode', 'vac_and_mop', { fan: 103, water: 230, route: 304 }), requests.control_set_mode],
+      [settingCall('fan', '102'), requests.control_set_setting],
+      [settingCall('water', '225'), requests.control_set_water],
+      [settingCall('route', '304'), requests.control_set_route],
+      [settingCall('passes', '2'), requests.control_set_passes],
+    ];
+    for (const [call] of chosen) {
+      expect(await sendControl(hass, VACUUM, call)).toEqual({ code: 'ok' });
+    }
+    expect(callWS.mock.calls.map(([message]) => message)).toEqual(chosen.map(([, request]) => request));
+  });
+
+  it('knows every answer code and refusal reason of the integration', () => {
+    // Typed without a cast: `npm run typecheck` fails when the card misses a code.
+    const codes: Record<ControlCode, true> = {
+      ok: true,
+      not_allowed: true,
+      refused: true,
+      busy: true,
+      unavailable: true,
+      timeout: true,
+      partial: true,
+      failed: true,
+    };
+    const reasons: Record<RefusalReason, true> = {
+      map_changed: true,
+      not_offered: true,
+      custom_per_room: true,
+      robot_busy: true,
+      too_many: true,
+      too_small: true,
+      outside_map: true,
+    };
+    expect(Object.keys(codes)).toEqual(answers.codes);
+    expect(Object.keys(reasons)).toEqual(answers.reasons);
+    const refused: ControlAnswer = {
+      code: 'refused',
+      reason: answers.examples.refused.reason as RefusalReason,
+    };
+    expect(refused).toEqual(answers.examples.refused);
+    // The integration answers every outcome; only a malformed request is an error.
+    expect(errors.control).toEqual([]);
+  });
+
+  it('reads the cleaning settings as the integration expects', async () => {
+    const { read_cleaning: read } = commands.answers;
+    const callWS = vi.fn<(message: object) => Promise<unknown>>(() => Promise.resolve(read.example));
+    const hass = fakeHass({ callWS: callWS as never });
+    expect(await readCleaning(hass, VACUUM)).toEqual(read.example);
+    expect(callWS.mock.calls.map(([message]) => message)).toEqual([requests.read_cleaning]);
+    expect(READ_CLEANING).toBe(requests.read_cleaning.type);
+    // Typed without a cast: `npm run typecheck` fails when the card misses one.
+    const reads: Record<CleaningRead, true> = {
+      ok: true,
+      fresh: true,
+      not_needed: true,
+      busy: true,
+      unavailable: true,
+      timeout: true,
+      failed: true,
+    };
+    expect(Object.keys(reads)).toEqual(read.reads);
+    expect(errors.read_cleaning).toEqual([]);
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const lost = fakeHass({ callWS: (() => Promise.reject(3)) as never });
+    expect(await readCleaning(lost, VACUUM)).toEqual({ code: 'rejected', error: 'connection_lost' });
+  });
+
+  it('asks for one refresh as the integration expects, and knows its answers', async () => {
+    const { refresh } = commands.answers;
+    const callWS = vi.fn<(message: object) => Promise<unknown>>(() => Promise.resolve(refresh.examples.busy));
+    const hass = fakeHass({ callWS: callWS as never });
+    expect(await sendRefresh(hass, VACUUM)).toEqual(refresh.examples.busy);
+    expect(callWS.mock.calls.map(([message]) => message)).toEqual([requests.refresh]);
+    expect(REFRESH).toBe(requests.refresh.type);
+    // Typed without a cast: `npm run typecheck` fails when the card misses one.
+    const codes: Record<RefreshCode, true> = { ok: true, busy: true, unavailable: true };
+    expect(Object.keys(codes)).toEqual(refresh.codes);
+    expect(Object.keys(refresh.examples)).toEqual(refresh.codes);
+    expect(errors.refresh).toEqual([]);
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const lost = fakeHass({ callWS: (() => Promise.reject(3)) as never });
+    expect(await sendRefresh(lost, VACUUM)).toEqual({ code: 'rejected', error: 'connection_lost' });
+  });
+
+  it('the rooms of the current map are typed as the integration builds them', () => {
+    const { example, example_none: none } = commands.answers.map_rooms;
+    const rooms: MapRoomsPayload | null = example;
+    expect(rooms?.labels.map(({ id }) => id)).toEqual([1, 2, 3]);
+    expect(none).toBeNull();
+    expect(requests.map_rooms.type).toBe('roborock_dashboard/map_rooms');
+    expect(errors.map_rooms).toEqual(['not_found']);
+    // Only the version goes with the live payload; the grid is asked for.
+    expect(liveActive.map_rooms_version).toBe('0123456789abcdef');
+    expect(liveIdle.map_rooms_version).toBeNull();
+    expect('cells' in liveActive).toBe(false);
+  });
+
+  it('the rooms of a running room clean are a sorted list or null', () => {
+    const active: LivePayload['task_rooms'] = liveActive.task_rooms;
+    expect(active).toEqual([16, 17]);
+    expect(liveIdle.task_rooms).toBeNull();
+    expect(liveModeUnknown.task_rooms).toBeNull();
+  });
+
+  it('the card renders the unknown-mode live fixture', () => {
+    // The rows of Vac & Mop with no mode: typed as the card reads them, the passes without options.
+    const live: Required<LivePayload> = { ...liveModeUnknown, events: [] };
+    const { cleaning } = live;
+    expect(cleaning?.mode).toBeNull();
+    expect(cleaning?.modes).toEqual(liveActive.cleaning.modes);
+    expect(cleaning?.settings.map(({ key }) => key)).toEqual(['fan', 'water', 'route', 'passes']);
+    expect(cleaning?.settings.map(({ options }) => options.length > 0)).toEqual([true, true, true, false]);
+    // The same rows as the example of a read.
+    expect(commands.answers.read_cleaning.example_mode_unknown.cleaning).toEqual(cleaning);
+  });
+
+  it('the card reads applied and unconfirmed from commands.json', async () => {
+    const { partial } = commands.answers.control.examples;
+    const callWS = vi.fn<(message: object) => Promise<unknown>>(() => Promise.resolve(partial));
+    const hass = fakeHass({ callWS: callWS as never });
+    const answer = (await sendControl(hass, VACUUM, calls[1][0])) as ControlAnswer;
+    expect(answer).toEqual({ code: 'partial', applied: ['fan'], unconfirmed: ['water', 'route'] });
+    // `npm run typecheck` fails when ControlAnswer lacks either list.
+    const named: ControlSetting[] = [...(answer.applied ?? []), ...(answer.unconfirmed ?? [])];
+    expect(named).toEqual(['fan', 'water', 'route']);
+  });
+
+  it('passes the answer of the integration on as it is', async () => {
+    const hass = fakeHass({ callWS: (() => Promise.resolve(answers.examples.refused)) as never });
+    expect(await sendControl(hass, VACUUM, calls[1][0])).toEqual(answers.examples.refused);
+  });
+
+  it('reports a control that Home Assistant rejected by its code only', async () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const hass = fakeHass({
+      callWS: (() => Promise.reject({ code: 'invalid_format', message: 'extra keys not allowed' })) as never,
+    });
+    expect(await sendControl(hass, VACUUM, calls[1][0])).toEqual({ code: 'rejected', error: 'invalid_format' });
+    const lost = fakeHass({ callWS: (() => Promise.reject(3)) as never });
+    expect(await sendControl(lost, VACUUM, calls[1][0])).toEqual({ code: 'rejected', error: 'connection_lost' });
+    // Neither the vacuum nor what was asked is logged.
+    expect(debug.mock.calls).toEqual([
+      ['roborock-dashboard-card: %s failed: %s', CONTROL, 'invalid_format'],
+      ['roborock-dashboard-card: %s failed: %s', CONTROL, 'connection_lost'],
+    ]);
   });
 });
 

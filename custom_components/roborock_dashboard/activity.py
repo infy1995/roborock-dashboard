@@ -1,18 +1,20 @@
 """Tracking of the clean activity of one vacuum, from core's status trait.
 
 When a clean is in progress (as core reports it, or as the state shows before
-core does), the dock tail after it, and the gate that lets records be read early
-in that tail. Nothing here sends a request or logs; the caller passes the time
-in.
+core does), the dock tail after it, the gate that lets records be read early
+in that tail, and when the one map refresh after a clean is due. Nothing here
+sends a request or logs; the caller passes the time in.
 """
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from roborock import RoborockInCleaning, RoborockStateCode
 
 from .const import (
+    DOCK_MAP_DELAY_SECONDS,
     LIVE_TAIL_MAX_SECONDS,
     LIVE_TAIL_QUIET_SECONDS,
     STATE_CLEAN_PAUSE_MAX_SECONDS,
@@ -57,10 +59,43 @@ _DOCK_ACTIVITY_STATES = frozenset(
     }
 )
 
+# States of a robot that sits on its dock: the first of them after a clean is
+# the robot docked (seen live as 8 on a Saros, after 15 docking). A model that
+# sits on the dock in another state never gets the map refresh after a clean.
+_ON_DOCK_STATES = frozenset(
+    {RoborockStateCode.charging, RoborockStateCode.charging_complete}
+)
+
 # Timeline events that mean cleaning went on after the end of a task.
 _CLEANING_AGAIN = frozenset(
     {CleanTimelineEventType.clean_start, CleanTimelineEventType.clean_resume}
 )
+
+
+# The robot stamps a record's begin one second after the first live event of
+# its clean (seen live on a Saros only: 1 s every time, three cleans), so the
+# record's begin may lie this many seconds after the live timeline's begin, never
+# before it. Cleans are minutes apart, so a few
+# seconds never take an older clean's timeline for the newest one.
+RECORD_BEGIN_SKEW_SECONDS = 5
+
+
+def begin_skew(live_begin: int | None, record_begin: int) -> int | None:
+    """Return how many seconds a record's begin lies after the live begin.
+
+    ``None`` if the live timeline has no begin. Only ``begin_matches`` decides.
+    """
+    return None if live_begin is None else record_begin - live_begin
+
+
+def begin_matches(live_begin: int | None, record_begin: int) -> bool:
+    """Whether a live timeline and a record are of the same clean.
+
+    The one place that states the rule: the record's begin is the live begin or
+    up to ``RECORD_BEGIN_SKEW_SECONDS`` after it, never before it.
+    """
+    skew = begin_skew(live_begin, record_begin)
+    return skew is not None and 0 <= skew <= RECORD_BEGIN_SKEW_SECONDS
 
 
 def read_attr(obj: Any, name: str) -> Any:
@@ -94,6 +129,53 @@ def is_dock_busy(status: Any) -> bool:
     This only keeps the reading going after a clean; it never starts one.
     """
     return _state_in(status, _DOCK_ACTIVITY_STATES)
+
+
+def is_on_dock(status: Any) -> bool:
+    """Whether the robot's state says it sits on its dock (charging)."""
+    return _state_in(status, _ON_DOCK_STATES)
+
+
+class DockMapRefresh:
+    """The one refresh of the current map after a clean: armed, docked, due.
+
+    Armed when a clean ends; docked at the first status on the dock after that
+    (``is_on_dock``), with the time on the caller's clock and in UTC; due
+    ``DOCK_MAP_DELAY_SECONDS`` after docking. Disarmed by the caller (a new
+    clean, the end of the dock tail, a stop) or once it starts. Memory only: a
+    reload in between forgets it.
+    """
+
+    def __init__(self) -> None:
+        self.armed = False
+        # When the robot was first seen on the dock after the clean: the
+        # caller's monotonic clock and UTC; ``None`` until then.
+        self.docked: tuple[float, datetime] | None = None
+
+    def arm(self) -> None:
+        """A clean ended: the map is refreshed once the robot sits on its dock."""
+        self.armed = True
+        self.docked = None
+
+    def disarm(self) -> bool:
+        """Forget the refresh; returns whether it was armed."""
+        armed, self.armed, self.docked = self.armed, False, None
+        return armed
+
+    def observe(self, status: Any, now: float, utc: datetime) -> bool:
+        """Take a status; returns whether it is the first one on the dock."""
+        if not self.armed or self.docked is not None or not is_on_dock(status):
+            return False
+        self.docked = (now, utc)
+        return True
+
+    def due(self, now: float) -> bool:
+        """Whether the refresh is due: armed, docked, and long enough ago."""
+        return (
+            self.armed
+            and self.docked is not None
+            and now - self.docked[0] >= DOCK_MAP_DELAY_SECONDS
+        )
 
 
 def _no_task_end(timeline: CleanTimeline, before: tuple[int | None, int]) -> str | None:
@@ -250,9 +332,12 @@ class CleanActivity:
             return "clean in progress"
         if not timeline.events:
             return "no live events"
-        if timeline.begin != begin:
+        if not begin_matches(timeline.begin, begin):
+            skew = begin_skew(timeline.begin, begin)
+            apart = "" if skew is None else f" ({skew:+d} s)"
             return (
-                f"the live timeline begins at {timeline.begin}, the record at {begin}"
+                f"the live timeline begins at {timeline.begin}, "
+                f"the record at {begin}{apart}"
             )
         return None
 

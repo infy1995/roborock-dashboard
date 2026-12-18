@@ -188,7 +188,13 @@ does today.
 - The header is the vacuum's name (16px), its state in a pill (`Chip`, 26px high,
   13px: the primary tint while it cleans or returns, the warning tint for an
   error, otherwise neutral with a dot, green while docked; the row wraps, so a
-  long state takes a line of its own and is never cut) and the battery at the
+  long state takes a line of its own and is never cut; while it cleans or a
+  clean is paused with the clean open (`active`), and the live data names a room,
+  the state is "Cleaning · Kitchen" or "Paused · Kitchen", the room of "This clean" through the one helper
+  `cleanTarget`; no room without one in the live data, never in a zone clean, nor
+  when returning, docked, idle or in error, nor once the
+  clean has ended, though the state still reads cleaning or paused, as a paused
+  return to the dock does; the helper `roomShown` decides) and the battery at the
   right, drawn and then its percent (the word "Battery" is for assistive
   technology only; the text turns to the warning ink at 20% and below). A docked
   "Now" (between cleans) has no heading of the state: the pill says it. The tabs are 44px high; on
@@ -311,7 +317,14 @@ Checking) and does not renumber this rule as 6. -->
     `Section`, `PanelLayout`, `Icon`, `Timeline`, `MapPicture`, the one photo
     viewer `MediaViewer` with the one `Picture` of the card
     (`ui/media-viewer.tsx`: no other `<img>` of a photo in `ui/` or the panels; the
-    map's own `MapPicture` has the only other)
+    map's own `MapPicture` has the only other), the one modal
+    `ModalDialog` (`ui/dialog.tsx`: no other `<dialog>` in `ui/` or the panels), the one list of
+    warnings and notices `WarningList` (`ui/warnings.tsx`), the one choice of a
+    setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
+    the rows and the phone's sheet `SettingsSheet`), the ring and the button of the controls
+    `Spinner` and `ActionButton` (`ui/controls.tsx`), the one zone editor
+    `ZoneLayer` with its full screen `ZonesDialog` (`ui/zone-editor.tsx`, over
+    `MapPicture`'s overlay and its corner of tools)
     and the focus and scroll helpers (`ui/focus.ts`, `ui/stick.ts`). When a panel needs something that
     another panel already shows, it is extracted into one shared component that
     both use, never copied. A panel has no CSS of its own that repeats the
@@ -411,7 +424,9 @@ What the card does today, in every panel:
 ## Interaction
 
 - **Tap targets:** buttons are at least 40px high. Exceptions today: the zoom
-  buttons and pins of the map (at least 32px).
+  buttons and pins of the map (at least 32px). A zone's corner handle and its ×
+  are targets of 40px at any zoom, though each draws smaller (a dot of 14px, a
+  disc of 26px).
 - **Keyboard and focus:** everything that can be used is reached with Tab, in
   the order of reading; a box that scrolls on its own is a region with a name.
   In "Now" and History Tab follows the zones in reading order, List, Stage,
@@ -491,6 +506,334 @@ What the card does today, in every panel:
   Favorites) the next photo of the filter, else the one before, is shown there
   and the focus goes to its tile, and where the card became narrower meanwhile
   the focus goes to the tile of the photo shown last.
+- **The setting rows:** a row is a button (Enter or Space) that opens its choice
+  right under it, one row at a time; a second tap closes it. A choice of a chip
+  applies at once and closes the row, the focus staying on the row; the water
+  slider keeps its row open. A row that waits is dimmed with `aria-disabled`,
+  never `disabled`, so that a focus on it stays. A push that takes the open row
+  away (another mode) closes it, and a focus in it goes to the Mode row, what
+  took its place; a push that keeps it keeps it open with its new options.
+- **The settings sheet** (phone, `ui/settings-sheet.tsx`): the Settings line
+  (`SettingsLine`: the name over the settings in one line, a 24px icon in the
+  primary ink and a 24px chevron) stands where the rows stand on wide and medium
+  cards: on a phone as the row of a Clean section of its own (`part-settings`, the
+  one `Section` frame with its head "Clean"), right after the action row, which
+  stays frameless under the map; with What to clean it will follow it after a
+  divider, inside that one frame. It is a button that opens the
+  sheet "How to clean", a modal `ModalDialog` from the bottom. The focus starts
+  on Close, Tab stays inside, Esc, Close and a tap beside it close it, and the
+  focus goes back to the Settings line. A choice sends and keeps the sheet open;
+  the notice of a setting stands at the top of the open sheet (it covers the
+  warnings); Clean at its bottom, only while docked or idle, sends and closes it.
+  The line waits (dimmed, `aria-disabled`) as the rows do; a read-only vacuum
+  shows it without a button or a way on, and opens nothing. The open sheet counts
+  as the rows on screen for the card's read of the mode. A card that leaves the
+  phone forms (`narrow`, `split`) while it is open closes it, wherever the line
+  stood on the page, and the focus goes to the Mode row. A focused option that a
+  push takes away leaves the focus on Close, as the rows give it to what took
+  their place; a tap on the mode not read yet, or its line, asks again as the
+  rows do. A group without options (the mode not read yet) shows a
+  dash, dimmed, not an empty strip.
+
+## Controls
+
+The card has the controls of the first path (start, pause, resume and the way to
+the dock and the station's actions, `card/src/ui/controls.tsx` and
+`card/src/data/controls.ts`) and, of the second path, the cleaning settings on
+wide and medium cards (the rows of `card/src/ui/settings.tsx`, their words, calls
+and read in `card/src/data/settings.ts`) and on a phone (the Settings line and its
+sheet, `card/src/ui/settings-sheet.tsx`), and the choice of rooms on the map
+(`card/src/ui/room-choice.tsx`, over the grid that `card/src/data/map-rooms.ts`
+asks), and the zones drawn on it (`card/src/ui/zone-editor.tsx`). These
+are the rules of the controls, which the pull requests that add them keep; where each control stands is in
+[the boards' README](docs/design/card/README.md#the-controls).
+
+- **Two paths.** Start, pause, resume, to the dock and the station's actions
+  call core's services with `hass.callService`; settings, passes, rooms and
+  zones go through `roborock_dashboard/control`. The card writes to the vacuum
+  no other way.
+- **Only on a tap or a key.** Nothing is sent on mount, re-render, a push or a
+  reconnect, and nothing is sent again by itself. The one exception: 5 s after a
+  call that went through (not a setting; a partial answer of rooms or zones
+  counts, judged by its moment), if it still waits for core's state, the card
+  asks once for `roborock_dashboard/refresh`; a newer call replaces it, an
+  unmount or a reconnect drops it, its answer shows nothing.
+- **No question first.** Each button names what it does: "To the dock" while the
+  robot is idle, "End and go to the dock" while a clean runs or is paused, Clean
+  with what it cleans and, with several maps, the map. A setting applies when it
+  is chosen. A running clean can always be paused at once.
+- **Pending.** While a call of either path is pending, Clean, Resume, the
+  station's actions, What to clean and the settings are disabled; Pause and To
+  the dock (or "End and go to the dock") stay enabled, except the one whose own
+  call is pending: a pending button takes no second tap. A button stays pending
+  until the state of core or the setting changes, or 10 s after its call ends.
+  Pending lives in memory only: after a remount or a reconnect the buttons
+  follow core's state.
+- **The gates** follow the Roborock app. No Clean or Resume while the robot is
+  updating, building a map, emptying the bin, washing the mop, going to wash or
+  in error: during dock work Clean and To the dock stay, disabled; in error they
+  are hidden, and the section says when Clean comes back. Updating, building a map and an error dim What to clean and the
+  settings. To the dock is disabled while the robot is docked; while it returns
+  there is Pause only; while it goes to wash the running form stays, with Pause
+  and no Resume. Without any map only the whole home can be cleaned. A station
+  button is there only where core has the dock's switch and it answers (not
+  `unavailable` or `unknown`), while the robot rests on its dock (core's state
+  Docked) and no clean is open; it is the Dock section's own pill of 13px (the
+  boards' `now-docked-*`), and the same button as Clean and Pause draws it. While
+  its switch is on the button is its Stop ("Stop emptying", "Stop washing",
+  "Stop drying", in the primary tint) and turns the switch off. They are
+  disabled (as Clean is) while the robot updates or builds a map. There is no
+  "Mop drying off" row: the time left shows only while the dry switch is on, the
+  moment its button reads "Stop drying".
+  Dock work, a clean and a pause change nothing of the settings; the other
+  states in which the integration refuses a setting (remote control, manual
+  driving, going to a spot, being called, locked, unknown) are not gated by the
+  card and give the `refused` notice.
+  The gates are for the user's sake: the integration checks its own command
+  again, and core and the robot check core's services.
+- **Notices.** A refusal, failure, timeout or partial change is a notice in the
+  warnings (rule 7) that names what may have happened. It is the only notice:
+  a service call asks the frontend for no toast of its own.
+- **Read-only dashboards.** Controls are shown by default; the card option
+  `controls: false` hides every one of them, the setting rows included, and the
+  card then reads nothing for them.
+- **The setting rows** (the boards' `now-settings-wide`): Mode, Suction, Water
+  and one row of Passes and route (Route or Passes alone where only one is
+  there), above the buttons of Clean, as the payload's `cleaning` lists them
+  for the current mode, in the order of the app's tabs. SmartPlan and Customize
+  show Mode only, with the line that the mode sets the rest itself. Passes the
+  robot does not keep are hidden until rooms and zones send them. Values are
+  named as the app names them (`valueText`: "Max", "Low, 5", "×1, standard"); a
+  code without a word is its number, a value not reported a dash, a current
+  value outside the options presses nothing and is named, a mode outside the
+  modes is named and presses nothing. The water of a slider robot (every option
+  221 to 250) is a native range with the marks 5, 15 and 25; any other list is
+  chips. `editable: false` shows plain label and value rows: no button, no
+  chevron, no choice. A push that removes the open row gives a focus in it to
+  Mode; one that removes a focused option of a row that stays gives it to that
+  row's button.
+- **One pending and one notice for both paths.** A choice is a call of
+  `useControls` like a button's: while it is pending Clean, Resume, the
+  station's actions and the other rows are disabled, Pause and the way to the
+  dock stay; a pending button disables the rows. A choice stays pending until
+  the shown value of its setting changes or its row goes, the state or the
+  connection changes, or 10 s after an `ok`; every other answer, `partial`
+  included, ends it at once with its notice (`settings.*`: not confirmed,
+  busy, refused, partial with both lists; a failure and a refusal of Home
+  Assistant are `controls.failed_plain`, a lost connection as a timeout). The
+  notice belongs to the vacuum and the moment of the choice, not to its pending
+  entry: a push that ended the pending choice does not hide it; the card gone,
+  another vacuum, a change of the state or connection (also one that came back
+  to the same state), or a newer choice or tap
+  does. A tap on the option already pressed sends nothing.
+- **The unknown mode.** On a robot with Vac followed by Mop whose mode is not
+  read (`mode` null), Mode is a dash, dimmed and closed, with the line "The
+  vacuum hasn't told the mode yet."; rows with no options are dimmed; the others
+  work. A tap on Mode or on its line (not while the rows wait) asks the read
+  once more (`ask`), under its gates; a busy, unavailable or timed-out answer
+  leaves Mode as it was and sends nothing more. A tap while the card's own read
+  runs waits for it and asks once when it settles, only if it told no mode and
+  the gates still hold then. Mode null on a robot without Vac followed by Mop
+  is a dash, enabled, nothing pressed, no line.
+- **The card's read of the mode** (`useCleaningRead`): only while the rows are
+  on screen (`useVisible`) and `modes` has Vac followed by Mop; once when they
+  come on screen, then on a change of the values of the live `cleaning` that
+  the last answer did not bring, or of core's vacuum entity (`last_updated`),
+  and on a user's tap on the unknown mode. Never on a re-render or another live
+  payload, never with a call of either path pending, never in an error, without a state of the vacuum or with
+  `controls: false`, at most one in flight. An answer's `cleaning` is shown
+  until the next live payload; one of another vacuum is dropped. A tap while
+  it runs waits for it and is sent once when it settles, whatever its answer:
+  the user's request, not a timer or a retry.
+- **The last values.** A regular mode button sends the suction, water and route
+  of the last regular mode the card showed (`last`, per vacuum, in memory
+  only), taken when the call goes: the regular mode shown then counts, also
+  one a read that the choice waited for brought. SmartPlan and Customize send
+  none.
+- **The water slider** sends on release of a pointer; keys move it and send on
+  Enter, on blur or 1 s after the last key, at most once per value; a push
+  that changes its value (also from one value outside the steps to another),
+  a call that becomes pending, a press of a pointer and an unmount clear that
+  wait, so nothing keyed is sent during a drag, and
+  nothing is sent after an unmount. A press that moves nothing fires no change
+  (a click on the thumb, a drag back to where it started): its release sends
+  the step shown when the keys or a drag moved it, and the first step on a
+  click there while the value is outside the steps; `sent` keeps the change that may
+  follow from sending twice. Only the release (or the change) of a press of
+  the main button that began on the slider, while no call was pending, sends;
+  a push or a call becoming pending ends the press, so the rest of that drag
+  sends nothing, and a cancelled press drops what it moved and sends nothing,
+  also by a change after it. Keys during a press start their wait only when the
+  press ends, and Enter during a press sends nothing.
+  No value reported (a dash) is not outside: a click alone sends nothing.
+  While a press of the main button is on (not while a call is pending), a
+  bubble over the thumb (`.setting-bubble`, the pressed chip's surface, 12 px,
+  over what lies above the track) shows the step it stands on in the words of
+  the row ("Medium, 15"), and the thumb has a ring of the primary colour; the
+  release, a cancel, a push or a release of that pointer away from it ends
+  them (not the release of another finger); a second finger on the slider
+  leaves the press of the first alone. The Water row
+  shows the step the slider was moved to (by a pointer or keys) until the
+  robot's value comes; a press that ends without a send (cancelled, or ended
+  by a push or a pending call) shows the robot's value again.
+  `aria-valuetext` is that text too. While the robot's value is none of the
+  steps (not reported, or an old level), the slider has no fill and no thumb
+  (`.unset`, the boards' "Water not reported") and no bubble until it is
+  moved (from there the keyboard starts at step 1, not drawn: ArrowRight gives
+  step 2). The bubble's point over the thumb slides from its left edge (step
+  1) to its right edge (step 30), so it never passes the ends of the slider.
+  While a call is pending it takes no change; after a send the thumb, its
+  `aria-valuetext` and the row stay on the step sent until that call ends (not
+  on the robot's old step), then show the robot's value. A
+  chip's `aria-pressed` is the vacuum's value; the pending option has the ring.
+- **A choice that waited for the read** is checked again against the read's
+  answer when it settles: one the mode told does not offer is not sent.
+- **Where the section stops.** In an error the section shows the rows dimmed
+  above its note; while the vacuum is unavailable or has no state, nothing,
+  rows included, whatever settings are still held, and no read.
+- **Choosing rooms** (the boards' `now-rooms-states-wide` and `now-docked-*`;
+  `ui/room-choice.tsx`): What to clean offers Whole home, Rooms and Zones (see
+  Drawing zones), only where Clean is offered. The room names are always on
+  the map of Now while the grid of its rooms is known, each in the middle of its
+  room (the label the integration gives, the room's most inner point), white, and
+  grey on a room that is dimmed. Outside Rooms (Whole home, and while a room
+  clean runs, whatever is chosen) they are read only: plain text, no focus, no
+  tap (`pointer-events: none`, so a tap goes through to the map), no check;
+  without the grid, or with `controls: false`, there are none. A name that a pin
+  would cover moves one or two of its own heights down or up where that clears
+  every pin and stays in its own room and off another name (`clearOfPins`), else it
+  stays; it does not avoid the robot marker or the ring, which the boards keep
+  clear (a named difference). A chosen room's check and name are not
+  slid sideways into the room where they would cross a wall (a difference from
+  the board). In Rooms each room's name is a
+  control (Tab, Enter or Space, its name as its label, the ring of a
+  focused pin); a tap that hits no pin goes to the room under it, a tap on a
+  pin still opens its photo. A tap adds a room or removes it; the order of the
+  taps does not count, as in the Roborock app, which sends the same command
+  (the order is shown and changed by Cleaning order, a later stage). The
+  hint says "Tap rooms to choose them". With none chosen no room is dimmed and
+  Clean is disabled as "Choose rooms"; with some chosen the other rooms dim (shown
+  desaturated and lightly darkened, never covered by a dark layer, so that the
+  robot, its trail and the pins stay visible: `.map-rooms-dim` blends with
+  saturation, `.map-rooms-shade` is the light dark layer of the same mask, and
+  `.map-over` is not isolated from the picture for it; `.map-zoom` is), a
+  chosen room has a check, never a number, and Clean names up to two rooms and
+  counts three or more ("Clean: 3 rooms"). Another map, a new
+  `map_rooms_version` of the same map, the loss of the grid (also while it is
+  read again) and the answer `refused map_changed` clear the choice and stay in
+  Rooms (never a silent switch to Whole home); a grid that comes back does not
+  bring the choice back. The chosen rooms are worked out while drawing, against
+  the grid of the live version, so that no drawing has an older grid's rooms as
+  what Clean sends. A name, its padding and check included, is never wider than
+  the gap to the next name on its line, however close they are (an ellipsis
+  cuts it, down to nothing; its label stays whole): names never overlap. A name
+  of two rooms on almost one spot may so be cut to nothing, the accepted trade
+  of a name that cannot be read against two drawn over each other. The
+  pins stand over the names (`.map-spot` places both) and take a tap first. A
+  name that goes while it has the focus gives it, in this order, to Rooms of
+  What to clean, else the Clean section, else the map (both held with
+  `tabIndex` -1, `focusFirstIfLost` of `ui/focus.ts`), never to the page. Clean of chosen rooms waits for the card's read
+  of the cleaning settings in flight, as a setting does, and then sends the
+  rooms as they are, or nothing if the state changed or none is chosen. A
+  `refused map_changed` clears only a choice made on the version that was sent.
+  A tap on the map counts only once the picture loaded, and not after a press
+  that strayed, also one that came back.
+  While the rooms of the map are not known Rooms is dimmed (`aria-disabled`)
+  with the line "The rooms of the map are not known yet". There is no list or
+  chip of rooms beside the map. The card asks `map_rooms` when it first shows
+  the controls (also when they turn on), on every reconnect, when it switches
+  to another vacuum and when `map_rooms_version` changes, never on a timer; a grid whose version is not the
+  live one is not used. Clean of chosen rooms sends the map flag, the
+  version and the ids, and the passes only where the live payload says the
+  rooms take them (`rooms_take_passes`) and the mode is not vac then mop;
+  otherwise 1.
+- **Drawing zones** (the boards `now-docked-zones-wide`, `now-docked-zones-phone`
+  and `now-zones-fullscreen-phone`; `ui/zone-editor.tsx`): Zones is in What to
+  clean only where the grid of the map has a frame (`frame` of `map_rooms`, six
+  finite numbers that do not flatten the picture), as "Zones" or "Zones (n)";
+  chosen and the grid gone, it stays chosen and dimmed. A zone is kept in
+  fractions of the map's picture, whatever the zoom, with its edges on the
+  edges of the robot's cells of 50 mm (each change puts them there, `onCells`
+  of `data/zones.ts`, which holds the zones' maths), and sent so, to six
+  decimals; the card uses the frame only to show a zone's size in metres (one
+  decimal) and to tell a zone the integration would refuse, both computed from
+  the places as they are sent and rounded to cells as the integration rounds
+  them, so that what shows is what the integration computes: a side under 0.5 m, or, on a map with rooms, no cell
+  of a room in it. Such a zone is drawn in the warning colour with "too small" or
+  "no room" after its size, and Clean is disabled as "A zone is too small" or "A
+  zone covers no room"; with none Clean is "Draw a zone", else "Clean: 1 zone" or
+  "Clean: n zones". At most five. On a wide or medium card the zones are edited
+  on the map of Now, with the hint "Drag on the map to draw a zone; a corner
+  resizes it, × removes it" (at five: "Up to 5 zones; remove one to draw
+  another") and Add zone in the map's lower left corner: a drag of the mouse or
+  of one finger on the map draws a zone instead of moving the map (two fingers
+  still move and zoom it), a drag of a corner's handle resizes it (the opposite
+  corner stays), a drag inside moves it, kept whole on the picture, and its ×
+  removes it; a press that does not stray changes nothing. Add zone puts a zone
+  of 2 m (at most half the picture and the part of it on the screen) in the
+  middle of the part of the map on the screen, zoomed and moved or not, or else
+  at the nearest place of that part, a size and a quarter of the zone away (beside it first), that no zone
+  covers, one over a room first, and in the middle over the others when no
+  place is free, so not over another zone only where it can (`placeZone`), for touch and the keyboard, and
+  gives it the focus; a zone is reached with Tab, the arrow keys
+  move it by 10 cm, Shift and the arrows move its lower right corner, Delete or
+  Backspace removes it, and the focus of a removed zone goes to the zone in its
+  place, else to Add zone. A zone, Add zone or Edit zones that goes while it
+  has the focus for another reason (another map or rooms, a reconnect, a clean
+  that starts, Zones left, the full screen closed) gives it to Zones of What to
+  clean, else the Clean section, else the map (`useFocusFallback` of
+  `ui/focus.ts`, as a room's name gives it to Rooms). On a phone the zones stand read-only on the tab's map,
+  with Edit zones in its corner, which opens the map over the whole window in the
+  card's one modal (Close, "Zones (n)", Done; the hint "Drag a finger to draw a
+  zone", Add zone, and the note "Up to 5 zones. Two fingers move and zoom the
+  map."): Done keeps what was drawn there, Close drops it, and another map, a
+  wider card or leaving Zones closes it without keeping anything. The room names
+  stay on the map, read only, while the zones are drawn. Another map, a new
+  `map_rooms_version`, the loss of the grid (also on a reconnect) and `refused
+  map_changed` clear the zones as they clear the chosen rooms; rooms and zones
+  are kept side by side on one grid. Clean of zones sends the map flag, the
+  version, the zones (six decimals) and the live passes, 1 in vac then mop or
+  without the settings read; each refusal is worded for the user
+  (`map_changed`, `custom_per_room`, `too_small`, `outside_map`, `too_many`, the
+  schema's `invalid_format`), never by its code.
+- **The rooms of a running room clean** (the board `now-cleaning-rooms-wide`;
+  `TaskRoomLayer` of `ui/room-choice.tsx`): while the live payload has
+  `task_rooms` (only during a room clean, also paused) and the grid of the live
+  version is there, the map dims the rooms not in it with the same dim canvas
+  as the choice (`RoomDim`, one block for both, both its canvases drawn from
+  the same mask), and rings one of them: the room whose name in `rooms` equals the state of core's `current_room` sensor
+  (`ringRoom` of `data/map-rooms.ts`). No ring when the sensor has no name,
+  when two rooms of the map have that name or when it is not a room of the
+  clean. There is no hint. The ring is the outer outline of the room's cells
+  (`roomOutline`: cells of no room that the outside of the grid does not reach
+  by their four sides, holes of furniture, count as the room, so no ring stands
+  inside it; a room in two parts has two), white over a near-black halo,
+  colours that core's rooms and paths do not use (its paths are light blue), the halo 3:1
+  and more against the lit rooms and the line against the dimmed ones in both
+  themes; drawn with a stroke of a fixed width on screen
+  (`vector-effect: non-scaling-stroke` against the grid's scale, and the
+  layer's inverse zoom `--unzoom`, as the pins use it, against the zoom).
+  It is read-only: no focus, no tap (pins keep theirs); the names of the rooms stand over it, read only, grey on the dimmed rooms. While
+  `task_rooms` is not empty no choice is drawn on the map, also when Clean
+  comes back during the clean (dock work, a recharge on the dock) with Rooms
+  chosen; the choice comes back once the clean's rooms are gone. Its words are
+  logged on change, without names or ids.
+- **The rooms sent, until the robot's** (`useStartingRooms` of
+  `ui/room-choice.tsx`; no board draws it). What the card shows right after a
+  tap is the user's request, replaced by the robot's data when it arrives, and
+  never kept past a refusal or a state that shows no clean: from a tap on Clean
+  in Rooms the rooms sent (`roomsSent` of the controls, which changes nothing
+  of what is sent) stand on the map as the clean's rooms, drawn as above (the
+  others dimmed, the ring once core's sensor names one of them, read-only, no
+  choice), until `task_rooms` comes, which always wins. They go at once on a
+  refusal or a failure of the call, another grid (map or version), another
+  vacuum, a reconnect, or the end of the clean after core's state or the live
+  payload showed it open, only when that state came after the tap (a state
+  that was already open at the tap does not count, so the rooms are not
+  dropped by the end of an earlier clean); and `STARTING_MS` (60 s, a timer of the display only)
+  after the integration took the call with no clean open since. They are kept
+  in memory only, once per vacuum, and logged when shown and when they go, with
+  the reason.
 
 ## Checking
 

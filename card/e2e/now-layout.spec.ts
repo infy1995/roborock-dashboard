@@ -4,7 +4,7 @@
 // Details that does not fit, and text that keeps to its box. Where the zones
 // stand is in zones.spec.ts; what each block holds is in the unit tests.
 import type { Locator, Page } from '@playwright/test';
-import { drawn, expect, loadedMap, openDemo, shot, sticking, test } from './card';
+import { drawn, expect, keepLog, loadedMap, openDemo, setNarrow, shot, sticking, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the times.
 const NOON = new Date('2026-06-15T12:00:00Z');
@@ -38,16 +38,20 @@ async function open(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
 }
 
 /** Waits until the integration answered the read of the last clean. */
-const answered = (page: Page) => expect(page.locator('#log')).toContainText('answered roborock_dashboard/record');
+const answered = (lines: () => Promise<string[]>) =>
+  expect
+    .poll(lines)
+    .toContainEqual(expect.stringContaining('answered roborock_dashboard/record'));
 
 test('a last clean without steps keeps its height, the cleans before it at the bottom', {
   tag: '@desktop',
 }, async ({ page }) => {
   await page.setViewportSize({ width: 2400, height: 1250 });
+  const lines = await keepLog(page);
   // Its steps come later than the clean itself.
   const card = await open(page, { view: 'panel', state: 'late-timeline' });
   await expect(card.locator('.shell')).toHaveClass('shell wide full fixed');
-  await answered(page);
+  await answered(lines);
   await expect(card.locator('.zone-details > .last-clean')).toBeVisible();
   await expect(card.locator('.last-steps')).toHaveCount(0);
   // "Before that" stays at the bottom of Details, under the last clean.
@@ -89,7 +93,7 @@ for (const state of ['idle', 'cleaning'] as const) {
   test(`Polish at 360 px does not scroll sideways, ${state}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 360, height: 800 });
     const card = await open(page, { lang: 'pl', state });
-    await expect(card.locator('.zone-list h3').first()).toHaveText(
+    await expect(card.locator(state === 'idle' ? '.zone-list .part-station h3' : '.zone-list .part-this-clean h3')).toHaveText(
       state === 'idle' ? 'Stacja' : /^To sprzątanie, od /,
     );
     expect(await sideways(page)).toBe(false);
@@ -299,4 +303,102 @@ test('the cleans before the last one keep the result icon on the right of a long
   );
   // The icon at the right edge, after the day and time and the text, the time on one line.
   expect(place).toEqual(place.map(() => [0, true, true, true, true]));
+});
+
+test('on a phone the action buttons sit right under the map and are not covered', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const card = await open(page, { state: 'cleaning' });
+  const map = await box(card.locator('.map-frame').first());
+  const row = card.locator('.control-row');
+  const place = await box(row);
+  // Right under the map, before "This clean", and as wide as the card.
+  expect(place.y).toBeGreaterThanOrEqual(map.y + map.height);
+  expect(place.y - (map.y + map.height)).toBeLessThanOrEqual(24);
+  expect(place.y).toBeLessThan((await box(card.locator('.part-this-clean'))).y);
+  // Each button is what a touch at its middle hits, and none is shorter than 44 px.
+  for (const control of await card.locator('.control').all()) {
+    const { x, y, width, height } = await box(control);
+    expect(height).toBeGreaterThanOrEqual(44);
+    const hit = await control.evaluate(
+      (button, [px, py]) => {
+        const top = (button.getRootNode() as ShadowRoot).elementFromPoint(px, py);
+        return top === button || button.contains(top);
+      },
+      [x + width / 2, y + height / 2],
+    );
+    expect(hit).toBe(true);
+  }
+  expect(await sideways(page)).toBe(false);
+});
+
+test('the station buttons are 40 px high on a phone and a wide card, uncovered, and keep the focus when one turns into Stop', async ({
+  page,
+}) => {
+  const card = await openDemo(page, { state: 'idle' });
+  const buttons = card.locator('.station-action');
+  await expect(buttons).toHaveCount(3);
+  for (const narrow of [false, true]) {
+    if (narrow) {
+      await setNarrow(page, card);
+    }
+    for (const control of await buttons.all()) {
+      await control.scrollIntoViewIfNeeded();
+      // Not the 52 px of the phone's Clean, and so on one line.
+      expect((await box(control)).height).toBe(40);
+      // What a touch at its middle hits is the button, once the scroll has settled.
+      await expect
+        .poll(() =>
+          control.evaluate((button) => {
+            const { x, y, width, height } = button.getBoundingClientRect();
+            const top = (button.getRootNode() as ShadowRoot).elementFromPoint(x + width / 2, y + height / 2);
+            return top === button || button.contains(top);
+          }),
+        )
+        .toBe(true);
+    }
+    expect(await sideways(page)).toBe(false);
+  }
+  // Drying is on in this state: Stop drying; Wash the mop turns into its Stop on a tap.
+  await expect(buttons.nth(2)).toHaveText('Stop drying');
+  await buttons.nth(1).click();
+  await expect(buttons.nth(1)).toHaveText('Stop washing');
+  await expect(buttons.nth(1)).toBeFocused();
+});
+
+test('the setting options wrap in the medium List, 40 px high and uncovered', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 1000 });
+  const card = await openDemo(page, { state: 'settings' });
+  await expect(card.locator('.shell')).toHaveClass(/\bmedium\b/);
+  // Vacuum offers five suctions, more than a List of 280 px holds on one line.
+  await card.locator('button.setting-row', { hasText: 'Mode' }).click();
+  // The mode is only the way there: its chips are not what this measures.
+  await card.locator('.setting-option', { hasText: /^Vacuum$/ }).dispatchEvent('click');
+  const suction = card.locator('button.setting-row', { hasText: 'Suction' });
+  await expect(suction).not.toHaveAttribute('aria-disabled', 'true');
+  await suction.click();
+  const chips = card.locator('.setting-choice .setting-option');
+  await expect(chips).toHaveText(['Quiet', 'Balanced', 'Turbo', 'Max', 'MAX+']);
+  const choice = await box(card.locator('.setting-choice'));
+  const tops = new Set<number>();
+  for (const chip of await chips.all()) {
+    await chip.scrollIntoViewIfNeeded();
+    const place = await box(chip);
+    tops.add(Math.round(place.y - (await box(card.locator('.setting-choice'))).y));
+    expect(place.height).toBeGreaterThanOrEqual(40);
+    // Inside the choice, not cut at its side.
+    expect(place.x + place.width).toBeLessThanOrEqual(choice.x + choice.width + 1);
+    // What a click at its middle hits is the chip.
+    const hit = await chip.evaluate((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      const top = (button.getRootNode() as ShadowRoot).elementFromPoint(x + width / 2, y + height / 2);
+      return top === button || button.contains(top);
+    });
+    expect(hit).toBe(true);
+  }
+  // They wrap onto a second line instead of shrinking or running out of the box.
+  expect(tops.size).toBeGreaterThan(1);
+  // The buttons of Clean come below the open row, in List.
+  const buttons = await box(card.locator('.control-row'));
+  expect(buttons.y).toBeGreaterThanOrEqual(choice.y + choice.height);
+  expect(await sideways(page)).toBe(false);
 });

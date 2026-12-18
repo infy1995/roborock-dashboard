@@ -1,10 +1,14 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { deletePhoto, requestObstaclePhoto, updatePhoto } from '../data/client';
+import { mapName, roomShown, useControls, type LastValues } from '../data/controls';
+import { rememberLast, useCleaningRead } from '../data/settings';
 import { vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, usePastMap, usePhotos, useRecord } from '../data/hooks';
+import { useMapRooms } from '../data/map-rooms';
 import { PhotoChanges } from '../data/photo-changes';
+import { cleanTarget } from '../format/labels';
 import { capitalize, formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
 import { BatteryIcon, LOW_BATTERY } from '../ui/battery';
@@ -12,6 +16,7 @@ import { Chip } from '../ui/blocks';
 import { useForm, useTall } from '../ui/form';
 import { Icon } from '../ui/icon';
 import type { ShapeMemory } from '../ui/map-picture';
+import { choiceTarget, roomsLabel, useRoomChoice, useStartingRooms } from '../ui/room-choice';
 import type { ZoomMemory } from '../ui/zoom-store';
 import type { DashboardData, Nav, PanelDef, PanelId } from './panels';
 
@@ -39,6 +44,8 @@ export interface CardMemory {
    * another tab is open or the card shows another vacuum.
    */
   photoChanges: Map<string, PhotoChanges>;
+  /** The suction, water and route of the last regular mode, by vacuum, in memory only: a mode button sends them. */
+  last: Map<string, LastValues>;
 }
 
 export const newCardMemory = (): CardMemory => ({
@@ -48,7 +55,15 @@ export const newCardMemory = (): CardMemory => ({
   pastMapShape: {},
   pastMapZoom: { places: new Map(), volatile: true },
   photoChanges: new Map(),
+  last: new Map(),
 });
+
+/** States of the vacuum without the settings: none is known, or core cannot reach it. */
+const NO_STATE: ReadonlySet<string> = new Set(['unavailable', 'unknown', '']);
+/** No names of rooms, the same each time. */
+const NO_ROOMS: Record<string, string> = {};
+/** No rooms of the clean: one array, so that the rooms sent see no change. */
+const NO_TASK_ROOMS: readonly number[] = [];
 
 /** Those of one vacuum, new the first time. */
 function photoChangesOf(memory: CardMemory, entityId: string): PhotoChanges {
@@ -86,6 +101,8 @@ export function Shell(props: {
   memory?: CardMemory;
   /** True while `hass` is the one held when the card was detached. */
   held?: boolean;
+  /** False hides every control (the card option `controls: false`); shown by default. */
+  controls?: boolean;
   /** True where the card is the whole of a panel view. */
   panel?: boolean;
   /** True while the card is shown in the card editor or picker. */
@@ -122,7 +139,7 @@ export function Shell(props: {
   }, [fixed]);
   const latest = useRef(hass);
   latest.current = hass;
-  const [, reconnected] = useState(0);
+  const [epoch, reconnected] = useState(0);
   useEffect(() => {
     const onReady = () => {
       memory.stale = latest.current.states;
@@ -139,12 +156,68 @@ export function Shell(props: {
   });
   const live = useLive(hass, entityId);
   const history = useHistory(hass, entityId, limit, retries);
+  const ready = live.status === 'ready' ? live.data : null;
+  const facts = vacuumFacts(hass, entityId);
+  // The room of the clean's current step, the one "This clean" names: only while a clean is open and
+  // the vacuum cleans or is paused (not after the clean ended), and none in a zone clean.
+  const room = ready && roomShown(props.state, ready) ? cleanTarget(ready, t).room : null;
+  const stateWords = capitalize(props.stateText);
+  const pillText = room ? t('header.state_room', { state: stateWords, room }) : stateWords;
+  // The cleaning settings: none with the controls off, and none, nor a read,
+  // while the vacuum has no state or core cannot reach it.
+  const controlsOn = props.controls !== false;
+  const stated = !NO_STATE.has(props.state);
+  const [settingsOnScreen, setSettingsOnScreen] = useState(false);
+  const busy = useRef(false);
+  const read = useCleaningRead(
+    hass,
+    entityId,
+    ready,
+    hass.states[entityId],
+    settingsOnScreen,
+    controlsOn && stated && props.state !== 'error',
+    () => busy.current,
+  );
+  const cleaning = stated ? read.cleaning : null;
+  // The rooms of the current map, asked as their version changes, and what Clean cleans.
+  const mapRooms = useMapRooms(hass, entityId, ready?.map_rooms_version, controlsOn && stated, epoch);
+  const choice = useRoomChoice(mapRooms, ready?.rooms ?? NO_ROOMS, ready?.map_rooms_version);
+  // The rooms a tap on Clean sent, shown until the robot's own come (display only).
+  const starting = useStartingRooms(choice.grid, {
+    entityId,
+    state: props.state,
+    active: ready?.active ?? false,
+    taskRooms: ready?.task_rooms ?? NO_TASK_ROOMS,
+    epoch,
+  });
+  useEffect(() => {
+    memory.last.set(entityId, rememberLast(memory.last.get(entityId) ?? {}, cleaning));
+  }, [cleaning, entityId]);
+  const buttons = useControls(
+    hass,
+    entityId,
+    props.state,
+    { state: ready?.state ?? null, active: ready?.active ?? false },
+    t,
+    epoch,
+    facts.station,
+    {
+      cleaning,
+      reading: read.reading,
+      last: () => memory.last.get(entityId) ?? {},
+      target: () => choiceTarget(choice, cleaning),
+      mapChanged: (version) => choice.clear(version),
+      roomsSent: (call, answer) => (answer === undefined ? starting.sent(call) : starting.answered(call, answer)),
+    },
+  );
+  busy.current = buttons.busy;
+  const map = mapName(hass, entityId, ready?.map_entity);
 
   const data: DashboardData = {
     live,
     history,
     stateText: props.stateText,
-    facts: vacuumFacts(hass, entityId),
+    facts,
     loadMore: () => setLimit((old) => Math.min(old + HISTORY_PAGE, HISTORY_MAX)),
     retryMore: () => setRetries((old) => old + 1),
     useRecord: (recordId, ask) => {
@@ -173,6 +246,18 @@ export function Shell(props: {
     pastMapShape: memory.pastMapShape,
     pastMapZoom: memory.pastMapZoom,
     entityId,
+    controls:
+      props.controls === false
+        ? null
+        : {
+            ...buttons,
+            cleanLabel: roomsLabel(choice, t) ?? (map === null ? t('controls.clean') : t('controls.clean_map', { map })),
+            rooms: choice,
+            starting: starting.rooms,
+            cleaning,
+            settingsShown: setSettingsOnScreen,
+            askMode: read.ask,
+          },
     photoChanges: photoChangesOf(memory, entityId),
   };
   // The open panel is never taken away from the user.
@@ -219,7 +304,7 @@ export function Shell(props: {
       <header>
         <div class="name">{props.name}</div>
         <Chip class="state-pill" tone={toneOf(props.state)} dot={props.state === 'docked' ? 'success' : true}>
-          {capitalize(props.stateText)}
+          {pillText}
         </Chip>
         {live.status === 'ready' && (
           <div

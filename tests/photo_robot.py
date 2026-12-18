@@ -15,6 +15,7 @@ from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.roborock_dashboard.const import DOMAIN
+from custom_components.roborock_dashboard.live import cleaning_values
 from custom_components.roborock_dashboard.manager import VacuumManager
 from custom_components.roborock_dashboard.parsing import (
     CleanRecordDetail,
@@ -22,10 +23,15 @@ from custom_components.roborock_dashboard.parsing import (
     ObstaclePhotoRef,
     photo_uid,
 )
+from custom_components.roborock_dashboard.parsing.clean_modes import (
+    CleanModeFeatures,
+    CleanStatus,
+)
 from custom_components.roborock_dashboard.photo_store import (
     PhotoStore,
     vacuum_hash,
 )
+from custom_components.roborock_dashboard.source import ControlFeatures
 from tests.live_helpers import IDLE, FakeCoordinator, make_timeline
 from tests.timeline_helpers import BASE
 
@@ -64,6 +70,9 @@ class Robot:
         self.map_error: Exception | None = None
         # Core's map response: another object is a new map from the robot.
         self.core_map: object | None = None
+        # Whether core holds every map of the robot (``core_holds_every_map``):
+        # off, the map refresh after a clean is never asked.
+        self.every_map = False
         # The errors of the next answers of a kind; ``None`` answers.
         self.errors: dict[str, list[Exception | None]] = {}
         self.requests: list[str] = []
@@ -71,6 +80,18 @@ class Robot:
         self.held: set[str] = set()
         self.gate: asyncio.Event | None = None
         self.live_suspends = False
+        # The writes of a control that reached the robot, with their parameters.
+        self.sent: list[tuple[str, object]] = []
+        self.control_features = ControlFeatures(
+            segment_clean_options=False,
+            clean_modes=CleanModeFeatures(),
+            model=None,
+        )
+        # The cleaning sequence (``seq_type``) our own status read answers with,
+        # and its values: core's status (set by ``Setup``) unless replaced here.
+        self.sequence: int | None = 0
+        self.core_status: object = None
+        self.status_values: dict[str, int | None] | None = None
 
     def record_ids(self) -> list[int]:
         return sorted(self.ids, reverse=True)
@@ -89,6 +110,9 @@ class Robot:
 
     def core_map_response(self) -> object | None:
         return self.core_map
+
+    def core_holds_every_map(self) -> bool:
+        return self.every_map
 
     def obstacle_photos(self) -> list[ObstaclePhotoRef]:
         if self.map_error is not None:
@@ -125,6 +149,31 @@ class Robot:
     async def photos_enabled(self) -> bool:
         return await self._answer("enabled", "enabled", self.enabled)
 
+    async def async_send(
+        self, command: str, params: list[Any] | dict[str, Any]
+    ) -> object:
+        # A real request suspends, as a photo does.
+        await asyncio.sleep(0)
+        self.sent.append((command, params))
+        return await self._answer("control", f"control {command}", ["ok"])
+
+    def features(self) -> ControlFeatures:
+        return self.control_features
+
+    async def clean_status(self) -> CleanStatus:
+        if self.status_values is None:
+            fan, water, route, repeat = cleaning_values(self.core_status)
+            values: dict[str, int | None] = {
+                "fan_power": fan,
+                "water_box_mode": water,
+                "mop_mode": route,
+                "repeat": repeat,
+            }
+        else:
+            values = self.status_values
+        answer = CleanStatus(seq_type=self.sequence, **values)
+        return await self._answer("sequence", "sequence", answer)
+
     def camera_status(self) -> int | None:
         return self.camera
 
@@ -148,6 +197,7 @@ class Setup:
         self.entry = entry
         self.core = core
         self.robot = robot
+        robot.core_status = core.properties_api.status
         self.manager: VacuumManager
 
     async def start(self) -> None:

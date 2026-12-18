@@ -50,7 +50,8 @@ test('the built bundle shows a card', async ({ page }) => {
         config: { components: ['roborock_dashboard'] },
         language: 'en',
         formatEntityState: () => 'Docked',
-        // Only a record is asked for this way: here the last clean on "Now".
+        // Commands asked for this way: the last clean on "Now", and the read of
+        // the cleaning settings, which "Now" shows.
         callWS: (message: object) => {
           asked.requests!.push(message);
           return new Promise(() => {});
@@ -106,10 +107,16 @@ test('the built bundle shows a card', async ({ page }) => {
   // The argument, not the text: Playwright leaves the `%s` of the message in it.
   const said = info.find((message) => message.text().startsWith('Roborock Dashboard card '));
   expect(await said?.args()[1]?.jsonValue(), 'the version in the console').toBe(version);
-  // The last clean was not opened: the robot must not be asked for it.
+  // The last clean was not opened: the robot must not be asked for it. A smoke
+  // check: by the time it is checked, nothing but that record and the read of the
+  // cleaning settings has been asked, no control among them.
   expect(
-    await page.evaluate(() => (window as { requests?: object[] }).requests),
-    'records asked for',
+    await page.evaluate(() =>
+      (window as { requests?: { type: string }[] }).requests!.filter(
+        (request) => request.type !== 'roborock_dashboard/read_cleaning',
+      ),
+    ),
+    'commands asked for',
   ).toEqual([
     {
       type: 'roborock_dashboard/record',

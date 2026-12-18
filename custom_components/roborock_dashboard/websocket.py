@@ -14,7 +14,14 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
-from .const import MAX_RETENTION, ROBOROCK_DOMAIN, SIGNAL_MANAGER_ADDED
+from .const import (
+    MAX_RETENTION,
+    MAX_ROOM_ID,
+    MAX_ZONES,
+    ROBOROCK_DOMAIN,
+    SIGNAL_MANAGER_ADDED,
+)
+from .control import ACTIONS, SETTING_KEYS, ControlResult, async_control
 from .history import CleanHistory
 from .history_entry import HistoryEntry
 from .links import SignedLinks, connection_links
@@ -26,10 +33,12 @@ from .manager import (
     async_get_managers,
 )
 from .options import save_photos
-from .parsing import CleanTimelineEvent, MapObstacles, obstacle_type
+from .parsing import CleanTimelineEvent, MapObstacles, MapRooms, obstacle_type
+from .parsing.clean_modes import CleaningSettings
 from .past_map_store import StoredMap
 from .past_map_view import past_map_url
 from .photo_view import photo_url
+from .source import NO_MAP
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -39,6 +48,10 @@ COMMAND_HISTORY = "roborock_dashboard/history"
 COMMAND_SUBSCRIBE_HISTORY = "roborock_dashboard/subscribe_history"
 COMMAND_RECORD = "roborock_dashboard/record"
 COMMAND_RECORD_MAP = "roborock_dashboard/record_map"
+COMMAND_CONTROL = "roborock_dashboard/control"
+COMMAND_READ_CLEANING = "roborock_dashboard/read_cleaning"
+COMMAND_MAP_ROOMS = "roborock_dashboard/map_rooms"
+COMMAND_REFRESH = "roborock_dashboard/refresh"
 
 DEFAULT_HISTORY_LIMIT = 50
 ERR_UNAVAILABLE = "unavailable"
@@ -241,6 +254,48 @@ def past_map_payload(
     }
 
 
+def map_rooms_payload(found: MapRooms | None) -> dict[str, Any] | None:
+    """Return the rooms of the current map as plain JSON, ``None`` without them."""
+    if found is None:
+        return None
+    frame = found.frame
+    return {
+        "map": found.map,
+        "version": found.version,
+        "width": found.width,
+        "height": found.height,
+        "cells": found.cells,
+        "labels": [
+            {"id": label.id, "x": label.x, "y": label.y} for label in found.labels
+        ],
+        "frame": {
+            "a": frame.a,
+            "b": frame.b,
+            "c": frame.c,
+            "d": frame.d,
+            "e": frame.e,
+            "f": frame.f,
+        },
+    }
+
+
+def cleaning_payload(cleaning: CleaningSettings | None) -> dict[str, Any] | None:
+    """The cleaning settings as the card shows them: codes, no names."""
+    if cleaning is None:
+        return None
+    return {
+        "mode": cleaning.mode,
+        "modes": list(cleaning.modes),
+        "settings": [
+            {"key": row.key, "current": row.current, "options": list(row.options)}
+            for row in cleaning.settings
+        ],
+        "passes_stored": cleaning.passes_stored,
+        "editable": cleaning.editable,
+        "rooms_take_passes": cleaning.rooms_take_passes,
+    }
+
+
 def live_payload(live: LiveClean, photos_tab: bool) -> dict[str, Any]:
     """Return the live clean as plain JSON: no device ids, no raw device dicts.
 
@@ -259,7 +314,10 @@ def live_payload(live: LiveClean, photos_tab: bool) -> dict[str, Any]:
         "rooms": rooms_payload(live.rooms),
         "map_entity": live.map_entity,
         "obstacles": obstacles_payload(live.obstacles),
+        "map_rooms_version": live.map_rooms_version,
+        "task_rooms": None if live.task_rooms is None else list(live.task_rooms),
         "events": events_payload(live.timeline.events),
+        "cleaning": cleaning_payload(live.cleaning),
     }
 
 
@@ -544,6 +602,216 @@ async def ws_record_map(
     connection.send_result(msg["id"], past_map_payload(manager, record_id, links))
 
 
+def _fraction(value: object) -> float:
+    """A fraction of the map's picture, 0 to 1; a boolean or a text is none."""
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not 0 <= value <= 1
+    ):
+        raise probatio.Invalid("not a fraction from 0 to 1")
+    return float(value)
+
+
+def _integer(value: object) -> int:
+    """An integer; a boolean, a text or a float is none."""
+    if type(value) is not int:
+        raise probatio.Invalid("not an integer")
+    return value
+
+
+def _ids(value: list[int]) -> list[int]:
+    if len(set(value)) != len(value):
+        raise probatio.Invalid("a room twice")
+    return value
+
+
+# The fields of each action, bounded; a field of another action is refused.
+# The last values of a mode button, as the card kept them: the codes of the
+# robot's suction (101-110), water (200-250) and route (300-306).
+_LAST = probatio.Schema(
+    {
+        probatio.Optional("fan"): probatio.All(
+            _integer, probatio.Range(min=101, max=110)
+        ),
+        probatio.Optional("water"): probatio.All(
+            _integer, probatio.Range(min=200, max=250)
+        ),
+        probatio.Optional("route"): probatio.All(
+            _integer, probatio.Range(min=300, max=306)
+        ),
+    }
+)
+_REPEAT = probatio.All(_integer, probatio.Range(min=1, max=3))
+# A map flag: 63 is the robot's "no map" (``NO_MAP``), so a real one is below.
+_MAP = probatio.All(_integer, probatio.Range(min=0, max=NO_MAP - 1))
+# The ``version`` of ``map_rooms``: 16 lowercase hexadecimal digits.
+_MAP_ROOMS_VERSION = cv.matches_regex(r"[0-9a-f]{16}\Z")
+CONTROL_FIELDS: dict[str, probatio.Schema] = {
+    "set_setting": probatio.Schema(
+        {
+            probatio.Required("setting"): probatio.In(SETTING_KEYS),
+            probatio.Required("option"): probatio.All(
+                str, probatio.Length(min=1, max=64)
+            ),
+            probatio.Optional("last"): _LAST,
+        }
+    ),
+    "rooms": probatio.Schema(
+        {
+            probatio.Required("map"): _MAP,
+            # The version of the grid the rooms were chosen on (``map_rooms``).
+            probatio.Required("map_rooms_version"): _MAP_ROOMS_VERSION,
+            probatio.Required("segments"): probatio.All(
+                [probatio.All(_integer, probatio.Range(min=1, max=MAX_ROOM_ID))],
+                probatio.Length(min=1, max=MAX_ROOM_ID),
+                _ids,
+            ),
+            probatio.Required("repeat"): _REPEAT,
+        }
+    ),
+    "zones": probatio.Schema(
+        {
+            probatio.Required("map"): _MAP,
+            # The version of the grid and frame the zones were drawn on.
+            probatio.Required("map_rooms_version"): _MAP_ROOMS_VERSION,
+            probatio.Required("zones"): probatio.All(
+                [probatio.ExactSequence([_fraction] * 4)],
+                probatio.Length(min=1, max=MAX_ZONES),
+            ),
+            probatio.Required("repeat"): _REPEAT,
+        }
+    ),
+}
+# What every control has; the rest is the action's.
+_CONTROL_BASE = ("id", "type", "entity_id", "action")
+
+
+def _control_fields(msg: dict[str, Any]) -> dict[str, Any]:
+    """Check the fields of the message's action with that action's schema."""
+    fields = {key: value for key, value in msg.items() if key not in _CONTROL_BASE}
+    checked: dict[str, Any] = CONTROL_FIELDS[msg["action"]](fields)
+    return {key: msg[key] for key in _CONTROL_BASE if key in msg} | checked
+
+
+@websocket_api.websocket_command(
+    probatio.All(
+        probatio.Schema(
+            {
+                probatio.Required("type"): COMMAND_CONTROL,
+                probatio.Required("entity_id"): cv.entity_id,
+                probatio.Required("action"): probatio.In(ACTIONS),
+            },
+            extra=probatio.ALLOW_EXTRA,
+        ),
+        _control_fields,
+    )
+)
+@websocket_api.async_response
+async def ws_control(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Answer a user's control of a vacuum: checked against the allowlist.
+
+    Every answer is a result with its code (``ok`` and the refusals alike), so
+    that the card tells them apart without reading a message. Only a malformed
+    request is an error (Home Assistant's ``invalid_format``).
+    """
+    manager = _find_manager(hass, msg["entity_id"])
+    if manager is None:
+        _LOGGER.debug("control of %s: no vacuum found", msg["entity_id"])
+        connection.send_result(msg["id"], ControlResult("unavailable").payload())
+        return
+    data = {key: value for key, value in msg.items() if key not in _CONTROL_BASE}
+    result = await async_control(manager, msg["action"], data)
+    connection.send_result(msg["id"], result.payload())
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): COMMAND_READ_CLEANING,
+        probatio.Required("entity_id"): cv.entity_id,
+    }
+)
+@websocket_api.async_response
+async def ws_read_cleaning(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Read the robot's cleaning sequence for the cleaning settings of the card.
+
+    Read-only, on the card's request as it shows the settings: one
+    ``get_status``, only for a model with vac then mop, and not again within
+    seconds. The answer has the outcome (``read``) and the settings as the live
+    payload has them now; a change is also pushed to live subscribers.
+    """
+    manager = _find_manager(hass, msg["entity_id"])
+    if manager is None:
+        _LOGGER.debug("read_cleaning of %s: no vacuum found", msg["entity_id"])
+        connection.send_result(msg["id"], {"read": "unavailable", "cleaning": None})
+        return
+    read = await manager.async_read_cleaning()
+    connection.send_result(
+        msg["id"], {"read": read, "cleaning": cleaning_payload(manager.live.cleaning)}
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): COMMAND_MAP_ROOMS,
+        probatio.Required("entity_id"): cv.entity_id,
+    }
+)
+@websocket_api.async_response
+async def ws_map_rooms(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send the rooms and the frame of the current map.
+
+    Read-only: it sends what the last core update left in the manager (nothing
+    is read from the robot). The card asks when ``map_rooms_version`` of
+    the live payload changes; it is never pushed. ``null`` for a rotated map
+    or without the map's bytes.
+    """
+    manager = require_manager(hass, connection, msg)
+    if manager is not None:
+        connection.send_result(msg["id"], map_rooms_payload(manager.map_rooms))
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): COMMAND_REFRESH,
+        probatio.Required("entity_id"): cv.entity_id,
+    }
+)
+@websocket_api.async_response
+async def ws_refresh(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Run core's refresh of the vacuum once, a few seconds after a call of the card.
+
+    Not a request of ours and sends no command: core's own poll, brought
+    forward, at most once per vacuum every ``STATE_REFRESH_SPACING_SECONDS``.
+    It is read-only only while core holds every map of the robot (else its map
+    refresh at a change of state could switch the maps), so without that it is
+    refused as ``unavailable``. The answer is a code only: ``ok``, ``busy`` or
+    ``unavailable``.
+    """
+    manager = _find_manager(hass, msg["entity_id"])
+    if manager is None:
+        _LOGGER.debug("refresh of %s: no vacuum found", msg["entity_id"])
+        connection.send_result(msg["id"], {"code": "unavailable"})
+        return
+    connection.send_result(msg["id"], {"code": await manager.async_refresh_state()})
+
+
 @callback
 def async_register_commands(hass: HomeAssistant) -> None:
     """Register the commands (once per Home Assistant start)."""
@@ -553,3 +821,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_subscribe_history)
     websocket_api.async_register_command(hass, ws_record)
     websocket_api.async_register_command(hass, ws_record_map)
+    websocket_api.async_register_command(hass, ws_control)
+    websocket_api.async_register_command(hass, ws_read_cleaning)
+    websocket_api.async_register_command(hass, ws_map_rooms)
+    websocket_api.async_register_command(hass, ws_refresh)

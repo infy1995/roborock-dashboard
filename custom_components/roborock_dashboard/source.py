@@ -3,7 +3,7 @@
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import fields, replace
+from dataclasses import dataclass, fields, replace
 from typing import Any, Protocol
 
 from roborock.data.v1.v1_code_mappings import RoborockDockTypeCode
@@ -26,6 +26,7 @@ from .parsing import (
     CleanTimelineEvent,
     CleanTimelineParseError,
     MapObstacles,
+    MapRooms,
     ObstaclePhotoRef,
     PastMap,
     PastMapUnavailable,
@@ -36,6 +37,15 @@ from .parsing import (
     parse_record_response,
     parse_timeline_page,
     past_map_from_content,
+    read_map_rooms,
+)
+from .parsing.clean_modes import (
+    CUSTOM_MODE_UNSUPPORTED_MODELS,
+    SOFT_CLEAN_MODE_MODELS,
+    CleanModeFeatures,
+    CleanStatus,
+    parse_clean_status,
+    product_nickname,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -91,6 +101,43 @@ class RobotTimeout(Exception):
 
 class PhotoTimeout(RobotTimeout):
     """A request about the obstacle photos was not answered in time."""
+
+
+class ControlTimeout(RobotTimeout):
+    """A control command was not answered in time: it may have been carried out."""
+
+
+class ControlAnswerError(Exception):
+    """The robot answered a control command with an error.
+
+    The message is the type of the library's error, never what the robot sent.
+    """
+
+
+@dataclass(frozen=True)
+class ControlFeatures:
+    """What the robot reports of the features the controls depend on; no request.
+
+    ``segment_clean_options``: robot feature 114 (the app's ``isSupportFeature``),
+    a member of ``feature_info``. ``clean_modes``: the features of the cleaning
+    settings, under the library's names (robot feature 118 for
+    ``is_set_clean_motor_mode_supported``, the model lists of
+    ``parsing/clean_modes.py`` for the custom and the gentle mode). ``model``:
+    the product model (``roborock.vacuum.a144``), ``None`` when core has none.
+    ``is_exact_custom_mode_supported``: the library's field of that name (bit 47
+    of the new feature string); on such a robot the app cleans rooms in custom
+    mode with each room's own settings, by a command not on the allowlist.
+    """
+
+    segment_clean_options: bool
+    clean_modes: CleanModeFeatures
+    model: str | None
+    is_exact_custom_mode_supported: bool = False
+
+
+# Robot features (the app's ``isSupportFeature``), listed in ``feature_info``.
+FEATURE_SEGMENT_CLEAN_OPTIONS = 114
+FEATURE_CLEAN_MOTOR_MODE = 118
 
 
 class TimelineIncomplete(Exception):
@@ -159,6 +206,17 @@ class CleanDataSource(Protocol):
         Compared by identity: the library keeps the object while the map's
         bytes stay the same, so another one is a new map from the robot.
         ``None`` without one.
+        """
+        ...
+
+    def core_holds_every_map(self) -> bool:
+        """Return whether core holds the info and content of every robot map.
+
+        Reads what is already known and sends nothing: the robot's map list
+        (``maps.map_info``) is not empty and each of its flags is in both
+        ``home.home_map_info`` and ``home.home_map_content``. Only a completed
+        discovery of the home or its loaded cache fills every flag, so that
+        core's ``update_map`` then switches no map (``load_multi_map``).
         """
         ...
 
@@ -255,6 +313,26 @@ class CleanDataSource(Protocol):
         """
         ...
 
+    def map_rooms_origin(self) -> tuple[object | None, object | None]:
+        """Return what the rooms of the current map are read from, for comparing.
+
+        The parsed content of the current map core holds (the one its picture and
+        the obstacles come from) and its raw bytes, each ``None`` without one.
+        The content is a new wrapper after every refresh of core's home trait;
+        the bytes object is kept while the map stays the same, so compare the
+        bytes by identity. Sends nothing.
+        """
+        ...
+
+    def map_rooms(self) -> MapRooms | None:
+        """Return the rooms of the current map, from the bytes of its own content.
+
+        Sends nothing. ``None`` without a current map or bytes of that very map
+        (never those of another floor). Raises ``MapRotated`` for a rotated one
+        and ``MapRoomsError`` for bytes that hold no usable grid.
+        """
+        ...
+
     async def photo(self, photo_id: str) -> bytes:
         """Fetch the large image of one obstacle photo.
 
@@ -297,6 +375,32 @@ class CleanDataSource(Protocol):
 
         ``None`` when the status has no such field (not an int, or no status): the
         question ``photos_enabled`` is the fallback.
+        """
+        ...
+
+    def features(self) -> ControlFeatures:
+        """The features the controls depend on, as the library read them; no request."""
+        ...
+
+    async def clean_status(self) -> CleanStatus:
+        """Read the robot's cleaning sequence and values with ``get_status``.
+
+        ``seq_type`` and the suction, water, route and passes of one answer;
+        ``None`` where it has none. Read-only; raises ``RobotTimeout`` without
+        an answer and the library's error otherwise.
+        """
+        ...
+
+    async def async_send(
+        self, command: str, params: list[Any] | dict[str, Any]
+    ) -> object:
+        """Send one control command over core's command channel; return the answer.
+
+        Only for a command of the allowlist of ``control.py``, which builds it.
+        ``ControlTimeout`` is raised if it is not answered in time (it may have
+        been carried out), ``ControlAnswerError`` for the robot's error answer
+        (``robot_answered``); other errors, failures of the library or the
+        connection, pass through. Nothing of the answer is logged.
         """
         ...
 
@@ -410,8 +514,10 @@ def _incomplete(begin: int, reason: str) -> TimelineIncomplete:
 class RawCommandSource:
     """Reads clean data through core's Roborock properties and command channel."""
 
-    def __init__(self, properties_api: Any) -> None:
+    def __init__(self, properties_api: Any, model: str | None = None) -> None:
+        """``model``: the product model as core registered it, if known."""
         self._api = properties_api
+        self._model = model
 
     @property
     def supports_live(self) -> bool:
@@ -621,6 +727,19 @@ class RawCommandSource:
         )
         return response
 
+    def core_holds_every_map(self) -> bool:
+        maps = getattr(getattr(self._api, "maps", None), "map_info", None)
+        home = getattr(self._api, "home", None)
+        info = getattr(home, "home_map_info", None)
+        content = getattr(home, "home_map_content", None)
+        if not maps or not info or not content:
+            return False
+        flags = [getattr(item, "map_flag", None) for item in maps]
+        # ``type`` rather than ``isinstance``: a boolean is not a flag.
+        return all(
+            type(flag) is int and flag in info and flag in content for flag in flags
+        )
+
     def obstacle_photos(self) -> list[ObstaclePhotoRef]:
         """Return the photos of the current map core holds; sends nothing.
 
@@ -639,6 +758,27 @@ class RawCommandSource:
         if is_rotated_map(content):
             raise MapRotated("the current map is rotated")
         return map_obstacles(content, other_dock=self._has_other_dock())
+
+    def map_rooms_origin(self) -> tuple[object | None, object | None]:
+        """Return the current map's content and its raw bytes; sends nothing."""
+        content = self._current_map_content()
+        raw: object | None = getattr(content, "raw_api_response", None)
+        return content, raw
+
+    def map_rooms(self) -> MapRooms | None:
+        """Return the rooms of the current map from its own bytes; sends nothing.
+
+        The bytes are those of ``home_map_content[flag]``, the content the map
+        picture and the obstacles come from, not the last map core fetched (which
+        may be another floor's after a switch).
+        """
+        flag = self.current_map_flag()
+        content, raw = self.map_rooms_origin()
+        if flag is None or not isinstance(raw, bytes) or not raw:
+            return None
+        if is_rotated_map(content):
+            raise MapRotated("the current map is rotated")
+        return read_map_rooms(raw, flag)
 
     def _has_other_dock(self) -> bool:
         """Whether core reports a dock that is more than the plain charging one."""
@@ -701,3 +841,55 @@ class RawCommandSource:
         if value is None:
             return None
         return value & OBSTACLE_PHOTOS_BIT != 0
+
+    def features(self) -> ControlFeatures:
+        # Public fields of the library's features, read when core set the device
+        # up; pinned in ``test_core_compat.py``. ``type``: a boolean is no feature.
+        features = self._api.device_features
+        listed = getattr(features, "feature_info", None)
+        robot = (
+            {item for item in listed if type(item) is int}
+            if isinstance(listed, list)
+            else set()
+        )
+        flags = {
+            field.name: getattr(features, field.name, False) is True
+            for field in fields(CleanModeFeatures)
+        }
+        flags["is_set_clean_motor_mode_supported"] = FEATURE_CLEAN_MOTOR_MODE in robot
+        nickname = product_nickname(self._model)
+        if nickname is not None:
+            # The model lists of the library's pull request 1055; the release
+            # core ships lists fewer models.
+            flags["is_custom_mode_supported"] = (
+                nickname not in CUSTOM_MODE_UNSUPPORTED_MODELS
+            )
+            flags["is_soft_clean_mode_supported"] = nickname in SOFT_CLEAN_MODE_MODELS
+        return ControlFeatures(
+            segment_clean_options=FEATURE_SEGMENT_CLEAN_OPTIONS in robot,
+            clean_modes=CleanModeFeatures(**flags),
+            model=self._model,
+            is_exact_custom_mode_supported=getattr(
+                features, "is_exact_custom_mode_supported", False
+            )
+            is True,
+        )
+
+    async def clean_status(self) -> CleanStatus:
+        # Our own read of the status: core's status has no ``seq_type``.
+        with _timeouts_told_apart(RobotTimeout, "status"):
+            response: object = await self._api.command.send(RoborockCommand.GET_STATUS)
+        return parse_clean_status(response)
+
+    async def async_send(
+        self, command: str, params: list[Any] | dict[str, Any]
+    ) -> object:
+        with _timeouts_told_apart(ControlTimeout, "control"):
+            try:
+                response: object = await self._api.command.send(command, params)
+            except RoborockException as err:
+                if not robot_answered(err):
+                    raise
+                # Only the type: the message may hold what the robot sent.
+                raise ControlAnswerError(type(err).__name__) from err
+        return response

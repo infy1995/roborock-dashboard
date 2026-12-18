@@ -8,21 +8,30 @@ from collections.abc import Callable
 from dataclasses import fields
 from datetime import timedelta
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.components.roborock import const as core_const
 from homeassistant.components.roborock import image as image_module
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
-from roborock.data.v1.v1_containers import StatusV2
+from roborock.data.code_mappings import RoborockProductNickname
+from roborock.data.v1.v1_containers import (
+    MultiMapsList,
+    MultiMapsListMapInfo,
+    StatusV2,
+)
+from roborock.device_features import DeviceFeatures
 from roborock.devices.rpc import v1_channel
 from roborock.devices.traits.v1 import PropertiesApi
 from roborock.devices.traits.v1.clean_summary import (
     CleanSummaryConverter,
     CleanSummaryTrait,
 )
+from roborock.devices.traits.v1.command import CommandTrait
 from roborock.devices.traits.v1.common import merge_trait_values
 from roborock.devices.traits.v1.home import HomeTrait
 from roborock.devices.traits.v1.map_content import MapContent, MapContentTrait
+from roborock.devices.traits.v1.maps import MapsTrait
 from roborock.devices.traits.v1.obstacle_photos import (
     ObstaclePhotoTrait,
     parse_photo_data,
@@ -46,10 +55,22 @@ from vacuum_map_parser_base.map_data import MapData
 
 from custom_components.roborock_dashboard import source as source_module
 from custom_components.roborock_dashboard.const import PAUSE_AFTER_TIMEOUTS
+from custom_components.roborock_dashboard.manager import device_model
+from custom_components.roborock_dashboard.parsing.clean_modes import (
+    CUSTOM_MODE_UNSUPPORTED_MODELS,
+    SOFT_CLEAN_MODE_MODELS,
+    CleanModeFeatures,
+    CleanStatus,
+    product_nickname,
+)
 from custom_components.roborock_dashboard.source import (
+    FEATURE_CLEAN_MOTOR_MODE,
+    FEATURE_SEGMENT_CLEAN_OPTIONS,
     RawCommandSource,
+    RobotTimeout,
     robot_answered,
 )
+from tests.live_helpers import core_device_info
 
 coordinator_module = pytest.importorskip(
     "homeassistant.components.roborock.coordinator"
@@ -62,6 +83,45 @@ def test_core_coordinator_exposes_expected_attributes() -> None:
         assert attribute in source, f"core coordinator no longer provides {attribute}"
     # The v1 list lives on the runtime_data container, a property in current core.
     assert isinstance(coordinator_module.RoborockCoordinators.v1, property)
+
+
+def test_core_refreshes_its_map_as_the_dock_map_refresh_expects() -> None:
+    # After a clean the manager calls core's ``update_map`` once, unless core's
+    # ``last_home_update`` (set after a map refresh succeeded) is newer; core's
+    # image takes that time as the picture's.
+    coordinator = coordinator_module.RoborockDataUpdateCoordinator
+    assert inspect.iscoroutinefunction(coordinator.update_map)
+    assert list(inspect.signature(coordinator.update_map).parameters) == ["self"]
+    assert inspect.iscoroutinefunction(coordinator.async_refresh)
+    assert re.search(
+        r"self\.last_home_update\b[^=\n]*=", inspect.getsource(coordinator.__init__)
+    )
+    update = inspect.getsource(coordinator.update_map)
+    assert re.search(
+        r"await self\.properties_api\.home\.discover_home\(\)\s*"
+        r"await self\.properties_api\.home\.refresh\(\)",
+        update,
+    )
+    assert re.search(r"else:\s*self\.last_home_update = dt_util\.utcnow\(\)", update)
+    assert "self.coordinator.last_home_update" in inspect.getsource(image_module)
+
+
+def test_library_discovers_the_home_only_without_its_cache() -> None:
+    # The guard of the dock map refresh: ``discover_home`` skips the discovery
+    # (which switches the maps one after the other with ``load_multi_map``) when
+    # the persisted cache holds the maps; the manager asks only while core holds
+    # the info and content of every map the robot lists, by these properties.
+    discover = inspect.getsource(HomeTrait.discover_home)
+    assert "if device_cache_data and device_cache_data.home_map_info:" in discover
+    build = inspect.getsource(HomeTrait._build_home_map_info)
+    assert "set_current_map(" in build
+    assert isinstance(HomeTrait.home_map_info, property)
+    assert isinstance(HomeTrait.home_map_content, property)
+    assert "map_info" in {field.name for field in fields(MultiMapsList)}
+    assert "map_flag" in {field.name for field in fields(MultiMapsListMapInfo)}
+    # The library's decorator makes the class a factory: look at an instance.
+    maps = type(MapsTrait(SimpleNamespace()))
+    assert "LOAD_MULTI_MAP" in inspect.getsource(maps.set_current_map)
 
 
 def test_core_names_the_image_entity_of_a_map_as_the_lookup_expects() -> None:
@@ -303,3 +363,109 @@ def test_library_status_has_the_camera_status_the_capture_is_read_from() -> None
     assert "camera_status" in by_name, "the status lost camera_status"
     assert "int" in str(by_name["camera_status"].type)
     assert StatusV2().camera_status is None
+
+
+def test_library_sends_a_control_over_the_public_command_trait() -> None:
+    # ``async_send`` hands a control command to core's ``properties_api.command``
+    # as it is: no trait state is changed, core's refresh reads it back.
+    assert "command" in PropertiesApi.__annotations__
+    send = CommandTrait.send
+    assert inspect.iscoroutinefunction(send)
+    assert list(inspect.signature(send).parameters) == ["self", "command", "params"]
+    assert "self._rpc_channel.send_command(command, params=params)" in (
+        inspect.getsource(send)
+    )
+
+
+def test_library_reads_the_features_the_controls_depend_on() -> None:
+    # ``features()`` reads these public fields of the robot's features; their
+    # bits are the app's (C0 of the controls plan): the shake mop is bit 18 of
+    # the robot's new features, the stored passes bit 30 of the last 8 hex
+    # digits of the new feature string, and 114 and 118 are members of the
+    # robot's feature list (the app's ``isSupportFeature``).
+    by_name = {field.name: field for field in fields(DeviceFeatures)}
+    assert by_name["is_shake_mop_set_supported"].metadata == {
+        "robot_new_features": 1 << 18
+    }
+    assert by_name["is_clean_count_setting_supported"].metadata == {
+        "new_feature_str_mask": (1 << 30, 8)
+    }
+    assert "list[int]" in str(by_name["feature_info"].type)
+    assert (FEATURE_SEGMENT_CLEAN_OPTIONS, FEATURE_CLEAN_MOTOR_MODE) == (114, 118)
+    # The exact custom mode (the app cleans rooms in custom mode with each
+    # room's own settings, by another command) is bit 47 of the new feature
+    # string, as the app reads it.
+    assert by_name["is_exact_custom_mode_supported"].metadata == {
+        "new_feature_str_bit": 47
+    }
+    features = DeviceFeatures.from_feature_flags(
+        new_feature_info=1 << 18,
+        # Bit 47: the 12th hex digit from the end is 8; bit 30 of the last 8.
+        new_feature_info_str="800040000000",
+        feature_info=[FEATURE_SEGMENT_CLEAN_OPTIONS, FEATURE_CLEAN_MOTOR_MODE],
+        product_nickname=None,
+    )
+    source = RawCommandSource(SimpleNamespace(device_features=features))
+    found = source.features()
+    assert found.segment_clean_options is True
+    assert found.clean_modes.is_shake_mop_set_supported is True
+    assert found.clean_modes.is_clean_count_setting_supported is True
+    assert found.clean_modes.is_set_clean_motor_mode_supported is True
+    assert found.is_exact_custom_mode_supported is True
+    without = DeviceFeatures.from_feature_flags(
+        new_feature_info=0,
+        new_feature_info_str="40000000",
+        feature_info=[],
+        product_nickname=None,
+    )
+    found = RawCommandSource(SimpleNamespace(device_features=without)).features()
+    assert found.is_exact_custom_mode_supported is False
+
+
+def test_library_has_the_features_of_the_cleaning_settings() -> None:
+    # ``features()`` reads each field of ``CleanModeFeatures`` by the library's
+    # name: all but feature 118 (read from the feature list, above) are public
+    # fields of the library's features, set when core sets the device up.
+    library = {field.name for field in fields(DeviceFeatures)}
+    ours = {field.name for field in fields(CleanModeFeatures)}
+    assert ours - library == {"is_set_clean_motor_mode_supported"}
+    # The model lists are read by the nickname of a short model name, and the
+    # Saros 10R is one the library knows.
+    assert product_nickname("roborock.vacuum.a144") is RoborockProductNickname.CORALPRO
+    assert {
+        m.name for m in CUSTOM_MODE_UNSUPPORTED_MODELS | SOFT_CLEAN_MODE_MODELS
+    } <= {n.name for n in RoborockProductNickname}
+
+
+def test_core_registers_the_product_model() -> None:
+    # The model of ``ControlFeatures`` is the ``model`` of core's device info,
+    # its product's model name.
+    info = core_device_info("a")
+    assert info.model == "roborock.vacuum.test"
+    assert device_model(SimpleNamespace(device_info=info)) == "roborock.vacuum.test"
+    assert device_model(SimpleNamespace(device_info=None)) is None
+    assert device_model(SimpleNamespace()) is None
+
+
+async def test_the_status_command_answers_with_the_cleaning_values() -> None:
+    # Our own ``get_status`` goes over core's command channel; the library
+    # sends it without parameters and gives back the decoded answer.
+    assert RoborockCommand.GET_STATUS == "get_status"
+    send = AsyncMock(
+        return_value=[{"state": 8, "seq_type": 1, "fan_power": 104, "mop_mode": 300}]
+    )
+    source = RawCommandSource(SimpleNamespace(command=SimpleNamespace(send=send)))
+    assert await source.clean_status() == CleanStatus(
+        seq_type=1, fan_power=104, mop_mode=300
+    )
+    send.assert_awaited_once_with(RoborockCommand.GET_STATUS)
+
+
+async def test_an_unanswered_status_read_is_a_robot_timeout() -> None:
+    # Not a photo's: it counts towards no pause of the photos and maps.
+    send = AsyncMock(side_effect=RoborockException("Command timed out after 10.0s"))
+    source = RawCommandSource(SimpleNamespace(command=SimpleNamespace(send=send)))
+    with pytest.raises(RobotTimeout) as caught:
+        await source.clean_status()
+    assert type(caught.value) is RobotTimeout
+    assert str(caught.value) == "a status request timed out"

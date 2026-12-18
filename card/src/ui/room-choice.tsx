@@ -1,0 +1,757 @@
+// What to clean (Whole home, Rooms or Zones) and the rooms chosen on the map of
+// "Now"; the zones drawn there are ui/zone-editor.tsx's.
+// The names of the rooms are always on the map (`RoomLayer`): read only in Whole
+// home and while a clean runs, buttons in Rooms.
+// The rooms of the map come from `map_rooms` (data/map-rooms.ts); a room is
+// chosen by a tap inside it (a tap that hits no pin, ui/map-picture.tsx) or by
+// its name on the map, which is a button (Tab, Enter or Space). The order of the
+// taps does not count, as in the Roborock app, which sends the same command: a
+// chosen room has a check, never a number. While a room clean runs, its rooms
+// stand out on the map the same way, read-only (`TaskRoomLayer`).
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { CleanTarget, RoomsCall } from '../data/controls';
+import {
+  dimMask,
+  roomAt,
+  roomOutline,
+  roomsCall,
+  type MapRoomsState,
+  type RoomGrid,
+} from '../data/map-rooms';
+import type { CleaningPayload, MapFrame } from '../data/types';
+import { zoneFrame, zonesCall, zonesLabel, zonesProblem, type Zone } from '../data/zones';
+import { roomName } from '../format/labels';
+import type { Translate } from '../i18n';
+import { useFocusFallback } from './focus';
+import { Icon } from './icon';
+import { spotStyle, type OverlayPlace } from './map-picture';
+import { PIN_RATIO } from './obstacles';
+
+export type CleanArea = 'whole' | 'rooms' | 'zones';
+
+/** The choice of what Clean cleans, shared by the Clean section and the map. */
+export interface RoomChoice {
+  /** What Clean cleans. Rooms stays while the rooms of the map are not known. */
+  area: CleanArea;
+  /**
+   * The rooms of the map the choice is for: the grid of the live
+   * `map_rooms_version`; null while they are not known or still being read.
+   */
+  grid: RoomGrid | null;
+  /** The rooms chosen on that grid, in the order of the taps (which does not count). */
+  chosen: readonly number[];
+  /** The zones drawn on that grid, in fractions of the map's picture. */
+  zones: readonly Zone[];
+  /** The frame of that grid, which a zone is placed by; null without one (then no Zones). */
+  frame: MapFrame | null;
+  /** The names of the rooms of the map, by id. */
+  names: Record<string, string>;
+  choose(area: CleanArea): void;
+  /** Adds a room, or removes it if it was chosen. */
+  toggle(id: number): void;
+  /** Keeps these zones, drawn on the grid of now (nothing without one). */
+  setZones(zones: readonly Zone[]): void;
+  /**
+   * Takes back every chosen room and drawn zone when the integration said the
+   * map changed for a clean sent with this `map_rooms_version`, if they were
+   * chosen or drawn on it.
+   */
+  clear(version: string): void;
+}
+
+interface Held {
+  area: CleanArea;
+  chosen: number[];
+  zones: readonly Zone[];
+  /** The grid the rooms were chosen and the zones drawn on: its key (`keyOf`); null for none. */
+  on: string | null;
+}
+
+/** No zone: one array, so that what draws them sees no change. */
+const NO_ZONES: readonly Zone[] = [];
+
+/** What a grid is told apart by: the map and the version of its rooms. */
+const keyOf = (grid: RoomGrid) => `${grid.payload.map} ${grid.payload.version}`;
+
+/**
+ * The choice of what to clean. It starts with the whole home. The chosen rooms
+ * belong to one grid, the one of the live `map_rooms_version`: another map or
+ * a new version of the rooms clears them, and so does losing the grid, so that
+ * they never come back with it. Which rooms are chosen is worked out while
+ * drawing, so that no drawing has rooms of an older grid as what Clean cleans.
+ * Without a grid Rooms stays chosen, with none to clean.
+ */
+export function useRoomChoice(
+  rooms: MapRoomsState,
+  names: Record<string, string>,
+  version?: string | null,
+): RoomChoice {
+  const grid = rooms.status === 'ready' && rooms.grid.payload.version === version ? rooms.grid : null;
+  const key = grid ? keyOf(grid) : null;
+  const [held, setHeld] = useState<Held>({ area: 'whole', chosen: [], zones: NO_ZONES, on: null });
+  const chosen = key !== null && held.on === key ? held.chosen : [];
+  const zones = key !== null && held.on === key ? held.zones : NO_ZONES;
+  const latest = useRef(key);
+  latest.current = key;
+  // The drawing already has none chosen; this forgets them, so that a grid that
+  // comes back (the same one after a loss) does not bring them back.
+  useEffect(() => {
+    if (held.on !== null && held.on !== key) {
+      console.debug('roborock-dashboard-card: rooms: another map, new rooms or none; the choice and the zones are cleared');
+      setHeld((old) => ({ ...old, chosen: [], zones: NO_ZONES, on: null }));
+    }
+  }, [key, held.on]);
+  const choose = (area: CleanArea) => {
+    setHeld((old) => {
+      if (old.area === area) {
+        return old;
+      }
+      console.debug('roborock-dashboard-card: what to clean: %s', area);
+      return { ...old, area };
+    });
+  };
+  const toggle = (id: number) => {
+    const on = latest.current;
+    if (on === null) {
+      return;
+    }
+    setHeld((old) => {
+      const was = old.on === on ? old.chosen : [];
+      const next = was.includes(id) ? was.filter((one) => one !== id) : [...was, id];
+      console.debug('roborock-dashboard-card: rooms: %s chosen', next.length);
+      return { ...old, chosen: next, zones: old.on === on ? old.zones : NO_ZONES, on };
+    });
+  };
+  const setZones = (next: readonly Zone[]) => {
+    const on = latest.current;
+    if (on === null) {
+      return;
+    }
+    setHeld((old) => ({ ...old, chosen: old.on === on ? old.chosen : [], zones: next.length > 0 ? next : NO_ZONES, on }));
+  };
+  const clear = (version: string) => {
+    setHeld((old) => {
+      // A late answer for rooms of an older version leaves a newer choice be.
+      if ((old.chosen.length === 0 && old.zones.length === 0) || old.on === null || old.on.split(' ')[1] !== version) {
+        return old;
+      }
+      console.debug('roborock-dashboard-card: rooms: the map changed; the choice and the zones are cleared');
+      return { ...old, chosen: [], zones: NO_ZONES, on: null };
+    });
+  };
+  return { area: held.area, grid, chosen, zones, frame: zoneFrame(grid), names, choose, toggle, setZones, clear };
+}
+
+/**
+ * How long the rooms sent stay on the map after the integration took the clean
+ * while no clean starts, in ms: the robot may not have started it.
+ */
+export const STARTING_MS = 60_000;
+
+/** Core's states of an open clean, in which the rooms sent wait for the robot's own. */
+const OPEN_CLEAN = new Set(['cleaning', 'paused', 'returning']);
+
+/** What the rooms sent are kept for: the vacuum, its map and the connection they were sent on. */
+export interface CleanSight {
+  entityId: string;
+  /** Core's state of the vacuum. */
+  state: string;
+  /** Whether the live payload says a clean is open. */
+  active: boolean;
+  /** The rooms the robot reports for the clean (`task_rooms`). */
+  taskRooms: readonly number[];
+  /** How often the connection was ready again. */
+  epoch: number;
+}
+
+/** The rooms a tap on Clean sent, until the robot's own come. */
+export interface StartingRooms {
+  /** The rooms to show as the clean's: none once the robot's come or they no longer hold. */
+  rooms: readonly number[];
+  /** A clean of rooms was sent: they show at once. */
+  sent(call: RoomsCall): void;
+  /** The answer of that call: `ok`, or not (refused, failed): then they go at once. One of another call is ignored. */
+  answered(call: RoomsCall, ok: boolean): void;
+}
+
+interface Starting {
+  /** The call that sent them, which its answer belongs to. */
+  call: RoomsCall;
+  rooms: readonly number[];
+  /** The grid they were chosen on (`keyOf`), the vacuum and the connection. */
+  on: string;
+  entityId: string;
+  epoch: number;
+  answered: boolean;
+  /** Core's state and the live payload's at the tap. */
+  at: string;
+  /** Whether a state after the tap showed the clean open. */
+  started: boolean;
+}
+
+/**
+ * The rooms a tap on Clean sent in Rooms, shown as the rooms of the clean from
+ * the tap (the user's request) until the robot's own `task_rooms` come, which
+ * always win. They never outlive a refusal or a failure of the call, another
+ * grid (map or version), another vacuum, a reconnect, the end of the clean
+ * after it opened, or `STARTING_MS` after the integration took it with no clean
+ * open. Nothing is sent for them; they are display only.
+ */
+export function useStartingRooms(grid: RoomGrid | null, sight: CleanSight): StartingRooms {
+  const [held, setHeld] = useState<Starting | null>(null);
+  const open = sight.active || OPEN_CLEAN.has(sight.state);
+  const moment = `${sight.state}/${sight.active}`;
+  const key = grid ? keyOf(grid) : null;
+  // Why they no longer hold, if they do not: they show only while this is null.
+  const why = !held
+    ? null
+    : held.entityId !== sight.entityId
+      ? 'another vacuum'
+      : held.epoch !== sight.epoch
+        ? 'a reconnect'
+        : held.on !== key
+          ? 'another map or rooms'
+          : sight.taskRooms.length > 0
+            ? "the robot's rooms came"
+            : held.started && !open
+              ? 'the clean ended'
+              : null;
+  useEffect(() => {
+    if (why) {
+      console.debug('roborock-dashboard-card: rooms sent: no longer shown; %s', why);
+      setHeld(null);
+    } else if (held && open && !held.started && moment !== held.at) {
+      setHeld({ ...held, started: true });
+    }
+  }, [why, open, held, moment]);
+  // The integration took it, and no clean opened: kept a while at most.
+  const waiting = !!held && held.answered && !held.started;
+  useEffect(() => {
+    if (!waiting) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      console.debug('roborock-dashboard-card: rooms sent: no longer shown; no clean started');
+      setHeld(null);
+    }, STARTING_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  const latest = useRef({ key, sight });
+  latest.current = { key, sight };
+  return {
+    rooms: held && why === null ? held.rooms : NO_ROOMS,
+    sent(call) {
+      const at = latest.current;
+      if (at.key === null || at.key !== `${call.map} ${call.map_rooms_version}`) {
+        return;
+      }
+      console.debug('roborock-dashboard-card: rooms sent: shown until the robot says its own (%s)', call.segments.length);
+      setHeld({
+        call,
+        rooms: call.segments,
+        on: at.key,
+        entityId: at.sight.entityId,
+        epoch: at.sight.epoch,
+        at: `${at.sight.state}/${at.sight.active}`,
+        answered: false,
+        // Not taken from a state of the tap (dock work, on the way back): the
+        // clean is open only once a state after the tap says so.
+        started: false,
+      });
+    },
+    answered(call, ok) {
+      setHeld((old) => {
+        if (!old || old.call !== call) {
+          return old;
+        }
+        if (!ok) {
+          console.debug('roborock-dashboard-card: rooms sent: no longer shown; the call did not go through');
+        }
+        return ok ? { ...old, answered: true } : null;
+      });
+    },
+  };
+}
+
+/** No rooms sent: one array, so that what draws them sees no change. */
+const NO_ROOMS: readonly number[] = [];
+
+/**
+ * What Clean cleans now (data/controls.ts): the whole home, the chosen rooms,
+ * the drawn zones, or none (no room chosen; no zone, or one the integration
+ * would refuse).
+ */
+export function choiceTarget(choice: RoomChoice, cleaning: CleaningPayload | null): CleanTarget {
+  if (choice.area === 'whole') {
+    return null;
+  }
+  const { grid, frame, zones } = choice;
+  if (choice.area === 'zones') {
+    return !grid || !frame || zones.length === 0 || zonesProblem(grid, frame, zones) ? 'none' : zonesCall(grid, zones, cleaning);
+  }
+  return !grid || choice.chosen.length === 0 ? 'none' : roomsCall(grid, choice.chosen, cleaning);
+}
+
+/** The most rooms Clean names; from one more it counts them. */
+const NAMED = 2;
+
+/** The text of Clean in Rooms; null for the whole home, which says its own. */
+export function roomsLabel(choice: RoomChoice, t: Translate): string | null {
+  if (choice.area === 'whole') {
+    return null;
+  }
+  if (choice.area === 'zones') {
+    const { grid, frame, zones } = choice;
+    return zonesLabel(zones, grid && frame ? zonesProblem(grid, frame, zones) : null, t);
+  }
+  const { chosen } = choice;
+  if (chosen.length === 0) {
+    return t('controls.choose_rooms');
+  }
+  if (chosen.length > NAMED) {
+    return t('controls.clean_room_count', { count: chosen.length });
+  }
+  return t('controls.clean_rooms', { rooms: chosen.map((id) => roomName(id, choice.names, t)!).join(', ') });
+}
+
+/** Chooses the room at a spot of the picture, if there is one; says whether there was. */
+export function tapRoom(choice: RoomChoice, x: number, y: number): boolean {
+  const id = choice.grid && roomAt(choice.grid, x, y);
+  if (!id) {
+    return false;
+  }
+  choice.toggle(id);
+  return true;
+}
+
+/**
+ * What to clean, as a group of radio buttons: Whole home, Rooms (with the count
+ * of the chosen rooms) and Zones (with the count of the drawn zones), which is
+ * there only where the grid of the map has a frame to place a zone by (and
+ * while it is chosen, dimmed without one). Rooms is dimmed while the rooms of
+ * the map are not known, with a line that says so; all are dimmed while the
+ * settings wait (`disabled`). Never `disabled`, so that a focus on them stays.
+ */
+export function RoomTabs({ choice, disabled, t }: { choice: RoomChoice; disabled: boolean; t: Translate }) {
+  const group = useRef<HTMLDivElement>(null);
+  const known = choice.grid !== null;
+  const framed = choice.frame !== null;
+  const areas: CleanArea[] = framed || choice.area === 'zones' ? ['whole', 'rooms', 'zones'] : ['whole', 'rooms'];
+  const offered = (area: CleanArea) => !disabled && (area === 'whole' || (area === 'rooms' ? known : framed));
+  const pick = (area: CleanArea) => {
+    if (offered(area)) {
+      choice.choose(area);
+    }
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    const by = ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : ['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : 0;
+    if (by === 0) {
+      return;
+    }
+    event.preventDefault();
+    // The next one offered that way, past those not offered, not round: none past the ends.
+    let at = areas.indexOf(choice.area) + by;
+    while (at >= 0 && at < areas.length && !offered(areas[at])) {
+      at += by;
+    }
+    const area = areas[at] ?? null;
+    if (area !== null) {
+      choice.choose(area);
+      group.current?.querySelector<HTMLElement>(`[data-area="${area}"]`)?.focus();
+    }
+  };
+  const count = choice.chosen.length;
+  const drawn = choice.zones.length;
+  const tab = (area: CleanArea, label: string) => {
+    const on = choice.area === area;
+    return (
+      <button
+        type="button"
+        role="radio"
+        class="clean-tab"
+        data-area={area}
+        aria-checked={on ? 'true' : 'false'}
+        aria-disabled={offered(area) ? undefined : 'true'}
+        // One stop for the group, the one chosen; the arrows move between them.
+        tabIndex={on ? 0 : -1}
+        onClick={() => pick(area)}
+      >
+        {label}
+      </button>
+    );
+  };
+  return (
+    <div class="clean-choice">
+      <div role="radiogroup" class="clean-tabs" aria-label={t('rooms.what')} ref={group} onKeyDown={onKeyDown}>
+        {tab('whole', t('rooms.whole'))}
+        {tab('rooms', count > 0 ? t('rooms.rooms_count', { count }) : t('rooms.rooms'))}
+        {areas.includes('zones') && tab('zones', drawn > 0 ? t('zones.tab_count', { count: drawn }) : t('zones.tab'))}
+      </div>
+      {!known && <p class="clean-choice-line">{t('rooms.unknown')}</p>}
+    </div>
+  );
+}
+
+/** The height of a room's name on the map, in pixels: two names nearer in height share a line. */
+const NAME_LINE = 28;
+/** The widest a room's name gets, as a share of the shown map. */
+const NAME_SHARE = 0.4;
+/**
+ * How wide each room's name may be, in pixels, its padding and check included,
+ * so that names on one line never overlap: a name is centred on its place, so
+ * it may take the gap to the nearest name on its line (half on each side, as
+ * much for that one), less a little air, and at most a share of the map. Two
+ * names closer than a short name get as little as the gap leaves, even none:
+ * cut, never over each other. `width` and `height` are the size the picture is
+ * shown at, zoom included (the names keep their size).
+ */
+export function nameWidths(
+  labels: readonly { id: number; x: number; y: number }[],
+  width: number,
+  height: number,
+): Map<number, number> {
+  const widths = new Map<number, number>();
+  for (const one of labels) {
+    let room = width * NAME_SHARE;
+    for (const other of labels) {
+      if (other !== one && Math.abs((other.y - one.y) * height) < NAME_LINE) {
+        room = Math.min(room, Math.abs(other.x - one.x) * width - 4);
+      }
+    }
+    widths.set(one.id, Math.max(0, Math.floor(room)));
+  }
+  return widths;
+}
+
+/** No room chosen: what a read-only layer has. */
+const NONE: readonly number[] = [];
+/**
+ * The height of a name's box, in pixels: the one source of it, which the layer
+ * hands to the stylesheet (`--name-height`) and the names keep clear of the pins
+ * by. Smaller on a phone, where the map is narrow.
+ */
+const NAME_HEIGHT = 28;
+const NAME_HEIGHT_NARROW = 24;
+/** A name's width when nothing measures it: a pixel count per letter, and its padding. */
+const LETTER = 7;
+const PADDING = 12;
+/** What the check of a chosen room adds before its text: 20 px and the 4 px gap. */
+const CHECK = 24;
+
+/**
+ * The rooms of the grid that are not `bright` dimmed while some are, over the
+ * map picture, by two canvases of one pixel per cell, stretched over it, drawn
+ * from the same mask: the first (`map-rooms-dim`) takes the colour out of the
+ * picture under it (a saturation blend), the second (`map-rooms-shade`) lays a
+ * light dark layer over it, so that a dimmed room still reads as dimmed and the
+ * robot and its trail stay visible. Shared by the room choice and the rooms of
+ * a running clean.
+ */
+function RoomDim({ grid, bright }: { grid: RoomGrid; bright: readonly number[] }) {
+  const desaturate = useRef<HTMLCanvasElement>(null);
+  const shade = useRef<HTMLCanvasElement>(null);
+  const shown = bright.join(' ');
+  useLayoutEffect(() => {
+    const { width, height } = grid.payload;
+    // The mask is worked out once, on the first canvas with a context, and the
+    // same pixels go to both.
+    let pixels: ImageData | null = null;
+    for (const canvas of [desaturate.current, shade.current]) {
+      const context = canvas?.getContext('2d');
+      if (!context) {
+        continue;
+      }
+      if (!pixels) {
+        pixels = context.createImageData(width, height);
+        dimMask(grid.cells, new Set(bright), pixels.data);
+      }
+      context.putImageData(pixels, 0, 0);
+    }
+  }, [grid, shown]);
+  const { width, height } = grid.payload;
+  return (
+    <>
+      <canvas ref={desaturate} class="map map-rooms-dim" width={width} height={height} aria-hidden="true" />
+      <canvas ref={shade} class="map map-rooms-shade" width={width} height={height} aria-hidden="true" />
+    </>
+  );
+}
+
+/**
+ * The rooms of a room clean that runs over the map, read-only: the other rooms
+ * dimmed (`RoomDim`, as the room choice dims the rooms not chosen) and the room
+ * the robot is in ringed in the primary colour, when it is one of them (`ring`).
+ * Its names are the read-only ones of `RoomLayer`, drawn over it.
+ */
+export function TaskRoomLayer({ grid, rooms, ring }: { grid: RoomGrid; rooms: readonly number[]; ring: number | null }) {
+  const outline = useMemo(() => (ring === null ? '' : roomOutline(grid, ring)), [grid, ring]);
+  const { width, height } = grid.payload;
+  return (
+    <>
+      <RoomDim grid={grid} bright={rooms} />
+      {outline && (
+        <svg
+          class="map map-room-ring"
+          data-room={ring}
+          viewBox={`0 0 ${width} ${height}`}
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path class="map-room-ring-halo" d={outline} />
+          <path class="map-room-ring-line" d={outline} />
+        </svg>
+      )}
+    </>
+  );
+}
+
+/** What `clearOfPins` needs to know of the map as shown. */
+export interface Clearing {
+  /** The size the picture is shown at, zoom included, in pixels. */
+  width: number;
+  height: number;
+  /** The width of a pin, in pixels. */
+  pin: number;
+  /** The height of a name's box, in pixels. */
+  nameHeight: number;
+  /**
+   * Whether a place of the picture (fractions of it) is in the room, and how many
+   * cells the room grid has across and down: a name moves only to a spot where
+   * every cell its box touches is in its room. Absent: anywhere.
+   */
+  inRoom?: (id: number, x: number, y: number) => boolean;
+  cells?: { width: number; height: number };
+}
+
+/**
+ * How far, in pixels of the shown map, each name moves down or up to stand
+ * clear of the pins (as they are drawn: the markers of `shownPins`), in steps of
+ * its own height (down, up, then two steps down or up). Only a name that a pin
+ * would cover moves, and only to a spot where its whole box is in its own room,
+ * clear of every pin and of the box of every other name; else it stays. A pin
+ * is a box of its width above its tip, as the obstacles draw it.
+ */
+export function clearOfPins(
+  labels: readonly { id: number; x: number; y: number; name: string; check?: boolean }[],
+  pins: readonly { x: number; y: number }[],
+  widths: ReadonlyMap<number, number> | null,
+  clearing: Clearing,
+): Map<number, number> {
+  const { width, height, pin, nameHeight, inRoom, cells } = clearing;
+  const tall = pin * PIN_RATIO;
+  interface Box {
+    id: number;
+    x0: number;
+    x1: number;
+    y0: number;
+    y1: number;
+  }
+  const boxOf = (one: (typeof labels)[number], dy: number): Box => {
+    // As rendered: the text and padding, and the check of a chosen room.
+    const own = one.name.length * LETTER + PADDING + (one.check ? CHECK : 0);
+    const half = Math.min(widths?.get(one.id) ?? Infinity, own) / 2;
+    const middle = one.y * height + dy;
+    return {
+      id: one.id,
+      x0: one.x * width - half,
+      x1: one.x * width + half,
+      y0: middle - nameHeight / 2,
+      y1: middle + nameHeight / 2,
+    };
+  };
+  const covered = (box: Box) =>
+    pins.some((at) => {
+      const tipX = at.x * width;
+      const tipY = at.y * height;
+      return tipX > box.x0 - pin / 2 && tipX < box.x1 + pin / 2 && tipY > box.y0 && tipY - tall < box.y1;
+    });
+  const inside = (box: Box) => {
+    if (!inRoom) {
+      return true;
+    }
+    // Every cell of the grid that the box touches (the cell's middle stands for it).
+    const across = cells?.width ?? 3;
+    const down = cells?.height ?? 3;
+    const [first, last] = [Math.floor((box.x0 / width) * across), Math.floor(((box.x1 - 1e-6) / width) * across)];
+    const [top, bottom] = [Math.floor((box.y0 / height) * down), Math.floor(((box.y1 - 1e-6) / height) * down)];
+    for (let row = top; row <= bottom; row += 1) {
+      for (let column = first; column <= last; column += 1) {
+        if (!inRoom(box.id, (column + 0.5) / across, (row + 0.5) / down)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+  const boxes = labels.map((one) => boxOf(one, 0));
+  const moves = new Map<number, number>();
+  labels.forEach((one, index) => {
+    if (!covered(boxes[index])) {
+      return;
+    }
+    for (const dy of [nameHeight, -nameHeight, 2 * nameHeight, -2 * nameHeight]) {
+      const box = boxOf(one, dy);
+      const meets = boxes.some(
+        (other, at) => at !== index && box.x0 < other.x1 && box.x1 > other.x0 && box.y0 < other.y1 && box.y1 > other.y0,
+      );
+      if (!covered(box) && inside(box) && !meets) {
+        moves.set(one.id, dy);
+        boxes[index] = box;
+        return;
+      }
+    }
+  });
+  return moves;
+}
+
+/**
+ * The names of the rooms over the map, each where the integration places it,
+ * the middle of the room: in Rooms ('choose') a button that adds or removes the
+ * room (a check before the name of a chosen one) and the rooms not chosen
+ * dimmed while some are; else ('read') plain text, white, that takes no focus
+ * and no tap. A name is cut with an ellipsis where it would reach the next one,
+ * and stands clear of a pin where a step up or down does it. Under the pins,
+ * which are drawn over the names and so take a tap first.
+ */
+export function RoomLayer({
+  choice,
+  place,
+  disabled,
+  mode = 'choose',
+  lit,
+  pins = [],
+  pin = 32,
+  t,
+}: {
+  choice: RoomChoice;
+  place: OverlayPlace;
+  disabled: boolean;
+  mode?: 'choose' | 'read';
+  /** In read mode, the rooms of a clean that runs: the names of the others are grey, as their dimmed rooms. */
+  lit?: readonly number[];
+  /** Where the pins of the obstacles are drawn (their tips, `shownPins`), which a name keeps clear of. */
+  pins?: readonly { x: number; y: number }[];
+  /** The width of a pin, in pixels. */
+  pin?: number;
+  t: Translate;
+}) {
+  const { grid } = choice;
+  const chosen = mode === 'choose' ? choice.chosen : NONE;
+  if (!grid) {
+    return null;
+  }
+  const some = chosen.length > 0;
+  const width = place.shown ? place.shown.width * place.scale : 0;
+  const height = place.shown ? place.shown.height * place.scale : 0;
+  const widths = place.shown ? nameWidths(grid.payload.labels, width, height) : null;
+  // Smaller names on a phone, where the map is narrow (the one source of the height).
+  const nameHeight = place.frame.closest('.narrow, .split') ? NAME_HEIGHT_NARROW : NAME_HEIGHT;
+  const moves = place.shown
+    ? clearOfPins(
+        grid.payload.labels.map((one) => ({
+          ...one,
+          name: roomName(one.id, choice.names, t)!,
+          check: chosen.includes(one.id),
+        })),
+        pins,
+        widths,
+        {
+          width,
+          height,
+          pin,
+          nameHeight,
+          inRoom: (id, x, y) => roomAt(grid, x, y) === id,
+          cells: grid.payload,
+        },
+      )
+    : null;
+  return (
+    <>
+      {mode === 'choose' && <RoomDim grid={grid} bright={chosen} />}
+      {grid.payload.labels.map(({ id, x, y }) => {
+        const on = chosen.includes(id);
+        const name = roomName(id, choice.names, t)!;
+        const style = {
+          ...spotStyle(x, y),
+          ...(widths ? { '--name-width': `${widths.get(id)}px` } : {}),
+          // In the pixels of the layer, which is zoomed with the map.
+          '--name-height': `${nameHeight}px`,
+          ...(moves?.has(id) ? { '--spot-dy': `${moves.get(id)! / place.scale}px` } : {}),
+        };
+        if (mode === 'read') {
+          return (
+            <span key={id} class={`map-spot map-room read${lit && !lit.includes(id) ? ' dim' : ''}`} data-room={id} style={style}>
+              <span class="map-room-name">{name}</span>
+            </span>
+          );
+        }
+        return (
+          <RoomName
+            key={id}
+            id={id}
+            name={name}
+            look={on ? 'chosen' : some ? 'dim' : null}
+            disabled={disabled}
+            // As the pins: on a map that can move, only what the view shows.
+            // Where the name stands, moved aside or not.
+            reachable={!(place.scale > 1 && !place.seen(x, y + (moves?.get(id) ?? 0) / height))}
+            style={style}
+            toggle={() => choice.toggle(id)}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+/**
+ * The button of a room's name: its name whole as its label, also where it is
+ * cut, and a check before it when chosen. When it goes while it has the focus
+ * (the rooms were lost, or the map no longer shows them), the focus goes on
+ * (`useFocusFallback`: Rooms, the Clean section, the map) instead of to the page; a focus elsewhere stays where it is.
+ */
+function RoomName({
+  id,
+  name,
+  look,
+  disabled,
+  reachable,
+  style,
+  toggle,
+}: {
+  id: number;
+  name: string;
+  look: 'chosen' | 'dim' | null;
+  disabled: boolean;
+  reachable: boolean;
+  style: Record<string, string>;
+  toggle: () => void;
+}) {
+  const self = useRef<HTMLButtonElement>(null);
+  useFocusFallback(self, 'rooms', 'room');
+  return (
+    <button
+      ref={self}
+      type="button"
+      class={`map-spot map-room${look ? ` ${look}` : ''}`}
+      data-room={id}
+      aria-pressed={look === 'chosen' ? 'true' : 'false'}
+      aria-disabled={disabled ? 'true' : undefined}
+      aria-label={name}
+      tabIndex={reachable ? 0 : -1}
+      style={style}
+      onClick={() => {
+        if (!disabled) {
+          toggle();
+        }
+      }}
+    >
+      {look === 'chosen' && (
+        <span class="map-room-check">
+          <Icon name="chosen" size={14} />
+        </span>
+      )}
+      <span class="map-room-name">{name}</span>
+    </button>
+  );
+}

@@ -3,6 +3,8 @@
 export interface HassEntity {
   entity_id: string;
   state: string;
+  /** When its state or attributes last changed (ISO text), as Home Assistant gives it. */
+  last_updated?: string;
   attributes: {
     friendly_name?: string;
     entity_picture?: string;
@@ -37,6 +39,19 @@ export interface Hass {
   themes?: { darkMode?: boolean };
   formatEntityState(state: HassEntity): string;
   callWS<T>(message: object): Promise<T>;
+  /**
+   * Calls a service, as the frontend's own `callService` (its fifth argument,
+   * `notifyOnError`, set to false keeps the frontend's own toast away). The
+   * promise rejects with Home Assistant's error, `{ code, message }`.
+   */
+  callService(
+    domain: string,
+    service: string,
+    serviceData?: Record<string, unknown>,
+    target?: { entity_id: string | string[] },
+    notifyOnError?: boolean,
+    returnResponse?: boolean,
+  ): Promise<unknown>;
   connection: HassConnection;
   /** False while the frontend has lost its connection; missing counts as connected. */
   connected?: boolean;

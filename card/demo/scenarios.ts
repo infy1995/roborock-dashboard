@@ -46,6 +46,10 @@ const SOURCES = {
   'no-map': { folder: 'no-map', frames: [0, 1] },
   photos: { folder: 'photos', frames: [0] },
   obstacles: { folder: 'obstacles', frames: [0, 1, 2] },
+  // The clean of the recording, with the settings that a choice in the demo changes.
+  'settings-cleaning': { folder: 'cleaning', frames: [0, 2] },
+  // The clean of the recording with its rooms on the map (fake-hass.ts adds them).
+  'cleaning-rooms': { folder: 'cleaning', frames: [0] },
 };
 export type RecordedScenario = keyof typeof SOURCES;
 export const RECORDED_SCENARIOS = Object.keys(SOURCES) as RecordedScenario[];

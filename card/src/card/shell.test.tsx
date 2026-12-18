@@ -1,10 +1,11 @@
 import { render } from 'preact';
+import { act } from 'preact/test-utils';
 import commands from '../../../tests/fixtures/websocket/commands.json';
 import historyExample from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import type { Hass } from '../data/hass';
-import type { PastMapPayload } from '../data/types';
+import type { LivePayload, PastMapPayload } from '../data/types';
 import { createTranslator } from '../i18n';
 import {
   button,
@@ -166,7 +167,7 @@ describe('shell', () => {
     expect(pill.classList.contains('chip')).toBe(true);
     // The dot beside the words is decoration.
     expect(pill.querySelector('.chip-dot')!.getAttribute('aria-hidden')).toBe('true');
-    await settle(() => fake.latest('live').send({ battery: 82 }));
+    await settle(() => fake.latest('live').send({ ...liveIdle, battery: 82 }));
     const battery = root.querySelector('header .battery')!;
     // The word is for assistive technology; what shows is the percent.
     expect(battery.querySelector('.visually-hidden')?.textContent).toBe('Battery ');
@@ -197,17 +198,103 @@ describe('shell', () => {
     expect(root.querySelector('header .state-pill')!.textContent).toBe(long);
   });
 
+  describe('the room in the pill', () => {
+    // The room the live data says the clean works in, as "This clean" names it.
+    const pill = async (
+      state: string,
+      live: Partial<LivePayload> | null,
+      text = 'Cleaning',
+    ) => {
+      const { root, fake } = await show(both, {}, { state, stateText: text });
+      if (live !== null) {
+        await settle(() => fake.latest('live').send({ ...liveActive, ...live }));
+      }
+      return root.querySelector('header .state-pill')!.textContent;
+    };
+
+    it('names the room of the clean while cleaning', async () => {
+      expect(await pill('cleaning', {})).toBe('Cleaning · Kitchen');
+    });
+
+    it('starts the state with a capital letter before the room', async () => {
+      expect(await pill('cleaning', {}, 'sprzątanie')).toBe('Sprzątanie · Kitchen');
+    });
+
+    it('names the room as the headline of "This clean" does, also by number', async () => {
+      for (const live of [{ room_id: 17 }, { room_id: 40, rooms: {} }]) {
+        const { root, fake } = await show(PANELS, {}, { state: 'cleaning', stateText: 'Cleaning' });
+        await settle(() => fake.latest('live').send({ ...liveActive, ...live }));
+        const room = root.querySelector('.this-clean-room')!.textContent;
+        expect(root.querySelector('header .state-pill')!.textContent).toBe(`Cleaning · ${room}`);
+      }
+    });
+
+    it('names the room of a paused clean too, as the headline does', async () => {
+      expect(await pill('paused', {}, 'Paused')).toBe('Paused · Kitchen');
+      const { root, fake } = await show(PANELS, {}, { state: 'paused', stateText: 'Paused' });
+      await settle(() => fake.latest('live').send({ ...liveActive, room_id: 17 }));
+      const room = root.querySelector('.this-clean-room')!.textContent;
+      expect(root.querySelector('header .state-pill')!.textContent).toBe(`Paused · ${room}`);
+    });
+
+    it('names the room of a paused return while the clean is still open', async () => {
+      // A return for low battery is a paused state with the clean open: the room it comes back to.
+      expect(await pill('paused', { active: true, room_id: 16 }, 'Paused')).toBe('Paused · Kitchen');
+    });
+
+    it('says the plain state when the state reads cleaning but no clean is open, whatever room is left', async () => {
+      // Core ended the clean and still says cleaning: the room is the ended clean's.
+      expect(await pill('cleaning', { active: false, room_id: 16 })).toBe('Cleaning');
+      expect(await pill('cleaning', { active: true, room_id: 16 })).toBe('Cleaning · Kitchen');
+    });
+
+    it('says the plain state in a paused return after the clean ended (no clean open)', async () => {
+      // Core reports a paused return as paused too; the live data has no open clean then.
+      expect(await pill('paused', { active: false }, 'Paused')).toBe('Paused');
+      expect(await pill('paused', { active: false, room_id: 16 }, 'Paused')).toBe('Paused');
+    });
+
+    it('says the plain state in a paused zone clean and in a paused clean without a room', async () => {
+      expect(await pill('paused', { room_id: 41, events: [] }, 'Paused')).toBe('Paused');
+      expect(await pill('paused', { room_id: null }, 'Paused')).toBe('Paused');
+      expect(await pill('paused', null, 'Paused')).toBe('Paused');
+    });
+
+    it('says the plain state in a zone clean, which the headline calls Zone cleaning', async () => {
+      expect(await pill('cleaning', { room_id: 41, events: [] })).toBe('Cleaning');
+    });
+
+    it('says the plain state without a room, or before the live data came', async () => {
+      expect(await pill('cleaning', { room_id: null })).toBe('Cleaning');
+      expect(await pill('cleaning', null)).toBe('Cleaning');
+    });
+
+    it.each([
+      ['returning', 'Returning'],
+      ['docked', 'Docked'],
+      ['idle', 'Idle'],
+      ['error', 'Error'],
+    ])('keeps the plain state while %s, though the live data names a room', async (state, text) => {
+      expect(await pill(state, {}, text)).toBe(text);
+    });
+
+    it('keeps a long room name whole', async () => {
+      const long = 'The room of the long name that goes on and on and on for a while '.repeat(3).trim();
+      expect(await pill('cleaning', { rooms: { '16': long } })).toBe(`Cleaning · ${long}`);
+    });
+  });
+
   it('shows the battery the live data reports, and a dash without one', async () => {
     const { root, fake } = await show(both);
     expect(root.querySelector('.name')?.textContent).toBe('Robot');
     expect(root.querySelector('.battery')).toBeNull();
-    await settle(() => fake.latest('live').send({ battery: 82 }));
+    await settle(() => fake.latest('live').send({ ...liveIdle, battery: 82 }));
     expect(root.querySelector('.battery')?.textContent).toBe('Battery 82%');
     // The icon beside it is decoration, filled to the level.
     expect(root.querySelector('.battery svg')?.getAttribute('aria-hidden')).toBe('true');
     expect(root.querySelector('.battery .battery-level')).not.toBeNull();
     expect(root.querySelector('.battery .battery-bolt')).toBeNull();
-    await settle(() => fake.latest('live').send({ battery: null }));
+    await settle(() => fake.latest('live').send({ ...liveIdle, battery: null }));
     expect(root.querySelector('.battery')?.textContent).toBe('Battery –');
     expect(root.querySelector('.battery .battery-level')).toBeNull();
   });
@@ -224,7 +311,7 @@ describe('shell', () => {
     [null, false],
   ])('marks the battery as low at 20%% and below only (%s)', async (level, low) => {
     const { root, fake } = await show(both);
-    await settle(() => fake.latest('live').send({ battery: level }));
+    await settle(() => fake.latest('live').send({ ...liveIdle, battery: level }));
     expect(root.querySelector('header .battery')!.classList.contains('low')).toBe(low);
   });
 
@@ -241,7 +328,7 @@ describe('shell', () => {
         [id]: { entity_id: id, state: 'on', attributes: { device_class: 'battery_charging' } },
       },
     });
-    await settle(() => fake.latest('live').send({ battery: 82 }));
+    await settle(() => fake.latest('live').send({ ...liveIdle, battery: 82 }));
     expect(root.querySelector('.battery .battery-bolt')).not.toBeNull();
   });
 });
@@ -264,12 +351,14 @@ describe('shell and the last clean on Now', () => {
     await settle(() => fake.latest('history').send({ records, total: 2, complete: true }));
     expect(root.textContent).toContain('Last clean');
     const read = { type: 'roborock_dashboard/record', entity_id: VACUUM, record_id: 7, fetch: false };
-    expect(calls).toEqual([read]);
+    // The settings on screen read the cleaning sequence; that is not the record.
+    const recordReads = () => calls.filter((call) => (call as { type: string }).type === read.type);
+    expect(recordReads()).toEqual([read]);
     // A new push that lists it, as after its timeline arrived.
     await settle(() =>
       fake.latest('history').send({ records: [...records], total: 2, complete: true }),
     );
-    expect(calls).toEqual([read, read]);
+    expect(recordReads()).toEqual([read, read]);
   });
 });
 
@@ -1088,5 +1177,428 @@ describe('shell and the map of a past clean', () => {
     expect(memory.pastMapZoom).toEqual({ places: new Map(), volatile: true });
     expect(memory.pastMapShape).toEqual({});
     expect(memories.every((one) => one.pastMapShape === data.pastMapShape)).toBe(true);
+  });
+});
+
+describe('the controls of the shell', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function Probe({ data }: PanelProps) {
+    return (
+      <div>
+        <p>{data.controls ? data.controls.cleanLabel : 'no controls'}</p>
+        <i>{data.controls ? [...data.controls.pending].join() : ''}</i>
+        <button onClick={() => data.controls?.press('pause')}>press</button>
+      </div>
+    );
+  }
+  const probe: PanelDef[] = [{ id: 'now', titleKey: 'panel.now', icon: 'now', component: Probe }];
+
+  async function mountWith(more: { controls?: boolean; state?: string; hass?: Partial<Hass> }) {
+    const callService = vi.fn().mockResolvedValue(undefined);
+    const fake = fakeConnection();
+    const hass = fakeHass({ callService, connection: fake.connection, ...more.hass });
+    const root = await mount(
+      <Shell
+        hass={hass}
+        entityId={VACUUM}
+        name="Robot"
+        state={more.state ?? 'cleaning'}
+        stateText="Cleaning"
+        panels={probe}
+        t={createTranslator('en')}
+        {...(more.controls === undefined ? {} : { controls: more.controls })}
+      />,
+    );
+    return { root, callService, fake };
+  }
+
+  it('gives the panels the controls, and calls nothing until a tap', async () => {
+    const { root, callService } = await mountWith({});
+    expect(texts(root, '.panel p')).toEqual(['Clean: whole home']);
+    expect(callService).not.toHaveBeenCalled();
+    await act(() => button(root, 'press')!.click());
+    expect(callService).toHaveBeenCalledExactlyOnceWith('vacuum', 'pause', {}, { entity_id: VACUUM }, false);
+  });
+
+  it('ends a pending call when the connection is ready again', async () => {
+    const { root, callService, fake } = await mountWith({});
+    await act(() => button(root, 'press')!.click());
+    expect(texts(root, '.panel i')).toEqual(['pause']);
+    await settle(fake.reconnect);
+    expect(texts(root, '.panel i')).toEqual(['']);
+    expect(callService).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives the panels the buttons of core's dock switches, which turn on at a tap", async () => {
+    const switchId = 'switch.robot_dust_emptying';
+    const hass: Partial<Hass> = {
+      entities: {
+        [VACUUM]: { entity_id: VACUUM, platform: 'roborock', device_id: 'robot' },
+        [switchId]: { entity_id: switchId, platform: 'roborock', device_id: 'dock', translation_key: 'dust_emptying' },
+      },
+      devices: {
+        robot: { identifiers: [['roborock', 'duid']] },
+        dock: { identifiers: [['roborock', 'duid_dock']] },
+      },
+      states: {
+        ...fakeHass().states,
+        [VACUUM]: { entity_id: VACUUM, state: 'docked', attributes: { friendly_name: 'Robot' } },
+        [switchId]: { entity_id: switchId, state: 'off', attributes: {} },
+      },
+    };
+    function Dock({ data }: PanelProps) {
+      return <button onClick={() => data.controls?.press('empty')}>{data.controls?.station.length ?? 0}</button>;
+    }
+    const fake = fakeConnection();
+    const callService = vi.fn().mockResolvedValue(undefined);
+    const root = await mount(
+      <Shell
+        hass={fakeHass({ ...hass, callService, connection: fake.connection })}
+        entityId={VACUUM}
+        name="Robot"
+        state="docked"
+        stateText="Docked"
+        panels={[{ id: 'now', titleKey: 'panel.now', icon: 'now', component: Dock }]}
+        t={createTranslator('en')}
+      />,
+    );
+    expect(root.querySelector('.panel button')!.textContent).toBe('1');
+    expect(callService).not.toHaveBeenCalled();
+    await act(() => button(root, '1')!.click());
+    expect(callService).toHaveBeenCalledExactlyOnceWith('switch', 'turn_on', {}, { entity_id: switchId }, false);
+  });
+
+  it('gives none with the card option controls: false', async () => {
+    const { root, callService } = await mountWith({ controls: false });
+    expect(texts(root, '.panel p')).toEqual(['no controls']);
+    await act(() => button(root, 'press')!.click());
+    // A panel cannot press what it was not given.
+    expect(callService).not.toHaveBeenCalled();
+  });
+});
+
+describe('the rooms of the shell', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  const example = commands.answers.map_rooms.example;
+  /** The choice as the panels get it, and a way to choose room 1 and press Clean. */
+  function Probe({ data }: PanelProps) {
+    const rooms = data.controls?.rooms;
+    return (
+      <div>
+        <p>{rooms ? `${rooms.area} ${rooms.grid ? 'grid' : 'no grid'} [${rooms.chosen.join()}]` : 'none'}</p>
+        <output class="starting">{data.controls?.starting.join() ?? ''}</output>
+        <button onClick={() => rooms?.choose('rooms')}>rooms</button>
+        <button onClick={() => rooms?.toggle(1)}>room 1</button>
+        <button onClick={() => data.controls?.press('clean')}>clean</button>
+      </div>
+    );
+  }
+
+  async function showRooms(answer: object) {
+    const fake = fakeConnection();
+    const sent: { type: string; action?: string }[] = [];
+    const hass = fakeHass({
+      connection: fake.connection,
+      callWS: <T,>(message: object) => {
+        const { type } = message as { type: string };
+        sent.push(message as { type: string });
+        const reply =
+          type === 'roborock_dashboard/map_rooms'
+            ? example
+            : type === 'roborock_dashboard/read_cleaning'
+              ? { read: 'busy', cleaning: null }
+              : answer;
+        return Promise.resolve(reply as T);
+      },
+    });
+    const root = await mount(
+      <Shell
+        hass={hass}
+        entityId={VACUUM}
+        name="Robot"
+        state="docked"
+        stateText="Docked"
+        panels={[{ id: 'now', titleKey: 'panel.now', icon: 'now', component: Probe }]}
+        t={createTranslator('en')}
+      />,
+    );
+    const live = (version: string) => ({ ...liveActive, active: false, state: 'charging', task_rooms: null, map_rooms_version: version });
+    await settle(() => fake.latest('live').send(live(example.version)));
+    return {
+      root,
+      sent,
+      fake,
+      send: (version: string, more: object = {}) => settle(() => fake.latest('live').send({ ...live(version), ...more })),
+    };
+  }
+
+  it('chooses rooms on the grid of the live version, and not on an older one', async () => {
+    const { root, send } = await showRooms({ code: 'ok' });
+    await act(() => button(root, 'rooms')!.click());
+    await act(() => button(root, 'room 1')!.click());
+    expect(texts(root, '.panel p')).toEqual(['rooms grid [1]']);
+    // The live payload moved on: the grid read for the old version is not used.
+    await send('ffffffffffffffff');
+    expect(texts(root, '.panel p')).toEqual(['rooms no grid []']);
+  });
+
+  describe('the rooms a tap on Clean sent', () => {
+    const starting = (root: HTMLElement) => root.querySelector('output.starting')!.textContent;
+    async function tapped() {
+      const shown = await showRooms({ code: 'ok' });
+      await act(() => button(shown.root, 'rooms')!.click());
+      await act(() => button(shown.root, 'room 1')!.click());
+      await settle(() => button(shown.root, 'clean')!.click());
+      expect(shown.sent.filter((one) => one.action === 'rooms')).toHaveLength(1);
+      expect(starting(shown.root)).toBe('1');
+      return shown;
+    }
+
+    it("stand as the clean's rooms until the robot's come", async () => {
+      const { root, send } = await tapped();
+      await send(example.version, { active: true, state: 'cleaning' });
+      expect(starting(root)).toBe('1');
+      await send(example.version, { active: true, state: 'cleaning', task_rooms: [1, 2] });
+      expect(starting(root)).toBe('');
+    });
+
+    it('go with a reconnect', async () => {
+      const { root, fake } = await tapped();
+      await settle(() => fake.reconnect());
+      expect(starting(root)).toBe('');
+      expect(JSON.stringify(vi.mocked(console.debug).mock.calls)).toContain('rooms sent: no longer shown; %s","a reconnect');
+    });
+
+    it('go when the clean the live payload showed open ended', async () => {
+      const { root, send } = await tapped();
+      await send(example.version, { active: true, state: 'cleaning' });
+      await send(example.version, { active: false, state: 'charging' });
+      expect(starting(root)).toBe('');
+    });
+  });
+
+  it('clears the choice when the integration says the map changed', async () => {
+    const { root, sent } = await showRooms({ code: 'refused', reason: 'map_changed' });
+    await act(() => button(root, 'rooms')!.click());
+    await act(() => button(root, 'room 1')!.click());
+    await settle(() => button(root, 'clean')!.click());
+    expect(sent.filter((one) => one.action === 'rooms')).toHaveLength(1);
+    expect(texts(root, '.panel p')).toEqual(['rooms grid []']);
+  });
+});
+
+describe('the cleaning settings of the shell', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  const READ = 'roborock_dashboard/read_cleaning';
+  async function showSettings(
+    controls?: boolean,
+    state = 'docked',
+    panels: readonly PanelDef[] = PANELS,
+    live: object = liveActive,
+    callService?: Hass['callService'],
+  ) {
+    const fake = fakeConnection();
+    const calls: { type: string }[] = [];
+    const hass = fakeHass({
+      connection: fake.connection,
+      ...(callService ? { callService } : {}),
+      callWS: <T,>(message: object) => {
+        calls.push(message as { type: string });
+        return Promise.resolve((message as { type: string }).type === READ ? { read: 'busy', cleaning: null } : ({ code: 'ok' } as T)) as Promise<T>;
+      },
+    });
+    const root = await mount(
+      <Shell
+        hass={hass}
+        entityId={VACUUM}
+        name="Robot"
+        state={state}
+        stateText="Docked"
+        panels={panels}
+        t={createTranslator('en')}
+        {...(controls === undefined ? {} : { controls })}
+      />,
+    );
+    // The live example has Vac followed by Mop: the card reads its mode while the rows show.
+    await settle(() => fake.latest('live').send({ ...live, active: false, state: 'charging' }));
+    return { root, calls, fake };
+  }
+  const reads = (calls: { type: string }[]) => calls.filter((call) => call.type === READ).length;
+  // The live example with one setting moved: a change the card reads the mode on.
+  const moved = (key: string, by: number) => {
+    const cleaning = (liveActive as unknown as LivePayload).cleaning!;
+    return {
+      ...liveActive,
+      active: false,
+      state: 'charging',
+      cleaning: {
+        ...cleaning,
+        settings: cleaning.settings.map((row) => (row.key === key ? { ...row, current: Number(row.current) + by } : row)),
+      },
+    };
+  };
+
+  it('a change of the settings reads again, not while a call of either path is pending', async () => {
+    const free = await showSettings();
+    expect(reads(free.calls)).toBe(1);
+    await settle(() => free.fake.latest('live').send(moved('water', 1)));
+    expect(reads(free.calls)).toBe(2);
+    document.body.replaceChildren();
+
+    // A button's call that core has not answered.
+    const service = vi.fn(() => new Promise<void>(() => {})) as unknown as Hass['callService'];
+    const pressed = await showSettings(undefined, 'docked', PANELS, liveActive, service);
+    const clean = [...pressed.root.querySelectorAll<HTMLButtonElement>('button')].find((one) =>
+      one.querySelector('.control-label')?.textContent?.startsWith('Clean: whole home'),
+    )!;
+    await settle(() => clean.click());
+    expect(service).toHaveBeenCalledTimes(1);
+    await settle(() => pressed.fake.latest('live').send(moved('water', 1)));
+    expect(reads(pressed.calls)).toBe(1);
+    document.body.replaceChildren();
+
+    // A setting that waits for its value.
+    const chosen = await showSettings();
+    const suction = [...chosen.root.querySelectorAll<HTMLButtonElement>('button.setting-row')].find(
+      (one) => one.querySelector('.setting-label')?.textContent === 'Suction',
+    )!;
+    await settle(() => suction.click());
+    const other = [...chosen.root.querySelectorAll<HTMLButtonElement>('.setting-option')].find(
+      (one) => one.getAttribute('aria-pressed') === 'false',
+    )!;
+    await settle(() => other.click());
+    expect(chosen.calls.filter((call) => call.type === 'roborock_dashboard/control')).toHaveLength(1);
+    await settle(() => chosen.fake.latest('live').send(moved('water', 1)));
+    expect(reads(chosen.calls)).toBe(1);
+  });
+
+  it('reads nothing while the vacuum is in error', async () => {
+    const { root, calls } = await showSettings(undefined, 'error');
+    expect(root.querySelector('.setting-rows')).not.toBeNull();
+    expect(reads(calls)).toBe(0);
+  });
+
+  it('controls false reads nothing and shows no rows', async () => {
+    const { root, calls } = await showSettings(false);
+    expect(root.querySelector('.setting-rows')).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  it('shows the rows and reads the mode once they are on screen', async () => {
+    const { root, calls } = await showSettings();
+    expect(root.querySelector('.setting-rows')).not.toBeNull();
+    expect(calls.filter((call) => call.type === READ)).toHaveLength(1);
+  });
+
+  it('shows no rows and reads nothing while the vacuum is unavailable', async () => {
+    const { root, calls } = await showSettings(undefined, 'unavailable');
+    expect(root.querySelector('.setting-rows')).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  it('gives the panels no settings while the vacuum is unavailable or has no state', async () => {
+    function Probe({ data }: PanelProps) {
+      return <p>{data.controls ? String(data.controls.cleaning?.mode ?? 'no settings') : 'no controls'}</p>;
+    }
+    const probe: PanelDef[] = [{ id: 'now', titleKey: 'panel.now', icon: 'now', component: Probe }];
+    const shown = async (state: string) => texts((await showSettings(undefined, state, probe)).root, '.panel p');
+    expect(await shown('docked')).toEqual(['vac_then_mop']);
+    expect(await shown('unavailable')).toEqual(['no settings']);
+    expect(await shown('unknown')).toEqual(['no settings']);
+  });
+
+  it('a tap on the dimmed Mode row reads once', async () => {
+    const active = liveActive as unknown as LivePayload;
+    const unknown = { ...active, cleaning: { ...active.cleaning!, mode: null } };
+    const { root, calls } = await showSettings(undefined, 'docked', PANELS, unknown);
+    const reads = () => calls.filter((call) => call.type === READ).length;
+    // Once as the rows came on screen; its answer was busy, so the mode stays unread.
+    expect(reads()).toBe(1);
+    expect(texts(root, '.setting-line')).toEqual(["The vacuum hasn't told the mode yet."]);
+    await settle(() => root.querySelector<HTMLButtonElement>('button.setting-row')!.click());
+    expect(reads()).toBe(2);
+  });
+
+  describe('on a phone, where the rows are not drawn', () => {
+    // The rows are hidden (nothing of them is on screen); the Settings line is drawn.
+    class RowsHidden {
+      constructor(private readonly callback: IntersectionObserverCallback) {}
+      observe() {
+        const entry = { isIntersecting: false, boundingClientRect: { width: 10, height: 10 } };
+        this.callback([entry as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+      }
+      disconnect() {}
+    }
+    beforeEach(() => {
+      vi.stubGlobal('IntersectionObserver', RowsHidden);
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('opening the settings sheet reads the mode once, and the closed sheet reads nothing', async () => {
+      const { root, calls } = await showSettings();
+      expect(reads(calls)).toBe(0);
+      await settle(() => root.querySelector<HTMLButtonElement>('button.settings-line')!.click());
+      expect(root.querySelector<HTMLDialogElement>('dialog.settings-sheet')!.open).toBe(true);
+      expect(reads(calls)).toBe(1);
+    });
+
+    it('reads nothing in an error: the line waits and opens nothing', async () => {
+      const { root, calls } = await showSettings(undefined, 'error');
+      await settle(() => root.querySelector<HTMLButtonElement>('button.settings-line')!.click());
+      expect(root.querySelector<HTMLDialogElement>('dialog.settings-sheet')!.open).toBe(false);
+      expect(reads(calls)).toBe(0);
+    });
+
+    it('controls false has no line and reads nothing', async () => {
+      const { root, calls } = await showSettings(false);
+      expect(root.querySelector('.settings-line')).toBeNull();
+      expect(calls).toEqual([]);
+    });
+  });
+
+  it('a mode button sends the values of the last regular mode', async () => {
+    const { root, calls } = await showSettings();
+    const cleaning = (liveActive as unknown as LivePayload).cleaning!;
+    const current = (key: string) => cleaning.settings.find((row) => row.key === key)!.current;
+    const row = [...root.querySelectorAll<HTMLButtonElement>('button.setting-row')].find(
+      (one) => one.querySelector('.setting-label')?.textContent === 'Mode',
+    )!;
+    await settle(() => row.click());
+    const vacuum = [...root.querySelectorAll<HTMLButtonElement>('.setting-option')].find(
+      (one) => one.textContent === 'Vacuum',
+    )!;
+    await settle(() => vacuum.click());
+    expect(calls.filter((call) => call.type === 'roborock_dashboard/control')).toEqual([
+      {
+        type: 'roborock_dashboard/control',
+        entity_id: VACUUM,
+        action: 'set_setting',
+        setting: 'mode',
+        option: 'vacuum',
+        last: { fan: current('fan'), water: current('water'), route: current('route') },
+      },
+    ]);
   });
 });

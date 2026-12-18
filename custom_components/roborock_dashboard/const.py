@@ -25,6 +25,11 @@ LIVE_TAIL_MAX_SECONDS = 900
 # A clean seen from the state only (core has not set ``in_cleaning`` yet) is
 # dropped when it stays paused or in error this long after it last cleaned.
 STATE_CLEAN_PAUSE_MAX_SECONDS = 120
+# After a clean the robot's map lags its state by some seconds: core's map read
+# at the state change to charging may still show the robot away from the dock.
+# The integration asks core for one more map at the first core update at least
+# this long after the robot was first seen charging after the clean.
+DOCK_MAP_DELAY_SECONDS = 20
 # A failed clean record or timeline request: how long to wait before asking for
 # it again, and how many times it is asked again before it is given up.
 RECORD_RETRY_SECONDS = 1800
@@ -81,6 +86,28 @@ PHOTO_TURN_SECONDS = 120
 # this long and at most this many per vacuum.
 PHOTO_HELD_SECONDS = 60
 PHOTO_HELD_MAX = 4
+
+# A control (a user's request that writes to the vacuum) waits at most this long
+# for a read of ours in flight, and is answered ``busy`` after that; a vacuum
+# takes the next control only this long after the last one ended.
+CONTROL_WAIT_SECONDS = 5
+CONTROL_SPACING_SECONDS = 2
+# The highest room id a map has (the app's limit of rooms on a map); a room
+# clean names each room once, so at most this many.
+MAX_ROOM_ID = 32
+# The app sends at most five zones at once.
+MAX_ZONES = 5
+# The smallest side of a zone the integration sends, in mm after rounding to
+# the robot's 50 mm cells: the app has no minimum of its own, so this is ours,
+# a clean of less than half a metre being no use.
+MIN_ZONE_MM = 500
+# How long a read of the cleaning sequence (``seq_type``) counts as current: a
+# control reads it again after this, and the card's read is not sent again
+# within it.
+SEQUENCE_FRESH_SECONDS = 10
+# The least time between two refreshes of core's state that a client asks for
+# (`roborock_dashboard/refresh`), per vacuum, answered or not.
+STATE_REFRESH_SPACING_SECONDS = 10
 
 CARD_URL = f"/{DOMAIN}/roborock-dashboard-card.js"
 

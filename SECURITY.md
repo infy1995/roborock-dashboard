@@ -8,8 +8,24 @@ Only the latest release receives fixes.
 
 The project holds no credentials of its own. It reads data (such as the live
 clean timeline) through the core Roborock integration, and sends only read
-requests to the devices: it never changes anything on a vacuum. The only changes
-it makes are to what Home Assistant saved: any signed-in user can add saved
+requests to the devices. It changes something on a vacuum only when a signed-in
+user taps a button of the card: Clean, Pause, Resume, To the dock and End and
+go to the dock call the core integration's `vacuum.start`, `vacuum.pause` and
+`vacuum.return_to_base`, and Empty the bin, Wash the mop, Dry the mop and their
+Stop turn its dock switches (`dust_emptying`, `mop_washing`, `mop_drying`) on
+or off with `switch.turn_on` and `switch.turn_off`, as Home Assistant's own
+cards do (the card option `controls: false` hides them). Nothing is sent by an update, a timer, a
+reconnect or a retry. The integration also has a websocket command for settings,
+rooms and zones (`roborock_dashboard/control`), which any signed-in user can
+call: the integration checks each request itself against an allowlist and
+sends only what that holds: for now the cleaning settings (suction, water,
+route, passes and the mode buttons), on every model: the single settings as
+the Roborock app sends them on the Saros 10R, the mode buttons by the app's
+and the library's rules; and a clean of chosen rooms or drawn zones of the
+current map (`app_segment_clean` or `app_zoned_clean`, as the app starts one),
+only while the robot is idle or on its dock. Only the Saros 10R was checked on
+a real robot (the room and zone cleans not yet); other models are unverified live. Besides that, the only changes it makes are to what Home
+Assistant saved: any signed-in user can add saved
 obstacle photos to favorites, remove them from favorites and delete them. Any
 signed-in user can also make it ask a vacuum for the photo of an obstacle on its
 map; without the option to save photos, that picture is held in memory only.

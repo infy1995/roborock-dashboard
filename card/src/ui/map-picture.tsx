@@ -20,7 +20,7 @@ import {
   type Point,
   type Zoom,
 } from './zoom';
-import { useZoomGestures } from './zoom-gestures';
+import { STILL, useZoomGestures } from './zoom-gestures';
 import { readZoom, writeZoom, type ZoomMemory } from './zoom-store';
 
 export interface Picture {
@@ -35,6 +35,16 @@ export interface ShapeMemory {
   /** Why that picture is shown whole, to log the reason when it changes. */
   whole?: Whole;
 }
+
+/** A fraction to six decimals: 0.27500000000000004 is 0.275. */
+const rounded = (fraction: number) => String(Math.round(fraction * 1e6) / 1e6);
+
+/**
+ * The style of a spot of the picture on the layer over it (a pin, a room's
+ * name; the stylesheet's `.map-spot` places it): `x` and `y` are fractions of
+ * the picture.
+ */
+export const spotStyle = (x: number, y: number) => ({ '--x': rounded(x), '--y': rounded(y) });
 
 /**
  * What a layer over the loaded picture, such as its obstacles, needs to know.
@@ -104,6 +114,20 @@ export function MapPicture({
   onHidden?: () => void;
   /** A picture that was shown did not load; it is in `failed` by then. */
   onFailed?: () => void;
+  /**
+   * A tap on the map that hits nothing drawn on it (a pin, a room's name, a
+   * button), at a spot of the picture in fractions of it from its top left
+   * corner; not a press that strayed (a drag). With it, one finger on a zoomed
+   * map moves it only once it strayed.
+   */
+  onTap?: (x: number, y: number) => void;
+  /** A short line over the top left corner of the loaded map. */
+  hint?: string;
+  /**
+   * Buttons in the lower left corner of the loaded map, which do not move with
+   * a zoom (Add zone, Edit zones).
+   */
+  tools?: ComponentChildren;
   t: Translate;
 }) {
   if (picture === null) {
@@ -140,6 +164,9 @@ function Frame({
   overlay,
   onHidden,
   onFailed,
+  onTap,
+  hint,
+  tools,
   t,
 }: {
   picture: Picture | 'held';
@@ -151,6 +178,9 @@ function Frame({
   overlay?: (place: OverlayPlace) => ComponentChildren;
   onHidden?: () => void;
   onFailed?: () => void;
+  onTap?: (x: number, y: number) => void;
+  hint?: string;
+  tools?: ComponentChildren;
   t: Translate;
 }) {
   const frame = useRef<HTMLDivElement>(null);
@@ -214,7 +244,26 @@ function Frame({
   // A drag or a pinch is stored where its last move left the map, also when the
   // view has changed its size since, which alone changes nothing stored.
   const store = () => writeZoom(memory, entity, readZoom(memory, entity));
-  useZoomGestures(view, current, set, store, fixed, room);
+  useZoomGestures(view, current, set, store, fixed, room, !!onTap);
+  // Where the last press began, and whether it ever strayed (also one that came back).
+  const pressed = useRef<{ x: number; y: number; strayed: boolean } | null>(null);
+  const onClick = (event: MouseEvent) => {
+    const image = imageRef.current;
+    // What is drawn on the map takes its own taps, a pin first; nothing before
+    // the picture loaded (`place` says so once its shape is the loaded one).
+    if (!onTap || !image || place() === null || (event.target as Element).closest('.map-pin, .map-room, .map-controls, .map-tools, .zone-layer.editing')) {
+      return;
+    }
+    const from = pressed.current;
+    if (from && (from.strayed || Math.hypot(event.clientX - from.x, event.clientY - from.y) > STILL)) {
+      return;
+    }
+    // The box of the picture as drawn, with the zoom.
+    const box = image.getBoundingClientRect();
+    if (box.width > 0 && box.height > 0) {
+      onTap((event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height);
+    }
+  };
   const zoom = current();
   const onKeyDown = (event: KeyboardEvent) => {
     const by = ARROWS[event.key];
@@ -287,12 +336,24 @@ function Frame({
           ref={view}
           style={shape.current && shapeStyle(shape.current)}
           {...keyboard}
+          onPointerDown={(event) => {
+            pressed.current = { x: event.clientX, y: event.clientY, strayed: false };
+          }}
+          onPointerMove={(event) => {
+            const from = pressed.current;
+            if (from && !from.strayed && Math.hypot(event.clientX - from.x, event.clientY - from.y) > STILL) {
+              from.strayed = true;
+            }
+          }}
+          onClick={onClick}
         >
           {shown ? (
             <Loaded
               controls={
                 // The box of the whole map, outside the layer a zoom transforms.
                 <div class="map-whole">
+                  {hint && <span class="map-hint">{hint}</span>}
+                  {tools && <div class="map-tools">{tools}</div>}
                   <div class="map-controls">
                     <Control
                       label={t('map.zoom_in')}

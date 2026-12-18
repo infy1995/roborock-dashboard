@@ -24,6 +24,9 @@
   "sensor.demo_robot_total_cleaning_count": {"platform": "roborock", "translation_key": "total_cleaning_count", "device": "vacuum"},
   "sensor.demo_robot_total_cleaning_time": {"platform": "roborock", "translation_key": "total_cleaning_time", "device": "vacuum"},
   "sensor.demo_robot_vacuum_error": {"platform": "roborock", "translation_key": "vacuum_error", "device": "vacuum"},
+  "switch.demo_robot_dock_dust_emptying": {"platform": "roborock", "translation_key": "dust_emptying", "device": "dock"},
+  "switch.demo_robot_dock_mop_drying": {"platform": "roborock", "translation_key": "mop_drying", "device": "dock"},
+  "switch.demo_robot_dock_mop_washing": {"platform": "roborock", "translation_key": "mop_washing", "device": "dock"},
   "vacuum.demo_robot": {"platform": "roborock", "translation_key": "roborock", "device": "vacuum"}
  },
  "frames": [
@@ -50,10 +53,33 @@
     "sensor.demo_robot_total_cleaning_count": {"state": "214", "attributes": {"friendly_name": "Demo robot Total cleaning count"}},
     "sensor.demo_robot_total_cleaning_time": {"state": "186.0", "attributes": {"friendly_name": "Demo robot Total cleaning time", "unit_of_measurement": "h", "device_class": "duration"}},
     "sensor.demo_robot_vacuum_error": {"state": "none", "attributes": {"friendly_name": "Demo robot Vacuum error", "device_class": "enum"}},
+    "switch.demo_robot_dock_dust_emptying": {"state": "off", "attributes": {"friendly_name": "Demo robot Dock Dust emptying"}},
+    "switch.demo_robot_dock_mop_drying": {"state": "unknown", "attributes": {"friendly_name": "Demo robot Dock Mop drying"}},
+    "switch.demo_robot_dock_mop_washing": {"state": "off", "attributes": {"friendly_name": "Demo robot Dock Mop washing"}},
     "vacuum.demo_robot": {"state": "cleaning", "attributes": {"friendly_name": "Demo robot"}}
    },
    "pictures": {"image.demo_robot_downstairs": "map-0.png"},
    "replies": [
+    {
+     "request": {"type": "roborock_dashboard/map_rooms", "entity_id": "vacuum.demo_robot"},
+     "result": {
+      "map": 0,
+      "version": "893c526960b047fa",
+      "width": 184,
+      "height": 124,
+      "cells": "a555r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a6r80at97a42r8a81t8a51s178a6s178a6s178a6s178a6s178a6s178a6s178a6s178a6s178a6s178a6s178a6s178a6s178a26s8a39s8a29s8a35s8a29q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a6q48av44au29aw54a555",
+      "labels": [
+       {"id": 16, "x": 0.144, "y": 0.754},
+       {"id": 17, "x": 0.231, "y": 0.2218},
+       {"id": 18, "x": 0.4973, "y": 0.4798},
+       {"id": 19, "x": 0.7201, "y": 0.2218},
+       {"id": 20, "x": 0.606, "y": 0.754},
+       {"id": 21, "x": 0.3995, "y": 0.754},
+       {"id": 22, "x": 0.8342, "y": 0.754}
+      ],
+      "frame": {"a": 9200.0, "b": 0.0, "c": 20000.0, "d": 0.0, "e": -6200.0, "f": 26150.0}
+     }
+    },
     {
      "request": {"type": "roborock_dashboard/record", "entity_id": "vacuum.demo_robot", "record_id": 1796632202},
      "result": {
@@ -1805,6 +1831,8 @@
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
       "obstacles": {"width": 736, "height": 496, "items": []},
+      "map_rooms_version": "893c526960b047fa",
+      "task_rooms": null,
       "events": [
        {"time": 1796667720, "type": "clean_start", "raw_type": 25, "values": {"8": 0}},
        {"time": 1796667720, "type": "clean_start", "raw_type": 25, "values": {"251": 2, "252": 3, "3": 4, "4": 2, "5": 1}},
@@ -1836,7 +1864,15 @@
        {"time": 1796670379, "type": "segment_clean_end", "raw_type": 43, "values": {"2": 17}},
        {"time": 1796670379, "type": "segment_enter", "raw_type": 41, "values": {"2": 18}},
        {"time": 1796670399, "type": "segment_clean_start", "raw_type": 42, "values": {"2": 18, "421": 0, "3": 4, "4": 2, "5": 1, "6": 2, "422": 8}}
-      ]
+      ],
+      "cleaning": {
+       "mode": "vacuum",
+       "modes": ["vac_and_mop", "mop", "vacuum", "custom"],
+       "settings": [{"key": "fan", "current": 102, "options": [101, 102, 103, 104, 108]}, {"key": "passes", "current": null, "options": [1, 2]}],
+       "passes_stored": false,
+       "editable": true,
+       "rooms_take_passes": true
+      }
      }
     },
     {
@@ -2185,6 +2221,9 @@
     "sensor.demo_robot_total_cleaning_count": {"state": "214", "attributes": {"friendly_name": "Demo robot Total cleaning count"}},
     "sensor.demo_robot_total_cleaning_time": {"state": "186.0", "attributes": {"friendly_name": "Demo robot Total cleaning time", "unit_of_measurement": "h", "device_class": "duration"}},
     "sensor.demo_robot_vacuum_error": {"state": "none", "attributes": {"friendly_name": "Demo robot Vacuum error", "device_class": "enum"}},
+    "switch.demo_robot_dock_dust_emptying": {"state": "off", "attributes": {"friendly_name": "Demo robot Dock Dust emptying"}},
+    "switch.demo_robot_dock_mop_drying": {"state": "unknown", "attributes": {"friendly_name": "Demo robot Dock Mop drying"}},
+    "switch.demo_robot_dock_mop_washing": {"state": "off", "attributes": {"friendly_name": "Demo robot Dock Mop washing"}},
     "vacuum.demo_robot": {"state": "cleaning", "attributes": {"friendly_name": "Demo robot"}}
    },
    "pictures": {"image.demo_robot_downstairs": "map-1.png"},
@@ -2205,6 +2244,8 @@
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
       "obstacles": {"width": 736, "height": 496, "items": []},
+      "map_rooms_version": "893c526960b047fa",
+      "task_rooms": null,
       "events": [
        {"time": 1796667720, "type": "clean_start", "raw_type": 25, "values": {"8": 0}},
        {"time": 1796667720, "type": "clean_start", "raw_type": 25, "values": {"251": 2, "252": 3, "3": 4, "4": 2, "5": 1}},
@@ -2237,7 +2278,15 @@
        {"time": 1796670379, "type": "segment_enter", "raw_type": 41, "values": {"2": 18}},
        {"time": 1796670399, "type": "segment_clean_start", "raw_type": 42, "values": {"2": 18, "421": 0, "3": 4, "4": 2, "5": 1, "6": 2, "422": 8}},
        {"time": 1796671800, "type": "error", "raw_type": 31, "values": {"311": 39, "312": 0}}
-      ]
+      ],
+      "cleaning": {
+       "mode": "vacuum",
+       "modes": ["vac_and_mop", "mop", "vacuum", "custom"],
+       "settings": [{"key": "fan", "current": 102, "options": [101, 102, 103, 104, 108]}, {"key": "passes", "current": null, "options": [1, 2]}],
+       "passes_stored": false,
+       "editable": true,
+       "rooms_take_passes": true
+      }
      }
     }
    ]
@@ -2268,6 +2317,9 @@
     "sensor.demo_robot_total_cleaning_count": {"state": "215", "attributes": {"friendly_name": "Demo robot Total cleaning count"}},
     "sensor.demo_robot_total_cleaning_time": {"state": "186.923333333333", "attributes": {"friendly_name": "Demo robot Total cleaning time", "unit_of_measurement": "h", "device_class": "duration"}},
     "sensor.demo_robot_vacuum_error": {"state": "none", "attributes": {"friendly_name": "Demo robot Vacuum error", "device_class": "enum"}},
+    "switch.demo_robot_dock_dust_emptying": {"state": "off", "attributes": {"friendly_name": "Demo robot Dock Dust emptying"}},
+    "switch.demo_robot_dock_mop_drying": {"state": "unknown", "attributes": {"friendly_name": "Demo robot Dock Mop drying"}},
+    "switch.demo_robot_dock_mop_washing": {"state": "off", "attributes": {"friendly_name": "Demo robot Dock Mop washing"}},
     "vacuum.demo_robot": {"state": "docked", "attributes": {"friendly_name": "Demo robot"}}
    },
    "pictures": {"image.demo_robot_downstairs": "map-2.png"},
@@ -2374,6 +2426,8 @@
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
       "obstacles": {"width": 736, "height": 496, "items": []},
+      "map_rooms_version": "893c526960b047fa",
+      "task_rooms": null,
       "events": [
        {"time": 1796667720, "type": "clean_start", "raw_type": 25, "values": {"8": 0}},
        {"time": 1796667720, "type": "clean_start", "raw_type": 25, "values": {"251": 2, "252": 3, "3": 4, "4": 2, "5": 1}},
@@ -2418,7 +2472,15 @@
        {"time": 1796673222, "type": "mop_wash_end", "raw_type": 53, "values": {"531": 0}},
        {"time": 1796673222, "type": "task_end", "raw_type": 12, "values": {"121": 14}},
        {"time": 1796673222, "type": "state_change", "raw_type": 11, "values": {"111": 25, "112": 8, "1": 100, "113": 5}}
-      ]
+      ],
+      "cleaning": {
+       "mode": "vacuum",
+       "modes": ["vac_and_mop", "mop", "vacuum", "custom"],
+       "settings": [{"key": "fan", "current": 102, "options": [101, 102, 103, 104, 108]}, {"key": "passes", "current": null, "options": [1, 2]}],
+       "passes_stored": false,
+       "editable": true,
+       "rooms_take_passes": true
+      }
      }
     },
     {

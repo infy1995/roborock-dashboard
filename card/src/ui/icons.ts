@@ -8,11 +8,14 @@ import {
   mdiBatteryAlertVariantOutline,
   mdiBrush,
   mdiBrushVariant,
+  mdiCheck,
   mdiCheckCircleOutline,
+  mdiChevronDown,
   mdiChevronLeft,
   mdiChevronRight,
   mdiCircleSmall,
   mdiClose,
+  mdiCloseThick,
   mdiDeleteOutline,
   mdiEyeOutline,
   mdiFan,
@@ -26,17 +29,26 @@ import {
   mdiImageMultipleOutline,
   mdiInformationOutline,
   mdiMinus,
+  mdiPause,
+  mdiPencil,
   mdiPlay,
   mdiPlayCircleOutline,
   mdiPlus,
+  mdiRoutes,
+  mdiShapeRectanglePlus,
   mdiRobotVacuum,
   mdiSigma,
   mdiStar,
   mdiStarOutline,
+  mdiStop,
   mdiTimelineClockOutline,
   mdiTimerOutline,
   mdiTrayArrowUp,
+  mdiTuneVariant,
+  mdiVacuumOutline,
   mdiWater,
+  mdiWaterOutline,
+  mdiWeatherWindy,
   mdiWrenchOutline,
 } from '@mdi/js';
 
@@ -49,11 +61,15 @@ export const ICONS = {
   // What a clean has.
   currentClean: mdiPlayCircleOutline,
   start: mdiPlay,
+  pause: mdiPause,
   area: mdiFloorPlan,
   time: mdiTimerOutline,
   timeline: mdiTimelineClockOutline,
   mopWash: mdiWater,
   dustEmpty: mdiTrayArrowUp,
+  // The station's third action, and the Stop of each of its actions.
+  mopDry: mdiWeatherWindy,
+  stop: mdiStop,
   station: mdiHomeImportOutline,
   warning: mdiAlertOutline,
   // A specific case of a warning (FRONTEND rule 11), in the warning colour.
@@ -89,6 +105,22 @@ export const ICONS = {
   // previous photo), on to the next (a row that opens, the next photo).
   previous: mdiChevronLeft,
   next: mdiChevronRight,
+  // A setting row that is open: a tap closes its choice.
+  collapse: mdiChevronDown,
+  // The cleaning settings of the Clean section: the mode, the suction, the mop
+  // water (not a wash of the mop, `mopWash`), and the passes and the route.
+  cleaningMode: mdiTuneVariant,
+  suction: mdiVacuumOutline,
+  water: mdiWaterOutline,
+  route: mdiRoutes,
+  // A room chosen on the map (ui/room-choice.tsx): a check, never a number.
+  chosen: mdiCheck,
+  // The zones of a zone clean (ui/zone-editor.tsx): a new zone, the editing of the
+  // zones on a phone (full screen), and the removal of one zone, which is not the
+  // Close of a dialog.
+  addZone: mdiShapeRectanglePlus,
+  editZones: mdiPencil,
+  removeZone: mdiCloseThick,
 } as const satisfies Record<string, string>;
 
 /** What an icon can mean. */

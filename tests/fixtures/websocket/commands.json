@@ -55,9 +55,143 @@
       "type": "roborock_dashboard/obstacle_photo",
       "entity_id": "vacuum.robot",
       "uid": "00000000000000000001"
+    },
+    "control_set_setting": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_setting",
+      "setting": "fan",
+      "option": "102"
+    },
+    "control_set_mode": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_setting",
+      "setting": "mode",
+      "option": "vac_and_mop",
+      "last": { "fan": 103, "water": 230, "route": 304 }
+    },
+    "control_set_water": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_setting",
+      "setting": "water",
+      "option": "225"
+    },
+    "control_set_route": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_setting",
+      "setting": "route",
+      "option": "304"
+    },
+    "control_set_passes": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_setting",
+      "setting": "passes",
+      "option": "2"
+    },
+    "read_cleaning": {
+      "type": "roborock_dashboard/read_cleaning",
+      "entity_id": "vacuum.robot"
+    },
+    "map_rooms": {
+      "type": "roborock_dashboard/map_rooms",
+      "entity_id": "vacuum.robot"
+    },
+    "refresh": {
+      "type": "roborock_dashboard/refresh",
+      "entity_id": "vacuum.robot"
+    },
+    "control_rooms": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "rooms",
+      "map": 0,
+      "map_rooms_version": "208732d03d5584ab",
+      "segments": [17, 16],
+      "repeat": 1
+    },
+    "control_zones": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "zones",
+      "map": 0,
+      "map_rooms_version": "208732d03d5584ab",
+      "zones": [[0.1, 0.2, 0.4, 0.5], [0.5, 0.5, 1, 1]],
+      "repeat": 2
+    }
+  },
+  "answers": {
+    "control": {
+      "codes": ["ok", "not_allowed", "refused", "busy", "unavailable", "timeout", "partial", "failed"],
+      "reasons": [
+        "map_changed",
+        "not_offered",
+        "custom_per_room",
+        "robot_busy",
+        "too_many",
+        "too_small",
+        "outside_map"
+      ],
+      "examples": {
+        "ok": { "code": "ok" },
+        "not_allowed": { "code": "not_allowed" },
+        "refused": { "code": "refused", "reason": "robot_busy" },
+        "partial": { "code": "partial", "applied": ["fan"], "unconfirmed": ["water", "route"] }
+      }
+    },
+    "map_rooms": {
+      "example": {
+        "map": 0,
+        "version": "208732d03d5584ab",
+        "width": 8,
+        "height": 6,
+        "cells": "a13d2a2b3aca3b3ac2a2b3ac2a9",
+        "labels": [
+          { "id": 1, "x": 0.3125, "y": 0.5833 },
+          { "id": 2, "x": 0.6875, "y": 0.5833 },
+          { "id": 3, "x": 0.6875, "y": 0.25 }
+        ],
+        "frame": { "a": 400.0, "b": 0.0, "c": 250.0, "d": 0.0, "e": -300.0, "f": 400.0 }
+      },
+      "example_none": null
+    },
+    "refresh": {
+      "codes": ["ok", "busy", "unavailable"],
+      "examples": {
+        "ok": { "code": "ok" },
+        "busy": { "code": "busy" },
+        "unavailable": { "code": "unavailable" }
+      }
+    },
+    "read_cleaning": {
+      "reads": ["ok", "fresh", "not_needed", "busy", "unavailable", "timeout", "failed"],
+      "example": { "read": "not_needed", "cleaning": null },
+      "example_mode_unknown": {
+        "read": "fresh",
+        "cleaning": {
+          "mode": null,
+          "modes": ["smart_mode", "vac_then_mop", "vac_and_mop", "mop", "vacuum", "custom"],
+          "settings": [
+            { "key": "fan", "current": 104, "options": [101, 102, 103, 104] },
+            { "key": "water", "current": 225, "options": [221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250] },
+            { "key": "route", "current": 300, "options": [304, 300] },
+            { "key": "passes", "current": 1, "options": [] }
+          ],
+          "passes_stored": true,
+          "editable": true,
+          "rooms_take_passes": true
+        }
+      }
     }
   },
   "errors": {
+    "control": [],
+    "read_cleaning": [],
+    "refresh": [],
+    "map_rooms": ["not_found"],
     "record": ["not_found", "unavailable"],
     "record_map": ["busy", "not_found", "unavailable"],
     "photo_update": ["not_found", "unavailable"],

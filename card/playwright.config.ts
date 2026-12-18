@@ -8,7 +8,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  reporter: [['list'], ['html', { open: 'never' }]],
+  // The junit file is what CI turns into the job summary (scripts/test_summary.py).
+  reporter: [['list'], ['html', { open: 'never' }], ['junit', { outputFile: 'junit-e2e.xml' }]],
   use: {
     baseURL: 'http://127.0.0.1:5180',
     locale: 'en-GB',

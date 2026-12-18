@@ -10,16 +10,48 @@ examples where they are made (test_websocket*.py).
 
 from __future__ import annotations
 
+import dataclasses
 import json
+import math
+from collections.abc import Mapping
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, get_args
 
+import probatio
 import pytest
 from homeassistant.core import HomeAssistant
 
+from custom_components.roborock_dashboard import control
 from custom_components.roborock_dashboard.const import MAX_RETENTION
-from custom_components.roborock_dashboard.manager import PastMapStatus, PhotoError
+from custom_components.roborock_dashboard.control import (
+    CommandRule,
+    ControlCode,
+    ControlRefused,
+    ControlResult,
+    RefusalReason,
+)
+from custom_components.roborock_dashboard.manager import (
+    PastMapStatus,
+    PhotoError,
+    SequenceRead,
+    StateRefresh,
+    async_get_managers,
+)
+from custom_components.roborock_dashboard.parsing import read_map_rooms
+from custom_components.roborock_dashboard.parsing.clean_modes import (
+    get_cleaning_settings,
+)
+from custom_components.roborock_dashboard.source import NO_MAP
+from custom_components.roborock_dashboard.websocket import (
+    CONTROL_FIELDS,
+    cleaning_payload,
+    map_rooms_payload,
+)
 from tests.integration.test_websocket import _setup
+from tests.json_helpers import as_json
+from tests.parsing.test_clean_modes import SAROS_10R
+from tests.parsing.test_map_rooms import expand, the_file
 
 COMMANDS = json.loads(
     (Path(__file__).parents[1] / "fixtures" / "websocket" / "commands.json").read_text(
@@ -73,6 +105,44 @@ async def test_every_request_of_the_card_is_accepted(
         ("photo_update", {"uid": "0000000000000000000g"}),
         ("photo_delete", {"uid": "00000000000000000001" * 2}),
         ("obstacle_photo", {"uid": None}),
+        ("control_set_setting", {"action": "app_stop"}),
+        ("control_set_setting", {"setting": "speed"}),
+        ("control_set_setting", {"option": ""}),
+        ("control_set_setting", {"option": 102}),
+        ("control_set_setting", {"segments": [16]}),
+        ("control_set_mode", {"last": {"fan": 100}}),
+        ("control_set_mode", {"last": {"water": 251}}),
+        ("control_set_mode", {"last": {"route": 307}}),
+        ("control_set_mode", {"last": {"route": "300"}}),
+        ("control_set_mode", {"last": {"route": True}}),
+        ("control_set_mode", {"last": {"passes": 2}}),
+        ("control_set_mode", {"last": [102, 235, 300]}),
+        ("read_cleaning", {"option": "fan"}),
+        ("refresh", {"option": "fan"}),
+        ("control_rooms", {"segments": []}),
+        ("control_rooms", {"segments": list(range(1, 34))}),
+        ("control_rooms", {"segments": [33]}),
+        ("control_rooms", {"segments": [0]}),
+        ("control_rooms", {"segments": [16, 16]}),
+        ("control_rooms", {"segments": [True]}),
+        ("control_rooms", {"segments": ["16"]}),
+        ("control_rooms", {"repeat": 0}),
+        ("control_rooms", {"repeat": 4}),
+        ("control_rooms", {"map": -1}),
+        ("control_rooms", {"map": 1.0}),
+        ("control_rooms", {"map_rooms_version": "32B07B7266444E80"}),
+        ("control_rooms", {"map_rooms_version": "32b07b7266444e8"}),
+        ("control_rooms", {"map_rooms_version": None}),
+        ("control_rooms", {"option": "balanced"}),
+        ("control_zones", {"zones": []}),
+        ("control_zones", {"zones": [[0.1, 0.2, 0.4, 0.5]] * 6}),
+        ("control_zones", {"zones": [[0.1, 0.2, 0.4]]}),
+        ("control_zones", {"zones": [[0.1, 0.2, 0.4, 1.5]]}),
+        ("control_zones", {"zones": [[0.1, 0.2, 0.4, -0.1]]}),
+        ("control_zones", {"zones": [[0.1, 0.2, 0.4, True]]}),
+        ("control_zones", {"zones": [[0.1, 0.2, 0.4, "0.5"]]}),
+        ("control_zones", {"repeat": 4}),
+        ("control_zones", {"map_rooms_version": None}),
     ],
 )
 async def test_a_request_beyond_the_contract_is_refused(
@@ -100,7 +170,254 @@ def test_the_codes_of_a_photo_refusal_are_the_listed_ones() -> None:
     assert sorted(get_args(PhotoError.__value__)) == sorted(ERRORS["obstacle_photo"])
 
 
+def test_the_answers_of_a_control_are_the_listed_ones() -> None:
+    """Every answer of a control is a result with its code, never an error."""
+    answers = COMMANDS["answers"]["control"]
+    assert answers["codes"] == list(get_args(ControlCode.__value__))
+    assert answers["reasons"] == list(get_args(RefusalReason.__value__))
+    assert ERRORS["control"] == []
+    for code, example in answers["examples"].items():
+        assert example["code"] == code
+        reason = example.get("reason")
+        assert (
+            ControlResult(
+                code,
+                reason,
+                tuple(example.get("applied", ())),
+                tuple(example.get("unconfirmed", ())),
+            ).payload()
+            == example
+        )
+
+
+@pytest.mark.parametrize(
+    ("name", "example"),
+    [
+        # The mocked core status of the test vacuum has no suction in the mocked
+        # status: the settings are refused (robot_busy), nothing is written.
+        ("control_set_setting", {"code": "refused", "reason": "robot_busy"}),
+        ("control_set_mode", {"code": "refused", "reason": "robot_busy"}),
+        # A room or zone clean too: without a suction the robot's mode cannot be
+        # told.
+        ("control_rooms", {"code": "refused", "reason": "robot_busy"}),
+        ("control_zones", {"code": "refused", "reason": "robot_busy"}),
+    ],
+)
+async def test_a_control_of_the_card_writes_nothing_here(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_ws_client,
+    name: str,
+    example: dict[str, str],
+) -> None:
+    core, _, (entity,) = await _setup(hass, make_roborock_entry, "a")
+    client = await hass_ws_client(hass)
+    send = core.runtime_data.v1[0].properties_api.command.send
+
+    answer = await _send(client, REQUESTS[name], entity)
+
+    assert answer["result"] == example
+    # Reads of ours may go meanwhile; nothing that writes.
+    writes = [
+        call.args[0]
+        for call in send.call_args_list
+        if not str(call.args[0]).startswith("get_")
+    ]
+    assert writes == []
+
+
+async def test_a_control_of_no_vacuum_is_unavailable(
+    hass: HomeAssistant, make_roborock_entry, hass_ws_client
+) -> None:
+    await _setup(hass, make_roborock_entry, "a")
+    client = await hass_ws_client(hass)
+
+    answer = await _send(client, REQUESTS["control_rooms"], "vacuum.nothing")
+
+    assert answer["result"] == {"code": "unavailable"}
+
+
+async def test_a_control_answers_with_the_rule_s_outcome(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_ws_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With a stub rule: the fields of the action reach it as the card sent them."""
+    core, _, (entity,) = await _setup(hass, make_roborock_entry, "a")
+    seen: list[dict[str, object]] = []
+
+    def refuse(_context: object, data: Mapping[str, object]) -> list[Any]:
+        seen.append(dict(data))
+        raise ControlRefused("robot_busy")
+
+    rule = CommandRule("zones", frozenset({"app_zoned_clean"}), refuse)
+    monkeypatch.setattr(control, "COMMANDS", MappingProxyType({"zones": rule}))
+    client = await hass_ws_client(hass)
+
+    answer = await _send(client, REQUESTS["control_zones"], entity)
+
+    assert answer["result"] == COMMANDS["answers"]["control"]["examples"]["refused"]
+    request = REQUESTS["control_zones"]
+    assert seen == [
+        {key: request[key] for key in ("map", "map_rooms_version", "zones", "repeat")}
+    ]
+    send = core.runtime_data.v1[0].properties_api.command.send
+    assert [
+        c.args[0] for c in send.call_args_list if c.args[0] == "app_zoned_clean"
+    ] == []
+
+
+# The bounds of each action, at their limits.
+SETTING = {"setting": "fan", "option": "balanced"}
+ROOMS = {
+    "map": 0,
+    "map_rooms_version": "0123456789abcdef",
+    "segments": [16],
+    "repeat": 1,
+}
+ZONES = {
+    "map": 0,
+    "map_rooms_version": "0123456789abcdef",
+    "zones": [[0.1, 0.2, 0.4, 0.5]],
+    "repeat": 1,
+}
+
+
+@pytest.mark.parametrize(
+    ("action", "fields"),
+    [
+        ("set_setting", SETTING | {"option": "x" * 64}),
+        ("set_setting", SETTING | {"setting": "passes", "option": "2"}),
+        ("rooms", ROOMS | {"segments": list(range(32, 0, -1))}),
+        ("rooms", ROOMS | {"map": NO_MAP - 1, "repeat": 3}),
+        ("zones", ZONES | {"zones": [[0, 0, 1, 1]] * 5, "repeat": 3}),
+        # Geometry is the rows' to check (too_small, outside_map), not the schema's.
+        ("zones", ZONES | {"zones": [[0.5, 0.5, 0.5, 0.5], [0.9, 0.9, 0.1, 0.1]]}),
+    ],
+)
+def test_the_schema_takes_each_action_up_to_its_limits(
+    action: str, fields: dict[str, Any]
+) -> None:
+    assert CONTROL_FIELDS[action](fields) == {
+        key: ([[float(x) for x in zone] for zone in value] if key == "zones" else value)
+        for key, value in fields.items()
+    }
+
+
+@pytest.mark.parametrize(
+    ("action", "fields"),
+    [
+        ("set_setting", SETTING | {"option": "x" * 65}),
+        ("set_setting", SETTING | {"extra": 1}),
+        ("rooms", ROOMS | {"map": NO_MAP}),
+        ("rooms", ROOMS | {"map": 2**31}),
+        ("rooms", ROOMS | {"segments": list(range(1, 34))}),
+        ("rooms", ROOMS | {"extra": 1}),
+        # The grid the rooms were chosen on is required.
+        ("rooms", {key: v for key, v in ROOMS.items() if key != "map_rooms_version"}),
+        ("zones", ZONES | {"zones": [[0.1, 0.2, 0.4, math.nan]]}),
+        ("zones", ZONES | {"zones": [[0.1, 0.2, 0.4, math.inf]]}),
+        ("zones", ZONES | {"zones": [[0, 0, 1, 1]] * 6}),
+        ("zones", ZONES | {"segments": [16]}),
+        # The grid the zones were drawn on is required.
+        ("zones", {key: v for key, v in ZONES.items() if key != "map_rooms_version"}),
+    ],
+)
+def test_the_schema_refuses_each_action_beyond_its_limits(
+    action: str, fields: dict[str, Any]
+) -> None:
+    with pytest.raises(probatio.Invalid):
+        CONTROL_FIELDS[action](fields)
+
+
 def test_the_codes_of_a_map_refusal_are_the_listed_ones() -> None:
     """A busy robot and a vacuum that is not loaded; the rest is a status."""
     assert ERRORS["record_map"] == ["busy", "not_found", "unavailable"]
     assert set(get_args(PastMapStatus.__value__)) >= {"busy"}
+
+
+def test_the_answers_of_a_cleaning_read_are_the_listed_ones() -> None:
+    assert COMMANDS["answers"]["read_cleaning"]["reads"] == list(
+        get_args(SequenceRead.__value__)
+    )
+    assert ERRORS["read_cleaning"] == []
+
+
+def test_the_cleaning_example_of_an_unknown_mode_is_what_the_integration_builds() -> (
+    None
+):
+    example = COMMANDS["answers"]["read_cleaning"]["example_mode_unknown"]
+    shown = get_cleaning_settings(
+        SAROS_10R,
+        "",
+        fan_power=104,
+        water_box_mode=225,
+        mop_mode=300,
+        repeat=1,
+        seq_type=None,
+    )
+
+    assert shown is not None
+    # The Saros 10R takes passes with a room clean (feature 114).
+    shown = dataclasses.replace(shown, rooms_take_passes=True)
+    assert cleaning_payload(shown) == example["cleaning"]
+
+
+def test_the_answers_of_a_refresh_are_the_listed_ones() -> None:
+    answers = COMMANDS["answers"]["refresh"]
+    assert answers["codes"] == list(get_args(StateRefresh.__value__))
+    assert list(answers["examples"]) == answers["codes"]
+    assert ERRORS["refresh"] == []
+
+
+async def test_a_refresh_answers_as_the_examples(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_ws_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _core, _, (entity,) = await _setup(hass, make_roborock_entry, "a")
+    client = await hass_ws_client(hass)
+    examples = COMMANDS["answers"]["refresh"]["examples"]
+    # The test vacuum holds no maps; a refresh needs core to hold every one.
+    manager = async_get_managers(hass)[0]
+    monkeypatch.setattr(manager.source, "core_holds_every_map", lambda: True)
+
+    first = await _send(client, REQUESTS["refresh"], entity)
+    second = await _send(client, REQUESTS["refresh"], entity)
+    nothing = await _send(client, REQUESTS["refresh"], "vacuum.nothing")
+
+    assert first["result"] == examples["ok"]
+    assert second["result"] == examples["busy"]
+    assert nothing["result"] == examples["unavailable"]
+
+
+async def test_a_cleaning_read_answers_as_the_example(
+    hass: HomeAssistant, make_roborock_entry, hass_ws_client
+) -> None:
+    core, _, (entity,) = await _setup(hass, make_roborock_entry, "a")
+    client = await hass_ws_client(hass)
+    send = core.runtime_data.v1[0].properties_api.command.send
+    before = len(send.call_args_list)
+
+    answer = await _send(client, REQUESTS["read_cleaning"], entity)
+    nothing = await _send(client, REQUESTS["read_cleaning"], "vacuum.nothing")
+
+    # The test vacuum has no vac then mop: nothing is asked.
+    assert answer["result"] == COMMANDS["answers"]["read_cleaning"]["example"]
+    assert nothing["result"] == {"read": "unavailable", "cleaning": None}
+    assert len(send.call_args_list) == before
+
+
+def test_the_example_of_the_rooms_is_what_the_integration_builds() -> None:
+    example = COMMANDS["answers"]["map_rooms"]["example"]
+
+    built = map_rooms_payload(read_map_rooms(the_file(), example["map"]))
+
+    assert as_json(built) == as_json(example)
+    assert COMMANDS["answers"]["map_rooms"]["example_none"] is None
+    assert ERRORS["map_rooms"] == ["not_found"]
+    # Fractions of the picture and cells: what the card reads them by.
+    assert len(expand(example["cells"])) == example["width"] * example["height"]
+    assert {label["id"] for label in example["labels"]} <= set(expand(example["cells"]))

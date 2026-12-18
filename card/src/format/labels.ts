@@ -1,6 +1,6 @@
 // The texts of rooms, errors and timeline steps. A code without a text is shown
 // as its number.
-import type { TimelineEvent } from '../data/types';
+import type { LivePayload, TimelineEvent } from '../data/types';
 import { hasMessage, type Translate } from '../i18n';
 // The names of python-roborock's `RoborockErrorCode`, keyed by code.
 import errorCodes from './error_codes.json';
@@ -55,6 +55,22 @@ export function withAreaNames(
       : t('format.area');
   }
   return names;
+}
+
+/**
+ * What the clean that runs works on now, from the room of its current step: a
+ * zone (a zone clean has no room to name) or the name of the room, else neither.
+ * The headline of "This clean" and the state pill both say it, so they agree.
+ */
+export function cleanTarget(
+  live: Pick<LivePayload, 'room_id' | 'rooms' | 'events'>,
+  t: Translate,
+): { zone: boolean; room: string | null } {
+  const rooms = withAreaNames(live.rooms, live.events, t);
+  if (live.room_id !== null && isArea(live.room_id, live.rooms)) {
+    return { zone: true, room: null };
+  }
+  return { zone: false, room: roomName(live.room_id, rooms, t) };
 }
 
 export function errorName(code: number, t: Translate): string {
@@ -203,12 +219,23 @@ const WATER_RANGE_NAMES = [
   'water_range.7',
 ] as const;
 
-/** The mop water of a room: a level of the slider, else the value's name or number. */
+/** Whether a water value is a level of the robot's slider (the code less 200). */
+export function isWaterLevel(value: number): boolean {
+  return Number.isInteger(value) && value >= FIRST_WATER_VALUE && value <= LAST_WATER_VALUE;
+}
+
+/** The step of the slider a water level is (1 to 30). */
+export const waterStep = (value: number): number => value - WATER_VALUE_OFFSET;
+
+/**
+ * The mop water: a level of the slider by its range name and step ("low, 5", as
+ * the setting rows word it too), else the value's name or number.
+ */
 export function waterText(value: number, t: Translate): string {
-  if (!Number.isInteger(value) || value < FIRST_WATER_VALUE || value > LAST_WATER_VALUE) {
+  if (!isWaterLevel(value)) {
     return valueText('water', value, t);
   }
-  const level = value - WATER_VALUE_OFFSET;
+  const level = waterStep(value);
   const range = WATER_RANGE_ENDS.findIndex((end) => level <= end);
   return t('format.water_level', { level, name: t(WATER_RANGE_NAMES[range]) });
 }

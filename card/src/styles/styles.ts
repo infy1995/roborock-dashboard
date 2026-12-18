@@ -124,7 +124,9 @@ header {
   font-weight: 500;
 }
 /* The word that only assistive technology reads. */
-.visually-hidden {
+.visually-hidden,
+:is(.narrow, .split) .part-controls > .section-head,
+:is(.narrow, .split) .control-dock .control-label {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -515,10 +517,10 @@ ol, ul {
   padding: 8px;
   border-radius: 8px;
 }
-.cleans .record[aria-current], .photo-filter[aria-pressed='true'] {
+.cleans .record[aria-current], .photo-filter[aria-pressed='true'], .station-action.station-stop {
   background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-section));
 }
-.cleans .record[aria-current] time, .photo-filter[aria-pressed='true'],
+.cleans .record[aria-current] time, .photo-filter[aria-pressed='true'], .station-action.station-stop,
 .photo-filter[aria-pressed='true'] .photo-filter-count {
   color: var(--rr-primary-ink-strong);
 }
@@ -710,6 +712,10 @@ dt {
    are. No \`will-change\`, which would draw the enlarged picture blurred. */
 .map-zoom {
   transform-origin: 0 0;
+  /* The stacking context of the picture and the layer over it: the blend of
+     .map-rooms-dim stays inside it, and so do the ranks of the pins, under the
+     buttons of the map (.map-whole). */
+  isolation: isolate;
 }
 /* The picture of the whole map keeps the round corners; zoomed, it fills the
    view, which clips it with its own. */
@@ -731,8 +737,8 @@ dt {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  /* The ranks of its pins count only among them, under the buttons of the map. */
-  isolation: isolate;
+  /* Not isolated from the picture: the saturation blend of .map-rooms-dim
+     reaches it. The stacking context is .map-zoom's. */
 }
 /* The layer of the buttons: the full box the view holds the map in, which the
    whole map is drawn ${INSET} of (the formula of .map-zoom's without that
@@ -804,22 +810,32 @@ dt {
    the count grow with it. Filled with the colour of its kind in every theme, with
    a white outline and glyph; several in one are in the primary colour and
    counted. */
-.map-pin {
+/* A spot of the picture on the layer over it, a pin or a room's name
+   (spotStyle of ui/map-picture.tsx): --x and --y are fractions of the picture,
+   placed in its box as the picture is; as large at any zoom (it undoes the zoom
+   of its layer around --spot-y of its height, the middle by default); it takes
+   its own taps. */
+.map-spot {
   position: absolute;
-  /* --x and --y are fractions of the picture, placed in its box as the picture is. */
   left: calc(var(--img-left, 0%) + var(--img-width, 100%) * var(--x));
-  top: calc(var(--img-top, 0%) + var(--img-height, 100%) * var(--y));
+  /* --spot-dy: a name that stands clear of a pin (room-choice.tsx: clearOfPins). */
+  top: calc(var(--img-top, 0%) + var(--img-height, 100%) * var(--y) + var(--spot-dy, 0px));
   box-sizing: border-box;
+  transform: translate(-50%, calc(-1 * var(--spot-y, 50%))) scale(var(--unzoom, 1));
+  transform-origin: 50% var(--spot-y, 50%);
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+.map-pin {
+  /* Its tip is the spot. */
+  --spot-y: 100%;
   width: var(--pin, 32px);
   height: calc(var(--pin, 32px) * 42 / 32);
   min-height: 0;
   padding: 0;
-  transform: translate(-50%, -100%) scale(var(--unzoom, 1));
-  transform-origin: 50% 100%;
-  /* The lower ones over those above them (obstacles.tsx counts it). */
-  z-index: var(--rank, 0);
-  pointer-events: auto;
-  -webkit-tap-highlight-color: transparent;
+  /* The lower ones over those above them (obstacles.tsx counts it), and every
+     one over the rooms' names, so that a pin takes its tap first. */
+  z-index: calc(1 + var(--rank, 0));
 }
 .map-pin svg {
   display: block;
@@ -863,6 +879,358 @@ dt {
 .map-pin:focus-visible .pin-focus {
   display: inline;
 }
+/* The names of the rooms on the map (ui/room-choice.tsx), under the pins, and in
+   Rooms the rooms not chosen dimmed by a picture of one pixel per cell of the
+   grid, stretched over the map's picture without smoothing. A name is at the place
+   the integration gives (the room's most inner point), as large at any zoom as the
+   pins: a button in Rooms, plain text elsewhere (.read). A chosen room has a check
+   in the primary colour before its name, never a number; while some are chosen,
+   or on the rooms a running clean leaves dimmed, the names of the others are
+   grey. The focus rings a button as it rings a pin. */
+/* The box of the picture (.map), stretched: the grid spans the picture. */
+.map-rooms-dim,
+.map-rooms-shade {
+  object-fit: fill;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+/* A room not chosen loses the colour of the picture (a saturation blend of the
+   grey mask) and is darkened lightly, so that the robot, its trail and the pins
+   stay visible. */
+.map-rooms-dim {
+  mix-blend-mode: saturation;
+}
+/* The mask's pixels are already about 0.82 opaque (alpha 210 of 255, dimMask),
+   so 0.38 here leaves about 0.31 of dark, as the boards draw it (opacity .31). */
+.map-rooms-shade {
+  opacity: 0.38;
+}
+/* The room the robot is in during a room clean (room-choice.tsx: TaskRoomLayer):
+   its outer outline (no ring round a hole in it) in white over a near-black
+   halo, as now-cleaning-rooms-wide rings it: colours that core's rooms and paths do not use
+   (its paths are light blue, its rooms pastel), so the ring never merges with a
+   path in a narrow room; the halo stands 3:1 and more against the lit rooms and
+   the white line against the dimmed ones, in both themes (the map's colours are
+   the same in both). It is the same width on screen at every size of the map: the stroke does
+   not scale with the grid's units (vector-effect), and the zoom, a transform of
+   an ancestor, is undone by the inverse zoom of the layer (--unzoom of
+   .map-over), as the pins undo it. */
+.map-room-ring {
+  overflow: visible;
+  pointer-events: none;
+}
+.map-room-ring path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: square;
+  stroke-linejoin: round;
+}
+.map-room-ring-halo {
+  stroke: #0b0b0b;
+  stroke-width: calc(7px * var(--unzoom, 1));
+}
+.map-room-ring-line {
+  stroke: #fff;
+  stroke-width: calc(3px * var(--unzoom, 1));
+}
+/* A name is at most --name-width wide (room-choice.tsx: nameWidths keeps it from
+   the next name on its line) and cut with an ellipsis; its label is whole. */
+.map-room {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: var(--name-width, none);
+  /* What does not fit (the check of a name cut to almost nothing) is cut too,
+     never drawn over the next name. */
+  overflow: hidden;
+  min-height: var(--name-height, 28px);
+  /* Never wider than the width it is given, also one under its padding. */
+  padding: 2px min(6px, calc(var(--name-width, 12px) / 2));
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.85), 0 1px 2px rgba(0, 0, 0, 0.85);
+  cursor: pointer;
+}
+.map-room-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* On a phone, where the map is narrow, the names are smaller, as the phone's
+   board draws them. */
+:is(.narrow, .split) .map-room {
+  padding: 2px min(4px, calc(var(--name-width, 8px) / 2));
+  font-size: 12px;
+}
+.map-room.dim {
+  color: #bdbdbd;
+}
+.map-room[aria-disabled='true'] {
+  cursor: default;
+}
+/* The name of a room outside Rooms: the same text, plain: no tap, no focus, so
+   a tap on the map goes through it. */
+.map-room.read {
+  pointer-events: none;
+  cursor: default;
+}
+.map-room-check {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--primary-color);
+  color: #0b0b0b;
+}
+/* Not raised over the pins: they keep their taps. */
+.map-room:focus-visible {
+  outline: 3px solid var(--primary-color);
+  outline-offset: 1px;
+}
+/* A short line over the top left corner of the map, as the boards draw "Tap
+   rooms to choose them"; it takes no tap. */
+.map-hint {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  box-sizing: border-box;
+  max-width: calc(100% - 16px);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--rr-section) 92%, transparent);
+  color: var(--primary-text-color);
+  font-size: 13px;
+  pointer-events: none;
+}
+/* The buttons of the map's lower left corner (MapPicture's tools): Add zone and,
+   on a phone, Edit zones (ui/zone-editor.tsx). A pill of the controls on the
+   section's colour at 92%, as the zoom buttons' pill, 40px high (44px on a
+   phone, as the board draws it); it takes its own taps. */
+.map-tools {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+  cursor: default;
+}
+.map-tool {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--rr-section) 92%, transparent);
+  color: var(--primary-text-color);
+}
+:is(.narrow, .split) .map-tool {
+  min-height: 44px;
+}
+.map-tool[aria-disabled="true"] {
+  color: var(--disabled-text-color, var(--secondary-text-color));
+}
+/* The zones of a zone clean (ui/zone-editor.tsx), in the layer a zoom moves: the
+   layer has the box of the whole map and takes a press only while the zones are
+   edited (.editing), where the mouse and one finger draw instead of moving the map
+   or the page (touch-action). A zone is a dashed box of the primary colour over a
+   tint of it, placed by the picture's box as a spot is (--x1 to --y2 are fractions
+   of the picture); its line, its number, its size, its handles and its × keep
+   their size on screen at any zoom (--unzoom). A zone the integration would refuse
+   is drawn in the warning colour. */
+.zone-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.zone-layer.editing {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+.map-zone {
+  position: absolute;
+  left: calc(var(--img-left, 0%) + var(--img-width, 100%) * var(--x1));
+  top: calc(var(--img-top, 0%) + var(--img-height, 100%) * var(--y1));
+  width: calc(var(--img-width, 100%) * (var(--x2) - var(--x1)));
+  height: calc(var(--img-height, 100%) * (var(--y2) - var(--y1)));
+  box-sizing: border-box;
+  border: calc(3px * var(--unzoom, 1)) dashed var(--primary-color);
+  background: color-mix(in srgb, var(--primary-color) 22%, transparent);
+  --zone-ink: var(--primary-color);
+}
+.map-zone.invalid {
+  border-color: var(--warning-color, #ffa600);
+  background: color-mix(in srgb, var(--warning-color, #ffa600) 22%, transparent);
+  --zone-ink: var(--warning-color, #ffa600);
+}
+.zone-layer.editing .map-zone {
+  cursor: move;
+}
+.map-zone:focus-visible {
+  outline: calc(3px * var(--unzoom, 1)) solid var(--primary-color);
+  outline-offset: calc(3px * var(--unzoom, 1));
+}
+/* The number and the size at the zone's upper left corner, as the boards draw them. */
+.zone-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  transform: scale(var(--unzoom, 1));
+  transform-origin: 0 0;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.zone-number {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--zone-ink);
+  color: #0b0b0b;
+  font-size: 15px;
+  font-weight: 700;
+}
+.zone-size {
+  color: #fff;
+  font-size: 13px;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.85), 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+/* A corner's handle: a white dot ringed in the zone's colour, 14px, in a target
+   of 40px (FRONTEND: tap targets), centred on the corner. */
+.zone-handle {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  transform: translate(-50%, -50%) scale(var(--unzoom, 1));
+  touch-action: none;
+}
+.zone-handle::after {
+  content: '';
+  position: absolute;
+  inset: 13px;
+  box-sizing: border-box;
+  border: 3px solid var(--zone-ink);
+  border-radius: 50%;
+  background: #fff;
+}
+.zone-handle[data-corner^='n'] {
+  top: 0;
+}
+.zone-handle[data-corner^='s'] {
+  top: 100%;
+}
+.zone-handle[data-corner$='w'] {
+  left: 0;
+}
+.zone-handle[data-corner$='e'] {
+  left: 100%;
+}
+.zone-handle[data-corner='nw'], .zone-handle[data-corner='se'] {
+  cursor: nwse-resize;
+}
+.zone-handle[data-corner='ne'], .zone-handle[data-corner='sw'] {
+  cursor: nesw-resize;
+}
+/* The × above the zone's upper right corner, clear of its handle: a dark disc of
+   26px in a target of 40px. */
+.zone-remove-place {
+  position: absolute;
+  left: 100%;
+  top: 0;
+  transform: translate(-50%, -50%) scale(var(--unzoom, 1)) translateY(-30px);
+}
+.zone-remove.icon-button {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  background: none;
+  color: #e1e1e1;
+  cursor: pointer;
+}
+.zone-remove.icon-button::before {
+  content: '';
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  border: 1.5px solid #5f5f5f;
+  border-radius: 50%;
+  background: #1c1c1c;
+}
+.zone-remove .icon {
+  position: relative;
+  width: 16px;
+  height: 16px;
+}
+.zone-remove:focus-visible {
+  outline: 3px solid var(--primary-color);
+  outline-offset: -4px;
+}
+/* The zones full screen on a phone (ZonesDialog, now-zones-fullscreen-phone): the
+   one modal of the card over the whole window, its head (Close, the count, Done),
+   the map in all the height left, and the note under it. */
+dialog.zones-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  overflow: hidden;
+}
+.zones-full {
+  box-sizing: border-box;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 0 max(16px, env(safe-area-inset-bottom));
+}
+/* Its head is the sheet's (.sheet-head and its h2), inset from the window's edges. */
+.zones-head {
+  padding: 0 12px;
+}
+.zones-done {
+  height: 40px;
+  padding: 0 16px;
+}
+/* The view fills all the height left, as a fixed view's does, and the map in it
+   is as large as that holds; the hint and the buttons stand at its corners. */
+.zones-map {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.zones-map > .map-frame {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  container-type: size;
+}
+.zones-map .map-view {
+  height: 100cqh;
+  aspect-ratio: auto;
+  max-height: none;
+  border-radius: 0;
+}
+.zones-note {
+  margin: 0;
+  padding: 0 16px;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
 /* The photo viewer (ui/media-viewer.tsx), over the card a modal dialog with
    styles of its own: the forms of the card do not reach it. Where the window is
    small (600px wide or 500px high) it fills it, with "Back" on top; otherwise
@@ -871,29 +1239,33 @@ dt {
    window the dialog is the one box that scrolls; nothing inside it does. Inline
    (beside the grid of Photos) it is the same viewer on the surface of its zone,
    without a box of its own. */
-dialog.media-viewer {
+/* The one modal of the card (ui/dialog.tsx): its box on the card's surface, the
+   one box that scrolls, with the dimmed page behind it and the fade of a box that
+   scrolls (as the zones'), here for the dialog, which is outside the zones. The
+   viewer and the settings sheet add their place and size. */
+dialog.modal-dialog {
   box-sizing: border-box;
-  width: min(56rem, calc(100vw - 48px));
   max-width: none;
-  max-height: calc(100dvh - 48px);
   padding: 0;
   border: 0;
-  border-radius: 12px;
   background: var(--card-background-color);
   color: var(--primary-text-color);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
   overflow: auto;
   overscroll-behavior: contain;
 }
-.media-viewer::backdrop {
+.modal-dialog::backdrop {
   background: rgba(0, 0, 0, 0.55);
 }
-/* The fade of a box that scrolls (as the zones'), here for the dialog, which is
-   outside the zones. */
-.media-viewer[data-scroll-name][data-more] {
+.modal-dialog[data-scroll-name][data-more] {
   ${FADE}
 }
-.viewer {
+dialog.media-viewer {
+  width: min(56rem, calc(100vw - 48px));
+  max-height: calc(100dvh - 48px);
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+}
+.viewer, .sheet {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -903,7 +1275,7 @@ dialog > .viewer {
   min-height: 100%;
   padding: 16px;
 }
-.viewer-head {
+.viewer-head, .sheet-head {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -912,7 +1284,7 @@ dialog > .viewer {
   flex: 1;
   min-width: 0;
 }
-.viewer-title h2 {
+.viewer-title h2, .sheet-head h2 {
   margin: 0;
   font-size: 16px;
   font-weight: 500;
@@ -1065,7 +1437,7 @@ dialog > .viewer {
 }
 /* The filters of Photos on a phone are pills too, the small variant
    (photos-phone): 13px, 14px at the sides, 6px between name and count. */
-.pill, :is(.narrow, .split) .photo-filter {
+.pill, :is(.narrow, .split) .photo-filter, .control {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1217,16 +1589,16 @@ dialog > .viewer {
   margin-inline: auto;
 }
 /* A warning: its icon (the ink of the warning) and its text, in the strong ink. */
-.now-warnings li {
+.now-warnings li, .sheet-notice li {
   display: flex;
   align-items: flex-start;
   gap: 10px;
   line-height: 20px;
 }
-.now-warnings li + li {
+.now-warnings li + li, .sheet-notice li + li {
   margin-top: 4px;
 }
-.now-warnings li > .icon {
+.now-warnings li > .icon, .sheet-notice li > .icon {
   flex: none;
   color: var(--rr-warning-ink);
 }
@@ -1700,6 +2072,9 @@ dialog > .viewer {
 :is(.narrow, .split) .zones .zone-stage > * {
   order: 1;
 }
+:is(.narrow, .split) .zones :is(.part-controls, .part-settings) {
+  order: 2;
+}
 :is(.narrow, .split) .zones .part-this-clean {
   order: 2;
 }
@@ -1721,6 +2096,479 @@ dialog > .viewer {
 :is(.narrow, .split) .zones .part-totals {
   order: 8;
 }
+/* The Clean section: the buttons that start, pause, resume and send the vacuum
+   to the dock. A button is never \`disabled\` (that would take its focus away),
+   so the stylesheet draws \`aria-disabled\`, and \`aria-busy\` for the one whose call
+   waits. In List the buttons are stacked, 48px and 44px high; on a phone they
+   are a row of 52px under the map, with To the dock a round icon beside Clean. */
+.control-row {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* The box of a pill (see \`.pill\`), centred, with 12px at both sides. */
+.control {
+  justify-content: center;
+  padding: 0 12px;
+  text-align: center;
+}
+/* The note of a section where nothing can start. */
+.control-note {
+  margin: 0;
+  color: var(--secondary-text-color);
+}
+.control-main {
+  height: 48px;
+  border-color: transparent;
+  background: var(--primary-color);
+  color: #0b0b0b;
+  font-weight: 500;
+}
+/* The pill's own 1px divider border. */
+.control-secondary {
+  height: 44px;
+  color: var(--primary-text-color);
+}
+.control[aria-disabled="true"] {
+  cursor: default;
+}
+.control-main[aria-disabled="true"] {
+  background: var(--rr-tile);
+  color: var(--disabled-text-color, var(--secondary-text-color));
+}
+.control-secondary[aria-disabled="true"] {
+  color: var(--disabled-text-color, var(--secondary-text-color));
+}
+/* What waits keeps its look, the same ink on the same solid fill (4.5:1; it also
+   carries aria-disabled, which this overrides), with a ring that turns. */
+.control-main[aria-busy="true"] {
+  background: var(--primary-color);
+  color: #0b0b0b;
+}
+.control-spinner {
+  animation: control-turn 1s linear infinite;
+}
+@keyframes control-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .control-spinner {
+    animation: none;
+  }
+}
+/* The Dock section's buttons (empty the bin, wash the mop, dry the mop, and the
+   Stop of the one that runs) are \`.control-secondary\` pills (\`aria-disabled\`,
+   never \`disabled\`) of 40px and 13px that wrap, as on the boards; the Stop takes
+   the look of a pressed chip (above), its border kept so that it is as wide as
+   the others. */
+.station-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+/* Both selectors out-rank the 52px of a phone's \`.control\` further down. */
+.station-action.control,
+:is(.narrow, .split) .station-action.control {
+  height: 40px;
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.station-action.station-stop {
+  border-color: transparent;
+}
+/* The setting rows of the Clean section (ui/settings.tsx), above the buttons as
+   now-settings-wide draws them: rows of 44px, the icon, the label at the left
+   in the secondary colour, the value at the right, the chevron; a thin line
+   between rows; a row opens its choice under it. A row that waits is dimmed
+   (\`aria-disabled\`, never \`disabled\`); the pending one keeps its look and shows
+   its new value with the ring. Not on a phone yet. */
+/* What to clean (ui/room-choice.tsx), above the setting rows as
+   now-rooms-states-wide draws it: a track of two halves, the chosen one raised;
+   one that cannot be chosen dimmed, with the line why under the track. On a
+   phone it stands in the section of the Settings line, above it after a
+   divider; the first section does not show it there. */
+.clean-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.clean-tabs {
+  display: grid;
+  /* Two or three (Zones only where the map has a frame), side by side. */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--rr-tile);
+}
+.clean-tab {
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--secondary-text-color);
+  font: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.clean-tab[aria-checked='true'] {
+  background: color-mix(in srgb, var(--rr-tile) 85%, var(--primary-text-color));
+  color: var(--primary-text-color);
+}
+.clean-tab[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+.clean-choice-line {
+  margin: 0;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.clean-choice-divider {
+  margin: 12px 0 4px;
+  border: 0;
+  border-top: 1px solid var(--divider-color);
+}
+:is(.narrow, .split) .part-controls .clean-choice {
+  display: none;
+}
+.setting-rows {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 4px;
+}
+.setting-item + .setting-item {
+  border-top: 1px solid var(--divider-color);
+}
+.setting-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto 20px;
+  gap: 10px;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary-text-color);
+  font: inherit;
+  text-align: start;
+}
+/* The narrower List of a medium card (280px), as on the medium board. */
+.medium .setting-row {
+  grid-template-columns: 20px minmax(0, 1fr) auto 20px;
+  gap: 8px;
+}
+button.setting-row {
+  cursor: pointer;
+}
+.setting-row > .icon, .setting-label {
+  color: var(--secondary-text-color);
+}
+.setting-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+.setting-row[aria-busy='true'] .setting-value {
+  color: var(--secondary-text-color);
+}
+.setting-row[aria-disabled='true'] {
+  cursor: default;
+}
+.setting-row.dim,
+.setting-line.dim {
+  opacity: 0.45;
+}
+.setting-line {
+  margin: 0;
+  padding: 4px 0 8px 34px;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.setting-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0 12px;
+}
+/* The choice of one setting, shared with the phone's sheet: chips that wrap
+   onto more lines instead of shrinking, on the tile's tint; the pressed one a
+   little lighter. A group that waits is dimmed, the pending one is not. */
+.setting-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.setting-group.off:not(.pending) > :not(.setting-group-label) {
+  opacity: 0.45;
+}
+.setting-group-label {
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.setting-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--rr-tile);
+}
+.setting-option {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 64px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--secondary-text-color);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.setting-option[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--rr-card) 85%, var(--primary-text-color));
+  color: var(--primary-text-color);
+}
+.setting-option[aria-disabled='true'] {
+  cursor: default;
+}
+/* The water slider: a native range of the robot's steps, its track 8px on the
+   tile's tint, filled in the primary colour up to the thumb (24px), with the
+   app's marks under it, placed where the thumb's centre stands. */
+.setting-slider {
+  position: relative;
+  padding: 8px 12px 0;
+}
+.setting-slider input {
+  display: block;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.setting-slider input[aria-disabled='true'] {
+  cursor: default;
+}
+.setting-slider input::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--primary-color) calc(12px + (100% - 24px) * var(--fill)), var(--rr-tile) 0);
+}
+.setting-slider input::-moz-range-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--primary-color) calc(12px + (100% - 24px) * var(--fill)), var(--rr-tile) 0);
+}
+.setting-slider input::-webkit-slider-thumb {
+  width: 24px;
+  height: 24px;
+  margin-top: -8px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary-text-color);
+  -webkit-appearance: none;
+}
+.setting-slider input::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary-text-color);
+}
+/* Pressed by a pointer: the thumb has a ring of the primary colour, and a bubble
+   over its centre (as the marks are placed) shows the step it stands on. It lies
+   over what is above the track and takes no pointer. */
+.setting-slider.held input::-webkit-slider-thumb {
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary-color) 30%, transparent);
+}
+.setting-slider.held input::-moz-range-thumb {
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary-color) 30%, transparent);
+}
+/* No step to show (no value reported, or an old level outside the steps): no
+   fill and no thumb until it is moved; a press still lands where it is made. */
+.setting-slider.unset input::-webkit-slider-runnable-track {
+  background: var(--rr-tile);
+}
+.setting-slider.unset input::-moz-range-track {
+  background: var(--rr-tile);
+}
+.setting-slider.unset input::-webkit-slider-thumb {
+  opacity: 0;
+}
+.setting-slider.unset input::-moz-range-thumb {
+  opacity: 0;
+}
+.setting-bubble {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: calc(24px + (100% - 48px) * var(--fill));
+  /* Its point over the thumb slides from its left edge (step 1) to its right edge
+     (the last step), so that it never passes the ends of the slider. */
+  transform: translate(calc(var(--fill) * -100%), -100%);
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--rr-card) 85%, var(--primary-text-color));
+  color: var(--primary-text-color);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 50%);
+  pointer-events: none;
+}
+.setting-marks {
+  position: relative;
+  height: 18px;
+  margin: 4px 12px 0;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.setting-marks span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+:is(.narrow, .split) .setting-rows {
+  display: none;
+}
+/* The Settings line stands in the place of the rows on a phone: the icon, the
+   name over the settings in one line, and the way on. It waits, dimmed, as the
+   rows do; read-only it is the same without the way on. */
+.settings-line, .part-settings {
+  display: none;
+}
+:is(.narrow, .split) .part-settings {
+  display: block;
+}
+:is(.narrow, .split) .settings-line {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 24px;
+  gap: 12px;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+:is(.narrow, .split) .settings-line > .icon:first-child {
+  color: var(--rr-primary-ink);
+}
+.settings-line-text > :first-child {
+  font-weight: 500;
+}
+:is(.narrow, .split) div.settings-line {
+  grid-template-columns: 24px minmax(0, 1fr);
+  cursor: default;
+}
+:is(.narrow, .split) .settings-line.dim {
+  opacity: 0.45;
+  cursor: default;
+}
+.settings-line-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.settings-line-summary {
+  color: var(--secondary-text-color);
+}
+/* The settings sheet of a phone (ui/settings-sheet.tsx): the modal dialog from the
+   bottom, the width of the window and at most its height; its box, scroll and
+   fade are the dialog's own (.modal-dialog), and so are its head and its
+   column (.sheet-head, .sheet, as the viewer's). */
+dialog.settings-sheet {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-height: 100vh;
+  max-height: 100dvh;
+  margin: 0;
+  border-radius: 16px 16px 0 0;
+}
+/* 0.6, as the board draws it (the viewer's is 0.55). */
+.settings-sheet::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+.sheet {
+  gap: 14px;
+  padding: 8px max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.sheet-grip {
+  align-self: center;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--divider-color);
+}
+.sheet-head h2 {
+  flex: 1;
+}
+.setting-empty {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--rr-tile);
+  color: var(--secondary-text-color);
+}
+.sheet .setting-group {
+  gap: 6px;
+}
+.sheet .setting-line {
+  padding: 6px 0 0;
+}
+.sheet-clean {
+  height: 52px;
+}
+:is(.narrow, .split) .part-controls {
+  padding: 0;
+  background: none;
+}
+/* The head is for assistive technology there (\`.visually-hidden\`): the row stands by itself. */
+:is(.narrow, .split) .control-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+:is(.narrow, .split) .control-row.has-dock {
+  grid-template-columns: minmax(0, 1fr) 52px;
+}
+/* The main button takes what its name needs (at least 112px), the end button the rest,
+   so that "End and go to the dock" stays on one line down to 360px. */
+:is(.narrow, .split) .control-row.has-end {
+  grid-template-columns: minmax(112px, auto) minmax(0, 1fr);
+}
+:is(.narrow, .split) .control {
+  height: 52px;
+}
+/* To the dock is only its icon on a phone (\`.visually-hidden\`); its name stays for assistive technology. */
 /* "This clean": the room and the share, 24px, a bar of the share, the tiles. */
 .this-clean-headline {
   display: flex;

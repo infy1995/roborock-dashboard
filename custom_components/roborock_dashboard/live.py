@@ -12,6 +12,7 @@ from .parsing import (
     CleanTimelineEventType,
     MapObstacles,
 )
+from .parsing.clean_modes import CleaningSettings
 
 
 @dataclass
@@ -32,6 +33,14 @@ class LiveClean:
     map_entity: str | None = None
     # The obstacles on that map, if they can be placed on its picture.
     obstacles: MapObstacles | None = None
+    # The version of the rooms of that map (``MapRooms.version``), ``None``
+    # without them; the card asks for the grid when it changes.
+    map_rooms_version: str | None = None
+    # The rooms of a room clean that runs, on those rooms (block 11 of the same
+    # map), sorted; ``None`` for any other clean or none.
+    task_rooms: tuple[int, ...] | None = None
+    # The cleaning settings as the card shows them, once core read the status.
+    cleaning: CleaningSettings | None = None
 
 
 def status_fields(status: Any, active: bool, unconfirmed: bool) -> dict[str, Any]:
@@ -59,6 +68,27 @@ def status_fields(status: Any, active: bool, unconfirmed: bool) -> dict[str, Any
             duration if isinstance(duration, int) and not unconfirmed else None
         ),
     }
+
+
+def cleaning_values(
+    status: Any,
+) -> tuple[int | None, int | None, int | None, int | None]:
+    """Read the suction, water, route and passes codes of core's status trait.
+
+    Public fields that every poll refreshes; one that is not an integer is
+    ``None``.
+    """
+
+    def code(name: str) -> int | None:
+        value = read_attr(status, name)
+        return value if type(value) is int else None
+
+    return (
+        code("fan_power"),
+        code("water_box_mode"),
+        code("mop_mode"),
+        code("repeat"),
+    )
 
 
 def current_room(timeline: CleanTimeline) -> int | None:

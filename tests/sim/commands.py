@@ -1,14 +1,19 @@
-"""The commands the simulated vacuum may receive: all of them read only.
+"""The commands the simulated vacuum may receive: reads and allowed writes.
 
 Each command is marked with who sends it: core's Roborock integration (`core`),
-ours (`ours`) or both. A command that is not listed here fails the test that
-sent it (see the `simulated` fixture), so a core or integration change that
-starts to send something new, or something that writes, is noticed.
+ours (`ours`) or both; a write with `core on tap` (a core service the card calls
+on a user's tap) or `ours` (the allowlist of our control command). A command that
+is not listed here fails the test that sent it (see the `simulated` fixture), so
+a core or integration change that starts to send something new, or to write
+something that is not allowed, is noticed. The check is by command name: when a
+listed write is sent is pinned by the tests of that write.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
+
+from custom_components.roborock_dashboard.control import COMMANDS
 
 if TYPE_CHECKING:
     from tests.sim.vacuum import SimulatedVacuum
@@ -19,9 +24,35 @@ CORE: frozenset[Sender] = frozenset({"core"})
 OURS: frozenset[Sender] = frozenset({"ours"})
 BOTH: frozenset[Sender] = CORE | OURS
 
+type Writer = Literal["core on tap", "ours"]
+
+# The writes that may reach the robot (AGENTS.md, Scope and safety). The card
+# calls core's `vacuum.start`, `vacuum.pause` and `vacuum.return_to_base` on a
+# user's tap, which core sends as these (`vacuum.start` sends the resume
+# commands of a paused zone or room clean instead; they join when a test of the
+# card's tap reaches them). A change that sends another write adds it here, and
+# to the allowlist it belongs to.
+CORE_ON_TAP: frozenset[Writer] = frozenset({"core on tap"})
+OURS_WRITE: frozenset[Writer] = frozenset({"ours"})
+CORE_WRITES: dict[str, frozenset[Writer]] = {
+    "app_start": CORE_ON_TAP,
+    "app_pause": CORE_ON_TAP,
+    "app_charge": CORE_ON_TAP,
+}
+# Ours: exactly what the rows of the allowlist (`control.COMMANDS`) may send
+# (written out in `test_control.py`, so that a new one is a visible edit).
+CONTROL_WRITES: dict[str, frozenset[Writer]] = {
+    name: OURS_WRITE for rule in COMMANDS.values() for name in rule.sends
+}
+WRITES: dict[str, frozenset[Writer]] = {
+    name: CORE_WRITES.get(name, frozenset()) | CONTROL_WRITES.get(name, frozenset())
+    for name in CORE_WRITES.keys() | CONTROL_WRITES.keys()
+}
+
 READ_ONLY: dict[str, frozenset[Sender]] = {
     # Core: the coordinator's setup and polls, the home and map traits.
-    "get_status": CORE,
+    # Ours too: the cleaning sequence (`seq_type`), which core's status lacks.
+    "get_status": BOTH,
     "get_consumable": CORE,
     "get_dnd_timer": CORE,
     "get_clean_summary": CORE,
@@ -47,13 +78,16 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
 
 
 def check_received(vacuum: SimulatedVacuum) -> None:
-    """Fail unless every request the vacuum received was read, known and read only."""
+    """Fail unless each request was read, known, and a read or an allowed write."""
     undecoded = len(vacuum.undecoded)
     assert undecoded == 0, (
         f"the simulated vacuum could not read {undecoded} request(s): has "
         "python-roborock changed how it encodes them?"
     )
-    written = sorted({m for m, _ in vacuum.sent if m not in READ_ONLY})
-    assert written == [], f"commands outside READ_ONLY reached the robot: {written}"
+    allowed = READ_ONLY.keys() | WRITES.keys()
+    written = sorted({m for m, _ in vacuum.sent if m not in allowed})
+    assert written == [], (
+        f"commands outside READ_ONLY and WRITES reached the robot: {written}"
+    )
     unknown = vacuum.unknown_commands()
     assert unknown == [], f"the simulated vacuum does not know {unknown}"

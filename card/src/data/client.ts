@@ -48,7 +48,7 @@ function errorCode(error: unknown): string {
 }
 
 /** Logs a rejected command and returns its code. */
-function failed(command: string, error: unknown): string {
+export function failed(command: string, error: unknown): string {
   const code = errorCode(error);
   console.debug('roborock-dashboard-card: %s failed: %s', command, code);
   return code;

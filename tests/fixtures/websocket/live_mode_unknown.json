@@ -1,0 +1,95 @@
+{
+  "has_photos_tab": false,
+  "supports_live": true,
+  "active": false,
+  "state": "charging",
+  "battery": 100,
+  "area_m2": null,
+  "duration_s": null,
+  "begin": null,
+  "room_id": null,
+  "rooms": {
+    "16": "Kitchen",
+    "17": "Living room"
+  },
+  "map_entity": "image.saros_10r_downstairs",
+  "obstacles": null,
+  "map_rooms_version": null,
+  "task_rooms": null,
+  "events": [],
+  "cleaning": {
+    "mode": null,
+    "modes": [
+      "smart_mode",
+      "vac_then_mop",
+      "vac_and_mop",
+      "mop",
+      "vacuum",
+      "custom"
+    ],
+    "settings": [
+      {
+        "key": "fan",
+        "current": 104,
+        "options": [
+          101,
+          102,
+          103,
+          104
+        ]
+      },
+      {
+        "key": "water",
+        "current": 225,
+        "options": [
+          221,
+          222,
+          223,
+          224,
+          225,
+          226,
+          227,
+          228,
+          229,
+          230,
+          231,
+          232,
+          233,
+          234,
+          235,
+          236,
+          237,
+          238,
+          239,
+          240,
+          241,
+          242,
+          243,
+          244,
+          245,
+          246,
+          247,
+          248,
+          249,
+          250
+        ]
+      },
+      {
+        "key": "route",
+        "current": 300,
+        "options": [
+          304,
+          300
+        ]
+      },
+      {
+        "key": "passes",
+        "current": 1,
+        "options": []
+      }
+    ],
+    "passes_stored": true,
+    "editable": true,
+    "rooms_take_passes": true
+  }
+}

@@ -26,31 +26,93 @@ state of a board says so (FRONTEND rule 10).
 
 ## Scope and safety
 
-- The integration never changes anything on a vacuum. The only changes it makes
-  are to what Home Assistant saved: obstacle photos can be added to favorites,
-  removed from them and deleted, by any signed-in user, and with saving on a
-  user's tap on an obstacle of the map saves its photo; and with the option
-  "Keep maps of past cleans" on (the default) the map of each finished clean is
-  kept.
+- The integration changes something on a vacuum only on a signed-in user's
+  request (the card's `roborock_dashboard/control`), and only through the
+  allowlist of `control.py` (settings, passes, rooms, zones): never on an
+  update, a timer, a reconnect, a reload or a retry, one control at a time per
+  vacuum, and with one read-back after success, also a partial one (the first
+  of two or three commands went through). Any signed-in client can send the request, so the integration checks the robot's state itself and does not
+  rely on what the card disables. A control may wait a few seconds for a
+  request of ours in flight: a wait on the user's request, not a timer. The
+  card may call core's `vacuum.start`, `vacuum.pause`,
+  `vacuum.return_to_base` and core's dock switches (`dust_emptying`,
+  `mop_washing`, `mop_drying`) on a user's tap, and nothing else of core that
+  writes. About 5 s after a call of either path went through (a button, a
+  station action, rooms or zones, also a partial answer of them, not a setting),
+  while that call still waits for core's state, the card may send
+  `roborock_dashboard/refresh` once, from a timer of the card; the integration
+  then runs core's own refresh of the vacuum (`async_refresh`), at most one per
+  vacuum every 10 s from the start of the one that ran, answered or not, and
+  never on its own. Core's refresh may read the map at a change of state, and
+  its `update_map` could then switch the robot's maps (`load_multi_map`), so the
+  refresh is run only while core holds every map of the robot (else it answers
+  `unavailable`); the remaining case is the persisted copy of core's maps that
+  is empty or unreadable while the one in memory is full (see the map refresh
+  after a clean, below).
+- Besides that, the integration changes only what Home Assistant saved:
+  obstacle photos can be added to favorites, removed from them and deleted, by
+  any signed-in user, and with saving on a user's tap on an obstacle of the map
+  saves its photo; and with the option "Keep maps of past cleans" on (the
+  default) the map of each finished clean is kept.
 - The photo view and the past map view keep `requires_auth = False` and check
   the signed-in flag themselves, answering 404, so that an old link never counts
   as a failed login. No photo uid, record id or link goes into a log line of
   them, and the past map view serves a map only while the history still holds
   its record.
-- `python-roborock` is the copy core ships. Send only read-only `get_*`
+- `python-roborock` is the copy core ships. Reads are read-only `get_*`
   commands, among them `get_clean_record_map` with a record's start time, which
-  reads the map of a past clean and changes nothing of core's own map. Any
-  future command that writes needs an explicit allowlist and confirmation
-  design, agreed before it is implemented.
-- No second connection and no account or credentials of our own: reads go over
-  the core Roborock integration's objects.
+  reads the map of a past clean and changes nothing of core's own map, and, when
+  the card shows the cleaning settings: as they come on screen, on a change of
+  the settings or of core's vacuum state the card sees, on a user's tap on the
+  mode not read yet, and while a user's tap waits for it, our own `get_status`
+  for the cleaning
+  sequence (`seq_type`, vac then mop), which core's status lacks, and for the
+  water of a mode button while core's status holds an old level that a slider
+  model pushed: no timer, at
+  most one per vacuum every 10 s, answered or not, in the control slot, and
+  gone once core ships a `python-roborock` that reads it (the water: 7.29.1,
+  which drops such a push and reads the status back about 1 s later; until
+  then our layer only drops that level for display, without a read: the card
+  shows the water seen before, or no water row when none was seen or it was
+  off). Writes are only the
+  allowlisted commands of `control.py`, each pinned with its builder in
+  `tests/integration/test_control.py` and `tests/sim/commands.py`. A new write
+  command or a new action needs the owner's yes on its row and its
+  confirmation before it is implemented.
+- The writes the owner approved, sent as the Roborock app sends them (compared
+  with the app plugin): one setting with its own command, on every model
+  (`set_custom_mode` suction, `set_water_box_custom_mode` water, `set_mop_mode`
+  route, `set_clean_repeat_times` passes); a mode button with the whole set
+  (`set_clean_motor_mode`, on a model that does not take it `set_custom_mode`
+  then `set_water_box_custom_mode`, and the route with `set_mop_mode` where
+  the shake mop does not carry it), except that entering or leaving vac then
+  mop sends only `app_set_clean_sequence_type`; rooms with `app_segment_clean`
+  and zones with `app_zoned_clean`.
+- No second connection and no account or credentials of our own: reads and
+  writes go over the core Roborock integration's objects.
 - No polling timers of our own: work is triggered by core's updates. A
   user-initiated websocket request may also fetch one missing record, its
   missing timeline (all its pages) and the map of a past clean on demand, under
   the same gates as background reads (the map: see its rules below; a record or
   timeline given up after repeated failures is asked without the six hours the
-  background waits for it). Requests to a robot stay few, and a vacuum has at
-  most one in flight.
+  background waits for it). Our own `get_status` for the cleaning sequence
+  (above) and core's refresh of the vacuum (`roborock_dashboard/refresh`,
+  above) are the other reads a client may set off; the refresh is a full poll
+  of core's (about 13 reads), which any signed-in client can bring forward at
+  most once per vacuum every 10 s. Once per clean, at least 20 s
+  after core showed the robot charging after the clean (at the first core
+  update then, or as a request of ours that held it back ends), the
+  integration asks core for one refresh of the current map (`update_map`:
+  `get_multi_maps_list`, `get_map_v1`, `get_room_mapping`; it replaces core's
+  map with the robot's newest, as core's refresh at a change of state does),
+  only while core holds every map of the robot (so that the library does not
+  cycle the maps with `load_multi_map`; it still would when core's copy in
+  memory is full while its persisted copy is empty or cannot be parsed) and
+  not when core read the map itself after that. It takes the vacuum's one
+  request slot after live reads and before photos, the history and past maps,
+  abandons nothing (a control waits for it within its 5 s, a tap or an open is
+  told `busy`), and is not asked again after a failure. Requests to a robot
+  stay few, and a vacuum has at most one in flight.
 - A user's tap on an obstacle of the map may ask for that one photo, also during
   a clean and with saving off, and without the question whether the robot takes
   photos. It keeps the one-request-per-vacuum gate and the one photo request of
@@ -59,11 +121,23 @@ state of a board says so (FRONTEND rule 10).
   demand. A picture that is not saved is held in
   memory only, for a short time, never written to disk or a store, and served by
   the photo view over a signed link; picture bytes never go over the websocket.
+- The room grid and frame of the current map (`roborock_dashboard/map_rooms`)
+  are worked out from the raw bytes of the parsed content of the current map
+  that core already holds (`home_map_content[flag]`, the content the map picture
+  and the obstacles come from, never the last map core fetched, which may be
+  another floor's): no request to the robot, no timer, nothing written. The live
+  push carries only their version; the card asks for the grid when it first
+  shows the controls (also when they turn on), on every reconnect and when the
+  version changes, never on a timer. A rotated map or no such bytes give none.
+  The rooms of a room clean that runs (`task_rooms` of the live push) come from
+  the same bytes in the same way (block 11, a set, not an order), only while
+  core's status says a room clean runs.
 - While a clean runs the history may read older, finished cleans; the clean in
   progress is read only after it ended.
 - On its own (without a tap), the integration may read obstacle photos while a
   clean runs, one at a time, only with the option to save them on. They go after
-  live reads and before the history and the maps: the robot serves only the
+  live reads and the one map refresh after a clean, and before the history and
+  the past maps: the robot serves only the
   photos of its newest clean, while records, timelines and maps stay readable as
   long as it lists the clean. A photo that got an answer lets the next one go at
   once, one without an answer waits for core's next update, and a live read
@@ -86,8 +160,10 @@ state of a board says so (FRONTEND rule 10).
   next step; failed on our side (no answer), the same step again. A tap or an
   opened clean may be the
   probe of a step, once; else it is told `busy`. A new map of core's from the
-  robot ends a step at once, once until a request is answered. Without timeouts
-  nothing waits. The pause is checked on core's updates and a client's requests
+  robot ends a step at once, once until a request is answered. The one map
+  refresh after a clean (above) is neither held back by the pause nor counted
+  towards it, but its new map is one of core's (it ends a step and is a sign
+  that MQTT works). Without timeouts nothing waits. The pause is checked on core's updates and a client's requests
   only (no timer), is kept through a reload and cleared by a restart.
 - An answer of the robot is final: a photo that came is saved, one it has none
   of (an empty answer) is given up at once, an error answer (any answer that came
@@ -187,6 +263,10 @@ state of a board says so (FRONTEND rule 10).
   and `dev/compose.yaml` together (`python-roborock` is the version that
   release's core roborock manifest requires), remove old workarounds, and say in
   the changelog which version older installations stay on.
+- The copy of the Roborock app's setting rules in `parsing/clean_modes.py` (the
+  modes, the options per mode, the command each model takes) is the one
+  exception to "raise the minimum instead of a workaround": it goes when core
+  ships a `python-roborock` with them.
 - `quality_scale.yaml` records the integration against Home Assistant's
   quality scale. A pull request that changes how a rule is met updates it; a
   rule is `exempt` only with a reason.

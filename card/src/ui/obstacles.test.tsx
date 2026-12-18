@@ -5,7 +5,7 @@ import { act } from 'preact/test-utils';
 import type { DashboardData } from '../card/panels';
 import type { Loadable } from '../data/hooks';
 import { PhotoChanges } from '../data/photo-changes';
-import type { LivePayload, MapObstacle } from '../data/types';
+import type { LivePayload, MapObstacle, MapObstacles } from '../data/types';
 import { createTranslator } from '../i18n';
 import { button, mount, noFacts, settle } from '../testing/fake-hass';
 import type { ShapeMemory } from './map-picture';
@@ -13,6 +13,8 @@ import type { ZoomMemory } from './zoom-store';
 import { NowPanel } from '../panels/now';
 import { cluster } from './cluster';
 import { colourOf, GLYPHS } from './kinds';
+import { shownPins } from './obstacles';
+import type { OverlayPlace } from './map-picture';
 
 // The real one, counted.
 vi.mock('./cluster', async (original) => {
@@ -176,7 +178,7 @@ describe('obstacle pins', () => {
     // Filled with the colour of its kind, which the stylesheet takes.
     expect(pet.style.color).toBe('rgb(232, 89, 12)');
     expect(colourOf('pet')).toBe('#e8590c');
-    expect(pet.className).toBe('map-pin');
+    expect(pet.className).toBe('map-spot map-pin');
     expect(pet.dataset.keys).toBe(PET.key);
     expect(pet.tabIndex).toBe(0);
     expect(pet.querySelector('.pin-glyph path')!.getAttribute('d')).toBe(GLYPHS.pet);
@@ -574,7 +576,7 @@ describe('obstacle pins', () => {
     it('become one, filled and counted, at their mean place', async () => {
       const { root } = await shown(withItems([PET, near, WIRE]));
       const group = pin(root, '2 obstacles');
-      expect(group.className).toBe('map-pin group');
+      expect(group.className).toBe('map-spot map-pin group');
       expect(group.dataset.keys).toBe(`${PET.key} near`);
       expect(group.style.getPropertyValue('--x')).toBe('0.275');
       expect(group.style.color).toBe('');
@@ -616,5 +618,36 @@ describe('obstacle pins', () => {
       await act(() => resized());
       expect(pins(root)).toHaveLength(1);
     });
+  });
+});
+
+describe('shownPins', () => {
+  // A picture of 1000 x 1000 shown 320 px wide: two obstacles 10 px apart merge.
+  const place = (natural = { width: 1000, height: 1000 }) =>
+    ({
+      natural,
+      whole: { width: 320, height: 320 },
+      shown: { width: 320, height: 320 },
+      scale: 1,
+    }) as unknown as OverlayPlace;
+  const items = [
+    { ...PET, key: 'a', x: 0.5, y: 0.5 },
+    { ...PET, key: 'b', x: 0.51, y: 0.5 },
+    { ...PET, key: 'c', x: 0.9, y: 0.9 },
+  ];
+  const on = (width = 1000, height = 1000) => ({ width, height, items }) as unknown as MapObstacles;
+
+  it('gives the markers as drawn: the close ones as one at their mean', () => {
+    const { pins, width } = shownPins(on(), place(), false);
+    expect(pins.map((pin) => pin.keys)).toEqual([['a', 'b'], ['c']]);
+    expect(pins[0].x).toBeCloseTo(0.505);
+    expect(width).toBeGreaterThanOrEqual(32);
+  });
+
+  it('gives none where none are drawn: the card editor, another size, none sent', () => {
+    expect(shownPins(on(), place(), true).pins).toEqual([]);
+    expect(shownPins(on(500, 500), place(), false).pins).toEqual([]);
+    expect(shownPins(undefined, place(), false).pins).toEqual([]);
+    expect(shownPins(null, place(), false).pins).toEqual([]);
   });
 });

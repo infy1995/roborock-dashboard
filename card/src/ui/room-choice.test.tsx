@@ -1,0 +1,1014 @@
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import commands from '../../../tests/fixtures/websocket/commands.json';
+import { gridOf, roomOutline, roomsCall, type MapRoomsState } from '../data/map-rooms';
+import type { CleaningPayload, MapRoomsPayload } from '../data/types';
+import { createTranslator } from '../i18n';
+import { STYLES } from '../styles/styles';
+import { mount, texts } from '../testing/fake-hass';
+import { EMPTY_ZONE, HOUSE, houseGrid, ROOM_ZONE, THIN_ZONE } from '../testing/zones';
+import type { OverlayPlace } from './map-picture';
+import type { CleanTarget } from '../data/controls';
+import {
+  choiceTarget,
+  clearOfPins,
+  nameWidths,
+  RoomLayer,
+  roomsLabel,
+  RoomTabs,
+  tapRoom,
+  TaskRoomLayer,
+  STARTING_MS,
+  useRoomChoice,
+  useStartingRooms,
+  type CleanSight,
+  type RoomChoice,
+  type StartingRooms,
+} from './room-choice';
+
+const t = createTranslator('en');
+const example = commands.answers.map_rooms.example as MapRoomsPayload;
+const ready = (payload: MapRoomsPayload = example): MapRoomsState => ({ status: 'ready', grid: gridOf(payload)! });
+const NAMES = { '1': 'Bedroom', '2': 'Living room' };
+
+const place = (more: Partial<OverlayPlace> = {}): OverlayPlace => ({
+  natural: { width: 800, height: 600 },
+  shown: { width: 400, height: 300 },
+  whole: { width: 400, height: 300 },
+  scale: 1,
+  seen: () => true,
+  frame: document.body,
+  ...more,
+});
+
+let choice: RoomChoice;
+let target: HTMLElement;
+/** What Clean would send, as each drawing has it. */
+let drawn: CleanTarget[] = [];
+
+/**
+ * The choice of one card: What to clean above the map's rooms, as Now draws
+ * them. `version` is the live payload's `map_rooms_version`, by default the
+ * one of the rooms given.
+ */
+function Probe({
+  rooms,
+  version = rooms.status === 'ready' ? rooms.grid.payload.version : example.version,
+  disabled = false,
+  at = place(),
+  always = false,
+  pins = [],
+  lit,
+}: {
+  rooms: MapRoomsState;
+  version?: string;
+  disabled?: boolean;
+  at?: OverlayPlace;
+  /** Draw the names in Whole home too, read only (as Now does with the rooms known). */
+  always?: boolean;
+  pins?: { x: number; y: number }[];
+  lit?: number[];
+}) {
+  choice = useRoomChoice(rooms, NAMES, version);
+  drawn.push(choiceTarget(choice, null));
+  return (
+    <>
+      <RoomTabs choice={choice} disabled={disabled} t={t} />
+      {(always || choice.area === 'rooms') && (
+        <RoomLayer
+          choice={choice}
+          place={at}
+          disabled={disabled}
+          mode={choice.area === 'rooms' ? 'choose' : 'read'}
+          pins={pins}
+          lit={lit}
+          t={t}
+        />
+      )}
+    </>
+  );
+}
+
+const show = async (props: Parameters<typeof Probe>[0]) => {
+  if (target?.isConnected) {
+    await act(() => render(<Probe {...props} />, target));
+  } else {
+    target = await mount(<Probe {...props} />);
+  }
+  return target;
+};
+const tab = (area: string) => target.querySelector<HTMLButtonElement>(`.clean-tab[data-area="${area}"]`)!;
+const room = (id: number) => target.querySelector<HTMLButtonElement>(`.map-room[data-room="${id}"]`)!;
+const click = (element: HTMLElement) => act(() => element.click());
+const said = () => vi.mocked(console.debug).mock.calls.map((call: unknown[]) => call.join(' '));
+
+beforeEach(() => {
+  vi.spyOn(console, 'debug').mockImplementation(() => {});
+  drawn = [];
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  document.body.replaceChildren();
+});
+
+describe('What to clean', () => {
+  it('starts with the whole home, and Clean says so itself', async () => {
+    await show({ rooms: ready() });
+    expect(tab('whole').getAttribute('aria-checked')).toBe('true');
+    expect(tab('rooms').getAttribute('aria-checked')).toBe('false');
+    expect(texts(target, '.clean-tab')).toEqual(['Whole home', 'Rooms', 'Zones']);
+    expect(target.querySelector('[role="radiogroup"]')!.getAttribute('aria-label')).toBe('What to clean');
+    expect(target.querySelector('.map-room')).toBeNull();
+    expect(roomsLabel(choice, t)).toBeNull();
+    expect(choiceTarget(choice, null)).toBeNull();
+    // One stop for the group: the chosen one.
+    expect([tab('whole').tabIndex, tab('rooms').tabIndex]).toEqual([0, -1]);
+  });
+
+  it('dims Rooms with a line while the rooms of the map are not known', async () => {
+    for (const rooms of [{ status: 'none' }, { status: 'unknown' }, { status: 'error', code: 'x' }] as const) {
+      await show({ rooms });
+      expect(tab('rooms').getAttribute('aria-disabled')).toBe('true');
+      expect(tab('whole').hasAttribute('aria-disabled')).toBe(false);
+      expect(texts(target, '.clean-choice-line')).toEqual(['The rooms of the map are not known yet']);
+      await click(tab('rooms'));
+      expect(choice.area).toBe('whole');
+    }
+    await show({ rooms: ready() });
+    expect(target.querySelector('.clean-choice-line')).toBeNull();
+  });
+
+  it('chooses Rooms: the names stand on the map, none dimmed, and Clean asks for rooms', async () => {
+    await show({ rooms: ready() });
+    await click(tab('rooms'));
+    expect(choice.area).toBe('rooms');
+    expect(tab('rooms').getAttribute('aria-checked')).toBe('true');
+    expect(texts(target, '.map-room')).toEqual(['Bedroom', 'Living room', 'Room 3']);
+    expect(target.querySelectorAll('.map-room.dim, .map-room.chosen')).toHaveLength(0);
+    expect(roomsLabel(choice, t)).toBe('Choose rooms');
+    expect(choiceTarget(choice, null)).toBe('none');
+    expect(said()).toContain('roborock-dashboard-card: what to clean: %s rooms');
+    // Choosing it again changes nothing.
+    await click(tab('rooms'));
+    expect(said().filter((line) => line.includes('what to clean'))).toHaveLength(1);
+  });
+
+  it('moves between the two with the arrow keys, and not to one that cannot be chosen', async () => {
+    await show({ rooms: ready() });
+    const group = target.querySelector<HTMLElement>('[role="radiogroup"]')!;
+    const key = (name: string) => {
+      const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
+      act(() => void group.dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    tab('whole').focus();
+    expect(key('ArrowRight')).toBe(true);
+    await act(() => {});
+    expect(choice.area).toBe('rooms');
+    expect(document.activeElement).toBe(tab('rooms'));
+    key('ArrowUp');
+    await act(() => {});
+    expect(choice.area).toBe('whole');
+    expect(document.activeElement).toBe(tab('whole'));
+    key('ArrowDown');
+    await act(() => {});
+    key('ArrowLeft');
+    await act(() => {});
+    expect(choice.area).toBe('whole');
+    expect(key('Enter')).toBe(false);
+    await show({ rooms: { status: 'unknown' } });
+    expect(key('ArrowRight')).toBe(true);
+    await act(() => {});
+    expect(choice.area).toBe('whole');
+  });
+
+  it('takes no choice while the settings wait', async () => {
+    await show({ rooms: ready(), disabled: true });
+    expect([tab('whole'), tab('rooms')].map((one) => one.getAttribute('aria-disabled'))).toEqual(['true', 'true']);
+    await click(tab('rooms'));
+    expect(choice.area).toBe('whole');
+  });
+});
+
+describe('the zones in What to clean', () => {
+  const house = (more: Partial<MapRoomsPayload> = {}) => ready({ ...HOUSE, ...more });
+  const inZones = async () => {
+    await show({ rooms: house() });
+    await click(tab('zones'));
+  };
+
+  it('offers Zones only where the grid has a frame to place a zone by: no frame no Zones', async () => {
+    const plain: Partial<MapRoomsPayload> = { ...HOUSE };
+    delete plain.frame;
+    for (const rooms of [ready(plain as MapRoomsPayload), house({ frame: { ...HOUSE.frame!, a: 0, b: 0 } }), { status: 'unknown' } as const]) {
+      await show({ rooms });
+      expect(texts(target, '.clean-tab')).toEqual(['Whole home', 'Rooms']);
+      expect(choice.frame).toBeNull();
+    }
+    await show({ rooms: house() });
+    expect(texts(target, '.clean-tab')).toEqual(['Whole home', 'Rooms', 'Zones']);
+  });
+
+  it('chooses Zones: Clean asks for a zone, then cleans the zones drawn, sent through the frame', async () => {
+    await inZones();
+    expect(choice.area).toBe('zones');
+    expect(tab('zones').getAttribute('aria-checked')).toBe('true');
+    expect(roomsLabel(choice, t)).toBe('Draw a zone');
+    expect(choiceTarget(choice, null)).toBe('none');
+    await act(() => choice.setZones([ROOM_ZONE, [0.5, 0.6, 0.75, 0.9]]));
+    expect(texts(target, '.clean-tab')).toEqual(['Whole home', 'Rooms', 'Zones (2)']);
+    expect(roomsLabel(choice, t)).toBe('Clean: 2 zones');
+    const cleaning = {
+      mode: 'vacuum',
+      modes: ['vacuum'],
+      settings: [{ key: 'passes', current: 2, options: [1, 2] }],
+      passes_stored: true,
+      editable: true,
+      rooms_take_passes: true,
+    } satisfies CleaningPayload;
+    expect(choiceTarget(choice, cleaning)).toEqual({
+      action: 'zones',
+      map: 0,
+      map_rooms_version: 'v1',
+      zones: [ROOM_ZONE, [0.5, 0.6, 0.75, 0.9]],
+      repeat: 2,
+    });
+    // The rooms chosen before stay theirs.
+    await click(tab('rooms'));
+    expect(choice.chosen).toEqual([]);
+    expect(choiceTarget(choice, null)).toBe('none');
+  });
+
+  it('disables Clean for a zone the integration would refuse, and says why', async () => {
+    await inZones();
+    await act(() => choice.setZones([ROOM_ZONE, THIN_ZONE]));
+    expect(choiceTarget(choice, null)).toBe('none');
+    expect(roomsLabel(choice, t)).toBe('A zone is too small');
+    await act(() => choice.setZones([EMPTY_ZONE]));
+    expect(choiceTarget(choice, null)).toBe('none');
+    expect(roomsLabel(choice, t)).toBe('A zone covers no room');
+  });
+
+  it('keeps the rooms and the zones side by side on one grid', async () => {
+    await show({ rooms: house() });
+    await click(tab('rooms'));
+    await act(() => void tapRoom(choice, 0.25, 0.25));
+    await click(tab('zones'));
+    await act(() => choice.setZones([ROOM_ZONE]));
+    expect(choice.chosen).toEqual([1]);
+    await act(() => choice.setZones([]));
+    expect(choice.zones).toEqual([]);
+    expect(choice.chosen).toEqual([1]);
+  });
+
+  it('clears the zones on another map, a new version of the grid and a reconnect, and stays in Zones', async () => {
+    for (const next of [house({ map: 1 }), house({ version: 'v2' }), { status: 'loading' } as const]) {
+      await inZones();
+      await act(() => choice.setZones([ROOM_ZONE]));
+      expect(drawn.at(-1)).toMatchObject({ action: 'zones' });
+      // None of the old zones is what Clean sends, also in the first drawing after the change.
+      drawn = [];
+      await show({ rooms: next });
+      expect(drawn).toEqual(drawn.map(() => 'none'));
+      expect(choice.area).toBe('zones');
+      expect(choice.zones).toEqual([]);
+      await show({ rooms: house() });
+      expect(choice.zones).toEqual([]);
+      expect(choiceTarget(choice, null)).toBe('none');
+    }
+    expect(said()).toContain('roborock-dashboard-card: rooms: another map, new rooms or none; the choice and the zones are cleared');
+  });
+
+  it('keeps Zones chosen, dimmed, while the grid is away, and draws nothing without one', async () => {
+    await inZones();
+    await show({ rooms: { status: 'loading' } });
+    expect(texts(target, '.clean-tab')).toEqual(['Whole home', 'Rooms', 'Zones']);
+    expect(tab('zones').getAttribute('aria-disabled')).toBe('true');
+    expect(roomsLabel(choice, t)).toBe('Draw a zone');
+    await act(() => choice.setZones([ROOM_ZONE]));
+    expect(choice.zones).toEqual([]);
+  });
+
+  it('clears the zones when the vacuum says the map changed', async () => {
+    await inZones();
+    await act(() => choice.setZones([ROOM_ZONE]));
+    await act(() => choice.clear('0000000000000000'));
+    expect(choice.zones).toEqual([ROOM_ZONE]);
+    await act(() => choice.clear('v1'));
+    expect(choice.zones).toEqual([]);
+    expect(choice.area).toBe('zones');
+    expect(said()).toContain('roborock-dashboard-card: rooms: the map changed; the choice and the zones are cleared');
+  });
+
+  it('moves along the three with the arrow keys, not round', async () => {
+    await show({ rooms: house() });
+    const group = target.querySelector<HTMLElement>('[role="radiogroup"]')!;
+    const key = async (name: string) => {
+      const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
+      await act(() => void group.dispatchEvent(event));
+      await act(() => {});
+      return event.defaultPrevented;
+    };
+    tab('whole').focus();
+    await key('ArrowRight');
+    await key('ArrowDown');
+    expect(choice.area).toBe('zones');
+    expect(document.activeElement).toBe(tab('zones'));
+    expect(await key('ArrowRight')).toBe(true);
+    expect(choice.area).toBe('zones');
+    await key('ArrowLeft');
+    expect(choice.area).toBe('rooms');
+    // Zones chosen and the grid gone: past Rooms, which cannot be chosen, to Whole home.
+    await key('ArrowRight');
+    await show({ rooms: { status: 'unknown' } });
+    expect(choice.area).toBe('zones');
+    tab('zones').focus();
+    expect(await key('ArrowLeft')).toBe(true);
+    expect(choice.area).toBe('whole');
+    expect(document.activeElement).toBe(tab('whole'));
+    // None offered that way: the choice stays.
+    expect(await key('ArrowLeft')).toBe(true);
+    expect(choice.area).toBe('whole');
+  });
+});
+
+describe('the rooms on the map', () => {
+  const inRooms = async (rooms: MapRoomsState = ready(), more: Partial<Parameters<typeof Probe>[0]> = {}) => {
+    await show({ rooms, ...more });
+    await click(tab('rooms'));
+  };
+
+  it('adds a room with a tap and takes it away with another; a check, never a number', async () => {
+    await inRooms();
+    await click(room(2));
+    expect(choice.chosen).toEqual([2]);
+    expect(room(2).getAttribute('aria-pressed')).toBe('true');
+    expect(room(2).classList.contains('chosen')).toBe(true);
+    expect(room(2).querySelector('.map-room-check svg')).not.toBeNull();
+    expect(room(2).textContent).toBe('Living room');
+    expect([room(1), room(3)].map((one) => one.className)).toEqual(['map-spot map-room dim', 'map-spot map-room dim']);
+    expect(roomsLabel(choice, t)).toBe('Clean: Living room');
+    expect(texts(target, '.clean-tab')).toEqual(['Whole home', 'Rooms (1)', 'Zones']);
+    await click(room(1));
+    expect(roomsLabel(choice, t)).toBe('Clean: Living room, Bedroom');
+    await click(room(3));
+    expect(roomsLabel(choice, t)).toBe('Clean: 3 rooms');
+    await click(room(2));
+    expect(choice.chosen).toEqual([1, 3]);
+    expect(room(2).getAttribute('aria-pressed')).toBe('false');
+    expect(roomsLabel(choice, t)).toBe('Clean: Bedroom, Room 3');
+    expect(said()).toContain('roborock-dashboard-card: rooms: %s chosen 2');
+    // No room name in the log.
+    expect(said().join(' ')).not.toMatch(/Bedroom|Living/);
+  });
+
+  it('is a button for the keyboard: in the tab order, named by its room', async () => {
+    await inRooms();
+    const bedroom = room(1);
+    expect(bedroom.tagName).toBe('BUTTON');
+    expect(bedroom.tabIndex).toBe(0);
+    expect(bedroom.textContent).toBe('Bedroom');
+    bedroom.focus();
+    // Enter and Space press a focused button.
+    await click(bedroom);
+    expect(choice.chosen).toEqual([1]);
+    expect(document.activeElement).toBe(bedroom);
+  });
+
+  it('leaves out of the tab order a name that a zoomed map does not show', async () => {
+    await inRooms(ready(), { at: place({ scale: 2, seen: (x) => x < 0.5 }) });
+    expect([room(1).tabIndex, room(2).tabIndex, room(3).tabIndex]).toEqual([0, -1, -1]);
+  });
+
+  it('takes no tap while the settings wait', async () => {
+    await inRooms();
+    await show({ rooms: ready(), disabled: true });
+    expect(room(1).getAttribute('aria-disabled')).toBe('true');
+    await click(room(1));
+    expect(choice.chosen).toEqual([]);
+  });
+
+  it('chooses the room under a tap of the map, and nothing outside the rooms', async () => {
+    await inRooms();
+    let hit = false;
+    await act(() => {
+      hit = tapRoom(choice, 0.3125, 0.5833);
+    });
+    expect(hit).toBe(true);
+    expect(choice.chosen).toEqual([1]);
+    await act(() => {
+      hit = tapRoom(choice, 0.01, 0.01);
+    });
+    expect(hit).toBe(false);
+    expect(choice.chosen).toEqual([1]);
+  });
+
+  it('sends the rooms with the passes of the cleaning settings', async () => {
+    await inRooms();
+    await click(room(3));
+    await click(room(1));
+    const cleaning = {
+      mode: 'vacuum',
+      modes: ['vacuum'],
+      settings: [{ key: 'passes', current: 2, options: [1, 2] }],
+      passes_stored: true,
+      editable: true,
+      rooms_take_passes: true,
+    } satisfies CleaningPayload;
+    expect(choiceTarget(choice, cleaning)).toEqual({
+      action: 'rooms',
+      map: 0,
+      map_rooms_version: example.version,
+      segments: [3, 1],
+      repeat: 2,
+    });
+  });
+
+  it('clears the choice when the map changes, and stays in Rooms', async () => {
+    await inRooms();
+    await click(room(1));
+    await show({ rooms: ready({ ...example, map: 1, version: '1111111111111111' }) });
+    expect(choice.area).toBe('rooms');
+    expect(choice.chosen).toEqual([]);
+    expect(roomsLabel(choice, t)).toBe('Choose rooms');
+    expect(said()).toContain('roborock-dashboard-card: rooms: another map, new rooms or none; the choice and the zones are cleared');
+  });
+
+  it('clears the choice on a new version of the rooms of the same map, also one that keeps them', async () => {
+    await inRooms();
+    await click(room(1));
+    await click(room(3));
+    // Room 3 merged into room 2: room 1 is still there, but its id may mean another room.
+    const merged = { ...example, version: '2222222222222222', cells: example.cells.replaceAll('d', 'c') };
+    await show({ rooms: ready(merged) });
+    expect(choice.chosen).toEqual([]);
+    expect(choiceTarget(choice, null)).toBe('none');
+    expect(room(1).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('never has rooms of the old grid as what Clean sends, also in the first drawing after a change', async () => {
+    await inRooms();
+    // Another floor, then a new version of this one: each drawing has none, from the first.
+    for (const next of [
+      { ...example, map: 1, version: '1111111111111111' },
+      { ...example, version: '2222222222222222' },
+    ]) {
+      await click(room(1));
+      expect(drawn.at(-1)).toMatchObject({ segments: [1] });
+      drawn = [];
+      await show({ rooms: ready(next) });
+      expect(drawn.length).toBeGreaterThan(0);
+      expect(drawn).toEqual(drawn.map(() => 'none'));
+    }
+  });
+
+  it('has no grid while the live version is not the one of the rooms read', async () => {
+    await inRooms();
+    await click(room(1));
+    // The live payload moved on; the answer for the new version is not here yet.
+    drawn = [];
+    await show({ rooms: ready(), version: '9999999999999999' });
+    expect(drawn).toEqual(drawn.map(() => 'none'));
+    expect(choice.grid).toBeNull();
+    expect(target.querySelector('.map-room')).toBeNull();
+  });
+
+  it('stays in Rooms with nothing to clean when the rooms are lost, and does not bring them back', async () => {
+    await inRooms();
+    await click(room(1));
+    for (const rooms of [{ status: 'loading' }, { status: 'unknown' }, { status: 'error', code: 'x' }, { status: 'none' }] as const) {
+      await show({ rooms });
+      expect(choice.area).toBe('rooms');
+      expect(tab('rooms').getAttribute('aria-checked')).toBe('true');
+      expect(choice.chosen).toEqual([]);
+      expect(choiceTarget(choice, null)).toBe('none');
+      expect(roomsLabel(choice, t)).toBe('Choose rooms');
+      expect(texts(target, '.clean-choice-line')).toEqual(['The rooms of the map are not known yet']);
+      // The same rooms come back, without the choice.
+      await show({ rooms: ready() });
+      expect(choice.area).toBe('rooms');
+      expect(choice.chosen).toEqual([]);
+      await click(room(1));
+    }
+  });
+
+  it('clears the choice when the vacuum says the map changed', async () => {
+    await inRooms();
+    await click(room(2));
+    // A late answer for rooms sent with an older version leaves this choice be.
+    await act(() => choice.clear('0000000000000000'));
+    expect(choice.chosen).toEqual([2]);
+    await act(() => choice.clear(example.version));
+    expect(choice.chosen).toEqual([]);
+    expect(choice.area).toBe('rooms');
+    expect(said()).toContain('roborock-dashboard-card: rooms: the map changed; the choice and the zones are cleared');
+    // Nothing to clear: no log line.
+    await act(() => choice.clear(example.version));
+    expect(said().filter((line) => line.includes('the map changed'))).toHaveLength(1);
+  });
+
+  it('keeps a choice made on a newer version when the answer for the older one says the map changed', async () => {
+    const v2 = { ...example, version: '2222222222222222' };
+    await inRooms();
+    await click(room(1));
+    // The rooms change before the clean of version 1 is answered; room 2 is chosen on version 2.
+    await show({ rooms: ready(v2) });
+    await click(room(2));
+    await act(() => choice.clear(example.version));
+    expect(choice.chosen).toEqual([2]);
+  });
+
+  it('takes no tap of a room while the rooms are not known', async () => {
+    await inRooms();
+    await show({ rooms: { status: 'unknown' } });
+    let hit = true;
+    await act(() => {
+      hit = tapRoom(choice, 0.3125, 0.5833);
+    });
+    expect(hit).toBe(false);
+    await act(() => choice.toggle(1));
+    expect(choice.chosen).toEqual([]);
+  });
+
+  it('names a room in full in its label and cuts the name before the next one on its line', async () => {
+    await inRooms();
+    expect(room(2).getAttribute('aria-label')).toBe('Living room');
+    // Rooms 1 and 2 share a line, 150 px apart (the gap less 4 px of air); 3 is alone: a share of the map.
+    expect([1, 2, 3].map((id) => room(id).style.getPropertyValue('--name-width'))).toEqual(['146px', '146px', '160px']);
+    // Zoomed, the names keep their size and get the room between them.
+    await show({ rooms: ready(), at: place({ scale: 2 }) });
+    expect(room(1).style.getPropertyValue('--name-width')).toBe('296px');
+    expect(room(1).style.getPropertyValue('--x')).toBe('0.3125');
+    await show({ rooms: ready(), at: place({ shown: null }) });
+    expect(room(1).style.getPropertyValue('--name-width')).toBe('');
+  });
+
+  it('moves the focus of a room that goes to Rooms, and leaves a focus elsewhere', async () => {
+    await inRooms();
+    room(1).focus();
+    await show({ rooms: { status: 'unknown' } });
+    await act(async () => {});
+    expect(target.querySelector('.map-room')).toBeNull();
+    expect(document.activeElement).toBe(tab('rooms'));
+    expect(said()).toContain('roborock-dashboard-card: %s: the focused %s went; the focus goes to %s rooms room Rooms');
+    // The names come back; the focus on Whole home stays when they go again.
+    await show({ rooms: ready() });
+    tab('whole').focus();
+    await show({ rooms: { status: 'unknown' } });
+    await act(async () => {});
+    expect(document.activeElement).toBe(tab('whole'));
+  });
+
+  it('gives each name the gap to the nearest name on its line, never more', () => {
+    const labels = [
+      { id: 1, x: 0.2, y: 0.5 },
+      { id: 2, x: 0.4, y: 0.52 },
+      { id: 3, x: 0.41, y: 0.9 },
+      { id: 4, x: 0.42, y: 0.505 },
+    ];
+    // 300 x 200: 1 and 2 are 60 px apart on one line, 2 and 4 only 6 px (cut to almost
+    // nothing, never over each other); 3 is 76 px lower, alone (a share of 300 px).
+    const widths = nameWidths(labels, 300, 200);
+    expect(Object.fromEntries(widths)).toEqual({ 1: 56, 2: 1, 3: 120, 4: 1 });
+    // Centred on their places, two names of one line never meet.
+    for (const one of labels) {
+      for (const other of labels) {
+        if (one !== other && Math.abs(one.y - other.y) * 200 < 28) {
+          expect((widths.get(one.id)! + widths.get(other.id)!) / 2).toBeLessThan(Math.abs(one.x - other.x) * 300);
+        }
+      }
+    }
+    // Two names on one spot get nothing.
+    expect(Object.fromEntries(nameWidths([labels[0], { ...labels[0], id: 9 }], 300, 200))).toEqual({ 1: 0, 9: 0 });
+  });
+
+  it('dims the rooms not chosen on a picture of one pixel per cell', async () => {
+    const putImageData = vi.fn();
+    const createImageData = (width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4) });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      createImageData,
+      putImageData,
+    } as unknown as CanvasRenderingContext2D);
+    await inRooms();
+    const canvas = target.querySelector('canvas.map-rooms-dim')!;
+    expect([canvas.getAttribute('width'), canvas.getAttribute('height')]).toEqual(['8', '6']);
+    expect(canvas.getAttribute('aria-hidden')).toBe('true');
+    const dimmed = () => (putImageData.mock.lastCall![0] as { data: Uint8ClampedArray }).data.filter((_, i) => i % 4 === 3 && _ > 0).length;
+    expect(dimmed()).toBe(0);
+    await click(room(1));
+    // The cells of rooms 2 and 3.
+    expect(dimmed()).toBe(gridOf(example)!.cells.filter((cell) => cell === 2 || cell === 3).length);
+  });
+});
+
+describe('the dimming of the rooms not chosen', () => {
+  const grid = gridOf(example)!;
+
+  it('is two canvases of one mask: one takes the colour out, one darkens lightly', async () => {
+    const put = vi.fn();
+    const create = vi.fn((width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4) }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      createImageData: create,
+      putImageData: put,
+    } as unknown as CanvasRenderingContext2D);
+    const root = await mount(<TaskRoomLayer grid={grid} rooms={[1]} ring={null} />);
+    const [desaturate, shade] = [...root.querySelectorAll('canvas')];
+    expect(desaturate.matches('.map.map-rooms-dim')).toBe(true);
+    expect(shade.matches('.map.map-rooms-shade')).toBe(true);
+    expect(root.querySelectorAll('canvas')).toHaveLength(2);
+    expect(shade.getAttribute('aria-hidden')).toBe('true');
+    expect([shade.getAttribute('width'), shade.getAttribute('height')]).toEqual(['8', '6']);
+    // The same mask on both.
+    expect(put).toHaveBeenCalledTimes(2);
+    // Worked out once and drawn twice: the very same pixels.
+    expect(put.mock.calls[0][0]).toBe(put.mock.calls[1][0]);
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('is a saturation blend and a light layer, and the layer over the map is not isolated', () => {
+    expect(STYLES).toMatch(/\.map-rooms-dim \{[^}]*mix-blend-mode: saturation;/);
+    expect(STYLES).toMatch(/\.map-rooms-shade \{[^}]*opacity: 0\.38;/);
+    expect(STYLES).toMatch(/\.map-over \{(?:(?!isolation: isolate)[^}])*\}/);
+    // The pins' ranks and the blend stay inside the zoom layer.
+    expect(STYLES).toMatch(/\.map-zoom \{[^}]*isolation: isolate;/);
+  });
+});
+
+describe('the rooms of a running clean on the map', () => {
+  const grid = gridOf(example)!;
+
+  it('rings the room the robot is in along its outline, over the dimmed others, and nothing to tap', async () => {
+    const root = await mount(<TaskRoomLayer grid={grid} rooms={[1, 3]} ring={3} />);
+    expect(root.firstElementChild!.matches('canvas.map-rooms-dim')).toBe(true);
+    const svg = root.querySelector('svg.map-room-ring')!;
+    expect(svg.getAttribute('viewBox')).toBe('0 0 8 6');
+    expect(svg.getAttribute('aria-hidden')).toBe('true');
+    expect([...svg.querySelectorAll('path')].map((path) => [path.getAttribute('class'), path.getAttribute('d')])).toEqual([
+      ['map-room-ring-halo', roomOutline(grid, 3)],
+      ['map-room-ring-line', roomOutline(grid, 3)],
+    ]);
+    expect(root.querySelector('button, [tabindex]')).toBeNull();
+  });
+
+  it('draws no ring without a room to ring', async () => {
+    const root = await mount(<TaskRoomLayer grid={grid} rooms={[1, 3]} ring={null} />);
+    expect(root.querySelector('canvas.map-rooms-dim')).not.toBeNull();
+    expect(root.querySelector('svg')).toBeNull();
+  });
+});
+
+describe('the names of the rooms outside Rooms', () => {
+  const names = () => [...target.querySelectorAll<HTMLElement>('.map-room')];
+
+  it('stand on the map in Whole home as plain text: no button, no focus, no tap, no dimming', async () => {
+    await show({ rooms: ready(), always: true });
+    expect(names().map((name) => [name.tagName, name.getAttribute('data-room'), name.textContent])).toEqual([
+      ['SPAN', '1', 'Bedroom'],
+      ['SPAN', '2', 'Living room'],
+      ['SPAN', '3', 'Room 3'],
+    ]);
+    for (const name of names()) {
+      expect(name.matches('.read:not(.dim)')).toBe(true);
+      expect(name.hasAttribute('tabindex') || name.hasAttribute('aria-pressed') || name.hasAttribute('role')).toBe(false);
+    }
+    expect(target.querySelector('.map-rooms-dim, .map-room-check')).toBeNull();
+    // Their places and widths are the buttons' (the same layer).
+    expect(target.querySelector('button.map-room')).toBeNull();
+    expect(names()[0].style.getPropertyValue('--x')).toBe('0.3125');
+    expect(names()[0].style.getPropertyValue('--name-width')).toBe('146px');
+    // A tap on one does nothing: it is not a button, and the stylesheet gives it no pointer.
+    await click(names()[0]);
+    expect(choice.chosen).toEqual([]);
+    expect(choice.area).toBe('whole');
+  });
+
+  it('turn into buttons in Rooms, the same names at the same places', async () => {
+    await show({ rooms: ready(), always: true });
+    const before = names().map((name) => name.getAttribute('style'));
+    await click(tab('rooms'));
+    expect(names().map((name) => name.tagName)).toEqual(['BUTTON', 'BUTTON', 'BUTTON']);
+    expect(names().map((name) => name.getAttribute('style'))).toEqual(before);
+  });
+
+  it('are grey on the rooms a running clean leaves dimmed (lit), white on its own', async () => {
+    await show({ rooms: ready(), always: true, lit: [1, 3] });
+    expect(names().map((name) => [name.getAttribute('data-room'), name.matches('.dim')])).toEqual([
+      ['1', false],
+      ['2', true],
+      ['3', false],
+    ]);
+  });
+
+  it('give way to a pin that would cover them', async () => {
+    // 400 x 300 shown: room 1's name is centred at (125, 175); a pin's tip at its place covers it.
+    await show({ rooms: ready(), always: true, pins: [{ x: 0.3125, y: 0.6 }] });
+    expect(names()[0].style.getPropertyValue('--spot-dy')).toBe('28px');
+    expect(names()[1].style.getPropertyValue('--spot-dy')).toBe('');
+    // Zoomed, the layer is zoomed with the map: the step is in its pixels.
+    await show({ rooms: ready(), always: true, pins: [{ x: 0.3125, y: 0.6 }], at: place({ scale: 2 }) });
+    expect(names()[0].style.getPropertyValue('--spot-dy')).toBe('14px');
+  });
+
+  it('are shorter, and step by their own height, on a narrow or split card', async () => {
+    const pins = [{ x: 0.3125, y: 0.6 }];
+    const wide = document.createElement('div');
+    await show({ rooms: ready(), always: true, pins, at: place({ frame: wide }) });
+    expect(names()[0].style.getPropertyValue('--name-height')).toBe('28px');
+    expect(names()[0].style.getPropertyValue('--spot-dy')).toBe('28px');
+    for (const form of ['narrow', 'split']) {
+      const frame = document.createElement('div');
+      frame.className = form;
+      await show({ rooms: ready(), always: true, pins, at: place({ frame }) });
+      expect(names()[0].style.getPropertyValue('--name-height')).toBe('24px');
+      expect(names()[0].style.getPropertyValue('--spot-dy')).toBe('24px');
+    }
+  });
+});
+
+describe('clearOfPins', () => {
+  const one = [{ id: 1, x: 0.5, y: 0.5, name: 'Bedroom' }];
+  // A 400 x 300 map, pins 32 px wide: a name is 28 px high, centred at (200, 150).
+  const clearing = { width: 400, height: 300, pin: 32, nameHeight: 28 };
+  const move = (pins: { x: number; y: number }[], labels = one, within = clearing) =>
+    Object.fromEntries(clearOfPins(labels, pins, null, within));
+
+  it('moves nothing where no pin covers a name', () => {
+    expect(move([])).toEqual({});
+    // Far to the side, and a pin whose head ends above the name or whose tip is below it.
+    expect(move([{ x: 0.9, y: 0.5 }])).toEqual({});
+    expect(move([{ x: 0.5, y: 0.3 }])).toEqual({});
+    expect(move([{ x: 0.5, y: 0.85 }])).toEqual({});
+  });
+
+  it('moves a covered name a step down, else up, else two steps, else leaves it', () => {
+    // The tip right at the name: down clears it.
+    expect(move([{ x: 0.5, y: 0.5 }])).toEqual({ 1: 28 });
+    // A second pin where it would go: up, but the first pin reaches there too: two steps up.
+    expect(move([{ x: 0.5, y: 0.5 }, { x: 0.5, y: 0.73 }])).toEqual({ 1: -56 });
+    // Pins all round: nowhere to go, it stays.
+    expect(move([{ x: 0.5, y: 0.5 }, { x: 0.5, y: 0.73 }, { x: 0.5, y: 0.27 }])).toEqual({});
+  });
+
+  it('counts the width of the name, as far as its place allows', () => {
+    // 40 px from the middle: under the name of 7 letters (61 px wide) but beside a short one,
+    // or one cut to 20 px.
+    const pins = [{ x: 0.5 + 40 / 400, y: 0.5 }];
+    expect(move(pins)).toEqual({ 1: 28 });
+    expect(Object.fromEntries(clearOfPins(one, pins, new Map([[1, 20]]), clearing))).toEqual({});
+    expect(move(pins, [{ ...one[0], name: 'Hi' }])).toEqual({});
+  });
+});
+
+describe('clearOfPins, bounded by the room and the other names', () => {
+  const clearing = { width: 400, height: 300, pin: 32, nameHeight: 28 };
+  const name = (id: number, x: number, y: number) => ({ id, x, y, name: 'Bedroom' });
+  const covering = [{ x: 0.5, y: 0.5 }];
+
+  it('moves only to a spot whose box is in its own room', () => {
+    // The room is the band 135 px to 165 px high of 300: a step down (box 150-178) leaves it.
+    const inRoom = (_id: number, _x: number, y: number) => y * 300 >= 135 && y * 300 <= 165;
+    expect(clearOfPins([name(1, 0.5, 0.5)], covering, null, { ...clearing, inRoom, cells: { width: 400, height: 300 } })).toEqual(new Map());
+    // A taller room lets it go down.
+    const taller = (_id: number, _x: number, y: number) => y * 300 >= 135 && y * 300 <= 200;
+    expect(clearOfPins([name(1, 0.5, 0.5)], covering, null, { ...clearing, inRoom: taller, cells: { width: 400, height: 300 } })).toEqual(
+      new Map([[1, 28]]),
+    );
+    // Another room's cell anywhere under the box (here: its left edge) stops it too.
+    const narrow = (id: number, x: number) => id === 1 && x * 400 >= 180;
+    expect(clearOfPins([name(1, 0.5, 0.5)], covering, null, { ...clearing, inRoom: narrow, cells: { width: 400, height: 300 } })).toEqual(new Map());
+  });
+
+  it('never moves onto the box of another name', () => {
+    // The pin's tip is at the name (150); a step down (box 164-192) would sit on
+    // the name of room 2 (box 156-184 centred 170), so it goes up two steps.
+    const labels = [name(1, 0.5, 0.5), name(2, 0.5, 170 / 300)];
+    const away = [{ x: 0.5, y: 0.5 }];
+    expect(clearOfPins(labels, away, null, clearing).get(1)).not.toBe(28);
+    // With nothing there it takes the step down.
+    expect(clearOfPins([name(1, 0.5, 0.5)], away, null, clearing).get(1)).toBe(28);
+  });
+});
+
+describe('clearOfPins, as rendered and over every cell', () => {
+  const base = { width: 400, height: 300, pin: 32, nameHeight: 28 };
+
+  it('counts the check of a chosen room in its box', () => {
+    // A pin 30 px to the side: beside a short name ("I", 19 px wide), under the
+    // same name with a check (the 24 px before its text).
+    const pins = [{ x: 0.5 + 30 / 400, y: 0.5 }];
+    const label = { id: 1, x: 0.5, y: 0.5, name: 'I' };
+    expect(clearOfPins([label], pins, null, base)).toEqual(new Map());
+    expect(clearOfPins([{ ...label, check: true }], pins, null, base)).toEqual(new Map([[1, 28]]));
+  });
+
+  it('rejects a spot where any cell the box touches is outside the room', () => {
+    // 100 x 30 cells over 400 x 120 px: a hole one cell wide, between the left
+    // edge, the middle and the right edge of the box.
+    const clearing = { width: 400, height: 120, pin: 32, nameHeight: 28, cells: { width: 100, height: 30 } };
+    const label = { id: 1, x: 0.5, y: 0.5, name: 'Bedroom' };
+    const pins = [{ x: 0.5, y: 0.5 }];
+    const inRoom = (hole: number) => (_id: number, x: number) => Math.floor(x * 100) !== hole;
+    expect(clearOfPins([label], pins, null, { ...clearing, inRoom: inRoom(-1) })).toEqual(new Map([[1, 28]]));
+    expect(clearOfPins([label], pins, null, { ...clearing, inRoom: inRoom(55) })).toEqual(new Map());
+  });
+});
+
+describe('the names of a zoomed map', () => {
+  const pins = [{ x: 0.3125, y: 0.6 }];
+  const button = () => target.querySelector<HTMLButtonElement>('.map-room[data-room="1"]')!;
+  // Room 1's name is at y 0.583; a pin at 0.6 moves it down 28 px, at 2x (600 px high) to about 0.63.
+  const inView = (from: number, to: number) => (_x: number, y: number) => y >= from && y <= to;
+
+  it('count as reachable where they stand after moving aside, not where they were', async () => {
+    await show({ rooms: ready(), always: true, pins, at: place({ scale: 2, seen: inView(0.6, 0.7) }) });
+    await click(tab('rooms'));
+    expect(button().style.getPropertyValue('--spot-dy')).not.toBe('');
+    expect(button().tabIndex).toBe(0);
+    // Without the pin it stays at 0.583, outside the view.
+    await show({ rooms: ready(), always: true, pins: [], at: place({ scale: 2, seen: inView(0.6, 0.7) }) });
+    expect(button().tabIndex).toBe(-1);
+  });
+
+  it('are not reachable once they move out of the view', async () => {
+    await show({ rooms: ready(), always: true, pins: [], at: place({ scale: 2, seen: inView(0.5, 0.62) }) });
+    await click(tab('rooms'));
+    expect(button().tabIndex).toBe(0);
+    // The pin moves it down to 0.63, past the view's edge.
+    await show({ rooms: ready(), always: true, pins, at: place({ scale: 2, seen: inView(0.5, 0.62) }) });
+    expect(button().style.getPropertyValue('--spot-dy')).not.toBe('');
+    expect(button().tabIndex).toBe(-1);
+  });
+});
+
+describe('a chosen room name that a pin is beside', () => {
+  // 52 px from the middle of "Bedroom" (61 px wide): beside it, but under it with the check (24 px more).
+  const pins = [{ x: 0.3125 + 52 / 400, y: 0.5833 }];
+  const moved = () => target.querySelector<HTMLElement>('.map-room[data-room="1"]')!.style.getPropertyValue('--spot-dy');
+
+  it('moves aside, as the same room not chosen does not', async () => {
+    await show({ rooms: ready(), always: true, pins });
+    await click(tab('rooms'));
+    expect(moved()).toBe('');
+    await click(room(1));
+    expect(choice.chosen).toEqual([1]);
+    expect(moved()).toBe('28px');
+    await click(room(1));
+    expect(moved()).toBe('');
+  });
+});
+
+describe('clearOfPins, a box that ends on the border of a cell', () => {
+  it('does not count the next cell', () => {
+    // 40 x 30 cells over 400 x 300 px (10 px each): a name 20 px wide at the middle
+    // spans 190 to 210, exactly the cells 19 and 20 and no more.
+    const clearing = {
+      width: 400,
+      height: 300,
+      pin: 32,
+      nameHeight: 28,
+      cells: { width: 40, height: 30 },
+      inRoom: (_id: number, x: number) => [19, 20].includes(Math.floor(x * 40)),
+    };
+    const label = { id: 1, x: 0.5, y: 0.5, name: 'Bedroom' };
+    expect(clearOfPins([label], [{ x: 0.5, y: 0.5 }], new Map([[1, 20]]), clearing)).toEqual(new Map([[1, 28]]));
+  });
+});
+
+describe('the rooms sent, until the robot says its own', () => {
+  let starting: StartingRooms;
+  const docked: CleanSight = { entityId: 'vacuum.one', state: 'docked', active: false, taskRooms: [], epoch: 0 };
+  function Probe({ grid = houseGrid, sight = docked }: { grid?: typeof houseGrid | null; sight?: Partial<CleanSight> }) {
+    starting = useStartingRooms(grid, { ...docked, ...sight });
+    return <i data-rooms={starting.rooms.join(',')} />;
+  }
+  const shown = (root: HTMLElement) => root.querySelector('i')!.getAttribute('data-rooms');
+  const call = roomsCall(houseGrid, [1, 2], null);
+  /** A tap on Clean sent rooms 1 and 2, answered as given. */
+  async function sent(answer?: boolean) {
+    const root = await mount(<Probe />);
+    await act(() => starting.sent(call));
+    if (answer !== undefined) {
+      await act(() => starting.answered(call, answer));
+    }
+    return root;
+  }
+  const again = (root: HTMLElement, props: Parameters<typeof Probe>[0]) => mount(<Probe {...props} />, root);
+
+  it('shows the rooms sent from the tap, also once the integration took them, while the clean starts', async () => {
+    const root = await sent();
+    expect(shown(root)).toBe('1,2');
+    await act(() => starting.answered(call, true));
+    expect(shown(root)).toBe('1,2');
+    await again(root, { sight: { state: 'cleaning', active: true } });
+    expect(shown(root)).toBe('1,2');
+    expect(said()).toContain('roborock-dashboard-card: rooms sent: shown until the robot says its own (%s) 2');
+  });
+
+  it("gives way to the robot's rooms, which always win, and does not come back after them", async () => {
+    const root = await sent(true);
+    await again(root, { sight: { state: 'cleaning', active: true, taskRooms: [2] } });
+    expect(shown(root)).toBe('');
+    await again(root, { sight: { state: 'cleaning', active: true } });
+    expect(shown(root)).toBe('');
+    expect(said()).toContain("roborock-dashboard-card: rooms sent: no longer shown; %s the robot's rooms came");
+  });
+
+  it('goes at once when the call did not go through', async () => {
+    const root = await sent(false);
+    expect(shown(root)).toBe('');
+    expect(said()).toContain('roborock-dashboard-card: rooms sent: no longer shown; the call did not go through');
+  });
+
+  it('goes with another map or rooms, another vacuum or a reconnect', async () => {
+    const other = gridOf({ ...HOUSE, version: 'v2' })!;
+    for (const [props, why] of [
+      [{ grid: other }, 'another map or rooms'],
+      [{ grid: null }, 'another map or rooms'],
+      [{ sight: { entityId: 'vacuum.two' } }, 'another vacuum'],
+      [{ sight: { epoch: 1 } }, 'a reconnect'],
+    ] as const) {
+      const root = await sent(true);
+      await again(root, props);
+      expect(shown(root)).toBe('');
+      // Not back with the map, the vacuum or the connection it was sent on.
+      await again(root, {});
+      expect(shown(root)).toBe('');
+      expect(said()).toContain(`roborock-dashboard-card: rooms sent: no longer shown; %s ${why}`);
+      document.body.replaceChildren();
+    }
+  });
+
+  it('goes when the clean that started ended without the robot saying its rooms', async () => {
+    const root = await sent(true);
+    await again(root, { sight: { state: 'cleaning', active: true } });
+    await again(root, { sight: { state: 'docked', active: false } });
+    expect(shown(root)).toBe('');
+    expect(said()).toContain('roborock-dashboard-card: rooms sent: no longer shown; %s the clean ended');
+  });
+
+  it('goes a while after the integration took it with no clean started, and not before', async () => {
+    vi.useFakeTimers();
+    try {
+      const root = await sent();
+      // Not while the call is out, however long.
+      await act(() => {
+        vi.advanceTimersByTime(STARTING_MS * 2);
+      });
+      expect(shown(root)).toBe('1,2');
+      await act(() => starting.answered(call, true));
+      await act(() => {
+        vi.advanceTimersByTime(STARTING_MS - 1);
+      });
+      expect(shown(root)).toBe('1,2');
+      await act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(shown(root)).toBe('');
+      expect(said()).toContain('roborock-dashboard-card: rooms sent: no longer shown; no clean started');
+      // A clean that started is not timed.
+      const started = await sent(true);
+      await again(started, { sight: { state: 'cleaning', active: true } });
+      await act(() => {
+        vi.advanceTimersByTime(STARTING_MS * 2);
+      });
+      expect(shown(started)).toBe('1,2');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('takes no clean as started from the state of the tap (on the way back, dock work)', async () => {
+    const root = await mount(<Probe sight={{ state: 'returning' }} />);
+    await act(() => starting.sent(call));
+    await act(() => starting.answered(call, true));
+    // Back on the dock: the clean had not started, so it did not end.
+    await again(root, { sight: { state: 'docked' } });
+    expect(shown(root)).toBe('1,2');
+    // A state after the tap opens it.
+    await again(root, { sight: { state: 'cleaning', active: true } });
+    await again(root, { sight: { state: 'docked' } });
+    expect(shown(root)).toBe('');
+  });
+
+  it('takes an answer only for its own call', async () => {
+    const root = await mount(<Probe />);
+    await act(() => starting.sent(call));
+    // Another vacuum, and a tap there; then the first call's refusal comes.
+    await again(root, { sight: { entityId: 'vacuum.two' } });
+    const other = roomsCall(houseGrid, [2], null);
+    await act(() => starting.sent(other));
+    await act(() => starting.answered(call, false));
+    expect(shown(root)).toBe('2');
+    await act(() => starting.answered(other, false));
+    expect(shown(root)).toBe('');
+  });
+
+  it('keeps nothing of rooms sent for another grid than the one shown', async () => {
+    const root = await mount(<Probe />);
+    await act(() => starting.sent(roomsCall(gridOf({ ...HOUSE, version: 'v2' })!, [1], null)));
+    expect(shown(root)).toBe('');
+    await mount(<Probe grid={null} />, root);
+    await act(() => starting.sent(call));
+    expect(shown(root)).toBe('');
+  });
+});

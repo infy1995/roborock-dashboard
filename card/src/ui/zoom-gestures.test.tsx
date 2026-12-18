@@ -327,6 +327,85 @@ function heardAbove() {
   return heard;
 }
 
+describe('map zoom and the zones being edited', () => {
+  beforeEach(() => starts.clear());
+
+  /** The map zoomed twice, with zones on it (editable or not) and a tool in its corner. */
+  async function withZones(editing = true) {
+    memory.places.set('image.map', TWICE);
+    const onTap = vi.fn();
+    const root = await mount(
+      <MapPicture
+        picture={{ url: '/a?_=1', name: 'Downstairs' }}
+        failed={failed}
+        shape={shape}
+        entity="image.map"
+        zoom={memory}
+        fixed={false}
+        overlay={() => (
+          <div class={`zone-layer${editing ? ' editing' : ''}`}>
+            <div class="map-zone" />
+          </div>
+        )}
+        tools={<button class="tool">Add zone</button>}
+        onTap={onTap}
+        t={t}
+      />,
+    );
+    Object.defineProperty(image(root), 'naturalWidth', { value: 200, configurable: true });
+    Object.defineProperty(image(root), 'naturalHeight', { value: 100, configurable: true });
+    await fire(image(root), new Event('load'));
+    return { root, onTap, zones: root.querySelector('.zone-layer')!, zone: root.querySelector('.map-zone')!, tool: root.querySelector('.map-tools .tool')! };
+  }
+
+  it('leaves a drag of the mouse to the zones: it draws, never moves the map', async () => {
+    const { root, zones, zone } = await withZones();
+    for (const target of [zones, zone]) {
+      await pointer(target, 'pointerdown', { x: 10, y: 10 });
+      await pointer(view(root), 'pointermove', { x: 110, y: 10 });
+      await pointer(view(root), 'pointerup', { x: 110, y: 10 });
+    }
+    expect(zoom()).toEqual(TWICE);
+    expect(capture).not.toHaveBeenCalled();
+    // Nor a double click, nor a tap of the map.
+    await doubleClick(zone);
+    expect(zoom()).toEqual(TWICE);
+  });
+
+  it('leaves one finger to the zones and two to the map', async () => {
+    const { root, zones } = await withZones();
+    const start = await touch(zones, 'touchstart', [[1, 10, 10]]);
+    await touch(zones, 'touchmove', [[1, 110, 10]]);
+    await touch(zones, 'touchend', [[1, 110, 10]]);
+    expect(start.defaultPrevented).toBe(false);
+    expect(zoom()).toEqual(TWICE);
+    // Two fingers move the map, also on the zones.
+    await touch(zones, 'touchstart', [
+      [2, 50, 50],
+      [3, 150, 50],
+    ]);
+    await touch(view(root), 'touchmove', [
+      [2, 150, 25],
+      [3, 250, 25],
+    ]);
+    expect(zoom()).toEqual({ scale: 2, x: 0.25, y: 0.625 });
+  });
+
+  it('takes no tap on the zones being edited or on a tool, and pans read-only zones as the map', async () => {
+    const { zones, tool, onTap } = await withZones();
+    await act(() => void zones.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 50, clientY: 50 })));
+    await act(() => void tool.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 5, clientY: 95 })));
+    expect(onTap).not.toHaveBeenCalled();
+    await pointer(tool, 'pointerdown', { x: 5, y: 95 });
+    expect(capture).not.toHaveBeenCalled();
+    document.body.replaceChildren();
+    const still = await withZones(false);
+    await pointer(still.zone, 'pointerdown', { x: 10, y: 10, pointerId: 7 });
+    await pointer(view(still.root), 'pointermove', { x: 110, y: 10, pointerId: 7 });
+    expect(zoom()).toEqual({ scale: 2, x: 0.25, y: 0.5 });
+  });
+});
+
 describe('map zoom by touch', () => {
   beforeEach(() => starts.clear());
 
@@ -1252,5 +1331,47 @@ describe('map zoom and a marker on the map', () => {
     const move = await touch(pin, 'touchmove', [[1, 60, 10]]);
     expect(move.defaultPrevented).toBe(false);
     expect(zoom()).toEqual(WHOLE);
+  });
+});
+
+describe('map zoom where a tap chooses a room', () => {
+  async function withRooms(at?: Zoom) {
+    if (at) {
+      memory.places.set('image.map', at);
+    }
+    const root = await mount(
+      <MapPicture
+        picture={{ url: '/a?_=1', name: 'Downstairs' }}
+        failed={failed}
+        shape={shape}
+        entity="image.map"
+        zoom={memory}
+        fixed={false}
+        overlay={() => <button type="button" class="map-room" />}
+        onTap={() => {}}
+        t={t}
+      />,
+    );
+    const img = image(root);
+    Object.defineProperty(img, 'naturalWidth', { value: 400, configurable: true });
+    Object.defineProperty(img, 'naturalHeight', { value: 200, configurable: true });
+    await fire(img, new Event('load'));
+    return { root, name: root.querySelector<HTMLElement>('.map-room')! };
+  }
+
+  it('leaves one finger on a zoomed map to the tap, and moves the map once it strays', async () => {
+    const { root } = await withRooms(TWICE);
+    const press = await touch(image(root), 'touchstart', [[1, 10, 10]]);
+    expect(press.defaultPrevented).toBe(false);
+    expect(zoom()).toEqual(TWICE);
+    const away = await touch(image(root), 'touchmove', [[1, 60, 10]]);
+    expect(away.defaultPrevented).toBe(true);
+    expect(zoom()).toEqual({ scale: 2, x: 0.375, y: 0.5 });
+  });
+
+  it('lets a mouse click a room name of a zoomed map, as a marker', async () => {
+    const { name } = await withRooms(TWICE);
+    await pointer(name, 'pointerdown', { x: 10, y: 10, pointerId: 3 });
+    expect(capture).not.toHaveBeenCalled();
   });
 });
