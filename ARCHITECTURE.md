@@ -19,7 +19,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), the request of a tap (`async_tap`), the pictures held in memory, expiring old photos, the photo failures counted for the Home Assistant run, and the vacuum's pause of photo and map requests as the requests and core's map show it (`may_send`, `note_timeout`, `note_answer`, `observe_core_map`). |
 | `request_pause.py` | `RequestPause`, one per vacuum in `PhotoRun`: the row of timeouts, the steps of the pause and its probe, the signs that MQTT works, the map timeouts per record and the photos asked again after a timeout (`retry_delay`). Pure state with the time passed in; it sends and logs nothing. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate. It sends nothing and does not log. |
-| `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, and which timeline events are new. |
+| `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), and which timeline events are new. |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, and the switch "Keep maps of past cleans", on unless it is false. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`). |
 | `control.py` | The control command of the second path of the writes: the allowlist `COMMANDS` (one row so far, `set_setting`: the cleaning settings and the passes), its rows (`CommandRule`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
@@ -41,7 +41,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `entity.py` | `DashboardEntity`, the base of the entities, linked to the vacuum device core registered, available exactly when the vacuum is (writing its state on a change), and `LiveDashboardEntity` for those following the live clean; adds the entities of each manager once that device exists. |
 | `event.py` | The event entities: "Clean timeline", one event per new timeline step, and "Clean finished", one per clean newly added to the history. |
 | `sensor.py` | The "Last clean event" and "Live timeline events" sensors. |
-| `websocket.py` | The commands that serve the live clean and the clean history to the card, among them `record_map` and the `past_map` of a record, and `control` with one schema per action ([docs/websocket.md](docs/websocket.md)). |
+| `websocket.py` | The commands that serve the live clean and the clean history to the card, among them `record_map` and the `past_map` of a record, `control` with one schema per action, and `map_rooms`, the room grid and frame of the current map ([docs/websocket.md](docs/websocket.md)). |
 | `card.py` | Serves the built card bundle and registers it as a dashboard resource, or as an extra JavaScript URL with YAML-mode resources. |
 | `config_flow.py` | The confirm-only config flow and the options flow. |
 | `const.py` | Domain, option names, defaults and limits, timing constants and signal names. |
@@ -54,8 +54,9 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/record.py` | `CleanRecordDetail` and its parser: record responses of the robot, multi-phase merging, and the dict form kept in the store. |
 | `parsing/obstacles.py` | The obstacles of the maps: those with a photo (`ObstaclePhotoRef`, `obstacle_photo_refs`), those of one map placed on its picture (`MapObstacles`, `map_obstacles`), our id of a photo (`photo_uid`) and the translation keys of the obstacle types (`OBSTACLE_KEYS`, `obstacle_type`). |
 | `parsing/past_map.py` | The map of a past clean: `PastMap` (its PNG and the obstacles placed on it, none for a rotated map), `past_map_from_content` which builds it from the library's parsed `MapContent`, and `PastMapUnavailable` with the reasons `empty` and `unparseable`. |
-| `parsing/map_file.py` | The container of the robot's map file: `split_map_file` reads its header and cuts it into `MapBlock`s with every length bounded, and keeps the blocks before any damage (`MapFile.truncated`). Nothing uses it yet. |
-| `parsing/map_blocks.py` | The blocks of the map file with a known layout, decoded into typed records in millimetres (`decode_map` gives a `MapData`): the grid with its cell kinds, room boxes and the one conversion from millimetres to cells (`MapGrid`, `classify_cell`, `to_cells`), the carpet flags, the positions, paths, zones, walls and obstacles, and the smaller blocks. A block that does not fit its layout, a repeated one that is superseded and every block without a decoder stay as raw bytes in `MapData.raw`, a misfit with a `Problem` that names a fixed reason (`length`, `header`, `size`, or `records` for more than `MAX_RECORDS` of them) and never any bytes. Nothing uses it yet: the integration neither reads the map file nor calls `decode_map`. |
+| `parsing/map_file.py` | The container of the robot's map file: `split_map_file` reads its header and cuts it into `MapBlock`s with every length bounded, and keeps the blocks before any damage (`MapFile.truncated`). Only `parsing/map_rooms.py` uses it. |
+| `parsing/map_blocks.py` | The blocks of the map file with a known layout, decoded into typed records in millimetres (`decode_map` gives a `MapData`): the grid with its cell kinds, room boxes and the one conversion from millimetres to cells (`MapGrid`, `classify_cell`, `to_cells`), the carpet flags, the positions, paths, zones, walls and obstacles, and the smaller blocks. A block that does not fit its layout, a repeated one that is superseded and every block without a decoder stay as raw bytes in `MapData.raw`, a misfit with a `Problem` that names a fixed reason (`length`, `header`, `size`, or `records` for more than `MAX_RECORDS` of them) and never any bytes. Only the grid is used, by `parsing/map_rooms.py` (through `decode_grid`); the integration does not call `decode_map`. |
+| `parsing/map_rooms.py` | The rooms of the current map for the card: `read_map_rooms` splits the map file bytes core holds and builds `MapRooms` from the grid (`map_rooms`): the room of each cell as compact runs of letters (`ROOM_LETTERS`, top row first), one place inside each room for its name (`RoomLabel`, a cell in the middle row of the room, so never outside it), the `MapFrame` that turns a place on the picture (fractions of its width and height) into the robot's millimetres and back (the inverse of the library's `dimensions.to_img` that `parsing/obstacles.py` places pins by), and a `version` that follows the rooms, the frame and the map flag, not the robot's path. `MapRoomsError` names a file without a usable grid. It logs nothing and holds no bytes of the map. |
 | `parsing/clean_modes.py` | The Roborock app's rules of the cleaning settings: the library-shaped part with the names, signatures and codes of python-roborock's pull requests 1055 and 1064 (implemented from the app's rules; it goes once core ships a python-roborock with them) and ours on top: the modes the card shows (`get_app_mode`, with vac then mop from the robot's `seq_type`), the options of each setting (`get_setting_options`), what a mode button writes (`get_mode_button_codes`, `get_mode_button_commands`), the settings of the live payload (`get_cleaning_settings`), the sequence of a `get_status` answer and the old water level a slider model pushes (`is_unresolvable_water_level`, the rule of python-roborock 7.29.1; it goes when core ships it). |
 | `parsing/blob.py` | A blob decoder that joins the 300 and 301 frames of a large obstacle photo, with limits on size and on unfinished responses (`create_blob_response_decoder`). |
 
@@ -322,6 +323,23 @@ They are positions as fractions of that picture, with its size in pixels, which
 `parsing/obstacles.py` works out; a rotated map gives none. A failed read keeps
 the old ones only while the map entity is the same. A change of them alone is a
 change of `LiveClean`; the counts of what was left out are only logged.
+
+The rooms of the current map are read the same way, at the start and on each
+core update, from the raw bytes of the parsed content of the current map
+(`home_map_content[flag]`, the content the map picture and the obstacles come
+from; not `core_map_response()`, which is the last map core fetched and may be
+another floor's after a switch), with `source.map_rooms()`: nothing is sent to
+the robot, and the bytes are parsed only when the map flag or the bytes object
+is another one (the library builds a new content wrapper on every refresh of the
+home trait but keeps the bytes object while the map stays the same).
+The parse runs on the event loop for a new response (about 0.03 s for a real
+map, about 0.9 s in the worst synthetic case of the largest grid). Cells the
+robot marks as removed (the carpet block's flags) count as outside, as in the
+library's picture, so a room left with none has no label. The manager keeps
+the last result; the live payload carries only its `version`
+(`map_rooms_version`), never the grid. The card is meant to ask `map_rooms` when the
+version changes; it does not yet (its consumer comes with C11). A rotated map, no map flag or bytes, or bytes without a usable
+grid give none (logged on change, with the reason).
 
 Reads go directly through core's library (`properties_api.command.send`, which
 returns the device's answer), not through the service `vacuum.send_command`,

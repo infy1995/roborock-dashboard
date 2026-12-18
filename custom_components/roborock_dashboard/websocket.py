@@ -27,7 +27,7 @@ from .manager import (
     async_get_managers,
 )
 from .options import save_photos
-from .parsing import CleanTimelineEvent, MapObstacles, obstacle_type
+from .parsing import CleanTimelineEvent, MapObstacles, MapRooms, obstacle_type
 from .parsing.clean_modes import CleaningSettings
 from .past_map_store import StoredMap
 from .past_map_view import past_map_url
@@ -44,6 +44,7 @@ COMMAND_RECORD = "roborock_dashboard/record"
 COMMAND_RECORD_MAP = "roborock_dashboard/record_map"
 COMMAND_CONTROL = "roborock_dashboard/control"
 COMMAND_READ_CLEANING = "roborock_dashboard/read_cleaning"
+COMMAND_MAP_ROOMS = "roborock_dashboard/map_rooms"
 # Room ids go up to 32 on a Roborock map (the app's ``MAX_BLOCK_NO``), and the
 # app sends at most five zones at once.
 MAX_ROOM_ID = 32
@@ -250,6 +251,31 @@ def past_map_payload(
     }
 
 
+def map_rooms_payload(found: MapRooms | None) -> dict[str, Any] | None:
+    """Return the rooms of the current map as plain JSON, ``None`` without them."""
+    if found is None:
+        return None
+    frame = found.frame
+    return {
+        "map": found.map,
+        "version": found.version,
+        "width": found.width,
+        "height": found.height,
+        "cells": found.cells,
+        "labels": [
+            {"id": label.id, "x": label.x, "y": label.y} for label in found.labels
+        ],
+        "frame": {
+            "a": frame.a,
+            "b": frame.b,
+            "c": frame.c,
+            "d": frame.d,
+            "e": frame.e,
+            "f": frame.f,
+        },
+    }
+
+
 def cleaning_payload(cleaning: CleaningSettings | None) -> dict[str, Any] | None:
     """The cleaning settings as the card shows them: codes, no names."""
     if cleaning is None:
@@ -284,6 +310,7 @@ def live_payload(live: LiveClean, photos_tab: bool) -> dict[str, Any]:
         "rooms": rooms_payload(live.rooms),
         "map_entity": live.map_entity,
         "obstacles": obstacles_payload(live.obstacles),
+        "map_rooms_version": live.map_rooms_version,
         "events": events_payload(live.timeline.events),
         "cleaning": cleaning_payload(live.cleaning),
     }
@@ -721,6 +748,30 @@ async def ws_read_cleaning(
     )
 
 
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): COMMAND_MAP_ROOMS,
+        probatio.Required("entity_id"): cv.entity_id,
+    }
+)
+@websocket_api.async_response
+async def ws_map_rooms(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send the rooms and the frame of the current map.
+
+    Read-only: it sends what the last core update left in the manager (nothing
+    is read from the robot). The card is meant to ask when
+    ``map_rooms_version`` of the live payload changes (not yet; C11); it is never
+    pushed. ``null`` for a rotated map or without the map's bytes.
+    """
+    manager = require_manager(hass, connection, msg)
+    if manager is not None:
+        connection.send_result(msg["id"], map_rooms_payload(manager.map_rooms))
+
+
 @callback
 def async_register_commands(hass: HomeAssistant) -> None:
     """Register the commands (once per Home Assistant start)."""
@@ -732,3 +783,4 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_record_map)
     websocket_api.async_register_command(hass, ws_control)
     websocket_api.async_register_command(hass, ws_read_cleaning)
+    websocket_api.async_register_command(hass, ws_map_rooms)

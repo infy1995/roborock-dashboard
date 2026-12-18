@@ -727,6 +727,7 @@
         {"key": "4498085c966cff754ebd", "id": "4498085c966cff754ebd", "type": "wire", "code": 0, "accuracy": 88, "x": 0.8152, "y": 0.1855}
        ]
       },
+      "map_rooms_version": "3266e0b40a5ef091",
       "events": [
        {"time": 1796667000, "type": "clean_start", "raw_type": 25, "values": {"8": 0}},
        {"time": 1796667000, "type": "clean_start", "raw_type": 25, "values": {"251": 2, "252": 3, "3": 3, "4": 2, "5": 1}},

@@ -26,6 +26,7 @@ from .parsing import (
     CleanTimelineEvent,
     CleanTimelineParseError,
     MapObstacles,
+    MapRooms,
     ObstaclePhotoRef,
     PastMap,
     PastMapUnavailable,
@@ -36,6 +37,7 @@ from .parsing import (
     parse_record_response,
     parse_timeline_page,
     past_map_from_content,
+    read_map_rooms,
 )
 from .parsing.clean_modes import (
     CUSTOM_MODE_UNSUPPORTED_MODELS,
@@ -293,6 +295,26 @@ class CleanDataSource(Protocol):
 
         Sends nothing. ``None`` without a current map or a picture of it. Raises
         ``MapRotated`` for a rotated one, and if they cannot be read.
+        """
+        ...
+
+    def map_rooms_origin(self) -> tuple[object | None, object | None]:
+        """Return what the rooms of the current map are read from, for comparing.
+
+        The parsed content of the current map core holds (the one its picture and
+        the obstacles come from) and its raw bytes, each ``None`` without one.
+        The content is a new wrapper after every refresh of core's home trait;
+        the bytes object is kept while the map stays the same, so compare the
+        bytes by identity. Sends nothing.
+        """
+        ...
+
+    def map_rooms(self) -> MapRooms | None:
+        """Return the rooms of the current map, from the bytes of its own content.
+
+        Sends nothing. ``None`` without a current map or bytes of that very map
+        (never those of another floor). Raises ``MapRotated`` for a rotated one
+        and ``MapRoomsError`` for bytes that hold no usable grid.
         """
         ...
 
@@ -708,6 +730,27 @@ class RawCommandSource:
         if is_rotated_map(content):
             raise MapRotated("the current map is rotated")
         return map_obstacles(content, other_dock=self._has_other_dock())
+
+    def map_rooms_origin(self) -> tuple[object | None, object | None]:
+        """Return the current map's content and its raw bytes; sends nothing."""
+        content = self._current_map_content()
+        raw: object | None = getattr(content, "raw_api_response", None)
+        return content, raw
+
+    def map_rooms(self) -> MapRooms | None:
+        """Return the rooms of the current map from its own bytes; sends nothing.
+
+        The bytes are those of ``home_map_content[flag]``, the content the map
+        picture and the obstacles come from, not the last map core fetched (which
+        may be another floor's after a switch).
+        """
+        flag = self.current_map_flag()
+        content, raw = self.map_rooms_origin()
+        if flag is None or not isinstance(raw, bytes) or not raw:
+            return None
+        if is_rotated_map(content):
+            raise MapRotated("the current map is rotated")
+        return read_map_rooms(raw, flag)
 
     def _has_other_dock(self) -> bool:
         """Whether core reports a dock that is more than the plain charging one."""

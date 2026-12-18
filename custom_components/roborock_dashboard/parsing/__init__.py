@@ -2,8 +2,8 @@
 the map of a past clean, the map file and blob responses, shaped like a future
 python-roborock module.
 
-Must not import anything from Home Assistant. Nothing calls the map file parser
-yet.
+Must not import anything from Home Assistant. The map file parser is read for
+the rooms of the current map (``map_rooms``) only.
 """
 
 from .blob import create_blob_response_decoder
@@ -53,6 +53,16 @@ from .map_file import (
     MapFileParseError,
     split_map_file,
 )
+from .map_rooms import (
+    ROOM_LETTERS,
+    MapFrame,
+    MapRooms,
+    MapRoomsError,
+    RoomLabel,
+    frame_of,
+    map_rooms,
+    read_map_rooms,
+)
 from .models import CleanTimeline, CleanTimelineEvent, TimelinePage
 from .obstacles import (
     OBSTACLE_KEYS,
@@ -75,6 +85,7 @@ __all__ = [
     "MAX_MAP_BYTES",
     "MM_PER_CELL",
     "OBSTACLE_KEYS",
+    "ROOM_LETTERS",
     "AutoZone",
     "BlockType",
     "CarpetFlags",
@@ -94,6 +105,7 @@ __all__ = [
     "MapData",
     "MapFile",
     "MapFileParseError",
+    "MapFrame",
     "MapGrid",
     "MapObstacle",
     "MapObstacleRecord",
@@ -102,6 +114,8 @@ __all__ = [
     "MapPoint",
     "MapPose",
     "MapQuad",
+    "MapRooms",
+    "MapRoomsError",
     "MapWall",
     "MapZone",
     "ObstaclePhotoRef",
@@ -109,6 +123,7 @@ __all__ = [
     "PastMapUnavailable",
     "PlankDirection",
     "Problem",
+    "RoomLabel",
     "SkippedObstacles",
     "TimelinePage",
     "classify_cell",
@@ -116,8 +131,10 @@ __all__ = [
     "decode_map",
     "event_to_raw",
     "floor_material",
+    "frame_of",
     "is_rotated_map",
     "map_obstacles",
+    "map_rooms",
     "obstacle_photo_refs",
     "obstacle_type",
     "parse_event",
@@ -125,6 +142,7 @@ __all__ = [
     "parse_timeline_page",
     "past_map_from_content",
     "photo_uid",
+    "read_map_rooms",
     "room_of",
     "split_map_file",
     "to_cells",

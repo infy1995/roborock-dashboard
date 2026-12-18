@@ -58,6 +58,7 @@ KEYS = {
     "rooms",
     "map_entity",
     "obstacles",
+    "map_rooms_version",
     "events",
     "cleaning",
 }
@@ -261,6 +262,7 @@ async def test_payload_of_an_empty_clean() -> None:
         "rooms": {},
         "map_entity": None,
         "obstacles": None,
+        "map_rooms_version": None,
         "events": [],
         "cleaning": None,
     }
@@ -567,6 +569,7 @@ async def test_live_websocket_fixtures_match_manager_payload(
     manager.live.rooms = {16: "Kitchen", 17: "Living room"}
     manager.live.map_entity = "image.saros_10r_downstairs"
     manager.live.room_id = 16
+    manager.live.map_rooms_version = "0123456789abcdef"
     manager.live.obstacles = MapObstacles(
         1024,
         768,

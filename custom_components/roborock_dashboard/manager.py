@@ -45,6 +45,8 @@ from .parsing import (
     CleanTimeline,
     CleanTimelineEvent,
     MapObstacles,
+    MapRooms,
+    MapRoomsError,
     ObstaclePhotoRef,
     PastMap,
     PastMapUnavailable,
@@ -332,6 +334,11 @@ class VacuumManager:
         self._map_entity_logged: tuple[str | None, str | None] | str | None = None
         # What was last logged about the obstacles of the map.
         self._obstacles_logged: str | None = None
+        # The rooms of the current map, read again only for other bytes of the map
+        # or another map: what was read and from which (map flag, response).
+        self._map_rooms: MapRooms | None = None
+        self._map_rooms_key: tuple[int | None, object | None] | None = None
+        self._map_rooms_logged: str | None = None
         _LOGGER.debug("Manager created for vacuum %s", short_id(self.duid))
         _LOGGER.debug(
             "Vacuum %s reports a count of dust emptyings: %s",
@@ -892,6 +899,51 @@ class VacuumManager:
             self._obstacles_logged = note
             _LOGGER.debug("Obstacles of %s: %s", short_id(self.duid), note)
 
+    @property
+    def map_rooms(self) -> MapRooms | None:
+        """The rooms of the current map as of the last update, if there are any."""
+        return self._map_rooms
+
+    def _read_map_rooms(self) -> MapRooms | None:
+        """Read the rooms of the current map, logging on change.
+
+        Sends nothing: it reads the bytes core already holds, and only again
+        when the map flag or the current map's bytes (by identity) is another one.
+        ``None`` for a
+        rotated map, without bytes or when they cannot be read.
+        """
+        found: MapRooms | None = None
+        try:
+            # The library builds a new content wrapper on every refresh but keeps
+            # the bytes object while the map stays the same, so the bytes decide.
+            raw = self.source.map_rooms_origin()[1]
+            key = (self.source.current_map_flag(), raw)
+            seen = self._map_rooms_key
+            if seen is not None and seen[0] == key[0] and seen[1] is key[1]:
+                return self._map_rooms
+            found = self.source.map_rooms()
+        except MapRotated:
+            note = "none (rotated map)"
+        except MapRoomsError as err:
+            note = f"none ({err.reason})"
+        except Exception as err:
+            self._map_rooms, self._map_rooms_key = None, None
+            self._log_map_rooms(f"none (unavailable: {type(err).__name__})")
+            return None
+        else:
+            if found is None:
+                note = "none (no map bytes)"
+            else:
+                note = f"version {found.version}"
+        self._map_rooms, self._map_rooms_key = found, key
+        self._log_map_rooms(note)
+        return found
+
+    def _log_map_rooms(self, note: str) -> None:
+        if note != self._map_rooms_logged:
+            self._map_rooms_logged = note
+            _LOGGER.debug("map_rooms of %s: %s", short_id(self.duid), note)
+
     def record_map_entity(
         self, record_id: int, record: CleanRecordDetail
     ) -> str | None:
@@ -1034,6 +1086,7 @@ class VacuumManager:
         rooms = self._read_room_names()
         map_entity = self._read_map_entity()
         obstacles = self._read_obstacles(map_entity)
+        map_rooms = self._read_map_rooms()
         self._observe_clean(time.monotonic())
         if self._activity.unconfirmed:
             # The robot may still answer with the timeline of the previous clean.
@@ -1045,6 +1098,7 @@ class VacuumManager:
             rooms=rooms,
             map_entity=map_entity,
             obstacles=obstacles,
+            map_rooms_version=map_rooms.version if map_rooms else None,
         )
         # Sends nothing: what core's status says about the photos is known before
         # the first update, so no question goes and the tab is right after a reload.
@@ -1112,11 +1166,13 @@ class VacuumManager:
             self._follow_availability()
             # What may fail is read before the activity moves on.
             map_entity = self._read_map_entity()
+            map_rooms = self._read_map_rooms()
             source_fields: dict[str, Any] = {
                 "supports_live": self.source.supports_live,
                 "rooms": self._read_room_names(),
                 "map_entity": map_entity,
                 "obstacles": self._read_obstacles(map_entity),
+                "map_rooms_version": map_rooms.version if map_rooms else None,
             }
             now = time.monotonic()
             activity = self._activity

@@ -96,6 +96,10 @@
       "type": "roborock_dashboard/read_cleaning",
       "entity_id": "vacuum.robot"
     },
+    "map_rooms": {
+      "type": "roborock_dashboard/map_rooms",
+      "entity_id": "vacuum.robot"
+    },
     "control_rooms": {
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",
@@ -132,6 +136,22 @@
         "partial": { "code": "partial", "applied": ["fan"], "unconfirmed": ["water", "route"] }
       }
     },
+    "map_rooms": {
+      "example": {
+        "map": 0,
+        "version": "32b07b7266444e80",
+        "width": 8,
+        "height": 6,
+        "cells": "a13d2a2b3aca3b3ac2a2b3ac2a9",
+        "labels": [
+          { "id": 1, "x": 0.3125, "y": 0.5833 },
+          { "id": 2, "x": 0.8125, "y": 0.5833 },
+          { "id": 3, "x": 0.8125, "y": 0.25 }
+        ],
+        "frame": { "a": 400.0, "b": 0.0, "c": 250.0, "d": 0.0, "e": -300.0, "f": 400.0 }
+      },
+      "example_none": null
+    },
     "read_cleaning": {
       "reads": ["ok", "fresh", "not_needed", "busy", "unavailable", "timeout", "failed"],
       "example": { "read": "not_needed", "cleaning": null },
@@ -155,6 +175,7 @@
   "errors": {
     "control": [],
     "read_cleaning": [],
+    "map_rooms": ["not_found"],
     "record": ["not_found", "unavailable"],
     "record_map": ["busy", "not_found", "unavailable"],
     "photo_update": ["not_found", "unavailable"],
