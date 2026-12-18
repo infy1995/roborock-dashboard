@@ -209,6 +209,17 @@ class CleanDataSource(Protocol):
         """
         ...
 
+    def core_holds_every_map(self) -> bool:
+        """Return whether core holds the info and content of every robot map.
+
+        Reads what is already known and sends nothing: the robot's map list
+        (``maps.map_info``) is not empty and each of its flags is in both
+        ``home.home_map_info`` and ``home.home_map_content``. Only a completed
+        discovery of the home or its loaded cache fills every flag, so that
+        core's ``update_map`` then switches no map (``load_multi_map``).
+        """
+        ...
+
     def record_ids(self) -> list[int]:
         """Return the ids of the past cleans the robot keeps, newest first.
 
@@ -715,6 +726,19 @@ class RawCommandSource:
             getattr(self._api, "map_content", None), "raw_api_response", None
         )
         return response
+
+    def core_holds_every_map(self) -> bool:
+        maps = getattr(getattr(self._api, "maps", None), "map_info", None)
+        home = getattr(self._api, "home", None)
+        info = getattr(home, "home_map_info", None)
+        content = getattr(home, "home_map_content", None)
+        if not maps or not info or not content:
+            return False
+        flags = [getattr(item, "map_flag", None) for item in maps]
+        # ``type`` rather than ``isinstance``: a boolean is not a flag.
+        return all(
+            type(flag) is int and flag in info and flag in content for flag in flags
+        )
 
     def obstacle_photos(self) -> list[ObstaclePhotoRef]:
         """Return the photos of the current map core holds; sends nothing.

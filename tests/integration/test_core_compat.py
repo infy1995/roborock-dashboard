@@ -15,7 +15,11 @@ from homeassistant.components.roborock import const as core_const
 from homeassistant.components.roborock import image as image_module
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from roborock.data.code_mappings import RoborockProductNickname
-from roborock.data.v1.v1_containers import StatusV2
+from roborock.data.v1.v1_containers import (
+    MultiMapsList,
+    MultiMapsListMapInfo,
+    StatusV2,
+)
 from roborock.device_features import DeviceFeatures
 from roborock.devices.rpc import v1_channel
 from roborock.devices.traits.v1 import PropertiesApi
@@ -27,6 +31,7 @@ from roborock.devices.traits.v1.command import CommandTrait
 from roborock.devices.traits.v1.common import merge_trait_values
 from roborock.devices.traits.v1.home import HomeTrait
 from roborock.devices.traits.v1.map_content import MapContent, MapContentTrait
+from roborock.devices.traits.v1.maps import MapsTrait
 from roborock.devices.traits.v1.obstacle_photos import (
     ObstaclePhotoTrait,
     parse_photo_data,
@@ -78,6 +83,45 @@ def test_core_coordinator_exposes_expected_attributes() -> None:
         assert attribute in source, f"core coordinator no longer provides {attribute}"
     # The v1 list lives on the runtime_data container, a property in current core.
     assert isinstance(coordinator_module.RoborockCoordinators.v1, property)
+
+
+def test_core_refreshes_its_map_as_the_dock_map_refresh_expects() -> None:
+    # After a clean the manager calls core's ``update_map`` once, unless core's
+    # ``last_home_update`` (set after a map refresh succeeded) is newer; core's
+    # image takes that time as the picture's.
+    coordinator = coordinator_module.RoborockDataUpdateCoordinator
+    assert inspect.iscoroutinefunction(coordinator.update_map)
+    assert list(inspect.signature(coordinator.update_map).parameters) == ["self"]
+    assert inspect.iscoroutinefunction(coordinator.async_refresh)
+    assert re.search(
+        r"self\.last_home_update\b[^=\n]*=", inspect.getsource(coordinator.__init__)
+    )
+    update = inspect.getsource(coordinator.update_map)
+    assert re.search(
+        r"await self\.properties_api\.home\.discover_home\(\)\s*"
+        r"await self\.properties_api\.home\.refresh\(\)",
+        update,
+    )
+    assert re.search(r"else:\s*self\.last_home_update = dt_util\.utcnow\(\)", update)
+    assert "self.coordinator.last_home_update" in inspect.getsource(image_module)
+
+
+def test_library_discovers_the_home_only_without_its_cache() -> None:
+    # The guard of the dock map refresh: ``discover_home`` skips the discovery
+    # (which switches the maps one after the other with ``load_multi_map``) when
+    # the persisted cache holds the maps; the manager asks only while core holds
+    # the info and content of every map the robot lists, by these properties.
+    discover = inspect.getsource(HomeTrait.discover_home)
+    assert "if device_cache_data and device_cache_data.home_map_info:" in discover
+    build = inspect.getsource(HomeTrait._build_home_map_info)
+    assert "set_current_map(" in build
+    assert isinstance(HomeTrait.home_map_info, property)
+    assert isinstance(HomeTrait.home_map_content, property)
+    assert "map_info" in {field.name for field in fields(MultiMapsList)}
+    assert "map_flag" in {field.name for field in fields(MultiMapsListMapInfo)}
+    # The library's decorator makes the class a factory: look at an instance.
+    maps = type(MapsTrait(SimpleNamespace()))
+    assert "LOAD_MULTI_MAP" in inspect.getsource(maps.set_current_map)
 
 
 def test_core_names_the_image_entity_of_a_map_as_the_lookup_expects() -> None:

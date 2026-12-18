@@ -85,8 +85,20 @@ state of a board says so (FRONTEND rule 10).
   the same gates as background reads (the map: see its rules below; a record or
   timeline given up after repeated failures is asked without the six hours the
   background waits for it). Our own `get_status` for the cleaning sequence
-  (above) is the other read a client may set off. Requests to a robot stay few,
-  and a vacuum has at most one in flight.
+  (above) is the other read a client may set off. Once per clean, at least 20 s
+  after core showed the robot charging after the clean (at the first core
+  update then, or as a request of ours that held it back ends), the
+  integration asks core for one refresh of the current map (`update_map`:
+  `get_multi_maps_list`, `get_map_v1`, `get_room_mapping`; it replaces core's
+  map with the robot's newest, as core's refresh at a change of state does),
+  only while core holds every map of the robot (so that the library does not
+  cycle the maps with `load_multi_map`; it still would when core's copy in
+  memory is full while its persisted copy is empty or cannot be parsed) and
+  not when core read the map itself after that. It takes the vacuum's one
+  request slot after live reads and before photos, the history and past maps,
+  abandons nothing (a control waits for it within its 5 s, a tap or an open is
+  told `busy`), and is not asked again after a failure. Requests to a robot
+  stay few, and a vacuum has at most one in flight.
 - A user's tap on an obstacle of the map may ask for that one photo, also during
   a clean and with saving off, and without the question whether the robot takes
   photos. It keeps the one-request-per-vacuum gate and the one photo request of
@@ -110,7 +122,8 @@ state of a board says so (FRONTEND rule 10).
   progress is read only after it ended.
 - On its own (without a tap), the integration may read obstacle photos while a
   clean runs, one at a time, only with the option to save them on. They go after
-  live reads and before the history and the maps: the robot serves only the
+  live reads and the one map refresh after a clean, and before the history and
+  the past maps: the robot serves only the
   photos of its newest clean, while records, timelines and maps stay readable as
   long as it lists the clean. A photo that got an answer lets the next one go at
   once, one without an answer waits for core's next update, and a live read
@@ -133,8 +146,10 @@ state of a board says so (FRONTEND rule 10).
   next step; failed on our side (no answer), the same step again. A tap or an
   opened clean may be the
   probe of a step, once; else it is told `busy`. A new map of core's from the
-  robot ends a step at once, once until a request is answered. Without timeouts
-  nothing waits. The pause is checked on core's updates and a client's requests
+  robot ends a step at once, once until a request is answered. The one map
+  refresh after a clean (above) is neither held back by the pause nor counted
+  towards it, but its new map is one of core's (it ends a step and is a sign
+  that MQTT works). Without timeouts nothing waits. The pause is checked on core's updates and a client's requests
   only (no timer), is kept through a reload and cleared by a restart.
 - An answer of the robot is final: a photo that came is saved, one it has none
   of (an empty answer) is given up at once, an error answer (any answer that came

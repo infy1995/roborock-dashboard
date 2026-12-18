@@ -15,10 +15,10 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | Module | What it does |
 | --- | --- |
 | `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo and past map views once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded (and shows a repair issue while none is set up or all are disabled), reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted and loads its past map stores, and deletes the histories, photos and maps when the integration is removed. |
-| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`): it prunes it to the history's records at the start, and flushes it and tells the history's change listeners of a kept map. |
+| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), asks core once after a clean for a refresh of its current map (see [Live clean](#live-clean)), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`): it prunes it to the history's records at the start, and flushes it and tells the history's change listeners of a kept map. |
 | `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), the request of a tap (`async_tap`), the pictures held in memory, expiring old photos, the photo failures counted for the Home Assistant run, and the vacuum's pause of photo and map requests as the requests and core's map show it (`may_send`, `note_timeout`, `note_answer`, `observe_core_map`). |
 | `request_pause.py` | `RequestPause`, one per vacuum in `PhotoRun`: the row of timeouts, the steps of the pause and its probe, the signs that MQTT works, the map timeouts per record and the photos asked again after a timeout (`retry_delay`). Pure state with the time passed in; it sends and logs nothing. |
-| `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate. It sends nothing and does not log. |
+| `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate, and `DockMapRefresh`, when the one map refresh after a clean is due (`is_on_dock`). It sends nothing and does not log. |
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), and which timeline events are new. |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, and the switch "Keep maps of past cleans", on unless it is false. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`). |
@@ -149,8 +149,9 @@ vacuum for it (`VacuumManager.async_control`):
   map open), the photo gates, `_schedule_past_maps` and `_tap_busy` see it, so
   the done callbacks of the reads that end meanwhile start nothing;
 - a background history read is abandoned and waited for until its own request
-  is cancelled too; it, a live read, a photo (background or tap), a past map or
-  a record on demand is waited for, at most `CONTROL_WAIT_SECONDS` (5 s, on the
+  is cancelled too; it, a live read, the map refresh after a clean, a photo
+  (background or tap), a past map or a record on demand is waited for, at most
+  `CONTROL_WAIT_SECONDS` (5 s, on the
   event loop's clock), else the answer is `busy`; core that failed meanwhile
   makes it `unavailable`, whatever was still in flight;
 - a second control, or one within `CONTROL_SPACING_SECONDS` (2 s) of the end of
@@ -160,7 +161,8 @@ vacuum for it (`VacuumManager.async_control`):
   was sent is not waited for and is answered `timeout`); `job_in_flight` says
   `control` while the slot is taken;
 - when it ends, `_control_done` lets a due live read (also the closing read),
-  then a due photo and then the history go at once, each under its own gates,
+  then a due map refresh after a clean, a due photo and then the history go at
+  once, each under its own gates,
   without waiting for core's next update;
 - it takes no turn of the account-wide photo run;
 - the [pause of photo and map requests](#the-pause-of-photo-and-map-requests)
@@ -352,6 +354,74 @@ timeline holds a `task_end` that was not among the events known when the clean
 started (the robot may still answer with the previous timeline) and is not
 followed by `clean_start` or `clean_resume`. A new clean or end closes it
 again. A read made during the clean never opens it.
+
+After a clean the robot's map lags its state: core reads its map at a change of
+state (also at the change to `charging`), and that read may still show the robot
+where it ended the clean. So the manager asks core for one more map once per
+clean (`DockMapRefresh` of `activity.py`, the job in `manager.py`):
+
+- it is armed when the clean ends (`end_clean` in `_on_update`); the first core
+  update after that whose state is on the dock (`is_on_dock`: `charging` or
+  `charging_complete`, seen live as 8 after 15 docking) records that moment, on
+  the monotonic clock and in UTC; a model that sits on the dock in another state
+  never gets it;
+- it is due at least `DOCK_MAP_DELAY_SECONDS` (20 s) after that moment and
+  goes at the first core update after that (the next poll: 30 s apart on a
+  cloud connection while the dock works, up to 60 s when the robot is idle), or
+  at once when a request that held it back ends: a live read that delivered
+  (`_refresh_done`), a control (`_control_done`), a history request
+  (`_history_done`), a photo (`_photo_done`, before the next photo of a chain)
+  or a past map (`_map_done`), each after a due live read and before photos and
+  the history;
+- it is disarmed by a new clean, by the end of the dock tail (a clean that ended
+  away from the dock never docks in it; a refresh still waiting for another
+  request then is dropped too, and the tail lasts at most
+  `LIVE_TAIL_MAX_SECONDS`, 900 s), by `async_stop`, or as it starts, whatever
+  comes of it; the armed state lives in memory only, so a reload in between
+  forgets it;
+- it is skipped (and logged) when core's last update failed, when core's
+  `last_home_update` is later than docking plus 20 s (core read the map itself;
+  the value is read before the request starts, as the request sets it), and
+  unless core holds every map of the robot (`core_holds_every_map()` of the
+  source: the robot's map list `maps.map_info` is not empty and each of its
+  flags is in both `home.home_map_info` and `home.home_map_content`).
+  `update_map()` is `home.discover_home()` then `home.refresh()`;
+  `discover_home` skips only when the persisted cache holds a truthy
+  `home_map_info`, and a discovery on a robot with two or more maps switches
+  them one after the other with `load_multi_map`, a write. Only a completed
+  discovery or a loaded cache fills every flag (a refresh fills the current one),
+  so the request goes only when the cache was filled. What remains: a cache
+  whose copy in memory is full while its persisted copy is empty or cannot be
+  parsed would be discovered again;
+- the request is core's own `update_map()` (`get_multi_maps_list`,
+  `get_map_v1`, `get_room_mapping`, all reads), as core's refresh at a change of
+  state does; it replaces core's map and home cache with the robot's newest, and
+  core's image takes the new `last_home_update`. A failure is logged by its type
+  and not asked again; nothing is raised into core. Core's own refresh at a
+  change of state is not one of our requests and is not gated by our slot: when
+  the poll that makes it due also changes the state, core's `update_map` and
+  ours may overlap, which is two sets of the same reads and no write;
+- it takes the vacuum's one request slot as `_dock_map_task`, after live reads
+  and before photos, the history and past maps: it starts only when no control,
+  live read, history, photo or past map request is in flight (else it waits for
+  the end of that request or a later update, logged once per reason) and
+  abandons nothing. Every gate sees
+  it: `_schedule` (a live read waits, also a forced one), `_record_blocker` (so
+  the history, a record on demand and a user's past map open, which are told
+  `busy`), the photo gates, `_tap_busy` (a tap is told `busy`),
+  `_schedule_past_maps`, `_control_waits_for` (a control waits for it within its
+  `CONTROL_WAIT_SECONDS`, else `busy`), `job_in_flight` (`current map`) and the
+  cancel list of `async_stop`. Its task is not started eagerly, so the slot is
+  taken before any of core's code runs; when it ends, `_dock_map_done` lets a
+  due live read, then a photo and the history go;
+- the update of core's home trait it sets off calls the coordinator's listeners
+  inside the request, before `last_home_update` is set: that `_on_update` sees
+  the job disarmed and the slot taken, counts as a core update for the settings
+  hold (`HELD_CORE_UPDATES`), and `photos.observe_core_map()` sees a new map of
+  the robot, which ends a step of the
+  [pause of photo and map requests](#the-pause-of-photo-and-map-requests) and is
+  a sign that MQTT works (which may let a past map that times out give up its
+  record). The pause itself neither holds the request back nor counts it.
 
 The source returns parsed models and reads room names from core's current map
 (`room_names()`, sending nothing; if that read fails, the old names are kept; the
@@ -1135,10 +1205,13 @@ history only through `CleanDataSource`: `supports_live`, `supports_history`,
 `room_names`, `rooms_of_map`, `current_map_flag` and `map_name`, and for the
 obstacles and their photos `supports_photos`, `obstacle_photos`,
 `map_obstacles`, `photo` and `photos_enabled`, and for the map of a past clean
-`supports_past_maps` and `record_map`. The seam does not cover the rest: `manager.py`
-reads core's status trait (through `activity.py` and `live.py`) and the
-coordinator's `last_update_success` itself, subscribes to the coordinator for
-its updates, and creates the `RawCommandSource`.
+`supports_past_maps` and `record_map`, and for the map refresh after a clean
+`core_holds_every_map` (sends nothing). The seam does not cover the rest:
+`manager.py` reads core's status trait (through `activity.py` and `live.py`) and
+the coordinator's `last_update_success` and `last_home_update` itself, calls the
+coordinator's `update_map` once after a clean (see
+[Live clean](#live-clean)), subscribes to the coordinator for its updates, and
+creates the `RawCommandSource`.
 
 `last_update_success` being `False` means the robot is likely unreachable. It
 holds back the history, photo and past map requests, and its opposite is

@@ -25,6 +25,11 @@ LIVE_TAIL_MAX_SECONDS = 900
 # A clean seen from the state only (core has not set ``in_cleaning`` yet) is
 # dropped when it stays paused or in error this long after it last cleaned.
 STATE_CLEAN_PAUSE_MAX_SECONDS = 120
+# After a clean the robot's map lags its state by some seconds: core's map read
+# at the state change to charging may still show the robot away from the dock.
+# The integration asks core for one more map at the first core update at least
+# this long after the robot was first seen charging after the clean.
+DOCK_MAP_DELAY_SECONDS = 20
 # A failed clean record or timeline request: how long to wait before asking for
 # it again, and how many times it is asked again before it is given up.
 RECORD_RETRY_SECONDS = 1800

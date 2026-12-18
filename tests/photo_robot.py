@@ -70,6 +70,9 @@ class Robot:
         self.map_error: Exception | None = None
         # Core's map response: another object is a new map from the robot.
         self.core_map: object | None = None
+        # Whether core holds every map of the robot (``core_holds_every_map``):
+        # off, the map refresh after a clean is never asked.
+        self.every_map = False
         # The errors of the next answers of a kind; ``None`` answers.
         self.errors: dict[str, list[Exception | None]] = {}
         self.requests: list[str] = []
@@ -107,6 +110,9 @@ class Robot:
 
     def core_map_response(self) -> object | None:
         return self.core_map
+
+    def core_holds_every_map(self) -> bool:
+        return self.every_map
 
     def obstacle_photos(self) -> list[ObstaclePhotoRef]:
         if self.map_error is not None:

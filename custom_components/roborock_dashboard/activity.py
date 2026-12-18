@@ -1,18 +1,20 @@
 """Tracking of the clean activity of one vacuum, from core's status trait.
 
 When a clean is in progress (as core reports it, or as the state shows before
-core does), the dock tail after it, and the gate that lets records be read early
-in that tail. Nothing here sends a request or logs; the caller passes the time
-in.
+core does), the dock tail after it, the gate that lets records be read early
+in that tail, and when the one map refresh after a clean is due. Nothing here
+sends a request or logs; the caller passes the time in.
 """
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from roborock import RoborockInCleaning, RoborockStateCode
 
 from .const import (
+    DOCK_MAP_DELAY_SECONDS,
     LIVE_TAIL_MAX_SECONDS,
     LIVE_TAIL_QUIET_SECONDS,
     STATE_CLEAN_PAUSE_MAX_SECONDS,
@@ -55,6 +57,13 @@ _DOCK_ACTIVITY_STATES = frozenset(
         RoborockStateCode.detaching_the_mop,
         RoborockStateCode.back_to_dock_washing_duster,
     }
+)
+
+# States of a robot that sits on its dock: the first of them after a clean is
+# the robot docked (seen live as 8 on a Saros, after 15 docking). A model that
+# sits on the dock in another state never gets the map refresh after a clean.
+_ON_DOCK_STATES = frozenset(
+    {RoborockStateCode.charging, RoborockStateCode.charging_complete}
 )
 
 # Timeline events that mean cleaning went on after the end of a task.
@@ -120,6 +129,53 @@ def is_dock_busy(status: Any) -> bool:
     This only keeps the reading going after a clean; it never starts one.
     """
     return _state_in(status, _DOCK_ACTIVITY_STATES)
+
+
+def is_on_dock(status: Any) -> bool:
+    """Whether the robot's state says it sits on its dock (charging)."""
+    return _state_in(status, _ON_DOCK_STATES)
+
+
+class DockMapRefresh:
+    """The one refresh of the current map after a clean: armed, docked, due.
+
+    Armed when a clean ends; docked at the first status on the dock after that
+    (``is_on_dock``), with the time on the caller's clock and in UTC; due
+    ``DOCK_MAP_DELAY_SECONDS`` after docking. Disarmed by the caller (a new
+    clean, the end of the dock tail, a stop) or once it starts. Memory only: a
+    reload in between forgets it.
+    """
+
+    def __init__(self) -> None:
+        self.armed = False
+        # When the robot was first seen on the dock after the clean: the
+        # caller's monotonic clock and UTC; ``None`` until then.
+        self.docked: tuple[float, datetime] | None = None
+
+    def arm(self) -> None:
+        """A clean ended: the map is refreshed once the robot sits on its dock."""
+        self.armed = True
+        self.docked = None
+
+    def disarm(self) -> bool:
+        """Forget the refresh; returns whether it was armed."""
+        armed, self.armed, self.docked = self.armed, False, None
+        return armed
+
+    def observe(self, status: Any, now: float, utc: datetime) -> bool:
+        """Take a status; returns whether it is the first one on the dock."""
+        if not self.armed or self.docked is not None or not is_on_dock(status):
+            return False
+        self.docked = (now, utc)
+        return True
+
+    def due(self, now: float) -> bool:
+        """Whether the refresh is due: armed, docked, and long enough ago."""
+        return (
+            self.armed
+            and self.docked is not None
+            and now - self.docked[0] >= DOCK_MAP_DELAY_SECONDS
+        )
 
 
 def _no_task_end(timeline: CleanTimeline, before: tuple[int | None, int]) -> str | None:

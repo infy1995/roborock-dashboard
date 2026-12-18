@@ -8,7 +8,8 @@ rules:
     comment: Reads follow core's coordinator updates (every 15 s on a local connection,
       30 s on a cloud one, while a clean runs), and have no timer of their own.
       While a clean runs and the dock works after it they are at least 15 s
-      apart, apart from one read when the clean ends and one when reading stops.
+      apart, apart from one read when the clean ends, one when reading stops,
+      and once per clean one refresh of the current map on the dock.
   brands:
     status: done
     comment: The icons and logos are in the brand folder of the integration.
