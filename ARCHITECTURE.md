@@ -569,10 +569,11 @@ The answer adds `dust_count_supported`, read from the source, `timeline_status`
 and the cached `events` (`websocket.py`). Without a cached timeline, the clean
 that just ended gets the live steps held in memory
 (`VacuumManager.record_live_steps`, one debug line per command, served or why
-not): when no clean is in progress and the record's `begin` (its id without one)
+not): when no clean is in progress, the record's `begin` (its id without one)
 lies 0 to `RECORD_BEGIN_SKEW_SECONDS` (5) seconds after the live timeline's begin
 (the robot stamps the record one second after the first live event; one rule,
-`begin_matches`, also behind `why_not_ended`) and holds events
+`begin_matches`, also behind `why_not_ended` and the history limit of
+`_take_clean_begin`), and the live timeline holds events
 (`CleanActivity.not_the_steps_of`). Its status is then `ready`, also for a
 given-up timeline; nothing is stored, the history's read replaces them, and the
 next clean or a restart ends it. The answer also has the room names of the record's map

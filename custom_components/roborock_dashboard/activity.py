@@ -64,8 +64,9 @@ _CLEANING_AGAIN = frozenset(
 
 
 # The robot stamps a record's begin one second after the first live event of
-# its clean (seen live: 1 s every time), so the record's begin may lie this many
-# seconds after the live timeline's begin. Cleans are minutes apart, so a few
+# its clean (seen live on a Saros only: 1 s every time, three cleans), so the
+# record's begin may lie this many seconds after the live timeline's begin, never
+# before it. Cleans are minutes apart, so a few
 # seconds never take an older clean's timeline for the newest one.
 RECORD_BEGIN_SKEW_SECONDS = 5
 

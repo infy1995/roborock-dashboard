@@ -64,8 +64,8 @@ changes bump the minor version.
 
 ### Fixed
 
-- The steps of a clean are shown as soon as it ends, not only after the robot
-  finishes its work at the dock.
+- The steps and the map of a clean show as soon as it ends, as 0.10.0 promised,
+  not only after the robot finishes its work at the dock.
 
 ## [0.10.0] - 2026-12-14
 

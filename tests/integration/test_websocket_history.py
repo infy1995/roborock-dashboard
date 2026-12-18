@@ -1525,3 +1525,15 @@ async def test_no_live_steps_after_a_reload(
     caplog.clear()
     assert timeline_of(await record(vacuum, fetch=False)) == ("pending", 0)
     assert live_steps_lines(caplog) == [not_served(BASE, "no live events")]
+
+
+async def test_the_record_whose_id_is_its_begin_a_second_after_the_live_one(
+    vacuum: Vacuum, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    # As on a Saros: the listed id is the record's begin, live begin + 1.
+    await ended_clean(vacuum, clock, BASE + 1)
+    caplog.clear()
+    assert vacuum.manager.live.timeline.begin == BASE
+    assert timeline_of(await record(vacuum, BASE + 1)) == ("ready", 2)
+    assert live_steps_lines(caplog) == [served(BASE + 1, 2)]
+    assert vacuum.robot.details == []
