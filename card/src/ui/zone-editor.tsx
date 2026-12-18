@@ -8,7 +8,7 @@
 // phone the zones stand read-only on the tab's map, and Edit zones opens the map
 // full screen (`ZonesDialog`) with Done (keep) and Close (drop the changes).
 import type { ComponentChildren } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { RoomGrid } from '../data/map-rooms';
 import type { MapFrame } from '../data/types';
 import {
@@ -27,7 +27,7 @@ import type { Translate } from '../i18n';
 import { IconButton } from './blocks';
 import { ActionButton } from './controls';
 import { ModalDialog } from './dialog';
-import { holdsFocus, useFocusFallback } from './focus';
+import { choiceFallbacks, focusFirstIfLost, holdsFocus, useFocusFallback } from './focus';
 import { STILL } from './zoom-gestures';
 
 /** How far an arrow key moves or resizes a zone, in mm. */
@@ -166,6 +166,31 @@ export function ZoneLayer({
     gesture.current = null;
     setDraft(null);
   }, [grid]);
+  // Nor is one kept that the settings started to wait under (Clean pressed by a
+  // key while dragging), or once the zones are no longer edited.
+  useLayoutEffect(() => {
+    if ((disabled || !editable) && gesture.current) {
+      console.debug('roborock-dashboard-card: zones: a drag was cut off; nothing changed');
+      gesture.current = null;
+      setDraft(null);
+    }
+  }, [disabled, editable]);
+  // A second finger anywhere on the map (also its margin, outside this layer)
+  // leaves the map to pan and zoom: the gesture of the first one ends.
+  useEffect(() => {
+    const view = layer.current?.closest('.map-view');
+    if (!view) {
+      return undefined;
+    }
+    const second = (event: Event) => {
+      const press = gesture.current;
+      if (press && typeof press.by === 'string' && (event as TouchEvent).touches.length > 1) {
+        end(false);
+      }
+    };
+    view.addEventListener('touchstart', second, { capture: true });
+    return () => view.removeEventListener('touchstart', second, { capture: true });
+  }, []);
 
   /** A place of the screen on the picture, in fractions of it (zoom included), kept on it. */
   const onPicture = (x: number, y: number) => {
@@ -240,7 +265,9 @@ export function ZoneLayer({
     const now = drafted.current;
     gesture.current = null;
     setDraft(null);
-    if (press && keep && press.strayed && now) {
+    // Still edited, and the settings do not wait.
+    const editing = latest.current.editable && !latest.current.disabled;
+    if (press && keep && press.strayed && now && editing) {
       change(now, press.kind === 'draw' ? 'drawn' : press.kind === 'move' ? 'moved' : 'resized');
     } else if (press?.strayed) {
       console.debug('roborock-dashboard-card: zones: a drag was cut off; nothing changed');
@@ -537,13 +564,20 @@ export function ZonesDialog({
   const current = draft.showing === showing ? draft.zones : [...zones];
   const set = (next: Zone[]) => setDraft({ showing, zones: next });
   const full = current.length >= MAX_ZONES;
+  // Gone while it has the focus (a wider card, another map, Zones left): the focus goes on.
+  useFocusFallback(dialogRef, 'zones', 'full screen');
   return (
     <ModalDialog
       dialogRef={dialogRef}
       name="zones"
       wanted={wanted}
       showing={showing}
-      onClose={onClose}
+      onClose={(_, element) => {
+        onClose();
+        // Closed (Close, Done, Escape) with nothing to give the focus back to: it goes on.
+        const root = element.getRootNode() as Document | ShadowRoot;
+        queueMicrotask(() => focusFirstIfLost(choiceFallbacks(root, 'zones')));
+      }}
       class="zones-dialog"
       labelledBy="zones-dialog-title"
     >

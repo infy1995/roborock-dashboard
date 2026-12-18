@@ -334,14 +334,14 @@ export function RoomTabs({ choice, disabled, t }: { choice: RoomChoice; disabled
     if (by === 0) {
       return;
     }
-    // The next one that way, not round: none past the ends.
-    const area = areas[areas.indexOf(choice.area) + by] ?? null;
-    if (area === null) {
-      event.preventDefault();
-      return;
-    }
     event.preventDefault();
-    if (offered(area)) {
+    // The next one offered that way, past those not offered, not round: none past the ends.
+    let at = areas.indexOf(choice.area) + by;
+    while (at >= 0 && at < areas.length && !offered(areas[at])) {
+      at += by;
+    }
+    const area = areas[at] ?? null;
+    if (area !== null) {
       choice.choose(area);
       group.current?.querySelector<HTMLElement>(`[data-area="${area}"]`)?.focus();
     }

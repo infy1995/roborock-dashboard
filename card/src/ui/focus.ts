@@ -72,7 +72,8 @@ export function useFocusFallback(self: RefObject<HTMLElement | null>, area: 'roo
     const element = self.current!;
     return () => {
       const root = element.getRootNode() as Document | ShadowRoot;
-      if (root.activeElement !== element) {
+      // It, or something in it (as the × of a zone), has the focus.
+      if (!element.contains(root.activeElement)) {
         return;
       }
       // Once it is gone: it still has the focus while it goes.

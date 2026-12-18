@@ -765,7 +765,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   of 2 m (at most half the picture and the part of it on the screen) in the
   middle of the part of the map on the screen, zoomed and moved or not, or else
   at the nearest place of that part, a size and a quarter of the zone away (beside it first), that no zone
-  covers, one over a room first (`placeZone`), for touch and the keyboard, and
+  covers, one over a room first, and in the middle over the others when no
+  place is free, so not over another zone only where it can (`placeZone`), for touch and the keyboard, and
   gives it the focus; a zone is reached with Tab, the arrow keys
   move it by 10 cm, Shift and the arrows move its lower right corner, Delete or
   Backspace removes it, and the focus of a removed zone goes to the zone in its

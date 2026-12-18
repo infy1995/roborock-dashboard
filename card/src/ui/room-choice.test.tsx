@@ -317,6 +317,17 @@ describe('the zones in What to clean', () => {
     expect(choice.area).toBe('zones');
     await key('ArrowLeft');
     expect(choice.area).toBe('rooms');
+    // Zones chosen and the grid gone: past Rooms, which cannot be chosen, to Whole home.
+    await key('ArrowRight');
+    await show({ rooms: { status: 'unknown' } });
+    expect(choice.area).toBe('zones');
+    tab('zones').focus();
+    expect(await key('ArrowLeft')).toBe(true);
+    expect(choice.area).toBe('whole');
+    expect(document.activeElement).toBe(tab('whole'));
+    // None offered that way: the choice stays.
+    expect(await key('ArrowLeft')).toBe(true);
+    expect(choice.area).toBe('whole');
   });
 });
 

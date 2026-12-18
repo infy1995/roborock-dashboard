@@ -474,6 +474,12 @@ describe('drawing the zones on the map', () => {
     await settle();
     expect(document.activeElement).toBe(root.querySelector('.clean-tab'));
     expect(said()).toContain('roborock-dashboard-card: %s: the focused %s went; the focus goes to %s zones zone Zones');
+    // The × of a zone has the focus when the zones go: the same.
+    await mount(<Choice zones={[ROOM_ZONE]} tool tab />, root);
+    root.querySelector<HTMLElement>('.zone-remove')!.focus();
+    await mount(<Choice zones={[]} tool tab />, root);
+    await settle();
+    expect(document.activeElement).toBe(root.querySelector('.clean-tab'));
     // Add zone goes (Zones left): without the tab, to the Clean section.
     root.querySelector<HTMLElement>('.map-tool-add')!.focus();
     await mount(<Choice zones={[]} tool={false} tab={false} />, root);
@@ -527,6 +533,32 @@ describe('drawing the zones on the map', () => {
     await touch(layer(root), 'touchmove', [[6, 300, 250]], false);
     await touch(layer(root), 'touchcancel', []);
     expect(changes).toHaveLength(1);
+  });
+
+  it('ends a drag without a change when the settings start to wait or editing ends under it', async () => {
+    for (const props of [{ disabled: true }, { editable: false }]) {
+      const root = await field();
+      await pointer(layer(root), 'pointerdown', 40, 30);
+      await pointer(layer(root), 'pointermove', 140, 150);
+      expect(shownZones(root)).toHaveLength(1);
+      await mount(<Field {...props} />, root);
+      expect(shownZones(root)).toEqual([]);
+      await pointer(layer(root), 'pointerup', 140, 150);
+      expect(changes).toEqual([]);
+      expect(said()).toContain('roborock-dashboard-card: zones: a drag was cut off; nothing changed');
+      document.body.replaceChildren();
+    }
+  });
+
+  it('ends a drag of one finger when a second one touches the map outside the zones', async () => {
+    const root = await field();
+    await touch(layer(root), 'touchstart', [[1, 40, 30]]);
+    await touch(layer(root), 'touchmove', [[1, 140, 150]]);
+    // The second finger on the map's margin, not on this layer.
+    await touch(root.querySelector('.map-view')!, 'touchstart', [[1, 140, 150], [2, 390, 290]]);
+    expect(shownZones(root)).toEqual([]);
+    await touch(layer(root), 'touchend', []);
+    expect(changes).toEqual([]);
   });
 
   it('resizes from a handle with a finger', async () => {
@@ -639,6 +671,39 @@ describe('the zones full screen', () => {
     expect(closed).toBe(1);
     await act(() => render(<Phone showing={2} />, root));
     expect(root.querySelectorAll('.map-zone')).toHaveLength(1);
+  });
+
+  it('gives the focus to Zones when it goes or closes while it holds it', async () => {
+    const settle = () => act(() => new Promise((done) => setTimeout(done)));
+    const host = await mount(
+      <div>
+        <button class="clean-tab" data-area="zones" />
+        <Phone />
+      </div>,
+    );
+    // The card widened: the full screen goes with the focus in it.
+    zone(host, 0).focus();
+    await mount(
+      <div>
+        <button class="clean-tab" data-area="zones" />
+      </div>,
+      host,
+    );
+    await settle();
+    expect(document.activeElement).toBe(host.querySelector('.clean-tab'));
+    expect(said()).toContain('roborock-dashboard-card: %s: the focused %s went; the focus goes to %s zones full screen Zones');
+    document.body.replaceChildren();
+    // Closed with nothing to give the focus back to.
+    const again = await mount(
+      <div>
+        <button class="clean-tab" data-area="zones" />
+        <Phone />
+      </div>,
+    );
+    await act(() => again.querySelector<HTMLElement>('.zones-head .icon-button')!.click());
+    (document.activeElement as HTMLElement).blur();
+    await settle();
+    expect(document.activeElement).toBe(again.querySelector('.clean-tab'));
   });
 
   it('says when no more zones go, and Add zone is disabled', async () => {
