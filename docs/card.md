@@ -278,7 +278,8 @@ steps stay open.
 - During a clean of chosen rooms, also while it is paused, the map dims the
   rooms that are not among the rooms the robot reports for the clean and rings
   the room the vacuum is in, with the line "The rooms of this clean; the ring
-  is the room cleaned now; read-only". Nothing on it can be tapped but the
+  is the room cleaned now; read-only". The names of the rooms stay on the map,
+  read only and grey on the dimmed rooms. Nothing on it can be tapped but the
   obstacles, and no choice of rooms is drawn, also when Clean comes back
   during the clean (a mop wash, a recharge on the dock). The ring follows the
   name the core Roborock integration's current room sensor gives: it is the

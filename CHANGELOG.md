@@ -48,8 +48,8 @@ changes bump the minor version.
   during a clean too (not with the card option `controls: false`), where they
   can be read but not tapped, and in Rooms they are the buttons that choose a
   room. A name now stands at the point of its room farthest from its edges, not
-  at the edge of an L-shaped room, and moves aside from an obstacle's pin that
-  would cover it.
+  at the edge of an L-shaped room, and moves aside from an obstacle's pin where
+  there is room.
 
 ## [0.10.0] - 2026-12-14
 

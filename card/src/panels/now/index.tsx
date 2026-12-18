@@ -14,6 +14,7 @@ import { ErrorNotice, Notice } from '../../ui/notice';
 import { DETAILS_FLOOR as FLOOR, fitMap, PanelLayout, px, sceneLine } from '../../ui/panel-layout';
 import { ringRoom } from '../../data/map-rooms';
 import { RoomLayer, tapRoom, TaskRoomLayer } from '../../ui/room-choice';
+import { shownPins } from '../../ui/obstacles';
 import { sayOnChange } from '../../ui/said';
 import { forClean, type StickMemory, useStickToEnd } from '../../ui/stick';
 import { useObstacleView } from '../../ui/use-obstacle-view';
@@ -214,20 +215,23 @@ function NowZones(
   }, [taskSaid, data.photoChanges]);
   // Otherwise, with the rooms of the map known, their names stand on it, read only.
   const named = !choosing && controls?.rooms.grid ? controls.rooms : null;
-  const pins = live.obstacles?.items;
   // Always the same shape (the rooms, the names, the pins), so that the pins are
   // not drawn anew when the grid comes or goes.
-  const roomsOverlay: typeof overlay = (place) => (
-    <>
-      {taskGrid ? <TaskRoomLayer grid={taskGrid} rooms={taskRooms} ring={ring!.room} /> : null}
-      {choosing ? (
-        <RoomLayer choice={choosing.rooms} place={place} disabled={choosing.settingsDisabled} pins={pins} t={t} />
-      ) : named ? (
-        <RoomLayer choice={named} place={place} disabled mode="read" lit={taskGrid ? taskRooms : undefined} pins={pins} t={t} />
-      ) : null}
-      {overlay?.(place)}
-    </>
-  );
+  const roomsOverlay: typeof overlay = (place) => {
+    // What is drawn of the obstacles (not the raw items), which the names keep clear of.
+    const { pins, width: pin } = shownPins(live.obstacles, place, !!props.preview);
+    return (
+      <>
+        {taskGrid ? <TaskRoomLayer grid={taskGrid} rooms={taskRooms} ring={ring!.room} /> : null}
+        {choosing ? (
+          <RoomLayer choice={choosing.rooms} place={place} disabled={choosing.settingsDisabled} pins={pins} pin={pin} t={t} />
+        ) : named ? (
+          <RoomLayer choice={named} place={place} disabled mode="read" lit={taskGrid ? taskRooms : undefined} pins={pins} pin={pin} t={t} />
+        ) : null}
+        {overlay?.(place)}
+      </>
+    );
+  };
   const picture = data.mapPicture(live.map_entity);
   const failed = picture !== null && picture !== 'held' && data.failedPictures.has(picture.url);
   const noMap = picture === null || failed;

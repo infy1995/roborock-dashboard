@@ -286,14 +286,34 @@ def _labels(grid: MapGrid) -> tuple[RoomLabel, ...]:
     )
 
 
+# The rooms built last, by what they are built from, so that the labels (the
+# slow part, on the event loop) are worked out once for a grid however often
+# core's map is read again (the robot's path changes the bytes, not the grid).
+_BUILT: dict[tuple[int, MapGrid, frozenset[int]], MapRooms] = {}
+_KEPT = 4
+
+
 def map_rooms(
     grid: MapGrid, map_flag: int, removed: AbstractSet[int] = frozenset()
 ) -> MapRooms:
     """Return the rooms of a grid, the map's flag being ``map_flag``.
 
     The cells whose index is in ``removed`` count as outside, as in the library's
-    picture: a room left with no cell has no label and no cells.
+    picture: a room left with no cell has no label and no cells. The same grid,
+    flag and removed cells give the rooms built before, not worked out again.
     """
+    key = (map_flag, grid, frozenset(removed))
+    found = _BUILT.get(key)
+    if found is None:
+        found = _build_rooms(grid, map_flag, removed)
+        while len(_BUILT) >= _KEPT:
+            del _BUILT[next(iter(_BUILT))]
+        _BUILT[key] = found
+    return found
+
+
+def _build_rooms(grid: MapGrid, map_flag: int, removed: AbstractSet[int]) -> MapRooms:
+    """Work out the rooms of a grid; see ``map_rooms``."""
     if removed:
         kept = bytearray(grid.cells)
         for index in removed:

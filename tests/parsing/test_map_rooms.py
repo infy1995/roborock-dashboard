@@ -1,6 +1,7 @@
 """The rooms of a map as a compact grid over its picture, and its frame."""
 
 import hashlib
+import importlib
 import time
 
 import pytest
@@ -19,6 +20,10 @@ from custom_components.roborock_dashboard.parsing.map_blocks import MapGrid
 from custom_components.roborock_dashboard.parsing.map_rooms import ROOM_LETTERS
 from tests.map_helpers import block, grid_block, le, map_file
 from tests.parsing.test_map_library_agreement import library_parse
+
+rooms_module = importlib.import_module(
+    "custom_components.roborock_dashboard.parsing.map_rooms"
+)
 
 WIDTH, HEIGHT = 8, 6
 TOP, LEFT = 3, 5
@@ -403,3 +408,65 @@ def test_the_version_includes_the_labels() -> None:
     text = f"1,{WIDTH},{HEIGHT},{found.frame},{found.cells},{found.labels}"
 
     assert found.version == hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def test_a_diagonal_step_counts_nearly_as_far_as_the_straight_line() -> None:
+    # The cell nearest the walls by the straight line is (2, 2): (3, 2) is as
+    # far from a wall in steps along rows and columns, but its diagonal neighbour
+    # (4, 3) is outside, one step away. With a diagonal step costing as two
+    # straight ones the label would be (3, 2).
+    rows = [
+        ".......",
+        ".####..",
+        ".#####.",
+        ".###...",
+        ".......",
+    ]
+
+    assert labelled(rows) == pytest.approx((2.0, 2.0), abs=0.01)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rooms() -> None:
+    rooms_module._BUILT.clear()
+
+
+def test_the_same_grid_is_worked_out_once_the_labels_included(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = []
+    real = rooms_module._inner_cells
+    monkeypatch.setattr(
+        rooms_module, "_inner_cells", lambda grid: calls.append(1) or real(grid)
+    )
+    data = the_file()
+
+    first = read_map_rooms(data, 1)
+    # Another bytes object of the same grid, as after every refresh of core's map:
+    # the rest of the file (the robot's place) changed, the grid did not.
+    again = read_map_rooms(
+        map_file(
+            block(1, le(100, 4) + le(100, 4) + le(90, 4)),
+            grid_block(WIDTH, HEIGHT, CELLS, origin=(TOP, LEFT)),
+        ),
+        1,
+    )
+
+    assert again == first
+    assert len(calls) == 1
+    # Another grid, another flag, another removal: worked out again.
+    read_map_rooms(the_file(CELLS.replace(bytes([23]), bytes([15]))), 1)
+    read_map_rooms(data, 2)
+    read_map_rooms(removal_file(bytes([8] * 12)), 1)
+    assert len(calls) == 4
+
+
+def test_only_the_last_few_grids_are_kept() -> None:
+    grids = [MapGrid(0, 0, 1, 2, bytes([15, value])) for value in (15, 23, 31, 39, 47)]
+    for grid in grids:
+        map_rooms(grid, 0)
+
+    assert len(rooms_module._BUILT) == rooms_module._KEPT
+    # The oldest was dropped, the newest are still there.
+    assert (0, grids[0], frozenset()) not in rooms_module._BUILT
+    assert (0, grids[-1], frozenset()) in rooms_module._BUILT

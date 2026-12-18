@@ -693,7 +693,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   tap (`pointer-events: none`, so a tap goes through to the map), no check;
   without the grid, or with `controls: false`, there are none. A name that a pin
   would cover moves one or two of its own heights down or up where that clears
-  every pin (`clearOfPins`), else it stays. A chosen room's check and name are not
+  every pin and stays in its own room and off another name (`clearOfPins`), else it
+  stays; it does not avoid the robot marker or the ring, which the boards keep
+  clear (a named difference). A chosen room's check and name are not
   slid sideways into the room where they would cross a wall (a difference from
   the board). In Rooms each room's name is a
   control (Tab, Enter or Space, its name as its label, the ring of a

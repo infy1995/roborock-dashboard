@@ -521,19 +521,20 @@ describe('the names of the rooms outside Rooms', () => {
   it('give way to a pin that would cover them', async () => {
     // 400 x 300 shown: room 1's name is centred at (125, 175); a pin's tip at its place covers it.
     await show({ rooms: ready(), always: true, pins: [{ x: 0.3125, y: 0.6 }] });
-    expect(names()[0].style.getPropertyValue('--name-dy')).toBe('28px');
-    expect(names()[1].style.getPropertyValue('--name-dy')).toBe('');
+    expect(names()[0].style.getPropertyValue('--spot-dy')).toBe('28px');
+    expect(names()[1].style.getPropertyValue('--spot-dy')).toBe('');
     // Zoomed, the layer is zoomed with the map: the step is in its pixels.
     await show({ rooms: ready(), always: true, pins: [{ x: 0.3125, y: 0.6 }], at: place({ scale: 2 }) });
-    expect(names()[0].style.getPropertyValue('--name-dy')).toBe('14px');
+    expect(names()[0].style.getPropertyValue('--spot-dy')).toBe('14px');
   });
 });
 
 describe('clearOfPins', () => {
   const one = [{ id: 1, x: 0.5, y: 0.5, name: 'Bedroom' }];
   // A 400 x 300 map, pins 32 px wide: a name is 28 px high, centred at (200, 150).
-  const move = (pins: { x: number; y: number }[], labels = one) =>
-    Object.fromEntries(clearOfPins(labels, pins, null, 400, 300, 32));
+  const clearing = { width: 400, height: 300, pin: 32, nameHeight: 28 };
+  const move = (pins: { x: number; y: number }[], labels = one, within = clearing) =>
+    Object.fromEntries(clearOfPins(labels, pins, null, within));
 
   it('moves nothing where no pin covers a name', () => {
     expect(move([])).toEqual({});
@@ -557,7 +558,37 @@ describe('clearOfPins', () => {
     // or one cut to 20 px.
     const pins = [{ x: 0.5 + 40 / 400, y: 0.5 }];
     expect(move(pins)).toEqual({ 1: 28 });
-    expect(Object.fromEntries(clearOfPins(one, pins, new Map([[1, 20]]), 400, 300, 32))).toEqual({});
+    expect(Object.fromEntries(clearOfPins(one, pins, new Map([[1, 20]]), clearing))).toEqual({});
     expect(move(pins, [{ ...one[0], name: 'Hi' }])).toEqual({});
+  });
+});
+
+describe('clearOfPins, bounded by the room and the other names', () => {
+  const clearing = { width: 400, height: 300, pin: 32, nameHeight: 28 };
+  const name = (id: number, x: number, y: number) => ({ id, x, y, name: 'Bedroom' });
+  const covering = [{ x: 0.5, y: 0.5 }];
+
+  it('moves only to a spot whose box is in its own room', () => {
+    // The room is the band 135 px to 165 px high of 300: a step down (box 150-178) leaves it.
+    const inRoom = (_id: number, _x: number, y: number) => y * 300 >= 135 && y * 300 <= 165;
+    expect(clearOfPins([name(1, 0.5, 0.5)], covering, null, { ...clearing, inRoom })).toEqual(new Map());
+    // A taller room lets it go down.
+    const taller = (_id: number, _x: number, y: number) => y * 300 >= 135 && y * 300 <= 200;
+    expect(clearOfPins([name(1, 0.5, 0.5)], covering, null, { ...clearing, inRoom: taller })).toEqual(
+      new Map([[1, 28]]),
+    );
+    // Another room's cell anywhere under the box (here: its left edge) stops it too.
+    const narrow = (id: number, x: number) => id === 1 && x * 400 >= 180;
+    expect(clearOfPins([name(1, 0.5, 0.5)], covering, null, { ...clearing, inRoom: narrow })).toEqual(new Map());
+  });
+
+  it('never moves onto the box of another name', () => {
+    // The pin's tip is at the name (150); a step down (box 164-192) would sit on
+    // the name of room 2 (box 156-184 centred 170), so it goes up two steps.
+    const labels = [name(1, 0.5, 0.5), name(2, 0.5, 170 / 300)];
+    const away = [{ x: 0.5, y: 0.5 }];
+    expect(clearOfPins(labels, away, null, clearing).get(1)).not.toBe(28);
+    // With nothing there it takes the step down.
+    expect(clearOfPins([name(1, 0.5, 0.5)], away, null, clearing).get(1)).toBe(28);
   });
 });

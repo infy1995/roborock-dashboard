@@ -17,13 +17,13 @@ import {
   type MapRoomsState,
   type RoomGrid,
 } from '../data/map-rooms';
-import type { CleaningPayload, MapObstacle } from '../data/types';
+import type { CleaningPayload } from '../data/types';
 import { roomName } from '../format/labels';
 import type { Translate } from '../i18n';
 import { focusFirstIfLost } from './focus';
 import { Icon } from './icon';
 import { spotStyle, type OverlayPlace } from './map-picture';
-import { pinWidth } from './obstacles';
+import { PIN_RATIO } from './obstacles';
 
 export type CleanArea = 'whole' | 'rooms';
 
@@ -250,8 +250,13 @@ export function nameWidths(
 
 /** No room chosen: what a read-only layer has. */
 const NONE: readonly number[] = [];
-/** The height of a name's box, in pixels (the stylesheet's `min-height` of a name). */
+/**
+ * The height of a name's box, in pixels: the one source of it, which the layer
+ * hands to the stylesheet (`--name-height`) and the names keep clear of the pins
+ * by. Smaller on a phone, where the map is narrow.
+ */
 const NAME_HEIGHT = 28;
+const NAME_HEIGHT_NARROW = 24;
 /** A name's width when nothing measures it: a pixel count per letter, and its padding. */
 const LETTER = 7;
 const PADDING = 12;
@@ -313,46 +318,82 @@ export function TaskRoomLayer({ grid, rooms, ring }: { grid: RoomGrid; rooms: re
   );
 }
 
+/** What `clearOfPins` needs to know of the map as shown. */
+export interface Clearing {
+  /** The size the picture is shown at, zoom included, in pixels. */
+  width: number;
+  height: number;
+  /** The width of a pin, in pixels. */
+  pin: number;
+  /** The height of a name's box, in pixels. */
+  nameHeight: number;
+  /** Whether a place of the picture (fractions of it) is in the room; absent: anywhere. */
+  inRoom?: (id: number, x: number, y: number) => boolean;
+}
+
 /**
  * How far, in pixels of the shown map, each name moves down or up to stand
- * clear of the pins, in steps of its own height (down, up, then two steps down or up); only
- * for a name that a pin would cover, and only where a step clears every pin,
- * else it stays at its place. A pin is a box of its width above its tip, as
- * the obstacles draw it; `width` and `height` are the size the picture is shown
- * at, zoom included, `pin` the width of a pin.
+ * clear of the pins (as they are drawn: the markers of `shownPins`), in steps of
+ * its own height (down, up, then two steps down or up). Only a name that a pin
+ * would cover moves, and only to a spot where its whole box is in its own room,
+ * clear of every pin and of the box of every other name; else it stays. A pin
+ * is a box of its width above its tip, as the obstacles draw it.
  */
 export function clearOfPins(
   labels: readonly { id: number; x: number; y: number; name: string }[],
   pins: readonly { x: number; y: number }[],
   widths: ReadonlyMap<number, number> | null,
-  width: number,
-  height: number,
-  pin: number,
+  clearing: Clearing,
 ): Map<number, number> {
-  const moves = new Map<number, number>();
-  const tall = (pin * 42) / 32;
-  const covered = (one: (typeof labels)[number], dy: number) => {
+  const { width, height, pin, nameHeight, inRoom } = clearing;
+  const tall = pin * PIN_RATIO;
+  interface Box {
+    id: number;
+    x0: number;
+    x1: number;
+    y0: number;
+    y1: number;
+  }
+  const boxOf = (one: (typeof labels)[number], dy: number): Box => {
     const half = Math.min(widths?.get(one.id) ?? Infinity, one.name.length * LETTER + PADDING) / 2;
     const middle = one.y * height + dy;
-    return pins.some((at) => {
+    return {
+      id: one.id,
+      x0: one.x * width - half,
+      x1: one.x * width + half,
+      y0: middle - nameHeight / 2,
+      y1: middle + nameHeight / 2,
+    };
+  };
+  const covered = (box: Box) =>
+    pins.some((at) => {
       const tipX = at.x * width;
       const tipY = at.y * height;
-      return (
-        Math.abs(tipX - one.x * width) < half + pin / 2 &&
-        tipY > middle - NAME_HEIGHT / 2 &&
-        tipY - tall < middle + NAME_HEIGHT / 2
-      );
+      return tipX > box.x0 - pin / 2 && tipX < box.x1 + pin / 2 && tipY > box.y0 && tipY - tall < box.y1;
     });
-  };
-  for (const one of labels) {
-    if (!covered(one, 0)) {
-      continue;
+  const inside = (box: Box) =>
+    !inRoom ||
+    [box.x0, (box.x0 + box.x1) / 2, box.x1].every((x) =>
+      [box.y0, (box.y0 + box.y1) / 2, box.y1].every((y) => inRoom(box.id, x / width, y / height)),
+    );
+  const boxes = labels.map((one) => boxOf(one, 0));
+  const moves = new Map<number, number>();
+  labels.forEach((one, index) => {
+    if (!covered(boxes[index])) {
+      return;
     }
-    const step = [NAME_HEIGHT, -NAME_HEIGHT, 2 * NAME_HEIGHT, -2 * NAME_HEIGHT].find((dy) => !covered(one, dy));
-    if (step !== undefined) {
-      moves.set(one.id, step);
+    for (const dy of [nameHeight, -nameHeight, 2 * nameHeight, -2 * nameHeight]) {
+      const box = boxOf(one, dy);
+      const meets = boxes.some(
+        (other, at) => at !== index && box.x0 < other.x1 && box.x1 > other.x0 && box.y0 < other.y1 && box.y1 > other.y0,
+      );
+      if (!covered(box) && inside(box) && !meets) {
+        moves.set(one.id, dy);
+        boxes[index] = box;
+        return;
+      }
     }
-  }
+  });
   return moves;
 }
 
@@ -372,6 +413,7 @@ export function RoomLayer({
   mode = 'choose',
   lit,
   pins = [],
+  pin = 32,
   t,
 }: {
   choice: RoomChoice;
@@ -380,7 +422,10 @@ export function RoomLayer({
   mode?: 'choose' | 'read';
   /** In read mode, the rooms of a clean that runs: the names of the others are grey, as their dimmed rooms. */
   lit?: readonly number[];
-  pins?: readonly Pick<MapObstacle, 'x' | 'y'>[];
+  /** Where the pins of the obstacles are drawn (their tips, `shownPins`), which a name keeps clear of. */
+  pins?: readonly { x: number; y: number }[];
+  /** The width of a pin, in pixels. */
+  pin?: number;
   t: Translate;
 }) {
   const { grid } = choice;
@@ -392,14 +437,20 @@ export function RoomLayer({
   const width = place.shown ? place.shown.width * place.scale : 0;
   const height = place.shown ? place.shown.height * place.scale : 0;
   const widths = place.shown ? nameWidths(grid.payload.labels, width, height) : null;
+  // Smaller names on a phone, where the map is narrow (the one source of the height).
+  const nameHeight = place.frame.closest('.narrow, .split') ? NAME_HEIGHT_NARROW : NAME_HEIGHT;
   const moves = place.shown
     ? clearOfPins(
         grid.payload.labels.map((one) => ({ ...one, name: roomName(one.id, choice.names, t)! })),
         pins,
         widths,
-        width,
-        height,
-        pinWidth(place.whole),
+        {
+          width,
+          height,
+          pin,
+          nameHeight,
+          inRoom: (id, x, y) => roomAt(grid, x, y) === id,
+        },
       )
     : null;
   return (
@@ -412,7 +463,8 @@ export function RoomLayer({
           ...spotStyle(x, y),
           ...(widths ? { '--name-width': `${widths.get(id)}px` } : {}),
           // In the pixels of the layer, which is zoomed with the map.
-          ...(moves?.has(id) ? { '--name-dy': `${moves.get(id)! / place.scale}px` } : {}),
+          '--name-height': `${nameHeight}px`,
+          ...(moves?.has(id) ? { '--spot-dy': `${moves.get(id)! / place.scale}px` } : {}),
         };
         if (mode === 'read') {
           return (

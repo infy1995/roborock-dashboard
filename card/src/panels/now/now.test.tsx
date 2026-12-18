@@ -976,7 +976,7 @@ describe('the controls in Now', () => {
       await rerender(root, withControls('docked', null, inRooms({ grid: null })));
       await act(async () => {});
       expect(document.activeElement).toBe(root.querySelector('.clean-tab[data-area="rooms"]'));
-      // A clean started: no What to clean, no names, a map that is not zoomed. (One card
+      // A clean started: no What to clean, no choosing (the names stand read-only), a map that is not zoomed. (One card
       // on the page: a card looks in its own shadow root.)
       document.body.replaceChildren();
       const other = await withMap(withControls('docked', null, inRooms()));
