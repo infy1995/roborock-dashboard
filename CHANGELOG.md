@@ -11,6 +11,9 @@ changes bump the minor version.
 
 ### Added
 
+- **Rooms not chosen are shown desaturated, not covered by a dark layer.** On
+  the map, the rooms you did not choose, or that the clean does not cover, lose
+  their colour and darken a little, so the vacuum and its trail stay visible.
 - **The state shows the room being cleaned**, also while paused, as in
   "Cleaning · Kitchen" or "Paused · Kitchen": the
   room of the clean's current step, the same that "This clean" names. A zone clean

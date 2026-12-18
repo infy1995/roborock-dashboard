@@ -4,6 +4,7 @@ import commands from '../../../tests/fixtures/websocket/commands.json';
 import { gridOf, roomOutline, roomsCall, type MapRoomsState } from '../data/map-rooms';
 import type { CleaningPayload, MapRoomsPayload } from '../data/types';
 import { createTranslator } from '../i18n';
+import { STYLES } from '../styles/styles';
 import { mount, texts } from '../testing/fake-hass';
 import { EMPTY_ZONE, HOUSE, houseGrid, ROOM_ZONE, THIN_ZONE } from '../testing/zones';
 import type { OverlayPlace } from './map-picture';
@@ -597,6 +598,38 @@ describe('the rooms on the map', () => {
     await click(room(1));
     // The cells of rooms 2 and 3.
     expect(dimmed()).toBe(gridOf(example)!.cells.filter((cell) => cell === 2 || cell === 3).length);
+  });
+});
+
+describe('the dimming of the rooms not chosen', () => {
+  const grid = gridOf(example)!;
+
+  it('is two canvases of one mask: one takes the colour out, one darkens lightly', async () => {
+    const put = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      createImageData: (width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4) }),
+      putImageData: put,
+    } as unknown as CanvasRenderingContext2D);
+    const root = await mount(<TaskRoomLayer grid={grid} rooms={[1]} ring={null} />);
+    const [desaturate, shade] = [...root.querySelectorAll('canvas')];
+    expect(desaturate.matches('.map.map-rooms-dim')).toBe(true);
+    expect(shade.matches('.map.map-rooms-shade')).toBe(true);
+    expect(root.querySelectorAll('canvas')).toHaveLength(2);
+    expect(shade.getAttribute('aria-hidden')).toBe('true');
+    expect([shade.getAttribute('width'), shade.getAttribute('height')]).toEqual(['8', '6']);
+    // The same mask on both.
+    expect(put).toHaveBeenCalledTimes(2);
+    expect([...(put.mock.calls[0][0] as { data: Uint8ClampedArray }).data]).toEqual([
+      ...(put.mock.calls[1][0] as { data: Uint8ClampedArray }).data,
+    ]);
+  });
+
+  it('is a saturation blend and a light layer, and the layer over the map is not isolated', () => {
+    expect(STYLES).toMatch(/\.map-rooms-dim \{[^}]*mix-blend-mode: saturation;/);
+    expect(STYLES).toMatch(/\.map-rooms-shade \{[^}]*opacity: 0\.38;/);
+    expect(STYLES).toMatch(/\.map-over \{(?:(?!isolation: isolate)[^}])*\}/);
+    // The pins' ranks and the blend stay inside the zoom layer.
+    expect(STYLES).toMatch(/\.map-zoom \{[^}]*isolation: isolate;/);
   });
 });
 

@@ -219,7 +219,7 @@ In Rooms:
   them" over its corner. A tap inside a room, or on its name, chooses it; a
   second tap takes it back. A tap on an obstacle's pin still opens its photo.
   With the keyboard, Tab reaches each room's name and Enter or Space chooses it.
-- A chosen room has a check before its name, and the other rooms dim. The order
+- A chosen room has a check before its name, and the other rooms dim (they lose their colour and darken a little, so the vacuum stays visible). The order
   of the taps does not count, as in the Roborock app, which sends the same
   command: the vacuum cleans the rooms in its own order.
 - Clean names what it cleans: "Clean: Bedroom, Living room", from three rooms
@@ -314,7 +314,7 @@ steps stay open.
   it follows the newest step, and its title stays in place.
 - "Before that" (the cleans before this one), the parts and the totals stay
   while the vacuum cleans; see [Parts, Dock and totals](#parts-dock-and-totals).
-- During a clean of chosen rooms, also while it is paused, the map dims the
+- During a clean of chosen rooms, also while it is paused, the map dims (takes the colour out of) the
   rooms that are not among the rooms the robot reports for the clean and rings
   the room the vacuum is in with a white line over a dark edge, along the
   room's outside (no ring round furniture enclosed in the room). The names of the rooms stay on the map,
