@@ -2,11 +2,14 @@
 
 The card shows one vacuum: its name and battery level, a "Now" panel with the
 current clean or the last one, a "History" panel with the past cleans and, for a
-vacuum with obstacle photos, a "Photos" panel with the saved ones. Its controls
-ask the core Roborock integration to start, pause or stop cleaning, send the
-vacuum to the dock, run dock actions or apply the cleaning settings;
-`controls: false` hides these controls. The card can also [add photos to favorites and delete
-them](#photos), and with saving on, a photo you open
+vacuum with obstacle photos, a "Photos" panel with the saved ones. Its
+controls, on your tap only, start, pause or resume a clean, end it and return
+the vacuum to the dock, and run the dock's actions through the core Roborock
+integration's services and switches; the cleaning settings, a clean of chosen
+rooms and a clean of drawn zones go through the integration's own
+[control command](websocket.md#roborock_dashboardcontrol).
+`controls: false` hides all controls. The card can also [add photos to
+favorites and delete them](#photos), and with saving on, a photo you open
 [on the map](#obstacles-on-the-map) is saved, except
 [one deleted before or one that cannot be written](photos.md#a-photo-from-the-map),
 and with "Keep maps of past cleans" on, opening a past clean whose map is not
