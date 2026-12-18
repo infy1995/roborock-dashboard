@@ -378,8 +378,6 @@ function NowZones(
                 ? t('rooms.hint')
                 : zoning && !phone
                   ? t(zoning.zones.length >= MAX_ZONES ? 'zones.hint_full' : 'zones.hint')
-                  : taskGrid
-                  ? t(ring!.room !== null ? 'rooms.task_hint_ring' : 'rooms.task_hint')
                   : undefined
             }
             tools={zoneTool}

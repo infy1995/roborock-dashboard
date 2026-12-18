@@ -276,19 +276,20 @@ redraws a board only for a state it adds.
 - **The rooms of a running room clean** (`now-cleaning-rooms-wide`, demo state
   `cleaning-rooms`): the rooms the robot reports for the clean keep the colours
   of core's picture and the other rooms are dimmed as in the choice, and the
-  room the robot is in, by the name core's sensor gives, is ringed in the
-  primary colour; read-only (the names stand over the dimmed rooms, grey there, no checks, no tap), only while a room
+  room the robot is in, by the name core's sensor gives, is ringed in white
+  over a near-black halo, colours core's rooms and paths do not use, along the
+  room's outer edge only (no ring round a hole of furniture in it); no hint; read-only (the names stand over the dimmed rooms, grey there, no checks, no tap), only while a room
   clean runs; nothing dims for a whole-home, zone or spot clean. While it shows,
   no choice of rooms is drawn on the map, also when Clean comes back during the
   clean (dock work, a recharge on the dock) with Rooms chosen. The ring is the
   robot's position, which may lag a map refresh, while the state pill names the
   room of the clean's current step, so the two may differ. The card draws it
   so, as the board draws it (the ring along the edge of the room's cells, 3 px
-  over a 7 px dark halo on screen at every size and zoom of the map, the hint
-  8 px from the map's corner, as the choice's), with these differences:
+  over a 7 px halo on screen at every size and zoom of the map), with these
+  differences:
   1. with no ring (no name from core's sensor, a name that two rooms have, or
-     the robot in a room outside the clean) the hint reads "The rooms of this
-     clean; read-only", a state no board draws;
+     the robot in a room outside the clean) only the dimming shows, a state no
+     board draws;
   2. no board draws this state at medium, phone or section widths, where the
      card draws the same layer over its map;
   3. the recorded `cleaning` state has no rooms of the clean (its simulated
@@ -298,9 +299,8 @@ redraws a board only for a state it adds.
      dock during it) the layer stays; the board draws only the running state;
   5. with the card option `controls: false` the card reads no rooms of the map,
      so nothing dims and nothing is ringed; no board draws it;
-  6. the ring's primary blue on a narrow room may merge with the light blue
-     path lines of core's picture (the halo keeps it apart from light fills);
-     the board's contrast is drawn on its own flat colours, not core's picture;
+  6. the board's room is a plain rectangle, while a room of core's picture has
+     holes of furniture, which the ring leaves out (the outer edge only);
   7. the board's other regions (In total, its pins and setting rows) belong to
      other stages and are not part of this comparison.
 - **States** (`now-controls-states-wide`): what each state of the robot puts

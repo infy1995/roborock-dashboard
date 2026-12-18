@@ -890,8 +890,12 @@ dt {
   pointer-events: none;
 }
 /* The room the robot is in during a room clean (room-choice.tsx: TaskRoomLayer):
-   its outline in the primary colour over a dark halo, as now-cleaning-rooms-wide
-   rings it, the same width on screen at every size of the map: the stroke does
+   its outer outline (no ring round a hole in it) in white over a near-black
+   halo, as now-cleaning-rooms-wide rings it: colours that core's rooms and paths do not use
+   (its paths are light blue, its rooms pastel), so the ring never merges with a
+   path in a narrow room; the halo stands 3:1 and more against the lit rooms and
+   the white line against the dimmed ones, in both themes (the map's colours are
+   the same in both). It is the same width on screen at every size of the map: the stroke does
    not scale with the grid's units (vector-effect), and the zoom, a transform of
    an ancestor, is undone by the inverse zoom of the layer (--unzoom of
    .map-over), as the pins undo it. */
@@ -906,11 +910,11 @@ dt {
   stroke-linejoin: round;
 }
 .map-room-ring-halo {
-  stroke: color-mix(in srgb, var(--primary-color) 25%, #000);
+  stroke: #0b0b0b;
   stroke-width: calc(7px * var(--unzoom, 1));
 }
 .map-room-ring-line {
-  stroke: var(--primary-color);
+  stroke: #fff;
   stroke-width: calc(3px * var(--unzoom, 1));
 }
 /* A name is at most --name-width wide (room-choice.tsx: nameWidths keeps it from

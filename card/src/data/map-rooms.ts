@@ -96,14 +96,52 @@ export function dimMask(cells: Uint8Array, chosen: ReadonlySet<number>, into: Ui
 }
 
 /**
- * The outline of a room on the grid as an SVG path in cells (the grid's own
- * units, top row first): every edge between a cell of the room and one that is
- * not, the edges of a row or a column joined. Empty for a room without cells.
+ * The cells of the grid that the outside reaches without crossing the room: a
+ * fill through the cells not of the room, by their four sides, from those on
+ * the grid's edge. A cell not of the room that it does not reach is a hole in
+ * the room (furniture, an obstacle), which its outline leaves out.
+ */
+function outsideOf(grid: RoomGrid, id: number): Uint8Array {
+  const { width, height } = grid.payload;
+  const reached = new Uint8Array(width * height);
+  const queue: number[] = [];
+  const reach = (x: number, y: number) => {
+    const index = y * width + x;
+    if (grid.cells[index] !== id && reached[index] === 0) {
+      reached[index] = 1;
+      queue.push(index);
+    }
+  };
+  for (let x = 0; x < width; x++) {
+    reach(x, 0);
+    reach(x, height - 1);
+  }
+  for (let y = 0; y < height; y++) {
+    reach(0, y);
+    reach(width - 1, y);
+  }
+  for (let at = 0; at < queue.length; at++) {
+    const x = queue[at] % width;
+    const y = Math.floor(queue[at] / width);
+    if (x > 0) reach(x - 1, y);
+    if (x < width - 1) reach(x + 1, y);
+    if (y > 0) reach(x, y - 1);
+    if (y < height - 1) reach(x, y + 1);
+  }
+  return reached;
+}
+
+/**
+ * The outer outline of a room on the grid as an SVG path in cells (the grid's
+ * own units, top row first): every edge between the room, its holes counted
+ * as part of it, and what the outside reaches, the edges of a row or a column
+ * joined. A room in two parts has two outlines. Empty for a room without cells.
  */
 export function roomOutline(grid: RoomGrid, id: number): string {
   const { width, height } = grid.payload;
+  const outside = outsideOf(grid, id);
   const inside = (x: number, y: number) =>
-    x >= 0 && x < width && y >= 0 && y < height && grid.cells[y * width + x] === id;
+    x >= 0 && x < width && y >= 0 && y < height && outside[y * width + x] === 0;
   const parts: string[] = [];
   // The edges above each row (and below the last), then left of each column.
   for (let y = 0; y <= height; y++) {

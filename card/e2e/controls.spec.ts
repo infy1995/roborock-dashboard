@@ -283,7 +283,7 @@ test('a room clean dims the other rooms on the map and rings the room the robot 
   const ring = card.locator('svg.map-room-ring');
   await expect(dim).toBeVisible();
   await expect(ring).toBeVisible();
-  await expect(card.locator('.map-hint')).toHaveText('The rooms of this clean; the ring is the room cleaned now; read-only');
+  await expect(card.locator('.map-hint')).toHaveCount(0);
   // No name to choose: the names are read only.
   await expect(card.locator('button.map-room')).toHaveCount(0);
   await expect(card.locator('.map-room.read')).not.toHaveCount(0);

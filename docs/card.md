@@ -306,8 +306,8 @@ steps stay open.
   while the vacuum cleans; see [Parts, Dock and totals](#parts-dock-and-totals).
 - During a clean of chosen rooms, also while it is paused, the map dims the
   rooms that are not among the rooms the robot reports for the clean and rings
-  the room the vacuum is in, with the line "The rooms of this clean; the ring
-  is the room cleaned now; read-only". The names of the rooms stay on the map,
+  the room the vacuum is in with a white line over a dark edge, along the
+  room's outside (furniture inside the room gets no ring). The names of the rooms stay on the map,
   read only and grey on the dimmed rooms. Nothing on it can be tapped but the
   obstacles, and no choice of rooms is drawn, also when Clean comes back
   during the clean (a mop wash, a recharge on the dock). The ring follows the
@@ -316,8 +316,8 @@ steps stay open.
   names the room of the clean's current step, so the two may differ for a
   moment. There is no ring when that sensor is off or
   unknown, when two rooms of the map have its name (rename one in the app) or
-  when the vacuum is in a room outside the clean; the line then reads "The
-  rooms of this clean; read-only". Nothing dims for a whole-home, zone or spot
+  when the vacuum is in a room outside the clean; only the dimming shows then.
+  Nothing dims for a whole-home, zone or spot
   clean, nor with the card option `controls: false`, which leaves out the rooms
   of the map. The rooms of the clean come from the map the vacuum last sent,
   so they show with its next map refresh.

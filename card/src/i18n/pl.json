@@ -462,8 +462,6 @@
   "rooms.rooms_count": "Pokoje ({count})",
   "rooms.hint": "Dotknij pokoi, aby je wybrać",
   "rooms.unknown": "Pokoje mapy nie są jeszcze znane",
-  "rooms.task_hint": "Pokoje tego sprzątania; tylko do odczytu",
-  "rooms.task_hint_ring": "Pokoje tego sprzątania; obwódka to pokój sprzątany teraz; tylko do odczytu",
   "rooms.failed_map_changed": "Mapa się zmieniła. Wybierz pokoje ponownie.",
   "rooms.failed_custom": "W trybie „Własne ustawienia” robot sprząta każdy pokój z jego własnymi ustawieniami, czego karta nie uruchamia. Wybierz inny tryb.",
   "rooms.failed_refused": "Robot nie może teraz posprzątać tych pokoi.",

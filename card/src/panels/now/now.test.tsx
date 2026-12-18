@@ -1140,7 +1140,7 @@ describe('the controls in Now', () => {
           [...grid.cells].filter((cell) => cell === 2),
         );
         expect(ring(root)).toBe('3');
-        expect(texts(root, '.map-hint')).toEqual(['The rooms of this clean; the ring is the room cleaned now; read-only']);
+        expect(root.querySelector('.map-hint')).toBeNull();
         // Nothing to choose: the map takes no tap, and the names are read only, grey on the dimmed room 2.
         expect(root.querySelector('button.map-room, .clean-tab')).toBeNull();
         expect([...root.querySelectorAll('.map-room.read')].map((name) => [name.getAttribute('data-room'), name.matches('.dim')])).toEqual(
@@ -1153,7 +1153,7 @@ describe('the controls in Now', () => {
         const twice = await during(roomClean([1, 3], { ...NAMES, '2': 'Hallway' }));
         expect(twice.querySelector('canvas.map-rooms-dim')).not.toBeNull();
         expect(ring(twice)).toBeNull();
-        expect(texts(twice, '.map-hint')).toEqual(['The rooms of this clean; read-only']);
+        expect(twice.querySelector('.map-hint')).toBeNull();
         expect(lines()).toContain('roborock-dashboard-card: the rooms of the clean on the map: %s 2, ring: none (not one room of the name)');
         document.body.replaceChildren();
         // A room renamed since, the robot in a room not of the clean, no sensor.
@@ -1182,7 +1182,7 @@ describe('the controls in Now', () => {
           const root = await during(roomClean(), 'Hallway', chosen, state, robot);
           expect(ring(root)).toBe('3');
           expect(root.querySelector('button.map-room')).toBeNull();
-          expect(texts(root, '.map-hint')).toEqual(['The rooms of this clean; the ring is the room cleaned now; read-only']);
+          expect(root.querySelector('.map-hint')).toBeNull();
           document.body.replaceChildren();
         }
         // Once the clean's rooms are gone the choice is back.

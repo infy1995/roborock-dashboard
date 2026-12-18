@@ -39,7 +39,8 @@ changes bump the minor version.
 - **A room clean shows its rooms on the map.** While the vacuum cleans chosen
   rooms, Now's map dims the rooms that are not among those the robot reports
   for the clean and rings the room the vacuum is in, as the core Roborock
-  integration's current room sensor names it. Nothing dims for a whole-home,
+  integration's current room sensor names it: a white line over a dark edge
+  along the room's outside, never round furniture inside it. Nothing dims for a whole-home,
   zone or spot clean, with the card option `controls: false`, or while the
   rooms of the map are not known; there is no ring while the sensor has no
   name or when two rooms of the map share it.

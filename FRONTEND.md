@@ -785,8 +785,13 @@ are the rules of the controls, which the pull requests that add them keep; where
   room whose name in `rooms` equals the state of core's `current_room` sensor
   (`ringRoom` of `data/map-rooms.ts`). No ring when the sensor has no name,
   when two rooms of the map have that name or when it is not a room of the
-  clean; the hint then drops the ring's words. The ring is an outline of the
-  room's cells (`roomOutline`), drawn with a stroke of a fixed width on screen
+  clean. There is no hint. The ring is the outer outline of the room's cells
+  (`roomOutline`: cells of no room that the outside of the grid does not reach
+  by their four sides, holes of furniture, count as the room, so no ring stands
+  inside it; a room in two parts has two), white over a near-black halo,
+  colours that core's rooms and paths do not use (its paths are light blue), the halo 3:1
+  and more against the lit rooms and the line against the dimmed ones in both
+  themes; drawn with a stroke of a fixed width on screen
   (`vector-effect: non-scaling-stroke` against the grid's scale, and the
   layer's inverse zoom `--unzoom`, as the pins use it, against the zoom).
   It is read-only: no focus, no tap (pins keep theirs); the names of the rooms stand over it, read only, grey on the dimmed rooms. While

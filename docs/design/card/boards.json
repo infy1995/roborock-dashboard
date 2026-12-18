@@ -115,7 +115,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "In total is no longer on Now: it moved to the top of History (a later stage). The rest is built: the rooms of a running room clean in colour, the other rooms dimmed, the ring on the room core's sensor puts the robot in, the read-only hint.",
+      "later": "In total is no longer on Now: it moved to the top of History (a later stage). The rest is built: the rooms of a running room clean in colour, the other rooms dimmed, the ring (white over a near-black halo, the outer edge only) on the room core's sensor puts the robot in; no hint.",
       "demo": [{ "state": "cleaning-rooms", "view": "panel", "wait": ".map-room-ring" }]
     },
     {
