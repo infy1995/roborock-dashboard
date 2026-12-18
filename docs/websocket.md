@@ -647,15 +647,21 @@ home screen starts one (compared with the app plugin). `map` is the `map` of
 | With the ordered room clean (robot feature 114) | `app_segment_clean` with one entry: the rooms in the order given, the passes, `clean_mop` 0 and `clean_order_mode` 0. |
 | Without it | `app_segment_clean` with the bare list of ids; the robot takes no passes with it, so `repeat` is 1. |
 
+`repeat` is what the app sends: 1 or 2 on a robot that keeps its passes as a
+setting (`passes_stored` of the live `cleaning`), 1 to 3 on another, and 1 in
+vac then mop when the integration knows the robot is in it (its cleaning
+sequence was read in the last 10 seconds; nothing is read for a room clean).
 Nothing is read from the robot first. The passes are the clean's: the passes
-setting of the live `cleaning` does not change with them. It is `refused` with
-these reasons, and sends nothing:
+setting of the live `cleaning` does not change with them. The request carries
+only the map flag: rooms chosen on an older grid of the same map (edited in the
+app since) are checked against the grid the integration holds now. It is
+`refused` with these reasons, and sends nothing:
 
 | `reason` | When |
 | --- | --- |
-| `robot_busy` | The robot is neither idle nor on its dock charging or charged: it cleans, is paused, returns, docks, empties the bin, washes the mop or goes to wash it, updates, builds a map, is in error, or its state is unknown; or a clean is still open (also on the dock in the middle of one), the robot is being located, or core or the robot's answer has no suction of it. |
+| `robot_busy` | The robot is neither idle nor on its dock charging or charged (also off its dock with the charger disconnected): it cleans, is paused, returns, docks, empties the bin, washes the mop or goes to wash it, updates, builds a map, is in error, or its state is unknown; or a clean is still open (also on the dock in the middle of one), the robot is being located, or core or the robot's answer has no suction of it. |
 | `map_changed` | `map` is not the robot's current map, or the integration holds no rooms of it (`map_rooms` answers `null`, or the map changed since core's last update). Ask `map_rooms` again. |
-| `not_offered` | An id that is no room of the map, a room twice, `repeat` out of 1 to 3, or more than one pass on a robot without the ordered room clean. |
+| `not_offered` | An id that is no room of the map, a room twice, `repeat` out of 1 to 2 on a robot that keeps its passes or out of 1 to 3 on another, or more than one pass on a robot without the ordered room clean or in vac then mop. |
 | `custom_per_room` | The robot is in custom mode (any of its suction, water and route is custom's) and has the exact custom mode: the app then cleans each room with that room's own settings, by a command the integration does not send. Choose another mode first. |
 
 ### Answers

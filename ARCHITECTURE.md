@@ -207,11 +207,14 @@ of one), not being located and with a suction (`robot_busy`); the request's map
 is core's current map flag and the rooms the manager read of that map
 (`ControlContext.rooms`, `map_rooms` of core's last update: the grid the card
 was given) are of it (`map_changed`); the ids are rooms of that grid, each
-once, at most 32, and the passes 1 to 3 (`not_offered`); and not custom mode
+once, at most 32, and the passes as the app sends them: 1 to 2 on a model that
+keeps its passes, else 1 to 3, and 1 in vac then mop when the sequence is known
+already (`not_offered`; nothing is read for it); and not custom mode
 (any custom value, by our fresh answer else core's status) on a robot with the
 exact custom mode (`is_exact_custom_mode_supported`, the library's field), where
 the app cleans each room with its own settings by a command that is not on the
-allowlist (`custom_per_room`). It reads nothing first. Its passes are the
+allowlist (`custom_per_room`). It reads nothing first. A row's `describe`
+says in the debug log how its commands go (the counts of rooms and passes). Its passes are the
 clean's, not the robot's setting: `_sent_values` and `_settings_of` read only
 the commands of the settings (`_SETTING_COMMANDS`).
 

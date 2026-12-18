@@ -29,6 +29,7 @@ from .live import cleaning_values
 from .manager import ControlSlotRefusal
 from .parsing.clean_modes import (
     APP_MODE_ORDER,
+    SEQ_TYPE_CLEAN_THEN_MOP,
     SEQUENCE_COMMAND,
     VAC_THEN_MOP,
     AppMode,
@@ -132,11 +133,14 @@ class CommandRule:
     other is not sent. ``build`` checks the request against the context and
     returns the commands in order, or raises ``ControlRefused``, or
     ``SequenceNeeded`` when it needs the robot's cleaning sequence read first.
+    ``describe``: how the built commands go, for the debug log (counts only,
+    no value of the request); ``None`` logs nothing.
     """
 
     action: str
     sends: frozenset[str]
     build: Callable[[ControlContext, Mapping[str, object]], list[RobotCommand]]
+    describe: Callable[[list[RobotCommand]], str] | None = None
 
 
 class ControlRefused(Exception):
@@ -334,8 +338,11 @@ ROOMS_COMMAND: Final = "app_segment_clean"
 # way home, the dock's work, an update, building a map, an error, an unknown
 # state) is ``robot_busy``: the app would end or replace what runs.
 _ROOMS_STATES: Final = frozenset({"idle", "charging", "charging_complete"})
-# The passes a room clean takes (the app's cycle button, 1 to 3).
-_ROOMS_REPEAT: Final = range(1, 4)
+# The most passes a room clean takes, as the app sends them: the robot's own
+# passes setting (1 or 2) on a model that keeps it, else the app's cycle
+# button (1 to 3).
+_ROOMS_MAX_REPEAT_STORED: Final = 2
+_ROOMS_MAX_REPEAT: Final = 3
 
 
 def _check_rooms_robot(context: ControlContext) -> None:
@@ -372,8 +379,11 @@ def _rooms_of_request(
 
     ``map_changed`` unless the request names the current map and the rooms of
     that map are known; ``not_offered`` for an id that is no room of it, a room
-    twice, more than ``MAX_ROOM_ID`` rooms, passes out of 1 to 3, or more than
-    one pass on a robot that takes no passes with its rooms (no feature 114).
+    twice, more than ``MAX_ROOM_ID`` rooms, passes out of 1 to 2 on a model
+    that keeps its passes and 1 to 3 on another, or more than one pass on a
+    robot that takes no passes with its rooms (no feature 114) or in vac then
+    mop (by the cleaning sequence when it is known already; nothing is read
+    for it).
     """
     flag = data.get("map")
     rooms = context.rooms
@@ -393,11 +403,19 @@ def _rooms_of_request(
     if any(room not in known for room in segments):
         raise ControlRefused("not_offered", "a room not on the map")
     repeat = data.get("repeat")
-    if type(repeat) is not int or repeat not in _ROOMS_REPEAT:
+    most = (
+        _ROOMS_MAX_REPEAT_STORED
+        if context.features.clean_modes.is_clean_count_setting_supported
+        else _ROOMS_MAX_REPEAT
+    )
+    if type(repeat) is not int or not 1 <= repeat <= most:
         raise ControlRefused("not_offered", "passes out of range")
     if repeat != 1 and not context.features.segment_clean_options:
         # The bare list carries no passes: the robot would clean once.
         raise ControlRefused("not_offered", "passes without feature 114")
+    if repeat != 1 and context.sequence == SEQ_TYPE_CLEAN_THEN_MOP:
+        # Vac then mop takes one pass, as in the app.
+        raise ControlRefused("not_offered", "one pass in vac then mop")
     return cast(list[int], segments), repeat
 
 
@@ -433,13 +451,7 @@ def _build_rooms(
     if context.features.is_exact_custom_mode_supported and _is_custom(context):
         raise ControlRefused("custom_per_room")
     if not context.features.segment_clean_options:
-        _LOGGER.debug("Rooms: %d, as the bare list (no feature 114)", len(segments))
         return [(ROOMS_COMMAND, list(segments))]
-    _LOGGER.debug(
-        "Rooms: %d in the chosen order, %d pass(es) (feature 114)",
-        len(segments),
-        repeat,
-    )
     entry: dict[str, object] = {
         "clean_mop": 0,
         "segments": list(segments),
@@ -447,6 +459,19 @@ def _build_rooms(
         "clean_order_mode": 0,
     }
     return [(ROOMS_COMMAND, [entry])]
+
+
+def _describe_rooms(commands: list[RobotCommand]) -> str:
+    """How a room clean goes: the count of rooms and passes, never the ids."""
+    [(_, params)] = commands  # the one command of ``_build_rooms``
+    match params:
+        case [{"segments": list() as segments, "repeat": repeat}]:
+            return (
+                f"{len(segments)} room(s) in the chosen order, {repeat} pass(es) "
+                "(feature 114)"
+            )
+        case _:
+            return f"{len(params)} room(s), as the bare list (no feature 114)"
 
 
 # The allowlist, by action.
@@ -461,6 +486,7 @@ COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
             action="rooms",
             sends=frozenset({ROOMS_COMMAND}),
             build=_build_rooms,
+            describe=_describe_rooms,
         ),
     }
 )
@@ -788,6 +814,8 @@ def _build(
             "Control %s of %s: not allowed (built outside its rule)", action, short
         )
         return ControlResult("not_allowed")
+    if rule.describe is not None:
+        _LOGGER.debug("Control %s of %s: %s", action, short, rule.describe(commands))
     return commands
 
 

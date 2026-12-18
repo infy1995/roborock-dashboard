@@ -92,11 +92,16 @@ def hass_config_dir(tmp_path: Path) -> str:
     return str(tmp_path)
 
 
-def features(*, order: bool = True, exact: bool = True) -> ControlFeatures:
-    """A Saros 10R; ``order``: robot feature 114, ``exact``: the exact custom mode."""
+def features(
+    *, order: bool = True, exact: bool = True, stored: bool = True
+) -> ControlFeatures:
+    """A Saros 10R; ``order``: robot feature 114, ``exact``: the exact custom
+    mode, ``stored``: the robot keeps its passes (the clean count setting)."""
     return ControlFeatures(
         segment_clean_options=order,
-        clean_modes=SAROS_10R,
+        clean_modes=dataclasses.replace(
+            SAROS_10R, is_clean_count_setting_supported=stored
+        ),
         model=SAROS,
         is_exact_custom_mode_supported=exact,
     )
@@ -156,7 +161,10 @@ async def test_with_114_the_order_and_passes_are_sent(
     # One read-back by core; no status read of ours first.
     assert docked.core.refreshes == 1
     assert "sequence" not in docked.robot.requests
-    assert "Rooms: 2 in the chosen order, 2 pass(es) (feature 114)" in caplog.messages
+    assert (
+        LINE.format("2 room(s) in the chosen order, 2 pass(es) (feature 114)")
+        in caplog.messages
+    )
     assert LINE.format("sent (app_segment_clean)") in caplog.messages
     assert LINE.format("ok") in caplog.messages
     assert LINE.format("read back asked") in caplog.messages
@@ -164,7 +172,9 @@ async def test_with_114_the_order_and_passes_are_sent(
     assert not [m for m in caplog.messages if "18" in m or "16" in m]
 
 
-async def test_without_114_the_bare_list(docked: Setup) -> None:
+async def test_without_114_the_bare_list(
+    docked: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
     docked.robot.control_features = features(order=False)
 
     data = {"map": 0, "segments": [17, 16], "repeat": 1}
@@ -172,6 +182,9 @@ async def test_without_114_the_bare_list(docked: Setup) -> None:
 
     assert docked.robot.sent == [("app_segment_clean", [17, 16])]
     assert docked.core.refreshes == 1
+    assert (
+        LINE.format("2 room(s), as the bare list (no feature 114)") in caplog.messages
+    )
 
 
 async def test_without_114_more_than_one_pass_is_refused(
@@ -279,10 +292,26 @@ async def test_an_unknown_room_is_refused(
     assert LINE.format(f"refused (not_offered: {detail})") in caplog.messages
 
 
-@pytest.mark.parametrize("repeat", [0, 4, "2", 1.0, None])
+@pytest.mark.parametrize(
+    ("stored", "repeat"),
+    [
+        # A model that keeps its passes takes 1 or 2, as its own setting.
+        (True, 3),
+        (True, 0),
+        # Another takes 1 to 3, the app's cycle button.
+        (False, 4),
+        (False, 0),
+        (False, "2"),
+        (False, 1.0),
+        (False, True),
+        (False, None),
+    ],
+)
 async def test_passes_out_of_range_are_refused(
-    docked: Setup, caplog: pytest.LogCaptureFixture, repeat: object
+    docked: Setup, caplog: pytest.LogCaptureFixture, stored: bool, repeat: object
 ) -> None:
+    docked.robot.control_features = features(stored=stored)
+
     assert await send(docked, {**DATA, "repeat": repeat}) == ControlResult(
         "refused", "not_offered"
     )
@@ -291,11 +320,46 @@ async def test_passes_out_of_range_are_refused(
     assert LINE.format("refused (not_offered: passes out of range)") in caplog.messages
 
 
-@pytest.mark.parametrize("repeat", [1, 3])
-async def test_the_passes_go_from_1_to_3(docked: Setup, repeat: int) -> None:
+@pytest.mark.parametrize(
+    ("stored", "repeat"), [(True, 1), (True, 2), (False, 1), (False, 3)]
+)
+async def test_the_passes_go_as_the_app_sends_them(
+    docked: Setup, stored: bool, repeat: int
+) -> None:
+    docked.robot.control_features = features(stored=stored)
+
     assert await send(docked, {**DATA, "repeat": repeat}) == ControlResult("ok")
     [(_, [entry])] = docked.robot.sent
     assert entry["repeat"] == repeat
+
+
+@pytest.mark.parametrize(
+    ("sequence", "repeat", "refused"),
+    [
+        # Vac then mop takes one pass, as in the app.
+        (1, 2, True),
+        (1, 1, False),
+        # Not in vac then mop, or the sequence not known: nothing is read.
+        (0, 2, False),
+        (None, 2, False),
+    ],
+)
+def test_vac_then_mop_takes_one_pass(
+    sequence: int | None, repeat: int, refused: bool
+) -> None:
+    rule = COMMANDS["rooms"]
+    found = context(sequence=sequence)
+    data = {**DATA, "repeat": repeat}
+    if not refused:
+        [(_, [entry])] = rule.build(found, data)
+        assert entry["repeat"] == repeat
+        return
+    with pytest.raises(ControlRefused) as caught:
+        rule.build(found, data)
+    assert (caught.value.reason, caught.value.detail) == (
+        "not_offered",
+        "one pass in vac then mop",
+    )
 
 
 # Custom mode
@@ -390,6 +454,12 @@ async def test_smart_mode_on_an_exact_custom_mode_model_goes(docked: Setup) -> N
         ({"state": RoborockStateCode.mapping}, "state mapping"),
         ({"state": RoborockStateCode.error}, "state error"),
         ({"state": RoborockStateCode.unknown}, "state unknown"),
+        # Off the dock with no clean: not one of the three states either.
+        (
+            {"state": RoborockStateCode.charger_disconnected},
+            "state charger_disconnected",
+        ),
+        ({"state": RoborockStateCode.spot_cleaning}, "state spot_cleaning"),
         ({"state": None}, "no state"),
         # Docked in the middle of a clean (charging to resume, or washing).
         (
