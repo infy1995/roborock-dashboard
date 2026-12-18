@@ -74,7 +74,12 @@ ROOMS = MapRooms(
     frame=MapFrame(a=300.0, b=0.0, c=0.0, d=0.0, e=-50.0, f=0.0),
 )
 # The hallway, then the kitchen, each cleaned twice.
-DATA: dict[str, object] = {"map": 0, "segments": [18, 16], "repeat": 2}
+DATA: dict[str, object] = {
+    "map": 0,
+    "map_rooms_version": ROOMS.version,
+    "segments": [18, 16],
+    "repeat": 2,
+}
 APP_ORDERED = (
     "app_segment_clean",
     [{"clean_mop": 0, "segments": [18, 16], "repeat": 2, "clean_order_mode": 0}],
@@ -177,7 +182,7 @@ async def test_without_114_the_bare_list(
 ) -> None:
     docked.robot.control_features = features(order=False)
 
-    data = {"map": 0, "segments": [17, 16], "repeat": 1}
+    data = {**DATA, "segments": [17, 16], "repeat": 1}
     assert await send(docked, data) == ControlResult("ok")
 
     assert docked.robot.sent == [("app_segment_clean", [17, 16])]
@@ -245,6 +250,21 @@ def test_the_values_of_a_control_come_from_the_setting_commands_only() -> None:
         ),
         # No map at all.
         (None, None, DATA, "not the current map"),
+        # The same floor divided again in the app: the ids the card chose are
+        # still rooms of it, but of another grid than the card's.
+        (
+            0,
+            dataclasses.replace(ROOMS, version="fedcba9876543210"),
+            DATA,
+            "an older grid of the map",
+        ),
+        # A request without the grid it was chosen on.
+        (
+            0,
+            ROOMS,
+            {k: v for k, v in DATA.items() if k != "map_rooms_version"},
+            "an older grid of the map",
+        ),
     ],
 )
 async def test_another_map_is_refused_map_changed(  # noqa: PLR0913, PLR0917 - fixtures and parameters

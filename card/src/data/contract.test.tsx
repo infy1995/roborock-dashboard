@@ -209,7 +209,10 @@ describe('the control command', () => {
       { action: 'set_setting', setting: 'mode', option: 'vac_and_mop', last: { fan: 103, water: 230, route: 304 } },
       requests.control_set_mode,
     ],
-    [{ action: 'rooms', map: 0, segments: [17, 16], repeat: 1 }, requests.control_rooms],
+    [
+      { action: 'rooms', map: 0, map_rooms_version: '32b07b7266444e80', segments: [17, 16], repeat: 1 },
+      requests.control_rooms,
+    ],
     [
       {
         action: 'zones',

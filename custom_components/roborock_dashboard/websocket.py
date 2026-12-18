@@ -644,6 +644,8 @@ _LAST = probatio.Schema(
 _REPEAT = probatio.All(_integer, probatio.Range(min=1, max=3))
 # A map flag: 63 is the robot's "no map" (``NO_MAP``), so a real one is below.
 _MAP = probatio.All(_integer, probatio.Range(min=0, max=NO_MAP - 1))
+# The ``version`` of ``map_rooms``: 16 lowercase hexadecimal digits.
+_MAP_ROOMS_VERSION = cv.matches_regex(r"[0-9a-f]{16}\Z")
 CONTROL_FIELDS: dict[str, probatio.Schema] = {
     "set_setting": probatio.Schema(
         {
@@ -657,6 +659,8 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
     "rooms": probatio.Schema(
         {
             probatio.Required("map"): _MAP,
+            # The version of the grid the rooms were chosen on (``map_rooms``).
+            probatio.Required("map_rooms_version"): _MAP_ROOMS_VERSION,
             probatio.Required("segments"): probatio.All(
                 [probatio.All(_integer, probatio.Range(min=1, max=MAX_ROOM_ID))],
                 probatio.Length(min=1, max=MAX_ROOM_ID),

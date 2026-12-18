@@ -377,8 +377,10 @@ def _rooms_of_request(
 ) -> tuple[list[int], int]:
     """The room ids, in the user's order, and the passes of a room clean.
 
-    ``map_changed`` unless the request names the current map and the rooms of
-    that map are known; ``not_offered`` for an id that is no room of it, a room
+    ``map_changed`` unless the request names the current map, the rooms of that
+    map are known and the request was chosen on their grid (its
+    ``map_rooms_version``: the rooms of the same floor may have been divided or
+    merged in the app since); ``not_offered`` for an id that is no room of it, a room
     twice, more than ``MAX_ROOM_ID`` rooms, passes out of 1 to 2 on a model
     that keeps its passes and 1 to 3 on another, or more than one pass on a
     robot that takes no passes with its rooms (no feature 114) or in vac then
@@ -391,6 +393,9 @@ def _rooms_of_request(
         raise ControlRefused("map_changed", "not the current map")
     if rooms is None or rooms.map != flag:
         raise ControlRefused("map_changed", "no rooms of the current map")
+    if data.get("map_rooms_version") != rooms.version:
+        # The same map, but its rooms (or frame) changed since the card's grid.
+        raise ControlRefused("map_changed", "an older grid of the map")
     segments = data.get("segments")
     known = {label.id for label in rooms.labels}
     if (

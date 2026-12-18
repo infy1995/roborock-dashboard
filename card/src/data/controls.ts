@@ -184,7 +184,14 @@ export type ControlCall =
       /** For `mode`: the values the card kept from the user's last choice. */
       last?: LastValues;
     }
-  | { action: 'rooms'; map: number; segments: number[]; repeat: number }
+  | {
+      action: 'rooms';
+      map: number;
+      /** The `version` of the `map_rooms` grid the rooms were chosen on. */
+      map_rooms_version: string;
+      segments: number[];
+      repeat: number;
+    }
   | { action: 'zones'; map: number; zones: [number, number, number, number][]; repeat: number };
 
 /** The answer of the integration to a control (docs/websocket.md). */

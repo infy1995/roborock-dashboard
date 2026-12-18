@@ -206,7 +206,9 @@ checks, in this order: the robot idle or on its dock (`charging`,
 of one), not being located and with a suction (`robot_busy`); the request's map
 is core's current map flag and the rooms the manager read of that map
 (`ControlContext.rooms`, `map_rooms` of core's last update: the grid the card
-was given) are of it (`map_changed`); the ids are rooms of that grid, each
+was given) are of it, and the request's `map_rooms_version` is that grid's
+`version`, so that rooms chosen before the same floor was divided or merged
+again in the app are not sent (`map_changed`); the ids are rooms of that grid, each
 once, at most 32, and the passes as the app sends them: 1 to 2 on a model that
 keeps its passes, else 1 to 3, and 1 in vac then mop when the sequence is known
 already (`not_offered`; nothing is read for it); and not custom mode
