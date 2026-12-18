@@ -413,7 +413,9 @@ async def test_the_previous_timeline_after_a_confirmed_start_sets_no_limit(
     assert setup.manager._clean_begin == NOW
 
 
-@pytest.mark.parametrize("skew", [0, 1], ids=["same second", "one second later"])
+@pytest.mark.parametrize(
+    "skew", [0, 1, 5], ids=["same second", "one second later", "the largest skew"]
+)
 async def test_a_restart_in_a_new_clean_recognises_the_finished_clean_by_its_record(
     hass: HomeAssistant,
     clock: SimpleNamespace,
@@ -429,6 +431,44 @@ async def test_a_restart_in_a_new_clean_recognises_the_finished_clean_by_its_rec
     for _ in range(3):
         assert await setup.poll(ACTIVE) == ["live"]
     assert setup.manager._begin_before_clean is None
+    assert setup.manager._clean_begin is None
+    assert (
+        f"Live timeline of ...1234 begins at {PREV}, a finished clean; "
+        "the history waits"
+    ) in caplog.messages
+    await setup.manager.async_stop()
+
+
+async def test_a_restart_in_a_new_clean_keeps_a_record_beyond_the_skew(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    # A record 6 s after the live begin is another clean: the limit is taken.
+    setup = make_setup(hass, clock, ACTIVE)
+    setup.robot.ids = [OLDER, PREV + 6]
+    setup.robot.current = finished(PREV)
+    await setup.start()
+    for _ in range(3):
+        await setup.poll(ACTIVE)
+    assert setup.manager._clean_begin == PREV
+    await setup.manager.async_stop()
+
+
+async def test_a_restart_in_a_new_clean_recognises_a_held_record_by_its_skew(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The record is in the cache, whatever the robot lists now.
+    setup = make_setup(hass, clock, IDLE)
+    setup.robot.ids = [PREV + 1]
+    await setup.start()
+    assert await setup.poll(IDLE) == [f"record {PREV + 1}"]
+    assert setup.manager.history.get(PREV + 1) is not None
+    monkeypatch.setattr(setup.manager.history, "listed_ids", lambda: [])
+    setup.manager._activity.was_active = True
+    setup.manager._begin_before_clean = None
+    setup.manager._take_clean_begin(PREV)
     assert setup.manager._clean_begin is None
     assert (
         f"Live timeline of ...1234 begins at {PREV}, a finished clean; "

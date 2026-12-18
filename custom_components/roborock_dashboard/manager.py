@@ -16,7 +16,6 @@ from homeassistant.helpers.entity_platform import async_get_platforms
 from roborock import RoborockInCleaning
 
 from .activity import (
-    RECORD_BEGIN_SKEW_SECONDS,
     CleanActivity,
     begin_matches,
     read_attr,
@@ -2909,18 +2908,13 @@ class VacuumManager:
         """Whether the history holds or the robot lists the clean of a live begin.
 
         Its record may begin a moment after the live timeline (``begin_matches``,
-        a second on a Saros), so the ids from the live begin on count.
+        a second on a Saros), so every id listed or held is matched by that rule.
         """
-        return any(
-            begin_matches(live_begin, record_id)
-            and (
-                self.history.get(record_id) is not None
-                or self.history.is_listed(record_id)
-            )
-            for record_id in range(
-                live_begin, live_begin + RECORD_BEGIN_SKEW_SECONDS + 1
-            )
-        )
+        known = {
+            *self.history.listed_ids(),
+            *(e.record_id for e in self.history.entries()),
+        }
+        return any(begin_matches(live_begin, record_id) for record_id in known)
 
     def _forget_clean_begin(self) -> None:
         """A clean started or ended: the begin of the clean in progress is unknown."""
