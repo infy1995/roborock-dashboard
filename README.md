@@ -9,11 +9,12 @@ vacuums, built on the core Roborock integration. It adds the clean history and
 the live clean timeline as entities, plus a card with **Now**, **History** and
 **Photos** views. There is no account or connection of its own.
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/card-now-wide-dark.png"><img alt="The Now view in the wide layout during a clean: chosen rooms on the map, the controls, the timeline and the parts" src="docs/images/card-now-wide-light.png"></picture></p>
+<table align="center"><tr>
+<td valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/card-now-wide-dark.png"><img alt="The Now view in the wide layout during a clean: chosen rooms on the map, the controls, the timeline and the parts" src="docs/images/card-now-wide-light.png" width="640"></picture></td>
+<td valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/card-now-phone-dark.png"><img alt="The same view on a phone" src="docs/images/card-now-phone-light.png" width="200"></picture></td>
+</tr></table>
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/card-now-phone-dark.png"><img alt="The same view on a phone" src="docs/images/card-now-phone-light.png" width="390"></picture></p>
-
-*The wide layout and the phone layout of the card, on made-up demo data.*
+<p align="center"><em>The wide layout and the phone layout of the card, on made-up demo data.</em></p>
 
 ## What you get
 
@@ -57,7 +58,7 @@ controls: false  # optional: hides all vacuum controls
 
 Retention, obstacle photos and kept maps are set in **Configure** on the
 integration (defaults: 30 past cleans, photos for 7 days, maps of past cleans
-kept). Inclusion in the default HACS catalog is not planned yet.
+kept).
 
 ## Requirements
 
