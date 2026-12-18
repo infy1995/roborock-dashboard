@@ -2,7 +2,7 @@
 // tests/fixtures/websocket is a map of 0.4 x 0.3 m, where every zone is too small.
 import { gridOf } from '../data/map-rooms';
 import type { MapFrame, MapRoomsPayload } from '../data/types';
-import type { Zone } from '../ui/zone-editor';
+import type { Zone } from '../data/zones';
 
 /** A map of 8 x 6 m, from (20 m, 20.1 m) of the robot's mm to (28 m, 26.1 m). */
 export const HOUSE_FRAME: MapFrame = { a: 8000, b: 0, c: 20000, d: 0, e: -6000, f: 26050 };

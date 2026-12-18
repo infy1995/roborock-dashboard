@@ -7,6 +7,7 @@
 // (ui/settings-sheet.tsx): one tree, the stylesheet shows the rows or that section. The station's
 // buttons (empty, wash, dry and their Stop) are drawn by the same button, in the
 // Dock section.
+import type { Ref } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ButtonKind, ControlButton, Controls, StationAction, StationButton } from '../data/controls';
 import type { CleaningPayload } from '../data/types';
@@ -47,6 +48,7 @@ export function ActionButton({
   disabled,
   pending,
   name,
+  buttonRef,
   onPress,
 }: {
   class: string;
@@ -57,12 +59,15 @@ export function ActionButton({
   pending: boolean;
   /** A name of its own where the label is hidden (To the dock on a phone). */
   name?: string;
+  /** The button, for one that keeps the focus when it goes (ui/zone-editor.tsx: ZoneTool). */
+  buttonRef?: Ref<HTMLButtonElement>;
   onPress(): void;
 }) {
   // A button is never `disabled`: that would take the focus away from the one
   // that was just pressed. The tap of a disabled one does nothing.
   return (
     <button
+      ref={buttonRef}
       type="button"
       class={className}
       aria-disabled={disabled || undefined}

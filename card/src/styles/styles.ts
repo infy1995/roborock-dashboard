@@ -1181,18 +1181,9 @@ dialog.zones-dialog {
   gap: 12px;
   padding: 12px 0 max(16px, env(safe-area-inset-bottom));
 }
+/* Its head is the sheet's (.sheet-head and its h2), inset from the window's edges. */
 .zones-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
   padding: 0 12px;
-}
-.zones-head h2 {
-  flex: 1;
-  margin: 0;
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 22px;
 }
 .zones-done {
   height: 40px;

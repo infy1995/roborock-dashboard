@@ -744,10 +744,13 @@ are the rules of the controls, which the pull requests that add them keep; where
   clean only where the grid of the map has a frame (`frame` of `map_rooms`, six
   finite numbers that do not flatten the picture), as "Zones" or "Zones (n)";
   chosen and the grid gone, it stays chosen and dimmed. A zone is kept in
-  fractions of the map's picture, whatever the zoom, and sent so; the card uses
-  the frame only to show a zone's size in metres (one decimal, in the robot's
-  cells of 50 mm, rounded as the integration rounds them) and to tell a zone the
-  integration would refuse: a side under 0.5 m, or, on a map with rooms, no cell
+  fractions of the map's picture, whatever the zoom, with its edges on the
+  edges of the robot's cells of 50 mm (each change puts them there, `onCells`
+  of `data/zones.ts`, which holds the zones' maths), and sent so, to six
+  decimals; the card uses the frame only to show a zone's size in metres (one
+  decimal) and to tell a zone the integration would refuse, both computed from
+  the places as they are sent and rounded to cells as the integration rounds
+  them, so that what shows is what the integration computes: a side under 0.5 m, or, on a map with rooms, no cell
   of a room in it. Such a zone is drawn in the warning colour with "too small" or
   "no room" after its size, and Clean is disabled as "A zone is too small" or "A
   zone covers no room"; with none Clean is "Draw a zone", else "Clean: 1 zone" or
@@ -759,11 +762,18 @@ are the rules of the controls, which the pull requests that add them keep; where
   still move and zoom it), a drag of a corner's handle resizes it (the opposite
   corner stays), a drag inside moves it, kept whole on the picture, and its ×
   removes it; a press that does not stray changes nothing. Add zone puts a zone
-  of 2 m in the middle (each next one a little lower right) for touch and the
-  keyboard, and gives it the focus; a zone is reached with Tab, the arrow keys
+  of 2 m (at most half the picture and the part of it on the screen) in the
+  middle of the part of the map on the screen, zoomed and moved or not, or else
+  at the nearest place of that part, a size and a quarter of the zone away (beside it first), that no zone
+  covers, one over a room first (`placeZone`), for touch and the keyboard, and
+  gives it the focus; a zone is reached with Tab, the arrow keys
   move it by 10 cm, Shift and the arrows move its lower right corner, Delete or
   Backspace removes it, and the focus of a removed zone goes to the zone in its
-  place, else to Add zone. On a phone the zones stand read-only on the tab's map,
+  place, else to Add zone. A zone, Add zone or Edit zones that goes while it
+  has the focus for another reason (another map or rooms, a reconnect, a clean
+  that starts, Zones left, the full screen closed) gives it to Zones of What to
+  clean, else the Clean section, else the map (`useFocusFallback` of
+  `ui/focus.ts`, as a room's name gives it to Rooms). On a phone the zones stand read-only on the tab's map,
   with Edit zones in its corner, which opens the map over the whole window in the
   card's one modal (Close, "Zones (n)", Done; the hint "Drag a finger to draw a
   zone", Add zone, and the note "Up to 5 zones. Two fingers move and zoom the

@@ -14,7 +14,8 @@ import { ErrorNotice, Notice } from '../../ui/notice';
 import { DETAILS_FLOOR as FLOOR, fitMap, PanelLayout, px, sceneLine } from '../../ui/panel-layout';
 import { ringRoom, type RoomGrid } from '../../data/map-rooms';
 import { RoomLayer, tapRoom, TaskRoomLayer } from '../../ui/room-choice';
-import { addZone, MAX_ZONES, ZoneLayer, ZonesDialog, ZoneTool } from '../../ui/zone-editor';
+import { MAX_ZONES } from '../../data/zones';
+import { addZone, ZoneLayer, ZonesDialog, ZoneTool } from '../../ui/zone-editor';
 import type { ZoomMemory } from '../../ui/zoom-store';
 import { shownPins } from '../../ui/obstacles';
 import { sayOnChange } from '../../ui/said';
@@ -294,7 +295,7 @@ function NowZones(
       <ZoneTool
         kind="add"
         disabled={zoning.controls.settingsDisabled || zoning.zones.length >= MAX_ZONES}
-        onPress={() => zoning.controls.rooms.setZones(addZone(zoning.frame, zoning.zones)!)}
+        onPress={(view) => zoning.controls.rooms.setZones(addZone(zoning.grid, zoning.frame, zoning.zones, view)!)}
         t={t}
       />
     )

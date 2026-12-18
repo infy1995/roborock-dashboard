@@ -1,153 +1,37 @@
 // The zones of a zone clean, drawn on the map of "Now" (the boards'
 // now-docked-zones-*): a drag on the map draws one (at most five), a corner
 // handle resizes it, a drag inside it moves it, its × removes it, and Add zone
-// puts one in the middle for touch and keyboard, where the arrow keys move a
-// zone and Shift with them resizes it. A zone is kept in fractions of the map's
-// picture, whatever the zoom, and sent as such: the integration turns it into the
-// robot's millimetres through the frame of the room grid (`map_rooms`), as this
-// file does only to show its size and to tell a zone it would refuse. On a
+// puts one in the part of the map on the screen for touch and keyboard, where
+// the arrow keys move a zone and Shift with them resizes it. A zone is kept in
+// fractions of the map's picture, whatever the zoom, on the edges of the robot's
+// cells (data/zones.ts: its maths, as the integration computes it). On a
 // phone the zones stand read-only on the tab's map, and Edit zones opens the map
 // full screen (`ZonesDialog`) with Done (keep) and Close (drop the changes).
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { ZonesCall } from '../data/controls';
 import type { RoomGrid } from '../data/map-rooms';
-import type { CleaningPayload, MapFrame } from '../data/types';
+import type { MapFrame } from '../data/types';
+import {
+  between,
+  MAX_ZONES,
+  MM_PER_CELL,
+  mmPer,
+  onCells,
+  placeZone,
+  WHOLE,
+  zoneProblem,
+  zoneSize,
+  type Zone,
+} from '../data/zones';
 import type { Translate } from '../i18n';
 import { IconButton } from './blocks';
 import { ActionButton } from './controls';
 import { ModalDialog } from './dialog';
-import { holdsFocus } from './focus';
+import { holdsFocus, useFocusFallback } from './focus';
 import { STILL } from './zoom-gestures';
 
-/** A zone: its left, top, right and bottom edges, in fractions of the picture (left < right, top < bottom). */
-export type Zone = readonly [number, number, number, number];
-
-/** The most zones one clean takes, as the integration and the Roborock app. */
-export const MAX_ZONES = 5;
-/** The shortest side the integration takes, in mm (control.py: MIN_ZONE_MM). */
-const MIN_ZONE_MM = 500;
-/** The robot's cell, in mm: a zone's edges are on its edges. */
-const MM_PER_CELL = 50;
 /** How far an arrow key moves or resizes a zone, in mm. */
 const STEP_MM = 100;
-/** The side of a zone that Add zone puts on the map, in mm. */
-const NEW_ZONE_MM = 2000;
-/** How far each zone that Add zone puts on the map lies from the one before, in fractions of the picture. */
-const CASCADE = 0.08;
-
-/**
- * The frame of the grid where it can place a zone: six finite numbers that do
- * not flatten the picture; null without a grid, or for one that is no frame.
- */
-export function zoneFrame(grid: RoomGrid | null): MapFrame | null {
-  const frame = grid?.payload.frame;
-  if (!frame) {
-    return null;
-  }
-  const { a, b, c, d, e, f } = frame;
-  return [a, b, c, d, e, f].every(Number.isFinite) && a * e - b * d !== 0 ? frame : null;
-}
-
-/** A place of the picture in the robot's mm (the frame of `map_rooms`). */
-const toMm = (frame: MapFrame, x: number, y: number) => [frame.a * x + frame.b * y + frame.c, frame.d * x + frame.e * y + frame.f];
-
-/** A place in mm in whole cells, rounded half away from zero (control.py: _to_cells). */
-function toCells(mm: number): number {
-  const cells = mm / MM_PER_CELL;
-  return Math.sign(cells) * Math.floor(Math.abs(cells) + 0.5);
-}
-
-/**
- * A zone in the robot's cells, its left, bottom, right and top edges, as the
- * integration computes it (control.py: _zone_cells): each edge rounded to whole
- * cells, the robot's y one cell above the frame's place.
- */
-export function zoneCells(frame: MapFrame, zone: Zone): [number, number, number, number] {
-  const [ax, ay] = toMm(frame, zone[0], zone[1]);
-  const [bx, by] = toMm(frame, zone[2], zone[3]);
-  const [x1, x2] = [toCells(ax), toCells(bx)].sort((p, q) => p - q);
-  const [y1, y2] = [toCells(ay + MM_PER_CELL), toCells(by + MM_PER_CELL)].sort((p, q) => p - q);
-  return [x1, y1, x2, y2];
-}
-
-/** The width and the height of a zone in mm, as the robot gets it. */
-export function zoneSize(frame: MapFrame, zone: Zone): { width: number; height: number } {
-  const [x1, y1, x2, y2] = zoneCells(frame, zone);
-  return { width: (x2 - x1) * MM_PER_CELL, height: (y2 - y1) * MM_PER_CELL };
-}
-
-/** Why the integration would refuse a zone (its reasons `too_small`, `outside_map`). */
-export type ZoneProblem = 'too_small' | 'outside_map';
-
-/**
- * Why the integration would refuse this zone, or null: a side under 500 mm
- * after the rounding, or, on a map with rooms, no cell of a room in it
- * (control.py: _covers_a_room), so that Clean is disabled before it is sent.
- */
-export function zoneProblem(grid: RoomGrid, frame: MapFrame, zone: Zone): ZoneProblem | null {
-  const { width, height } = zoneSize(frame, zone);
-  if (Math.min(width, height) < MIN_ZONE_MM) {
-    return 'too_small';
-  }
-  if (grid.payload.labels.length === 0) {
-    return null;
-  }
-  // The picture in cells: its left and top edges; the grid's rows go down from the top.
-  const [left, , , top] = zoneCells(frame, [0, 0, 1, 1]);
-  const [x1, y1, x2, y2] = zoneCells(frame, zone);
-  const { width: across, height: down } = grid.payload;
-  for (let row = Math.max(0, top - y2); row < Math.min(down, top - y1); row += 1) {
-    for (let column = Math.max(0, x1 - left); column < Math.min(across, x2 - left); column += 1) {
-      if (grid.cells[row * across + column] !== 0) {
-        return null;
-      }
-    }
-  }
-  return 'outside_map';
-}
-
-/** A fraction to six decimals, as a place of the picture is sent. */
-const rounded = (fraction: number) => Math.round(fraction * 1e6) / 1e6;
-
-/**
- * The control that cleans these zones of this grid: the map's flag, the grid's
- * version, the zones in fractions of the picture and the robot's live passes,
- * else one; one in vac then mop.
- */
-export function zonesCall(grid: RoomGrid, zones: readonly Zone[], cleaning: CleaningPayload | null | undefined): ZonesCall {
-  const passes = cleaning?.settings.find((row) => row.key === 'passes')?.current ?? null;
-  const repeat = cleaning && cleaning.mode !== 'vac_then_mop' && passes !== null ? passes : 1;
-  return {
-    action: 'zones',
-    map: grid.payload.map,
-    map_rooms_version: grid.payload.version,
-    zones: zones.map((zone) => zone.map(rounded) as [number, number, number, number]),
-    repeat,
-  };
-}
-
-/** The first problem of the zones, if one has any. */
-export function zonesProblem(grid: RoomGrid, frame: MapFrame, zones: readonly Zone[]): ZoneProblem | null {
-  for (const zone of zones) {
-    const problem = zoneProblem(grid, frame, zone);
-    if (problem) {
-      return problem;
-    }
-  }
-  return null;
-}
-
-/** The text of Clean in Zones: what to do first, why it cannot, or what it cleans. */
-export function zonesLabel(zones: readonly Zone[], problem: ZoneProblem | null, t: Translate): string {
-  if (zones.length === 0) {
-    return t('zones.draw');
-  }
-  if (problem) {
-    return t(problem === 'too_small' ? 'zones.label_too_small' : 'zones.label_outside');
-  }
-  return zones.length === 1 ? t('zones.clean_one') : t('zones.clean_count', { count: zones.length });
-}
 
 /** The size of a zone in metres, to one decimal in the card's language: "3.6 × 1.8 m". */
 export function sizeText(frame: MapFrame, zone: Zone, language: string, t: Translate): string {
@@ -156,19 +40,7 @@ export function sizeText(frame: MapFrame, zone: Zone, language: string, t: Trans
   return t('zones.size', { width: format.format(width / 1000), height: format.format(height / 1000) });
 }
 
-/** How many mm one whole fraction of the picture is, across and down. */
-function mmPer(frame: MapFrame): { x: number; y: number } {
-  return { x: Math.hypot(frame.a, frame.d), y: Math.hypot(frame.b, frame.e) };
-}
-
 const clampUnit = (value: number) => Math.min(1, Math.max(0, value));
-
-/** The zone between two corners, on the picture. */
-export function between(x1: number, y1: number, x2: number, y2: number): Zone {
-  const [left, right] = [clampUnit(x1), clampUnit(x2)].sort((p, q) => p - q);
-  const [top, bottom] = [clampUnit(y1), clampUnit(y2)].sort((p, q) => p - q);
-  return [left, top, right, bottom];
-}
 
 /** A zone moved by a distance, kept whole on the picture. */
 export function moved(zone: Zone, dx: number, dy: number): Zone {
@@ -176,18 +48,6 @@ export function moved(zone: Zone, dx: number, dy: number): Zone {
   const x = Math.min(1 - x2, Math.max(-x1, dx));
   const y = Math.min(1 - y2, Math.max(-y1, dy));
   return [x1 + x, y1 + y, x2 + x, y2 + y];
-}
-
-/**
- * The zone Add zone puts on the map: 2 m square (or as much of the picture as
- * there is), in the middle, each one more a little lower right than the one
- * before, so that it does not hide it.
- */
-export function newZone(frame: MapFrame, count: number): Zone {
-  const per = mmPer(frame);
-  const half = { x: Math.min(0.5, NEW_ZONE_MM / per.x) / 2, y: Math.min(0.5, NEW_ZONE_MM / per.y) / 2 };
-  const middle = 0.5 + CASCADE * count;
-  return moved([0.5 - half.x, 0.5 - half.y, 0.5 + half.x, 0.5 + half.y], middle - 0.5, middle - 0.5);
 }
 
 /** What an arrow key does to a zone: moves it a step, or with Shift moves its lower right corner. */
@@ -316,7 +176,9 @@ export function ZoneLayer({
     }
     return { x: clampUnit((x - box.left) / box.width), y: clampUnit((y - box.top) / box.height) };
   };
-  const change = (next: Zone[], why: string) => {
+  const change = (changed: Zone[], why: string) => {
+    // Kept on the robot's cells, so that what shows is what is sent and computed.
+    const next = changed.map((one) => onCells(frame, one));
     console.debug('roborock-dashboard-card: zones: %s; %s drawn', why, next.length);
     latest.current.onChange?.(next, why);
   };
@@ -497,20 +359,22 @@ export function ZoneLayer({
           '--y2': String(y2),
         };
         return (
-          <div
+          <ZoneBox
             key={index}
-            class={`map-zone${problem ? ' invalid' : ''}`}
-            data-zone={index}
+            index={index}
+            invalid={problem !== null}
             style={style}
-            {...(editable
-              ? {
-                  tabIndex: 0,
-                  role: 'group',
-                  'aria-label': t('zones.zone', { number: index + 1, size: said }),
-                  'aria-description': t('zones.keys'),
-                  onKeyDown: (event: KeyboardEvent) => onKeyDown(event, index),
-                }
-              : { 'aria-hidden': 'true' })}
+            attributes={
+              editable
+                ? {
+                    tabIndex: 0,
+                    role: 'group',
+                    'aria-label': t('zones.zone', { number: index + 1, size: said }),
+                    'aria-description': t('zones.keys'),
+                    onKeyDown: (event: KeyboardEvent) => onKeyDown(event, index),
+                  }
+                : { 'aria-hidden': 'true' }
+            }
           >
             <span class="zone-label">
               <span class="zone-number">{index + 1}</span>
@@ -529,7 +393,7 @@ export function ZoneLayer({
                 />
               </span>
             )}
-          </div>
+          </ZoneBox>
         );
       })}
     </div>
@@ -537,9 +401,56 @@ export function ZoneLayer({
 }
 
 /**
+ * The box of one zone. When it goes while it has the focus (the map or its
+ * rooms changed, a clean started, Zones was left, the full screen closed), the
+ * focus goes on (`useFocusFallback`: Zones, the Clean section, the map) instead
+ * of to the page.
+ */
+function ZoneBox({
+  index,
+  invalid,
+  style,
+  attributes,
+  children,
+}: {
+  index: number;
+  invalid: boolean;
+  style: Record<string, string>;
+  attributes: Record<string, unknown>;
+  children: ComponentChildren;
+}) {
+  const self = useRef<HTMLDivElement>(null);
+  useFocusFallback(self, 'zones', 'zone');
+  return (
+    <div ref={self} class={`map-zone${invalid ? ' invalid' : ''}`} data-zone={index} style={style} {...attributes}>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The part of the map's picture on the screen, in fractions of it, for the map
+ * of this element; the whole picture where it is not known.
+ */
+export function visiblePart(element: Element | null): Zone {
+  const view = element?.closest('.map-view')?.getBoundingClientRect();
+  const picture = element?.closest('.map-view')?.querySelector('img.map')?.getBoundingClientRect();
+  if (!view || !picture || view.width <= 0 || view.height <= 0 || picture.width <= 0 || picture.height <= 0) {
+    return WHOLE;
+  }
+  const x1 = (Math.max(view.left, picture.left) - picture.left) / picture.width;
+  const x2 = (Math.min(view.right, picture.right) - picture.left) / picture.width;
+  const y1 = (Math.max(view.top, picture.top) - picture.top) / picture.height;
+  const y2 = (Math.min(view.bottom, picture.bottom) - picture.top) / picture.height;
+  return x2 > x1 && y2 > y1 ? between(x1, y1, x2, y2) : WHOLE;
+}
+
+/**
  * The button of the map that Zones adds in its lower left corner: Add zone
  * where the zones are edited on the map (disabled at five, and while the
  * settings wait), Edit zones on the phone's tab, which opens them full screen.
+ * It is pressed with the part of the map on the screen (`visiblePart`). When it
+ * goes while it has the focus, the focus goes on as from a zone.
  */
 export function ZoneTool({
   kind,
@@ -549,9 +460,11 @@ export function ZoneTool({
 }: {
   kind: 'add' | 'edit';
   disabled: boolean;
-  onPress(): void;
+  onPress(view: Zone): void;
   t: Translate;
 }) {
+  const self = useRef<HTMLButtonElement>(null);
+  useFocusFallback(self, 'zones', kind === 'add' ? 'Add zone' : 'Edit zones');
   return (
     <ActionButton
       class={`control map-tool map-tool-${kind}`}
@@ -560,18 +473,27 @@ export function ZoneTool({
       label={t(kind === 'add' ? 'zones.add' : 'zones.edit')}
       disabled={disabled}
       pending={false}
+      buttonRef={self}
       onPress={() => {
         if (!disabled) {
-          onPress();
+          onPress(visiblePart(self.current));
         }
       }}
     />
   );
 }
 
-/** Adds the zone of Add zone to these, if there is room for one more. */
-export function addZone(frame: MapFrame, zones: readonly Zone[]): Zone[] | null {
-  return zones.length < MAX_ZONES ? [...zones, newZone(frame, zones.length)] : null;
+/**
+ * Adds the zone of Add zone to these (`placeZone`: in the part of the map on
+ * the screen, clear of the others), if there is room for one more.
+ */
+export function addZone(grid: RoomGrid, frame: MapFrame, zones: readonly Zone[], view: Zone = WHOLE): Zone[] | null {
+  if (zones.length >= MAX_ZONES) {
+    return null;
+  }
+  const next = placeZone(grid, frame, zones, view);
+  console.debug('roborock-dashboard-card: zones: added in the part of the map on the screen; %s drawn', zones.length + 1);
+  return [...zones, next];
 }
 
 /**
@@ -627,7 +549,7 @@ export function ZonesDialog({
     >
       {wanted && (
         <div class="zones-full">
-          <div class="zones-head">
+          <div class="sheet-head zones-head">
             <IconButton icon="close" label={t('zones.close')} onClick={() => dialogRef.current?.close()} autofocus />
             <h2 id="zones-dialog-title">
               {current.length > 0 ? t('zones.tab_count', { count: current.length }) : t('zones.tab')}
@@ -657,7 +579,7 @@ export function ZonesDialog({
                 t={t}
               />,
               full ? t('zones.hint_full') : t('zones.hint_touch'),
-              <ZoneTool kind="add" disabled={disabled || full} onPress={() => set(addZone(frame, current)!)} t={t} />,
+              <ZoneTool kind="add" disabled={disabled || full} onPress={(view) => set(addZone(grid, frame, current, view)!)} t={t} />,
             )}
           </div>
           <p class="zones-note">{t('zones.note')}</p>

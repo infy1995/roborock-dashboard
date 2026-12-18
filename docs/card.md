@@ -250,7 +250,9 @@ the vacuum's own coordinates), "What to clean" also offers **Zones**. In Zones:
 - On a wide or medium card you draw on the map itself: drag on the map to draw
   a zone, drag a corner to resize it, drag inside it to move it, and its ×
   removes it. Add zone, in the map's lower left corner, puts a 2 m square in
-  the middle, for a touch screen or the keyboard. While you draw, a drag no
+  the middle of the part of the map you see (beside the other zones, not over
+  them), for a touch screen or the keyboard. Zones snap to the vacuum's 5 cm
+  grid, so the size shown is the size the vacuum gets. While you draw, a drag no
   longer moves a zoomed map; two fingers still move and zoom it.
 - On a phone the zones stand on the map, and **Edit zones** opens the map full
   screen to draw them with a finger. **Done** keeps them, the close button drops

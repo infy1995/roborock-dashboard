@@ -259,9 +259,9 @@ redraws a board only for a state it adds.
   shows them read-only with Edit zones, which opens the map full screen (Close,
   "Zones (n)", Done, the hint "Drag a finger to draw a zone", Add zone and the
   note) to draw them. The card draws them so, with these differences: the demo's
-  zones are where Add zone puts them (2 m squares in the middle, the second a
-  little lower right, so that they overlap on the demo's map), not where the
-  boards drew them; Add zone has the icon of a rectangle with a plus, not the
+  zones are where Add zone puts them (2 m squares, the first in the middle of the
+  map on the screen, the second beside it with a gap where no zone is, over
+  a room), not where the boards drew them; Add zone has the icon of a rectangle with a plus, not the
   plain plus of Zoom in, and the × the close icon, each glyph keeping one
   meaning (FRONTEND rule 11); the zone line is 3 px on screen at any zoom; a
   zone the integration would refuse (too small, over no room), which no board

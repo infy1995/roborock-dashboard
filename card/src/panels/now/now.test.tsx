@@ -14,7 +14,7 @@ import { groupSteps } from '../../format/steps';
 import { createTranslator } from '../../i18n';
 import { button, mount, noFacts, settle, texts } from '../../testing/fake-hass';
 import { HOUSE, HOUSE_FRAME, houseGrid, ROOM_ZONE } from '../../testing/zones';
-import { newZone } from '../../ui/zone-editor';
+import { placeZone } from '../../data/zones';
 import type { RoomChoice } from '../../ui/room-choice';
 import commands from '../../../../tests/fixtures/websocket/commands.json';
 import { arrange, NowPanel } from '.';
@@ -1035,7 +1035,7 @@ describe('the controls in Now', () => {
         expect(root.querySelectorAll('span.map-room.read').length).toBeGreaterThan(0);
         expect(texts(root, '.map-hint')).toEqual(['Drag on the map to draw a zone; a corner resizes it, × removes it']);
         await act(() => root.querySelector<HTMLElement>('.map-tools .map-tool-add')!.click());
-        expect(rooms.setZones).toHaveBeenCalledWith([ROOM_ZONE, newZone(HOUSE_FRAME, 1)]);
+        expect(rooms.setZones).toHaveBeenCalledWith([ROOM_ZONE, placeZone(houseGrid, HOUSE_FRAME, [ROOM_ZONE])]);
         // A tap on the map chooses no room.
         await tapAt(root, 0.25 * 400, 0.25 * 300);
         expect(rooms.toggle).not.toHaveBeenCalled();
@@ -1067,7 +1067,7 @@ describe('the controls in Now', () => {
         expect(texts(dialog, '.map-hint')).toEqual(['Drag a finger to draw a zone']);
         await act(() => dialog.querySelector<HTMLElement>('.map-tool-add')!.click());
         await act(() => dialog.querySelector<HTMLElement>('.zones-done')!.click());
-        expect(rooms.setZones).toHaveBeenCalledWith([ROOM_ZONE, newZone(HOUSE_FRAME, 1)]);
+        expect(rooms.setZones).toHaveBeenCalledWith([ROOM_ZONE, placeZone(houseGrid, HOUSE_FRAME, [ROOM_ZONE])]);
         await act(() => new Promise((done) => setTimeout(done)));
         expect(dialog.open).toBe(false);
         expect(lines()).toContain('roborock-dashboard-card: zones: editing full screen');

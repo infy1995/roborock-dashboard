@@ -19,13 +19,13 @@ import {
   type RoomGrid,
 } from '../data/map-rooms';
 import type { CleaningPayload, MapFrame } from '../data/types';
+import { zoneFrame, zonesCall, zonesLabel, zonesProblem, type Zone } from '../data/zones';
 import { roomName } from '../format/labels';
 import type { Translate } from '../i18n';
-import { focusFirstIfLost } from './focus';
+import { useFocusFallback } from './focus';
 import { Icon } from './icon';
 import { spotStyle, type OverlayPlace } from './map-picture';
 import { PIN_RATIO } from './obstacles';
-import { zoneFrame, zonesCall, zonesLabel, zonesProblem, type Zone } from './zone-editor';
 
 export type CleanArea = 'whole' | 'rooms' | 'zones';
 
@@ -561,30 +561,10 @@ export function RoomLayer({
 }
 
 /**
- * Where the focus of a room's name that went goes, in this order: Rooms of What
- * to clean (each of its places, one of which a form hides), else the Clean
- * section, else the map, which hold it while out of the tab order (`tabIndex`
- * -1, as a section the focus moves to elsewhere).
- */
-function fallbacks(root: Document | ShadowRoot): (HTMLElement | null)[] {
-  const held = (element: HTMLElement | null) => {
-    if (element && !element.hasAttribute('tabindex')) {
-      element.tabIndex = -1;
-    }
-    return element;
-  };
-  return [
-    ...root.querySelectorAll<HTMLElement>('.clean-tab[data-area="rooms"]'),
-    held(root.querySelector<HTMLElement>('.part-controls')),
-    held(root.querySelector<HTMLElement>('.map-view')),
-  ];
-}
-
-/**
  * The button of a room's name: its name whole as its label, also where it is
  * cut, and a check before it when chosen. When it goes while it has the focus
  * (the rooms were lost, or the map no longer shows them), the focus goes on
- * (`fallbacks`) instead of to the page; a focus elsewhere stays where it is.
+ * (`useFocusFallback`: Rooms, the Clean section, the map) instead of to the page; a focus elsewhere stays where it is.
  */
 function RoomName({
   id,
@@ -604,23 +584,7 @@ function RoomName({
   toggle: () => void;
 }) {
   const self = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => {
-    const button = self.current!;
-    return () => {
-      const root = button.getRootNode() as Document | ShadowRoot;
-      if (root.activeElement !== button) {
-        return;
-      }
-      // Once the button is gone: it still has the focus while it goes.
-      queueMicrotask(() => {
-        const next = focusFirstIfLost(fallbacks(root));
-        console.debug(
-          'roborock-dashboard-card: rooms: the focused room went; the focus goes to %s',
-          next ? (next.dataset.area ? 'Rooms' : next.classList.contains('map-view') ? 'the map' : 'the Clean section') : 'nothing',
-        );
-      });
-    };
-  }, []);
+  useFocusFallback(self, 'rooms', 'room');
   return (
     <button
       ref={self}

@@ -2,27 +2,24 @@ import { render } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 import { gridOf } from '../data/map-rooms';
-import type { CleaningPayload, MapRoomsPayload } from '../data/types';
+import type { CleaningPayload, MapFrame, MapRoomsPayload } from '../data/types';
 import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
 import { EMPTY_ZONE, HOUSE, HOUSE_FRAME, houseGrid, ROOM_ZONE, THIN_ZONE } from '../testing/zones';
 import {
-  addZone,
   between,
-  keyed,
   MAX_ZONES,
-  newZone,
-  sizeText,
+  onCells,
+  placeZone,
+  zoneCells,
   zoneFrame,
-  ZoneLayer,
   zoneProblem,
   zonesCall,
-  ZonesDialog,
   zonesLabel,
   zoneSize,
-  ZoneTool,
   type Zone,
-} from './zone-editor';
+} from '../data/zones';
+import { addZone, keyed, sizeText, visiblePart, ZoneLayer, ZonesDialog, ZoneTool } from './zone-editor';
 
 const t = createTranslator('en');
 
@@ -99,17 +96,103 @@ describe('the zones in the robot’s measure', () => {
     expect(zonesLabel([EMPTY_ZONE], 'outside_map', t)).toBe('A zone covers no room');
   });
 
-  it('adds a zone of 2 m in the middle, each a little lower right, and none past five', () => {
-    expect(newZone(FRAME, 0)).toEqual([0.375, 0.5 - 1 / 6, 0.625, 0.5 + 1 / 6]);
-    const second = newZone(FRAME, 1);
-    expect(second[0]).toBeCloseTo(0.455);
+  it('turns a zone into the cells of the robot as docs/websocket.md shows it', () => {
+    // The example of `zones`: the robot's y one cell (+50 mm) above the frame's place.
+    const example: MapFrame = { a: 8000, b: 0, c: 20000, d: 0, e: -6000, f: 28450 };
+    const mm = (zone: Zone) => zoneCells(example, zone).map((cells) => cells * 50);
+    expect(mm([0.1, 0.2, 0.4, 0.5])).toEqual([20800, 25500, 23200, 27300]);
+    expect(mm([0.5, 0.5, 1, 1])).toEqual([24000, 22500, 28000, 25500]);
+  });
+
+  it('tells a zone that is wide enough but too short', () => {
+    // 2.0 m across, 0.4 m down.
+    expect(zoneSize(FRAME, [0.1, 0.1, 0.35, 0.1 + 400 / 6000])).toEqual({ width: 2000, height: 400 });
+    expect(zoneProblem(grid, FRAME, [0.1, 0.1, 0.35, 0.1 + 400 / 6000])).toBe('too_small');
+  });
+
+  it('computes the cells from the places as they are sent, to six decimals', () => {
+    // 24 025 mm less 1 µm: 480 cells by the kept place, 481 by the one sent (0.5).
+    const odd: MapFrame = { a: 8050, b: 0, c: 20000, d: 0, e: -6050, f: 26050 };
+    const x = (4025 - 0.001) / 8050;
+    expect(zonesCall(gridOf({ ...PAYLOAD, frame: odd })!, [[x, 0.1, 0.9, 0.9]], null).zones[0][0]).toBe(0.5);
+    expect(zoneCells(odd, [x, 0.1, 0.9, 0.9])[0]).toBe(481);
+  });
+
+  it('keeps a zone on the edges of the robot’s cells, inside the picture', () => {
+    const [x1, y1, x2, y2] = onCells(FRAME, [0.1003, 0.1004, 0.3502, 0.4996]);
+    // 50 mm is 1/160 of the width and 1/120 of the height.
+    expect([x1 * 160, y1 * 120, x2 * 160, y2 * 120].map((cells) => Math.abs(cells - Math.round(cells)) < 1e-9)).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(zoneCells(FRAME, [x1, y1, x2, y2])).toEqual(zoneCells(FRAME, [0.1003, 0.1004, 0.3502, 0.4996]));
+    // An edge rounded past the picture goes to the cell inside it.
+    const shifted: MapFrame = { ...FRAME, c: 20030 };
+    const [left, , right] = onCells(shifted, [0, 0.1, 1, 0.5]);
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(right).toBeLessThanOrEqual(1);
+    expect(zoneSize(shifted, onCells(shifted, [0, 0.1, 1, 0.5])).width).toBe(7950);
+  });
+
+  it('shows of a zone what the integration computes from what is sent, on a map an odd number of cells wide', () => {
+    // 161 x 121 cells: the middle of the picture is the middle of a cell.
+    const odd: MapFrame = { a: 8050, b: 0, c: 20000, d: 0, e: -6050, f: 26050 };
+    const oddGrid = gridOf({ ...PAYLOAD, width: 161, height: 121, cells: 'b19481', frame: odd })!;
+    /** The sides in mm as control.py computes them from the places sent. */
+    const computed = (zone: Zone) => {
+      const [sent] = zonesCall(oddGrid, [zone], null).zones;
+      const cells = (mm: number) => Math.sign(mm / 50) * Math.floor(Math.abs(mm / 50) + 0.5);
+      const xs = [cells(8050 * sent[0] + 20000), cells(8050 * sent[2] + 20000)];
+      const ys = [cells(-6050 * sent[1] + 26050 + 50), cells(-6050 * sent[3] + 26050 + 50)];
+      return { width: Math.abs(xs[1] - xs[0]) * 50, height: Math.abs(ys[1] - ys[0]) * 50 };
+    };
+    let [zone] = addZone(oddGrid, odd, [])!;
+    expect(zoneSize(odd, zone)).toEqual({ width: 2000, height: 2000 });
+    // Shift+Left as the layer keeps it (on the cells), down to half a metre.
+    for (let step = 0; step < 15; step += 1) {
+      zone = onCells(odd, keyed(odd, zone, 'ArrowLeft', true)!);
+      expect(zoneSize(odd, zone)).toEqual(computed(zone));
+    }
+    expect(sizeText(odd, zone, 'en', t)).toBe('0.5 × 2.0 m');
+    expect(zoneProblem(oddGrid, odd, zone)).toBeNull();
+  });
+
+  it('adds a zone of 2 m in the middle of the map on the screen, clear of the others, and none past five', () => {
+    expect(placeZone(grid, FRAME, []).map((place) => Number(place.toFixed(9)))).toEqual([0.375, 0.333333333, 0.625, 0.666666667]);
+    // Clear of the first, beside it with a gap, still over a room.
+    const first = placeZone(grid, FRAME, []);
+    const second = placeZone(grid, FRAME, [first]);
+    // Apart, so that their handles and × do not meet.
+    expect(second[2] < first[0] || second[0] > first[2] || second[3] < first[1] || second[1] > first[3]).toBe(true);
     expect(zoneSize(FRAME, second)).toEqual({ width: 2000, height: 2000 });
+    expect(zoneProblem(grid, FRAME, second)).toBeNull();
+    // A zoomed map: in the part on the screen, no larger than it.
+    const zoomed = placeZone(grid, FRAME, [], [0.5, 0.5, 1, 1]);
+    expect(zoomed[0]).toBeGreaterThanOrEqual(0.5);
+    expect(zoomed[1]).toBeGreaterThanOrEqual(0.5);
+    // In the middle of that part.
+    expect(zoomed.map((place) => Number(place.toFixed(6)))).toEqual([0.625, 0.583333, 0.875, 0.916667]);
+    const close = placeZone(grid, FRAME, [], [0.6, 0.6, 0.7, 0.7]);
+    expect(close[0]).toBeGreaterThanOrEqual(0.6);
+    expect(close[2]).toBeLessThanOrEqual(0.7);
+    // A room before no room: the middle of this part is over none (the upper right quarter).
+    const roomy = placeZone(grid, FRAME, [], [0.4, 0, 1, 0.5]);
+    expect(zoneProblem(grid, FRAME, roomy)).toBeNull();
+    expect(roomy[0]).toBeGreaterThanOrEqual(0.4);
+    // Not against another zone, where its handles and × would meet: a gap.
+    const above: Zone = [0.375, 0, 0.625, 1 / 3];
+    const below = placeZone(grid, FRAME, [above]);
+    expect(below[1] > above[3] + 0.01 || below[2] < above[0] - 0.01 || below[0] > above[2] + 0.01).toBe(true);
+    // No free place: the middle anyway.
+    expect(placeZone(grid, FRAME, [[0, 0, 1, 1]])).toEqual(first);
     let zones: Zone[] = [];
     for (let i = 0; i < MAX_ZONES; i += 1) {
-      zones = addZone(FRAME, zones)!;
+      zones = addZone(grid, FRAME, zones)!;
     }
     expect(zones).toHaveLength(5);
-    expect(addZone(FRAME, zones)).toBeNull();
+    expect(addZone(grid, FRAME, zones)).toBeNull();
   });
 
   it('moves a zone a step of 10 cm by a key, and with Shift its lower right corner, kept on the picture', () => {
@@ -160,7 +243,7 @@ function Field({
           t={t}
         />
       </div>
-      <ZoneTool kind="add" disabled={disabled || zones.length >= MAX_ZONES} onPress={() => setZones(addZone(FRAME, zones)!)} t={t} />
+      <ZoneTool kind="add" disabled={disabled || zones.length >= MAX_ZONES} onPress={(view) => setZones(addZone(grid, FRAME, zones, view)!)} t={t} />
     </div>
   );
 }
@@ -274,7 +357,7 @@ describe('drawing the zones on the map', () => {
     await drag(zone(root, 0), [80, 90], [120, 120]);
     const [moved] = changes.at(-1)!;
     expect(moved[0].map((v) => Number(v.toFixed(6)))).toEqual([0.2, 0.2, 0.45, 0.6]);
-    expect(moved[1]).toBe(EMPTY_ZONE);
+    expect(moved[1]).toEqual(EMPTY_ZONE);
     expect(changes.at(-1)![1]).toBe('moved');
     await drag(zone(root, 0), [100, 100], [1000, 100]);
     expect(changes.at(-1)![0][0].map((v) => Number(v.toFixed(6)))).toEqual([0.75, 0.2, 1, 0.6]);
@@ -340,6 +423,71 @@ describe('drawing the zones on the map', () => {
     await fire(zone(root, 0), new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true }));
     expect(changes).toHaveLength(2);
     expect(outside).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the zones it changes on the edges of the robot’s cells', async () => {
+    const root = await field();
+    // 41 px of 400 is no edge of a cell (1/160): kept on the nearest one.
+    await drag(layer(root), [41, 31], [141, 151]);
+    const [[kept]] = changes.at(-1)!;
+    expect(kept.map((place, at) => Math.abs(place * (at % 2 ? 120 : 160) - Math.round(place * (at % 2 ? 120 : 160))) < 1e-9)).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(kept).toEqual(onCells(FRAME, [41 / 400, 31 / 300, 141 / 400, 151 / 300]));
+  });
+
+  it('puts the zone of Add zone in the part of the map on the screen', async () => {
+    const root = await field();
+    // Zoomed twice on the lower right quarter of the picture.
+    box = new DOMRect(-400, -300, 800, 600);
+    vi.spyOn(root.querySelector('.map-view')!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 300));
+    expect(visiblePart(root.querySelector('.map-tool-add'))).toEqual([0.5, 0.5, 1, 1]);
+    await act(() => root.querySelector<HTMLElement>('.map-tool-add')!.click());
+    expect(shownZones(root)).toEqual([[...placeZone(grid, FRAME, [], [0.5, 0.5, 1, 1])]]);
+    expect(shownZones(root)[0][0]).toBeGreaterThanOrEqual(0.5);
+    // Not laid out: the whole picture.
+    expect(visiblePart(null)).toEqual([0, 0, 1, 1]);
+  });
+
+  it('moves the focus of a zone or its button that goes to Zones, then the Clean section, then the map', async () => {
+    function Choice({ zones, tool, tab }: { zones: Zone[]; tool: boolean; tab: boolean }) {
+      return (
+        <div class="map-view">
+          {tab && <button class="clean-tab" data-area="zones" />}
+          <div class="part-controls" />
+          <div class="map-zoom">
+            <img class="map" />
+            <ZoneLayer zones={zones} grid={grid} frame={FRAME} editable language="en" t={t} />
+          </div>
+          {tool && <ZoneTool kind="add" disabled={false} onPress={() => {}} t={t} />}
+        </div>
+      );
+    }
+    const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    const root = await mount(<Choice zones={[ROOM_ZONE]} tool tab />);
+    // The map or its rooms changed: the zones go, the focus goes to Zones.
+    zone(root, 0).focus();
+    await mount(<Choice zones={[]} tool tab />, root);
+    await settle();
+    expect(document.activeElement).toBe(root.querySelector('.clean-tab'));
+    expect(said()).toContain('roborock-dashboard-card: %s: the focused %s went; the focus goes to %s zones zone Zones');
+    // Add zone goes (Zones left): without the tab, to the Clean section.
+    root.querySelector<HTMLElement>('.map-tool-add')!.focus();
+    await mount(<Choice zones={[]} tool={false} tab={false} />, root);
+    await settle();
+    expect(document.activeElement).toBe(root.querySelector('.part-controls'));
+    expect(said()).toContain('roborock-dashboard-card: %s: the focused %s went; the focus goes to %s zones Add zone the Clean section');
+    // A focus elsewhere stays.
+    await mount(<Choice zones={[ROOM_ZONE]} tool tab={false} />, root);
+    root.querySelector<HTMLElement>('.map-tool-add')!.focus();
+    const outside = document.body.appendChild(document.createElement('button'));
+    outside.focus();
+    await mount(<Choice zones={[]} tool={false} tab={false} />, root);
+    await settle();
+    expect(document.activeElement).toBe(outside);
   });
 
   it('gives the focus to a zone that Add zone put on the map', async () => {
@@ -475,7 +623,7 @@ describe('the zones full screen', () => {
     await act(() => root.querySelector<HTMLElement>('.zones-done')!.click());
     // The dialog says it closed a task later.
     await act(() => new Promise((done) => setTimeout(done)));
-    expect(kept).toEqual([[ROOM_ZONE, newZone(FRAME, 1)]]);
+    expect(kept).toEqual([[ROOM_ZONE, placeZone(grid, FRAME, [ROOM_ZONE])]]);
     expect(dialog.open).toBe(false);
     expect(closed).toBe(1);
     expect(said()).toContain('roborock-dashboard-card: zones: done; %s kept 2');
