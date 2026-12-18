@@ -90,8 +90,7 @@ The requests above only read. The first path of the writes is built (the card's
 start, pause, resume, the way to the dock and the station's actions). Of the
 second, the command, the control slot and the allowlist are built; the
 allowlist holds the settings and the passes (`set_setting`), a clean of
-the chosen rooms (`rooms`) and a clean of drawn zones (`zones`, not offered
-by the card yet). The rules are in
+the chosen rooms (`rooms`) and a clean of drawn zones (`zones`). The rules are in
 [AGENTS.md](AGENTS.md#scope-and-safety), the card's side in
 [FRONTEND.md](FRONTEND.md#controls).
 

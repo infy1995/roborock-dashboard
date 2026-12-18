@@ -41,10 +41,10 @@ pytest --cov --cov-report=term-missing --cov-report=json
 python scripts/check_coverage.py   # the minimums, see Coverage below
 ```
 
-Dashboard card (Node LTS):
+Dashboard card (Node.js 20 or newer):
 
 ```bash
-cd card && npm ci && npm test && npm run build
+cd card && npm ci && npm run verify
 ```
 
 `requirements_test.txt` is the same file CI installs. Home Assistant and its
@@ -529,6 +529,14 @@ under `## [Unreleased]` in `CHANGELOG.md`:
    put entries about the same thing together and leave the details to `docs/`.
    Drop nothing a user needs to know. Then review the changes to
    `CHANGELOG.md` and `manifest.json`.
+
+   Also bring the screenshots and the wording of `README.md` and
+   `docs/card.md` up to date with the card and the integration as they are
+   in this release: retake the pictures in `docs/images/` from the card demo
+   (the wide layout and the phone layout, light and dark, for the README; the
+   views of the card guide in light), and check that what the README and the
+   card guide say the controls do still matches the card. Keep the pictures
+   small (optimised PNG) and made of demo data only.
 3. Commit as `chore(release): 0.2.0`, open a pull request into `develop` with
    that title and squash-merge it.
 4. Open a pull request from `develop` into `main`, titled

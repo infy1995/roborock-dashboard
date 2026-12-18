@@ -17,7 +17,8 @@ Adding `restart: unless-stopped` to the service in your own copy of
 `dev/compose.yaml` starts it again with Docker.
 
 1. Build the dashboard card (otherwise the integration loads, but the card is
-   missing): `(cd card && npm ci && npm run build)`. In WSL,
+   missing): `(cd card && npm ci && npm run verify)`. This lint-checks, type-checks,
+   tests and builds the card. In WSL,
    `bash -l scripts/wsl_card.sh` builds it outside the repository, after linting
    and testing it, and copies the bundle back.
 2. Start it: `docker compose -f dev/compose.yaml up -d`, then open

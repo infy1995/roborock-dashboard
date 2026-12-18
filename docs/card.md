@@ -2,15 +2,48 @@
 
 The card shows one vacuum: its name and battery level, a "Now" panel with the
 current clean or the last one, a "History" panel with the past cleans and, for a
-vacuum with obstacle photos, a "Photos" panel with the saved ones. It controls
-nothing on the vacuum. The only things it changes are the saved photos and maps
-in your Home Assistant: you can [add photos to favorites and delete
-them](#photos), with saving on, a photo you open
+vacuum with obstacle photos, a "Photos" panel with the saved ones. Its
+controls, on your tap only, start, pause or resume a clean, end it and return
+the vacuum to the dock, and run the dock's actions through the core Roborock
+integration's services and switches; the cleaning settings, a clean of chosen
+rooms and a clean of drawn zones go through the integration's own
+[control command](websocket.md#roborock_dashboardcontrol).
+`controls: false` hides all controls. The card can also [add photos to
+favorites and delete them](#photos), and with saving on, a photo you open
 [on the map](#obstacles-on-the-map) is saved, except
 [one deleted before or one that cannot be written](photos.md#a-photo-from-the-map),
 and with "Keep maps of past cleans" on, opening a past clean whose map is not
 kept yet may make the integration read and keep it (see
 [Map of the clean](#map-of-the-clean)).
+
+## The views
+
+Screenshots of the card on the made-up data of the demo.
+
+Now in the wide layout, during a clean of chosen rooms:
+
+![Now, wide layout, during a clean](images/card-now-wide-light.png)
+
+Now in the medium layout (a panel of about 900 px):
+
+![Now, medium layout](images/card-now-medium.png)
+
+Now on a phone:
+
+![Now on a phone](images/card-now-phone-light.png)
+
+Choosing rooms on the map before a clean (the Clean section shows the chosen room):
+
+![Choosing rooms on the map](images/card-rooms-wide.png)
+
+History: past cleans, the map of the selected clean with its obstacles, and its facts:
+
+![History, wide layout](images/card-history-wide.png)
+
+Photos: saved obstacle photos by day, the filters, and the selected photo with
+Add to favorites and Delete:
+
+![Photos, wide layout](images/card-photos-wide.png)
 
 ## Adding it
 
@@ -392,8 +425,8 @@ and in a unit the card does not know, it is worded as Home Assistant words it.
 
 "Now" shows what the core Roborock integration's own entities tell about the
 vacuum and its dock in sections of their own: "This clean" while it cleans, the
-Dock, the parts and the totals. They change nothing on the vacuum; only the Dock
-has buttons, the dock's actions (see [Controls](#controls)).
+Dock, the parts and the totals. These sections show read-only values; only the
+Dock has buttons for dock actions (see [Controls](#controls)).
 
 | Section | While the vacuum cleans | Between cleans |
 | --- | --- | --- |
@@ -951,6 +984,4 @@ Settings > Dashboards > Resources.
 Features arrive in later versions. Planned, not available yet:
 
 - reset buttons for the parts (from the core integration) and more statistics;
-- the cleaning settings on a phone;
-- later, more controls (zones, and the cleaning order of the rooms), each as its
-  own reviewed step.
+- the cleaning order of selected rooms.
