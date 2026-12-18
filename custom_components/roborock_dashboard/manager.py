@@ -337,9 +337,7 @@ class VacuumManager:
         # The rooms of the current map, read again only for other bytes of the map
         # or another map: what was read and from which (map flag, response).
         self._map_rooms: MapRooms | None = None
-        self._map_rooms_key: tuple[int | None, object | None, object | None] | None = (
-            None
-        )
+        self._map_rooms_key: tuple[int | None, object | None] | None = None
         self._map_rooms_logged: str | None = None
         _LOGGER.debug("Manager created for vacuum %s", short_id(self.duid))
         _LOGGER.debug(
@@ -910,21 +908,18 @@ class VacuumManager:
         """Read the rooms of the current map, logging on change.
 
         Sends nothing: it reads the bytes core already holds, and only again
-        when the map flag or the current map's content or bytes is another one.
+        when the map flag or the current map's bytes (by identity) is another one.
         ``None`` for a
         rotated map, without bytes or when they cannot be read.
         """
         found: MapRooms | None = None
         try:
-            content, raw = self.source.map_rooms_origin()
-            key = (self.source.current_map_flag(), content, raw)
+            # The library builds a new content wrapper on every refresh but keeps
+            # the bytes object while the map stays the same, so the bytes decide.
+            raw = self.source.map_rooms_origin()[1]
+            key = (self.source.current_map_flag(), raw)
             seen = self._map_rooms_key
-            if (
-                seen is not None
-                and seen[0] == key[0]
-                and seen[1] is key[1]
-                and seen[2] is key[2]
-            ):
+            if seen is not None and seen[0] == key[0] and seen[1] is key[1]:
                 return self._map_rooms
             found = self.source.map_rooms()
         except MapRotated:

@@ -329,8 +329,9 @@ core update, from the raw bytes of the parsed content of the current map
 (`home_map_content[flag]`, the content the map picture and the obstacles come
 from; not `core_map_response()`, which is the last map core fetched and may be
 another floor's after a switch), with `source.map_rooms()`: nothing is sent to
-the robot, and the bytes are parsed only when the map flag, that content or its
-bytes is another object (the library keeps them while the map stays the same).
+the robot, and the bytes are parsed only when the map flag or the bytes object
+is another one (the library builds a new content wrapper on every refresh of the
+home trait but keeps the bytes object while the map stays the same).
 The parse runs on the event loop for a new response (about 0.03 s for a real
 map, about 0.9 s in the worst synthetic case of the largest grid). Cells the
 robot marks as removed (the carpet block's flags) count as outside, as in the

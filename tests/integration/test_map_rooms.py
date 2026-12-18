@@ -174,6 +174,39 @@ async def test_the_manager_reads_the_rooms_again_only_for_a_new_response(
     ]
 
 
+async def test_a_new_content_wrapper_with_the_same_bytes_is_not_parsed_again(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw = the_file()
+    api = api_of(raw)
+    manager = manager_with(hass, api)
+    calls = []
+    read = manager.source.map_rooms
+
+    def counted() -> Any:
+        calls.append(1)
+        return read()
+
+    monkeypatch.setattr(manager.source, "map_rooms", counted)
+    first = manager._read_map_rooms()
+
+    # What a refresh of core's home trait does: another wrapper, the same bytes.
+    hold(api, raw)
+    assert manager._read_map_rooms() is first
+    assert calls == [1]
+    # Only the bytes change (another object, equal or not): parsed again.
+    hold(api, bytes(bytearray(raw)))
+    assert manager._read_map_rooms() == first
+    assert calls == [1, 1]
+    # Only the flag changes, the same bytes object under it: parsed again.
+    hold(api, api.home.home_map_content[1].raw_api_response, flag=2)
+    api.maps.current_map = 2
+    other = manager._read_map_rooms()
+    assert other is not None
+    assert other.version != first.version
+    assert calls == [1, 1, 1]
+
+
 async def test_the_manager_says_why_there_are_no_rooms(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:

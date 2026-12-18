@@ -303,8 +303,9 @@ class CleanDataSource(Protocol):
 
         The parsed content of the current map core holds (the one its picture and
         the obstacles come from) and its raw bytes, each ``None`` without one.
-        Compared by identity: the library keeps the objects while the map stays
-        the same. Sends nothing.
+        The content is a new wrapper after every refresh of core's home trait;
+        the bytes object is kept while the map stays the same, so compare the
+        bytes by identity. Sends nothing.
         """
         ...
 
