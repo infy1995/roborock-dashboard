@@ -44,7 +44,6 @@ desktop.ini
 !.claude/skills/
 .claude/skills/*
 !.claude/skills/review-checklist/
-!.claude/skills/pr-followup/
 .superpowers/
 
 # Built card bundle (CI builds it, releases ship it)
