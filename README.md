@@ -58,7 +58,7 @@ controls: false  # optional: hides all vacuum controls
 
 Retention, obstacle photos and kept maps are set in **Configure** on the
 integration (defaults: 30 past cleans, photos for 7 days, maps of past cleans
-kept). Inclusion in the default HACS catalog is not planned yet.
+kept).
 
 ## Requirements
 
