@@ -124,8 +124,11 @@ The buttons follow the state that core reports, which it refreshes after a call
 and then on its own schedule. So that the state does not lag, about 5 seconds
 after a call went through (a button, an action of the dock, a clean of rooms or
 zones, never a setting) the card asks the integration once to have core read the
-vacuum again, if the call still waits for the state; the state then follows
-within seconds, and a button may still take a little while to change.
+vacuum again, if the call still waits for the state; when that works, the state
+follows within seconds; when the integration declines it (it refuses while core
+does not hold every map of the vacuum, or when core's last update failed) or the
+read fails, the state follows core's normal schedule as before. A button may
+still take a little while to change.
 
 #### Cleaning settings
 
