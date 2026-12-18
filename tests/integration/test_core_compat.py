@@ -348,9 +348,16 @@ def test_library_reads_the_features_the_controls_depend_on() -> None:
     }
     assert "list[int]" in str(by_name["feature_info"].type)
     assert (FEATURE_SEGMENT_CLEAN_OPTIONS, FEATURE_CLEAN_MOTOR_MODE) == (114, 118)
+    # The exact custom mode (the app cleans rooms in custom mode with each
+    # room's own settings, by another command) is bit 47 of the new feature
+    # string, as the app reads it.
+    assert by_name["is_exact_custom_mode_supported"].metadata == {
+        "new_feature_str_bit": 47
+    }
     features = DeviceFeatures.from_feature_flags(
         new_feature_info=1 << 18,
-        new_feature_info_str="40000000",
+        # Bit 47: the 12th hex digit from the end is 8; bit 30 of the last 8.
+        new_feature_info_str="800040000000",
         feature_info=[FEATURE_SEGMENT_CLEAN_OPTIONS, FEATURE_CLEAN_MOTOR_MODE],
         product_nickname=None,
     )
@@ -360,6 +367,15 @@ def test_library_reads_the_features_the_controls_depend_on() -> None:
     assert found.clean_modes.is_shake_mop_set_supported is True
     assert found.clean_modes.is_clean_count_setting_supported is True
     assert found.clean_modes.is_set_clean_motor_mode_supported is True
+    assert found.is_exact_custom_mode_supported is True
+    without = DeviceFeatures.from_feature_flags(
+        new_feature_info=0,
+        new_feature_info_str="40000000",
+        feature_info=[],
+        product_nickname=None,
+    )
+    found = RawCommandSource(SimpleNamespace(device_features=without)).features()
+    assert found.is_exact_custom_mode_supported is False
 
 
 def test_library_has_the_features_of_the_cleaning_settings() -> None:

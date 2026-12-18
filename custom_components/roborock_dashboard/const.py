@@ -87,6 +87,9 @@ PHOTO_HELD_MAX = 4
 # takes the next control only this long after the last one ended.
 CONTROL_WAIT_SECONDS = 5
 CONTROL_SPACING_SECONDS = 2
+# The highest room id a map has (the app's limit of rooms on a map); a room
+# clean names each room once, so at most this many.
+MAX_ROOM_ID = 32
 # How long a read of the cleaning sequence (``seq_type``) counts as current: a
 # control reads it again after this, and the card's read is not sent again
 # within it.

@@ -1,7 +1,8 @@
 """The control command: the allowlist, the control slot and the answers.
 
 Most tests register a stub rule of their own; which robot commands the real
-rows send is pinned by their own tests (``test_control_settings.py``).
+rows send is pinned by their own tests (``test_control_settings.py``,
+``test_control_rooms.py``).
 """
 
 from __future__ import annotations
@@ -128,13 +129,14 @@ def later(setup: Setup) -> None:
 
 def test_the_allowlist() -> None:
     """The rows allowed so far; each row comes with its own pull request."""
-    assert sorted(COMMANDS) == ["set_setting"]
+    assert sorted(COMMANDS) == ["rooms", "set_setting"]
     assert all(action == rule.action for action, rule in COMMANDS.items())
     assert isinstance(COMMANDS, MappingProxyType)
     # The robot commands the rows may send, and so the writes of ours the
     # simulated vacuum takes, written out here: every row adds its commands to
     # this literal list, so a new write is a visible edit.
     ours: list[str] = [
+        "app_segment_clean",
         "app_set_clean_sequence_type",
         "set_clean_motor_mode",
         "set_clean_repeat_times",
@@ -147,7 +149,7 @@ def test_the_allowlist() -> None:
     assert sorted(name for name, who in WRITES.items() if "ours" in who) == ours
 
 
-@pytest.mark.parametrize("action", ["rooms", "zones", "app_stop"])
+@pytest.mark.parametrize("action", ["zones", "app_stop"])
 async def test_an_action_without_a_row_is_not_allowed_and_nothing_is_sent(
     setup: Setup, caplog: pytest.LogCaptureFixture, action: str
 ) -> None:
@@ -1123,7 +1125,13 @@ async def test_the_source_tells_a_timeout_and_the_robot_s_answer_apart(
 def test_the_source_reads_the_features_of_the_controls() -> None:
     flags = {field.name: True for field in dataclasses.fields(CleanModeFeatures)}
     source = RawCommandSource(
-        _api(AsyncMock(), **flags, feature_info=[111, 114, 118]), "roborock.x.a144"
+        _api(
+            AsyncMock(),
+            **flags,
+            feature_info=[111, 114, 118],
+            is_exact_custom_mode_supported=True,
+        ),
+        "roborock.x.a144",
     )
     assert source.features() == ControlFeatures(
         segment_clean_options=True,
@@ -1132,6 +1140,7 @@ def test_the_source_reads_the_features_of_the_controls() -> None:
             CleanModeFeatures(**flags), is_soft_clean_mode_supported=False
         ),
         model="roborock.x.a144",
+        is_exact_custom_mode_supported=True,
     )
 
 
@@ -1175,6 +1184,7 @@ def test_the_model_lists_decide_the_custom_and_the_gentle_mode(
         {
             "is_shake_mop_set_supported": 1,
             "is_clean_count_setting_supported": "yes",
+            "is_exact_custom_mode_supported": 1,
             "feature_info": "114,118",
         },
         {"feature_info": [True, 114.0, "118"]},

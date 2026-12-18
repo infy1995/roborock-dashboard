@@ -22,7 +22,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), and which timeline events are new. |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, and the switch "Keep maps of past cleans", on unless it is false. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`). |
-| `control.py` | The control command of the second path of the writes: the allowlist `COMMANDS` (one row so far, `set_setting`: the cleaning settings and the passes), its rows (`CommandRule`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
+| `control.py` | The control command of the second path of the writes: the allowlist `COMMANDS` (the rows so far: `set_setting`, the cleaning settings and the passes, and `rooms`, a clean of the chosen rooms), its rows (`CommandRule`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
 | `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: sending one request at a time (a record or its timeline), by the fill or on demand, second reads of early records and notifying listeners. |
 | `history_jobs.py` | The order of the requests: which record or timeline comes next. |
 | `history_cache.py` | `HistoryCache`, the records, their timelines, silent ids and second reads held in memory: which ids belong in it, the request order of missing records and pruning. |
@@ -89,9 +89,10 @@ card tap on a map obstacle -> websocket -> VacuumManager -> PhotoCollector
 The requests above only read. The first path of the writes is built (the card's
 start, pause, resume, the way to the dock and the station's actions). Of the
 second, the command, the control slot and the allowlist are built; the
-allowlist holds the settings and the passes (`set_setting`), and rooms and
-zones are answered `not_allowed` until their rows land with later pull
-requests, each of which turns its part here into what the code does. The rules are in
+allowlist holds the settings and the passes (`set_setting`) and a clean of
+the chosen rooms (`rooms`, not offered by the card yet), and zones are
+answered `not_allowed` until their row lands with a later pull request, which
+turns its part here into what the code does. The rules are in
 [AGENTS.md](AGENTS.md#scope-and-safety), the card's side in
 [FRONTEND.md](FRONTEND.md#controls).
 
@@ -194,6 +195,28 @@ and asks no read-back (`AlreadySet`: `ok`) only when our own fresh answer
 (`clean_status`, never core's status alone, which may predate a send of ours)
 shows the robot in vac then mop; every other mode button always sends, the same
 values again being harmless.
+
+The row `rooms` (`_build_rooms`) starts a clean of the chosen rooms as the
+app's home screen does (compared with the app plugin): `app_segment_clean`,
+with robot feature 114 (`segment_clean_options`) one entry of the rooms in the
+user's order, the passes, `clean_mop` 0 and `clean_order_mode` 0, without it
+the bare list of ids (and then one pass only, as the list carries none). It
+checks, in this order: the robot idle or on its dock (`charging`,
+`charging_complete`), no clean open (`in_cleaning`, also docked in the middle
+of one), not being located and with a suction (`robot_busy`); the request's map
+is core's current map flag and the rooms the manager read of that map
+(`ControlContext.rooms`, `map_rooms` of core's last update: the grid the card
+was given) are of it (`map_changed`); the ids are rooms of that grid, each
+once, at most 32, and the passes as the app sends them: 1 to 2 on a model that
+keeps its passes, else 1 to 3, and 1 in vac then mop when the sequence is known
+already (`not_offered`; nothing is read for it); and not custom mode
+(any custom value, by our fresh answer else core's status) on a robot with the
+exact custom mode (`is_exact_custom_mode_supported`, the library's field), where
+the app cleans each room with its own settings by a command that is not on the
+allowlist (`custom_per_room`). It reads nothing first. A row's `describe`
+says in the debug log how its commands go (the counts of rooms and passes). Its passes are the
+clean's, not the robot's setting: `_sent_values` and `_settings_of` read only
+the commands of the settings (`_SETTING_COMMANDS`).
 
 The cleaning sequence (`seq_type`, vac then mop) is not in core's status, so
 the manager reads it with our own `get_status` (`source.clean_status`, a
