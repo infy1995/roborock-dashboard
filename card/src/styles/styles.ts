@@ -894,8 +894,12 @@ dt {
   align-items: center;
   gap: 4px;
   max-width: var(--name-width, none);
+  /* What does not fit (the check of a name cut to almost nothing) is cut too,
+     never drawn over the next name. */
+  overflow: hidden;
   min-height: 28px;
-  padding: 2px 6px;
+  /* Never wider than the width it is given, also one under its padding. */
+  padding: 2px min(6px, calc(var(--name-width, 12px) / 2));
   border: 0;
   border-radius: 999px;
   background: none;
@@ -916,7 +920,7 @@ dt {
    board draws them. */
 :is(.narrow, .split) .map-room {
   min-height: 24px;
-  padding: 2px 4px;
+  padding: 2px min(4px, calc(var(--name-width, 8px) / 2));
   font-size: 12px;
 }
 .map-room.dim {

@@ -701,9 +701,17 @@ are the rules of the controls, which the pull requests that add them keep; where
   Rooms (never a silent switch to Whole home); a grid that comes back does not
   bring the choice back. The chosen rooms are worked out while drawing, against
   the grid of the live version, so that no drawing has an older grid's rooms as
-  what Clean sends. A name is at most as wide as the gap to the next name on its
-  line (an ellipsis cuts it, its label stays whole), and the pins stand over the
-  names (`.map-spot` places both) and take a tap first.
+  what Clean sends. A name, its padding and check included, is never wider than
+  the gap to the next name on its line, however close they are (an ellipsis
+  cuts it, down to nothing; its label stays whole): names never overlap. The
+  pins stand over the names (`.map-spot` places both) and take a tap first. A
+  name that goes while it has the focus gives it to Rooms of What to clean (or
+  the map), never to the page. Clean of chosen rooms waits for the card's read
+  of the cleaning settings in flight, as a setting does, and then sends the
+  rooms as they are, or nothing if the state changed or none is chosen. A
+  `refused map_changed` clears only a choice made on the version that was sent.
+  A tap on the map counts only once the picture loaded, and not after a press
+  that strayed, also one that came back.
   While the rooms of the map are not known Rooms is dimmed (`aria-disabled`)
   with the line "The rooms of the map are not known yet". There is no list or
   chip of rooms beside the map. The card asks `map_rooms` when it first shows

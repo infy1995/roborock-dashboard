@@ -304,8 +304,11 @@ export interface SettingsInput {
   last?: () => LastValues;
   /** What Clean cleans, as the user chose it; the whole home without it. */
   target?: () => CleanTarget;
-  /** The rooms sent no longer match the map (`refused map_changed`): the choice goes. */
-  mapChanged?: () => void;
+  /**
+   * The rooms sent no longer match the map (`refused map_changed`), with the
+   * `map_rooms_version` they were sent with: a choice made on that version goes.
+   */
+  mapChanged?: (version: string) => void;
 }
 
 /**
@@ -573,33 +576,62 @@ export function useControls(
     setFailure(null);
     setCalls((old) => [...old, mine]);
     if (rooms) {
-      console.debug(
-        'roborock-dashboard-card: control clean: sending rooms (%s room(s), %s pass(es))',
-        rooms.segments.length,
-        rooms.repeat,
-      );
-      sendControl(now.hass, now.entityId, rooms).then((answer) => {
-        started.current.delete(mine.id);
-        const notice = roomsNotice(answer, latest.current.t);
-        console.debug('roborock-dashboard-card: control clean: answered %s', notice ? notice[1] : 'ok');
-        if (notice === null) {
-          // It waits for core's state, as a start does.
-          const timer = setTimeout(() => {
-            timers.current.delete(timer);
-            drop(mine.id);
-          }, PENDING_MS);
-          timers.current.add(timer);
+      const sendRoomsNow = (at: typeof now, call: RoomsCall) => {
+        console.debug(
+          'roborock-dashboard-card: control clean: sending rooms (%s room(s), %s pass(es))',
+          call.segments.length,
+          call.repeat,
+        );
+        sendControl(at.hass, at.entityId, call).then((answer) => {
+          started.current.delete(mine.id);
+          const notice = roomsNotice(answer, latest.current.t);
+          console.debug('roborock-dashboard-card: control clean: answered %s', notice ? notice[1] : 'ok');
+          if (notice === null) {
+            // It waits for core's state, as a start does.
+            const timer = setTimeout(() => {
+              timers.current.delete(timer);
+              drop(mine.id);
+            }, PENDING_MS);
+            timers.current.add(timer);
+            return;
+          }
+          if (answer.code === 'refused' && answer.reason === 'map_changed') {
+            latest.current.settings.mapChanged?.(call.map_rooms_version);
+          }
+          const alive = latest.current.calls.some((one) => one.id === mine.id);
+          drop(mine.id);
+          if (alive) {
+            setFailure({ ...mine, text: notice[0] });
+          }
+        });
+      };
+      // As a setting, it waits for the card's read of the cleaning settings in
+      // flight, and is then checked again: the passes it sends may come from it.
+      const reading = now.settings.reading?.() ?? null;
+      const sendRooms = () => {
+        const at = latest.current;
+        const kept = at.calls.find((one) => one.id === mine.id);
+        const fresh = at.settings.target?.() ?? null;
+        if (
+          !mounted.current ||
+          at.entityId !== now.entityId ||
+          (kept ? !at.callHolds(kept) : seen.current.has(mine.id)) ||
+          fresh === null ||
+          fresh === 'none'
+        ) {
+          started.current.delete(mine.id);
+          console.debug('roborock-dashboard-card: control clean: not sent, the card, the state or the rooms changed');
+          drop(mine.id);
           return;
         }
-        if (answer.code === 'refused' && answer.reason === 'map_changed') {
-          latest.current.settings.mapChanged?.();
-        }
-        const alive = latest.current.calls.some((call) => call.id === mine.id);
-        drop(mine.id);
-        if (alive) {
-          setFailure({ ...mine, text: notice[0] });
-        }
-      });
+        sendRoomsNow(at, fresh);
+      };
+      if (reading) {
+        console.debug('roborock-dashboard-card: control clean: waits for the cleaning read');
+        reading.then(sendRooms, sendRooms);
+      } else {
+        sendRoomsNow(now, rooms);
+      }
       return;
     }
     const target = action ? now.station.find((one) => one.action === action)!.entityId : now.entityId;

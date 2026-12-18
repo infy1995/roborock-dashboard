@@ -1298,10 +1298,57 @@ describe('useControls: Clean of the chosen rooms', () => {
     document.body.replaceChildren();
   });
 
-  function RoomsProbe({ state = 'docked', target }: { state?: string; target: () => CleanTarget }) {
-    latest = useControls(hass, VACUUM, state, { state: null, active: false }, t, 0, [], { cleaning: null, target });
+  function RoomsProbe({
+    state = 'docked',
+    target,
+    reading,
+  }: {
+    state?: string;
+    target: () => CleanTarget;
+    reading?: () => Promise<unknown> | null;
+  }) {
+    latest = useControls(hass, VACUUM, state, { state: null, active: false }, t, 0, [], {
+      cleaning: null,
+      target,
+      ...(reading ? { reading } : {}),
+    });
     return null;
   }
+
+  it('waits for the cleaning read in flight, then sends the rooms as they are then', async () => {
+    let settle!: () => void;
+    let read: Promise<void> | null = new Promise<void>((resolve) => (settle = resolve));
+    let target: CleanTarget = ROOMS;
+    await mount(<RoomsProbe target={() => target} reading={() => read} />);
+    await press('clean');
+    expect(ws.calls).toHaveLength(0);
+    expect([...latest!.pending]).toEqual(['clean']);
+    // The read brought other passes.
+    target = { ...ROOMS, repeat: 1 };
+    read = null;
+    await act(async () => settle());
+    await flush();
+    expect(ws.calls.map((call) => call.message)).toEqual([{ type: CONTROL, entity_id: VACUUM, ...ROOMS, repeat: 1 }]);
+    expect(JSON.stringify(debug.mock.calls)).toContain('control clean: waits for the cleaning read');
+  });
+
+  it.each([
+    ['the rooms were taken back', 'docked', 'none'],
+    ['the vacuum started cleaning', 'cleaning', 'rooms'],
+  ] as const)('sends nothing after the read when %s', async (_, state, after) => {
+    let settle!: () => void;
+    const read = new Promise<void>((resolve) => (settle = resolve));
+    let target: CleanTarget = ROOMS;
+    const root = await mount(<RoomsProbe target={() => target} reading={() => read} />);
+    await press('clean');
+    target = after === 'none' ? 'none' : ROOMS;
+    await act(() => render(<RoomsProbe state={state} target={() => target} reading={() => read} />, root));
+    await act(async () => settle());
+    await flush();
+    expect(ws.calls).toHaveLength(0);
+    expect([...latest!.pending]).toEqual([]);
+    expect(JSON.stringify(debug.mock.calls)).toContain('control clean: not sent, the card, the state or the rooms changed');
+  });
 
   function MapChangedProbe({ mapChanged }: { mapChanged: () => void }) {
     latest = useControls(hass, VACUUM, 'docked', { state: null, active: false }, t, 0, [], {
@@ -1376,7 +1423,7 @@ describe('useControls: Clean of the chosen rooms', () => {
     await flush();
     expect(latest!.notice).toBe('The map changed. Choose the rooms again.');
     // The choice goes with it.
-    expect(mapChanged).toHaveBeenCalledTimes(1);
+    expect(mapChanged).toHaveBeenCalledExactlyOnceWith(ROOMS.map_rooms_version);
     expect([...latest!.pending]).toEqual([]);
     expect(JSON.stringify(debug.mock.calls)).toContain('answered %s","refused map_changed"');
     await act(async () => void (await vi.advanceTimersByTimeAsync(PENDING_MS * 3)));

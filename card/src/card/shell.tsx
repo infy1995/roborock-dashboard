@@ -196,7 +196,7 @@ export function Shell(props: {
       reading: read.reading,
       last: () => memory.last.get(entityId) ?? {},
       target: () => choiceTarget(choice, cleaning),
-      mapChanged: () => choice.clear(),
+      mapChanged: (version) => choice.clear(version),
     },
   );
   busy.current = buttons.busy;

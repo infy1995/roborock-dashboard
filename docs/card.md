@@ -238,8 +238,9 @@ In Rooms:
 - In Customize, on a vacuum that cleans each room with its own settings, the
   card does not start a room clean and says so: choose another mode first.
 
-The card asks the integration for the rooms of the map only when they change; it
-asks the vacuum nothing for them. Zones come in a later version.
+The card asks the integration for the rooms of the map when it first shows the
+controls (also when they turn on), after every reconnect and when the rooms
+change; it asks the vacuum nothing for them. Zones come in a later version.
 
 ### Warnings
 

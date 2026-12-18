@@ -328,13 +328,27 @@ describe('the rooms on the map', () => {
   it('clears the choice when the vacuum says the map changed', async () => {
     await inRooms();
     await click(room(2));
-    await act(() => choice.clear());
+    // A late answer for rooms sent with an older version leaves this choice be.
+    await act(() => choice.clear('0000000000000000'));
+    expect(choice.chosen).toEqual([2]);
+    await act(() => choice.clear(example.version));
     expect(choice.chosen).toEqual([]);
     expect(choice.area).toBe('rooms');
     expect(said()).toContain('roborock-dashboard-card: rooms: the map changed; the choice is cleared');
     // Nothing to clear: no log line.
-    await act(() => choice.clear());
+    await act(() => choice.clear(example.version));
     expect(said().filter((line) => line.includes('the map changed'))).toHaveLength(1);
+  });
+
+  it('keeps a choice made on a newer version when the answer for the older one says the map changed', async () => {
+    const v2 = { ...example, version: '2222222222222222' };
+    await inRooms();
+    await click(room(1));
+    // The rooms change before the clean of version 1 is answered; room 2 is chosen on version 2.
+    await show({ rooms: ready(v2) });
+    await click(room(2));
+    await act(() => choice.clear(example.version));
+    expect(choice.chosen).toEqual([2]);
   });
 
   it('takes no tap of a room while the rooms are not known', async () => {
@@ -362,16 +376,43 @@ describe('the rooms on the map', () => {
     expect(room(1).style.getPropertyValue('--name-width')).toBe('');
   });
 
-  it('gives each name the gap to the nearest name on its line, at least a little', () => {
+  it('moves the focus of a room that goes to Rooms, and leaves a focus elsewhere', async () => {
+    await inRooms();
+    room(1).focus();
+    await show({ rooms: { status: 'unknown' } });
+    await act(async () => {});
+    expect(target.querySelector('.map-room')).toBeNull();
+    expect(document.activeElement).toBe(tab('rooms'));
+    expect(said()).toContain('roborock-dashboard-card: rooms: the focused room went; the focus moves on');
+    // The names come back; the focus on Whole home stays when they go again.
+    await show({ rooms: ready() });
+    tab('whole').focus();
+    await show({ rooms: { status: 'unknown' } });
+    await act(async () => {});
+    expect(document.activeElement).toBe(tab('whole'));
+  });
+
+  it('gives each name the gap to the nearest name on its line, never more', () => {
     const labels = [
       { id: 1, x: 0.2, y: 0.5 },
       { id: 2, x: 0.4, y: 0.52 },
       { id: 3, x: 0.41, y: 0.9 },
       { id: 4, x: 0.42, y: 0.505 },
     ];
-    // 300 x 200: 1 and 2 are 60 px apart on one line, 2 and 4 only 6 px (cut to the least);
-    // 3 is 76 px lower, alone (a share of 300 px).
-    expect(Object.fromEntries(nameWidths(labels, 300, 200))).toEqual({ 1: 56, 2: 36, 3: 120, 4: 36 });
+    // 300 x 200: 1 and 2 are 60 px apart on one line, 2 and 4 only 6 px (cut to almost
+    // nothing, never over each other); 3 is 76 px lower, alone (a share of 300 px).
+    const widths = nameWidths(labels, 300, 200);
+    expect(Object.fromEntries(widths)).toEqual({ 1: 56, 2: 1, 3: 120, 4: 1 });
+    // Centred on their places, two names of one line never meet.
+    for (const one of labels) {
+      for (const other of labels) {
+        if (one !== other && Math.abs(one.y - other.y) * 200 < 28) {
+          expect((widths.get(one.id)! + widths.get(other.id)!) / 2).toBeLessThan(Math.abs(one.x - other.x) * 300);
+        }
+      }
+    }
+    // Two names on one spot get nothing.
+    expect(Object.fromEntries(nameWidths([labels[0], { ...labels[0], id: 9 }], 300, 200))).toEqual({ 1: 0, 9: 0 });
   });
 
   it('dims the rooms not chosen on a picture of one pixel per cell', async () => {

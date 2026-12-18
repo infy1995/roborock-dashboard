@@ -1050,8 +1050,31 @@ describe('map picture taps', () => {
     await loaded(quiet);
     await tap(image(quiet)!, 200, 125);
     const root = await mount(element((x, y) => taps.push([x, y])));
+    // Drawn with a box already, but not loaded: no tap yet.
+    vi.spyOn(image(root)!, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 50, 400, 300));
     await tap(view(root), 200, 125);
     expect(taps).toEqual([]);
+  });
+
+  it('takes a drag that came back to where it began for no tap', async () => {
+    const root = await mount(element((x, y) => taps.push([x, y])));
+    await loaded(root);
+    await act(() => {
+      const target = view(root);
+      target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 300, clientY: 200 }));
+      target.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 360, clientY: 200 }));
+      target.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 300, clientY: 200 }));
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 300, clientY: 200 }));
+    });
+    expect(taps).toEqual([]);
+    // A press that moves a little is still a tap.
+    await act(() => {
+      const target = view(root);
+      target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 300, clientY: 200 }));
+      target.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 303, clientY: 200 }));
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 300, clientY: 200 }));
+    });
+    expect(taps).toEqual([[0.5, 0.5]]);
   });
 
   it('shows a hint over the corner of the loaded map', async () => {

@@ -37,8 +37,11 @@ export interface RoomChoice {
   choose(area: CleanArea): void;
   /** Adds a room, or removes it if it was chosen. */
   toggle(id: number): void;
-  /** Takes back every chosen room (the vacuum said the map changed). */
-  clear(): void;
+  /**
+   * Takes back every chosen room when the integration said the map changed for
+   * rooms sent with this `map_rooms_version`, if they were chosen on it.
+   */
+  clear(version: string): void;
 }
 
 interface Held {
@@ -99,9 +102,10 @@ export function useRoomChoice(
       return { ...old, chosen: next, on };
     });
   };
-  const clear = () => {
+  const clear = (version: string) => {
     setHeld((old) => {
-      if (old.chosen.length === 0) {
+      // A late answer for rooms of an older version leaves a newer choice be.
+      if (old.chosen.length === 0 || old.on === null || old.on.split(' ')[1] !== version) {
         return old;
       }
       console.debug('roborock-dashboard-card: rooms: the map changed; the choice is cleared');
@@ -211,15 +215,14 @@ export function RoomTabs({ choice, disabled, t }: { choice: RoomChoice; disabled
 const NAME_LINE = 28;
 /** The widest a room's name gets, as a share of the shown map. */
 const NAME_SHARE = 0.4;
-/** The narrowest a name is cut to (a letter or two and an ellipsis), in pixels. */
-const NAME_LEAST = 36;
-
 /**
- * How wide each room's name may be, in pixels, so that names on one line do not
- * overlap: a name is centred on its place, so it may take the gap to the nearest
- * name on its line (half on each side, as much for that one), and at most a
- * share of the map. `width` and `height` are the size the picture is shown at,
- * zoom included (the names keep their size).
+ * How wide each room's name may be, in pixels, its padding and check included,
+ * so that names on one line never overlap: a name is centred on its place, so
+ * it may take the gap to the nearest name on its line (half on each side, as
+ * much for that one), less a little air, and at most a share of the map. Two
+ * names closer than a short name get as little as the gap leaves, even none:
+ * cut, never over each other. `width` and `height` are the size the picture is
+ * shown at, zoom included (the names keep their size).
  */
 export function nameWidths(
   labels: readonly { id: number; x: number; y: number }[],
@@ -234,7 +237,7 @@ export function nameWidths(
         room = Math.min(room, Math.abs(other.x - one.x) * width - 4);
       }
     }
-    widths.set(one.id, Math.max(NAME_LEAST, Math.floor(room)));
+    widths.set(one.id, Math.max(0, Math.floor(room)));
   }
   return widths;
 }
@@ -288,37 +291,91 @@ export function RoomLayer({
       />
       {grid.payload.labels.map(({ id, x, y }) => {
         const on = chosen.includes(id);
+        const name = roomName(id, choice.names, t)!;
         return (
-          <button
+          <RoomName
             key={id}
-            type="button"
-            class={`map-spot map-room${on ? ' chosen' : some ? ' dim' : ''}`}
-            data-room={id}
-            aria-pressed={on ? 'true' : 'false'}
-            aria-disabled={disabled ? 'true' : undefined}
+            id={id}
+            name={name}
+            look={on ? 'chosen' : some ? 'dim' : null}
+            disabled={disabled}
             // As the pins: on a map that can move, only what the view shows.
-            tabIndex={place.scale > 1 && !place.seen(x, y) ? -1 : 0}
+            reachable={!(place.scale > 1 && !place.seen(x, y))}
             style={{
               ...spotStyle(x, y),
               ...(widths ? { '--name-width': `${widths.get(id)}px` } : {}),
             }}
-            // The whole name, also where it is cut.
-            aria-label={roomName(id, choice.names, t)!}
-            onClick={() => {
-              if (!disabled) {
-                choice.toggle(id);
-              }
-            }}
-          >
-            {on && (
-              <span class="map-room-check">
-                <Icon name="chosen" size={14} />
-              </span>
-            )}
-            <span class="map-room-name">{roomName(id, choice.names, t)}</span>
-          </button>
+            toggle={() => choice.toggle(id)}
+          />
         );
       })}
     </>
+  );
+}
+
+/**
+ * The button of a room's name: its name whole as its label, also where it is
+ * cut, and a check before it when chosen. When it goes while it has the focus
+ * (the rooms were lost, or the map no longer shows them), the focus goes to
+ * Rooms of What to clean, or else to the map, instead of to nothing; a focus
+ * elsewhere stays where it is.
+ */
+function RoomName({
+  id,
+  name,
+  look,
+  disabled,
+  reachable,
+  style,
+  toggle,
+}: {
+  id: number;
+  name: string;
+  look: 'chosen' | 'dim' | null;
+  disabled: boolean;
+  reachable: boolean;
+  style: Record<string, string>;
+  toggle: () => void;
+}) {
+  const self = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const button = self.current!;
+    return () => {
+      const root = button.getRootNode() as Document | ShadowRoot;
+      if (root.activeElement !== button) {
+        return;
+      }
+      // Once the button is gone: it still has the focus while it goes.
+      queueMicrotask(() => {
+        const next = root.querySelector<HTMLElement>('.clean-tab[data-area="rooms"], .map-view');
+        console.debug('roborock-dashboard-card: rooms: the focused room went; the focus moves on');
+        next?.focus();
+      });
+    };
+  }, []);
+  return (
+    <button
+      ref={self}
+      type="button"
+      class={`map-spot map-room${look ? ` ${look}` : ''}`}
+      data-room={id}
+      aria-pressed={look === 'chosen' ? 'true' : 'false'}
+      aria-disabled={disabled ? 'true' : undefined}
+      aria-label={name}
+      tabIndex={reachable ? 0 : -1}
+      style={style}
+      onClick={() => {
+        if (!disabled) {
+          toggle();
+        }
+      }}
+    >
+      {look === 'chosen' && (
+        <span class="map-room-check">
+          <Icon name="chosen" size={14} />
+        </span>
+      )}
+      <span class="map-room-name">{name}</span>
+    </button>
   );
 }

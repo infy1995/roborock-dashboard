@@ -239,15 +239,17 @@ function Frame({
   const store = () => writeZoom(memory, entity, readZoom(memory, entity));
   useZoomGestures(view, current, set, store, fixed, room, !!onTap);
   // Where the last press began, to tell a tap from a drag.
-  const pressed = useRef<{ x: number; y: number } | null>(null);
+  // Where the last press began, and whether it ever strayed (also one that came back).
+  const pressed = useRef<{ x: number; y: number; strayed: boolean } | null>(null);
   const onClick = (event: MouseEvent) => {
     const image = imageRef.current;
-    // What is drawn on the map takes its own taps, a pin first.
-    if (!onTap || !image || (event.target as Element).closest('.map-pin, .map-room, .map-controls')) {
+    // What is drawn on the map takes its own taps, a pin first; nothing before
+    // the picture loaded (`place` says so once its shape is the loaded one).
+    if (!onTap || !image || place() === null || (event.target as Element).closest('.map-pin, .map-room, .map-controls')) {
       return;
     }
     const from = pressed.current;
-    if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > STILL) {
+    if (from && (from.strayed || Math.hypot(event.clientX - from.x, event.clientY - from.y) > STILL)) {
       return;
     }
     // The box of the picture as drawn, with the zoom.
@@ -329,7 +331,13 @@ function Frame({
           style={shape.current && shapeStyle(shape.current)}
           {...keyboard}
           onPointerDown={(event) => {
-            pressed.current = { x: event.clientX, y: event.clientY };
+            pressed.current = { x: event.clientX, y: event.clientY, strayed: false };
+          }}
+          onPointerMove={(event) => {
+            const from = pressed.current;
+            if (from && !from.strayed && Math.hypot(event.clientX - from.x, event.clientY - from.y) > STILL) {
+              from.strayed = true;
+            }
           }}
           onClick={onClick}
         >
