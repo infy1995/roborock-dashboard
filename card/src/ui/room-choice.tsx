@@ -170,18 +170,22 @@ export interface StartingRooms {
   rooms: readonly number[];
   /** A clean of rooms was sent: they show at once. */
   sent(call: RoomsCall): void;
-  /** Its answer: `ok`, or not (refused, failed): then they go at once. */
-  answered(ok: boolean): void;
+  /** The answer of that call: `ok`, or not (refused, failed): then they go at once. One of another call is ignored. */
+  answered(call: RoomsCall, ok: boolean): void;
 }
 
 interface Starting {
+  /** The call that sent them, which its answer belongs to. */
+  call: RoomsCall;
   rooms: readonly number[];
   /** The grid they were chosen on (`keyOf`), the vacuum and the connection. */
   on: string;
   entityId: string;
   epoch: number;
   answered: boolean;
-  /** Whether core's state showed the clean open since. */
+  /** Core's state and the live payload's at the tap. */
+  at: string;
+  /** Whether a state after the tap showed the clean open. */
   started: boolean;
 }
 
@@ -196,16 +200,17 @@ interface Starting {
 export function useStartingRooms(grid: RoomGrid | null, sight: CleanSight): StartingRooms {
   const [held, setHeld] = useState<Starting | null>(null);
   const open = sight.active || OPEN_CLEAN.has(sight.state);
+  const moment = `${sight.state}/${sight.active}`;
   const key = grid ? keyOf(grid) : null;
   // Why they no longer hold, if they do not: they show only while this is null.
   const why = !held
     ? null
-    : held.on !== key
-      ? 'another map or rooms'
-      : held.entityId !== sight.entityId
-        ? 'another vacuum'
-        : held.epoch !== sight.epoch
-          ? 'a reconnect'
+    : held.entityId !== sight.entityId
+      ? 'another vacuum'
+      : held.epoch !== sight.epoch
+        ? 'a reconnect'
+        : held.on !== key
+          ? 'another map or rooms'
           : sight.taskRooms.length > 0
             ? "the robot's rooms came"
             : held.started && !open
@@ -215,10 +220,10 @@ export function useStartingRooms(grid: RoomGrid | null, sight: CleanSight): Star
     if (why) {
       console.debug('roborock-dashboard-card: rooms sent: no longer shown; %s', why);
       setHeld(null);
-    } else if (held && open && !held.started) {
+    } else if (held && open && !held.started && moment !== held.at) {
       setHeld({ ...held, started: true });
     }
-  }, [why, open, held]);
+  }, [why, open, held, moment]);
   // The integration took it, and no clean opened: kept a while at most.
   const waiting = !!held && held.answered && !held.started;
   useEffect(() => {
@@ -231,8 +236,8 @@ export function useStartingRooms(grid: RoomGrid | null, sight: CleanSight): Star
     }, STARTING_MS);
     return () => clearTimeout(timer);
   }, [waiting]);
-  const latest = useRef({ key, sight, open });
-  latest.current = { key, sight, open };
+  const latest = useRef({ key, sight });
+  latest.current = { key, sight };
   return {
     rooms: held && why === null ? held.rooms : NO_ROOMS,
     sent(call) {
@@ -242,19 +247,28 @@ export function useStartingRooms(grid: RoomGrid | null, sight: CleanSight): Star
       }
       console.debug('roborock-dashboard-card: rooms sent: shown until the robot says its own (%s)', call.segments.length);
       setHeld({
+        call,
         rooms: call.segments,
         on: at.key,
         entityId: at.sight.entityId,
         epoch: at.sight.epoch,
+        at: `${at.sight.state}/${at.sight.active}`,
         answered: false,
-        started: at.open,
+        // Not taken from a state of the tap (dock work, on the way back): the
+        // clean is open only once a state after the tap says so.
+        started: false,
       });
     },
-    answered(ok) {
-      if (!ok) {
-        console.debug('roborock-dashboard-card: rooms sent: no longer shown; the call did not go through');
-      }
-      setHeld((old) => (old && ok ? { ...old, answered: true } : null));
+    answered(call, ok) {
+      setHeld((old) => {
+        if (!old || old.call !== call) {
+          return old;
+        }
+        if (!ok) {
+          console.debug('roborock-dashboard-card: rooms sent: no longer shown; the call did not go through');
+        }
+        return ok ? { ...old, answered: true } : null;
+      });
     },
   };
 }

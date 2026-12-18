@@ -207,7 +207,7 @@ export function Shell(props: {
       last: () => memory.last.get(entityId) ?? {},
       target: () => choiceTarget(choice, cleaning),
       mapChanged: (version) => choice.clear(version),
-      roomsSent: (call, answer) => (answer === undefined ? starting.sent(call) : starting.answered(answer)),
+      roomsSent: (call, answer) => (answer === undefined ? starting.sent(call) : starting.answered(call, answer)),
     },
   );
   busy.current = buttons.busy;

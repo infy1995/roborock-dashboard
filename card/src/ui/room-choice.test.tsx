@@ -854,7 +854,7 @@ describe('the rooms sent, until the robot says its own', () => {
     const root = await mount(<Probe />);
     await act(() => starting.sent(call));
     if (answer !== undefined) {
-      await act(() => starting.answered(answer));
+      await act(() => starting.answered(call, answer));
     }
     return root;
   }
@@ -863,7 +863,7 @@ describe('the rooms sent, until the robot says its own', () => {
   it('shows the rooms sent from the tap, also once the integration took them, while the clean starts', async () => {
     const root = await sent();
     expect(shown(root)).toBe('1,2');
-    await act(() => starting.answered(true));
+    await act(() => starting.answered(call, true));
     expect(shown(root)).toBe('1,2');
     await again(root, { sight: { state: 'cleaning', active: true } });
     expect(shown(root)).toBe('1,2');
@@ -921,7 +921,7 @@ describe('the rooms sent, until the robot says its own', () => {
         vi.advanceTimersByTime(STARTING_MS * 2);
       });
       expect(shown(root)).toBe('1,2');
-      await act(() => starting.answered(true));
+      await act(() => starting.answered(call, true));
       await act(() => {
         vi.advanceTimersByTime(STARTING_MS - 1);
       });
@@ -941,6 +941,32 @@ describe('the rooms sent, until the robot says its own', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('takes no clean as started from the state of the tap (on the way back, dock work)', async () => {
+    const root = await mount(<Probe sight={{ state: 'returning' }} />);
+    await act(() => starting.sent(call));
+    await act(() => starting.answered(call, true));
+    // Back on the dock: the clean had not started, so it did not end.
+    await again(root, { sight: { state: 'docked' } });
+    expect(shown(root)).toBe('1,2');
+    // A state after the tap opens it.
+    await again(root, { sight: { state: 'cleaning', active: true } });
+    await again(root, { sight: { state: 'docked' } });
+    expect(shown(root)).toBe('');
+  });
+
+  it('takes an answer only for its own call', async () => {
+    const root = await mount(<Probe />);
+    await act(() => starting.sent(call));
+    // Another vacuum, and a tap there; then the first call's refusal comes.
+    await again(root, { sight: { entityId: 'vacuum.two' } });
+    const other = roomsCall(houseGrid, [2], null);
+    await act(() => starting.sent(other));
+    await act(() => starting.answered(call, false));
+    expect(shown(root)).toBe('2');
+    await act(() => starting.answered(other, false));
+    expect(shown(root)).toBe('');
   });
 
   it('keeps nothing of rooms sent for another grid than the one shown', async () => {

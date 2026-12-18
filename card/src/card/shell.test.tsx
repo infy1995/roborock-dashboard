@@ -1299,6 +1299,7 @@ describe('the rooms of the shell', () => {
     return (
       <div>
         <p>{rooms ? `${rooms.area} ${rooms.grid ? 'grid' : 'no grid'} [${rooms.chosen.join()}]` : 'none'}</p>
+        <output class="starting">{data.controls?.starting.join() ?? ''}</output>
         <button onClick={() => rooms?.choose('rooms')}>rooms</button>
         <button onClick={() => rooms?.toggle(1)}>room 1</button>
         <button onClick={() => data.controls?.press('clean')}>clean</button>
@@ -1334,9 +1335,14 @@ describe('the rooms of the shell', () => {
         t={createTranslator('en')}
       />,
     );
-    const live = (version: string) => ({ ...liveActive, active: false, state: 'charging', map_rooms_version: version });
+    const live = (version: string) => ({ ...liveActive, active: false, state: 'charging', task_rooms: null, map_rooms_version: version });
     await settle(() => fake.latest('live').send(live(example.version)));
-    return { root, sent, send: (version: string) => settle(() => fake.latest('live').send(live(version))) };
+    return {
+      root,
+      sent,
+      fake,
+      send: (version: string, more: object = {}) => settle(() => fake.latest('live').send({ ...live(version), ...more })),
+    };
   }
 
   it('chooses rooms on the grid of the live version, and not on an older one', async () => {
@@ -1347,6 +1353,41 @@ describe('the rooms of the shell', () => {
     // The live payload moved on: the grid read for the old version is not used.
     await send('ffffffffffffffff');
     expect(texts(root, '.panel p')).toEqual(['rooms no grid []']);
+  });
+
+  describe('the rooms a tap on Clean sent', () => {
+    const starting = (root: HTMLElement) => root.querySelector('output.starting')!.textContent;
+    async function tapped() {
+      const shown = await showRooms({ code: 'ok' });
+      await act(() => button(shown.root, 'rooms')!.click());
+      await act(() => button(shown.root, 'room 1')!.click());
+      await settle(() => button(shown.root, 'clean')!.click());
+      expect(shown.sent.filter((one) => one.action === 'rooms')).toHaveLength(1);
+      expect(starting(shown.root)).toBe('1');
+      return shown;
+    }
+
+    it("stand as the clean's rooms until the robot's come", async () => {
+      const { root, send } = await tapped();
+      await send(example.version, { active: true, state: 'cleaning' });
+      expect(starting(root)).toBe('1');
+      await send(example.version, { active: true, state: 'cleaning', task_rooms: [1, 2] });
+      expect(starting(root)).toBe('');
+    });
+
+    it('go with a reconnect', async () => {
+      const { root, fake } = await tapped();
+      await settle(() => fake.reconnect());
+      expect(starting(root)).toBe('');
+      expect(JSON.stringify(vi.mocked(console.debug).mock.calls)).toContain('rooms sent: no longer shown; %s","a reconnect');
+    });
+
+    it('go when the clean the live payload showed open ended', async () => {
+      const { root, send } = await tapped();
+      await send(example.version, { active: true, state: 'cleaning' });
+      await send(example.version, { active: false, state: 'charging' });
+      expect(starting(root)).toBe('');
+    });
   });
 
   it('clears the choice when the integration says the map changed', async () => {

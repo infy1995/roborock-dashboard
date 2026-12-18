@@ -265,9 +265,7 @@ export function ZoneLayer({
     const now = drafted.current;
     gesture.current = null;
     setDraft(null);
-    // Still edited, and the settings do not wait.
-    const editing = latest.current.editable && !latest.current.disabled;
-    if (press && keep && press.strayed && now && editing) {
+    if (press && keep && press.strayed && now) {
       change(now, press.kind === 'draw' ? 'drawn' : press.kind === 'move' ? 'moved' : 'resized');
     } else if (press?.strayed) {
       console.debug('roborock-dashboard-card: zones: a drag was cut off; nothing changed');
