@@ -95,6 +95,11 @@ state of a board says so (FRONTEND rule 10).
   demand. A picture that is not saved is held in
   memory only, for a short time, never written to disk or a store, and served by
   the photo view over a signed link; picture bytes never go over the websocket.
+- The room grid and frame of the current map (`roborock_dashboard/map_rooms`)
+  are worked out from the bytes of the map core already holds
+  (`core_map_response`): no request to the robot, no timer, nothing written. The
+  live push carries only their version; the card asks for the grid when it
+  changes. A rotated map or no bytes give none.
 - While a clean runs the history may read older, finished cleans; the clean in
   progress is read only after it ended.
 - On its own (without a tap), the integration may read obstacle photos while a

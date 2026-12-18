@@ -38,6 +38,12 @@ export interface LivePayload {
    */
   obstacles?: MapObstacles | null;
   /**
+   * The version of the rooms of the current map; null without them (a rotated map,
+   * no bytes). The card asks `map_rooms` when it changes. Missing in an older
+   * integration.
+   */
+  map_rooms_version?: string | null;
+  /**
    * The cleaning settings as the Roborock app offers them; null until core
    * reports the robot's suction. Missing in an older integration.
    */
@@ -93,6 +99,44 @@ export interface MapObstacles {
   width: number;
   height: number;
   items: MapObstacle[];
+}
+
+/** The place of a room's name, in fractions of the picture, from its top left corner. */
+export interface RoomLabel {
+  id: number;
+  x: number;
+  y: number;
+}
+
+/**
+ * The rooms of the current map (`map_rooms`): `x_mm = a * x + b * y + c` and
+ * `y_mm = d * x + e * y + f` for a place `(x, y)` on the picture, in fractions of
+ * its width and height from its top left corner.
+ */
+export interface MapFrame {
+  a: number;
+  b: number;
+  c: number;
+  d: number;
+  e: number;
+  f: number;
+}
+
+/** The answer of `map_rooms`; null for a rotated map or without the map's bytes. */
+export interface MapRoomsPayload {
+  /** The flag of the map. */
+  map: number;
+  version: string;
+  width: number;
+  height: number;
+  /**
+   * The room of each cell, left to right, top to bottom, as runs: a letter and its
+   * count when more than one. `a` is no room, `b` room 1, `c` room 2, and so on
+   * through `abc…zABCDEF`.
+   */
+  cells: string;
+  labels: RoomLabel[];
+  frame: MapFrame;
 }
 
 /** One obstacle on the kept map of a past clean. It never asks the robot: `id` is null. */

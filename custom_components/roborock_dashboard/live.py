@@ -33,6 +33,9 @@ class LiveClean:
     map_entity: str | None = None
     # The obstacles on that map, if they can be placed on its picture.
     obstacles: MapObstacles | None = None
+    # The version of the rooms of that map (``MapRooms.version``), ``None``
+    # without them; the card asks for the grid when it changes.
+    map_rooms_version: str | None = None
     # The cleaning settings as the card shows them, once core read the status.
     cleaning: CleaningSettings | None = None
 

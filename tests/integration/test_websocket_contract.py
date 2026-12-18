@@ -35,6 +35,7 @@ from custom_components.roborock_dashboard.manager import (
     PhotoError,
     SequenceRead,
 )
+from custom_components.roborock_dashboard.parsing import read_map_rooms
 from custom_components.roborock_dashboard.parsing.clean_modes import (
     get_cleaning_settings,
 )
@@ -42,9 +43,12 @@ from custom_components.roborock_dashboard.source import NO_MAP
 from custom_components.roborock_dashboard.websocket import (
     CONTROL_FIELDS,
     cleaning_payload,
+    map_rooms_payload,
 )
 from tests.integration.test_websocket import _setup
+from tests.json_helpers import as_json
 from tests.parsing.test_clean_modes import SAROS_10R
+from tests.parsing.test_map_rooms import expand, the_file
 
 COMMANDS = json.loads(
     (Path(__file__).parents[1] / "fixtures" / "websocket" / "commands.json").read_text(
@@ -348,3 +352,16 @@ async def test_a_cleaning_read_answers_as_the_example(
     assert answer["result"] == COMMANDS["answers"]["read_cleaning"]["example"]
     assert nothing["result"] == {"read": "unavailable", "cleaning": None}
     assert len(send.call_args_list) == before
+
+
+def test_the_example_of_the_rooms_is_what_the_integration_builds() -> None:
+    example = COMMANDS["answers"]["map_rooms"]["example"]
+
+    built = map_rooms_payload(read_map_rooms(the_file(), example["map"]))
+
+    assert as_json(built) == as_json(example)
+    assert COMMANDS["answers"]["map_rooms"]["example_none"] is None
+    assert ERRORS["map_rooms"] == []
+    # Fractions of the picture and cells: what the card reads them by.
+    assert len(expand(example["cells"])) == example["width"] * example["height"]
+    assert {label["id"] for label in example["labels"]} <= set(expand(example["cells"]))

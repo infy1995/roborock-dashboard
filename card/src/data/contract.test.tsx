@@ -39,6 +39,7 @@ import { usePastMap, type PastMapView } from './hooks';
 import type {
   HistoryPayload,
   LivePayload,
+  MapRoomsPayload,
   PastMapPayload,
   PhotosPayload,
   RecordPayload,
@@ -304,6 +305,19 @@ describe('the control command', () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
     const lost = fakeHass({ callWS: (() => Promise.reject(3)) as never });
     expect(await readCleaning(lost, VACUUM)).toEqual({ code: 'rejected', error: 'connection_lost' });
+  });
+
+  it('the rooms of the current map are typed as the integration builds them', () => {
+    const { example, example_none: none } = commands.answers.map_rooms;
+    const rooms: MapRoomsPayload | null = example;
+    expect(rooms?.labels.map(({ id }) => id)).toEqual([1, 2, 3]);
+    expect(none).toBeNull();
+    expect(requests.map_rooms.type).toBe('roborock_dashboard/map_rooms');
+    expect(errors.map_rooms).toEqual([]);
+    // Only the version goes with the live payload; the grid is asked for.
+    expect(liveActive.map_rooms_version).toBe('0123456789abcdef');
+    expect(liveIdle.map_rooms_version).toBeNull();
+    expect('cells' in liveActive).toBe(false);
   });
 
   it('the card renders the unknown-mode live fixture', () => {

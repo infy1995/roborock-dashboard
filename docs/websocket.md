@@ -30,6 +30,7 @@ cleaning sequence, which it reads and changes nothing.
 | [`roborock_dashboard/obstacle_photo`](#roborock_dashboardobstacle_photo) | A link to the photo of an obstacle on the map. |
 | [`roborock_dashboard/control`](#roborock_dashboardcontrol) | The answer to a control of the vacuum: a cleaning setting or the passes. |
 | [`roborock_dashboard/read_cleaning`](#roborock_dashboardread_cleaning) | The cleaning settings, once the robot's cleaning sequence is read. |
+| [`roborock_dashboard/map_rooms`](#roborock_dashboardmap_rooms) | The room of each cell of the current map and the frame of its picture. |
 
 ## Input
 
@@ -53,8 +54,8 @@ Returns the current payload once, as the result of the command.
 
 The command first returns an empty result, then sends an event message with the
 current payload, and another one after every successful read of the timeline,
-every change of the status fields, every change of the obstacles on the map,
-every change of the saved photos, every
+every change of the status fields, every change of the obstacles on the map, every change of the version of its
+rooms, every change of the saved photos, every
 change of the robot's answer whether it takes obstacle photos, and when a photo
 request of this vacuum finds that the library cannot ask for photos (for
 `has_photos_tab`). Each message carries the whole payload, not a difference. End it with the standard `unsubscribe_events` command, passing the
@@ -76,6 +77,7 @@ request of this vacuum finds that the library cannot ask for photos (for
 | `rooms` | object | Room names from the current map, keyed by room number as a string (e.g. `{"16": "Kitchen"}`); empty if there are none. |
 | `map_entity` | string or null | The entity id of core's image entity of the current map, for example `image.saros_10r_downstairs`; null when it is unknown: no current map, a map core has no record of, or an image entity that is not registered (a renamed map), disabled, not loaded or that of another map (see [troubleshooting](troubleshooting.md#log-messages-to-look-for)). |
 | `obstacles` | object or null | The obstacles on the current map, placed on the picture of `map_entity`, see below; null when they cannot be placed: no map entity, no map or picture of it, a rotated map, or they cannot be read. A failed read of the same map as before (the same `map_entity`) sends the previous obstacles again instead, so a value does not prove that the latest read succeeded. |
+| `map_rooms_version` | string or null | The version of the rooms of the current map, to compare with the `version` of [`map_rooms`](#roborock_dashboardmap_rooms): it changes with the rooms, the frame or the map, not with the robot's path. Null when there are none to give: a rotated map, no map or no bytes of it, or bytes that are no usable map. The grid itself is never in the live payload. |
 | `events` | list | The steps of the timeline, in the order the robot sends them. |
 | `cleaning` | object or null | The cleaning settings as the Roborock app offers them, see [below](#cleaning-settings); null until core reports the robot's suction. |
 
@@ -693,6 +695,33 @@ live subscribers.
 | `timeout` | The robot did not answer. |
 | `failed` | The robot answered with an error, or the request failed. |
 
+## `roborock_dashboard/map_rooms`
+
+```json
+{"id": 13, "type": "roborock_dashboard/map_rooms", "entity_id": "vacuum.my_vacuum"}
+```
+
+The room of each cell of the current map and the frame of its picture. The card
+asks when `map_rooms_version` of the [live payload](#live-payload) changes; it
+is never pushed. Read-only: it answers from the bytes of the map core already
+holds, as of the last update of core, and sends nothing to the robot.
+
+```json
+{"map": 0, "version": "32b07b7266444e80", "width": 8, "height": 6, "cells": "a13d2a2b3aca3b3ac2a2b3ac2a9", "labels": [{"id": 1, "x": 0.3125, "y": 0.5833}, {"id": 2, "x": 0.8125, "y": 0.5833}, {"id": 3, "x": 0.8125, "y": 0.25}], "frame": {"a": 400.0, "b": 0.0, "c": 250.0, "d": 0.0, "e": -300.0, "f": 400.0}}
+```
+
+The answer is `null` for a rotated map and without the bytes of the map (no
+current map, or core holds none), and for bytes that are no usable map.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `map` | integer | The flag of the map, as `control` takes it. |
+| `version` | string | As `map_rooms_version` of the live payload. |
+| `width`, `height` | integer | The size of the grid in cells. |
+| `cells` | string | The room of each cell, left to right and top to bottom (the picture's own order), as runs: a letter and, when more than one cell, its count in digits. The letters are `abcdefghijklmnopqrstuvwxyzABCDEF` for no room (`a`) and for room 1, 2, 3 and so on (`b`, `c`, `d`...). A run goes on across the end of a line, and the runs add up to `width * height` cells. |
+| `labels` | list | One place for each room's name, `{id, x, y}`: a cell of that room (never outside it), as fractions of the width and the height of the picture from its top left corner. |
+| `frame` | object | `{a, b, c, d, e, f}`, the map from the picture to the robot's millimetres: `x_mm = a * x + b * y + c` and `y_mm = d * x + e * y + f` for a place `(x, y)` in fractions of the picture, from its top left corner. It is the inverse of how the obstacles are placed, so a pin, a room and a point sent back to the robot agree. |
+
 ## Errors
 
 | Code | When |
@@ -706,7 +735,7 @@ live subscribers.
 
 `record_map` has its own [codes](#roborock_dashboardrecord_map): it answers
 `unavailable` for a vacuum that is not loaded, like `obstacle_photo`,
-`photo_update` and `photo_delete`. `control` and `read_cleaning` answer with a
+`photo_update` and `photo_delete`. `map_rooms` answers `null` for what it cannot give. `control` and `read_cleaning` answer with a
 result for every outcome, also for a vacuum that is not loaded; only
 `invalid_format` is an error of them.
 

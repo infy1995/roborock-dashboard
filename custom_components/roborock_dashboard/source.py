@@ -26,6 +26,7 @@ from .parsing import (
     CleanTimelineEvent,
     CleanTimelineParseError,
     MapObstacles,
+    MapRooms,
     ObstaclePhotoRef,
     PastMap,
     PastMapUnavailable,
@@ -36,6 +37,7 @@ from .parsing import (
     parse_record_response,
     parse_timeline_page,
     past_map_from_content,
+    read_map_rooms,
 )
 from .parsing.clean_modes import (
     CUSTOM_MODE_UNSUPPORTED_MODELS,
@@ -293,6 +295,15 @@ class CleanDataSource(Protocol):
 
         Sends nothing. ``None`` without a current map or a picture of it. Raises
         ``MapRotated`` for a rotated one, and if they cannot be read.
+        """
+        ...
+
+    def map_rooms(self) -> MapRooms | None:
+        """Return the rooms of the current map, from the bytes core holds.
+
+        Sends nothing. ``None`` without a current map or its bytes. Raises
+        ``MapRotated`` for a rotated one and ``MapRoomsError`` for bytes that
+        hold no usable grid.
         """
         ...
 
@@ -708,6 +719,17 @@ class RawCommandSource:
         if is_rotated_map(content):
             raise MapRotated("the current map is rotated")
         return map_obstacles(content, other_dock=self._has_other_dock())
+
+    def map_rooms(self) -> MapRooms | None:
+        """Return the rooms of the current map from core's bytes; sends nothing."""
+        flag = self.current_map_flag()
+        raw = self.core_map_response()
+        if flag is None or not isinstance(raw, bytes) or not raw:
+            return None
+        content = self._current_map_content()
+        if content is not None and is_rotated_map(content):
+            raise MapRotated("the current map is rotated")
+        return read_map_rooms(raw, flag)
 
     def _has_other_dock(self) -> bool:
         """Whether core reports a dock that is more than the plain charging one."""

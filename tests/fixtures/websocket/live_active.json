@@ -37,6 +37,7 @@
       }
     ]
   },
+  "map_rooms_version": "0123456789abcdef",
   "events": [
     {
       "time": 1700000000,

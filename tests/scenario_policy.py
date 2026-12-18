@@ -14,8 +14,9 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from custom_components.roborock_dashboard.parsing import read_map_rooms
 from custom_components.roborock_dashboard.parsing.obstacles import photo_uid
-from tests.sim.house import HOUSE
+from tests.sim.house import HOUSE, MapState
 from tests.sim.scenarios import photo_ids
 from tests.sim.vacuum import DUID
 
@@ -42,10 +43,12 @@ _DEVICE_IDS = {DUID}
 def made_up_ids() -> set[str]:
     """Return the ids a snapshot may hold: those of the simulator's photos.
 
-    Our ids of the made-up photos, and the keys of the obstacles without one (a
-    hash of their place and type).
+    Our ids of the made-up photos, the keys of the obstacles without one (a
+    hash of their place and type) and the version of the rooms of the simulated
+    house's map (a hash of its layout; the simulator's map is the flag 0).
     """
     ids = {photo_uid(photo_id) for photo_id in photo_ids()}
+    ids.add(read_map_rooms(HOUSE.map_bytes(MapState()), 0).version)
     for obstacles in (HOUSE.obstacles, HOUSE.moved()):
         ids.update(
             hashlib.sha256(f"{o.x},{o.y},{o.kind}".encode()).hexdigest()[:16]
