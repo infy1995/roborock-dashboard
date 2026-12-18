@@ -3,7 +3,7 @@
 // and what a choice sends is in the unit tests (src/ui/settings.test.tsx), and the
 // sheet of a phone, which needs a real modal dialog.
 import type { Locator, Page } from '@playwright/test';
-import { expect, keepLog, loadedMap, openDemo, resize, test } from './card';
+import { drawn, expect, keepLog, loadedMap, openDemo, resize, test } from './card';
 
 /**
  * Counts the controls the card sends, by its debug line at the moment it sends one
@@ -302,29 +302,54 @@ test('a room clean dims the other rooms on the map and rings the room the robot 
   expect(drawing.path.x).toBeGreaterThanOrEqual(drawing.img.x);
   expect(drawing.path.x + drawing.path.width).toBeLessThanOrEqual(drawing.img.x + drawing.img.width);
   // The line is drawn about 3 px wide on screen, not 3 units of the grid, which
-  // the map scales up: the pixels of the line's colour across its top edge, in
-  // a column at a quarter of its width (clear of the robot's icon).
-  const x = Math.round(drawing.path.x + drawing.path.width / 4);
-  const y = Math.round(drawing.path.y);
-  const shot = await page.screenshot({ clip: { x, y: y - 15, width: 1, height: 30 } });
-  const primary = await page.evaluate(async ([data, [r, g, b]]) => {
-    const image = new Image();
-    image.src = `data:image/png;base64,${data}`;
-    await image.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = image.width;
-    canvas.height = image.height;
-    const context = canvas.getContext('2d')!;
-    context.drawImage(image, 0, 0);
-    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
-    let count = 0;
-    for (let i = 0; i < pixels.length; i += 4) {
-      if (Math.abs(pixels[i] - r) + Math.abs(pixels[i + 1] - g) + Math.abs(pixels[i + 2] - b) < 30) {
-        count += 1;
-      }
-    }
-    return count;
-  }, [shot.toString('base64'), drawing.colour] as const);
-  expect(primary).toBeGreaterThanOrEqual(2);
-  expect(primary).toBeLessThanOrEqual(5);
+  // the map scales up, and stays so when the map is zoomed in.
+  const before = await strokePixels(card, drawing.colour);
+  expect(before).toBeGreaterThanOrEqual(2);
+  expect(before).toBeLessThanOrEqual(5);
+  // Zoomed in step by step, to well over twice the size: a line that grew with
+  // the zoom would be 6 px or more; a pixel either way is the rounding of an
+  // edge that no longer falls on a whole pixel.
+  const zoom = card.locator('.map-zoom');
+  for (let step = 0; step < 3; step += 1) {
+    const transform = await zoom.evaluate((layer: HTMLElement) => layer.style.transform);
+    await card.getByRole('button', { name: 'Zoom in', exact: true }).click();
+    await expect.poll(() => zoom.evaluate((layer: HTMLElement) => layer.style.transform)).not.toBe(transform);
+  }
+  await drawn(page);
+  expect(Math.abs((await strokePixels(card, drawing.colour)) - before)).toBeLessThanOrEqual(1);
 });
+
+/**
+ * The pixels of the ring line's colour across its top edge on screen, in a
+ * column just inside the part of the ring the map shows (clear of its left
+ * edge and of the robot's icon in the middle).
+ */
+async function strokePixels(card: Locator, [r, g, b]: number[]): Promise<number> {
+  const page = card.page();
+  const path = await card.locator('.map-room-ring-line').evaluate((line) => line.getBoundingClientRect().toJSON() as DOMRect);
+  const view = await card.locator('.map-view').evaluate((box) => box.getBoundingClientRect().toJSON() as DOMRect);
+  const x = Math.round(Math.max(path.x, view.x) + 30);
+  const y = Math.round(path.y);
+  const shot = await page.screenshot({ clip: { x, y: y - 15, width: 1, height: 30 } });
+  return page.evaluate(
+    async ([data, colour]) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let count = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (Math.abs(pixels[i] - colour[0]) + Math.abs(pixels[i + 1] - colour[1]) + Math.abs(pixels[i + 2] - colour[2]) < 30) {
+          count += 1;
+        }
+      }
+      return count;
+    },
+    [shot.toString('base64'), [r, g, b]] as const,
+  );
+}

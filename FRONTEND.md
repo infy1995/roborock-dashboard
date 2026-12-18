@@ -734,7 +734,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   when two rooms of the map have that name or when it is not a room of the
   clean; the hint then drops the ring's words. The ring is an outline of the
   room's cells (`roomOutline`), drawn with a stroke of a fixed width on screen
-  (`vector-effect: non-scaling-stroke`), however much the map scales the grid.
+  (`vector-effect: non-scaling-stroke` against the grid's scale, and the
+  layer's inverse zoom `--unzoom`, as the pins use it, against the zoom).
   It is read-only: no names, no focus, no tap (pins keep theirs). While
   `task_rooms` is not empty no choice is drawn on the map, also when Clean
   comes back during the clean (dock work, a recharge on the dock) with Rooms

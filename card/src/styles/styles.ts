@@ -889,7 +889,10 @@ dt {
 }
 /* The room the robot is in during a room clean (room-choice.tsx: TaskRoomLayer):
    its outline in the primary colour over a dark halo, as now-cleaning-rooms-wide
-   rings it, the same width at every size of the map. */
+   rings it, the same width on screen at every size of the map: the stroke does
+   not scale with the grid's units (vector-effect), and the zoom, a transform of
+   an ancestor, is undone by the inverse zoom of the layer (--unzoom of
+   .map-over), as the pins undo it. */
 .map-room-ring {
   overflow: visible;
   pointer-events: none;
@@ -902,11 +905,11 @@ dt {
 }
 .map-room-ring-halo {
   stroke: color-mix(in srgb, var(--primary-color) 25%, #000);
-  stroke-width: 7px;
+  stroke-width: calc(7px * var(--unzoom, 1));
 }
 .map-room-ring-line {
   stroke: var(--primary-color);
-  stroke-width: 3px;
+  stroke-width: calc(3px * var(--unzoom, 1));
 }
 /* A name is at most --name-width wide (room-choice.tsx: nameWidths keeps it from
    the next name on its line) and cut with an ellipsis; its label is whole. */
