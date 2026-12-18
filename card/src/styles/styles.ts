@@ -900,6 +900,8 @@ dt {
 .map-rooms-dim {
   mix-blend-mode: saturation;
 }
+/* The mask's pixels are already about 0.82 opaque (alpha 210 of 255, dimMask),
+   so 0.38 here leaves about 0.31 of dark, as the boards draw it (opacity .31). */
 .map-rooms-shade {
   opacity: 0.38;
 }

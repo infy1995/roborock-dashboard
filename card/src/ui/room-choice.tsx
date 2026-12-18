@@ -453,13 +453,18 @@ function RoomDim({ grid, bright }: { grid: RoomGrid; bright: readonly number[] }
   const shown = bright.join(' ');
   useLayoutEffect(() => {
     const { width, height } = grid.payload;
+    // The mask is worked out once, on the first canvas with a context, and the
+    // same pixels go to both.
+    let pixels: ImageData | null = null;
     for (const canvas of [desaturate.current, shade.current]) {
       const context = canvas?.getContext('2d');
       if (!context) {
         continue;
       }
-      const pixels = context.createImageData(width, height);
-      dimMask(grid.cells, new Set(bright), pixels.data);
+      if (!pixels) {
+        pixels = context.createImageData(width, height);
+        dimMask(grid.cells, new Set(bright), pixels.data);
+      }
       context.putImageData(pixels, 0, 0);
     }
   }, [grid, shown]);

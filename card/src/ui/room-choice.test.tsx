@@ -606,8 +606,9 @@ describe('the dimming of the rooms not chosen', () => {
 
   it('is two canvases of one mask: one takes the colour out, one darkens lightly', async () => {
     const put = vi.fn();
+    const create = vi.fn((width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4) }));
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-      createImageData: (width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4) }),
+      createImageData: create,
       putImageData: put,
     } as unknown as CanvasRenderingContext2D);
     const root = await mount(<TaskRoomLayer grid={grid} rooms={[1]} ring={null} />);
@@ -619,9 +620,9 @@ describe('the dimming of the rooms not chosen', () => {
     expect([shade.getAttribute('width'), shade.getAttribute('height')]).toEqual(['8', '6']);
     // The same mask on both.
     expect(put).toHaveBeenCalledTimes(2);
-    expect([...(put.mock.calls[0][0] as { data: Uint8ClampedArray }).data]).toEqual([
-      ...(put.mock.calls[1][0] as { data: Uint8ClampedArray }).data,
-    ]);
+    // Worked out once and drawn twice: the very same pixels.
+    expect(put.mock.calls[0][0]).toBe(put.mock.calls[1][0]);
+    expect(create).toHaveBeenCalledTimes(1);
   });
 
   it('is a saturation blend and a light layer, and the layer over the map is not isolated', () => {
