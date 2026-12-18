@@ -4,8 +4,8 @@
 # threads and the findings that sit only in the body of the latest CodeRabbit
 # review. A failed `gh` read is reported as "unavailable", never as an empty result.
 # CodeRabbit is only for pull requests into `develop`: with base `main` (a release)
-# no CodeRabbit verdict is printed and --wait ends when the checks are done.
-# Usage: bash scripts/pr_status.sh [--wait] <pr-number>
+# no CodeRabbit verdict is printed.
+# Usage: bash scripts/pr_status.sh <pr-number>
 # Needs `gh` and GNU `date` (Git Bash or bash started from PowerShell; WSL has no
 # gh). Never posts, merges or resolves.
 # Env: REPO (default infy1995/roborock-dashboard), CR_GAP_MIN (default 60).
@@ -14,11 +14,8 @@ set -u
 REPO=${REPO:-infy1995/roborock-dashboard}
 GAP=$(( ${CR_GAP_MIN:-60} * 60 ))
 BOT='coderabbitai[bot]'
-BUDGET=540 # --wait stops after 9 minutes
-WAIT=0
-if [ "${1:-}" = "--wait" ]; then WAIT=1; shift; fi
 PR=${1:-}
-case $PR in '' | *[!0-9]*) echo "usage: $0 [--wait] <pr-number>" >&2; exit 64 ;; esac
+case $PR in '' | *[!0-9]*) echo "usage: $0 <pr-number>" >&2; exit 64 ;; esac
 OWNER=${REPO%/*}
 NAME=${REPO#*/}
 
@@ -126,25 +123,6 @@ snapshot() {
   [ -n "$FAILING" ] && echo "  failing: $FAILING"
   [ -n "$PENDING" ] && echo "  pending: $PENDING"
 }
-
-if [ "$WAIT" -eq 1 ]; then
-  start=$(date +%s); prev=""
-  left() { echo $(( start + BUDGET - $(date +%s) )); }
-  nap() { local s=30 l; l=$(left); [ "$l" -lt "$s" ] && s=$l; [ "$s" -gt 0 ] && sleep "$s"; }
-  while :; do
-    [ "$(left)" -le 0 ] && { echo "TIMEOUT after 9 min, run again"; exit 2; }
-    if ! load; then echo "gh failed, retrying"; nap; continue; fi
-    if [ "$MOVED" -eq 1 ]; then echo "head moved, reading again"; nap; continue; fi
-    cur="${HEAD:0:7} $MERGE p$PASS f$FAIL w$PEND ${VERDICT:+| ${VERDICT#CODERABBIT: }}"
-    [ "$cur" != "$prev" ] && { echo "$(date +%H:%M:%S) $cur"; prev=$cur; }
-    if [ "$STATE" != "OPEN" ]; then echo "PR is $STATE"; exit 0; fi
-    if [ "$PEND" -eq 0 ] && [[ "$VERDICT" != *"asked at"* ]] && [[ "$VERDICT" != *unavailable* ]]; then
-      echo "DONE: checks finished (fail:$FAIL${FAILING:+: $FAILING})${VERDICT:+; $VERDICT}"
-      exit 0
-    fi
-    nap
-  done
-fi
 
 load || { echo "gh failed" >&2; exit 1; }
 [ "$MOVED" -eq 1 ] && { echo "head moved, run again" >&2; exit 3; }
