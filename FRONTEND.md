@@ -713,10 +713,10 @@ are the rules of the controls, which the pull requests that add them keep; where
   (the order is shown and changed by Cleaning order, a later stage). The
   hint says "Tap rooms to choose them". With none chosen no room is dimmed and
   Clean is disabled as "Choose rooms"; with some chosen the other rooms dim (shown
-  desaturated and lightly darkened, never covered by a dark layer, so that the robot,
-  its trail and the pins stay visible: `.map-rooms-dim` blends with saturation,
-  `.map-rooms-shade` is the light dark layer of the same mask, and `.map-over`
-  is not isolated from the picture for it), a
+  desaturated and lightly darkened, never covered by a dark layer, so that the
+  robot, its trail and the pins stay visible: `.map-rooms-dim` blends with
+  saturation, `.map-rooms-shade` is the light dark layer of the same mask, and
+  `.map-over` is not isolated from the picture for it; `.map-zoom` is), a
   chosen room has a check, never a number, and Clean names up to two rooms and
   counts three or more ("Clean: 3 rooms"). Another map, a new
   `map_rooms_version` of the same map, the loss of the grid (also while it is
@@ -800,8 +800,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   `TaskRoomLayer` of `ui/room-choice.tsx`): while the live payload has
   `task_rooms` (only during a room clean, also paused) and the grid of the live
   version is there, the map dims the rooms not in it with the same dim canvas
-  as the choice (`RoomDim`, one block for both, both canvases drawn from the same mask), and rings one of them: the
-  room whose name in `rooms` equals the state of core's `current_room` sensor
+  as the choice (`RoomDim`, one block for both, both its canvases drawn from
+  the same mask), and rings one of them: the room whose name in `rooms` equals the state of core's `current_room` sensor
   (`ringRoom` of `data/map-rooms.ts`). No ring when the sensor has no name,
   when two rooms of the map have that name or when it is not a room of the
   clean. There is no hint. The ring is the outer outline of the room's cells
