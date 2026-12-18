@@ -970,3 +970,97 @@ describe('map picture overlay', () => {
     expect(layer(root)).toBeNull();
   });
 });
+
+describe('map picture taps', () => {
+  let taps: number[][];
+  beforeEach(() => {
+    taps = [];
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+  });
+
+  const element = (onTap?: (x: number, y: number) => void, hint?: string) => (
+    <MapPicture
+      picture={picture()}
+      failed={failed}
+      shape={shapeMemory}
+      {...zoomProps()}
+      overlay={() => (
+        <>
+          <button type="button" class="map-room" />
+          <button type="button" class="map-pin" />
+        </>
+      )}
+      onTap={onTap}
+      hint={hint}
+      t={t}
+    />
+  );
+  const loaded = async (root: ParentNode) => {
+    await act(() => {
+      const img = image(root)!;
+      Object.defineProperty(img, 'naturalWidth', { value: 400, configurable: true });
+      Object.defineProperty(img, 'naturalHeight', { value: 300, configurable: true });
+      // The picture as drawn: 400 x 300 at (100, 50).
+      vi.spyOn(img, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 50, 400, 300));
+      img.dispatchEvent(new Event('load'));
+    });
+  };
+  /** A press and its release at one spot, or a drag from `from`. */
+  const tap = (target: Element, x: number, y: number, from = { x, y }) =>
+    act(() => {
+      target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: from.x, clientY: from.y }));
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+    });
+  const view = (root: ParentNode) => root.querySelector<HTMLElement>('.map-view')!;
+
+  it('tells a tap on the map where on the picture it was', async () => {
+    const root = await mount(element((x, y) => taps.push([x, y])));
+    await loaded(root);
+    await tap(image(root)!, 200, 125);
+    expect(taps).toEqual([[0.25, 0.25]]);
+  });
+
+  it('leaves a tap on a pin, a room name or a button of the map to them', async () => {
+    const root = await mount(element((x, y) => taps.push([x, y])));
+    await loaded(root);
+    for (const selector of ['.map-pin', '.map-room', '.map-controls button']) {
+      await tap(root.querySelector(selector)!, 200, 125);
+    }
+    expect(taps).toEqual([]);
+  });
+
+  it('takes a drag for no tap, a press that strayed a little for one', async () => {
+    const root = await mount(element((x, y) => taps.push([x, y])));
+    await loaded(root);
+    await tap(view(root), 300, 200, { x: 290, y: 200 });
+    expect(taps).toEqual([]);
+    await tap(view(root), 300, 200, { x: 297, y: 200 });
+    expect(taps).toEqual([[0.5, 0.5]]);
+  });
+
+  it('tells nothing without a listener or before the picture loaded', async () => {
+    const quiet = await mount(element());
+    await loaded(quiet);
+    await tap(image(quiet)!, 200, 125);
+    const root = await mount(element((x, y) => taps.push([x, y])));
+    await tap(view(root), 200, 125);
+    expect(taps).toEqual([]);
+  });
+
+  it('shows a hint over the corner of the loaded map', async () => {
+    const root = await mount(element(undefined, 'Tap rooms to choose them'));
+    expect(root.querySelector('.map-hint')).toBeNull();
+    await loaded(root);
+    expect(root.querySelector('.map-whole > .map-hint')!.textContent).toBe('Tap rooms to choose them');
+    const plain = await mount(element());
+    await loaded(plain);
+    expect(plain.querySelector('.map-hint')).toBeNull();
+  });
+});

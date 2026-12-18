@@ -6,6 +6,7 @@ import { rememberLast, useCleaningRead } from '../data/settings';
 import { vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, usePastMap, usePhotos, useRecord } from '../data/hooks';
+import { useMapRooms } from '../data/map-rooms';
 import { PhotoChanges } from '../data/photo-changes';
 import { cleanTarget } from '../format/labels';
 import { capitalize, formatPercent } from '../format/values';
@@ -15,6 +16,7 @@ import { Chip } from '../ui/blocks';
 import { useForm, useTall } from '../ui/form';
 import { Icon } from '../ui/icon';
 import type { ShapeMemory } from '../ui/map-picture';
+import { choiceTarget, roomsLabel, useRoomChoice } from '../ui/room-choice';
 import type { ZoomMemory } from '../ui/zoom-store';
 import type { DashboardData, Nav, PanelDef, PanelId } from './panels';
 
@@ -58,6 +60,8 @@ export const newCardMemory = (): CardMemory => ({
 
 /** States of the vacuum without the settings: none is known, or core cannot reach it. */
 const NO_STATE: ReadonlySet<string> = new Set(['unavailable', 'unknown', '']);
+/** No names of rooms, the same each time. */
+const NO_ROOMS: Record<string, string> = {};
 
 /** Those of one vacuum, new the first time. */
 function photoChangesOf(memory: CardMemory, entityId: string): PhotoChanges {
@@ -173,6 +177,9 @@ export function Shell(props: {
     () => busy.current,
   );
   const cleaning = stated ? read.cleaning : null;
+  // The rooms of the current map, asked as their version changes, and what Clean cleans.
+  const mapRooms = useMapRooms(hass, entityId, ready?.map_rooms_version, controlsOn && stated, epoch);
+  const choice = useRoomChoice(mapRooms, ready?.rooms ?? NO_ROOMS);
   useEffect(() => {
     memory.last.set(entityId, rememberLast(memory.last.get(entityId) ?? {}, cleaning));
   }, [cleaning, entityId]);
@@ -184,7 +191,12 @@ export function Shell(props: {
     t,
     epoch,
     facts.station,
-    { cleaning, reading: read.reading, last: () => memory.last.get(entityId) ?? {} },
+    {
+      cleaning,
+      reading: read.reading,
+      last: () => memory.last.get(entityId) ?? {},
+      target: () => choiceTarget(choice, cleaning),
+    },
   );
   busy.current = buttons.busy;
   const map = mapName(hass, entityId, ready?.map_entity);
@@ -227,7 +239,8 @@ export function Shell(props: {
         ? null
         : {
             ...buttons,
-            cleanLabel: map === null ? t('controls.clean') : t('controls.clean_map', { map }),
+            cleanLabel: roomsLabel(choice, t) ?? (map === null ? t('controls.clean') : t('controls.clean_map', { map })),
+            rooms: choice,
             cleaning,
             settingsShown: setSettingsOnScreen,
             askMode: read.ask,

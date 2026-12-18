@@ -58,6 +58,7 @@
    },
    "pictures": {},
    "replies": [
+    {"request": {"type": "roborock_dashboard/map_rooms", "entity_id": "vacuum.demo_robot"}, "result": null},
     {
      "request": {"type": "roborock_dashboard/record", "entity_id": "vacuum.demo_robot", "record_id": 1796632202},
      "result": {

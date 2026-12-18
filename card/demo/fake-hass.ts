@@ -15,6 +15,7 @@ import {
   SUBSCRIBE_PHOTOS,
 } from '../src/data/client';
 import { CONTROL } from '../src/data/controls';
+import { MAP_ROOMS } from '../src/data/map-rooms';
 import type { Hass, HassConnection, HassEntity } from '../src/data/hass';
 import { READ_CLEANING } from '../src/data/settings';
 import type {
@@ -244,7 +245,13 @@ const MODE_OPTIONS: Readonly<Record<string, Partial<Record<'fan' | 'water' | 'ro
   mop: { water: WATER_STEPS, route: [304, 300, 301, 303], passes: [1, 2] },
 };
 /** A choice of a setting as the card sends it; a mode carries the last values of a regular mode. */
-type ControlMessage = { setting: string; option: string; last?: Partial<Record<'fan' | 'water' | 'route', number>> };
+type ControlMessage = {
+  action: string;
+  setting: string;
+  option: string;
+  last?: Partial<Record<'fan' | 'water' | 'route', number>>;
+  segments?: number[];
+};
 /** The values the made vacuum holds, by setting: they stay when the mode changes, as on the robot. */
 type Held = Record<'fan' | 'water' | 'route' | 'passes', number>;
 const SAROS_START: Held = { fan: 104, water: 225, route: 300, passes: 1 };
@@ -680,6 +687,13 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   }
   /** Takes a choice as the integration does once the robot confirmed it, or answers as the scenario fails. */
   function control(message: ControlMessage): object {
+    if (message.action === 'rooms') {
+      // As core does once the robot took the room clean: it cleans.
+      report(`answered ${CONTROL} rooms ${message.segments!.join(' ')}`);
+      controlled = 'cleaning';
+      setTimeout(changed);
+      return { code: 'ok' };
+    }
     report(`answered ${CONTROL} ${message.setting}`);
     if (scenario === 'settings-fails') {
       return FAILING[message.setting] ?? { code: 'failed' };
@@ -1033,6 +1047,11 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           }
           if (type === READ_CLEANING) {
             return readCleaning() as T;
+          }
+          if (type === MAP_ROOMS && !recorded) {
+            // The made states have no grid of their picture.
+            report(`answered ${type}`);
+            return null as T;
           }
           if (recorded) {
             const answered = fromRecording(() => frame().reply(message)) as T;

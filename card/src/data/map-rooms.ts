@@ -1,0 +1,193 @@
+// The rooms of the current map (`roborock_dashboard/map_rooms`): asked when the
+// live payload's `map_rooms_version` changes, never pushed, and turned into the
+// room of each spot of the picture.
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { failed } from './client';
+import type { RoomsCall } from './controls';
+import type { Hass } from './hass';
+import type { CleaningPayload, MapRoomsPayload } from './types';
+
+export const MAP_ROOMS = 'roborock_dashboard/map_rooms';
+
+/** The letter of each room in `cells`: `a` is no room, `b` room 1, `c` room 2 and so on. */
+const LETTERS = 'abcdefghijklmnopqrstuvwxyzABCDEF';
+const RUN = /([a-zA-Z])(\d*)/y;
+
+/** The rooms of the current map, with the room of each cell. */
+export interface RoomGrid {
+  payload: MapRoomsPayload;
+  /** The room of each cell, left to right, top to bottom; 0 is no room. */
+  cells: Uint8Array;
+}
+
+/**
+ * The room of each cell of `cells` (runs of a letter and its count); null where
+ * they are no grid of this size: an unknown letter, or runs that do not add up
+ * to its cells.
+ */
+export function decodeCells(cells: string, width: number, height: number): Uint8Array | null {
+  const total = width * height;
+  const out = new Uint8Array(total);
+  let at = 0;
+  RUN.lastIndex = 0;
+  while (RUN.lastIndex < cells.length) {
+    const match = RUN.exec(cells);
+    const room = match ? LETTERS.indexOf(match[1]) : -1;
+    if (!match || room < 0) {
+      return null;
+    }
+    const count = match[2] === '' ? 1 : Number(match[2]);
+    if (count < 1 || at + count > total) {
+      return null;
+    }
+    out.fill(room, at, at + count);
+    at += count;
+  }
+  return at === total ? out : null;
+}
+
+/** The grid of an answer; null for none, or for one that is no grid. */
+export function gridOf(payload: MapRoomsPayload | null): RoomGrid | null {
+  if (
+    !payload ||
+    typeof payload.cells !== 'string' ||
+    !Array.isArray(payload.labels) ||
+    !(payload.width >= 1 && payload.height >= 1)
+  ) {
+    return null;
+  }
+  const cells = decodeCells(payload.cells, payload.width, payload.height);
+  return cells ? { payload, cells } : null;
+}
+
+/** The room at a spot of the picture, in fractions of it from its top left corner; null for none. */
+export function roomAt(grid: RoomGrid, x: number, y: number): number | null {
+  const { width, height } = grid.payload;
+  if (!(x >= 0 && x < 1 && y >= 0 && y < 1)) {
+    return null;
+  }
+  const room = grid.cells[Math.floor(y * height) * width + Math.floor(x * width)];
+  return room === 0 ? null : room;
+}
+
+/** The ids of the rooms the grid has. */
+export function roomsOf(grid: RoomGrid): Set<number> {
+  return new Set(grid.cells.filter((room) => room !== 0));
+}
+
+/** The grey that dims a room that is not chosen, and how much of it covers the room (of 255). */
+const DIM = [48, 48, 48, 210] as const;
+
+/**
+ * The pixels, one for each cell, that dim the rooms not chosen while some are:
+ * RGBA, grey over such a room, clear elsewhere (no room, a chosen room). All
+ * clear while none is chosen.
+ */
+export function dimMask(cells: Uint8Array, chosen: ReadonlySet<number>, into: Uint8ClampedArray): void {
+  into.fill(0);
+  if (chosen.size === 0) {
+    return;
+  }
+  cells.forEach((room, index) => {
+    if (room !== 0 && !chosen.has(room)) {
+      into.set(DIM, index * 4);
+    }
+  });
+}
+
+/**
+ * The control that cleans the chosen rooms of this grid: the map's flag, the
+ * grid's version, the rooms as chosen (the order of the taps, which does not
+ * count, as in the Roborock app) and the robot's live passes where its room
+ * clean takes passes, else one; one in vac then mop.
+ */
+export function roomsCall(
+  grid: RoomGrid,
+  segments: readonly number[],
+  cleaning: CleaningPayload | null | undefined,
+): RoomsCall {
+  const passes = cleaning?.settings.find((row) => row.key === 'passes')?.current ?? null;
+  const repeat = cleaning?.rooms_take_passes && cleaning.mode !== 'vac_then_mop' && passes !== null ? passes : 1;
+  return {
+    action: 'rooms',
+    map: grid.payload.map,
+    map_rooms_version: grid.payload.version,
+    segments: [...segments],
+    repeat,
+  };
+}
+
+export type MapRoomsState =
+  /** No version of the rooms, or the controls are off: nothing is asked. */
+  | { status: 'none' }
+  | { status: 'loading' }
+  | { status: 'ready'; grid: RoomGrid }
+  /** The integration has no usable grid of the map (`null`, or one that is no grid). */
+  | { status: 'unknown' }
+  | { status: 'error'; code: string };
+
+/** Asks for the rooms of the current map; resolves to them, null, or the code it was refused with. */
+export function requestMapRooms(
+  hass: Hass,
+  entityId: string,
+): Promise<MapRoomsPayload | null | { code: string }> {
+  return hass.callWS<MapRoomsPayload | null>({ type: MAP_ROOMS, entity_id: entityId }).then(
+    (payload) => payload,
+    (error: unknown) => ({ code: failed(MAP_ROOMS, error) }),
+  );
+}
+
+/**
+ * The rooms of the current map. Asked once for each `version` of the live
+ * payload, vacuum and connection (`epoch`), while `on`; never pushed, never
+ * asked again by itself. An answer for a version that is no longer the current
+ * one is dropped.
+ */
+export function useMapRooms(
+  hass: Hass,
+  entityId: string,
+  version: string | null | undefined,
+  on: boolean,
+  epoch = 0,
+): MapRoomsState {
+  const latest = useRef(hass);
+  latest.current = hass;
+  const key = on && version ? `${entityId} ${version} ${epoch}` : null;
+  const [state, setState] = useState<{ key: string | null; value: MapRoomsState }>({
+    key: null,
+    value: { status: 'none' },
+  });
+  useEffect(() => {
+    if (key === null) {
+      return;
+    }
+    let current = true;
+    console.debug('roborock-dashboard-card: asking for the rooms of the map');
+    void requestMapRooms(latest.current, entityId).then((answer) => {
+      if (!current) {
+        console.debug('roborock-dashboard-card: the rooms of the map came for an older map; dropped');
+        return;
+      }
+      let value: MapRoomsState;
+      if (answer !== null && 'code' in answer) {
+        value = { status: 'error', code: answer.code };
+        console.debug('roborock-dashboard-card: the rooms of the map: failed (%s)', answer.code);
+      } else {
+        const grid = gridOf(answer);
+        value = grid ? { status: 'ready', grid } : { status: 'unknown' };
+        console.debug(
+          'roborock-dashboard-card: the rooms of the map: %s',
+          grid ? `${roomsOf(grid).size} rooms` : answer === null ? 'none' : 'not a grid',
+        );
+      }
+      setState({ key, value });
+    });
+    return () => {
+      current = false;
+    };
+  }, [key]);
+  if (key === null) {
+    return { status: 'none' };
+  }
+  return state.key === key ? state.value : { status: 'loading' };
+}

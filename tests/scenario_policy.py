@@ -45,10 +45,12 @@ def made_up_ids() -> set[str]:
 
     Our ids of the made-up photos, the keys of the obstacles without one (a
     hash of their place and type) and the version of the rooms of the simulated
-    house's map (a hash of its layout; the simulator's map is the flag 0).
+    house's map (a hash of its layout; the simulator's map is the flag 0), with
+    its grid (runs of letters and counts that the policy would take for an id).
     """
     ids = {photo_uid(photo_id) for photo_id in photo_ids()}
-    ids.add(read_map_rooms(HOUSE.map_bytes(MapState()), 0).version)
+    rooms = read_map_rooms(HOUSE.map_bytes(MapState()), 0)
+    ids.update((rooms.version, rooms.cells))
     for obstacles in (HOUSE.obstacles, HOUSE.moved()):
         ids.update(
             hashlib.sha256(f"{o.x},{o.y},{o.kind}".encode()).hexdigest()[:16]

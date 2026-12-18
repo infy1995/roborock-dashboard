@@ -538,8 +538,9 @@ the dock and the station's actions, `card/src/ui/controls.tsx` and
 `card/src/data/controls.ts`) and, of the second path, the cleaning settings on
 wide and medium cards (the rows of `card/src/ui/settings.tsx`, their words, calls
 and read in `card/src/data/settings.ts`) and on a phone (the Settings line and its
-sheet, `card/src/ui/settings-sheet.tsx`); rooms and zones come in later pull
-requests. These
+sheet, `card/src/ui/settings-sheet.tsx`), and the choice of rooms on the map
+(`card/src/ui/room-choice.tsx`, over the grid that `card/src/data/map-rooms.ts`
+asks); zones come in a later pull request. These
 are the rules of the controls, which the pull requests that add them keep; where each control stands is in
 [the boards' README](docs/design/card/README.md#the-controls).
 
@@ -682,9 +683,9 @@ are the rules of the controls, which the pull requests that add them keep; where
 - **Where the section stops.** In an error the section shows the rows dimmed
   above its note; while the vacuum is unavailable or has no state, nothing,
   rows included, whatever settings are still held, and no read.
-- **Choosing rooms** (to come; the boards' `now-rooms-states-wide` and
-  `now-docked-*`): What to clean offers Whole home and Rooms (Zones comes with
-  zone editing). With Whole home the map is core's alone: no room names, no
+- **Choosing rooms** (the boards' `now-rooms-states-wide` and `now-docked-*`;
+  `ui/room-choice.tsx`): What to clean offers Whole home and Rooms, only where
+  Clean is offered (Zones comes with zone editing). With Whole home the map is core's alone: no room names, no
   room to focus or tap. In Rooms the names stand on the map and each room is a
   control there (Tab, Enter or Space, its name as its label, the ring of a
   focused pin); a tap that hits no pin goes to the room under it, a tap on a
@@ -697,7 +698,12 @@ are the rules of the controls, which the pull requests that add them keep; where
   counts three or more ("Clean: 3 rooms"). A change of the map clears the choice and stays in Rooms.
   While the rooms of the map are not known Rooms is dimmed (`aria-disabled`)
   with the line "The rooms of the map are not known yet". There is no list or
-  chip of rooms beside the map.
+  chip of rooms beside the map. The card asks `map_rooms` only when
+  `map_rooms_version` changes (and on a reconnect), never on a timer, and keeps
+  the last grid while it asks. Clean of chosen rooms sends the map flag, the
+  version and the ids, and the passes only where the live payload says the
+  rooms take them (`rooms_take_passes`) and the mode is not vac then mop;
+  otherwise 1.
 
 ## Checking
 

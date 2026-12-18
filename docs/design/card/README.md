@@ -96,14 +96,15 @@ Some boards show regions that come in a later stage. They are the target, but
 the card does not have them yet, so a comparison skips them:
 
 - the rest of the controls, placed as [The controls](#the-controls) below says:
-  What to clean (Whole home, Rooms, Zones) of the Clean section in
-  `now-docked-wide`, `now-docked-medium`, `now-docked-cramped-medium` and
-  `now-docked-zones-wide`; `now-controls-states-wide` as far as it draws What to
-  clean and the station buttons, and `now-zones-fullscreen-phone` as a whole.
+  Zones of What to clean in `now-docked-wide`, `now-docked-medium`,
+  `now-docked-cramped-medium`, `now-docked-phone` and `now-docked-zones-wide`
+  (the card hides it until zone editing), `now-controls-states-wide` as far as
+  it draws the station buttons, and `now-zones-fullscreen-phone` as a whole.
   The buttons (Clean, Pause, Resume, To the dock, End and go to the dock, their
-  pending form, the notice and `controls: false`) and the setting rows of wide
+  pending form, the notice and `controls: false`), the setting rows of wide
   and medium cards (Mode, Suction, Water, Passes and route, docked and in the
-  running form, a setting pending and its notices) are built and compared;
+  running form, a setting pending and its notices) and What to clean with
+  Whole home and Rooms are built and compared;
 - the rooms of a running room clean on the map (`now-cleaning-rooms-wide`): the
   clean's rooms in full colour and the other rooms dimmed as on the zones
   boards and the room cleaned now ringed in the primary colour (the robot's
@@ -112,9 +113,11 @@ the card does not have them yet, so a comparison skips them:
   also one started in the Roborock app; nothing dims for a whole-home, zone or
   spot clean. The ring is the robot's position, while the state pill names the
   room of the clean's current step, so the two may differ;
-- the room choice on the map: `now-docked-wide`, `now-docked-medium`,
-  `now-docked-cramped-medium`, `now-docked-phone`, and its states in
-  `now-rooms-states-wide`;
+- the order numbers of the chosen rooms and their hint "the number is the
+  order" in `now-docked-wide`, `now-docked-medium`,
+  `now-docked-cramped-medium` and `now-docked-phone`: they belong to Cleaning
+  order (C11b). The room choice itself is built and compared with
+  `now-rooms-states-wide`, where a chosen room has a check;
 - the zones on the map with Add zone: `now-docked-zones-wide`; on a phone the
   zones drawn read-only with Edit zones in `now-docked-zones-phone`, and the
   editing full screen in `now-zones-fullscreen-phone`; until then What to
@@ -122,8 +125,8 @@ the card does not have them yet, so a comparison skips them:
   third option;
 - the station buttons of the Dock section (Empty the bin, Wash the mop, Stop
   drying): every `now-docked-*` board;
-- with the later controls: on a phone, What to clean below the action row
-  (`now-docked-phone` and `now-docked-zones-phone`); the Settings line and the
+- on a phone, Zones of What to clean (`now-docked-zones-phone`); What to clean
+  below the action row with Whole home and Rooms, the Settings line and the
   settings sheet How to clean (`now-settings-sheet-phone`) are built.
 
 ## The controls
@@ -150,7 +153,7 @@ redraws a board only for a state it adds.
   the action row stands right under the map (under the No map notice without
   one): Clean and a round To the dock, or Pause or Resume and "End and go to the
   dock". The Clean section follows it, one frame as on the wide card: What to
-  clean while docked or idle (later), a divider, then Settings as its last row.
+  clean while docked or idle, a divider, then Settings as its last row.
   While a clean runs the section holds Settings alone. The Settings row has the
   settings icon in the primary colour, the name in the strong text with the
   settings in one line below it in the secondary text (it wraps, never cut), and
@@ -158,7 +161,7 @@ redraws a board only for a state it adds.
   (`now-settings-sheet-phone`), which offers every setting as when docked,
   without Clean at its bottom while a clean runs. The card draws it as the
   boards do (the Clean section's frame with its head and the row, right under
-  the frameless action row); the differences are What to clean and its divider
+  the frameless action row); the differences are Zones of What to clean
   (later), and the summary, which is the demo robot's own settings.
 - **The settings** (`now-settings-sheet-phone`, `now-settings-wide`): Mode,
   Suction, Water, Passes and Route work as in the Roborock app: each offers the
@@ -243,7 +246,11 @@ redraws a board only for a state it adds.
   Tab has the ring of a focused pin around its name. A change of the map
   clears the choice and stays in Rooms with none chosen. While the rooms of
   the map are not known (no grid of it, or it is still being read) Rooms is
-  dimmed with the line "The rooms of the map are not known yet". Zones draws the zones on the map in its
+  dimmed with the line "The rooms of the map are not known yet". The card
+  draws it so, with two differences: Zones is hidden until zone editing, and
+  the colours of the rooms under the names are those of core's map picture
+  (the card dims the rooms not chosen over it, it does not paint the chosen
+  ones). Zones draws the zones on the map in its
   place on wide and medium screens (`now-docked-zones-wide`); on a phone the
   map in the tab shows them read-only with Edit zones, which opens the map full
   screen to draw them (`now-zones-fullscreen-phone`).
@@ -303,7 +310,7 @@ guard.
 | [now-settings-wide](now-settings-wide.html) | Now, the settings choice, wide and medium | 1440 wide | none for the guard (a board of many states); compared by hand with `settings` (made: a vacuum like the Saros, Vac & Mop), panel, its rows opened one by one; the other states by choices there and `settings-unknown`, `settings-readonly`, `settings-fails` (during a clean); the running rows `settings-cleaning` (the recorded clean, whose simulated vacuum has its own settings) | now |
 | [now-zones-fullscreen-phone](now-zones-fullscreen-phone.html) | Zones, full screen on a phone | 390×844 | none | later |
 | [now-controls-states-wide](now-controls-states-wide.html) | Now, the states of the controls | 1440 wide | none | later |
-| [now-rooms-states-wide](now-rooms-states-wide.html) | Now, choosing rooms | 1440 wide | none | later |
+| [now-rooms-states-wide](now-rooms-states-wide.html) | Now, choosing rooms | 1440 wide | none | now |
 | [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | now |
 | [history-wide-cramped](history-wide-cramped.html) | History, three columns in a low window | 1440×644 | `past-map`, panel, History tab (a window 700 px high) | now |
 | [history-wide-no-map](history-wide-no-map.html) | History, a clean without a map | 1440×900 | `no-map`, panel, History tab | now |

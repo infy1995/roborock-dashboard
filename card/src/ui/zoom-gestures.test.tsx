@@ -1254,3 +1254,45 @@ describe('map zoom and a marker on the map', () => {
     expect(zoom()).toEqual(WHOLE);
   });
 });
+
+describe('map zoom where a tap chooses a room', () => {
+  async function withRooms(at?: Zoom) {
+    if (at) {
+      memory.places.set('image.map', at);
+    }
+    const root = await mount(
+      <MapPicture
+        picture={{ url: '/a?_=1', name: 'Downstairs' }}
+        failed={failed}
+        shape={shape}
+        entity="image.map"
+        zoom={memory}
+        fixed={false}
+        overlay={() => <button type="button" class="map-room" />}
+        onTap={() => {}}
+        t={t}
+      />,
+    );
+    const img = image(root);
+    Object.defineProperty(img, 'naturalWidth', { value: 400, configurable: true });
+    Object.defineProperty(img, 'naturalHeight', { value: 200, configurable: true });
+    await fire(img, new Event('load'));
+    return { root, name: root.querySelector<HTMLElement>('.map-room')! };
+  }
+
+  it('leaves one finger on a zoomed map to the tap, and moves the map once it strays', async () => {
+    const { root } = await withRooms(TWICE);
+    const press = await touch(image(root), 'touchstart', [[1, 10, 10]]);
+    expect(press.defaultPrevented).toBe(false);
+    expect(zoom()).toEqual(TWICE);
+    const away = await touch(image(root), 'touchmove', [[1, 60, 10]]);
+    expect(away.defaultPrevented).toBe(true);
+    expect(zoom()).toEqual({ scale: 2, x: 0.375, y: 0.5 });
+  });
+
+  it('lets a mouse click a room name of a zoomed map, as a marker', async () => {
+    const { name } = await withRooms(TWICE);
+    await pointer(name, 'pointerdown', { x: 10, y: 10, pointerId: 3 });
+    expect(capture).not.toHaveBeenCalled();
+  });
+});

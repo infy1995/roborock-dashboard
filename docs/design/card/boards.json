@@ -79,7 +79,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "What to clean (Whole home, Rooms, Zones) of the Clean section (Clean, To the dock and the settings rows are built), the room choice on the map and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
+      "later": "Zones of What to clean (Clean, To the dock, the settings rows, Whole home and Rooms are built), the order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -88,7 +88,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "What to clean of the Clean section (Clean, To the dock and the settings rows are built), the room choice on the map and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
+      "later": "Zones of What to clean (Clean, To the dock, the settings rows, Whole home and Rooms are built), the order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -97,7 +97,7 @@
       "width": 1280,
       "height": 644,
       "stage": "now",
-      "later": "What to clean of the Clean section (Clean, To the dock and the settings rows are built), the room choice on the map and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
+      "later": "Zones of What to clean (Clean, To the dock, the settings rows, Whole home and Rooms are built), the order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -106,7 +106,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The room choice on the map, the action buttons under the map and the Clean section (Whole home, Rooms, Zones), with the controls (a later stage), and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
+      "later": "Zones of What to clean (the action buttons under the map, the Clean section, Whole home and Rooms are built), the order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
       "demo": [{ "state": "long-clean", "view": "card", "wait": ".last-clean .step" }]
     },
     {
@@ -175,8 +175,8 @@
       "title": "Now, choosing rooms",
       "width": 1440,
       "height": null,
-      "stage": "later",
-      "later": "The whole board: choosing rooms on the map (Whole home, Rooms with none chosen, two rooms chosen with the focus on a room, three rooms or more, the rooms not known yet); a chosen room has a check, no number: the order of the taps does not count, as in the Roborock app, which sends the same command. Zones comes with zone editing.",
+      "stage": "now",
+      "later": "Zones (it comes with zone editing; the card hides it). The rest is built: choosing rooms on the map (Whole home, Rooms with none chosen, two rooms chosen with the focus on a room, three rooms or more, the rooms not known yet); a chosen room has a check, no number: the order of the taps does not count, as in the Roborock app, which sends the same command.",
       "demo": null
     },
     {

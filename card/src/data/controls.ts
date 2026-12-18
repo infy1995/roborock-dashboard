@@ -194,6 +194,15 @@ export type ControlCall =
     }
   | { action: 'zones'; map: number; zones: [number, number, number, number][]; repeat: number };
 
+/** A clean of the chosen rooms. */
+export type RoomsCall = Extract<ControlCall, { action: 'rooms' }>;
+
+/**
+ * What Clean cleans: the whole home (null), the chosen rooms, or `none` in Rooms
+ * with no room chosen, when Clean is disabled.
+ */
+export type CleanTarget = RoomsCall | 'none' | null;
+
 /** The answer of the integration to a control (docs/websocket.md). */
 export type ControlCode =
   | 'ok'
@@ -293,6 +302,40 @@ export interface SettingsInput {
   reading?: () => Promise<unknown> | null;
   /** The values kept of the last regular mode, which a mode button sends. */
   last?: () => LastValues;
+  /** What Clean cleans, as the user chose it; the whole home without it. */
+  target?: () => CleanTarget;
+}
+
+/**
+ * What a clean of rooms that was not carried out says; null for `ok`. The second
+ * item is for the log.
+ */
+export function roomsNotice(answer: ControlAnswer | ControlRejected, t: Translate): [string, string] | null {
+  if (answer.code === 'rejected') {
+    return answer.error === 'connection_lost'
+      ? [t('controls.failed_start'), 'rejected connection_lost']
+      : [t('controls.failed_plain'), `rejected ${answer.error}`];
+  }
+  switch (answer.code) {
+    case 'ok':
+      return null;
+    case 'timeout':
+      return [t('controls.failed_start'), 'timeout'];
+    case 'busy':
+      return [t('settings.busy'), 'busy'];
+    case 'refused': {
+      const reason = answer.reason ?? '';
+      const key =
+        reason === 'map_changed'
+          ? 'rooms.failed_map_changed'
+          : reason === 'custom_per_room'
+            ? 'rooms.failed_custom'
+            : 'rooms.failed_refused';
+      return [t(key), `refused ${reason}`.trim()];
+    }
+    default:
+      return [t('controls.failed_plain'), answer.code];
+  }
 }
 
 const NO_SETTINGS: SettingsInput = { cleaning: null };
@@ -457,10 +500,12 @@ export function useControls(
   );
   const base = controlState(state, live);
   const busy = holding.length > 0;
+  // In Rooms with no room chosen Clean has nothing to clean.
+  const nothing = base.main?.kind === 'clean' && settings.target?.() === 'none';
   const buttons: ControlButtons = {
     main: base.main && {
       ...base.main,
-      disabled: base.main.kind === 'pause' ? kinds.has('pause') : base.main.disabled || busy,
+      disabled: base.main.kind === 'pause' ? kinds.has('pause') : base.main.disabled || busy || nothing,
     },
     dock: base.dock && {
       ...base.dock,
@@ -516,10 +561,42 @@ export function useControls(
       return;
     }
     const running = action && 'running' in there ? there.running : undefined;
+    // Clean of the chosen rooms goes through the integration's control.
+    const rooms = pressed === 'clean' ? (now.settings.target?.() ?? null) : null;
+    if (rooms === 'none') {
+      return;
+    }
     const mine: Call = { ...now.now, id: ++counter.current, kind: pressed, was: running };
     started.current.set(mine.id, pressed);
     setFailure(null);
     setCalls((old) => [...old, mine]);
+    if (rooms) {
+      console.debug(
+        'roborock-dashboard-card: control clean: sending rooms (%s room(s), %s pass(es))',
+        rooms.segments.length,
+        rooms.repeat,
+      );
+      sendControl(now.hass, now.entityId, rooms).then((answer) => {
+        started.current.delete(mine.id);
+        const notice = roomsNotice(answer, latest.current.t);
+        console.debug('roborock-dashboard-card: control clean: answered %s', notice ? notice[1] : 'ok');
+        if (notice === null) {
+          // It waits for core's state, as a start does.
+          const timer = setTimeout(() => {
+            timers.current.delete(timer);
+            drop(mine.id);
+          }, PENDING_MS);
+          timers.current.add(timer);
+          return;
+        }
+        const alive = latest.current.calls.some((call) => call.id === mine.id);
+        drop(mine.id);
+        if (alive) {
+          setFailure({ ...mine, text: notice[0] });
+        }
+      });
+      return;
+    }
     const target = action ? now.station.find((one) => one.action === action)!.entityId : now.entityId;
     const service = action ? (running ? 'turn_off' : 'turn_on') : SERVICE_OF[pressed as ButtonKind];
     console.debug(

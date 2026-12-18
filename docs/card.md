@@ -177,7 +177,8 @@ the sheet is open, as it does while the rows are on screen.
   vacuum is busy: tap again. A mode changed in the app that changes no value
   shows at the next change the card sees.
 - The passes of a vacuum that does not keep them (it takes them with each clean)
-  are not shown: they come with the choice of rooms and zones.
+  are not shown: a clean of chosen rooms from the card cleans each room once on
+  such a vacuum.
 - A choice waits (a ring turns in its row, with the new value) until the
   vacuum's value changes, at most 10 seconds after the vacuum answered. While it
   waits, the other rows, Clean, Resume and the Dock's buttons are off; Pause and
@@ -199,6 +200,38 @@ the sheet is open, as it does while the rows are on screen.
   regular mode, as the app does, so that a mode comes back with them. The card
   keeps them in memory only.
 - A vacuum whose settings cannot be changed shows the rows as values only.
+
+#### Choosing rooms
+
+While the vacuum is docked or idle, "What to clean" at the top of the Clean
+section (on a phone in the Clean section under the buttons) offers **Whole
+home** and **Rooms**. With Whole home the map is the core integration's alone.
+In Rooms:
+
+- the names of the rooms stand on the map, and the line "Tap rooms to choose
+  them" over its corner. A tap inside a room, or on its name, chooses it; a
+  second tap takes it back. A tap on an obstacle's pin still opens its photo.
+  With the keyboard, Tab reaches each room's name and Enter or Space chooses it.
+- A chosen room has a check before its name, and the other rooms dim. The order
+  of the taps does not count, as in the Roborock app, which sends the same
+  command: the vacuum cleans the rooms in its own order.
+- Clean names what it cleans: "Clean: Bedroom, Living room", from three rooms
+  "Clean: 3 rooms". With no room chosen it reads "Choose rooms" and is off.
+- A tap on Clean sends the rooms through the integration
+  (`roborock_dashboard/control`, `app_segment_clean`) with the passes shown in
+  the settings, where the vacuum takes passes with a room clean; otherwise, and
+  in Vac followed by Mop, each room is cleaned once.
+- When the map changes (another floor), the choice is cleared and Rooms stays.
+  If the rooms changed since you chose them, the card says "The map changed.
+  Choose the rooms again." and sends nothing.
+- While the integration has no rooms of the map (a rotated map, or no map
+  data yet), Rooms is off with the line "The rooms of the map are not known
+  yet".
+- In Customize, on a vacuum that cleans each room with its own settings, the
+  card does not start a room clean and says so: choose another mode first.
+
+The card asks the integration for the rooms of the map only when they change; it
+asks the vacuum nothing for them. Zones come in a later version.
 
 ### Warnings
 
@@ -846,5 +879,5 @@ Features arrive in later versions. Planned, not available yet:
 
 - reset buttons for the parts (from the core integration) and more statistics;
 - the cleaning settings on a phone;
-- later, more controls (rooms and zones, with their passes), each as its own
-  reviewed step.
+- later, more controls (zones, and the cleaning order of the rooms), each as its
+  own reviewed step.
