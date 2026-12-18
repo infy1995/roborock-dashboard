@@ -724,6 +724,21 @@ are the rules of the controls, which the pull requests that add them keep; where
   version and the ids, and the passes only where the live payload says the
   rooms take them (`rooms_take_passes`) and the mode is not vac then mop;
   otherwise 1.
+- **The rooms of a running room clean** (the board `now-cleaning-rooms-wide`;
+  `TaskRoomLayer` of `ui/room-choice.tsx`): while the live payload has
+  `task_rooms` (only during a room clean, also paused) and the grid of the live
+  version is there, the map dims the rooms not in it with the same dim canvas
+  as the choice (`RoomDim`, one block for both), and rings one of them: the
+  room whose name in `rooms` equals the state of core's `current_room` sensor
+  (`ringRoom` of `data/map-rooms.ts`). No ring when the sensor has no name,
+  when two rooms of the map have that name or when it is not a room of the
+  clean; the hint then drops the ring's words. The ring is an outline of the
+  room's cells (`roomOutline`), drawn with a stroke that keeps its width at
+  every zoom. It is read-only: no names, no focus, no tap (pins keep theirs).
+  The choice in Rooms wins over it while both could show (the choice is only
+  offered with Clean, so this holds only for a moment, while core's state and
+  the live payload disagree). Its words are
+  logged on change, without names or ids.
 
 ## Checking
 

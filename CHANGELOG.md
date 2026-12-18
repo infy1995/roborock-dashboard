@@ -36,6 +36,11 @@ changes bump the minor version.
   with your passes where the vacuum takes passes with a room clean. The order of
   the taps does not count, as in the Roborock app, which sends the same command.
   A change of the map or of its rooms clears the choice.
+- **A room clean shows its rooms on the map.** While the vacuum cleans chosen
+  rooms, also a clean started in the Roborock app, Now's map dims the other
+  rooms and rings the room the vacuum is in, as the core Roborock
+  integration's current room sensor names it. Nothing dims for a whole-home,
+  zone or spot clean.
 
 ## [0.10.0] - 2026-12-14
 

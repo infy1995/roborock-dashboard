@@ -887,6 +887,27 @@ dt {
   image-rendering: pixelated;
   pointer-events: none;
 }
+/* The room the robot is in during a room clean (room-choice.tsx: TaskRoomLayer):
+   its outline in the primary colour over a dark halo, as now-cleaning-rooms-wide
+   rings it, the same width at every size of the map. */
+.map-room-ring {
+  overflow: visible;
+  pointer-events: none;
+}
+.map-room-ring path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: square;
+  stroke-linejoin: round;
+}
+.map-room-ring-halo {
+  stroke: color-mix(in srgb, var(--primary-color) 25%, #000);
+  stroke-width: 7px;
+}
+.map-room-ring-line {
+  stroke: var(--primary-color);
+  stroke-width: 3px;
+}
 /* A name is at most --name-width wide (room-choice.tsx: nameWidths keeps it from
    the next name on its line) and cut with an ellipsis; its label is whole. */
 .map-room {

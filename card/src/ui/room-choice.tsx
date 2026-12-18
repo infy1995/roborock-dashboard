@@ -3,12 +3,14 @@
 // chosen by a tap inside it (a tap that hits no pin, ui/map-picture.tsx) or by
 // its name on the map, which is a button (Tab, Enter or Space). The order of the
 // taps does not count, as in the Roborock app, which sends the same command: a
-// chosen room has a check, never a number.
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+// chosen room has a check, never a number. While a room clean runs, its rooms
+// stand out on the map the same way, read-only (`TaskRoomLayer`).
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { CleanTarget } from '../data/controls';
 import {
   dimMask,
   roomAt,
+  roomOutline,
   roomsCall,
   type MapRoomsState,
   type RoomGrid,
@@ -244,6 +246,63 @@ export function nameWidths(
 }
 
 /**
+ * The rooms of the grid that are not `bright` dimmed while some are, over the
+ * map picture (a canvas of one pixel per cell, stretched over it). Shared by the
+ * room choice and the rooms of a running clean.
+ */
+function RoomDim({ grid, bright }: { grid: RoomGrid; bright: readonly number[] }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const shown = bright.join(' ');
+  useLayoutEffect(() => {
+    const context = canvas.current?.getContext('2d');
+    if (!context) {
+      return;
+    }
+    const { width, height } = grid.payload;
+    const pixels = context.createImageData(width, height);
+    dimMask(grid.cells, new Set(bright), pixels.data);
+    context.putImageData(pixels, 0, 0);
+  }, [grid, shown]);
+  return (
+    <canvas
+      ref={canvas}
+      class="map map-rooms-dim"
+      width={grid.payload.width}
+      height={grid.payload.height}
+      aria-hidden="true"
+    />
+  );
+}
+
+/**
+ * The rooms of a room clean that runs over the map, read-only: the other rooms
+ * dimmed (`RoomDim`, as the room choice dims the rooms not chosen) and the room
+ * the robot is in ringed in the primary colour, when it is one of them (`ring`).
+ * No names, nothing to focus or tap.
+ */
+export function TaskRoomLayer({ grid, rooms, ring }: { grid: RoomGrid; rooms: readonly number[]; ring: number | null }) {
+  const outline = useMemo(() => (ring === null ? '' : roomOutline(grid, ring)), [grid, ring]);
+  const { width, height } = grid.payload;
+  return (
+    <>
+      <RoomDim grid={grid} bright={rooms} />
+      {outline && (
+        <svg
+          class="map map-room-ring"
+          data-room={ring}
+          viewBox={`0 0 ${width} ${height}`}
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path class="map-room-ring-halo" d={outline} />
+          <path class="map-room-ring-line" d={outline} />
+        </svg>
+      )}
+    </>
+  );
+}
+
+/**
  * The rooms over the map in Rooms: the others dimmed while some are chosen, and
  * the name of each room where the integration places it, a button that adds or
  * removes it (a check before the name of a chosen one), cut with an ellipsis
@@ -262,18 +321,6 @@ export function RoomLayer({
   t: Translate;
 }) {
   const { grid, chosen } = choice;
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const shown = chosen.join(' ');
-  useLayoutEffect(() => {
-    const context = canvas.current?.getContext('2d');
-    if (!grid || !context) {
-      return;
-    }
-    const { width, height } = grid.payload;
-    const pixels = context.createImageData(width, height);
-    dimMask(grid.cells, new Set(chosen), pixels.data);
-    context.putImageData(pixels, 0, 0);
-  }, [grid, shown]);
   if (!grid) {
     return null;
   }
@@ -283,13 +330,7 @@ export function RoomLayer({
     : null;
   return (
     <>
-      <canvas
-        ref={canvas}
-        class="map map-rooms-dim"
-        width={grid.payload.width}
-        height={grid.payload.height}
-        aria-hidden="true"
-      />
+      <RoomDim grid={grid} bright={chosen} />
       {grid.payload.labels.map(({ id, x, y }) => {
         const on = chosen.includes(id);
         const name = roomName(id, choice.names, t)!;

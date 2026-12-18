@@ -12,7 +12,8 @@ import { MapPicture } from '../../ui/map-picture';
 import { NoMapLine } from '../../ui/no-map-line';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { DETAILS_FLOOR as FLOOR, fitMap, PanelLayout, px, sceneLine } from '../../ui/panel-layout';
-import { RoomLayer, tapRoom } from '../../ui/room-choice';
+import { ringRoom } from '../../data/map-rooms';
+import { RoomLayer, tapRoom, TaskRoomLayer } from '../../ui/room-choice';
 import { sayOnChange } from '../../ui/said';
 import { forClean, type StickMemory, useStickToEnd } from '../../ui/stick';
 import { useObstacleView } from '../../ui/use-obstacle-view';
@@ -197,6 +198,17 @@ function NowZones(
   const controls = data.controls;
   const choosing =
     controls && controls.buttons.main?.kind === 'clean' && controls.rooms.area === 'rooms' ? controls : null;
+  // While a room clean runs, its rooms stand out on the map, read-only, on the
+  // grid of the same map (the integration gives them only for it).
+  const taskRooms = live.task_rooms ?? [];
+  const taskGrid = !choosing && taskRooms.length > 0 ? (controls?.rooms.grid ?? null) : null;
+  const ring = taskGrid ? ringRoom(taskRooms, live.rooms, data.facts.currentRoom) : null;
+  const taskSaid = !taskGrid
+    ? 'none'
+    : `${taskRooms.length}, ring: ${ring!.room !== null ? 'the room the robot is in' : `none (${ring!.why})`}`;
+  useEffect(() => {
+    sayOnChange(data.photoChanges, 'roborock-dashboard-card: the rooms of the clean on the map: %s', taskSaid);
+  }, [taskSaid, data.photoChanges]);
   const roomsOverlay: typeof overlay = choosing
     ? (place) => (
         <>
@@ -204,7 +216,14 @@ function NowZones(
           {overlay?.(place)}
         </>
       )
-    : overlay;
+    : taskGrid
+      ? (place) => (
+          <>
+            <TaskRoomLayer grid={taskGrid} rooms={taskRooms} ring={ring!.room} />
+            {overlay?.(place)}
+          </>
+        )
+      : overlay;
   const picture = data.mapPicture(live.map_entity);
   const failed = picture !== null && picture !== 'held' && data.failedPictures.has(picture.url);
   const noMap = picture === null || failed;
@@ -282,7 +301,13 @@ function NowZones(
                   }
                 : undefined
             }
-            hint={choosing?.rooms.grid ? t('rooms.hint') : undefined}
+            hint={
+              choosing?.rooms.grid
+                ? t('rooms.hint')
+                : taskGrid
+                  ? t(ring!.room !== null ? 'rooms.task_hint_ring' : 'rooms.task_hint')
+                  : undefined
+            }
             onHidden={onHidden}
             onFailed={() => setFailed((count) => count + 1)}
             t={t}

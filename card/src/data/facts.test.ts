@@ -114,7 +114,17 @@ describe('vacuum facts', () => {
         { key: 'strainer', percent: 100, used: null, life: 150, left: 1, text: null, overdue: false },
       ],
       totals: { count: '<321>', area: '4567 m²', time: '89 h', hours: 89 },
+      currentRoom: null,
     });
+  });
+
+  it("takes the room the robot is in from core's sensor of it, its state being the name", () => {
+    expect(facts([['current_room', 'Living room']]).currentRoom).toBe('Living room');
+    for (const state of ['unknown', 'unavailable', ' ']) {
+      expect(facts([['current_room', state]]).currentRoom).toBeNull();
+    }
+    // Only the vacuum's own sensor.
+    expect(facts([['current_room', 'Kitchen', undefined, 'other']]).currentRoom).toBeNull();
   });
 
   it('has nothing without the values', () => {

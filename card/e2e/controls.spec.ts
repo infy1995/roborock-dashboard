@@ -258,3 +258,49 @@ test('a tap inside a room chooses it, a tap on a pin still opens its photo', { t
   await expect(card.locator('dialog.media-viewer')).toBeVisible();
   await expect(card.locator('.map-room[aria-pressed="true"]')).toHaveCount(1);
 });
+
+// The rooms of a room clean that runs: that the dimming and the ring are drawn
+// over the picture itself, at its size and place, needs a real browser. Which
+// rooms dim and which is ringed is in the unit tests (src/panels/now/now.test.tsx).
+test('a room clean dims the other rooms on the map and rings the room the robot is in', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const card = await openDemo(page, { state: 'cleaning-rooms', view: 'panel' });
+  await loadedMap(card);
+  const dim = card.locator('canvas.map-rooms-dim');
+  const ring = card.locator('svg.map-room-ring');
+  await expect(dim).toBeVisible();
+  await expect(ring).toBeVisible();
+  await expect(card.locator('.map-hint')).toHaveText('The rooms of this clean; the ring is the room cleaned now; read-only');
+  await expect(card.locator('.map-room')).toHaveCount(0);
+  const drawing = await card.evaluate((host) => {
+    const root = host.shadowRoot!;
+    const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();
+    const canvas = root.querySelector<HTMLCanvasElement>('canvas.map-rooms-dim')!;
+    const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+    const dimmed = pixels.filter((value, index) => index % 4 === 3 && value > 0).length;
+    const line = root.querySelector<SVGPathElement>('.map-room-ring-line')!;
+    return {
+      img: box('img.map').toJSON() as DOMRect,
+      dim: box('canvas.map-rooms-dim').toJSON() as DOMRect,
+      ring: box('svg.map-room-ring').toJSON() as DOMRect,
+      path: line.getBoundingClientRect().toJSON() as DOMRect,
+      stroke: getComputedStyle(line).strokeWidth,
+      dimmed,
+      cells: canvas.width * canvas.height,
+    };
+  });
+  // The dimming and the ring lie exactly over the picture.
+  for (const layer of [drawing.dim, drawing.ring]) {
+    for (const side of ['x', 'y', 'width', 'height'] as const) {
+      expect(Math.abs(layer[side] - drawing.img[side]), side).toBeLessThanOrEqual(1);
+    }
+  }
+  // Some cells are dimmed, not all; the ring is inside the picture and a few
+  // pixels wide whatever the size of the map.
+  expect(drawing.dimmed).toBeGreaterThan(0);
+  expect(drawing.dimmed).toBeLessThan(drawing.cells);
+  expect(drawing.path.width).toBeGreaterThan(10);
+  expect(drawing.path.x).toBeGreaterThanOrEqual(drawing.img.x);
+  expect(drawing.path.x + drawing.path.width).toBeLessThanOrEqual(drawing.img.x + drawing.img.width);
+  expect(drawing.stroke).toBe('3px');
+});

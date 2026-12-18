@@ -50,6 +50,12 @@ export interface VacuumFacts {
   parts: Part[];
   /** The time also in whole hours, from one hour on. */
   totals: { count: string | null; area: string | null; time: string | null; hours: number | null };
+  /**
+   * The name of the room the robot is in, as core's sensor of it says (the
+   * robot's position on the map core fetched last, late by a map refresh); null
+   * without one.
+   */
+  currentRoom: string | null;
 }
 
 const KEYS = [
@@ -328,6 +334,11 @@ export function vacuumFacts(hass: Hass, entityId: string): VacuumFacts {
     .map((id) => hass.states[id])
     .find((entity) => entity?.attributes.device_class === 'battery_charging');
   const charging = charger?.state === 'on' ? true : charger?.state === 'off' ? false : null;
+  // The state of core's sensor is the room's name itself (an enum of the names).
+  const roomId = found?.ids.get('current_room');
+  const roomState = roomId ? hass.states[roomId]?.state : undefined;
+  const currentRoom =
+    roomState?.trim() && roomState !== 'unknown' && roomState !== 'unavailable' ? roomState : null;
   return {
     progress: words('clean_percent'),
     progressValue: number('clean_percent'),
@@ -342,5 +353,6 @@ export function vacuumFacts(hass: Hass, entityId: string): VacuumFacts {
       time: words('total_cleaning_time'),
       hours: wholeHours(values.get('total_cleaning_time')),
     },
+    currentRoom,
   };
 }

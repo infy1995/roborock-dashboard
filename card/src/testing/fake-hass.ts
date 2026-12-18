@@ -110,6 +110,7 @@ export function noFacts(): VacuumFacts {
     warnings: [],
     parts: [],
     totals: { count: null, area: null, time: null, hours: null },
+    currentRoom: null,
   };
 }
 

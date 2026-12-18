@@ -96,6 +96,65 @@ export function dimMask(cells: Uint8Array, chosen: ReadonlySet<number>, into: Ui
 }
 
 /**
+ * The outline of a room on the grid as an SVG path in cells (the grid's own
+ * units, top row first): every edge between a cell of the room and one that is
+ * not, the edges of a row or a column joined. Empty for a room without cells.
+ */
+export function roomOutline(grid: RoomGrid, id: number): string {
+  const { width, height } = grid.payload;
+  const inside = (x: number, y: number) =>
+    x >= 0 && x < width && y >= 0 && y < height && grid.cells[y * width + x] === id;
+  const parts: string[] = [];
+  // The edges above each row (and below the last), then left of each column.
+  for (let y = 0; y <= height; y++) {
+    let from = -1;
+    for (let x = 0; x <= width; x++) {
+      const edge = x < width && inside(x, y) !== inside(x, y - 1);
+      if (edge && from < 0) {
+        from = x;
+      } else if (!edge && from >= 0) {
+        parts.push(`M${from} ${y}H${x}`);
+        from = -1;
+      }
+    }
+  }
+  for (let x = 0; x <= width; x++) {
+    let from = -1;
+    for (let y = 0; y <= height; y++) {
+      const edge = y < height && inside(x, y) !== inside(x - 1, y);
+      if (edge && from < 0) {
+        from = y;
+      } else if (!edge && from >= 0) {
+        parts.push(`M${x} ${from}V${y}`);
+        from = -1;
+      }
+    }
+  }
+  return parts.join('');
+}
+
+/** The room of a running clean to ring, or why none is. */
+export type RingRoom = { room: number } | { room: null; why: 'no room' | 'not one room of the name' | 'not of the clean' };
+
+/**
+ * The room the robot is in, among the rooms of the clean, from the name core's
+ * sensor gives (it gives no number): the room whose name in `names` is that
+ * name, only when exactly one room of the map has it (a room renamed since, or
+ * two of one name, get none) and it is one of `task`.
+ */
+export function ringRoom(task: readonly number[], names: Record<string, string>, current: string | null): RingRoom {
+  if (!current) {
+    return { room: null, why: 'no room' };
+  }
+  const named = Object.keys(names).filter((id) => names[id] === current);
+  if (named.length !== 1) {
+    return { room: null, why: 'not one room of the name' };
+  }
+  const room = Number(named[0]);
+  return task.includes(room) ? { room } : { room: null, why: 'not of the clean' };
+}
+
+/**
  * The control that cleans the chosen rooms of this grid: the map's flag, the
  * grid's version, the rooms as chosen (the order of the taps, which does not
  * count, as in the Roborock app) and the robot's live passes where its room

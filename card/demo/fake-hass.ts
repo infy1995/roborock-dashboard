@@ -81,7 +81,18 @@ export const SCENARIOS = {
   'settings-readonly': 'Cleaning settings that cannot be changed',
   'settings-fails': 'Cleaning settings: the vacuum does not take them',
   'settings-cleaning': 'Cleaning settings during a clean',
+  'cleaning-rooms': 'Cleaning rooms: the rooms of the clean on the map',
 };
+
+/**
+ * The rooms of the recorded room clean (Bedroom, Living room, Hallway) and the
+ * room core's sensor puts the robot in: the simulated vacuum sends no list of the
+ * task's rooms in its map and core makes no such sensor of it, so the state
+ * `cleaning-rooms` adds both.
+ */
+const TASK_ROOMS = ['Bedroom', 'Living room', 'Hallway'];
+const ROBOT_ROOM = 'Hallway';
+const CURRENT_ROOM = 'sensor.demo_robot_current_room';
 export type Scenario = keyof typeof SCENARIOS;
 
 /** How long an answer takes, and how long a lost connection stays lost. */
@@ -915,6 +926,10 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           // The battery drops with each return, to show that the card asked again.
           const live = payload as LivePayload;
           payload = { ...live, battery: live.battery === null ? null : live.battery - returns, ...withSettings() };
+          if (scenario === 'cleaning-rooms') {
+            const ids = Object.keys(live.rooms).filter((id) => TASK_ROOMS.includes(live.rooms[id]));
+            payload = { ...(payload as LivePayload), task_rooms: ids.map(Number).sort((a, b) => a - b) };
+          }
         }
         callback(payload as T);
       };
@@ -987,6 +1002,13 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     const base = recorded
       ? { states: frame().states, entities: recorded.entities, devices: recorded.devices }
       : madeStates();
+    if (scenario === 'cleaning-rooms') {
+      base.entities = {
+        ...base.entities,
+        [CURRENT_ROOM]: { entity_id: CURRENT_ROOM, platform: 'roborock', device_id: 'demo', translation_key: 'current_room' },
+      };
+      base.states = { ...base.states, [CURRENT_ROOM]: { entity_id: CURRENT_ROOM, state: ROBOT_ROOM, attributes: {} } };
+    }
     const own = base.states[VACUUM];
     // A recording holds the dock's switches as they were; a tap changes the ones it touched.
     const touched = recorded

@@ -8,7 +8,9 @@ import {
   dimMask,
   gridOf,
   MAP_ROOMS,
+  ringRoom,
   roomAt,
+  roomOutline,
   roomsCall,
   roomsOf,
   useMapRooms,
@@ -19,6 +21,40 @@ import type { CleaningPayload, MapRoomsPayload } from './types';
 
 const example = commands.answers.map_rooms.example as MapRoomsPayload;
 const grid = gridOf(example)!;
+
+describe('the rooms of a running clean', () => {
+  /** A grid of `cells` (top row first), `width` cells wide. */
+  const of = (width: number, cells: number[]): RoomGrid => ({
+    payload: { ...example, width, height: cells.length / width },
+    cells: Uint8Array.from(cells),
+  });
+
+  it('outlines a room along the edges of its cells, each row and column of edges joined', () => {
+    // Room 1 is an L: two cells on top, one below the first.
+    const outline = roomOutline(of(3, [1, 1, 2, 1, 0, 2]), 1);
+    expect(outline).toBe('M0 0H2' + 'M1 1H2' + 'M0 2H1' + 'M0 0V2' + 'M1 1V2' + 'M2 0V1');
+    // A room the grid does not have has no outline.
+    expect(roomOutline(of(3, [1, 1, 2, 1, 0, 2]), 5)).toBe('');
+    // The grid's edge closes a room that reaches it.
+    expect(roomOutline(of(1, [3]), 3)).toBe('M0 0H1M0 1H1M0 0V1M1 0V1');
+  });
+
+  const NAMES = { '1': 'Bedroom', '2': 'Living room', '3': 'Hallway' };
+
+  it("rings the room of the clean whose name is the one of core's sensor", () => {
+    expect(ringRoom([1, 3], NAMES, 'Hallway')).toEqual({ room: 3 });
+  });
+
+  it.each([
+    ['no name', null, NAMES, 'no room'],
+    ['an empty name', '', NAMES, 'no room'],
+    ['a name no room has (renamed)', 'Office', NAMES, 'not one room of the name'],
+    ['a name two rooms have', 'Hallway', { ...NAMES, '2': 'Hallway' }, 'not one room of the name'],
+    ['a room that is not of the clean', 'Living room', NAMES, 'not of the clean'],
+  ])('rings none for %s', (_, current, names, why) => {
+    expect(ringRoom([1, 3], names, current)).toEqual({ room: null, why });
+  });
+});
 
 describe('the cells of the grid', () => {
   it('reads runs of a letter and its count, across the end of a line', () => {

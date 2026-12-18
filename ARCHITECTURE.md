@@ -373,8 +373,10 @@ are always of the grid's map. They are given only while core's status says a
 room clean runs (`in_cleaning` 3, paused or recharging included: the block may
 linger after the clean and says nothing of the kind of clean), sorted, without
 the rooms the grid lacks; null otherwise (`Task rooms of` in the log, on
-change). The card dims the other rooms of the map with them
-(`card/src/ui/room-choice.tsx`).
+change). The card dims the other rooms of the map with them and rings the
+room whose name equals the state of core's `current_room` sensor
+(`TaskRoomLayer` of `card/src/ui/room-choice.tsx`, `ringRoom` of
+`card/src/data/map-rooms.ts`, the sensor read in `card/src/data/facts.ts`).
 
 Reads go directly through core's library (`properties_api.command.send`, which
 returns the device's answer), not through the service `vacuum.send_command`,
