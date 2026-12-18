@@ -92,7 +92,7 @@ export function fakeHass(overrides: Partial<Hass> = {}): Hass {
     config: { components: ['roborock_dashboard'] },
     language: 'en',
     formatEntityState: ({ state }) => state.charAt(0).toUpperCase() + state.slice(1),
-    callWS: vi.fn() as Hass['callWS'],
+    callWS: vi.fn(() => Promise.resolve({ code: 'ok' })) as Hass['callWS'],
     callService: vi.fn(() => Promise.resolve()) as Hass['callService'],
     connection: fakeConnection().connection,
     ...overrides,

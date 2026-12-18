@@ -1,6 +1,6 @@
 """Fake core coordinator, status trait and properties API for the live tests."""
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
@@ -77,9 +77,19 @@ class FakeCoordinator:
         self.unsubscribed = 0
         # How often a refresh was asked for (core's read-back after a control).
         self.refreshes = 0
+        # How often core's own refresh was run (a client's state refresh), and
+        # what it does as it runs (a held read, a new state, a failure).
+        self.full_refreshes = 0
+        self.on_refresh: Callable[[], Awaitable[None]] | None = None
 
     async def async_request_refresh(self) -> None:
         self.refreshes += 1
+
+    async def async_refresh(self) -> None:
+        """Core's ``async_refresh``: counted; ``on_refresh`` may hold or change it."""
+        self.full_refreshes += 1
+        if self.on_refresh is not None:
+            await self.on_refresh()
 
     def async_add_listener(
         self, update_callback: Callable[[], None], context: Any = None

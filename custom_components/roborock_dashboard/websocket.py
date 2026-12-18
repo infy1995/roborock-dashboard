@@ -51,6 +51,7 @@ COMMAND_RECORD_MAP = "roborock_dashboard/record_map"
 COMMAND_CONTROL = "roborock_dashboard/control"
 COMMAND_READ_CLEANING = "roborock_dashboard/read_cleaning"
 COMMAND_MAP_ROOMS = "roborock_dashboard/map_rooms"
+COMMAND_REFRESH = "roborock_dashboard/refresh"
 
 DEFAULT_HISTORY_LIMIT = 50
 ERR_UNAVAILABLE = "unavailable"
@@ -782,6 +783,32 @@ async def ws_map_rooms(
         connection.send_result(msg["id"], map_rooms_payload(manager.map_rooms))
 
 
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): COMMAND_REFRESH,
+        probatio.Required("entity_id"): cv.entity_id,
+    }
+)
+@websocket_api.async_response
+async def ws_refresh(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Run core's refresh of the vacuum once, a few seconds after a call of the card.
+
+    Not a write and not a request of ours: core's own poll, brought forward, at
+    most once per vacuum every ``STATE_REFRESH_SPACING_SECONDS``. The answer is
+    a code only: ``ok``, ``busy`` or ``unavailable``.
+    """
+    manager = _find_manager(hass, msg["entity_id"])
+    if manager is None:
+        _LOGGER.debug("refresh of %s: no vacuum found", msg["entity_id"])
+        connection.send_result(msg["id"], {"code": "unavailable"})
+        return
+    connection.send_result(msg["id"], {"code": await manager.async_refresh_state()})
+
+
 @callback
 def async_register_commands(hass: HomeAssistant) -> None:
     """Register the commands (once per Home Assistant start)."""
@@ -794,3 +821,4 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_control)
     websocket_api.async_register_command(hass, ws_read_cleaning)
     websocket_api.async_register_command(hass, ws_map_rooms)
+    websocket_api.async_register_command(hass, ws_refresh)

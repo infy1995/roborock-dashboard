@@ -14,7 +14,7 @@ import {
   SUBSCRIBE_LIVE,
   SUBSCRIBE_PHOTOS,
 } from '../src/data/client';
-import { CONTROL } from '../src/data/controls';
+import { CONTROL, REFRESH } from '../src/data/controls';
 import { MAP_ROOMS } from '../src/data/map-rooms';
 import type { Hass, HassConnection, HassEntity } from '../src/data/hass';
 import { READ_CLEANING } from '../src/data/settings';
@@ -1077,6 +1077,11 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           }
           if (type === READ_CLEANING) {
             return readCleaning() as T;
+          }
+          if (type === REFRESH) {
+            // Core's refresh of the state: the demo's state moves by its own script.
+            report(`answered ${type}`);
+            return { code: 'ok' } as T;
           }
           if (type === MAP_ROOMS && !recorded) {
             // The made states have no grid of their picture.
