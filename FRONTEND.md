@@ -682,6 +682,22 @@ are the rules of the controls, which the pull requests that add them keep; where
 - **Where the section stops.** In an error the section shows the rows dimmed
   above its note; while the vacuum is unavailable or has no state, nothing,
   rows included, whatever settings are still held, and no read.
+- **Choosing rooms** (to come; the boards' `now-rooms-states-wide` and
+  `now-docked-*`): What to clean offers Whole home and Rooms (Zones comes with
+  zone editing). With Whole home the map is core's alone: no room names, no
+  room to focus or tap. In Rooms the names stand on the map and each room is a
+  control there (Tab, Enter or Space, its name as its label, the ring of a
+  focused pin); a tap that hits no pin goes to the room under it, a tap on a
+  pin still opens its photo. A tap adds a room or removes it, and the rest
+  renumber. With none chosen no room is dimmed, the hint says "Tap a room to
+  add it" and Clean is disabled as "Choose rooms"; with some chosen the other
+  rooms dim, a chosen room has its number on a robot with ordered room cleans
+  (the hint adds "the number is the order") and a check on another ("Tap rooms
+  to choose them"), and Clean names up to two rooms and counts three or more
+  ("Clean: 3 rooms"). A change of the map clears the choice and stays in Rooms.
+  While the rooms of the map are not known Rooms is dimmed (`aria-disabled`)
+  with the line "The rooms of the map are not known yet". There is no list or
+  chip of rooms beside the map.
 
 ## Checking
 

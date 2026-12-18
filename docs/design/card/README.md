@@ -113,10 +113,13 @@ the card does not have them yet, so a comparison skips them:
   spot clean. The ring is the robot's position, while the state pill names the
   room of the clean's current step, so the two may differ;
 - the room choice on the map: `now-docked-wide`, `now-docked-medium`,
-  `now-docked-cramped-medium`, `now-docked-phone`;
+  `now-docked-cramped-medium`, `now-docked-phone`, and its states in
+  `now-rooms-states-wide`;
 - the zones on the map with Add zone: `now-docked-zones-wide`; on a phone the
   zones drawn read-only with Edit zones in `now-docked-zones-phone`, and the
-  editing full screen in `now-zones-fullscreen-phone`;
+  editing full screen in `now-zones-fullscreen-phone`; until then What to
+  clean offers Whole home and Rooms only, while the boards draw Zones as its
+  third option;
 - the station buttons of the Dock section (Empty the bin, Wash the mop, Stop
   drying): every `now-docked-*` board;
 - with the later controls: on a phone, What to clean below the action row
@@ -225,7 +228,19 @@ redraws a board only for a state it adds.
   every width, and the room names stand on the map, never in a list beside it.
   Each room on the map is also reached with Tab and chosen with Enter or Space,
   so the map is the one place to choose rooms. Where the robot cleans rooms in a chosen order, each chosen room
-  gets its number, otherwise the chosen rooms are only marked. Zones draws the zones on the map in its
+  gets its number, otherwise the chosen rooms are only marked. The states
+  are on `now-rooms-states-wide`: with Whole home chosen the map is core's
+  alone, without room names and without rooms to focus or tap; Rooms with
+  none chosen dims no room, says "Tap a room to add it" and has Clean
+  disabled as "Choose rooms"; with some chosen the other rooms dim, a chosen
+  room has its number (a robot with ordered room cleans; "Tap a room to add
+  it; the number is the order") or a check (a robot without them; "Tap rooms
+  to choose them"), and Clean names up to two rooms ("Clean: Bedroom, Living
+  room") and counts three or more ("Clean: 3 rooms"); a room reached with
+  Tab has the ring of a focused pin around its name. A change of the map
+  clears the choice and stays in Rooms with none chosen. While the rooms of
+  the map are not known (no grid of it, or it is still being read) Rooms is
+  dimmed with the line "The rooms of the map are not known yet". Zones draws the zones on the map in its
   place on wide and medium screens (`now-docked-zones-wide`); on a phone the
   map in the tab shows them read-only with Edit zones, which opens the map full
   screen to draw them (`now-zones-fullscreen-phone`).
@@ -285,6 +300,7 @@ guard.
 | [now-settings-wide](now-settings-wide.html) | Now, the settings choice, wide and medium | 1440 wide | none for the guard (a board of many states); compared by hand with `settings` (made: a vacuum like the Saros, Vac & Mop), panel, its rows opened one by one; the other states by choices there and `settings-unknown`, `settings-readonly`, `settings-fails` (during a clean); the running rows `settings-cleaning` (the recorded clean, whose simulated vacuum has its own settings) | now |
 | [now-zones-fullscreen-phone](now-zones-fullscreen-phone.html) | Zones, full screen on a phone | 390×844 | none | later |
 | [now-controls-states-wide](now-controls-states-wide.html) | Now, the states of the controls | 1440 wide | none | later |
+| [now-rooms-states-wide](now-rooms-states-wide.html) | Now, choosing rooms | 1440 wide | none | later |
 | [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | now |
 | [history-wide-cramped](history-wide-cramped.html) | History, three columns in a low window | 1440×644 | `past-map`, panel, History tab (a window 700 px high) | now |
 | [history-wide-no-map](history-wide-no-map.html) | History, a clean without a map | 1440×900 | `no-map`, panel, History tab | now |
