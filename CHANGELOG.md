@@ -9,73 +9,64 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-19
+
 ### Added
 
-- **Rooms not chosen are shown desaturated, not covered by a dark layer.** On
-  the map, the rooms you did not choose, or that the clean does not cover, lose
-  their colour and darken a little, so the vacuum and its trail stay visible.
-- **The state shows the room being cleaned**, also while paused, as in
-  "Cleaning · Kitchen" or "Paused · Kitchen": the
-  room of the clean's current step, the same that "This clean" names. A zone clean
-  and a paused return after the clean ended show no room.
-- **Start, pause, resume and send the vacuum to the dock from the card.** The
-  Clean section of Now has the buttons, which call the core Roborock
-  integration's own vacuum services only when you tap them; nothing is sent by
-  an update or a reconnect. While a clean runs or is paused, "End and go to the
-  dock" ends it. The card option `controls: false` hides every control.
-- **Empty the bin, wash the mop and dry the mop from the card.** The Dock
-  section of Now has a button for each action where the core Roborock
-  integration has the dock's switch, while the robot rests on its dock. It turns
-  that switch on when you tap it, and the button becomes "Stop emptying",
-  "Stop washing" or "Stop drying" while the dock does it. The time left of drying
-  shows while the dock dries.
-- **Choose the cleaning mode, suction, water, route and passes from the card**,
-  as the Roborock app offers them for your vacuum, also during a clean, in a
-  sheet on a phone. A choice applies at once. On a vacuum with Vac followed by Mop the card asks the vacuum
-  for its mode while the settings are shown. The mop water of a room now reads
-  like the settings, for example "low, 5".
-- **Choose rooms on the map and clean them from the card.** In Rooms, tap the
-  rooms on Now's map (or reach their names with Tab), and Clean cleans them,
-  with your passes where the vacuum takes passes with a room clean. The order of
-  the taps does not count, as in the Roborock app, which sends the same command.
-  A change of the map or of its rooms clears the choice.
-- **A room clean shows its rooms on the map.** While the vacuum cleans chosen
-  rooms, Now's map dims the rooms that are not among those the robot reports
-  for the clean and rings the room the vacuum is in, as the core Roborock
-  integration's current room sensor names it: a white line over a dark edge
-  along the room's outside, no ring round furniture enclosed in the room.
-  Nothing dims for a whole-home,
-  zone or spot clean, with the card option `controls: false`, or while the
-  rooms of the map are not known; there is no ring while the sensor has no
-  name or when two rooms of the map share it.
-- **Room names are always shown on Now's map, in the middle of their rooms.**
-  The names no longer wait for Rooms: they stand on the map in Whole home and
-  during a clean too (not with the card option `controls: false`), where they
-  can be read but not tapped, and in Rooms they are the buttons that choose a
-  room. A name now stands at the point of its room farthest from its edges, not
-  at the edge of an L-shaped room, and moves aside from an obstacle's pin where
-  there is room.
-- **The rooms you chose stay marked while the clean starts.** After Clean in
-  Rooms they stand on the map as the rooms of the clean until the vacuum's own
-  come with the next map, and go if the clean is refused or never starts.
-- **Draw zones on the map and clean them from the card.** In Zones, drag on
-  Now's map to draw up to five zones, resize them by a corner and remove them
-  with ×; on a phone, Edit zones opens the map full screen. Each zone shows its
-  size, a zone too small or over no room is marked before anything is sent, and
-  Clean cleans the zones with your passes. A change of the map or of its rooms
-  clears the zones.
+- **Control the vacuum from the card.** The Clean section of Now has Start,
+  Pause, Resume and To the dock, and "End and go to the dock" while a clean runs
+  or is paused. They use the core Roborock integration's own vacuum services,
+  and only when you tap them; nothing is sent by an update or a reconnect. The
+  card option `controls: false` hides every control.
+- **Dock actions.** The Dock section of Now has Empty the bin, Wash the mop and
+  Dry the mop where the core Roborock integration has the dock's switch, while
+  the robot rests on its dock. The button becomes "Stop emptying", "Stop
+  washing" or "Stop drying" while the dock does it, and the time left of drying
+  shows.
+- **Cleaning settings.** Choose the cleaning mode, suction, water, route and
+  passes, as the Roborock app offers them for your vacuum, also during a clean
+  (in a sheet on a phone). A choice applies at once. The mop water of a room
+  now reads like the settings, for example "low, 5".
+- **Clean chosen rooms.** In Rooms, tap rooms on Now's map (or reach their names
+  with Tab) and Clean cleans them, with your passes where the vacuum takes
+  passes with a room clean. The order of the taps does not count, as in the
+  Roborock app. A change of the map or of its rooms clears the choice, and the
+  rooms you chose stay marked while the clean starts.
+- **Clean zones.** In Zones, drag on Now's map to draw up to five zones, resize
+  them by a corner and remove them with ×; on a phone, Edit zones opens the map
+  full screen. Each zone shows its size, a zone too small or over no room is
+  marked before anything is sent, and Clean cleans the zones with your passes.
+  A change of the map or of its rooms clears the zones.
+- **Room names on Now's map**, in the middle of their rooms, also in Whole home
+  and during a clean (not with `controls: false`). In Rooms they are the buttons
+  that choose a room. A name stands at the point of its room farthest from its
+  edges and moves aside from an obstacle's pin where there is room.
+- **A room clean shows its rooms on the map.** The rooms that are not part of
+  the clean are shown desaturated and a little darker, so the vacuum and its
+  trail stay visible, and the room the vacuum is in gets a white ring (from the
+  core Roborock integration's current room sensor; no ring while the sensor has
+  no name or when two rooms share it). Nothing is dimmed for a whole-home, zone
+  or spot clean, with `controls: false`, or while the rooms of the map are not
+  known. Rooms you did not choose in Rooms are shown the same way.
+- **The state names the room being cleaned**, also while paused, as in
+  "Cleaning · Kitchen" or "Paused · Kitchen". A zone clean and a paused return
+  after the clean ended show no room.
+
+Settings, rooms and zones are sent with the commands the Roborock app sends and
+were checked on a real Roborock Saros 10R only; on other models they are
+unverified live.
 
 ### Fixed
 
-- The steps and the map of a clean show as soon as it ends, as 0.10.0 promised,
-  not only after the robot finishes its work at the dock.
+- **The steps and the map of a clean show as soon as it ends**, as 0.10.0
+  promised, not only after the robot finishes its work at the dock.
 - **The map is read once more after a clean**, from about 20 seconds to a
   minute after the robot starts charging, so that it shows the robot on its
   dock rather than where the clean ended.
 - **The card shows the new state sooner after a tap.** About 5 seconds after
-  Clean, Pause, To the dock, an action of the dock or a clean of rooms or
-  zones, the card asks Home Assistant to read the vacuum once more instead of
-  waiting up to a minute.
+  Clean, Pause, To the dock, a dock action or a clean of rooms or zones, the
+  card asks Home Assistant to read the vacuum once more instead of waiting up
+  to a minute.
 
 ## [0.10.0] - 2026-12-14
 
