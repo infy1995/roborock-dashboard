@@ -135,6 +135,21 @@ def _runs(letters: bytes) -> str:
     )
 
 
+_CELL_RUN = re.compile(r"([a-zA-F])(\d*)")
+
+
+def cell_letters(cells: str) -> str:
+    """Return ``MapRooms.cells`` as one letter of ``ROOM_LETTERS`` for each cell.
+
+    Left to right, top to bottom, as the runs were made; the inverse of
+    ``_runs``.
+    """
+    return "".join(
+        letter * (int(count) if count else 1)
+        for letter, count in _CELL_RUN.findall(cells)
+    )
+
+
 def _middle(cell: int, size: int) -> float:
     """Return the middle of a cell as a fraction of ``size`` cells.
 

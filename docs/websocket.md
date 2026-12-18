@@ -11,8 +11,8 @@ Assistant, `obstacle_photo`, which may ask the robot for a photo and, with
 saving on, saves it, and `record_map`, which may ask the robot for the map of a
 past clean and, with "Keep maps of past cleans" on, keeps it. Only
 [`control`](#roborock_dashboardcontrol) may change something on the vacuum, and
-only what its allowlist holds: the cleaning settings and the passes, and a
-clean of the chosen rooms.
+only what its allowlist holds: the cleaning settings and the passes, a clean
+of the chosen rooms and a clean of drawn zones.
 [`read_cleaning`](#roborock_dashboardread_cleaning) asks the robot only for its
 cleaning sequence, which it reads and changes nothing.
 
@@ -557,14 +557,13 @@ resume, the way to the dock and the station's actions are not here: the card
 calls the core Roborock integration's own services for them. The integration
 checks each control itself against its allowlist, as any signed-in client can
 send one, and sends only the robot commands of the allowlist's row. The
-allowlist holds `set_setting` and `rooms`; `zones` is answered `not_allowed`
-and sends nothing.
+allowlist holds `set_setting`, `rooms` and `zones`.
 
 | `action` | Its other fields |
 | --- | --- |
 | `set_setting` | `setting`: `mode`, `fan`, `water`, `route` or `passes`; `option`: a text of 1 to 64 characters; `last`: optional, for `mode` only, the suction, water and route that the card kept from the last time the user chose them (`{"fan": 103, "water": 230, "route": 304}`, each optional: suction 101 to 110, water 200 to 250, route 300 to 306). |
 | `rooms` | `map`: the map flag, an integer from 0 to 62 (63 is the robot's "no map"); `map_rooms_version`: the `version` of the [`map_rooms`](#roborock_dashboardmap_rooms) the rooms were chosen on, 16 lowercase hexadecimal digits; `segments`: 1 to 32 room ids, each from 1 to 32, each once, as chosen (tap order, as the app sends them); `repeat`: the passes, 1 to 3. |
-| `zones` | `map`: as for `rooms`; `zones`: 1 to 5 zones, each `[x1, y1, x2, y2]` as fractions from 0 to 1 of the map's picture; `repeat`: as for `rooms`. |
+| `zones` | `map` and `map_rooms_version`: as for `rooms` (the grid and frame the zones were drawn on); `zones`: 1 to 5 zones, each `[x1, y1, x2, y2]` as fractions from 0 to 1 of the map's picture; `repeat`: as for `rooms`. |
 
 A field of another action, or one out of these bounds, is `invalid_format`.
 The schema does not judge a zone's geometry: the order of its corners, its size
@@ -669,6 +668,49 @@ holds now. It is
 | `not_offered` | An id that is no room of the map, a room twice, `repeat` out of 1 to 2 on a robot that keeps its passes or out of 1 to 3 on another, or more than one pass on a robot whose room clean takes no passes (no feature 114) or in vac then mop. |
 | `custom_per_room` | The robot is in custom mode (any of its suction, water and route is custom's) and has the exact custom mode: the app then cleans each room with that room's own settings, by a command the integration does not send. Choose another mode first. |
 
+### `zones`
+
+```json
+{"id": 13, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "zones", "map": 0, "map_rooms_version": "5f0c3a9e81d2b467", "zones": [[0.1, 0.2, 0.4, 0.5], [0.5, 0.5, 1, 1]], "repeat": 1}
+```
+
+A clean of zones drawn on the current map, started as the Roborock app's home
+screen starts one (compared with the app plugin). `map` and
+`map_rooms_version` are those of [`map_rooms`](#roborock_dashboardmap_rooms),
+each zone two opposite corners on its picture as fractions of its width and
+height from its top left corner (in any order), `repeat` the passes.
+
+The example is drawn on a map of 8 by 6 metres (the [`map_rooms`](#roborock_dashboardmap_rooms)
+example below is a tiny grid of 0.4 by 0.3 metres, on which no zone reaches
+the minimum of 500 mm), whose `frame` is
+`{"a": 8000.0, "b": 0.0, "c": 20000.0, "d": 0.0, "e": -6000.0, "f": 28450.0}`
+and whose rooms cover both zones. The robot gets
+`app_zoned_clean [[20800, 25500, 23200, 27300, 1], [24000, 22500, 28000, 25500, 1]]`.
+
+The robot gets `app_zoned_clean` with one `[x1, y1, x2, y2, repeat]` for each
+zone, in its millimetres: the corners through the `frame` of `map_rooms`, with
+the robot's y growing upwards (the picture's downwards), each edge on the edge
+of the robot's 50 mm cells as the app's map plugin computes it (one cell above
+the frame's place of a cell, which is that cell's lower edge), rounded to a
+whole cell half away from zero, so multiples of 50, the lower left corner
+first. That formula is the older map plugin's; what the Saros app sends from
+its newer map view was not compared. `repeat` is as
+for [`rooms`](#rooms): 1 or 2 on a robot that keeps its passes, 1 to 3 on
+another, 1 in vac then mop when that is known. Nothing is read from the robot
+first. A `zones` that is no list of 1 to 5 zones, or a zone that is not four
+numbers from 0 to 1, is `invalid_format` (the [schema](#roborock_dashboardcontrol)
+above), before the control runs. It is `refused` with these reasons, and sends
+nothing:
+
+| `reason` | When |
+| --- | --- |
+| `robot_busy` | As for `rooms`: the robot is neither idle nor on its dock charging or charged (also off its dock with the charger disconnected), a clean is still open, it is being located, or there is no suction of it. |
+| `map_changed` | As for `rooms`: not the current map, no rooms (and so no frame) of it, or another `map_rooms_version` (the grid and its frame changed since the zones were drawn). Ask `map_rooms` again. |
+| `not_offered` | `repeat` is out of range for the robot as for `rooms` (3 on a robot that keeps its passes), or more than one pass in vac then mop. |
+| `too_small` | A zone narrower or lower than 500 mm after the rounding. The app has no minimum; this one is the integration's. |
+| `outside_map` | On a map with rooms, a zone that holds no cell of a room (only the outside, walls or floor of no room). This is stricter than the app, which would clean floor that belongs to no room: a zone that works in the app can be refused here. On a map without rooms any zone on the picture goes. |
+| `custom_per_room` | As for `rooms`: custom mode on a robot with the exact custom mode, where the app cleans each zone with its own settings by a command the integration does not send. |
+
 ### Answers
 
 Every answer is a result with a `code`, also a refusal, so that it needs no
@@ -682,7 +724,7 @@ message:
 | --- | --- |
 | `ok` | All the commands of the control went through. Core is asked to read the vacuum again, once. |
 | `not_allowed` | The action is not in the allowlist, or its row built no command it may send (a mistake of the row). Nothing was sent. |
-| `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small` or `outside_map` (those of [`set_setting`](#set_setting) and [`rooms`](#rooms) above). Nothing was sent. |
+| `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small` or `outside_map` (those of [`set_setting`](#set_setting), [`rooms`](#rooms) and [`zones`](#zones) above). Nothing was sent. |
 | `busy` | Another control of this vacuum is in flight or ended less than 2 seconds ago, a read of the integration (a live timeline read, a photo, a past map or a record asked on demand) was still in flight after 5 seconds, or the control needs the cleaning sequence, which was asked less than 10 seconds ago and is not known (no answer, none in it, or a sequence command that did not go through). Nothing was sent. |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited, and while it read the cleaning sequence), the robot's features or its cleaning sequence cannot be read, or the integration is stopping or failed before anything was sent. |
 | `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent: it may have been carried out. It is not sent again. |

@@ -139,6 +139,7 @@ async def test_every_request_of_the_card_is_accepted(
         ("control_zones", {"zones": [[0.1, 0.2, 0.4, True]]}),
         ("control_zones", {"zones": [[0.1, 0.2, 0.4, "0.5"]]}),
         ("control_zones", {"repeat": 4}),
+        ("control_zones", {"map_rooms_version": None}),
     ],
 )
 async def test_a_request_beyond_the_contract_is_refused(
@@ -193,9 +194,10 @@ def test_the_answers_of_a_control_are_the_listed_ones() -> None:
         # status: the settings are refused (robot_busy), nothing is written.
         ("control_set_setting", {"code": "refused", "reason": "robot_busy"}),
         ("control_set_mode", {"code": "refused", "reason": "robot_busy"}),
-        # A room clean too: without a suction the robot's mode cannot be told.
+        # A room or zone clean too: without a suction the robot's mode cannot be
+        # told.
         ("control_rooms", {"code": "refused", "reason": "robot_busy"}),
-        ("control_zones", COMMANDS["answers"]["control"]["examples"]["not_allowed"]),
+        ("control_zones", {"code": "refused", "reason": "robot_busy"}),
     ],
 )
 async def test_a_control_of_the_card_writes_nothing_here(
@@ -255,7 +257,7 @@ async def test_a_control_answers_with_the_rule_s_outcome(
     assert answer["result"] == COMMANDS["answers"]["control"]["examples"]["refused"]
     request = REQUESTS["control_zones"]
     assert seen == [
-        {"map": request["map"], "zones": request["zones"], "repeat": request["repeat"]}
+        {key: request[key] for key in ("map", "map_rooms_version", "zones", "repeat")}
     ]
     send = core.runtime_data.v1[0].properties_api.command.send
     assert [
@@ -271,7 +273,12 @@ ROOMS = {
     "segments": [16],
     "repeat": 1,
 }
-ZONES = {"map": 0, "zones": [[0.1, 0.2, 0.4, 0.5]], "repeat": 1}
+ZONES = {
+    "map": 0,
+    "map_rooms_version": "0123456789abcdef",
+    "zones": [[0.1, 0.2, 0.4, 0.5]],
+    "repeat": 1,
+}
 
 
 @pytest.mark.parametrize(
@@ -310,6 +317,8 @@ def test_the_schema_takes_each_action_up_to_its_limits(
         ("zones", ZONES | {"zones": [[0.1, 0.2, 0.4, math.inf]]}),
         ("zones", ZONES | {"zones": [[0, 0, 1, 1]] * 6}),
         ("zones", ZONES | {"segments": [16]}),
+        # The grid the zones were drawn on is required.
+        ("zones", {key: v for key, v in ZONES.items() if key != "map_rooms_version"}),
     ],
 )
 def test_the_schema_refuses_each_action_beyond_its_limits(
