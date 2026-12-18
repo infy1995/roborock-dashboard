@@ -12,8 +12,10 @@ import { MapPicture } from '../../ui/map-picture';
 import { NoMapLine } from '../../ui/no-map-line';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { DETAILS_FLOOR as FLOOR, fitMap, PanelLayout, px, sceneLine } from '../../ui/panel-layout';
-import { ringRoom } from '../../data/map-rooms';
+import { ringRoom, type RoomGrid } from '../../data/map-rooms';
 import { RoomLayer, tapRoom, TaskRoomLayer } from '../../ui/room-choice';
+import { addZone, MAX_ZONES, ZoneLayer, ZonesDialog, ZoneTool } from '../../ui/zone-editor';
+import type { ZoomMemory } from '../../ui/zoom-store';
 import { shownPins } from '../../ui/obstacles';
 import { sayOnChange } from '../../ui/said';
 import { forClean, type StickMemory, useStickToEnd } from '../../ui/stick';
@@ -213,8 +215,48 @@ function NowZones(
   useEffect(() => {
     sayOnChange(data.photoChanges, 'roborock-dashboard-card: the rooms of the clean on the map: %s', taskSaid);
   }, [taskSaid, data.photoChanges]);
-  // Otherwise, with the rooms of the map known, their names stand on it, read only.
+  // Or in Zones, while Clean is offered, on a grid with a frame: the zones stand on
+  // the map, editable there on wide and medium cards; on a phone read-only, and
+  // Edit zones opens the map full screen to draw them.
+  const zoning =
+    taskRooms.length === 0 &&
+    controls &&
+    controls.buttons.main?.kind === 'clean' &&
+    controls.rooms.area === 'zones' &&
+    controls.rooms.grid &&
+    controls.rooms.frame
+      ? { controls, grid: controls.rooms.grid, frame: controls.rooms.frame, zones: controls.rooms.zones }
+      : null;
+  const phone = props.form === 'narrow' || props.form === 'split';
+  const zonesDialog = useRef<HTMLDialogElement>(null);
+  // The grid the full screen was opened on, and which opening it is.
+  const [editing, setEditing] = useState<{ grid: RoomGrid; showing: number } | null>(null);
+  const openings = useRef(0);
+  const [dialogZoom] = useState<ZoomMemory>(() => ({ places: new Map(), volatile: true }));
+  // A full screen of another map (or none), a wide card, or Zones gone: it closes, its draft dropped.
+  const editingWanted = !!editing && !!zoning && phone && zoning.grid === editing.grid;
+  useEffect(() => {
+    if (editing && !editingWanted) {
+      console.debug('roborock-dashboard-card: zones: the full screen closed; the map, the card or the choice changed');
+      setEditing(null);
+    }
+  }, [editing, editingWanted]);
+  // Otherwise, with the rooms of the map known, their names stand on it, read only
+  // (also while the zones are drawn).
   const named = !choosing && controls?.rooms.grid ? controls.rooms : null;
+  const zoneLayer = (editable: boolean) =>
+    zoning && (
+      <ZoneLayer
+        zones={zoning.zones}
+        grid={zoning.grid}
+        frame={zoning.frame}
+        editable={editable}
+        disabled={zoning.controls.settingsDisabled}
+        onChange={(next) => zoning.controls.rooms.setZones(next)}
+        language={language}
+        t={t}
+      />
+    );
   // Always the same shape (the rooms, the names, the pins), so that the pins are
   // not drawn anew when the grid comes or goes.
   const roomsOverlay: typeof overlay = (place) => {
@@ -228,6 +270,7 @@ function NowZones(
         ) : named ? (
           <RoomLayer choice={named} place={place} disabled mode="read" lit={taskGrid ? taskRooms : undefined} pins={pins} pin={pin} t={t} />
         ) : null}
+        {zoneLayer(!phone)}
         {overlay?.(place)}
       </>
     );
@@ -235,6 +278,27 @@ function NowZones(
   const picture = data.mapPicture(live.map_entity);
   const failed = picture !== null && picture !== 'held' && data.failedPictures.has(picture.url);
   const noMap = picture === null || failed;
+  const zoneTool = zoning ? (
+    phone ? (
+      <ZoneTool
+        kind="edit"
+        disabled={zoning.controls.settingsDisabled}
+        onPress={() => {
+          openings.current += 1;
+          console.debug('roborock-dashboard-card: zones: editing full screen');
+          setEditing({ grid: zoning.grid, showing: openings.current });
+        }}
+        t={t}
+      />
+    ) : (
+      <ZoneTool
+        kind="add"
+        disabled={zoning.controls.settingsDisabled || zoning.zones.length >= MAX_ZONES}
+        onPress={() => zoning.controls.rooms.setZones(addZone(zoning.frame, zoning.zones)!)}
+        t={t}
+      />
+    )
+  ) : undefined;
 
   const shows = [
     cleaning ? 'this clean' : stationShown(data.facts.drying, data.controls) && 'station',
@@ -312,14 +376,52 @@ function NowZones(
             hint={
               choosing?.rooms.grid
                 ? t('rooms.hint')
-                : taskGrid
+                : zoning && !phone
+                  ? t(zoning.zones.length >= MAX_ZONES ? 'zones.hint_full' : 'zones.hint')
+                  : taskGrid
                   ? t(ring!.room !== null ? 'rooms.task_hint_ring' : 'rooms.task_hint')
                   : undefined
             }
+            tools={zoneTool}
             onHidden={onHidden}
             onFailed={() => setFailed((count) => count + 1)}
             t={t}
           />
+          {zoning && phone && (
+            <ZonesDialog
+              dialogRef={zonesDialog}
+              wanted={editingWanted}
+              showing={editing?.showing ?? 0}
+              zones={zoning.zones}
+              grid={zoning.grid}
+              frame={zoning.frame}
+              disabled={zoning.controls.settingsDisabled}
+              onDone={(next) => zoning.controls.rooms.setZones(next)}
+              onClose={() => setEditing(null)}
+              map={(layer, hint, tools) => (
+                <MapPicture
+                  picture={picture}
+                  failed={data.failedPictures}
+                  shape={data.mapShape}
+                  entity={live.map_entity ?? ''}
+                  zoom={dialogZoom}
+                  fixed
+                  overlay={(place) => (
+                    <>
+                      {named && <RoomLayer choice={named} place={place} disabled mode="read" t={t} />}
+                      {layer}
+                    </>
+                  )}
+                  hint={hint}
+                  tools={tools}
+                  onFailed={() => setFailed((count) => count + 1)}
+                  t={t}
+                />
+              )}
+              language={language}
+              t={t}
+            />
+          )}
         </>
       }
       details={

@@ -368,3 +368,114 @@ async function strokePixels(card: Locator, [r, g, b]: number[]): Promise<number>
     [shot.toString('base64'), [r, g, b]] as const,
   );
 }
+
+// Zones on the map: which element a press hits, that a drag of the mouse draws
+// instead of moving a zoomed map, and that a finger draws on a phone's full
+// screen and hits a corner's handle need a real browser. What a zone is, what
+// Clean sends and what clears the zones are in the unit tests
+// (src/ui/zone-editor.test.tsx, src/ui/room-choice.test.tsx).
+const middleOf = async (found: Locator) => {
+  const { x, y, width, height } = (await found.boundingBox())!;
+  return { x: x + width / 2, y: y + height / 2 };
+};
+
+test('a drag draws instead of panning in Zones mode', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const card = await openDemo(page, { state: 'long-clean', view: 'panel' });
+  await loadedMap(card);
+  const zoom = card.locator('.map-zoom');
+  const transform = () => zoom.evaluate((layer: HTMLElement) => layer.style.transform);
+  const drag = async (from: { x: number; y: number }, by: number) => {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    for (let step = 1; step <= 5; step += 1) {
+      await page.mouse.move(from.x + (by * step) / 5, from.y + (by * step) / 5);
+    }
+    await page.mouse.up();
+    await drawn(page);
+  };
+  // Zoomed in, a drag of the map moves it: with Whole home it does.
+  await card.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  await expect.poll(transform).not.toBe('');
+  const middle = await middleOf(card.locator('.map-view'));
+  const zoomed = await transform();
+  await drag(middle, 60);
+  await expect.poll(transform).not.toBe(zoomed);
+  // In Zones the same drag draws a zone, and the map stays.
+  await card.getByRole('radio', { name: 'Zones' }).click();
+  await expect(card.locator('.zone-layer.editing')).toBeVisible();
+  const still = await transform();
+  await drag(middle, 60);
+  await expect(card.locator('.map-zone')).toHaveCount(1);
+  expect(await transform()).toBe(still);
+  await expect(card.getByRole('radio', { name: 'Zones (1)' })).toBeChecked();
+  // Drawn where the drag went: its corners under the pointer's start and end.
+  const zone = (await card.locator('.map-zone').boundingBox())!;
+  expect(Math.abs(zone.x - middle.x)).toBeLessThanOrEqual(4);
+  expect(Math.abs(zone.y - middle.y)).toBeLessThanOrEqual(4);
+  expect(Math.abs(zone.width - 60)).toBeLessThanOrEqual(6);
+  // A drag from inside moves it, not the map.
+  await drag({ x: zone.x + zone.width / 2, y: zone.y + zone.height / 2 }, 20);
+  const moved = (await card.locator('.map-zone').boundingBox())!;
+  expect(moved.x - zone.x).toBeGreaterThan(14);
+  expect(await transform()).toBe(still);
+});
+
+test('drawing with a finger on the phone happens full screen and its handles are hit', { tag: '@phone' }, async ({ page }) => {
+  const card = await openDemo(page, { state: 'long-clean' });
+  await loadedMap(card);
+  await card.getByRole('radio', { name: 'Zones' }).click();
+  // On the tab's map the zones are read-only: Edit zones opens them full screen.
+  await expect(card.locator('.zone-layer')).not.toHaveClass(/editing/);
+  await card.getByRole('button', { name: 'Edit zones' }).click();
+  const dialog = card.locator('dialog.zones-dialog');
+  await expect(dialog).toBeVisible();
+  const viewport = page.viewportSize()!;
+  const full = (await dialog.boundingBox())!;
+  expect([full.x, full.y, full.width, full.height]).toEqual([0, 0, viewport.width, viewport.height]);
+  const image = dialog.locator('img.map');
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect(dialog.locator('.zone-layer.editing')).toBeVisible();
+  await drawn(page);
+  const session = await page.context().newCDPSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', fingers: [number, number][]) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints: fingers.map(([x, y], id) => ({ x, y, id })) });
+  const swipe = async (from: [number, number], to: [number, number]) => {
+    await send('touchStart', [from]);
+    for (let step = 1; step <= 8; step += 1) {
+      await send('touchMove', [[from[0] + ((to[0] - from[0]) * step) / 8, from[1] + ((to[1] - from[1]) * step) / 8]]);
+    }
+    await send('touchEnd', []);
+    await drawn(page);
+  };
+  const picture = (await image.boundingBox())!;
+  const start: [number, number] = [picture.x + picture.width * 0.3, picture.y + picture.height * 0.3];
+  const scroll = await page.evaluate(() => window.scrollY);
+  await swipe(start, [start[0] + 80, start[1] + 60]);
+  const zones = dialog.locator('.map-zone');
+  await expect(zones).toHaveCount(1);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scroll);
+  await expect(dialog.locator('h2')).toHaveText('Zones (1)');
+  // Its lower right handle: a target of at least 40 px, which a finger on it hits.
+  const handle = zones.locator('.zone-handle[data-corner="se"]');
+  const target = (await handle.boundingBox())!;
+  expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(40);
+  const corner = await middleOf(handle);
+  // A finger a little off the corner, still on the handle.
+  const off: [number, number] = [corner.x + 12, corner.y + 12];
+  expect(
+    await card.evaluate((host, [x, y]) => host.shadowRoot!.elementFromPoint(x, y)?.matches('.zone-handle[data-corner="se"]') ?? false, off),
+  ).toBe(true);
+  const before = (await zones.boundingBox())!;
+  await swipe(off, [off[0] + 50, off[1] + 40]);
+  const after = (await zones.boundingBox())!;
+  expect(after.width - before.width).toBeGreaterThan(40);
+  expect(after.height - before.height).toBeGreaterThan(30);
+  expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1);
+  await expect(zones).toHaveCount(1);
+  // Done keeps it on the tab's map.
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(card.locator('.map-zone')).toHaveCount(1);
+  await expect(card.getByRole('radio', { name: 'Zones (1)' })).toBeChecked();
+});

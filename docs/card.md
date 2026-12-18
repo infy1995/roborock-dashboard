@@ -240,7 +240,36 @@ In Rooms:
 
 The card asks the integration for the rooms of the map when it first shows the
 controls (also when they turn on), after every reconnect, when it switches to
-another vacuum and when the rooms change; it asks the vacuum nothing for them. Zones come in a later version.
+another vacuum and when the rooms change; it asks the vacuum nothing for them.
+
+#### Drawing zones
+
+Where the integration can place a zone on the map (it knows how the map lies in
+the vacuum's own coordinates), "What to clean" also offers **Zones**. In Zones:
+
+- On a wide or medium card you draw on the map itself: drag on the map to draw
+  a zone, drag a corner to resize it, drag inside it to move it, and its ×
+  removes it. Add zone, in the map's lower left corner, puts a 2 m square in
+  the middle, for a touch screen or the keyboard. While you draw, a drag no
+  longer moves a zoomed map; two fingers still move and zoom it.
+- On a phone the zones stand on the map, and **Edit zones** opens the map full
+  screen to draw them with a finger. **Done** keeps them, the close button drops
+  the changes.
+- Each zone shows its number and its size in metres. At most five zones go in
+  one clean.
+- With the keyboard, Tab reaches each zone: the arrow keys move it, Shift with
+  the arrow keys resizes it, Delete removes it.
+- A zone with a side under 0.5 m, or one that covers no room of the map, turns
+  orange with "too small" or "no room", and Clean is off ("A zone is too small",
+  "A zone covers no room") until you fix it. With no zone Clean reads "Draw a
+  zone".
+- Clean reads "Clean: 2 zones" and sends the zones through the integration
+  (`roborock_dashboard/control`, `app_zoned_clean`) with the passes shown in the
+  settings; in Vac followed by Mop each zone is cleaned once.
+- Another map, a change of its rooms or a reconnect clears the zones, as it
+  clears the chosen rooms; Zones stays chosen. If the vacuum refuses the zones,
+  the card says why (the map changed, a zone too small or outside the map, too
+  many zones, or Customize) and sends nothing else.
 
 ### Warnings
 

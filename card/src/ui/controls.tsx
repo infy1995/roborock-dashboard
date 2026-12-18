@@ -38,7 +38,7 @@ export function Spinner({ size = 20 }: { size?: number }) {
   );
 }
 
-/** The one button of the card's controls: its icon (a ring while it waits), its name, and what a tap does. */
+/** The one button of the card's controls: its icon (a ring while it waits; none for Done of the zones), its name, and what a tap does. */
 export function ActionButton({
   class: className,
   icon,
@@ -50,7 +50,7 @@ export function ActionButton({
   onPress,
 }: {
   class: string;
-  icon: IconName;
+  icon?: IconName;
   size?: number;
   label: string;
   disabled: boolean;
@@ -70,7 +70,7 @@ export function ActionButton({
       aria-label={name}
       onClick={onPress}
     >
-      {pending ? <Spinner size={size} /> : <Icon name={icon} size={size} />}
+      {pending ? <Spinner size={size} /> : icon && <Icon name={icon} size={size} />}
       <span class="control-label">{label}</span>
     </button>
   );

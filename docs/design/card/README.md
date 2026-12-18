@@ -96,29 +96,20 @@ Some boards show regions that come in a later stage. They are the target, but
 the card does not have them yet, so a comparison skips them:
 
 - the rest of the controls, placed as [The controls](#the-controls) below says:
-  Zones of What to clean in `now-docked-wide`, `now-docked-medium`,
-  `now-docked-cramped-medium`, `now-docked-phone` and `now-docked-zones-wide`
-  (the card hides it until zone editing), `now-controls-states-wide` as far as
-  it draws the station buttons, and `now-zones-fullscreen-phone` as a whole.
-  The buttons (Clean, Pause, Resume, To the dock, End and go to the dock, their
+  `now-controls-states-wide` as far as it draws the station buttons. The
+  buttons (Clean, Pause, Resume, To the dock, End and go to the dock, their
   pending form, the notice and `controls: false`), the setting rows of wide
   and medium cards (Mode, Suction, Water, Passes and route, docked and in the
   running form, a setting pending and its notices) and What to clean with
-  Whole home and Rooms are built and compared;
+  Whole home, Rooms and Zones are built and compared;
 - the order numbers of the chosen rooms and their hint "the number is the
   order" in `now-docked-wide`, `now-docked-medium`,
   `now-docked-cramped-medium` and `now-docked-phone`: they belong to Cleaning
   order (C11b). The room choice itself is built and compared with
   `now-rooms-states-wide`, where a chosen room has a check;
-- the zones on the map with Add zone: `now-docked-zones-wide`; on a phone the
-  zones drawn read-only with Edit zones in `now-docked-zones-phone`, and the
-  editing full screen in `now-zones-fullscreen-phone`; until then What to
-  clean offers Whole home and Rooms only, while the boards draw Zones as its
-  third option;
 - the station buttons of the Dock section (Empty the bin, Wash the mop, Stop
-  drying): every `now-docked-*` board;
-- on a phone, Zones of What to clean (`now-docked-zones-phone`); What to clean
-  below the action row with Whole home and Rooms, the Settings line and the
+  drying): every `now-docked-*` board. On a phone What to clean below the
+  action row with Whole home, Rooms and Zones, the Settings line and the
   settings sheet How to clean (`now-settings-sheet-phone`) are built.
 
 ## The controls
@@ -153,8 +144,8 @@ redraws a board only for a state it adds.
   (`now-settings-sheet-phone`), which offers every setting as when docked,
   without Clean at its bottom while a clean runs. The card draws it as the
   boards do (the Clean section's frame with its head and the row, right under
-  the frameless action row); the differences are Zones of What to clean
-  (later), and the summary, which is the demo robot's own settings.
+  the frameless action row); the difference is the summary, which is the demo
+  robot's own settings.
 - **The settings** (`now-settings-sheet-phone`, `now-settings-wide`): Mode,
   Suction, Water, Passes and Route work as in the Roborock app: each offers the
   options the robot offers for the chosen mode, never a fixed list, and what can
@@ -247,8 +238,7 @@ redraws a board only for a state it adds.
   clears the choice and stays in Rooms with none chosen. While the rooms of
   the map are not known (no grid of it, or it is still being read) Rooms is
   dimmed with the line "The rooms of the map are not known yet". The card
-  draws it so, with two differences: Zones is hidden until zone editing, and
-  the colours of the rooms under the names are those of core's map picture
+  draws it so, with one difference: the colours of the rooms under the names are those of core's map picture
   (the card dims the rooms not chosen over it, it does not paint the chosen
   ones). On a phone, compared with `now-docked-phone`: the names are smaller
   (12 px, where the board's names, drawn in the map's own units, come out
@@ -256,12 +246,33 @@ redraws a board only for a state it adds.
   name on its line (the board has room for whole names), the pins stand over
   the names and take their taps, the hint reads "Tap rooms to choose them"
   and a chosen room has a check instead of the board's order number (C11b),
-  and What to clean has no Zones. Two names on almost one spot are cut,
+  and What to clean offers Zones only where the map has a frame. Two names on
+  almost one spot are cut,
   down to nothing where the gap leaves no room (their labels stay whole), so
-  that they never overlap; no board shows a cut-down name. Zones draws the zones on the map in its
-  place on wide and medium screens (`now-docked-zones-wide`); on a phone the
-  map in the tab shows them read-only with Edit zones, which opens the map full
-  screen to draw them (`now-zones-fullscreen-phone`).
+  that they never overlap; no board shows a cut-down name.
+- **Drawing zones** (`now-docked-zones-wide`, `now-docked-zones-phone`,
+  `now-zones-fullscreen-phone`, demo state `long-clean` with Zones chosen and
+  Add zone pressed twice; on a phone through Edit zones, then Done for the
+  tab): Zones draws the zones on the map in its place on wide and medium
+  screens, with the hint, the handles, the × and the number and size of each,
+  and Add zone in the map's lower left corner; on a phone the map in the tab
+  shows them read-only with Edit zones, which opens the map full screen (Close,
+  "Zones (n)", Done, the hint "Drag a finger to draw a zone", Add zone and the
+  note) to draw them. The card draws them so, with these differences: the demo's
+  zones are where Add zone puts them (2 m squares in the middle, the second a
+  little lower right, so that they overlap on the demo's map), not where the
+  boards drew them; Add zone has the icon of a rectangle with a plus, not the
+  plain plus of Zoom in, and the × the close icon, each glyph keeping one
+  meaning (FRONTEND rule 11); the zone line is 3 px on screen at any zoom; a
+  zone the integration would refuse (too small, over no room), which no board
+  draws, is in the warning colour with "too small" or "no room" after its size;
+  on the full screen the hint and Add zone stand at the corners of the map's
+  picture, as on the tab's map, where the board puts them at the top and the
+  bottom of the screen, and the zoom buttons stand at the picture's lower right
+  corner as everywhere. The boards `now-docked-zones-wide` and
+  `now-docked-zones-phone` let the name "Living room" run into the size of zone
+  2 ("2.4 × 2.8 m"); the card keeps the names under the zones, as they are,
+  and draws the size over them with a shadow.
 - **The rooms of a running room clean** (`now-cleaning-rooms-wide`, demo state
   `cleaning-rooms`): the rooms the robot reports for the clean keep the colours
   of core's picture and the other rooms are dimmed as in the choice, and the
@@ -341,12 +352,12 @@ guard.
 | [now-docked-medium](now-docked-medium.html) | Now docked, medium layout | 900×1000 | `long-clean`, panel | now |
 | [now-docked-cramped-medium](now-docked-cramped-medium.html) | Now docked, medium layout in a low window | 1280×644 | `long-clean`, panel (a window 700 px high) | now |
 | [now-docked-phone](now-docked-phone.html) | Now docked, phone | 390 wide | `long-clean`, card | now |
-| [now-docked-zones-wide](now-docked-zones-wide.html) | Now docked, zones | 1440×900 | `long-clean`, panel | now |
-| [now-docked-zones-phone](now-docked-zones-phone.html) | Now docked, zones, phone | 390 wide | `long-clean`, card | now |
+| [now-docked-zones-wide](now-docked-zones-wide.html) | Now docked, zones | 1440×900 | `long-clean`, panel: Zones, Add zone twice | now |
+| [now-docked-zones-phone](now-docked-zones-phone.html) | Now docked, zones, phone | 390 wide | `long-clean`, card: Zones, Edit zones, Add zone twice, Done | now |
 | [now-cleaning-rooms-wide](now-cleaning-rooms-wide.html) | Now, cleaning, the rooms of the clean | 1440×900 | `cleaning-rooms`, panel | now |
 | [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 1800 wide (four screens of 390×844) | none for the guard (a board of four screens); compared by hand, card 390 wide, the Settings line opened: with `settings` (screens 1 and 4), `settings-fails` (the notice of the second screen: a choice in the sheet that the demo refuses) and a choice in `settings` (the pending state of the third). No board draws the sheet with the mode not read (`settings-unknown`): its groups without options show a dash, dimmed, as the rows of board 7 of `now-settings-wide` do | now |
 | [now-settings-wide](now-settings-wide.html) | Now, the settings choice, wide and medium | 1440 wide | none for the guard (a board of many states); compared by hand with `settings` (made: a vacuum like the Saros, Vac & Mop), panel, its rows opened one by one; the other states by choices there and `settings-unknown`, `settings-readonly`, `settings-fails` (during a clean); the running rows `settings-cleaning` (the recorded clean, whose simulated vacuum has its own settings) | now |
-| [now-zones-fullscreen-phone](now-zones-fullscreen-phone.html) | Zones, full screen on a phone | 390×844 | none | later |
+| [now-zones-fullscreen-phone](now-zones-fullscreen-phone.html) | Zones, full screen on a phone | 390×844 | `long-clean`, card: Zones, Edit zones, Add zone twice | now |
 | [now-controls-states-wide](now-controls-states-wide.html) | Now, the states of the controls | 1440 wide | none | later |
 | [now-rooms-states-wide](now-rooms-states-wide.html) | Now, choosing rooms | 1440 wide | none | now |
 | [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | now |

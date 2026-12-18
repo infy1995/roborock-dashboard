@@ -13,6 +13,8 @@ import { formatTime } from '../../format/dates';
 import { groupSteps } from '../../format/steps';
 import { createTranslator } from '../../i18n';
 import { button, mount, noFacts, settle, texts } from '../../testing/fake-hass';
+import { HOUSE, HOUSE_FRAME, houseGrid, ROOM_ZONE } from '../../testing/zones';
+import { newZone } from '../../ui/zone-editor';
 import type { RoomChoice } from '../../ui/room-choice';
 import commands from '../../../../tests/fixtures/websocket/commands.json';
 import { arrange, NowPanel } from '.';
@@ -838,9 +840,12 @@ describe('the controls in Now', () => {
     area: 'whole',
     grid: null,
     chosen: [],
+    zones: [],
+    frame: null,
     names: {},
     choose: vi.fn(),
     toggle: vi.fn(),
+    setZones: vi.fn(),
     clear: vi.fn(),
     ...more,
   });
@@ -1013,6 +1018,80 @@ describe('the controls in Now', () => {
         expect(names.length).toBeGreaterThan(0);
         expect(names.every((name) => name.tagName === 'SPAN' && name.matches('.read') && !name.matches('.dim, [tabindex]'))).toBe(true);
       }
+    });
+
+    describe('the zones', () => {
+      const inZones = (more: Partial<RoomChoice> = {}) =>
+        roomChoice({ area: 'zones', grid: houseGrid, frame: HOUSE_FRAME, zones: [ROOM_ZONE], names: { '1': 'Bedroom' }, ...more });
+
+      it('edits the zones on the map of a wide card, the names read-only, with Add zone and the hint', async () => {
+        const rooms = inZones();
+        const root = await withMap(withControls('docked', null, rooms));
+        const layer = root.querySelector('.map-over .zone-layer')!;
+        expect(layer.classList.contains('editing')).toBe(true);
+        expect(root.querySelectorAll('.map-zone')).toHaveLength(1);
+        // The names stand under the zones, read only.
+        expect(root.querySelector('button.map-room')).toBeNull();
+        expect(root.querySelectorAll('span.map-room.read').length).toBeGreaterThan(0);
+        expect(texts(root, '.map-hint')).toEqual(['Drag on the map to draw a zone; a corner resizes it, × removes it']);
+        await act(() => root.querySelector<HTMLElement>('.map-tools .map-tool-add')!.click());
+        expect(rooms.setZones).toHaveBeenCalledWith([ROOM_ZONE, newZone(HOUSE_FRAME, 1)]);
+        // A tap on the map chooses no room.
+        await tapAt(root, 0.25 * 400, 0.25 * 300);
+        expect(rooms.toggle).not.toHaveBeenCalled();
+      });
+
+      it('says when five zones are drawn, and Add zone is disabled', async () => {
+        const root = await withMap(withControls('docked', null, inZones({ zones: Array(5).fill(ROOM_ZONE) })));
+        expect(texts(root, '.map-hint')).toEqual(['Up to 5 zones; remove one to draw another']);
+        expect(root.querySelector('.map-tool-add')!.getAttribute('aria-disabled')).toBe('true');
+      });
+
+      it('shows the zones read-only on a phone, and Edit zones opens them full screen; Done keeps them', async () => {
+        const rooms = inZones();
+        const root = await withMap(withControls('docked', null, rooms), 'narrow');
+        expect(root.querySelector('.zone-layer')!.classList.contains('editing')).toBe(false);
+        expect(root.querySelector('.map-hint')).toBeNull();
+        expect(root.querySelector('.map-tool-add')).toBeNull();
+        await act(() => root.querySelector<HTMLElement>('.map-tool-edit')!.click());
+        const dialog = root.querySelector<HTMLDialogElement>('dialog.zones-dialog')!;
+        expect(dialog.open).toBe(true);
+        // Its own map, measured once loaded.
+        await act(() => {
+          const img = dialog.querySelector<HTMLImageElement>('img.map')!;
+          Object.defineProperty(img, 'naturalWidth', { value: 400, configurable: true });
+          Object.defineProperty(img, 'naturalHeight', { value: 300, configurable: true });
+          img.dispatchEvent(new Event('load'));
+        });
+        expect(dialog.querySelector('.zone-layer.editing')).not.toBeNull();
+        expect(texts(dialog, '.map-hint')).toEqual(['Drag a finger to draw a zone']);
+        await act(() => dialog.querySelector<HTMLElement>('.map-tool-add')!.click());
+        await act(() => dialog.querySelector<HTMLElement>('.zones-done')!.click());
+        expect(rooms.setZones).toHaveBeenCalledWith([ROOM_ZONE, newZone(HOUSE_FRAME, 1)]);
+        await act(() => new Promise((done) => setTimeout(done)));
+        expect(dialog.open).toBe(false);
+        expect(lines()).toContain('roborock-dashboard-card: zones: editing full screen');
+      });
+
+      it('closes the full screen without keeping anything when the map changes under it', async () => {
+        const rerender = (root: HTMLElement, data: Partial<DashboardData>) =>
+          act(() => render(element({ ...data, mapPicture: () => picture, live: ready(idle) }, {}, 'en', { form: 'narrow' }), root));
+        const rooms = inZones();
+        const root = await withMap(withControls('docked', null, rooms), 'narrow');
+        await act(() => root.querySelector<HTMLElement>('.map-tool-edit')!.click());
+        await rerender(root, withControls('docked', null, inZones({ grid: gridOf({ ...HOUSE, version: 'v2' })!, setZones: rooms.setZones })));
+        await act(() => new Promise((done) => setTimeout(done)));
+        expect(root.querySelector<HTMLDialogElement>('dialog.zones-dialog')?.open ?? false).toBe(false);
+        expect(rooms.setZones).not.toHaveBeenCalled();
+        expect(lines()).toContain('roborock-dashboard-card: zones: the full screen closed; the map, the card or the choice changed');
+      });
+
+      it('has no zones without a frame, nor while a clean runs', async () => {
+        for (const controls of [withControls('docked', null, inZones({ frame: null })), withControls('cleaning', null, inZones())]) {
+          const root = await withMap(controls);
+          expect(root.querySelector('.zone-layer, .map-tools')).toBeNull();
+        }
+      });
     });
 
     describe('the rooms of a running room clean', () => {

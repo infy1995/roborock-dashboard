@@ -58,6 +58,8 @@ export default defineConfig(({ command }) => ({
         'src/ui/obstacles.tsx': CRITICAL,
         // The rooms Clean sends to the robot, and what clears them.
         'src/ui/room-choice.tsx': CRITICAL,
+        // The zones Clean sends to the robot: drawn, resized, removed, checked as the integration does.
+        'src/ui/zone-editor.tsx': CRITICAL,
         // A tap on an obstacle asks the robot for its photo; star and delete from a pin.
         'src/ui/pin-viewer.tsx': CRITICAL,
         // The one modal of the card: opening, closing, the clicks it ignores.

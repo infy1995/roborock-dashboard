@@ -50,6 +50,12 @@ changes bump the minor version.
   room. A name now stands at the point of its room farthest from its edges, not
   at the edge of an L-shaped room, and moves aside from an obstacle's pin where
   there is room.
+- **Draw zones on the map and clean them from the card.** In Zones, drag on
+  Now's map to draw up to five zones, resize them by a corner and remove them
+  with ×; on a phone, Edit zones opens the map full screen. Each zone shows its
+  size, a zone too small or over no room is marked before anything is sent, and
+  Clean cleans the zones with your passes. A change of the map or of its rooms
+  clears the zones.
 
 ## [0.10.0] - 2026-12-14
 

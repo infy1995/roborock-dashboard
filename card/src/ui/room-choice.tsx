@@ -1,4 +1,5 @@
-// What to clean (Whole home or Rooms) and the rooms chosen on the map of "Now".
+// What to clean (Whole home, Rooms or Zones) and the rooms chosen on the map of
+// "Now"; the zones drawn there are ui/zone-editor.tsx's.
 // The names of the rooms are always on the map (`RoomLayer`): read only in Whole
 // home and while a clean runs, buttons in Rooms.
 // The rooms of the map come from `map_rooms` (data/map-rooms.ts); a room is
@@ -17,15 +18,16 @@ import {
   type MapRoomsState,
   type RoomGrid,
 } from '../data/map-rooms';
-import type { CleaningPayload } from '../data/types';
+import type { CleaningPayload, MapFrame } from '../data/types';
 import { roomName } from '../format/labels';
 import type { Translate } from '../i18n';
 import { focusFirstIfLost } from './focus';
 import { Icon } from './icon';
 import { spotStyle, type OverlayPlace } from './map-picture';
 import { PIN_RATIO } from './obstacles';
+import { zoneFrame, zonesCall, zonesLabel, zonesProblem, type Zone } from './zone-editor';
 
-export type CleanArea = 'whole' | 'rooms';
+export type CleanArea = 'whole' | 'rooms' | 'zones';
 
 /** The choice of what Clean cleans, shared by the Clean section and the map. */
 export interface RoomChoice {
@@ -38,14 +40,21 @@ export interface RoomChoice {
   grid: RoomGrid | null;
   /** The rooms chosen on that grid, in the order of the taps (which does not count). */
   chosen: readonly number[];
+  /** The zones drawn on that grid, in fractions of the map's picture. */
+  zones: readonly Zone[];
+  /** The frame of that grid, which a zone is placed by; null without one (then no Zones). */
+  frame: MapFrame | null;
   /** The names of the rooms of the map, by id. */
   names: Record<string, string>;
   choose(area: CleanArea): void;
   /** Adds a room, or removes it if it was chosen. */
   toggle(id: number): void;
+  /** Keeps these zones, drawn on the grid of now (nothing without one). */
+  setZones(zones: readonly Zone[]): void;
   /**
-   * Takes back every chosen room when the integration said the map changed for
-   * rooms sent with this `map_rooms_version`, if they were chosen on it.
+   * Takes back every chosen room and drawn zone when the integration said the
+   * map changed for a clean sent with this `map_rooms_version`, if they were
+   * chosen or drawn on it.
    */
   clear(version: string): void;
 }
@@ -53,9 +62,13 @@ export interface RoomChoice {
 interface Held {
   area: CleanArea;
   chosen: number[];
-  /** The grid the rooms were chosen on: its key (`keyOf`); null for none. */
+  zones: readonly Zone[];
+  /** The grid the rooms were chosen and the zones drawn on: its key (`keyOf`); null for none. */
   on: string | null;
 }
+
+/** No zone: one array, so that what draws them sees no change. */
+const NO_ZONES: readonly Zone[] = [];
 
 /** What a grid is told apart by: the map and the version of its rooms. */
 const keyOf = (grid: RoomGrid) => `${grid.payload.map} ${grid.payload.version}`;
@@ -75,16 +88,17 @@ export function useRoomChoice(
 ): RoomChoice {
   const grid = rooms.status === 'ready' && rooms.grid.payload.version === version ? rooms.grid : null;
   const key = grid ? keyOf(grid) : null;
-  const [held, setHeld] = useState<Held>({ area: 'whole', chosen: [], on: null });
+  const [held, setHeld] = useState<Held>({ area: 'whole', chosen: [], zones: NO_ZONES, on: null });
   const chosen = key !== null && held.on === key ? held.chosen : [];
+  const zones = key !== null && held.on === key ? held.zones : NO_ZONES;
   const latest = useRef(key);
   latest.current = key;
   // The drawing already has none chosen; this forgets them, so that a grid that
   // comes back (the same one after a loss) does not bring them back.
   useEffect(() => {
     if (held.on !== null && held.on !== key) {
-      console.debug('roborock-dashboard-card: rooms: another map, new rooms or none; the choice is cleared');
-      setHeld((old) => ({ ...old, chosen: [], on: null }));
+      console.debug('roborock-dashboard-card: rooms: another map, new rooms or none; the choice and the zones are cleared');
+      setHeld((old) => ({ ...old, chosen: [], zones: NO_ZONES, on: null }));
     }
   }, [key, held.on]);
   const choose = (area: CleanArea) => {
@@ -105,28 +119,43 @@ export function useRoomChoice(
       const was = old.on === on ? old.chosen : [];
       const next = was.includes(id) ? was.filter((one) => one !== id) : [...was, id];
       console.debug('roborock-dashboard-card: rooms: %s chosen', next.length);
-      return { ...old, chosen: next, on };
+      return { ...old, chosen: next, zones: old.on === on ? old.zones : NO_ZONES, on };
     });
+  };
+  const setZones = (next: readonly Zone[]) => {
+    const on = latest.current;
+    if (on === null) {
+      return;
+    }
+    setHeld((old) => ({ ...old, chosen: old.on === on ? old.chosen : [], zones: next.length > 0 ? next : NO_ZONES, on }));
   };
   const clear = (version: string) => {
     setHeld((old) => {
       // A late answer for rooms of an older version leaves a newer choice be.
-      if (old.chosen.length === 0 || old.on === null || old.on.split(' ')[1] !== version) {
+      if ((old.chosen.length === 0 && old.zones.length === 0) || old.on === null || old.on.split(' ')[1] !== version) {
         return old;
       }
-      console.debug('roborock-dashboard-card: rooms: the map changed; the choice is cleared');
-      return { ...old, chosen: [], on: null };
+      console.debug('roborock-dashboard-card: rooms: the map changed; the choice and the zones are cleared');
+      return { ...old, chosen: [], zones: NO_ZONES, on: null };
     });
   };
-  return { area: held.area, grid, chosen, names, choose, toggle, clear };
+  return { area: held.area, grid, chosen, zones, frame: zoneFrame(grid), names, choose, toggle, setZones, clear };
 }
 
-/** What Clean cleans now (data/controls.ts): the whole home, the chosen rooms, or none. */
+/**
+ * What Clean cleans now (data/controls.ts): the whole home, the chosen rooms,
+ * the drawn zones, or none (no room chosen; no zone, or one the integration
+ * would refuse).
+ */
 export function choiceTarget(choice: RoomChoice, cleaning: CleaningPayload | null): CleanTarget {
   if (choice.area === 'whole') {
     return null;
   }
-  return !choice.grid || choice.chosen.length === 0 ? 'none' : roomsCall(choice.grid, choice.chosen, cleaning);
+  const { grid, frame, zones } = choice;
+  if (choice.area === 'zones') {
+    return !grid || !frame || zones.length === 0 || zonesProblem(grid, frame, zones) ? 'none' : zonesCall(grid, zones, cleaning);
+  }
+  return !grid || choice.chosen.length === 0 ? 'none' : roomsCall(grid, choice.chosen, cleaning);
 }
 
 /** The most rooms Clean names; from one more it counts them. */
@@ -136,6 +165,10 @@ const NAMED = 2;
 export function roomsLabel(choice: RoomChoice, t: Translate): string | null {
   if (choice.area === 'whole') {
     return null;
+  }
+  if (choice.area === 'zones') {
+    const { grid, frame, zones } = choice;
+    return zonesLabel(zones, grid && frame ? zonesProblem(grid, frame, zones) : null, t);
   }
   const { chosen } = choice;
   if (chosen.length === 0) {
@@ -158,27 +191,33 @@ export function tapRoom(choice: RoomChoice, x: number, y: number): boolean {
 }
 
 /**
- * What to clean, as a group of two radio buttons: Whole home and Rooms (with
- * the count of the chosen rooms). Rooms is dimmed while the rooms of the map are
- * not known, with a line that says so; both are dimmed while the settings wait
- * (`disabled`). Never `disabled`, so that a focus on them stays.
+ * What to clean, as a group of radio buttons: Whole home, Rooms (with the count
+ * of the chosen rooms) and Zones (with the count of the drawn zones), which is
+ * there only where the grid of the map has a frame to place a zone by (and
+ * while it is chosen, dimmed without one). Rooms is dimmed while the rooms of
+ * the map are not known, with a line that says so; all are dimmed while the
+ * settings wait (`disabled`). Never `disabled`, so that a focus on them stays.
  */
 export function RoomTabs({ choice, disabled, t }: { choice: RoomChoice; disabled: boolean; t: Translate }) {
   const group = useRef<HTMLDivElement>(null);
   const known = choice.grid !== null;
-  const offered = (area: CleanArea) => !disabled && (area === 'whole' || known);
+  const framed = choice.frame !== null;
+  const areas: CleanArea[] = framed || choice.area === 'zones' ? ['whole', 'rooms', 'zones'] : ['whole', 'rooms'];
+  const offered = (area: CleanArea) => !disabled && (area === 'whole' || (area === 'rooms' ? known : framed));
   const pick = (area: CleanArea) => {
     if (offered(area)) {
       choice.choose(area);
     }
   };
   const onKeyDown = (event: KeyboardEvent) => {
-    const area: CleanArea | null = ['ArrowLeft', 'ArrowUp'].includes(event.key)
-      ? 'whole'
-      : ['ArrowRight', 'ArrowDown'].includes(event.key)
-        ? 'rooms'
-        : null;
+    const by = ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : ['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : 0;
+    if (by === 0) {
+      return;
+    }
+    // The next one that way, not round: none past the ends.
+    const area = areas[areas.indexOf(choice.area) + by] ?? null;
     if (area === null) {
+      event.preventDefault();
       return;
     }
     event.preventDefault();
@@ -188,6 +227,7 @@ export function RoomTabs({ choice, disabled, t }: { choice: RoomChoice; disabled
     }
   };
   const count = choice.chosen.length;
+  const drawn = choice.zones.length;
   const tab = (area: CleanArea, label: string) => {
     const on = choice.area === area;
     return (
@@ -211,6 +251,7 @@ export function RoomTabs({ choice, disabled, t }: { choice: RoomChoice; disabled
       <div role="radiogroup" class="clean-tabs" aria-label={t('rooms.what')} ref={group} onKeyDown={onKeyDown}>
         {tab('whole', t('rooms.whole'))}
         {tab('rooms', count > 0 ? t('rooms.rooms_count', { count }) : t('rooms.rooms'))}
+        {areas.includes('zones') && tab('zones', drawn > 0 ? t('zones.tab_count', { count: drawn }) : t('zones.tab'))}
       </div>
       {!known && <p class="clean-choice-line">{t('rooms.unknown')}</p>}
     </div>
