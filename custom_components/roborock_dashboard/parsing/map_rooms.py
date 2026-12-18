@@ -286,9 +286,10 @@ def _labels(grid: MapGrid) -> tuple[RoomLabel, ...]:
     )
 
 
-# The rooms built last (least recently used out first), by what they are built from, so that the labels (the
-# slow part, on the event loop) are worked out once for a grid however often
-# core's map is read again (the robot's path changes the bytes, not the grid).
+# The rooms built last (least recently used out first), by what they are built
+# from, so that the labels (the slow part, on the event loop) are worked out
+# once for a grid however often core's map is read again (the robot's path
+# changes the bytes, not the grid).
 _BUILT: dict[tuple[int, MapGrid, frozenset[int]], MapRooms] = {}
 _KEPT = 4
 
