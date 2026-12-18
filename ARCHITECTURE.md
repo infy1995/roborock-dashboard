@@ -199,7 +199,7 @@ values again being harmless.
 The row `rooms` (`_build_rooms`) starts a clean of the chosen rooms as the
 app's home screen does (compared with the app plugin): `app_segment_clean`,
 with robot feature 114 (`segment_clean_options`) one entry of the rooms in the
-user's order, the passes, `clean_mop` 0 and `clean_order_mode` 0, without it
+order of the taps (which does not count, as in the app), the passes, `clean_mop` 0 and `clean_order_mode` 0, without it
 the bare list of ids (and then one pass only, as the list carries none). It
 checks, in this order: the robot idle or on its dock (`charging`,
 `charging_complete`), no clean open (`in_cleaning`, also docked in the middle

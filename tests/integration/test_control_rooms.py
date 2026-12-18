@@ -1,7 +1,7 @@
 """The row ``rooms``: a clean of the chosen rooms of the current map.
 
 What the robot gets, compared with the app plugin (with robot feature 114 the
-rooms in the user's order and the passes, without it the bare list of ids), and
+room ids as chosen and the passes, without it the bare list of ids), and
 the checks the integration makes itself before anything goes: the robot waits
 idle or on its dock, the map is the current one, the rooms are rooms of it, and
 no custom mode on a robot whose app cleans each room with its own settings.
@@ -161,13 +161,13 @@ async def test_with_114_the_order_and_passes_are_sent(
     assert await send(docked) == ControlResult("ok")
     await docked.settle()
 
-    # In the user's order (not sorted), with the passes, as the app sends it.
+    # As chosen (not sorted), with the passes, as the app sends it.
     assert docked.robot.sent == [APP_ORDERED]
     # One read-back by core; no status read of ours first.
     assert docked.core.refreshes == 1
     assert "sequence" not in docked.robot.requests
     assert (
-        LINE.format("2 room(s) in the chosen order, 2 pass(es) (feature 114)")
+        LINE.format("2 room(s), 2 pass(es) (feature 114)")
         in caplog.messages
     )
     assert LINE.format("sent (app_segment_clean)") in caplog.messages

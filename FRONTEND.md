@@ -689,8 +689,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   control there (Tab, Enter or Space, its name as its label, the ring of a
   focused pin); a tap that hits no pin goes to the room under it, a tap on a
   pin still opens its photo. A tap adds a room or removes it; the order of the
-  taps does not count, as in the Roborock app: the robot cleans the rooms in
-  the order it keeps (shown and changed by Cleaning order, a later stage). The
+  taps does not count, as in the Roborock app, which sends the same command
+  (the order is shown and changed by Cleaning order, a later stage). The
   hint says "Tap rooms to choose them". With none chosen no room is dimmed and
   Clean is disabled as "Choose rooms"; with some chosen the other rooms dim, a
   chosen room has a check, never a number, and Clean names up to two rooms and

@@ -561,7 +561,7 @@ and sends nothing.
 | `action` | Its other fields |
 | --- | --- |
 | `set_setting` | `setting`: `mode`, `fan`, `water`, `route` or `passes`; `option`: a text of 1 to 64 characters; `last`: optional, for `mode` only, the suction, water and route that the card kept from the last time the user chose them (`{"fan": 103, "water": 230, "route": 304}`, each optional: suction 101 to 110, water 200 to 250, route 300 to 306). |
-| `rooms` | `map`: the map flag, an integer from 0 to 62 (63 is the robot's "no map"); `map_rooms_version`: the `version` of the [`map_rooms`](#roborock_dashboardmap_rooms) the rooms were chosen on, 16 lowercase hexadecimal digits; `segments`: 1 to 32 room ids, each from 1 to 32, each once, in the order to clean; `repeat`: the passes, 1 to 3. |
+| `rooms` | `map`: the map flag, an integer from 0 to 62 (63 is the robot's "no map"); `map_rooms_version`: the `version` of the [`map_rooms`](#roborock_dashboardmap_rooms) the rooms were chosen on, 16 lowercase hexadecimal digits; `segments`: 1 to 32 room ids, each from 1 to 32, each once, as chosen (tap order, as the app sends them); `repeat`: the passes, 1 to 3. |
 | `zones` | `map`: as for `rooms`; `zones`: 1 to 5 zones, each `[x1, y1, x2, y2]` as fractions from 0 to 1 of the map's picture; `repeat`: as for `rooms`. |
 
 A field of another action, or one out of these bounds, is `invalid_format`.
@@ -640,12 +640,13 @@ app.
 A clean of the chosen rooms of the current map, started as the Roborock app's
 home screen starts one (compared with the app plugin). `map` is the `map` of
 [`map_rooms`](#roborock_dashboardmap_rooms), `map_rooms_version` its
-`version`, `segments` the ids of its `labels` in the order to clean, `repeat`
-the passes.
+`version`, `segments` room ids of its `labels` as chosen (tap order, as the
+app sends them: the order of the taps does not count, as in the Roborock app,
+which sends the same command), `repeat` the passes.
 
 | Robot | What it gets |
 | --- | --- |
-| With the ordered room clean (robot feature 114) | `app_segment_clean` with one entry: the rooms in the order given, the passes, `clean_mop` 0 and `clean_order_mode` 0. |
+| With the room clean that takes passes (robot feature 114) | `app_segment_clean` with one entry: the room ids as given, the passes, `clean_mop` 0 and `clean_order_mode` 0. |
 | Without it | `app_segment_clean` with the bare list of ids; the robot takes no passes with it, so `repeat` is 1. |
 
 `repeat` is what the app sends: 1 or 2 on a robot that keeps its passes as a
@@ -663,7 +664,7 @@ holds now. It is
 | --- | --- |
 | `robot_busy` | The robot is neither idle nor on its dock charging or charged (also off its dock with the charger disconnected): it cleans, is paused, returns, docks, empties the bin, washes the mop or goes to wash it, updates, builds a map, is in error, or its state is unknown; or a clean is still open (also on the dock in the middle of one), the robot is being located, or core or the robot's answer has no suction of it. |
 | `map_changed` | `map` is not the robot's current map, or the integration holds no rooms of it (`map_rooms` answers `null`, or the map changed since core's last update), or `map_rooms_version` is not the version of the rooms it holds now (the rooms or the frame changed since the client's `map_rooms`). Ask `map_rooms` again. |
-| `not_offered` | An id that is no room of the map, a room twice, `repeat` out of 1 to 2 on a robot that keeps its passes or out of 1 to 3 on another, or more than one pass on a robot without the ordered room clean or in vac then mop. |
+| `not_offered` | An id that is no room of the map, a room twice, `repeat` out of 1 to 2 on a robot that keeps its passes or out of 1 to 3 on another, or more than one pass on a robot whose room clean takes no passes (no feature 114) or in vac then mop. |
 | `custom_per_room` | The robot is in custom mode (any of its suction, water and route is custom's) and has the exact custom mode: the app then cleans each room with that room's own settings, by a command the integration does not send. Choose another mode first. |
 
 ### Answers
