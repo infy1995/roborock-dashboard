@@ -9,6 +9,7 @@ import type { OverlayPlace } from './map-picture';
 import type { CleanTarget } from '../data/controls';
 import {
   choiceTarget,
+  clearOfPins,
   nameWidths,
   RoomLayer,
   roomsLabel,
@@ -49,18 +50,35 @@ function Probe({
   version = rooms.status === 'ready' ? rooms.grid.payload.version : example.version,
   disabled = false,
   at = place(),
+  always = false,
+  pins = [],
+  lit,
 }: {
   rooms: MapRoomsState;
   version?: string;
   disabled?: boolean;
   at?: OverlayPlace;
+  /** Draw the names in Whole home too, read only (as Now does with the rooms known). */
+  always?: boolean;
+  pins?: { x: number; y: number }[];
+  lit?: number[];
 }) {
   choice = useRoomChoice(rooms, NAMES, version);
   drawn.push(choiceTarget(choice, null));
   return (
     <>
       <RoomTabs choice={choice} disabled={disabled} t={t} />
-      {choice.area === 'rooms' && <RoomLayer choice={choice} place={at} disabled={disabled} t={t} />}
+      {(always || choice.area === 'rooms') && (
+        <RoomLayer
+          choice={choice}
+          place={at}
+          disabled={disabled}
+          mode={choice.area === 'rooms' ? 'choose' : 'read'}
+          pins={pins}
+          lit={lit}
+          t={t}
+        />
+      )}
     </>
   );
 }
@@ -88,7 +106,7 @@ afterEach(() => {
 });
 
 describe('What to clean', () => {
-  it('starts with the whole home, the map without names, and Clean says so itself', async () => {
+  it('starts with the whole home, and Clean says so itself', async () => {
     await show({ rooms: ready() });
     expect(tab('whole').getAttribute('aria-checked')).toBe('true');
     expect(tab('rooms').getAttribute('aria-checked')).toBe('false');
@@ -367,11 +385,11 @@ describe('the rooms on the map', () => {
   it('names a room in full in its label and cuts the name before the next one on its line', async () => {
     await inRooms();
     expect(room(2).getAttribute('aria-label')).toBe('Living room');
-    // Rooms 1 and 2 share a line, 200 px apart: more than a share of the map.
-    expect([1, 2, 3].map((id) => room(id).style.getPropertyValue('--name-width'))).toEqual(['160px', '160px', '160px']);
+    // Rooms 1 and 2 share a line, 150 px apart (the gap less 4 px of air); 3 is alone: a share of the map.
+    expect([1, 2, 3].map((id) => room(id).style.getPropertyValue('--name-width'))).toEqual(['146px', '146px', '160px']);
     // Zoomed, the names keep their size and get the room between them.
     await show({ rooms: ready(), at: place({ scale: 2 }) });
-    expect(room(1).style.getPropertyValue('--name-width')).toBe('320px');
+    expect(room(1).style.getPropertyValue('--name-width')).toBe('296px');
     expect(room(1).style.getPropertyValue('--x')).toBe('0.3125');
     await show({ rooms: ready(), at: place({ shown: null }) });
     expect(room(1).style.getPropertyValue('--name-width')).toBe('');
@@ -455,5 +473,91 @@ describe('the rooms of a running clean on the map', () => {
     const root = await mount(<TaskRoomLayer grid={grid} rooms={[1, 3]} ring={null} />);
     expect(root.querySelector('canvas.map-rooms-dim')).not.toBeNull();
     expect(root.querySelector('svg')).toBeNull();
+  });
+});
+
+describe('the names of the rooms outside Rooms', () => {
+  const names = () => [...target.querySelectorAll<HTMLElement>('.map-room')];
+
+  it('stand on the map in Whole home as plain text: no button, no focus, no tap, no dimming', async () => {
+    await show({ rooms: ready(), always: true });
+    expect(names().map((name) => [name.tagName, name.getAttribute('data-room'), name.textContent])).toEqual([
+      ['SPAN', '1', 'Bedroom'],
+      ['SPAN', '2', 'Living room'],
+      ['SPAN', '3', 'Room 3'],
+    ]);
+    for (const name of names()) {
+      expect(name.matches('.read:not(.dim)')).toBe(true);
+      expect(name.hasAttribute('tabindex') || name.hasAttribute('aria-pressed') || name.hasAttribute('role')).toBe(false);
+    }
+    expect(target.querySelector('.map-rooms-dim, .map-room-check')).toBeNull();
+    // Their places and widths are the buttons' (the same layer).
+    expect(target.querySelector('button.map-room')).toBeNull();
+    expect(names()[0].style.getPropertyValue('--x')).toBe('0.3125');
+    expect(names()[0].style.getPropertyValue('--name-width')).toBe('146px');
+    // A tap on one does nothing: it is not a button, and the stylesheet gives it no pointer.
+    await click(names()[0]);
+    expect(choice.chosen).toEqual([]);
+    expect(choice.area).toBe('whole');
+  });
+
+  it('turn into buttons in Rooms, the same names at the same places', async () => {
+    await show({ rooms: ready(), always: true });
+    const before = names().map((name) => name.getAttribute('style'));
+    await click(tab('rooms'));
+    expect(names().map((name) => name.tagName)).toEqual(['BUTTON', 'BUTTON', 'BUTTON']);
+    expect(names().map((name) => name.getAttribute('style'))).toEqual(before);
+  });
+
+  it('are grey on the rooms a running clean leaves dimmed (lit), white on its own', async () => {
+    await show({ rooms: ready(), always: true, lit: [1, 3] });
+    expect(names().map((name) => [name.getAttribute('data-room'), name.matches('.dim')])).toEqual([
+      ['1', false],
+      ['2', true],
+      ['3', false],
+    ]);
+  });
+
+  it('give way to a pin that would cover them', async () => {
+    // 400 x 300 shown: room 1's name is centred at (125, 175); a pin's tip at its place covers it.
+    await show({ rooms: ready(), always: true, pins: [{ x: 0.3125, y: 0.6 }] });
+    expect(names()[0].style.getPropertyValue('--name-dy')).toBe('28px');
+    expect(names()[1].style.getPropertyValue('--name-dy')).toBe('');
+    // Zoomed, the layer is zoomed with the map: the step is in its pixels.
+    await show({ rooms: ready(), always: true, pins: [{ x: 0.3125, y: 0.6 }], at: place({ scale: 2 }) });
+    expect(names()[0].style.getPropertyValue('--name-dy')).toBe('14px');
+  });
+});
+
+describe('clearOfPins', () => {
+  const one = [{ id: 1, x: 0.5, y: 0.5, name: 'Bedroom' }];
+  // A 400 x 300 map, pins 32 px wide: a name is 28 px high, centred at (200, 150).
+  const move = (pins: { x: number; y: number }[], labels = one) =>
+    Object.fromEntries(clearOfPins(labels, pins, null, 400, 300, 32));
+
+  it('moves nothing where no pin covers a name', () => {
+    expect(move([])).toEqual({});
+    // Far to the side, and a pin whose head ends above the name or whose tip is below it.
+    expect(move([{ x: 0.9, y: 0.5 }])).toEqual({});
+    expect(move([{ x: 0.5, y: 0.3 }])).toEqual({});
+    expect(move([{ x: 0.5, y: 0.85 }])).toEqual({});
+  });
+
+  it('moves a covered name a step down, else up, else two steps, else leaves it', () => {
+    // The tip right at the name: down clears it.
+    expect(move([{ x: 0.5, y: 0.5 }])).toEqual({ 1: 28 });
+    // A second pin where it would go: up, but the first pin reaches there too: two steps up.
+    expect(move([{ x: 0.5, y: 0.5 }, { x: 0.5, y: 0.73 }])).toEqual({ 1: -56 });
+    // Pins all round: nowhere to go, it stays.
+    expect(move([{ x: 0.5, y: 0.5 }, { x: 0.5, y: 0.73 }, { x: 0.5, y: 0.27 }])).toEqual({});
+  });
+
+  it('counts the width of the name, as far as its place allows', () => {
+    // 40 px from the middle: under the name of 7 letters (61 px wide) but beside a short one,
+    // or one cut to 20 px.
+    const pins = [{ x: 0.5 + 40 / 400, y: 0.5 }];
+    expect(move(pins)).toEqual({ 1: 28 });
+    expect(Object.fromEntries(clearOfPins(one, pins, new Map([[1, 20]]), 400, 300, 32))).toEqual({});
+    expect(move(pins, [{ ...one[0], name: 'Hi' }])).toEqual({});
   });
 });

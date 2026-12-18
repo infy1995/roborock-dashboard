@@ -43,6 +43,13 @@ changes bump the minor version.
   zone or spot clean, with the card option `controls: false`, or while the
   rooms of the map are not known; there is no ring while the sensor has no
   name or when two rooms of the map share it.
+- **Room names are always shown on Now's map, in the middle of their rooms.**
+  The names no longer wait for Rooms: they stand on the map in Whole home and
+  during a clean too (not with the card option `controls: false`), where they
+  can be read but not tapped, and in Rooms they are the buttons that choose a
+  room. A name now stands at the point of its room farthest from its edges, not
+  at the edge of an L-shaped room, and moves aside from an obstacle's pin that
+  would cover it.
 
 ## [0.10.0] - 2026-12-14
 

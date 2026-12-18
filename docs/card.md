@@ -205,10 +205,10 @@ the sheet is open, as it does while the rows are on screen.
 
 While the vacuum is docked or idle, "What to clean" at the top of the Clean
 section (on a phone in the Clean section under the buttons) offers **Whole
-home** and **Rooms**. With Whole home the map is the core integration's alone.
+home** and **Rooms**. With Whole home the map is the core integration's, with the names of the rooms on it (read only).
 In Rooms:
 
-- the names of the rooms stand on the map, and the line "Tap rooms to choose
+- the names of the rooms, on the map already, become buttons, and the line "Tap rooms to choose
   them" over its corner. A tap inside a room, or on its name, chooses it; a
   second tap takes it back. A tap on an obstacle's pin still opens its photo.
   With the keyboard, Tab reaches each room's name and Enter or Space chooses it.

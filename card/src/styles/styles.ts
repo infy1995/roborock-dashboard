@@ -953,6 +953,16 @@ dt {
 .map-room[aria-disabled='true'] {
   cursor: default;
 }
+/* The name of a room outside Rooms: the same text, plain: no tap, no focus, so
+   a tap on the map goes through it. */
+.map-room.read {
+  pointer-events: none;
+  cursor: default;
+}
+/* A name that stands clear of a pin (room-choice.tsx: clearOfPins). */
+.map-room {
+  top: calc(var(--img-top, 0%) + var(--img-height, 100%) * var(--y) + var(--name-dy, 0px));
+}
 .map-room-check {
   flex: none;
   display: inline-flex;

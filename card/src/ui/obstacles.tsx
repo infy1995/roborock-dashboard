@@ -56,7 +56,7 @@ const HEAD = 26 / 32;
  * How wide a pin is on a map shown this large: a twentieth of the box the view
  * fits it in, which is the map as drawn divided by `INSET`, from 32 to 56 px.
  */
-function pinWidth(whole: { width: number } | null): number {
+export function pinWidth(whole: { width: number } | null): number {
   const width = whole ? (whole.width / INSET) * OF_MAP : NARROWEST;
   return Math.round(Math.min(WIDEST, Math.max(NARROWEST, width)) * 10) / 10;
 }

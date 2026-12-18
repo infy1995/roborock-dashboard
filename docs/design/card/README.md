@@ -228,7 +228,7 @@ redraws a board only for a state it adds.
   room, the name centred on that point. A chosen room's check stands left of its
   name and the pair is centred on the point, slid along the line into the room
   where it would cross a wall (Living room on `now-rooms-states-wide`). With no
-  grid of the map (the last map of that board) there are no names. A name never hides under a pin, the robot or a ring where it can slide clear inside its room (Living room on `now-cleaning-rooms-wide`); Hallway there stays under a pin, with no clear place.
+  grid of the map (the last map of that board) there are no names. A name never hides under a pin, the robot or a ring where it can move clear (Living room on `now-cleaning-rooms-wide`; Hallway there stays under a pin, with no clear place). The card differs from the boards in two things: it does not slide a chosen room's check and name sideways into the room (Living room on `now-rooms-states-wide`; the pair is centred on the point and the name is cut where it would reach the next one), and it moves a name that a pin would cover one or two of its heights down or up, where the boards nudge by hand.
   Each room on the map is also reached with Tab and chosen with Enter or Space,
   so the map is the one place to choose rooms. The order of the taps does not
   count, as in the Roborock app, which sends the same command; a chosen room
@@ -266,7 +266,7 @@ redraws a board only for a state it adds.
   `cleaning-rooms`): the rooms the robot reports for the clean keep the colours
   of core's picture and the other rooms are dimmed as in the choice, and the
   room the robot is in, by the name core's sensor gives, is ringed in the
-  primary colour; read-only (no names, no checks, no tap), only while a room
+  primary colour; read-only (the names stand over the dimmed rooms, grey there, no checks, no tap), only while a room
   clean runs; nothing dims for a whole-home, zone or spot clean. While it shows,
   no choice of rooms is drawn on the map, also when Clean comes back during the
   clean (dock work, a recharge on the dock) with Rooms chosen. The ring is the

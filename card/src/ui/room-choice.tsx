@@ -1,4 +1,6 @@
 // What to clean (Whole home or Rooms) and the rooms chosen on the map of "Now".
+// The names of the rooms are always on the map (`RoomLayer`): read only in Whole
+// home and while a clean runs, buttons in Rooms.
 // The rooms of the map come from `map_rooms` (data/map-rooms.ts); a room is
 // chosen by a tap inside it (a tap that hits no pin, ui/map-picture.tsx) or by
 // its name on the map, which is a button (Tab, Enter or Space). The order of the
@@ -15,12 +17,13 @@ import {
   type MapRoomsState,
   type RoomGrid,
 } from '../data/map-rooms';
-import type { CleaningPayload } from '../data/types';
+import type { CleaningPayload, MapObstacle } from '../data/types';
 import { roomName } from '../format/labels';
 import type { Translate } from '../i18n';
 import { focusFirstIfLost } from './focus';
 import { Icon } from './icon';
 import { spotStyle, type OverlayPlace } from './map-picture';
+import { pinWidth } from './obstacles';
 
 export type CleanArea = 'whole' | 'rooms';
 
@@ -245,6 +248,14 @@ export function nameWidths(
   return widths;
 }
 
+/** No room chosen: what a read-only layer has. */
+const NONE: readonly number[] = [];
+/** The height of a name's box, in pixels (the stylesheet's `min-height` of a name). */
+const NAME_HEIGHT = 28;
+/** A name's width when nothing measures it: a pixel count per letter, and its padding. */
+const LETTER = 7;
+const PADDING = 12;
+
 /**
  * The rooms of the grid that are not `bright` dimmed while some are, over the
  * map picture (a canvas of one pixel per cell, stretched over it). Shared by the
@@ -278,7 +289,7 @@ function RoomDim({ grid, bright }: { grid: RoomGrid; bright: readonly number[] }
  * The rooms of a room clean that runs over the map, read-only: the other rooms
  * dimmed (`RoomDim`, as the room choice dims the rooms not chosen) and the room
  * the robot is in ringed in the primary colour, when it is one of them (`ring`).
- * No names, nothing to focus or tap.
+ * Its names are the read-only ones of `RoomLayer`, drawn over it.
  */
 export function TaskRoomLayer({ grid, rooms, ring }: { grid: RoomGrid; rooms: readonly number[]; ring: number | null }) {
   const outline = useMemo(() => (ring === null ? '' : roomOutline(grid, ring)), [grid, ring]);
@@ -303,37 +314,113 @@ export function TaskRoomLayer({ grid, rooms, ring }: { grid: RoomGrid; rooms: re
 }
 
 /**
- * The rooms over the map in Rooms: the others dimmed while some are chosen, and
- * the name of each room where the integration places it, a button that adds or
- * removes it (a check before the name of a chosen one), cut with an ellipsis
- * where it would reach the next name. Under the pins, which are drawn over the
- * names and so take a tap first.
+ * How far, in pixels of the shown map, each name moves down or up to stand
+ * clear of the pins, in steps of its own height (down, up, then two steps down or up); only
+ * for a name that a pin would cover, and only where a step clears every pin,
+ * else it stays at its place. A pin is a box of its width above its tip, as
+ * the obstacles draw it; `width` and `height` are the size the picture is shown
+ * at, zoom included, `pin` the width of a pin.
+ */
+export function clearOfPins(
+  labels: readonly { id: number; x: number; y: number; name: string }[],
+  pins: readonly { x: number; y: number }[],
+  widths: ReadonlyMap<number, number> | null,
+  width: number,
+  height: number,
+  pin: number,
+): Map<number, number> {
+  const moves = new Map<number, number>();
+  const tall = (pin * 42) / 32;
+  const covered = (one: (typeof labels)[number], dy: number) => {
+    const half = Math.min(widths?.get(one.id) ?? Infinity, one.name.length * LETTER + PADDING) / 2;
+    const middle = one.y * height + dy;
+    return pins.some((at) => {
+      const tipX = at.x * width;
+      const tipY = at.y * height;
+      return (
+        Math.abs(tipX - one.x * width) < half + pin / 2 &&
+        tipY > middle - NAME_HEIGHT / 2 &&
+        tipY - tall < middle + NAME_HEIGHT / 2
+      );
+    });
+  };
+  for (const one of labels) {
+    if (!covered(one, 0)) {
+      continue;
+    }
+    const step = [NAME_HEIGHT, -NAME_HEIGHT, 2 * NAME_HEIGHT, -2 * NAME_HEIGHT].find((dy) => !covered(one, dy));
+    if (step !== undefined) {
+      moves.set(one.id, step);
+    }
+  }
+  return moves;
+}
+
+/**
+ * The names of the rooms over the map, each where the integration places it,
+ * the middle of the room: in Rooms ('choose') a button that adds or removes the
+ * room (a check before the name of a chosen one) and the rooms not chosen
+ * dimmed while some are; else ('read') plain text, white, that takes no focus
+ * and no tap. A name is cut with an ellipsis where it would reach the next one,
+ * and stands clear of a pin where a step up or down does it. Under the pins,
+ * which are drawn over the names and so take a tap first.
  */
 export function RoomLayer({
   choice,
   place,
   disabled,
+  mode = 'choose',
+  lit,
+  pins = [],
   t,
 }: {
   choice: RoomChoice;
   place: OverlayPlace;
   disabled: boolean;
+  mode?: 'choose' | 'read';
+  /** In read mode, the rooms of a clean that runs: the names of the others are grey, as their dimmed rooms. */
+  lit?: readonly number[];
+  pins?: readonly Pick<MapObstacle, 'x' | 'y'>[];
   t: Translate;
 }) {
-  const { grid, chosen } = choice;
+  const { grid } = choice;
+  const chosen = mode === 'choose' ? choice.chosen : NONE;
   if (!grid) {
     return null;
   }
   const some = chosen.length > 0;
-  const widths = place.shown
-    ? nameWidths(grid.payload.labels, place.shown.width * place.scale, place.shown.height * place.scale)
+  const width = place.shown ? place.shown.width * place.scale : 0;
+  const height = place.shown ? place.shown.height * place.scale : 0;
+  const widths = place.shown ? nameWidths(grid.payload.labels, width, height) : null;
+  const moves = place.shown
+    ? clearOfPins(
+        grid.payload.labels.map((one) => ({ ...one, name: roomName(one.id, choice.names, t)! })),
+        pins,
+        widths,
+        width,
+        height,
+        pinWidth(place.whole),
+      )
     : null;
   return (
     <>
-      <RoomDim grid={grid} bright={chosen} />
+      {mode === 'choose' && <RoomDim grid={grid} bright={chosen} />}
       {grid.payload.labels.map(({ id, x, y }) => {
         const on = chosen.includes(id);
         const name = roomName(id, choice.names, t)!;
+        const style = {
+          ...spotStyle(x, y),
+          ...(widths ? { '--name-width': `${widths.get(id)}px` } : {}),
+          // In the pixels of the layer, which is zoomed with the map.
+          ...(moves?.has(id) ? { '--name-dy': `${moves.get(id)! / place.scale}px` } : {}),
+        };
+        if (mode === 'read') {
+          return (
+            <span key={id} class={`map-spot map-room read${lit && !lit.includes(id) ? ' dim' : ''}`} data-room={id} style={style}>
+              <span class="map-room-name">{name}</span>
+            </span>
+          );
+        }
         return (
           <RoomName
             key={id}
@@ -343,10 +430,7 @@ export function RoomLayer({
             disabled={disabled}
             // As the pins: on a map that can move, only what the view shows.
             reachable={!(place.scale > 1 && !place.seen(x, y))}
-            style={{
-              ...spotStyle(x, y),
-              ...(widths ? { '--name-width': `${widths.get(id)}px` } : {}),
-            }}
+            style={style}
             toggle={() => choice.toggle(id)}
           />
         );
