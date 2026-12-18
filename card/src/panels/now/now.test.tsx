@@ -983,7 +983,16 @@ describe('the controls in Now', () => {
       other.querySelector<HTMLElement>('.map-room')!.focus();
       await rerender(other, withControls('cleaning', null, inRooms()));
       await act(async () => {});
-      expect(other.querySelector('.clean-tab, .map-room')).toBeNull();
+      expect(other.querySelector('.clean-tab, button.map-room')).toBeNull();
+      // The names stay, read only (once the new map picture is measured).
+      await act(() => {
+        const img = other.querySelector<HTMLImageElement>('img.map')!;
+        Object.defineProperty(img, 'naturalWidth', { value: 400, configurable: true });
+        Object.defineProperty(img, 'naturalHeight', { value: 300, configurable: true });
+        vi.spyOn(img, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 300));
+        img.dispatchEvent(new Event('load'));
+      });
+      expect(other.querySelectorAll('span.map-room.read').length).toBeGreaterThan(0);
       expect(document.activeElement).not.toBe(document.body);
       expect(document.activeElement).toBe(other.querySelector('.part-controls'));
     });

@@ -260,6 +260,8 @@ const NAME_HEIGHT_NARROW = 24;
 /** A name's width when nothing measures it: a pixel count per letter, and its padding. */
 const LETTER = 7;
 const PADDING = 12;
+/** What the check of a chosen room adds before its text: 20 px and the 4 px gap. */
+const CHECK = 24;
 
 /**
  * The rooms of the grid that are not `bright` dimmed while some are, over the
@@ -327,8 +329,13 @@ export interface Clearing {
   pin: number;
   /** The height of a name's box, in pixels. */
   nameHeight: number;
-  /** Whether a place of the picture (fractions of it) is in the room; absent: anywhere. */
+  /**
+   * Whether a place of the picture (fractions of it) is in the room, and how many
+   * cells the room grid has across and down: a name moves only to a spot where
+   * every cell its box touches is in its room. Absent: anywhere.
+   */
   inRoom?: (id: number, x: number, y: number) => boolean;
+  cells?: { width: number; height: number };
 }
 
 /**
@@ -340,12 +347,12 @@ export interface Clearing {
  * is a box of its width above its tip, as the obstacles draw it.
  */
 export function clearOfPins(
-  labels: readonly { id: number; x: number; y: number; name: string }[],
+  labels: readonly { id: number; x: number; y: number; name: string; check?: boolean }[],
   pins: readonly { x: number; y: number }[],
   widths: ReadonlyMap<number, number> | null,
   clearing: Clearing,
 ): Map<number, number> {
-  const { width, height, pin, nameHeight, inRoom } = clearing;
+  const { width, height, pin, nameHeight, inRoom, cells } = clearing;
   const tall = pin * PIN_RATIO;
   interface Box {
     id: number;
@@ -355,7 +362,9 @@ export function clearOfPins(
     y1: number;
   }
   const boxOf = (one: (typeof labels)[number], dy: number): Box => {
-    const half = Math.min(widths?.get(one.id) ?? Infinity, one.name.length * LETTER + PADDING) / 2;
+    // As rendered: the text and padding, and the check of a chosen room.
+    const own = one.name.length * LETTER + PADDING + (one.check ? CHECK : 0);
+    const half = Math.min(widths?.get(one.id) ?? Infinity, own) / 2;
     const middle = one.y * height + dy;
     return {
       id: one.id,
@@ -371,11 +380,24 @@ export function clearOfPins(
       const tipY = at.y * height;
       return tipX > box.x0 - pin / 2 && tipX < box.x1 + pin / 2 && tipY > box.y0 && tipY - tall < box.y1;
     });
-  const inside = (box: Box) =>
-    !inRoom ||
-    [box.x0, (box.x0 + box.x1) / 2, box.x1].every((x) =>
-      [box.y0, (box.y0 + box.y1) / 2, box.y1].every((y) => inRoom(box.id, x / width, y / height)),
-    );
+  const inside = (box: Box) => {
+    if (!inRoom) {
+      return true;
+    }
+    // Every cell of the grid that the box touches (the cell's middle stands for it).
+    const across = cells?.width ?? 3;
+    const down = cells?.height ?? 3;
+    const [first, last] = [Math.floor((box.x0 / width) * across), Math.floor(((box.x1 - 1e-6) / width) * across)];
+    const [top, bottom] = [Math.floor((box.y0 / height) * down), Math.floor(((box.y1 - 1e-6) / height) * down)];
+    for (let row = top; row <= bottom; row += 1) {
+      for (let column = first; column <= last; column += 1) {
+        if (!inRoom(box.id, (column + 0.5) / across, (row + 0.5) / down)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  };
   const boxes = labels.map((one) => boxOf(one, 0));
   const moves = new Map<number, number>();
   labels.forEach((one, index) => {
@@ -441,7 +463,11 @@ export function RoomLayer({
   const nameHeight = place.frame.closest('.narrow, .split') ? NAME_HEIGHT_NARROW : NAME_HEIGHT;
   const moves = place.shown
     ? clearOfPins(
-        grid.payload.labels.map((one) => ({ ...one, name: roomName(one.id, choice.names, t)! })),
+        grid.payload.labels.map((one) => ({
+          ...one,
+          name: roomName(one.id, choice.names, t)!,
+          check: chosen.includes(one.id),
+        })),
         pins,
         widths,
         {
@@ -450,6 +476,7 @@ export function RoomLayer({
           pin,
           nameHeight,
           inRoom: (id, x, y) => roomAt(grid, x, y) === id,
+          cells: grid.payload,
         },
       )
     : null;
@@ -481,7 +508,8 @@ export function RoomLayer({
             look={on ? 'chosen' : some ? 'dim' : null}
             disabled={disabled}
             // As the pins: on a map that can move, only what the view shows.
-            reachable={!(place.scale > 1 && !place.seen(x, y))}
+            // Where the name stands, moved aside or not.
+            reachable={!(place.scale > 1 && !place.seen(x, y + (moves?.get(id) ?? 0) / height))}
             style={style}
             toggle={() => choice.toggle(id)}
           />

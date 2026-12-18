@@ -586,15 +586,15 @@ describe('clearOfPins, bounded by the room and the other names', () => {
   it('moves only to a spot whose box is in its own room', () => {
     // The room is the band 135 px to 165 px high of 300: a step down (box 150-178) leaves it.
     const inRoom = (_id: number, _x: number, y: number) => y * 300 >= 135 && y * 300 <= 165;
-    expect(clearOfPins([name(1, 0.5, 0.5)], covering, null, { ...clearing, inRoom })).toEqual(new Map());
+    expect(clearOfPins([name(1, 0.5, 0.5)], covering, null, { ...clearing, inRoom, cells: { width: 400, height: 300 } })).toEqual(new Map());
     // A taller room lets it go down.
     const taller = (_id: number, _x: number, y: number) => y * 300 >= 135 && y * 300 <= 200;
-    expect(clearOfPins([name(1, 0.5, 0.5)], covering, null, { ...clearing, inRoom: taller })).toEqual(
+    expect(clearOfPins([name(1, 0.5, 0.5)], covering, null, { ...clearing, inRoom: taller, cells: { width: 400, height: 300 } })).toEqual(
       new Map([[1, 28]]),
     );
     // Another room's cell anywhere under the box (here: its left edge) stops it too.
     const narrow = (id: number, x: number) => id === 1 && x * 400 >= 180;
-    expect(clearOfPins([name(1, 0.5, 0.5)], covering, null, { ...clearing, inRoom: narrow })).toEqual(new Map());
+    expect(clearOfPins([name(1, 0.5, 0.5)], covering, null, { ...clearing, inRoom: narrow, cells: { width: 400, height: 300 } })).toEqual(new Map());
   });
 
   it('never moves onto the box of another name', () => {
@@ -605,5 +605,45 @@ describe('clearOfPins, bounded by the room and the other names', () => {
     expect(clearOfPins(labels, away, null, clearing).get(1)).not.toBe(28);
     // With nothing there it takes the step down.
     expect(clearOfPins([name(1, 0.5, 0.5)], away, null, clearing).get(1)).toBe(28);
+  });
+});
+
+describe('clearOfPins, as rendered and over every cell', () => {
+  const base = { width: 400, height: 300, pin: 32, nameHeight: 28 };
+
+  it('counts the check of a chosen room in its box', () => {
+    // A pin 30 px to the side: beside a short name ("I", 19 px wide), under the
+    // same name with a check (the 24 px before its text).
+    const pins = [{ x: 0.5 + 30 / 400, y: 0.5 }];
+    const label = { id: 1, x: 0.5, y: 0.5, name: 'I' };
+    expect(clearOfPins([label], pins, null, base)).toEqual(new Map());
+    expect(clearOfPins([{ ...label, check: true }], pins, null, base)).toEqual(new Map([[1, 28]]));
+  });
+
+  it('rejects a spot where any cell the box touches is outside the room', () => {
+    // 100 x 30 cells over 400 x 120 px: a hole one cell wide, between the left
+    // edge, the middle and the right edge of the box.
+    const clearing = { width: 400, height: 120, pin: 32, nameHeight: 28, cells: { width: 100, height: 30 } };
+    const label = { id: 1, x: 0.5, y: 0.5, name: 'Bedroom' };
+    const pins = [{ x: 0.5, y: 0.5 }];
+    const inRoom = (hole: number) => (_id: number, x: number) => Math.floor(x * 100) !== hole;
+    expect(clearOfPins([label], pins, null, { ...clearing, inRoom: inRoom(-1) })).toEqual(new Map([[1, 28]]));
+    expect(clearOfPins([label], pins, null, { ...clearing, inRoom: inRoom(55) })).toEqual(new Map());
+  });
+});
+
+describe('the names of a zoomed map', () => {
+  it('count as reachable where they stand after moving aside, not where they were', async () => {
+    const pins = [{ x: 0.3125, y: 0.6 }];
+    // Room 1's name is at y 0.583 and steps down to about 0.63 at 2x; the view shows y from 0.6.
+    const seen = (_x: number, y: number) => y >= 0.6;
+    await show({ rooms: ready(), always: true, pins, at: place({ scale: 2, seen }) });
+    await click(tab('rooms'));
+    const button = target.querySelector<HTMLButtonElement>('.map-room[data-room="1"]')!;
+    expect(button.style.getPropertyValue('--spot-dy')).not.toBe('');
+    expect(button.tabIndex).toBe(0);
+    // Without the pin it stays at 0.583, outside the view.
+    await show({ rooms: ready(), always: true, pins: [], at: place({ scale: 2, seen }) });
+    expect(target.querySelector<HTMLButtonElement>('.map-room[data-room="1"]')!.tabIndex).toBe(-1);
   });
 });
