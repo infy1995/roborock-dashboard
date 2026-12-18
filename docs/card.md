@@ -16,6 +16,35 @@ and with "Keep maps of past cleans" on, opening a past clean whose map is not
 kept yet may make the integration read and keep it (see
 [Map of the clean](#map-of-the-clean)).
 
+## The views
+
+Screenshots of the card on the made-up data of the demo.
+
+Now in the wide layout, during a clean of chosen rooms:
+
+![Now, wide layout, during a clean](images/card-now-wide-light.png)
+
+Now in the medium layout (a panel of about 900 px):
+
+![Now, medium layout](images/card-now-medium.png)
+
+Now on a phone:
+
+![Now on a phone](images/card-now-phone-light.png)
+
+Choosing rooms on the map before a clean (the Clean section shows the chosen room):
+
+![Choosing rooms on the map](images/card-rooms-wide.png)
+
+History: past cleans, the map of the selected clean with its obstacles, and its facts:
+
+![History, wide layout](images/card-history-wide.png)
+
+Photos: saved obstacle photos by day, the filters, and the selected photo with
+Add to favorites and Delete:
+
+![Photos, wide layout](images/card-photos-wide.png)
+
 ## Adding it
 
 Add "Roborock Dashboard" from the card picker, or as a manual card, and choose
