@@ -16,7 +16,7 @@ import { Chip } from '../ui/blocks';
 import { useForm, useTall } from '../ui/form';
 import { Icon } from '../ui/icon';
 import type { ShapeMemory } from '../ui/map-picture';
-import { choiceTarget, roomsLabel, useRoomChoice } from '../ui/room-choice';
+import { choiceTarget, roomsLabel, useRoomChoice, useStartingRooms } from '../ui/room-choice';
 import type { ZoomMemory } from '../ui/zoom-store';
 import type { DashboardData, Nav, PanelDef, PanelId } from './panels';
 
@@ -62,6 +62,8 @@ export const newCardMemory = (): CardMemory => ({
 const NO_STATE: ReadonlySet<string> = new Set(['unavailable', 'unknown', '']);
 /** No names of rooms, the same each time. */
 const NO_ROOMS: Record<string, string> = {};
+/** No rooms of the clean: one array, so that the rooms sent see no change. */
+const NO_TASK_ROOMS: readonly number[] = [];
 
 /** Those of one vacuum, new the first time. */
 function photoChangesOf(memory: CardMemory, entityId: string): PhotoChanges {
@@ -180,6 +182,14 @@ export function Shell(props: {
   // The rooms of the current map, asked as their version changes, and what Clean cleans.
   const mapRooms = useMapRooms(hass, entityId, ready?.map_rooms_version, controlsOn && stated, epoch);
   const choice = useRoomChoice(mapRooms, ready?.rooms ?? NO_ROOMS, ready?.map_rooms_version);
+  // The rooms a tap on Clean sent, shown until the robot's own come (display only).
+  const starting = useStartingRooms(choice.grid, {
+    entityId,
+    state: props.state,
+    active: ready?.active ?? false,
+    taskRooms: ready?.task_rooms ?? NO_TASK_ROOMS,
+    epoch,
+  });
   useEffect(() => {
     memory.last.set(entityId, rememberLast(memory.last.get(entityId) ?? {}, cleaning));
   }, [cleaning, entityId]);
@@ -197,6 +207,7 @@ export function Shell(props: {
       last: () => memory.last.get(entityId) ?? {},
       target: () => choiceTarget(choice, cleaning),
       mapChanged: (version) => choice.clear(version),
+      roomsSent: (call, answer) => (answer === undefined ? starting.sent(call) : starting.answered(call, answer)),
     },
   );
   busy.current = buttons.busy;
@@ -242,6 +253,7 @@ export function Shell(props: {
             ...buttons,
             cleanLabel: roomsLabel(choice, t) ?? (map === null ? t('controls.clean') : t('controls.clean_map', { map })),
             rooms: choice,
+            starting: starting.rooms,
             cleaning,
             settingsShown: setSettingsOnScreen,
             askMode: read.ask,

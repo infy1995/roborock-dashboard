@@ -39,6 +39,29 @@ describe('the rooms of a running clean', () => {
     expect(roomOutline(of(1, [3]), 3)).toBe('M0 0H1M0 1H1M0 0V1M1 0V1');
   });
 
+  it('outlines only the outside of a room: a hole in it (furniture, no room) has no ring', () => {
+    // Room 1 is a 3 x 3 square with one cell of no room in its middle, and one of room 2.
+    const square = 'M0 0H3M0 3H3M0 0V3M3 0V3';
+    expect(roomOutline(of(3, [1, 1, 1, 1, 0, 1, 1, 1, 1]), 1)).toBe(square);
+    expect(roomOutline(of(3, [1, 1, 1, 1, 2, 1, 1, 1, 1]), 1)).toBe(square);
+    // A hole of two cells, in a room that reaches the grid's lower edge: inside the room still.
+    expect(roomOutline(of(5, [0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1, 1, 0]), 1)).toBe(
+      'M1 1H4M1 5H4M1 1V5M4 1V5',
+    );
+    // Room cells that touch only at their corners around a hole: the outside does
+    // not get in through a corner, so the hole is the room's, as a filled plus.
+    expect(roomOutline(of(3, [0, 1, 0, 1, 0, 1, 0, 1, 0]), 1)).toBe(roomOutline(of(3, [0, 1, 0, 1, 1, 1, 0, 1, 0]), 1));
+  });
+
+  it('keeps a gap open to the outside as the outside, and a room of two parts in two outlines', () => {
+    // A U: the notch on top reaches the outside, so its edges are outlined.
+    expect(roomOutline(of(3, [1, 0, 1, 1, 0, 1, 1, 1, 1]), 1)).toBe(
+      'M0 0H1M2 0H3M1 2H2M0 3H3' + 'M0 0V3M1 0V2M2 0V2M3 0V3',
+    );
+    // Two cells of room 1 apart, at the grid's edges: two squares.
+    expect(roomOutline(of(3, [1, 0, 1]), 1)).toBe('M0 0H1M2 0H3M0 1H1M2 1H3' + 'M0 0V1M1 0V1M2 0V1M3 0V1');
+  });
+
   const NAMES = { '1': 'Bedroom', '2': 'Living room', '3': 'Hallway' };
 
   it("rings the room of the clean whose name is the one of core's sensor", () => {

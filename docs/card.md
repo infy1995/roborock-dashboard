@@ -240,7 +240,39 @@ In Rooms:
 
 The card asks the integration for the rooms of the map when it first shows the
 controls (also when they turn on), after every reconnect, when it switches to
-another vacuum and when the rooms change; it asks the vacuum nothing for them. Zones come in a later version.
+another vacuum and when the rooms change; it asks the vacuum nothing for them.
+
+#### Drawing zones
+
+Where the integration can place a zone on the map (it knows how the map lies in
+the vacuum's own coordinates), "What to clean" also offers **Zones**. In Zones:
+
+- On a wide or medium card you draw on the map itself: drag on the map to draw
+  a zone, drag a corner to resize it, drag inside it to move it, and its ×
+  removes it. Add zone, in the map's lower left corner, puts a 2 m square in
+  the middle of the part of the map you see (beside the other zones where
+  there is room, else in the middle over them), for a touch screen or the
+  keyboard. Zones snap to the vacuum's 5 cm
+  grid, so the size shown is the size the vacuum gets. While you draw, a drag no
+  longer moves a zoomed map; two fingers still move and zoom it.
+- On a phone the zones stand on the map, and **Edit zones** opens the map full
+  screen to draw them with a finger. **Done** keeps them, the close button drops
+  the changes.
+- Each zone shows its number and its size in metres. At most five zones go in
+  one clean.
+- With the keyboard, Tab reaches each zone: the arrow keys move it, Shift with
+  the arrow keys resizes it, Delete removes it.
+- A zone with a side under 0.5 m, or one that covers no room of the map, turns
+  orange with "too small" or "no room", and Clean is off ("A zone is too small",
+  "A zone covers no room") until you fix it. With no zone Clean reads "Draw a
+  zone".
+- Clean reads "Clean: 2 zones" and sends the zones through the integration
+  (`roborock_dashboard/control`, `app_zoned_clean`) with the passes shown in the
+  settings; in Vac followed by Mop each zone is cleaned once.
+- Another map, a change of its rooms or a reconnect clears the zones, as it
+  clears the chosen rooms; Zones stays chosen. If the vacuum refuses the zones,
+  the card says why (the map changed, a zone too small or outside the map, too
+  many zones, or Customize) and sends nothing else.
 
 ### Warnings
 
@@ -277,8 +309,8 @@ steps stay open.
   while the vacuum cleans; see [Parts, Dock and totals](#parts-dock-and-totals).
 - During a clean of chosen rooms, also while it is paused, the map dims the
   rooms that are not among the rooms the robot reports for the clean and rings
-  the room the vacuum is in, with the line "The rooms of this clean; the ring
-  is the room cleaned now; read-only". The names of the rooms stay on the map,
+  the room the vacuum is in with a white line over a dark edge, along the
+  room's outside (no ring round furniture enclosed in the room). The names of the rooms stay on the map,
   read only and grey on the dimmed rooms. Nothing on it can be tapped but the
   obstacles, and no choice of rooms is drawn, also when Clean comes back
   during the clean (a mop wash, a recharge on the dock). The ring follows the
@@ -287,11 +319,13 @@ steps stay open.
   names the room of the clean's current step, so the two may differ for a
   moment. There is no ring when that sensor is off or
   unknown, when two rooms of the map have its name (rename one in the app) or
-  when the vacuum is in a room outside the clean; the line then reads "The
-  rooms of this clean; read-only". Nothing dims for a whole-home, zone or spot
+  when the vacuum is in a room outside the clean; only the dimming shows then.
+  Nothing dims for a whole-home, zone or spot
   clean, nor with the card option `controls: false`, which leaves out the rooms
   of the map. The rooms of the clean come from the map the vacuum last sent,
-  so they show with its next map refresh.
+  so they show with its next map refresh. Until then the rooms you chose stay
+  marked as the rooms of the clean from the moment you tap Clean; they go if
+  the clean is refused or ends, or after a minute if it never starts.
 
 The robot reports far more steps than are worth reading, so the card follows
 what the Roborock app shows. It also points out problems, marked in your theme's

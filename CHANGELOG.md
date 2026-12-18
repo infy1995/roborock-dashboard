@@ -39,7 +39,9 @@ changes bump the minor version.
 - **A room clean shows its rooms on the map.** While the vacuum cleans chosen
   rooms, Now's map dims the rooms that are not among those the robot reports
   for the clean and rings the room the vacuum is in, as the core Roborock
-  integration's current room sensor names it. Nothing dims for a whole-home,
+  integration's current room sensor names it: a white line over a dark edge
+  along the room's outside, no ring round furniture enclosed in the room.
+  Nothing dims for a whole-home,
   zone or spot clean, with the card option `controls: false`, or while the
   rooms of the map are not known; there is no ring while the sensor has no
   name or when two rooms of the map share it.
@@ -50,6 +52,15 @@ changes bump the minor version.
   room. A name now stands at the point of its room farthest from its edges, not
   at the edge of an L-shaped room, and moves aside from an obstacle's pin where
   there is room.
+- **The rooms you chose stay marked while the clean starts.** After Clean in
+  Rooms they stand on the map as the rooms of the clean until the vacuum's own
+  come with the next map, and go if the clean is refused or never starts.
+- **Draw zones on the map and clean them from the card.** In Zones, drag on
+  Now's map to draw up to five zones, resize them by a corner and remove them
+  with ×; on a phone, Edit zones opens the map full screen. Each zone shows its
+  size, a zone too small or over no room is marked before anything is sent, and
+  Clean cleans the zones with your passes. A change of the map or of its rooms
+  clears the zones.
 
 ## [0.10.0] - 2026-12-14
 

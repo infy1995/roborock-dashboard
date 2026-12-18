@@ -262,6 +262,7 @@ type ControlMessage = {
   option: string;
   last?: Partial<Record<'fan' | 'water' | 'route', number>>;
   segments?: number[];
+  zones?: number[][];
 };
 /** The values the made vacuum holds, by setting: they stay when the mode changes, as on the robot. */
 type Held = Record<'fan' | 'water' | 'route' | 'passes', number>;
@@ -701,6 +702,13 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     if (message.action === 'rooms') {
       // As core does once the robot took the room clean: it cleans.
       report(`answered ${CONTROL} rooms ${message.segments!.join(' ')}`);
+      controlled = 'cleaning';
+      setTimeout(changed);
+      return { code: 'ok' };
+    }
+    if (message.action === 'zones') {
+      // As core does once the robot took the zone clean: it cleans.
+      report(`answered ${CONTROL} zones ${message.zones!.length}`);
       controlled = 'cleaning';
       setTimeout(changed);
       return { code: 'ok' };

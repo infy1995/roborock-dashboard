@@ -18,6 +18,7 @@ import {
   type ButtonKind,
   type CleanTarget,
   type RoomsCall,
+  type ZonesCall,
   type Controls,
   type SettingKey,
   type StationAction,
@@ -1358,7 +1359,7 @@ describe('useControls: Clean of the chosen rooms', () => {
     await flush();
     expect(ws.calls).toHaveLength(0);
     expect([...latest!.pending]).toEqual([]);
-    expect(JSON.stringify(debug.mock.calls)).toContain('control clean: not sent, the card, the state or the rooms changed');
+    expect(JSON.stringify(debug.mock.calls)).toContain('control clean: not sent, the card, the state, the rooms or the zones changed');
   });
 
   function MapChangedProbe({ mapChanged }: { mapChanged: () => void }) {
@@ -1377,6 +1378,35 @@ describe('useControls: Clean of the chosen rooms', () => {
     await act(async () => ws.calls[0].resolve({ code: 'refused', reason: 'not_offered' }));
     await flush();
     expect(mapChanged).not.toHaveBeenCalled();
+  });
+
+  function SentProbe({ roomsSent, target = ROOMS }: { roomsSent: () => void; target?: CleanTarget }) {
+    latest = useControls(hass, VACUUM, 'docked', { state: null, active: false }, t, 0, [], {
+      cleaning: null,
+      target: () => target,
+      roomsSent,
+    });
+    return null;
+  }
+
+  it('tells the rooms it sends, then whether the integration took them', async () => {
+    const roomsSent = vi.fn();
+    await mount(<SentProbe roomsSent={roomsSent} />);
+    await press('clean');
+    expect(roomsSent.mock.calls).toEqual([[ROOMS]]);
+    await act(async () => ws.calls[0].resolve({ code: 'ok' }));
+    await flush();
+    expect(roomsSent.mock.calls).toEqual([[ROOMS], [ROOMS, true]]);
+  });
+
+  it('tells rooms it sent that the integration refused as not taken', async () => {
+    const refused = vi.fn();
+    await mount(<SentProbe roomsSent={refused} />);
+    await press('clean');
+    await act(async () => ws.calls[0].resolve({ code: 'refused', reason: 'not_offered' }));
+    await flush();
+    expect(refused.mock.calls).toEqual([[ROOMS], [ROOMS, false]]);
+    expect(ws.calls.map((call) => call.message)).toEqual([{ type: CONTROL, entity_id: VACUUM, ...ROOMS }]);
   });
 
   it('Clean sends map, version, segments, passes as one control, and core is not called', async () => {
@@ -1465,5 +1495,48 @@ describe('useControls: Clean of the chosen rooms', () => {
 
   it('words nothing for ok', () => {
     expect(roomsNotice({ code: 'ok' }, t)).toBeNull();
+  });
+
+  it('Clean sends the zones as one control, and a map change takes them back', async () => {
+    const ZONES = {
+      action: 'zones',
+      map: 0,
+      map_rooms_version: 'v1',
+      zones: [[0.1, 0.1, 0.35, 0.5]],
+      repeat: 1,
+    } as const satisfies ZonesCall;
+    const mapChanged = vi.fn();
+    latest = null;
+    function ZonesProbe() {
+      latest = useControls(hass, VACUUM, 'docked', { state: null, active: false }, t, 0, [], {
+        cleaning: null,
+        target: () => ZONES,
+        mapChanged,
+      });
+      return null;
+    }
+    await mount(<ZonesProbe />);
+    await press('clean');
+    expect(ws.calls.map((call) => call.message)).toEqual([{ type: CONTROL, entity_id: VACUUM, ...ZONES }]);
+    expect(JSON.stringify(debug.mock.calls)).toContain('sending zones (%s zone(s), %s pass(es))",1,1');
+    await act(async () => ws.calls[0].resolve({ code: 'refused', reason: 'map_changed' }));
+    await flush();
+    expect(latest!.notice).toBe('The map changed. Draw the zones again.');
+    expect(mapChanged).toHaveBeenCalledExactlyOnceWith('v1');
+  });
+
+  it.each([
+    [{ code: 'refused', reason: 'map_changed' }, 'The map changed. Draw the zones again.'],
+    [{ code: 'refused', reason: 'custom_per_room' }, "In Customize the vacuum cleans each zone with its own settings, which the card can't start. Choose another mode."],
+    [{ code: 'refused', reason: 'too_small' }, 'A zone is too small: each side needs at least 0.5 m.'],
+    [{ code: 'refused', reason: 'outside_map' }, 'A zone covers no room of the map. Draw it over a room.'],
+    [{ code: 'refused', reason: 'too_many' }, 'At most 5 zones can be cleaned at once.'],
+    [{ code: 'refused', reason: 'not_offered' }, "The vacuum can't clean these zones now."],
+    [{ code: 'refused' }, "The vacuum can't clean these zones now."],
+    [{ code: 'rejected', error: 'invalid_format' }, "The zones couldn't be sent. Draw them again."],
+    [{ code: 'busy' }, 'The vacuum is busy, try again.'],
+    [{ code: 'timeout' }, "The vacuum didn't confirm starting; it may have done it."],
+  ] as const)('words %j of zones for the user, never its code', (answer, text) => {
+    expect(roomsNotice(answer as Parameters<typeof roomsNotice>[0], t, 'zones')![0]).toBe(text);
   });
 });

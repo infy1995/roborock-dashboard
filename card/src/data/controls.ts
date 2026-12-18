@@ -8,7 +8,7 @@
 // call is pending the settings wait, and a tap during the card's own read of the
 // cleaning settings waits for that read to settle.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Translate } from '../i18n';
+import type { MessageKey, Translate } from '../i18n';
 import { failed } from './client';
 import type { StationAction, StationSwitch } from './facts';
 import type { Hass } from './hass';
@@ -204,11 +204,15 @@ export type ControlCall =
 /** A clean of the chosen rooms. */
 export type RoomsCall = Extract<ControlCall, { action: 'rooms' }>;
 
+/** A clean of the drawn zones. */
+export type ZonesCall = Extract<ControlCall, { action: 'zones' }>;
+
 /**
- * What Clean cleans: the whole home (null), the chosen rooms, or `none` in Rooms
- * with no room chosen, when Clean is disabled.
+ * What Clean cleans: the whole home (null), the chosen rooms, the drawn zones,
+ * or `none` in Rooms with no room chosen and in Zones with no zone or one that
+ * the integration would refuse, when Clean is disabled.
  */
-export type CleanTarget = RoomsCall | 'none' | null;
+export type CleanTarget = RoomsCall | ZonesCall | 'none' | null;
 
 /** The answer of the integration to a control (docs/websocket.md). */
 export type ControlCode =
@@ -316,16 +320,39 @@ export interface SettingsInput {
    * `map_rooms_version` they were sent with: a choice made on that version goes.
    */
   mapChanged?: (version: string) => void;
+  /**
+   * A clean of rooms was sent (`answer` undefined), then answered: whether the
+   * integration took it. For the card to show the rooms sent until the robot's
+   * own come; it changes nothing of what is sent.
+   */
+  roomsSent?: (call: RoomsCall, answer?: boolean) => void;
 }
 
+/** The words of a zone clean's refusal, by its reason; any other reason is `zones.failed_refused`. */
+const ZONES_REFUSED: Partial<Record<RefusalReason, MessageKey>> = {
+  map_changed: 'zones.failed_map_changed',
+  custom_per_room: 'zones.failed_custom',
+  too_small: 'zones.failed_too_small',
+  outside_map: 'zones.failed_outside',
+  too_many: 'zones.failed_too_many',
+};
+
 /**
- * What a clean of rooms that was not carried out says; null for `ok`. The second
- * item is for the log.
+ * What a clean of rooms or zones (`action`) that was not carried out says; null
+ * for `ok`. The second item is for the log. No code of the wire is shown.
  */
-export function roomsNotice(answer: ControlAnswer | ControlRejected, t: Translate): [string, string] | null {
+export function roomsNotice(
+  answer: ControlAnswer | ControlRejected,
+  t: Translate,
+  action: 'rooms' | 'zones' = 'rooms',
+): [string, string] | null {
   if (answer.code === 'rejected') {
-    return answer.error === 'connection_lost'
-      ? [t('controls.failed_start'), 'rejected connection_lost']
+    if (answer.error === 'connection_lost') {
+      return [t('controls.failed_start'), 'rejected connection_lost'];
+    }
+    // Zones the schema did not take: drawn on a picture the card misread.
+    return action === 'zones' && answer.error === 'invalid_format'
+      ? [t('zones.failed_invalid'), 'rejected invalid_format']
       : [t('controls.failed_plain'), `rejected ${answer.error}`];
   }
   switch (answer.code) {
@@ -337,6 +364,9 @@ export function roomsNotice(answer: ControlAnswer | ControlRejected, t: Translat
       return [t('settings.busy'), 'busy'];
     case 'refused': {
       const reason = answer.reason ?? '';
+      if (action === 'zones') {
+        return [t(ZONES_REFUSED[reason as RefusalReason] ?? 'zones.failed_refused'), `refused ${reason}`.trim()];
+      }
       const key =
         reason === 'map_changed'
           ? 'rooms.failed_map_changed'
@@ -573,7 +603,7 @@ export function useControls(
       return;
     }
     const running = action && 'running' in there ? there.running : undefined;
-    // Clean of the chosen rooms goes through the integration's control.
+    // Clean of the chosen rooms or the drawn zones goes through the integration's control.
     const rooms = pressed === 'clean' ? (now.settings.target?.() ?? null) : null;
     if (rooms === 'none') {
       return;
@@ -583,15 +613,21 @@ export function useControls(
     setFailure(null);
     setCalls((old) => [...old, mine]);
     if (rooms) {
-      const sendRoomsNow = (at: typeof now, call: RoomsCall) => {
+      const sendRoomsNow = (at: typeof now, call: RoomsCall | ZonesCall) => {
         console.debug(
-          'roborock-dashboard-card: control clean: sending rooms (%s room(s), %s pass(es))',
-          call.segments.length,
+          `roborock-dashboard-card: control clean: sending ${call.action} (%s ${call.action === 'rooms' ? 'room' : 'zone'}(s), %s pass(es))`,
+          call.action === 'rooms' ? call.segments.length : call.zones.length,
           call.repeat,
         );
+        if (call.action === 'rooms') {
+          at.settings.roomsSent?.(call);
+        }
         sendControl(at.hass, at.entityId, call).then((answer) => {
           started.current.delete(mine.id);
-          const notice = roomsNotice(answer, latest.current.t);
+          const notice = roomsNotice(answer, latest.current.t, call.action);
+          if (call.action === 'rooms') {
+            latest.current.settings.roomsSent?.(call, notice === null);
+          }
           console.debug('roborock-dashboard-card: control clean: answered %s', notice ? notice[1] : 'ok');
           if (notice === null) {
             // It waits for core's state, as a start does.
@@ -627,7 +663,7 @@ export function useControls(
           fresh === 'none'
         ) {
           started.current.delete(mine.id);
-          console.debug('roborock-dashboard-card: control clean: not sent, the card, the state or the rooms changed');
+          console.debug('roborock-dashboard-card: control clean: not sent, the card, the state, the rooms or the zones changed');
           drop(mine.id);
           return;
         }

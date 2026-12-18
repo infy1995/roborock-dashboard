@@ -384,9 +384,21 @@ robot marks as removed (the carpet block's flags) count as outside, as in the
 library's picture, so a room left with none has no label. The manager keeps
 the last result; the live payload carries only its `version`
 (`map_rooms_version`), never the grid. The card asks `map_rooms` when the
-version changes (`card/src/data/map-rooms.ts`), for the room choice on the map. A rotated map, no map flag or bytes, or bytes without a usable
+version changes (`card/src/data/map-rooms.ts`), for the room choice on the map
+and the zones drawn on it (`card/src/ui/zone-editor.tsx` draws them,
+`card/src/data/zones.ts` holds their maths: a zone is kept in fractions of the
+picture with its edges on the robot's cells, and sent so to six decimals; the
+card reads the frame only to show a zone's size and to disable Clean for a zone
+`control.py` would refuse as `too_small` or `outside_map`, computed from the
+places as sent, by the same rounding to cells; the choice of
+`card/src/ui/room-choice.tsx` holds the zones beside the rooms and clears both
+with the grid). A rotated map, no map flag or bytes, or bytes without a usable
 grid give none (logged on change, with the reason).
 
+Until the robot's rooms come, the card shows the rooms a tap on Clean sent as
+the clean's (`useStartingRooms` of `card/src/ui/room-choice.tsx`, display only,
+in memory, gone on a refusal, another grid or vacuum, a reconnect, the end of
+the clean, or 60 s after an accepted call with no clean open).
 The rooms the robot reports for a room clean that runs (`task_rooms` of the
 live payload) come from the same bytes, read together with the grid
 (`read_selected_rooms`, block 11 of the map file, treated as a set of room

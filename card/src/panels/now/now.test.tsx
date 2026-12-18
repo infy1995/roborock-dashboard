@@ -13,6 +13,8 @@ import { formatTime } from '../../format/dates';
 import { groupSteps } from '../../format/steps';
 import { createTranslator } from '../../i18n';
 import { button, mount, noFacts, settle, texts } from '../../testing/fake-hass';
+import { HOUSE, HOUSE_FRAME, houseGrid, ROOM_ZONE } from '../../testing/zones';
+import { placeZone } from '../../data/zones';
 import type { RoomChoice } from '../../ui/room-choice';
 import commands from '../../../../tests/fixtures/websocket/commands.json';
 import { arrange, NowPanel } from '.';
@@ -838,9 +840,12 @@ describe('the controls in Now', () => {
     area: 'whole',
     grid: null,
     chosen: [],
+    zones: [],
+    frame: null,
     names: {},
     choose: vi.fn(),
     toggle: vi.fn(),
+    setZones: vi.fn(),
     clear: vi.fn(),
     ...more,
   });
@@ -849,6 +854,7 @@ describe('the controls in Now', () => {
     notice: string | null = null,
     rooms: RoomChoice = roomChoice(),
     settingsDisabled = false,
+    starting: readonly number[] = [],
   ): Partial<DashboardData> => ({
     controls: {
       buttons: controlState(state, { state: null, active: state === 'cleaning' }),
@@ -866,6 +872,7 @@ describe('the controls in Now', () => {
       settingsShown: vi.fn(),
       askMode: vi.fn(),
       rooms,
+      starting,
     },
   });
 
@@ -1015,6 +1022,80 @@ describe('the controls in Now', () => {
       }
     });
 
+    describe('the zones', () => {
+      const inZones = (more: Partial<RoomChoice> = {}) =>
+        roomChoice({ area: 'zones', grid: houseGrid, frame: HOUSE_FRAME, zones: [ROOM_ZONE], names: { '1': 'Bedroom' }, ...more });
+
+      it('edits the zones on the map of a wide card, the names read-only, with Add zone and the hint', async () => {
+        const rooms = inZones();
+        const root = await withMap(withControls('docked', null, rooms));
+        const layer = root.querySelector('.map-over .zone-layer')!;
+        expect(layer.classList.contains('editing')).toBe(true);
+        expect(root.querySelectorAll('.map-zone')).toHaveLength(1);
+        // The names stand under the zones, read only.
+        expect(root.querySelector('button.map-room')).toBeNull();
+        expect(root.querySelectorAll('span.map-room.read').length).toBeGreaterThan(0);
+        expect(texts(root, '.map-hint')).toEqual(['Drag on the map to draw a zone; a corner resizes it, × removes it']);
+        await act(() => root.querySelector<HTMLElement>('.map-tools .map-tool-add')!.click());
+        expect(rooms.setZones).toHaveBeenCalledWith([ROOM_ZONE, placeZone(houseGrid, HOUSE_FRAME, [ROOM_ZONE])]);
+        // A tap on the map chooses no room.
+        await tapAt(root, 0.25 * 400, 0.25 * 300);
+        expect(rooms.toggle).not.toHaveBeenCalled();
+      });
+
+      it('says when five zones are drawn, and Add zone is disabled', async () => {
+        const root = await withMap(withControls('docked', null, inZones({ zones: Array(5).fill(ROOM_ZONE) })));
+        expect(texts(root, '.map-hint')).toEqual(['Up to 5 zones; remove one to draw another']);
+        expect(root.querySelector('.map-tool-add')!.getAttribute('aria-disabled')).toBe('true');
+      });
+
+      it('shows the zones read-only on a phone, and Edit zones opens them full screen; Done keeps them', async () => {
+        const rooms = inZones();
+        const root = await withMap(withControls('docked', null, rooms), 'narrow');
+        expect(root.querySelector('.zone-layer')!.classList.contains('editing')).toBe(false);
+        expect(root.querySelector('.map-hint')).toBeNull();
+        expect(root.querySelector('.map-tool-add')).toBeNull();
+        await act(() => root.querySelector<HTMLElement>('.map-tool-edit')!.click());
+        const dialog = root.querySelector<HTMLDialogElement>('dialog.zones-dialog')!;
+        expect(dialog.open).toBe(true);
+        // Its own map, measured once loaded.
+        await act(() => {
+          const img = dialog.querySelector<HTMLImageElement>('img.map')!;
+          Object.defineProperty(img, 'naturalWidth', { value: 400, configurable: true });
+          Object.defineProperty(img, 'naturalHeight', { value: 300, configurable: true });
+          img.dispatchEvent(new Event('load'));
+        });
+        expect(dialog.querySelector('.zone-layer.editing')).not.toBeNull();
+        expect(texts(dialog, '.map-hint')).toEqual(['Drag a finger to draw a zone']);
+        await act(() => dialog.querySelector<HTMLElement>('.map-tool-add')!.click());
+        await act(() => dialog.querySelector<HTMLElement>('.zones-done')!.click());
+        expect(rooms.setZones).toHaveBeenCalledWith([ROOM_ZONE, placeZone(houseGrid, HOUSE_FRAME, [ROOM_ZONE])]);
+        await act(() => new Promise((done) => setTimeout(done)));
+        expect(dialog.open).toBe(false);
+        expect(lines()).toContain('roborock-dashboard-card: zones: editing full screen');
+      });
+
+      it('closes the full screen without keeping anything when the map changes under it', async () => {
+        const rerender = (root: HTMLElement, data: Partial<DashboardData>) =>
+          act(() => render(element({ ...data, mapPicture: () => picture, live: ready(idle) }, {}, 'en', { form: 'narrow' }), root));
+        const rooms = inZones();
+        const root = await withMap(withControls('docked', null, rooms), 'narrow');
+        await act(() => root.querySelector<HTMLElement>('.map-tool-edit')!.click());
+        await rerender(root, withControls('docked', null, inZones({ grid: gridOf({ ...HOUSE, version: 'v2' })!, setZones: rooms.setZones })));
+        await act(() => new Promise((done) => setTimeout(done)));
+        expect(root.querySelector<HTMLDialogElement>('dialog.zones-dialog')?.open ?? false).toBe(false);
+        expect(rooms.setZones).not.toHaveBeenCalled();
+        expect(lines()).toContain('roborock-dashboard-card: zones: the full screen closed; the map, the card or the choice changed');
+      });
+
+      it('has no zones without a frame, nor while a clean runs', async () => {
+        for (const controls of [withControls('docked', null, inZones({ frame: null })), withControls('cleaning', null, inZones())]) {
+          const root = await withMap(controls);
+          expect(root.querySelector('.zone-layer, .map-tools')).toBeNull();
+        }
+      });
+    });
+
     describe('the rooms of a running room clean', () => {
       const NAMES = { '1': 'Bedroom', '2': 'Living room', '3': 'Hallway' };
       const roomClean = (task: number[] | null = [1, 3], names: Record<string, string> = NAMES): LivePayload => ({
@@ -1029,9 +1110,10 @@ describe('the controls in Now', () => {
         rooms = roomChoice({ grid }),
         state = 'cleaning',
         robot: string | null = null,
+        starting: readonly number[] = [],
       ) {
         const facts = { ...noFacts(), currentRoom };
-        const base = withControls(state, null, rooms);
+        const base = withControls(state, null, rooms, false, starting);
         // The robot's own state, with the clean open (dock work, a recharge).
         const controls = { ...base.controls!, buttons: controlState(state, { state: robot, active: true }) };
         const { root } = await show({ ...base, controls, facts, mapPicture: () => picture, live: ready(live) }, {}, 'en', { form: 'wide' });
@@ -1061,7 +1143,7 @@ describe('the controls in Now', () => {
           [...grid.cells].filter((cell) => cell === 2),
         );
         expect(ring(root)).toBe('3');
-        expect(texts(root, '.map-hint')).toEqual(['The rooms of this clean; the ring is the room cleaned now; read-only']);
+        expect(root.querySelector('.map-hint')).toBeNull();
         // Nothing to choose: the map takes no tap, and the names are read only, grey on the dimmed room 2.
         expect(root.querySelector('button.map-room, .clean-tab')).toBeNull();
         expect([...root.querySelectorAll('.map-room.read')].map((name) => [name.getAttribute('data-room'), name.matches('.dim')])).toEqual(
@@ -1074,7 +1156,7 @@ describe('the controls in Now', () => {
         const twice = await during(roomClean([1, 3], { ...NAMES, '2': 'Hallway' }));
         expect(twice.querySelector('canvas.map-rooms-dim')).not.toBeNull();
         expect(ring(twice)).toBeNull();
-        expect(texts(twice, '.map-hint')).toEqual(['The rooms of this clean; read-only']);
+        expect(twice.querySelector('.map-hint')).toBeNull();
         expect(lines()).toContain('roborock-dashboard-card: the rooms of the clean on the map: %s 2, ring: none (not one room of the name)');
         document.body.replaceChildren();
         // A room renamed since, the robot in a room not of the clean, no sensor.
@@ -1084,6 +1166,21 @@ describe('the controls in Now', () => {
           expect(lines()).toContain(`roborock-dashboard-card: the rooms of the clean on the map: %s 2, ring: none (${why})`);
           document.body.replaceChildren();
         }
+      });
+
+      it('shows the rooms a tap on Clean sent until the robot says its own, which win', async () => {
+        const chosen = roomChoice({ grid, area: 'rooms', names: NAMES });
+        // Just sent, the clean not started yet: no choice, the rooms sent as the clean's.
+        const root = await during(roomClean(null), 'Bedroom', chosen, 'docked', null, [1]);
+        expect(root.querySelector('button.map-room, .map-hint')).toBeNull();
+        expect(ring(root)).toBe('1');
+        expect([...root.querySelectorAll('.map-room.read')].map((name) => name.matches('.dim'))).toEqual([false, true, true]);
+        expect(lines()).toContain('roborock-dashboard-card: the rooms of the clean on the map: %s 1 sent, ring: the room the robot is in');
+        document.body.replaceChildren();
+        // The robot's rooms win.
+        const live = await during(roomClean([1, 3]), 'Hallway', chosen, 'cleaning', null, [1]);
+        expect(ring(live)).toBe('3');
+        expect([...live.querySelectorAll('.map-room.read')].map((name) => name.matches('.dim'))).toEqual([false, true, false]);
       });
 
       it('dims nothing without rooms of the clean or the grid', async () => {
@@ -1103,7 +1200,7 @@ describe('the controls in Now', () => {
           const root = await during(roomClean(), 'Hallway', chosen, state, robot);
           expect(ring(root)).toBe('3');
           expect(root.querySelector('button.map-room')).toBeNull();
-          expect(texts(root, '.map-hint')).toEqual(['The rooms of this clean; the ring is the room cleaned now; read-only']);
+          expect(root.querySelector('.map-hint')).toBeNull();
           document.body.replaceChildren();
         }
         // Once the clean's rooms are gone the choice is back.

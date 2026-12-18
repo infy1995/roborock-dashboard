@@ -1,4 +1,5 @@
-// What to clean (Whole home or Rooms) and the rooms chosen on the map of "Now".
+// What to clean (Whole home, Rooms or Zones) and the rooms chosen on the map of
+// "Now"; the zones drawn there are ui/zone-editor.tsx's.
 // The names of the rooms are always on the map (`RoomLayer`): read only in Whole
 // home and while a clean runs, buttons in Rooms.
 // The rooms of the map come from `map_rooms` (data/map-rooms.ts); a room is
@@ -8,7 +9,7 @@
 // chosen room has a check, never a number. While a room clean runs, its rooms
 // stand out on the map the same way, read-only (`TaskRoomLayer`).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { CleanTarget } from '../data/controls';
+import type { CleanTarget, RoomsCall } from '../data/controls';
 import {
   dimMask,
   roomAt,
@@ -17,15 +18,16 @@ import {
   type MapRoomsState,
   type RoomGrid,
 } from '../data/map-rooms';
-import type { CleaningPayload } from '../data/types';
+import type { CleaningPayload, MapFrame } from '../data/types';
+import { zoneFrame, zonesCall, zonesLabel, zonesProblem, type Zone } from '../data/zones';
 import { roomName } from '../format/labels';
 import type { Translate } from '../i18n';
-import { focusFirstIfLost } from './focus';
+import { useFocusFallback } from './focus';
 import { Icon } from './icon';
 import { spotStyle, type OverlayPlace } from './map-picture';
 import { PIN_RATIO } from './obstacles';
 
-export type CleanArea = 'whole' | 'rooms';
+export type CleanArea = 'whole' | 'rooms' | 'zones';
 
 /** The choice of what Clean cleans, shared by the Clean section and the map. */
 export interface RoomChoice {
@@ -38,14 +40,21 @@ export interface RoomChoice {
   grid: RoomGrid | null;
   /** The rooms chosen on that grid, in the order of the taps (which does not count). */
   chosen: readonly number[];
+  /** The zones drawn on that grid, in fractions of the map's picture. */
+  zones: readonly Zone[];
+  /** The frame of that grid, which a zone is placed by; null without one (then no Zones). */
+  frame: MapFrame | null;
   /** The names of the rooms of the map, by id. */
   names: Record<string, string>;
   choose(area: CleanArea): void;
   /** Adds a room, or removes it if it was chosen. */
   toggle(id: number): void;
+  /** Keeps these zones, drawn on the grid of now (nothing without one). */
+  setZones(zones: readonly Zone[]): void;
   /**
-   * Takes back every chosen room when the integration said the map changed for
-   * rooms sent with this `map_rooms_version`, if they were chosen on it.
+   * Takes back every chosen room and drawn zone when the integration said the
+   * map changed for a clean sent with this `map_rooms_version`, if they were
+   * chosen or drawn on it.
    */
   clear(version: string): void;
 }
@@ -53,9 +62,13 @@ export interface RoomChoice {
 interface Held {
   area: CleanArea;
   chosen: number[];
-  /** The grid the rooms were chosen on: its key (`keyOf`); null for none. */
+  zones: readonly Zone[];
+  /** The grid the rooms were chosen and the zones drawn on: its key (`keyOf`); null for none. */
   on: string | null;
 }
+
+/** No zone: one array, so that what draws them sees no change. */
+const NO_ZONES: readonly Zone[] = [];
 
 /** What a grid is told apart by: the map and the version of its rooms. */
 const keyOf = (grid: RoomGrid) => `${grid.payload.map} ${grid.payload.version}`;
@@ -75,16 +88,17 @@ export function useRoomChoice(
 ): RoomChoice {
   const grid = rooms.status === 'ready' && rooms.grid.payload.version === version ? rooms.grid : null;
   const key = grid ? keyOf(grid) : null;
-  const [held, setHeld] = useState<Held>({ area: 'whole', chosen: [], on: null });
+  const [held, setHeld] = useState<Held>({ area: 'whole', chosen: [], zones: NO_ZONES, on: null });
   const chosen = key !== null && held.on === key ? held.chosen : [];
+  const zones = key !== null && held.on === key ? held.zones : NO_ZONES;
   const latest = useRef(key);
   latest.current = key;
   // The drawing already has none chosen; this forgets them, so that a grid that
   // comes back (the same one after a loss) does not bring them back.
   useEffect(() => {
     if (held.on !== null && held.on !== key) {
-      console.debug('roborock-dashboard-card: rooms: another map, new rooms or none; the choice is cleared');
-      setHeld((old) => ({ ...old, chosen: [], on: null }));
+      console.debug('roborock-dashboard-card: rooms: another map, new rooms or none; the choice and the zones are cleared');
+      setHeld((old) => ({ ...old, chosen: [], zones: NO_ZONES, on: null }));
     }
   }, [key, held.on]);
   const choose = (area: CleanArea) => {
@@ -105,28 +119,177 @@ export function useRoomChoice(
       const was = old.on === on ? old.chosen : [];
       const next = was.includes(id) ? was.filter((one) => one !== id) : [...was, id];
       console.debug('roborock-dashboard-card: rooms: %s chosen', next.length);
-      return { ...old, chosen: next, on };
+      return { ...old, chosen: next, zones: old.on === on ? old.zones : NO_ZONES, on };
     });
+  };
+  const setZones = (next: readonly Zone[]) => {
+    const on = latest.current;
+    if (on === null) {
+      return;
+    }
+    setHeld((old) => ({ ...old, chosen: old.on === on ? old.chosen : [], zones: next.length > 0 ? next : NO_ZONES, on }));
   };
   const clear = (version: string) => {
     setHeld((old) => {
       // A late answer for rooms of an older version leaves a newer choice be.
-      if (old.chosen.length === 0 || old.on === null || old.on.split(' ')[1] !== version) {
+      if ((old.chosen.length === 0 && old.zones.length === 0) || old.on === null || old.on.split(' ')[1] !== version) {
         return old;
       }
-      console.debug('roborock-dashboard-card: rooms: the map changed; the choice is cleared');
-      return { ...old, chosen: [], on: null };
+      console.debug('roborock-dashboard-card: rooms: the map changed; the choice and the zones are cleared');
+      return { ...old, chosen: [], zones: NO_ZONES, on: null };
     });
   };
-  return { area: held.area, grid, chosen, names, choose, toggle, clear };
+  return { area: held.area, grid, chosen, zones, frame: zoneFrame(grid), names, choose, toggle, setZones, clear };
 }
 
-/** What Clean cleans now (data/controls.ts): the whole home, the chosen rooms, or none. */
+/**
+ * How long the rooms sent stay on the map after the integration took the clean
+ * while no clean starts, in ms: the robot may not have started it.
+ */
+export const STARTING_MS = 60_000;
+
+/** Core's states of an open clean, in which the rooms sent wait for the robot's own. */
+const OPEN_CLEAN = new Set(['cleaning', 'paused', 'returning']);
+
+/** What the rooms sent are kept for: the vacuum, its map and the connection they were sent on. */
+export interface CleanSight {
+  entityId: string;
+  /** Core's state of the vacuum. */
+  state: string;
+  /** Whether the live payload says a clean is open. */
+  active: boolean;
+  /** The rooms the robot reports for the clean (`task_rooms`). */
+  taskRooms: readonly number[];
+  /** How often the connection was ready again. */
+  epoch: number;
+}
+
+/** The rooms a tap on Clean sent, until the robot's own come. */
+export interface StartingRooms {
+  /** The rooms to show as the clean's: none once the robot's come or they no longer hold. */
+  rooms: readonly number[];
+  /** A clean of rooms was sent: they show at once. */
+  sent(call: RoomsCall): void;
+  /** The answer of that call: `ok`, or not (refused, failed): then they go at once. One of another call is ignored. */
+  answered(call: RoomsCall, ok: boolean): void;
+}
+
+interface Starting {
+  /** The call that sent them, which its answer belongs to. */
+  call: RoomsCall;
+  rooms: readonly number[];
+  /** The grid they were chosen on (`keyOf`), the vacuum and the connection. */
+  on: string;
+  entityId: string;
+  epoch: number;
+  answered: boolean;
+  /** Core's state and the live payload's at the tap. */
+  at: string;
+  /** Whether a state after the tap showed the clean open. */
+  started: boolean;
+}
+
+/**
+ * The rooms a tap on Clean sent in Rooms, shown as the rooms of the clean from
+ * the tap (the user's request) until the robot's own `task_rooms` come, which
+ * always win. They never outlive a refusal or a failure of the call, another
+ * grid (map or version), another vacuum, a reconnect, the end of the clean
+ * after it opened, or `STARTING_MS` after the integration took it with no clean
+ * open. Nothing is sent for them; they are display only.
+ */
+export function useStartingRooms(grid: RoomGrid | null, sight: CleanSight): StartingRooms {
+  const [held, setHeld] = useState<Starting | null>(null);
+  const open = sight.active || OPEN_CLEAN.has(sight.state);
+  const moment = `${sight.state}/${sight.active}`;
+  const key = grid ? keyOf(grid) : null;
+  // Why they no longer hold, if they do not: they show only while this is null.
+  const why = !held
+    ? null
+    : held.entityId !== sight.entityId
+      ? 'another vacuum'
+      : held.epoch !== sight.epoch
+        ? 'a reconnect'
+        : held.on !== key
+          ? 'another map or rooms'
+          : sight.taskRooms.length > 0
+            ? "the robot's rooms came"
+            : held.started && !open
+              ? 'the clean ended'
+              : null;
+  useEffect(() => {
+    if (why) {
+      console.debug('roborock-dashboard-card: rooms sent: no longer shown; %s', why);
+      setHeld(null);
+    } else if (held && open && !held.started && moment !== held.at) {
+      setHeld({ ...held, started: true });
+    }
+  }, [why, open, held, moment]);
+  // The integration took it, and no clean opened: kept a while at most.
+  const waiting = !!held && held.answered && !held.started;
+  useEffect(() => {
+    if (!waiting) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      console.debug('roborock-dashboard-card: rooms sent: no longer shown; no clean started');
+      setHeld(null);
+    }, STARTING_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  const latest = useRef({ key, sight });
+  latest.current = { key, sight };
+  return {
+    rooms: held && why === null ? held.rooms : NO_ROOMS,
+    sent(call) {
+      const at = latest.current;
+      if (at.key === null || at.key !== `${call.map} ${call.map_rooms_version}`) {
+        return;
+      }
+      console.debug('roborock-dashboard-card: rooms sent: shown until the robot says its own (%s)', call.segments.length);
+      setHeld({
+        call,
+        rooms: call.segments,
+        on: at.key,
+        entityId: at.sight.entityId,
+        epoch: at.sight.epoch,
+        at: `${at.sight.state}/${at.sight.active}`,
+        answered: false,
+        // Not taken from a state of the tap (dock work, on the way back): the
+        // clean is open only once a state after the tap says so.
+        started: false,
+      });
+    },
+    answered(call, ok) {
+      setHeld((old) => {
+        if (!old || old.call !== call) {
+          return old;
+        }
+        if (!ok) {
+          console.debug('roborock-dashboard-card: rooms sent: no longer shown; the call did not go through');
+        }
+        return ok ? { ...old, answered: true } : null;
+      });
+    },
+  };
+}
+
+/** No rooms sent: one array, so that what draws them sees no change. */
+const NO_ROOMS: readonly number[] = [];
+
+/**
+ * What Clean cleans now (data/controls.ts): the whole home, the chosen rooms,
+ * the drawn zones, or none (no room chosen; no zone, or one the integration
+ * would refuse).
+ */
 export function choiceTarget(choice: RoomChoice, cleaning: CleaningPayload | null): CleanTarget {
   if (choice.area === 'whole') {
     return null;
   }
-  return !choice.grid || choice.chosen.length === 0 ? 'none' : roomsCall(choice.grid, choice.chosen, cleaning);
+  const { grid, frame, zones } = choice;
+  if (choice.area === 'zones') {
+    return !grid || !frame || zones.length === 0 || zonesProblem(grid, frame, zones) ? 'none' : zonesCall(grid, zones, cleaning);
+  }
+  return !grid || choice.chosen.length === 0 ? 'none' : roomsCall(grid, choice.chosen, cleaning);
 }
 
 /** The most rooms Clean names; from one more it counts them. */
@@ -136,6 +299,10 @@ const NAMED = 2;
 export function roomsLabel(choice: RoomChoice, t: Translate): string | null {
   if (choice.area === 'whole') {
     return null;
+  }
+  if (choice.area === 'zones') {
+    const { grid, frame, zones } = choice;
+    return zonesLabel(zones, grid && frame ? zonesProblem(grid, frame, zones) : null, t);
   }
   const { chosen } = choice;
   if (chosen.length === 0) {
@@ -158,36 +325,43 @@ export function tapRoom(choice: RoomChoice, x: number, y: number): boolean {
 }
 
 /**
- * What to clean, as a group of two radio buttons: Whole home and Rooms (with
- * the count of the chosen rooms). Rooms is dimmed while the rooms of the map are
- * not known, with a line that says so; both are dimmed while the settings wait
- * (`disabled`). Never `disabled`, so that a focus on them stays.
+ * What to clean, as a group of radio buttons: Whole home, Rooms (with the count
+ * of the chosen rooms) and Zones (with the count of the drawn zones), which is
+ * there only where the grid of the map has a frame to place a zone by (and
+ * while it is chosen, dimmed without one). Rooms is dimmed while the rooms of
+ * the map are not known, with a line that says so; all are dimmed while the
+ * settings wait (`disabled`). Never `disabled`, so that a focus on them stays.
  */
 export function RoomTabs({ choice, disabled, t }: { choice: RoomChoice; disabled: boolean; t: Translate }) {
   const group = useRef<HTMLDivElement>(null);
   const known = choice.grid !== null;
-  const offered = (area: CleanArea) => !disabled && (area === 'whole' || known);
+  const framed = choice.frame !== null;
+  const areas: CleanArea[] = framed || choice.area === 'zones' ? ['whole', 'rooms', 'zones'] : ['whole', 'rooms'];
+  const offered = (area: CleanArea) => !disabled && (area === 'whole' || (area === 'rooms' ? known : framed));
   const pick = (area: CleanArea) => {
     if (offered(area)) {
       choice.choose(area);
     }
   };
   const onKeyDown = (event: KeyboardEvent) => {
-    const area: CleanArea | null = ['ArrowLeft', 'ArrowUp'].includes(event.key)
-      ? 'whole'
-      : ['ArrowRight', 'ArrowDown'].includes(event.key)
-        ? 'rooms'
-        : null;
-    if (area === null) {
+    const by = ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : ['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : 0;
+    if (by === 0) {
       return;
     }
     event.preventDefault();
-    if (offered(area)) {
+    // The next one offered that way, past those not offered, not round: none past the ends.
+    let at = areas.indexOf(choice.area) + by;
+    while (at >= 0 && at < areas.length && !offered(areas[at])) {
+      at += by;
+    }
+    const area = areas[at] ?? null;
+    if (area !== null) {
       choice.choose(area);
       group.current?.querySelector<HTMLElement>(`[data-area="${area}"]`)?.focus();
     }
   };
   const count = choice.chosen.length;
+  const drawn = choice.zones.length;
   const tab = (area: CleanArea, label: string) => {
     const on = choice.area === area;
     return (
@@ -211,6 +385,7 @@ export function RoomTabs({ choice, disabled, t }: { choice: RoomChoice; disabled
       <div role="radiogroup" class="clean-tabs" aria-label={t('rooms.what')} ref={group} onKeyDown={onKeyDown}>
         {tab('whole', t('rooms.whole'))}
         {tab('rooms', count > 0 ? t('rooms.rooms_count', { count }) : t('rooms.rooms'))}
+        {areas.includes('zones') && tab('zones', drawn > 0 ? t('zones.tab_count', { count: drawn }) : t('zones.tab'))}
       </div>
       {!known && <p class="clean-choice-line">{t('rooms.unknown')}</p>}
     </div>
@@ -520,30 +695,10 @@ export function RoomLayer({
 }
 
 /**
- * Where the focus of a room's name that went goes, in this order: Rooms of What
- * to clean (each of its places, one of which a form hides), else the Clean
- * section, else the map, which hold it while out of the tab order (`tabIndex`
- * -1, as a section the focus moves to elsewhere).
- */
-function fallbacks(root: Document | ShadowRoot): (HTMLElement | null)[] {
-  const held = (element: HTMLElement | null) => {
-    if (element && !element.hasAttribute('tabindex')) {
-      element.tabIndex = -1;
-    }
-    return element;
-  };
-  return [
-    ...root.querySelectorAll<HTMLElement>('.clean-tab[data-area="rooms"]'),
-    held(root.querySelector<HTMLElement>('.part-controls')),
-    held(root.querySelector<HTMLElement>('.map-view')),
-  ];
-}
-
-/**
  * The button of a room's name: its name whole as its label, also where it is
  * cut, and a check before it when chosen. When it goes while it has the focus
  * (the rooms were lost, or the map no longer shows them), the focus goes on
- * (`fallbacks`) instead of to the page; a focus elsewhere stays where it is.
+ * (`useFocusFallback`: Rooms, the Clean section, the map) instead of to the page; a focus elsewhere stays where it is.
  */
 function RoomName({
   id,
@@ -563,23 +718,7 @@ function RoomName({
   toggle: () => void;
 }) {
   const self = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => {
-    const button = self.current!;
-    return () => {
-      const root = button.getRootNode() as Document | ShadowRoot;
-      if (root.activeElement !== button) {
-        return;
-      }
-      // Once the button is gone: it still has the focus while it goes.
-      queueMicrotask(() => {
-        const next = focusFirstIfLost(fallbacks(root));
-        console.debug(
-          'roborock-dashboard-card: rooms: the focused room went; the focus goes to %s',
-          next ? (next.dataset.area ? 'Rooms' : next.classList.contains('map-view') ? 'the map' : 'the Clean section') : 'nothing',
-        );
-      });
-    };
-  }, []);
+  useFocusFallback(self, 'rooms', 'room');
   return (
     <button
       ref={self}

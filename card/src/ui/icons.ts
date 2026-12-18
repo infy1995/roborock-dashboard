@@ -15,6 +15,7 @@ import {
   mdiChevronRight,
   mdiCircleSmall,
   mdiClose,
+  mdiCloseThick,
   mdiDeleteOutline,
   mdiEyeOutline,
   mdiFan,
@@ -29,10 +30,12 @@ import {
   mdiInformationOutline,
   mdiMinus,
   mdiPause,
+  mdiPencil,
   mdiPlay,
   mdiPlayCircleOutline,
   mdiPlus,
   mdiRoutes,
+  mdiShapeRectanglePlus,
   mdiRobotVacuum,
   mdiSigma,
   mdiStar,
@@ -112,6 +115,12 @@ export const ICONS = {
   route: mdiRoutes,
   // A room chosen on the map (ui/room-choice.tsx): a check, never a number.
   chosen: mdiCheck,
+  // The zones of a zone clean (ui/zone-editor.tsx): a new zone, the editing of the
+  // zones on a phone (full screen), and the removal of one zone, which is not the
+  // Close of a dialog.
+  addZone: mdiShapeRectanglePlus,
+  editZones: mdiPencil,
+  removeZone: mdiCloseThick,
 } as const satisfies Record<string, string>;
 
 /** What an icon can mean. */

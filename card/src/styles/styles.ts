@@ -890,8 +890,12 @@ dt {
   pointer-events: none;
 }
 /* The room the robot is in during a room clean (room-choice.tsx: TaskRoomLayer):
-   its outline in the primary colour over a dark halo, as now-cleaning-rooms-wide
-   rings it, the same width on screen at every size of the map: the stroke does
+   its outer outline (no ring round a hole in it) in white over a near-black
+   halo, as now-cleaning-rooms-wide rings it: colours that core's rooms and paths do not use
+   (its paths are light blue, its rooms pastel), so the ring never merges with a
+   path in a narrow room; the halo stands 3:1 and more against the lit rooms and
+   the white line against the dimmed ones, in both themes (the map's colours are
+   the same in both). It is the same width on screen at every size of the map: the stroke does
    not scale with the grid's units (vector-effect), and the zoom, a transform of
    an ancestor, is undone by the inverse zoom of the layer (--unzoom of
    .map-over), as the pins undo it. */
@@ -906,11 +910,11 @@ dt {
   stroke-linejoin: round;
 }
 .map-room-ring-halo {
-  stroke: color-mix(in srgb, var(--primary-color) 25%, #000);
+  stroke: #0b0b0b;
   stroke-width: calc(7px * var(--unzoom, 1));
 }
 .map-room-ring-line {
-  stroke: var(--primary-color);
+  stroke: #fff;
   stroke-width: calc(3px * var(--unzoom, 1));
 }
 /* A name is at most --name-width wide (room-choice.tsx: nameWidths keeps it from
@@ -990,6 +994,226 @@ dt {
   color: var(--primary-text-color);
   font-size: 13px;
   pointer-events: none;
+}
+/* The buttons of the map's lower left corner (MapPicture's tools): Add zone and,
+   on a phone, Edit zones (ui/zone-editor.tsx). A pill of the controls on the
+   section's colour at 92%, as the zoom buttons' pill, 40px high (44px on a
+   phone, as the board draws it); it takes its own taps. */
+.map-tools {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+  cursor: default;
+}
+.map-tool {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--rr-section) 92%, transparent);
+  color: var(--primary-text-color);
+}
+:is(.narrow, .split) .map-tool {
+  min-height: 44px;
+}
+.map-tool[aria-disabled="true"] {
+  color: var(--disabled-text-color, var(--secondary-text-color));
+}
+/* The zones of a zone clean (ui/zone-editor.tsx), in the layer a zoom moves: the
+   layer has the box of the whole map and takes a press only while the zones are
+   edited (.editing), where the mouse and one finger draw instead of moving the map
+   or the page (touch-action). A zone is a dashed box of the primary colour over a
+   tint of it, placed by the picture's box as a spot is (--x1 to --y2 are fractions
+   of the picture); its line, its number, its size, its handles and its × keep
+   their size on screen at any zoom (--unzoom). A zone the integration would refuse
+   is drawn in the warning colour. */
+.zone-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.zone-layer.editing {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+.map-zone {
+  position: absolute;
+  left: calc(var(--img-left, 0%) + var(--img-width, 100%) * var(--x1));
+  top: calc(var(--img-top, 0%) + var(--img-height, 100%) * var(--y1));
+  width: calc(var(--img-width, 100%) * (var(--x2) - var(--x1)));
+  height: calc(var(--img-height, 100%) * (var(--y2) - var(--y1)));
+  box-sizing: border-box;
+  border: calc(3px * var(--unzoom, 1)) dashed var(--primary-color);
+  background: color-mix(in srgb, var(--primary-color) 22%, transparent);
+  --zone-ink: var(--primary-color);
+}
+.map-zone.invalid {
+  border-color: var(--warning-color, #ffa600);
+  background: color-mix(in srgb, var(--warning-color, #ffa600) 22%, transparent);
+  --zone-ink: var(--warning-color, #ffa600);
+}
+.zone-layer.editing .map-zone {
+  cursor: move;
+}
+.map-zone:focus-visible {
+  outline: calc(3px * var(--unzoom, 1)) solid var(--primary-color);
+  outline-offset: calc(3px * var(--unzoom, 1));
+}
+/* The number and the size at the zone's upper left corner, as the boards draw them. */
+.zone-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  transform: scale(var(--unzoom, 1));
+  transform-origin: 0 0;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.zone-number {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--zone-ink);
+  color: #0b0b0b;
+  font-size: 15px;
+  font-weight: 700;
+}
+.zone-size {
+  color: #fff;
+  font-size: 13px;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.85), 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+/* A corner's handle: a white dot ringed in the zone's colour, 14px, in a target
+   of 40px (FRONTEND: tap targets), centred on the corner. */
+.zone-handle {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  transform: translate(-50%, -50%) scale(var(--unzoom, 1));
+  touch-action: none;
+}
+.zone-handle::after {
+  content: '';
+  position: absolute;
+  inset: 13px;
+  box-sizing: border-box;
+  border: 3px solid var(--zone-ink);
+  border-radius: 50%;
+  background: #fff;
+}
+.zone-handle[data-corner^='n'] {
+  top: 0;
+}
+.zone-handle[data-corner^='s'] {
+  top: 100%;
+}
+.zone-handle[data-corner$='w'] {
+  left: 0;
+}
+.zone-handle[data-corner$='e'] {
+  left: 100%;
+}
+.zone-handle[data-corner='nw'], .zone-handle[data-corner='se'] {
+  cursor: nwse-resize;
+}
+.zone-handle[data-corner='ne'], .zone-handle[data-corner='sw'] {
+  cursor: nesw-resize;
+}
+/* The × above the zone's upper right corner, clear of its handle: a dark disc of
+   26px in a target of 40px. */
+.zone-remove-place {
+  position: absolute;
+  left: 100%;
+  top: 0;
+  transform: translate(-50%, -50%) scale(var(--unzoom, 1)) translateY(-30px);
+}
+.zone-remove.icon-button {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  background: none;
+  color: #e1e1e1;
+  cursor: pointer;
+}
+.zone-remove.icon-button::before {
+  content: '';
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  border: 1.5px solid #5f5f5f;
+  border-radius: 50%;
+  background: #1c1c1c;
+}
+.zone-remove .icon {
+  position: relative;
+  width: 16px;
+  height: 16px;
+}
+.zone-remove:focus-visible {
+  outline: 3px solid var(--primary-color);
+  outline-offset: -4px;
+}
+/* The zones full screen on a phone (ZonesDialog, now-zones-fullscreen-phone): the
+   one modal of the card over the whole window, its head (Close, the count, Done),
+   the map in all the height left, and the note under it. */
+dialog.zones-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  overflow: hidden;
+}
+.zones-full {
+  box-sizing: border-box;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 0 max(16px, env(safe-area-inset-bottom));
+}
+/* Its head is the sheet's (.sheet-head and its h2), inset from the window's edges. */
+.zones-head {
+  padding: 0 12px;
+}
+.zones-done {
+  height: 40px;
+  padding: 0 16px;
+}
+/* The view fills all the height left, as a fixed view's does, and the map in it
+   is as large as that holds; the hint and the buttons stand at its corners. */
+.zones-map {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.zones-map > .map-frame {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  container-type: size;
+}
+.zones-map .map-view {
+  height: 100cqh;
+  aspect-ratio: auto;
+  max-height: none;
+  border-radius: 0;
+}
+.zones-note {
+  margin: 0;
+  padding: 0 16px;
+  color: var(--secondary-text-color);
+  font-size: 12px;
 }
 /* The photo viewer (ui/media-viewer.tsx), over the card a modal dialog with
    styles of its own: the forms of the card do not reach it. Where the window is
@@ -1959,7 +2183,9 @@ dialog > .viewer {
 }
 .clean-tabs {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Two or three (Zones only where the map has a frame), side by side. */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   padding: 4px;
   border-radius: 999px;
   background: var(--rr-tile);

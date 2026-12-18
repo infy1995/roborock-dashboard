@@ -322,7 +322,9 @@ Checking) and does not renumber this rule as 6. -->
     warnings and notices `WarningList` (`ui/warnings.tsx`), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
     the rows and the phone's sheet `SettingsSheet`), the ring and the button of the controls
-    `Spinner` and `ActionButton` (`ui/controls.tsx`)
+    `Spinner` and `ActionButton` (`ui/controls.tsx`), the one zone editor
+    `ZoneLayer` with its full screen `ZonesDialog` (`ui/zone-editor.tsx`, over
+    `MapPicture`'s overlay and its corner of tools)
     and the focus and scroll helpers (`ui/focus.ts`, `ui/stick.ts`). When a panel needs something that
     another panel already shows, it is extracted into one shared component that
     both use, never copied. A panel has no CSS of its own that repeats the
@@ -422,7 +424,9 @@ What the card does today, in every panel:
 ## Interaction
 
 - **Tap targets:** buttons are at least 40px high. Exceptions today: the zoom
-  buttons and pins of the map (at least 32px).
+  buttons and pins of the map (at least 32px). A zone's corner handle and its ×
+  are targets of 40px at any zoom, though each draws smaller (a dot of 14px, a
+  disc of 26px).
 - **Keyboard and focus:** everything that can be used is reached with Tab, in
   the order of reading; a box that scrolls on its own is a region with a name.
   In "Now" and History Tab follows the zones in reading order, List, Stage,
@@ -540,7 +544,7 @@ wide and medium cards (the rows of `card/src/ui/settings.tsx`, their words, call
 and read in `card/src/data/settings.ts`) and on a phone (the Settings line and its
 sheet, `card/src/ui/settings-sheet.tsx`), and the choice of rooms on the map
 (`card/src/ui/room-choice.tsx`, over the grid that `card/src/data/map-rooms.ts`
-asks); zones come in a later pull request. These
+asks), and the zones drawn on it (`card/src/ui/zone-editor.tsx`). These
 are the rules of the controls, which the pull requests that add them keep; where each control stands is in
 [the boards' README](docs/design/card/README.md#the-controls).
 
@@ -684,8 +688,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   above its note; while the vacuum is unavailable or has no state, nothing,
   rows included, whatever settings are still held, and no read.
 - **Choosing rooms** (the boards' `now-rooms-states-wide` and `now-docked-*`;
-  `ui/room-choice.tsx`): What to clean offers Whole home and Rooms, only where
-  Clean is offered (Zones comes with zone editing). The room names are always on
+  `ui/room-choice.tsx`): What to clean offers Whole home, Rooms and Zones (see
+  Drawing zones), only where Clean is offered. The room names are always on
   the map of Now while the grid of its rooms is known, each in the middle of its
   room (the label the integration gives, the room's most inner point), white, and
   grey on a room that is dimmed. Outside Rooms (Whole home, and while a room
@@ -735,6 +739,55 @@ are the rules of the controls, which the pull requests that add them keep; where
   version and the ids, and the passes only where the live payload says the
   rooms take them (`rooms_take_passes`) and the mode is not vac then mop;
   otherwise 1.
+- **Drawing zones** (the boards `now-docked-zones-wide`, `now-docked-zones-phone`
+  and `now-zones-fullscreen-phone`; `ui/zone-editor.tsx`): Zones is in What to
+  clean only where the grid of the map has a frame (`frame` of `map_rooms`, six
+  finite numbers that do not flatten the picture), as "Zones" or "Zones (n)";
+  chosen and the grid gone, it stays chosen and dimmed. A zone is kept in
+  fractions of the map's picture, whatever the zoom, with its edges on the
+  edges of the robot's cells of 50 mm (each change puts them there, `onCells`
+  of `data/zones.ts`, which holds the zones' maths), and sent so, to six
+  decimals; the card uses the frame only to show a zone's size in metres (one
+  decimal) and to tell a zone the integration would refuse, both computed from
+  the places as they are sent and rounded to cells as the integration rounds
+  them, so that what shows is what the integration computes: a side under 0.5 m, or, on a map with rooms, no cell
+  of a room in it. Such a zone is drawn in the warning colour with "too small" or
+  "no room" after its size, and Clean is disabled as "A zone is too small" or "A
+  zone covers no room"; with none Clean is "Draw a zone", else "Clean: 1 zone" or
+  "Clean: n zones". At most five. On a wide or medium card the zones are edited
+  on the map of Now, with the hint "Drag on the map to draw a zone; a corner
+  resizes it, × removes it" (at five: "Up to 5 zones; remove one to draw
+  another") and Add zone in the map's lower left corner: a drag of the mouse or
+  of one finger on the map draws a zone instead of moving the map (two fingers
+  still move and zoom it), a drag of a corner's handle resizes it (the opposite
+  corner stays), a drag inside moves it, kept whole on the picture, and its ×
+  removes it; a press that does not stray changes nothing. Add zone puts a zone
+  of 2 m (at most half the picture and the part of it on the screen) in the
+  middle of the part of the map on the screen, zoomed and moved or not, or else
+  at the nearest place of that part, a size and a quarter of the zone away (beside it first), that no zone
+  covers, one over a room first, and in the middle over the others when no
+  place is free, so not over another zone only where it can (`placeZone`), for touch and the keyboard, and
+  gives it the focus; a zone is reached with Tab, the arrow keys
+  move it by 10 cm, Shift and the arrows move its lower right corner, Delete or
+  Backspace removes it, and the focus of a removed zone goes to the zone in its
+  place, else to Add zone. A zone, Add zone or Edit zones that goes while it
+  has the focus for another reason (another map or rooms, a reconnect, a clean
+  that starts, Zones left, the full screen closed) gives it to Zones of What to
+  clean, else the Clean section, else the map (`useFocusFallback` of
+  `ui/focus.ts`, as a room's name gives it to Rooms). On a phone the zones stand read-only on the tab's map,
+  with Edit zones in its corner, which opens the map over the whole window in the
+  card's one modal (Close, "Zones (n)", Done; the hint "Drag a finger to draw a
+  zone", Add zone, and the note "Up to 5 zones. Two fingers move and zoom the
+  map."): Done keeps what was drawn there, Close drops it, and another map, a
+  wider card or leaving Zones closes it without keeping anything. The room names
+  stay on the map, read only, while the zones are drawn. Another map, a new
+  `map_rooms_version`, the loss of the grid (also on a reconnect) and `refused
+  map_changed` clear the zones as they clear the chosen rooms; rooms and zones
+  are kept side by side on one grid. Clean of zones sends the map flag, the
+  version, the zones (six decimals) and the live passes, 1 in vac then mop or
+  without the settings read; each refusal is worded for the user
+  (`map_changed`, `custom_per_room`, `too_small`, `outside_map`, `too_many`, the
+  schema's `invalid_format`), never by its code.
 - **The rooms of a running room clean** (the board `now-cleaning-rooms-wide`;
   `TaskRoomLayer` of `ui/room-choice.tsx`): while the live payload has
   `task_rooms` (only during a room clean, also paused) and the grid of the live
@@ -743,8 +796,13 @@ are the rules of the controls, which the pull requests that add them keep; where
   room whose name in `rooms` equals the state of core's `current_room` sensor
   (`ringRoom` of `data/map-rooms.ts`). No ring when the sensor has no name,
   when two rooms of the map have that name or when it is not a room of the
-  clean; the hint then drops the ring's words. The ring is an outline of the
-  room's cells (`roomOutline`), drawn with a stroke of a fixed width on screen
+  clean. There is no hint. The ring is the outer outline of the room's cells
+  (`roomOutline`: cells of no room that the outside of the grid does not reach
+  by their four sides, holes of furniture, count as the room, so no ring stands
+  inside it; a room in two parts has two), white over a near-black halo,
+  colours that core's rooms and paths do not use (its paths are light blue), the halo 3:1
+  and more against the lit rooms and the line against the dimmed ones in both
+  themes; drawn with a stroke of a fixed width on screen
   (`vector-effect: non-scaling-stroke` against the grid's scale, and the
   layer's inverse zoom `--unzoom`, as the pins use it, against the zoom).
   It is read-only: no focus, no tap (pins keep theirs); the names of the rooms stand over it, read only, grey on the dimmed rooms. While
@@ -752,6 +810,22 @@ are the rules of the controls, which the pull requests that add them keep; where
   comes back during the clean (dock work, a recharge on the dock) with Rooms
   chosen; the choice comes back once the clean's rooms are gone. Its words are
   logged on change, without names or ids.
+- **The rooms sent, until the robot's** (`useStartingRooms` of
+  `ui/room-choice.tsx`; no board draws it). What the card shows right after a
+  tap is the user's request, replaced by the robot's data when it arrives, and
+  never kept past a refusal or a state that shows no clean: from a tap on Clean
+  in Rooms the rooms sent (`roomsSent` of the controls, which changes nothing
+  of what is sent) stand on the map as the clean's rooms, drawn as above (the
+  others dimmed, the ring once core's sensor names one of them, read-only, no
+  choice), until `task_rooms` comes, which always wins. They go at once on a
+  refusal or a failure of the call, another grid (map or version), another
+  vacuum, a reconnect, or the end of the clean after core's state or the live
+  payload showed it open, only when that state came after the tap (a state
+  that was already open at the tap does not count, so the rooms are not
+  dropped by the end of an earlier clean); and `STARTING_MS` (60 s, a timer of the display only)
+  after the integration took the call with no clean open since. They are kept
+  in memory only, once per vacuum, and logged when shown and when they go, with
+  the reason.
 
 ## Checking
 

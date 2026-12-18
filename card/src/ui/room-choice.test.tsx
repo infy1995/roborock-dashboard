@@ -1,10 +1,11 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import commands from '../../../tests/fixtures/websocket/commands.json';
-import { gridOf, roomOutline, type MapRoomsState } from '../data/map-rooms';
+import { gridOf, roomOutline, roomsCall, type MapRoomsState } from '../data/map-rooms';
 import type { CleaningPayload, MapRoomsPayload } from '../data/types';
 import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
+import { EMPTY_ZONE, HOUSE, houseGrid, ROOM_ZONE, THIN_ZONE } from '../testing/zones';
 import type { OverlayPlace } from './map-picture';
 import type { CleanTarget } from '../data/controls';
 import {
@@ -16,8 +17,12 @@ import {
   RoomTabs,
   tapRoom,
   TaskRoomLayer,
+  STARTING_MS,
   useRoomChoice,
+  useStartingRooms,
+  type CleanSight,
   type RoomChoice,
+  type StartingRooms,
 } from './room-choice';
 
 const t = createTranslator('en');
@@ -110,7 +115,7 @@ describe('What to clean', () => {
     await show({ rooms: ready() });
     expect(tab('whole').getAttribute('aria-checked')).toBe('true');
     expect(tab('rooms').getAttribute('aria-checked')).toBe('false');
-    expect(texts(target, '.clean-tab')).toEqual(['Whole home', 'Rooms']);
+    expect(texts(target, '.clean-tab')).toEqual(['Whole home', 'Rooms', 'Zones']);
     expect(target.querySelector('[role="radiogroup"]')!.getAttribute('aria-label')).toBe('What to clean');
     expect(target.querySelector('.map-room')).toBeNull();
     expect(roomsLabel(choice, t)).toBeNull();
@@ -184,6 +189,148 @@ describe('What to clean', () => {
   });
 });
 
+describe('the zones in What to clean', () => {
+  const house = (more: Partial<MapRoomsPayload> = {}) => ready({ ...HOUSE, ...more });
+  const inZones = async () => {
+    await show({ rooms: house() });
+    await click(tab('zones'));
+  };
+
+  it('offers Zones only where the grid has a frame to place a zone by: no frame no Zones', async () => {
+    const plain: Partial<MapRoomsPayload> = { ...HOUSE };
+    delete plain.frame;
+    for (const rooms of [ready(plain as MapRoomsPayload), house({ frame: { ...HOUSE.frame!, a: 0, b: 0 } }), { status: 'unknown' } as const]) {
+      await show({ rooms });
+      expect(texts(target, '.clean-tab')).toEqual(['Whole home', 'Rooms']);
+      expect(choice.frame).toBeNull();
+    }
+    await show({ rooms: house() });
+    expect(texts(target, '.clean-tab')).toEqual(['Whole home', 'Rooms', 'Zones']);
+  });
+
+  it('chooses Zones: Clean asks for a zone, then cleans the zones drawn, sent through the frame', async () => {
+    await inZones();
+    expect(choice.area).toBe('zones');
+    expect(tab('zones').getAttribute('aria-checked')).toBe('true');
+    expect(roomsLabel(choice, t)).toBe('Draw a zone');
+    expect(choiceTarget(choice, null)).toBe('none');
+    await act(() => choice.setZones([ROOM_ZONE, [0.5, 0.6, 0.75, 0.9]]));
+    expect(texts(target, '.clean-tab')).toEqual(['Whole home', 'Rooms', 'Zones (2)']);
+    expect(roomsLabel(choice, t)).toBe('Clean: 2 zones');
+    const cleaning = {
+      mode: 'vacuum',
+      modes: ['vacuum'],
+      settings: [{ key: 'passes', current: 2, options: [1, 2] }],
+      passes_stored: true,
+      editable: true,
+      rooms_take_passes: true,
+    } satisfies CleaningPayload;
+    expect(choiceTarget(choice, cleaning)).toEqual({
+      action: 'zones',
+      map: 0,
+      map_rooms_version: 'v1',
+      zones: [ROOM_ZONE, [0.5, 0.6, 0.75, 0.9]],
+      repeat: 2,
+    });
+    // The rooms chosen before stay theirs.
+    await click(tab('rooms'));
+    expect(choice.chosen).toEqual([]);
+    expect(choiceTarget(choice, null)).toBe('none');
+  });
+
+  it('disables Clean for a zone the integration would refuse, and says why', async () => {
+    await inZones();
+    await act(() => choice.setZones([ROOM_ZONE, THIN_ZONE]));
+    expect(choiceTarget(choice, null)).toBe('none');
+    expect(roomsLabel(choice, t)).toBe('A zone is too small');
+    await act(() => choice.setZones([EMPTY_ZONE]));
+    expect(choiceTarget(choice, null)).toBe('none');
+    expect(roomsLabel(choice, t)).toBe('A zone covers no room');
+  });
+
+  it('keeps the rooms and the zones side by side on one grid', async () => {
+    await show({ rooms: house() });
+    await click(tab('rooms'));
+    await act(() => void tapRoom(choice, 0.25, 0.25));
+    await click(tab('zones'));
+    await act(() => choice.setZones([ROOM_ZONE]));
+    expect(choice.chosen).toEqual([1]);
+    await act(() => choice.setZones([]));
+    expect(choice.zones).toEqual([]);
+    expect(choice.chosen).toEqual([1]);
+  });
+
+  it('clears the zones on another map, a new version of the grid and a reconnect, and stays in Zones', async () => {
+    for (const next of [house({ map: 1 }), house({ version: 'v2' }), { status: 'loading' } as const]) {
+      await inZones();
+      await act(() => choice.setZones([ROOM_ZONE]));
+      expect(drawn.at(-1)).toMatchObject({ action: 'zones' });
+      // None of the old zones is what Clean sends, also in the first drawing after the change.
+      drawn = [];
+      await show({ rooms: next });
+      expect(drawn).toEqual(drawn.map(() => 'none'));
+      expect(choice.area).toBe('zones');
+      expect(choice.zones).toEqual([]);
+      await show({ rooms: house() });
+      expect(choice.zones).toEqual([]);
+      expect(choiceTarget(choice, null)).toBe('none');
+    }
+    expect(said()).toContain('roborock-dashboard-card: rooms: another map, new rooms or none; the choice and the zones are cleared');
+  });
+
+  it('keeps Zones chosen, dimmed, while the grid is away, and draws nothing without one', async () => {
+    await inZones();
+    await show({ rooms: { status: 'loading' } });
+    expect(texts(target, '.clean-tab')).toEqual(['Whole home', 'Rooms', 'Zones']);
+    expect(tab('zones').getAttribute('aria-disabled')).toBe('true');
+    expect(roomsLabel(choice, t)).toBe('Draw a zone');
+    await act(() => choice.setZones([ROOM_ZONE]));
+    expect(choice.zones).toEqual([]);
+  });
+
+  it('clears the zones when the vacuum says the map changed', async () => {
+    await inZones();
+    await act(() => choice.setZones([ROOM_ZONE]));
+    await act(() => choice.clear('0000000000000000'));
+    expect(choice.zones).toEqual([ROOM_ZONE]);
+    await act(() => choice.clear('v1'));
+    expect(choice.zones).toEqual([]);
+    expect(choice.area).toBe('zones');
+    expect(said()).toContain('roborock-dashboard-card: rooms: the map changed; the choice and the zones are cleared');
+  });
+
+  it('moves along the three with the arrow keys, not round', async () => {
+    await show({ rooms: house() });
+    const group = target.querySelector<HTMLElement>('[role="radiogroup"]')!;
+    const key = async (name: string) => {
+      const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
+      await act(() => void group.dispatchEvent(event));
+      await act(() => {});
+      return event.defaultPrevented;
+    };
+    tab('whole').focus();
+    await key('ArrowRight');
+    await key('ArrowDown');
+    expect(choice.area).toBe('zones');
+    expect(document.activeElement).toBe(tab('zones'));
+    expect(await key('ArrowRight')).toBe(true);
+    expect(choice.area).toBe('zones');
+    await key('ArrowLeft');
+    expect(choice.area).toBe('rooms');
+    // Zones chosen and the grid gone: past Rooms, which cannot be chosen, to Whole home.
+    await key('ArrowRight');
+    await show({ rooms: { status: 'unknown' } });
+    expect(choice.area).toBe('zones');
+    tab('zones').focus();
+    expect(await key('ArrowLeft')).toBe(true);
+    expect(choice.area).toBe('whole');
+    expect(document.activeElement).toBe(tab('whole'));
+    // None offered that way: the choice stays.
+    expect(await key('ArrowLeft')).toBe(true);
+    expect(choice.area).toBe('whole');
+  });
+});
+
 describe('the rooms on the map', () => {
   const inRooms = async (rooms: MapRoomsState = ready(), more: Partial<Parameters<typeof Probe>[0]> = {}) => {
     await show({ rooms, ...more });
@@ -200,7 +347,7 @@ describe('the rooms on the map', () => {
     expect(room(2).textContent).toBe('Living room');
     expect([room(1), room(3)].map((one) => one.className)).toEqual(['map-spot map-room dim', 'map-spot map-room dim']);
     expect(roomsLabel(choice, t)).toBe('Clean: Living room');
-    expect(texts(target, '.clean-tab')).toEqual(['Whole home', 'Rooms (1)']);
+    expect(texts(target, '.clean-tab')).toEqual(['Whole home', 'Rooms (1)', 'Zones']);
     await click(room(1));
     expect(roomsLabel(choice, t)).toBe('Clean: Living room, Bedroom');
     await click(room(3));
@@ -283,7 +430,7 @@ describe('the rooms on the map', () => {
     expect(choice.area).toBe('rooms');
     expect(choice.chosen).toEqual([]);
     expect(roomsLabel(choice, t)).toBe('Choose rooms');
-    expect(said()).toContain('roborock-dashboard-card: rooms: another map, new rooms or none; the choice is cleared');
+    expect(said()).toContain('roborock-dashboard-card: rooms: another map, new rooms or none; the choice and the zones are cleared');
   });
 
   it('clears the choice on a new version of the rooms of the same map, also one that keeps them', async () => {
@@ -353,7 +500,7 @@ describe('the rooms on the map', () => {
     await act(() => choice.clear(example.version));
     expect(choice.chosen).toEqual([]);
     expect(choice.area).toBe('rooms');
-    expect(said()).toContain('roborock-dashboard-card: rooms: the map changed; the choice is cleared');
+    expect(said()).toContain('roborock-dashboard-card: rooms: the map changed; the choice and the zones are cleared');
     // Nothing to clear: no log line.
     await act(() => choice.clear(example.version));
     expect(said().filter((line) => line.includes('the map changed'))).toHaveLength(1);
@@ -402,7 +549,7 @@ describe('the rooms on the map', () => {
     await act(async () => {});
     expect(target.querySelector('.map-room')).toBeNull();
     expect(document.activeElement).toBe(tab('rooms'));
-    expect(said()).toContain('roborock-dashboard-card: rooms: the focused room went; the focus goes to %s Rooms');
+    expect(said()).toContain('roborock-dashboard-card: %s: the focused %s went; the focus goes to %s rooms room Rooms');
     // The names come back; the focus on Whole home stays when they go again.
     await show({ rooms: ready() });
     tab('whole').focus();
@@ -690,5 +837,144 @@ describe('clearOfPins, a box that ends on the border of a cell', () => {
     };
     const label = { id: 1, x: 0.5, y: 0.5, name: 'Bedroom' };
     expect(clearOfPins([label], [{ x: 0.5, y: 0.5 }], new Map([[1, 20]]), clearing)).toEqual(new Map([[1, 28]]));
+  });
+});
+
+describe('the rooms sent, until the robot says its own', () => {
+  let starting: StartingRooms;
+  const docked: CleanSight = { entityId: 'vacuum.one', state: 'docked', active: false, taskRooms: [], epoch: 0 };
+  function Probe({ grid = houseGrid, sight = docked }: { grid?: typeof houseGrid | null; sight?: Partial<CleanSight> }) {
+    starting = useStartingRooms(grid, { ...docked, ...sight });
+    return <i data-rooms={starting.rooms.join(',')} />;
+  }
+  const shown = (root: HTMLElement) => root.querySelector('i')!.getAttribute('data-rooms');
+  const call = roomsCall(houseGrid, [1, 2], null);
+  /** A tap on Clean sent rooms 1 and 2, answered as given. */
+  async function sent(answer?: boolean) {
+    const root = await mount(<Probe />);
+    await act(() => starting.sent(call));
+    if (answer !== undefined) {
+      await act(() => starting.answered(call, answer));
+    }
+    return root;
+  }
+  const again = (root: HTMLElement, props: Parameters<typeof Probe>[0]) => mount(<Probe {...props} />, root);
+
+  it('shows the rooms sent from the tap, also once the integration took them, while the clean starts', async () => {
+    const root = await sent();
+    expect(shown(root)).toBe('1,2');
+    await act(() => starting.answered(call, true));
+    expect(shown(root)).toBe('1,2');
+    await again(root, { sight: { state: 'cleaning', active: true } });
+    expect(shown(root)).toBe('1,2');
+    expect(said()).toContain('roborock-dashboard-card: rooms sent: shown until the robot says its own (%s) 2');
+  });
+
+  it("gives way to the robot's rooms, which always win, and does not come back after them", async () => {
+    const root = await sent(true);
+    await again(root, { sight: { state: 'cleaning', active: true, taskRooms: [2] } });
+    expect(shown(root)).toBe('');
+    await again(root, { sight: { state: 'cleaning', active: true } });
+    expect(shown(root)).toBe('');
+    expect(said()).toContain("roborock-dashboard-card: rooms sent: no longer shown; %s the robot's rooms came");
+  });
+
+  it('goes at once when the call did not go through', async () => {
+    const root = await sent(false);
+    expect(shown(root)).toBe('');
+    expect(said()).toContain('roborock-dashboard-card: rooms sent: no longer shown; the call did not go through');
+  });
+
+  it('goes with another map or rooms, another vacuum or a reconnect', async () => {
+    const other = gridOf({ ...HOUSE, version: 'v2' })!;
+    for (const [props, why] of [
+      [{ grid: other }, 'another map or rooms'],
+      [{ grid: null }, 'another map or rooms'],
+      [{ sight: { entityId: 'vacuum.two' } }, 'another vacuum'],
+      [{ sight: { epoch: 1 } }, 'a reconnect'],
+    ] as const) {
+      const root = await sent(true);
+      await again(root, props);
+      expect(shown(root)).toBe('');
+      // Not back with the map, the vacuum or the connection it was sent on.
+      await again(root, {});
+      expect(shown(root)).toBe('');
+      expect(said()).toContain(`roborock-dashboard-card: rooms sent: no longer shown; %s ${why}`);
+      document.body.replaceChildren();
+    }
+  });
+
+  it('goes when the clean that started ended without the robot saying its rooms', async () => {
+    const root = await sent(true);
+    await again(root, { sight: { state: 'cleaning', active: true } });
+    await again(root, { sight: { state: 'docked', active: false } });
+    expect(shown(root)).toBe('');
+    expect(said()).toContain('roborock-dashboard-card: rooms sent: no longer shown; %s the clean ended');
+  });
+
+  it('goes a while after the integration took it with no clean started, and not before', async () => {
+    vi.useFakeTimers();
+    try {
+      const root = await sent();
+      // Not while the call is out, however long.
+      await act(() => {
+        vi.advanceTimersByTime(STARTING_MS * 2);
+      });
+      expect(shown(root)).toBe('1,2');
+      await act(() => starting.answered(call, true));
+      await act(() => {
+        vi.advanceTimersByTime(STARTING_MS - 1);
+      });
+      expect(shown(root)).toBe('1,2');
+      await act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(shown(root)).toBe('');
+      expect(said()).toContain('roborock-dashboard-card: rooms sent: no longer shown; no clean started');
+      // A clean that started is not timed.
+      const started = await sent(true);
+      await again(started, { sight: { state: 'cleaning', active: true } });
+      await act(() => {
+        vi.advanceTimersByTime(STARTING_MS * 2);
+      });
+      expect(shown(started)).toBe('1,2');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('takes no clean as started from the state of the tap (on the way back, dock work)', async () => {
+    const root = await mount(<Probe sight={{ state: 'returning' }} />);
+    await act(() => starting.sent(call));
+    await act(() => starting.answered(call, true));
+    // Back on the dock: the clean had not started, so it did not end.
+    await again(root, { sight: { state: 'docked' } });
+    expect(shown(root)).toBe('1,2');
+    // A state after the tap opens it.
+    await again(root, { sight: { state: 'cleaning', active: true } });
+    await again(root, { sight: { state: 'docked' } });
+    expect(shown(root)).toBe('');
+  });
+
+  it('takes an answer only for its own call', async () => {
+    const root = await mount(<Probe />);
+    await act(() => starting.sent(call));
+    // Another vacuum, and a tap there; then the first call's refusal comes.
+    await again(root, { sight: { entityId: 'vacuum.two' } });
+    const other = roomsCall(houseGrid, [2], null);
+    await act(() => starting.sent(other));
+    await act(() => starting.answered(call, false));
+    expect(shown(root)).toBe('2');
+    await act(() => starting.answered(other, false));
+    expect(shown(root)).toBe('');
+  });
+
+  it('keeps nothing of rooms sent for another grid than the one shown', async () => {
+    const root = await mount(<Probe />);
+    await act(() => starting.sent(roomsCall(gridOf({ ...HOUSE, version: 'v2' })!, [1], null)));
+    expect(shown(root)).toBe('');
+    await mount(<Probe grid={null} />, root);
+    await act(() => starting.sent(call));
+    expect(shown(root)).toBe('');
   });
 });
