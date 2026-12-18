@@ -283,6 +283,36 @@ test('a room clean dims the other rooms on the map and rings the room the robot 
   const ring = card.locator('svg.map-room-ring');
   await expect(dim).toBeVisible();
   await expect(ring).toBeVisible();
+  // The dimming takes the colour out of the picture (a saturation blend) and
+  // darkens it lightly; the blend reaches the picture only if no layer between
+  // them is isolated: .map-zoom is the isolating ancestor of both, .map-over is not.
+  const blend = await card.evaluate((host) => {
+    const root = host.shadowRoot!;
+    const desaturate = root.querySelector<HTMLElement>('canvas.map-rooms-dim')!;
+    const shade = root.querySelector<HTMLElement>('canvas.map-rooms-shade');
+    const zoom = root.querySelector<HTMLElement>('.map-zoom')!;
+    const over = root.querySelector<HTMLElement>('.map-over')!;
+    return {
+      mode: getComputedStyle(desaturate).mixBlendMode,
+      shade: shade ? getComputedStyle(shade).opacity : null,
+      shadeMode: shade ? getComputedStyle(shade).mixBlendMode : null,
+      zoom: getComputedStyle(zoom).isolation,
+      over: getComputedStyle(over).isolation,
+      together: zoom.contains(desaturate) && zoom.contains(root.querySelector('img.map')),
+      isolating: [...root.querySelectorAll<HTMLElement>('*')].filter(
+        (element) => element.contains(desaturate) && getComputedStyle(element).isolation === 'isolate',
+      ).every((element) => element.contains(root.querySelector('img.map'))),
+    };
+  });
+  expect(blend).toEqual({
+    mode: 'saturation',
+    shade: '0.38',
+    shadeMode: 'normal',
+    zoom: 'isolate',
+    over: 'auto',
+    together: true,
+    isolating: true,
+  });
   await expect(card.locator('.map-hint')).toHaveCount(0);
   // No name to choose: the names are read only.
   await expect(card.locator('button.map-room')).toHaveCount(0);

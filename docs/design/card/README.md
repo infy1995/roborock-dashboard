@@ -239,8 +239,8 @@ redraws a board only for a state it adds.
   the map are not known (no grid of it, or it is still being read) Rooms is
   dimmed with the line "The rooms of the map are not known yet". The card
   draws it so, with one difference: the colours of the rooms under the names are those of core's map picture
-  (the card dims the rooms not chosen over it, it does not paint the chosen
-  ones). On a phone, compared with `now-docked-phone`: the names are smaller
+  (the card desaturates and lightly darkens the rooms not chosen over it, it does not paint the chosen
+  ones; the boards draw the same two layers over the rooms, with the same blend). On a phone, compared with `now-docked-phone`: the names are smaller
   (12 px, where the board's names, drawn in the map's own units, come out
   about as small), each cut with an ellipsis where it would reach the next
   name on its line (the board has room for whole names), the pins stand over

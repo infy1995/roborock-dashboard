@@ -712,6 +712,10 @@ dt {
    are. No \`will-change\`, which would draw the enlarged picture blurred. */
 .map-zoom {
   transform-origin: 0 0;
+  /* The stacking context of the picture and the layer over it: the blend of
+     .map-rooms-dim stays inside it, and so do the ranks of the pins, under the
+     buttons of the map (.map-whole). */
+  isolation: isolate;
 }
 /* The picture of the whole map keeps the round corners; zoomed, it fills the
    view, which clips it with its own. */
@@ -733,8 +737,8 @@ dt {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  /* The ranks of its pins count only among them, under the buttons of the map. */
-  isolation: isolate;
+  /* Not isolated from the picture: the saturation blend of .map-rooms-dim
+     reaches it. The stacking context is .map-zoom's. */
 }
 /* The layer of the buttons: the full box the view holds the map in, which the
    whole map is drawn ${INSET} of (the formula of .map-zoom's without that
@@ -884,10 +888,22 @@ dt {
    or on the rooms a running clean leaves dimmed, the names of the others are
    grey. The focus rings a button as it rings a pin. */
 /* The box of the picture (.map), stretched: the grid spans the picture. */
-.map-rooms-dim {
+.map-rooms-dim,
+.map-rooms-shade {
   object-fit: fill;
   image-rendering: pixelated;
   pointer-events: none;
+}
+/* A room not chosen loses the colour of the picture (a saturation blend of the
+   grey mask) and is darkened lightly, so that the robot, its trail and the pins
+   stay visible. */
+.map-rooms-dim {
+  mix-blend-mode: saturation;
+}
+/* The mask's pixels are already about 0.82 opaque (alpha 210 of 255, dimMask),
+   so 0.38 here leaves about 0.31 of dark, as the boards draw it (opacity .31). */
+.map-rooms-shade {
+  opacity: 0.38;
 }
 /* The room the robot is in during a room clean (room-choice.tsx: TaskRoomLayer):
    its outer outline (no ring round a hole in it) in white over a near-black

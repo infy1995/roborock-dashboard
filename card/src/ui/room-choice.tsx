@@ -440,30 +440,40 @@ const CHECK = 24;
 
 /**
  * The rooms of the grid that are not `bright` dimmed while some are, over the
- * map picture (a canvas of one pixel per cell, stretched over it). Shared by the
- * room choice and the rooms of a running clean.
+ * map picture, by two canvases of one pixel per cell, stretched over it, drawn
+ * from the same mask: the first (`map-rooms-dim`) takes the colour out of the
+ * picture under it (a saturation blend), the second (`map-rooms-shade`) lays a
+ * light dark layer over it, so that a dimmed room still reads as dimmed and the
+ * robot and its trail stay visible. Shared by the room choice and the rooms of
+ * a running clean.
  */
 function RoomDim({ grid, bright }: { grid: RoomGrid; bright: readonly number[] }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const desaturate = useRef<HTMLCanvasElement>(null);
+  const shade = useRef<HTMLCanvasElement>(null);
   const shown = bright.join(' ');
   useLayoutEffect(() => {
-    const context = canvas.current?.getContext('2d');
-    if (!context) {
-      return;
-    }
     const { width, height } = grid.payload;
-    const pixels = context.createImageData(width, height);
-    dimMask(grid.cells, new Set(bright), pixels.data);
-    context.putImageData(pixels, 0, 0);
+    // The mask is worked out once, on the first canvas with a context, and the
+    // same pixels go to both.
+    let pixels: ImageData | null = null;
+    for (const canvas of [desaturate.current, shade.current]) {
+      const context = canvas?.getContext('2d');
+      if (!context) {
+        continue;
+      }
+      if (!pixels) {
+        pixels = context.createImageData(width, height);
+        dimMask(grid.cells, new Set(bright), pixels.data);
+      }
+      context.putImageData(pixels, 0, 0);
+    }
   }, [grid, shown]);
+  const { width, height } = grid.payload;
   return (
-    <canvas
-      ref={canvas}
-      class="map map-rooms-dim"
-      width={grid.payload.width}
-      height={grid.payload.height}
-      aria-hidden="true"
-    />
+    <>
+      <canvas ref={desaturate} class="map map-rooms-dim" width={width} height={height} aria-hidden="true" />
+      <canvas ref={shade} class="map map-rooms-shade" width={width} height={height} aria-hidden="true" />
+    </>
   );
 }
 
