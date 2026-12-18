@@ -752,6 +752,12 @@ class VacuumManager:
         elif not self.core_available:
             reason = "unavailable"
             why = "core's last update failed"
+        elif not self._core_holds_every_map():
+            # Core's refresh may read the map at a change of state, and its
+            # ``update_map`` would then discover the home again and switch the
+            # robot's maps one after the other (``load_multi_map``, a write).
+            reason = "unavailable"
+            why = "core does not hold every map"
         elif self._state_refresh_running:
             reason = "busy"
             why = "one runs"
@@ -760,19 +766,30 @@ class VacuumManager:
             and (ago := time.monotonic() - self._state_refresh_asked)
             < STATE_REFRESH_SPACING_SECONDS
         ):
-            reason = "busy"
-            why = f"asked {int(ago)} s ago"
+            _LOGGER.debug(
+                "State refresh of %s: not asked (asked %s s ago)", short, int(ago)
+            )
+            return "busy"
         else:
             return None
         _LOGGER.debug("State refresh of %s: not asked (%s)", short, why)
         return reason
 
+    def _core_holds_every_map(self) -> bool:
+        """Whether core holds every map of the robot; False when that cannot be read."""
+        try:
+            return self.source.core_holds_every_map()
+        except Exception:
+            return False
+
     async def async_refresh_state(self) -> StateRefresh:
         """Run core's own refresh of the vacuum once, on a client's request.
 
         Core's poll brought forward (``async_refresh``, as core's entities do
-        after a command): it reads the robot through core's own objects, writes
-        nothing and takes no slot of ours. At most one per vacuum every
+        after a command): it reads the robot through core's own objects and
+        takes no slot of ours. It is read-only only while core holds every map
+        of the robot (else core's map refresh at a change of state could switch
+        the maps), so without that it is ``unavailable``. At most one per vacuum every
         ``STATE_REFRESH_SPACING_SECONDS``, answered or not, and never on our own.
         Core's refresh logs its failures itself; nothing is raised.
         """

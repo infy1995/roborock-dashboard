@@ -36,6 +36,7 @@ from custom_components.roborock_dashboard.manager import (
     PhotoError,
     SequenceRead,
     StateRefresh,
+    async_get_managers,
 )
 from custom_components.roborock_dashboard.parsing import read_map_rooms
 from custom_components.roborock_dashboard.parsing.clean_modes import (
@@ -371,11 +372,17 @@ def test_the_answers_of_a_refresh_are_the_listed_ones() -> None:
 
 
 async def test_a_refresh_answers_as_the_examples(
-    hass: HomeAssistant, make_roborock_entry, hass_ws_client
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_ws_client,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _core, _, (entity,) = await _setup(hass, make_roborock_entry, "a")
     client = await hass_ws_client(hass)
     examples = COMMANDS["answers"]["refresh"]["examples"]
+    # The test vacuum holds no maps; a refresh needs core to hold every one.
+    manager = async_get_managers(hass)[0]
+    monkeypatch.setattr(manager.source, "core_holds_every_map", lambda: True)
 
     first = await _send(client, REQUESTS["refresh"], entity)
     second = await _send(client, REQUESTS["refresh"], entity)

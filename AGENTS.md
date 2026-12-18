@@ -38,11 +38,17 @@ state of a board says so (FRONTEND rule 10).
   `vacuum.return_to_base` and core's dock switches (`dust_emptying`,
   `mop_washing`, `mop_drying`) on a user's tap, and nothing else of core that
   writes. About 5 s after a call of either path went through (a button, a
-  station action, rooms or zones, not a setting), while that call still waits
-  for core's state, the card may send `roborock_dashboard/refresh` once, from a
-  timer of the card; the integration then runs core's own refresh of the
-  vacuum (`async_refresh`), at most one per vacuum every 10 s, answered or not,
-  and never on its own.
+  station action, rooms or zones, also a partial answer of them, not a setting),
+  while that call still waits for core's state, the card may send
+  `roborock_dashboard/refresh` once, from a timer of the card; the integration
+  then runs core's own refresh of the vacuum (`async_refresh`), at most one per
+  vacuum every 10 s from the start of the one that ran, answered or not, and
+  never on its own. Core's refresh may read the map at a change of state, and
+  its `update_map` could then switch the robot's maps (`load_multi_map`), so the
+  refresh is run only while core holds every map of the robot (else it answers
+  `unavailable`); the remaining case is the persisted copy of core's maps that
+  is empty or unreadable while the one in memory is full (see the map refresh
+  after a clean, below).
 - Besides that, the integration changes only what Home Assistant saved:
   obstacle photos can be added to favorites, removed from them and deleted, by
   any signed-in user, and with saving on a user's tap on an obstacle of the map

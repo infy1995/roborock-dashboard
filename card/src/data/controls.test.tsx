@@ -1566,9 +1566,18 @@ describe("useControls: one refresh of core's state after a call", () => {
     station?: StationSwitch[];
     rooms?: boolean;
     cleaning?: CleaningPayload | null;
+    entityId?: string;
   };
-  function RefreshProbe({ state = 'docked', live = docked, epoch = 0, station = [], rooms = false, cleaning = null }: Props) {
-    latest = useControls(hass, VACUUM, state, live, t, epoch, station, {
+  function RefreshProbe({
+    state = 'docked',
+    live = docked,
+    epoch = 0,
+    station = [],
+    rooms = false,
+    cleaning = null,
+    entityId = VACUUM,
+  }: Props) {
+    latest = useControls(hass, entityId, state, live, t, epoch, station, {
       cleaning,
       ...(rooms ? { target: () => ROOMS } : {}),
     });
@@ -1643,6 +1652,30 @@ describe("useControls: one refresh of core's state after a call", () => {
     await again({ station: off.map((one) => ({ ...one, on: one.action === 'wash' })) });
     await wait(REFRESH_DELAY_MS);
     expect(refreshes()).toEqual([]);
+  });
+
+  it('asks for the vacuum of the call, and for none once the card shows another', async () => {
+    await show({ entityId: 'vacuum.other' });
+    await press('clean');
+    await wait(REFRESH_DELAY_MS);
+    expect(refreshes()).toEqual([{ type: REFRESH, entity_id: 'vacuum.other' }]);
+    await wait(PENDING_MS);
+    await press('clean');
+    await again({ entityId: VACUUM });
+    await wait(REFRESH_DELAY_MS);
+    expect(refreshes()).toHaveLength(1);
+  });
+
+  it('asks for none when its call ended after the card went', async () => {
+    let end!: () => void;
+    callService.mockReturnValue(new Promise<void>((resolve) => (end = resolve)));
+    await show();
+    await press('clean');
+    await act(() => render(null, target));
+    await act(async () => end());
+    await wait(REFRESH_DELAY_MS * 2);
+    expect(refreshes()).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('a newer call replaces the waiting one', async () => {

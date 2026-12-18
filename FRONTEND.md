@@ -554,8 +554,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   no other way.
 - **Only on a tap or a key.** Nothing is sent on mount, re-render, a push or a
   reconnect, and nothing is sent again by itself. The one exception: 5 s after a
-  call that went through (not a setting), if it still waits for core's state, the
-  card asks once for `roborock_dashboard/refresh`; a newer call replaces it, an
+  call that went through (not a setting; a partial answer of rooms or zones
+  counts, judged by its moment), if it still waits for core's state, the card
+  asks once for `roborock_dashboard/refresh`; a newer call replaces it, an
   unmount or a reconnect drops it, its answer shows nothing.
 - **No question first.** Each button names what it does: "To the dock" while the
   robot is idle, "End and go to the dock" while a clean runs or is paused, Clean

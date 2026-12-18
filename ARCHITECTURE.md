@@ -135,10 +135,18 @@ keeps no timer of its own: the integration only answers (`async_refresh_state`),
 and runs core's own `async_refresh` (as core's entities do after a command),
 not the debounced request, which after a read-back would land 10 s later. It is
 core's poll brought forward (about 13 reads), not a request of ours: it takes
-none of the vacuum's slots and writes nothing; at most one per vacuum every
-`STATE_REFRESH_SPACING_SECONDS` (a timestamp, answered or not), `busy` while one
-runs, `unavailable` after a failed core update or while stopping. It waits for
-Home Assistant's refresh lock, so when core's poll runs it follows that poll. It
+none of the vacuum's slots and sends no command of ours. It is read-only only
+while core holds every map of the robot (`core_holds_every_map`, as for the one
+map refresh after a clean): at a change of state, the very moment the card
+asks, core's poll calls `update_map`, which discovers the home again where
+core's cache lacks a map and then switches the robot's maps one after the other
+(`load_multi_map`, a write). So without every map the answer is `unavailable`
+(a lasting condition, not `busy`); what remains is the case named under [Live
+clean](#live-clean) (the persisted copy of core's maps empty or unreadable while the one in memory is full: core would then read the maps again and could still switch them, as the docs of the map refresh after a clean say). At most one per vacuum every
+`STATE_REFRESH_SPACING_SECONDS` counted from the start of the one that ran (a
+timestamp, answered or not), `busy` while one runs, `unavailable` after a failed
+core update or while stopping. Only core's own poll can make it wait for Home
+Assistant's refresh lock: it then follows that poll. It
 may overlap the one map refresh after a clean (see [Live clean](#live-clean)):
 both only read, and the 20 s that one waits keeps it rare. The debug line gives
 the state before and after, which measures the robot's own delay.

@@ -617,6 +617,10 @@ export function useControls(
    * reconnect drops it. Its answer shows nothing.
    */
   const askRefresh = (mine: Call, entity: string) => {
+    // A call that ended after the card went (its timers are cleared) asks for nothing.
+    if (!mounted.current) {
+      return;
+    }
     if (refresh.current !== null) {
       clearTimeout(refresh.current);
       timers.current.delete(refresh.current);
@@ -627,7 +631,7 @@ export function useControls(
       const at = latest.current;
       // A call that was dropped meanwhile (its notice, or the end of its wait) is still judged by its moment.
       const kept = at.calls.find((one) => one.id === mine.id) ?? mine;
-      if (!mounted.current || at.entityId !== entity || !at.callHolds(kept)) {
+      if (at.entityId !== entity || !at.callHolds(kept)) {
         console.debug('roborock-dashboard-card: control %s: state refresh not sent, the call ended', mine.kind);
         return;
       }

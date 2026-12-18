@@ -797,9 +797,12 @@ async def ws_refresh(
 ) -> None:
     """Run core's refresh of the vacuum once, a few seconds after a call of the card.
 
-    Not a write and not a request of ours: core's own poll, brought forward, at
-    most once per vacuum every ``STATE_REFRESH_SPACING_SECONDS``. The answer is
-    a code only: ``ok``, ``busy`` or ``unavailable``.
+    Not a request of ours and sends no command: core's own poll, brought
+    forward, at most once per vacuum every ``STATE_REFRESH_SPACING_SECONDS``.
+    It is read-only only while core holds every map of the robot (else its map
+    refresh at a change of state could switch the maps), so without that it is
+    refused as ``unavailable``. The answer is a code only: ``ok``, ``busy`` or
+    ``unavailable``.
     """
     manager = _find_manager(hass, msg["entity_id"])
     if manager is None:

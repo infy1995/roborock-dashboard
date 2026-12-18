@@ -29,6 +29,12 @@ def hass_config_dir(tmp_path: Path) -> str:
     return str(tmp_path)
 
 
+@pytest.fixture(autouse=True)
+def holds_every_map(setup: Setup) -> None:
+    """Core holds every map of the robot, as a refresh needs (see its own test)."""
+    setup.robot.every_map = True
+
+
 def change_state(setup: Setup) -> None:
     """Core's refresh finds the robot cleaning, as the real one does after Start."""
 
@@ -42,16 +48,15 @@ async def test_it_asks_core_once_and_answers_ok(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
     change_state(setup)
-    requests = len(setup.robot.requests)
 
     assert await setup.manager.async_refresh_state() == "ok"
 
     assert setup.core.full_refreshes == 1
     # Core's own poll, not a request of ours: nothing of the robot's slot ran.
     assert setup.core.refreshes == 0
-    assert setup.manager._control_task is None
+    # It writes nothing and sends no control of ours.
     assert setup.robot.sent == []
-    assert len(setup.robot.requests) >= requests
+    assert not [name for name in setup.robot.requests if name.startswith("control")]
     assert f"State refresh of {SHORT}: core's state charging -> cleaning" in (
         caplog.messages
     )
@@ -115,6 +120,61 @@ async def test_one_that_runs_makes_another_busy(
 
     assert setup.core.full_refreshes == 1
     assert f"State refresh of {SHORT}: not asked (one runs)" in caplog.messages
+
+
+async def test_the_spacing_counts_from_the_start_of_the_one_that_ran(
+    setup: Setup,
+) -> None:
+    gate = asyncio.Event()
+
+    async def held() -> None:
+        await gate.wait()
+
+    setup.core.on_refresh = held
+    first = asyncio.ensure_future(setup.manager.async_refresh_state())
+    for _ in range(5):
+        await asyncio.sleep(0)
+    # The clock moves while it runs; when it ends, it is still within 10 s of
+    # its start.
+    setup.clock.now += STATE_REFRESH_SPACING_SECONDS - 1
+    gate.set()
+    assert await first == "ok"
+    assert await setup.manager.async_refresh_state() == "busy"
+
+    # 11 s after the start, 2 s after the end: a stamp taken at the end would
+    # still be busy.
+    setup.clock.now += 2
+    setup.core.on_refresh = None
+    assert await setup.manager.async_refresh_state() == "ok"
+    assert setup.core.full_refreshes == 2
+
+
+async def test_without_every_map_of_core_it_is_unavailable_and_asks_nothing(
+    setup: Setup, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Core's map refresh at a change of state could switch the maps then."""
+    setup.robot.every_map = False
+
+    assert await setup.manager.async_refresh_state() == "unavailable"
+
+    assert setup.core.full_refreshes == 0
+    assert (
+        f"State refresh of {SHORT}: not asked (core does not hold every map)"
+        in caplog.messages
+    )
+    # A refusal asks nothing, so it holds nothing back; a source that cannot
+    # say counts as not holding.
+    setup.robot.every_map = True
+    assert await setup.manager.async_refresh_state() == "ok"
+    setup.clock.now += STATE_REFRESH_SPACING_SECONDS
+
+    def broken() -> bool:
+        raise RuntimeError("secret detail")
+
+    monkeypatch.setattr(setup.robot, "core_holds_every_map", broken)
+    assert await setup.manager.async_refresh_state() == "unavailable"
+    assert setup.core.full_refreshes == 1
+    assert "secret detail" not in caplog.text
 
 
 async def test_after_a_failed_core_update_it_is_unavailable(
