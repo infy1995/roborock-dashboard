@@ -39,7 +39,7 @@ export interface LivePayload {
   obstacles?: MapObstacles | null;
   /**
    * The version of the rooms of the current map; null without them (a rotated map,
-   * no bytes). The card asks `map_rooms` when it changes. Missing in an older
+   * no bytes). The card is meant to ask `map_rooms` when it changes (not yet; C11). Missing in an older
    * integration.
    */
   map_rooms_version?: string | null;

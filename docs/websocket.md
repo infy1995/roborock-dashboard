@@ -702,8 +702,8 @@ live subscribers.
 ```
 
 The room of each cell of the current map and the frame of its picture. The card
-asks when `map_rooms_version` of the [live payload](#live-payload) changes; it
-is never pushed. Read-only: it answers from the bytes of the map core already
+is meant to ask when `map_rooms_version` of the [live payload](#live-payload)
+changes (it does not yet; a later card release will); it is never pushed. Read-only: it answers from the bytes of the map core already
 holds for the current map (never those of another floor), as of the last update
 of core, and sends nothing to the robot. Cells the robot marks as removed count
 as no room.

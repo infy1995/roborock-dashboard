@@ -337,8 +337,8 @@ map, about 0.9 s in the worst synthetic case of the largest grid). Cells the
 robot marks as removed (the carpet block's flags) count as outside, as in the
 library's picture, so a room left with none has no label. The manager keeps
 the last result; the live payload carries only its `version`
-(`map_rooms_version`), never the grid, and the card asks `map_rooms` when the
-version changes. A rotated map, no map flag or bytes, or bytes without a usable
+(`map_rooms_version`), never the grid. The card is meant to ask `map_rooms` when the
+version changes; it does not yet (its consumer comes with C11). A rotated map, no map flag or bytes, or bytes without a usable
 grid give none (logged on change, with the reason).
 
 Reads go directly through core's library (`properties_api.command.send`, which
