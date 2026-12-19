@@ -119,6 +119,14 @@
       "demo": [{ "state": "cleaning-rooms", "view": "panel", "wait": ".map-room-ring" }]
     },
     {
+      "file": "now-dock-work-wide.html",
+      "title": "Now, the dock works during a clean",
+      "width": 1440,
+      "height": 900,
+      "stage": "now",
+      "demo": [{ "state": "dock-work", "view": "panel" }]
+    },
+    {
       "file": "now-docked-zones-wide.html",
       "title": "Now docked, zones",
       "width": 1440,

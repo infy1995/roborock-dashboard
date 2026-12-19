@@ -341,8 +341,11 @@ test('under a very long state the header wraps and the map and the details keep 
   const card = await openPanel(page, { state: 'idle' });
   await loadedMap(card);
   await card.evaluate((element: RoborockDashboardCard) => {
+    // Core's words for the state: the demo's mop drying switch is left out, so that the label is not "Docked · drying".
+    const hass = element.hass!;
     element.hass = {
-      ...element.hass!,
+      ...hass,
+      entities: { 'vacuum.demo_robot': hass.entities['vacuum.demo_robot'] },
       formatEntityState: () => 'a very long state '.repeat(200),
     };
   });
