@@ -444,10 +444,12 @@ is unknown and "Live timeline events" shows 0 until the next clean.
 
 **Steps appear late, or dock steps are missing.** Some delay is normal. See
 [When the timeline is read](entities.md#when-the-timeline-is-read) and
-[the limitations](entities.md#between-cleans-restarts-and-limitations). The
-timeline is read only when core updates the vacuum: at least 30 seconds apart
-while the robot's state stays the same, and at the first update that shows a new
-state (look for the `due: state` line). Steps within one state, such as a new
+[the limitations](entities.md#between-cleans-restarts-and-limitations).
+A core update makes a read due: at least 30 seconds apart while the robot's
+state stays the same, and at the first update that shows a new state (look for
+the `due: state` line). A read that had to wait for another request of ours can
+also start when that request finishes.
+Steps within one state, such as a new
 room, show usually within about 30 seconds, sometimes up to a minute.
 
 **Obstacle photos are not saved.** Turn on "Save obstacle photos" in the
