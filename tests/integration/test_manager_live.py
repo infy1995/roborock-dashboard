@@ -492,7 +492,7 @@ async def test_throttle_allows_poll_at_the_interval(
     await manager.async_stop()
 
 
-@pytest.mark.parametrize("old_option", [5, 120, 30.0])
+@pytest.mark.parametrize("old_option", [5, 120, 45.0])
 async def test_old_interval_option_is_ignored(
     hass: HomeAssistant, clock: SimpleNamespace, old_option: float
 ) -> None:
@@ -1108,6 +1108,19 @@ async def test_no_state_change_reads_nothing(
     await poll_after(hass, clock, core, 1, ACTIVE)  # and back
     assert len(source.calls) == 1
     assert "due: state" not in caplog.text
+    await manager.async_stop()
+
+
+async def test_a_new_state_outside_a_clean_makes_nothing_due(
+    hass: HomeAssistant, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    manager, core, source = make_live_manager(hass, [], FakeStatus(**IDLE))
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, IDLE)
+    await poll_after(hass, clock, core, 1, dock(RoborockStateCode.emptying_the_bin))
+    assert source.calls == []
+    assert "due: state" not in caplog.text
+    assert manager._state_read_pending is False
     await manager.async_stop()
 
 

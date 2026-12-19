@@ -91,7 +91,7 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Clean finished of ...ABCD: held record <id> not fired: <error type>` | Firing a held record failed; the other held records are still fired. |
 | `Live timeline of ...ABCD: 12 events, 3 new` | A successful read of the live timeline. |
 | `Live timeline of ...ABCD due: state <old> -> <new>` | During a clean or the dock work after it, core showed a new state of the robot (from a push or a poll): the timeline is read at once, without the 30 seconds between reads. Logged at each new state. |
-| `Live timeline of ...ABCD: the state read waits (<reason>)` | That read waits: for `a control`, `the current map refresh` after a clean, `the read in flight`, `the history request`, `the obstacle photo request` or `the past map request` (it starts as that ends), or `the spacing after a read of this state` (the state is the same as at the previous read, less than 5 seconds ago: it goes with the next update from core). Logged once per reason and new state. |
+| `Live timeline of ...ABCD: the state read waits (<reason>)` | That read waits: for `a control`, `the current map refresh` after a clean, `the read in flight`, `the history request`, `the obstacle photo request` or `the past map request` (it starts as that ends; a history or past map request older than 30 seconds is cancelled for it instead), or `the spacing after a read of this state` (the state is the same as at the previous read, less than 5 seconds ago: it goes with the next update from core). Logged once per reason and new state. |
 | `Room names of ...ABCD: 5` | Room names were read from the current map (logged when the map changes). |
 | `Room names of ...ABCD unavailable: <error type>` | Room names could not be read from core's home trait; the old names are kept. |
 | `Map entity of ...ABCD: found` or `Map entity of ...ABCD: <reason>` | The image entity of core's current map was found, or why it was not (logged when the result changes; the card then shows no map). Reasons: `no map` (core reports no current map), `unknown map` (core holds no name for that map), `no duid slug` (the core coordinator has no usable device slug), `not registered` (core has no image entity of that name: a map renamed, or a second map of the same name, as core names the entity by the map's name), `disabled` (the entity is disabled in the entity registry; enable it in Settings), `not loaded` (the entity is registered but core has not loaded it) and `other map` (the entity of that name belongs to another map, for example after maps swapped names, so it is not used). A change in the registry, such as an enabled entity or a renamed map, shows after the next update from core. |
@@ -448,7 +448,7 @@ is unknown and "Live timeline events" shows 0 until the next clean.
 timeline is read only when core updates the vacuum: at least 30 seconds apart
 while the robot's state stays the same, and at the first update that shows a new
 state (look for the `due: state` line). Steps within one state, such as a new
-room, can take up to about 45 seconds to show.
+room, show usually within about 30 seconds, sometimes up to a minute.
 
 **Obstacle photos are not saved.** Turn on "Save obstacle photos" in the
 [options](entities.md#options), and the photos of obstacles in the Roborock app

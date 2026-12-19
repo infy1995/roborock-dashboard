@@ -13,8 +13,8 @@ changes bump the minor version.
 
 - **The steps of a running clean follow the robot's state sooner.** When the
   robot changes state (returning, washing the mop, emptying the bin, back to
-  cleaning), the timeline is read at the next update from the core Roborock
-  integration, so the new steps usually show within seconds. While the state
+  cleaning), the timeline is read at the update from the core Roborock
+  integration that shows the new state, so its steps come sooner. While the state
   stays the same it is read every 30 seconds instead of every 15, so steps
   within one state, such as entering a room, can show later than before. On a
   local connection the robot is asked less often between state changes; on a

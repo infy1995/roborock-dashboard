@@ -244,9 +244,9 @@ not an integer or does not fit in 64 bits (signed) is left out.
   plus one right after a clean and one when reading stops. A long timeline can
   take several requests in one read.
 - When core shows a new state of the robot (returning, washing the mop,
-  emptying the bin, back to cleaning…), the timeline is read at that update
-  instead of waiting for the 30 seconds, so the steps of the new state usually
-  come within seconds. Only a state that is the same as at the previous read
+  emptying the bin, back to cleaning…), the timeline is read at the update from
+  core that shows the new state instead of waiting for the 30 seconds, so its
+  steps come sooner. Only a state that is the same as at the previous read
   waits 5 seconds after it. On a cloud connection this adds reads at each new
   state; on a local one fewer reads are made between states.
 - After the clean it keeps reading while the dock finishes (emptying, mop
