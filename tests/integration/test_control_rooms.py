@@ -651,7 +651,8 @@ async def test_a_second_start_while_the_first_is_watched_is_robot_busy(
     assert (
         LINE.format("refused (robot_busy: a start is being watched)") in caplog.messages
     )
-    # Past the watch's bound (also between core's updates) a start goes again.
+    # 120 s after the start a start goes again: the watch is dropped at a core
+    # update past it, and without one the request itself is judged by the time.
     if update:
         await docked.poll(DOCKED, seconds=START_WATCH_SECONDS)
     else:

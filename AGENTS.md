@@ -96,9 +96,13 @@ state of a board says so (FRONTEND rule 10).
   update (or as a request of ours that held it back ends), a read of the same
   state as the previous read only at least 5 s after it. A room or zone start
   that the card's control sent and that went through opens the watch at the
-  robot's next state, so its preparation is read; until core or the robot's
-  state shows the clean it lasts at most 120 s, judged at core's updates, and a
-  stop in between restores what was shown. A
+  robot's next state, so its preparation is read (also one a core update
+  showed while the command went; none when such an update already showed the
+  clean); until core or the robot's state shows the clean, it is dropped at the
+  first core update 120 s or more after the start, and a stop in between
+  restores what was shown. A repeat room or zone start is refused while the
+  watch lasts, and is let through 120 s after the start also when no core
+  update came, judged at the request. A
   user-initiated websocket request may also fetch one missing record, its
   missing timeline (all its pages) and the map of a past clean on demand, under
   the same gates as background reads (the map: see its rules below; a record or

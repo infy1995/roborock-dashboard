@@ -391,14 +391,13 @@ class VacuumManager:
         # previous clean's); a begin up to it is not this clean's.
         self._begin_before_clean: int | None = None
         # What the last clean's begin replaced, for a watched start of ours that
-        # is dropped; and, after such a drop, the events handled before it: the
-        # timeline the robot began for the dropped start is no finished clean's.
+        # is dropped.
         self._before_begin = _BeforeClean()
-        self._dropped_seen: tuple[int | None, int] | None = None
-        # After such a drop, until the next clean: the begin of the steps it
-        # restored. A read that answers another timeline (the one the robot
-        # began for the dropped start) is not shown in their place; whether
-        # that was logged.
+        # After such a drop, until the next clean: whether the steps it restored
+        # are shown, and their begin (``None`` for no steps). A read that
+        # answers another timeline (the one the robot began for the dropped
+        # start) is not shown in their place; whether that was logged.
+        self._restored = False
         self._restored_begin: int | None = None
         self._restored_logged = False
         # Ids whose history request yielded to a live read: the history leaves
@@ -1458,17 +1457,7 @@ class VacuumManager:
         # is for a finished clean.
         self._cancel_refresh()
         seen = self._handled.seen
-        dropped, self._dropped_seen = self._dropped_seen, None
-        self._restored_begin = None
-        if dropped is not None and seen[0] != dropped[0]:
-            # The robot began a timeline for a start of ours that was dropped:
-            # it is this clean's, not a finished one.
-            seen = dropped
-            _LOGGER.debug(
-                "Clean of %s: the timeline of the dropped start is not a finished "
-                "clean's",
-                short_id(self.duid),
-            )
+        self._restored = False
         self._before_begin = _BeforeClean(
             begin=self._begin_before_clean,
             seen=seen,
@@ -1496,13 +1485,38 @@ class VacuumManager:
 
         The read-back that follows still shows the robot on its dock; the clean
         begins at the robot's first new state (``CleanActivity``), judged at
-        core's updates. Memory only: a reload forgets it.
+        core's updates. Core's updates may come while the command goes: one that
+        showed the clean already leaves nothing to watch, and one that showed
+        the preparation begins the clean now. Memory only: a reload forgets it.
         """
-        self._activity.start_requested(time.monotonic())
+        now = time.monotonic()
+        short = short_id(self.duid)
+        activity = self._activity
+        if not activity.start_requested(now):
+            _LOGGER.debug(
+                "Clean of %s: start sent by a control; the clean already shows",
+                short,
+            )
+            return
         _LOGGER.debug(
             "Clean of %s: start sent by a control; watched from the robot's next state",
-            short_id(self.duid),
+            short,
         )
+        if not activity.begins_at(self.coordinator.properties_api.status):
+            return
+        try:
+            # As at a core update: the begin, its fields and its read.
+            self._follow_clean(now)
+            self.live = replace(self.live, **self._status_fields())
+            self._state_read_pending = True
+            self._notify(())
+            self._schedule()
+        except Exception as err:  # a control's answer never fails on it
+            _LOGGER.debug(
+                "Clean of %s from our start not begun at once: %s",
+                short,
+                type(err).__name__,
+            )
 
     @property
     def start_watched(self) -> bool:
@@ -1513,13 +1527,16 @@ class VacuumManager:
         """A clean begun from our start was dropped: show what was shown before.
 
         The previous clean's steps, its tail and its map refresh after the clean
-        (with its own docked time) come back; the events handled stay handled.
+        (with its own docked time) come back. The events handled stay handled:
+        those of the previous steps and those of the timeline the robot began
+        for the dropped start, which is no finished clean's at the next begin.
         """
         before = self._before_begin
         self._activity.restore()
         self._forget_clean_begin()
         self._begin_before_clean = before.begin
-        self._dropped_seen = before.seen
+        self._handled.put_back(before.seen)
+        self._restored = True
         self._restored_begin = before.timeline.begin
         self._restored_logged = False
         self._dock_map.restore(before.dock_map)
@@ -3368,8 +3385,7 @@ class VacuumManager:
             )
             return
         self._delivered = True
-        restored = self._restored_begin
-        if restored is not None and timeline.begin != restored:
+        if self._restored and timeline.begin != self._restored_begin:
             # The steps a dropped start of ours restored stay until a clean.
             if not self._restored_logged:
                 self._restored_logged = True

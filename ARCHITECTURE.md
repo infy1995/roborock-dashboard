@@ -387,13 +387,25 @@ closing read and no map refresh after a clean. Instead the manager takes back
 what the begin replaced (`_BeforeClean`, `CleanActivity.restore`): the begin of
 the previous clean's timeline, its live steps, its dock tail with its closing
 read and gate, and its map refresh after the clean with its own docked time.
-The events handled stay handled. Until the next clean a read that answers
-another timeline than the restored one (the robot's newest, begun for the
-dropped start) is ignored, so the restored tail keeps showing the previous
-clean's steps; at the next clean's begin that timeline is not taken for a
-finished clean's. While a
-start is watched (also before it began, until the bound), `rooms` and `zones`
-are refused `robot_busy`: the robot may still sit on its dock, preparing.
+The events handled stay handled: the cursor of handled events goes back to the
+restored steps (`HandledEvents.put_back`) and keeps the one of the timeline the
+robot began for the dropped start aside, so that neither fires again. Until the
+next clean a read that answers another timeline than the restored one (the
+robot's newest, begun for the dropped start; any timeline when the restored
+steps were empty) is ignored, so the restored tail keeps showing the previous
+clean's steps; at the next clean's begin the restored begin is the one before,
+so that timeline is not taken for a finished clean's.
+
+Core's updates go on while the command waits for the robot's answer. One that
+already showed the clean (a cleaning state or an open clean: the activity is
+active) leaves nothing to watch; one that showed the preparation begins the
+clean as `note_start` arms the watch, with its read due as the control ends.
+
+While a start is watched (also before it began), `rooms` and `zones` are
+refused `robot_busy`: the robot may still sit on its dock, preparing. That
+check is made at the request against the time of the start
+(`start_pending`), so a repeat start goes again 120 s after the start also when
+no core update came to drop the watch.
 
 The robot may also still answer with the previous timeline. In a clean seen from
 the state, also one found at the start of the manager, an answer with the begin

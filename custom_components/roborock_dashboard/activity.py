@@ -287,18 +287,39 @@ class CleanActivity:
         kind, detail = self.start_change or ("", "")
         return detail if kind == "dropped" else None
 
-    def start_requested(self, now: float) -> None:
+    def start_requested(self, now: float) -> bool:
         """A room or zone start of ours went through: watch the robot's next state.
 
         It goes only from idle or the dock (``control._ROOMS_STATES``), all of
         them ``_STOPPED_STATES``: the robot's next state outside them is new.
+        ``False``, and nothing is watched, when a core update while the command
+        went already showed the clean (a cleaning state or an open clean).
         """
+        if self.was_active:
+            return False
         self._start = now
         self._watching = False
+        return True
 
     def start_pending(self, now: float) -> bool:
         """Whether a start of ours is watched: not shown by core or the state yet."""
         return self._start is not None and now - self._start < START_WATCH_SECONDS
+
+    def begins_at(self, status: Any) -> bool:
+        """Whether a status begins the clean of a start of ours not begun yet.
+
+        A known state other than idle, on the dock or an error, with no clean
+        open (a cleaning state or an open clean shows the clean itself).
+        """
+        state = read_attr(status, "state")
+        return (
+            self._start is not None
+            and not self._watching
+            and read_attr(status, "in_cleaning") == RoborockInCleaning.complete
+            and isinstance(state, int)
+            and state != RoborockStateCode.unknown
+            and not _state_in(status, _STOPPED_STATES | _CLEANING_STATES)
+        )
 
     def _follow_start(self, status: Any, now: float) -> None:
         """Begin, keep, end or drop the watch of a start of ours at a status."""
@@ -326,12 +347,7 @@ class CleanActivity:
                 return
         elif now - at >= START_WATCH_SECONDS:
             change = ("forgotten", f"no new state within {START_WATCH_SECONDS} s")
-        elif (
-            read_attr(status, "in_cleaning") == RoborockInCleaning.complete
-            and isinstance(state, int)
-            and state != RoborockStateCode.unknown
-            and not _state_in(status, _STOPPED_STATES)
-        ):
+        elif self.begins_at(status):
             # The robot's first new state: its preparation for the clean.
             self._watching = True
             self.start_change = ("begun", name)

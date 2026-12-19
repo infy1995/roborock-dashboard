@@ -9,6 +9,7 @@ A watch that is dropped takes back what was shown before.
 import logging
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -36,6 +37,7 @@ from tests.integration.test_manager_live import (
     make_live_manager,
     poll_after,
     record_all,
+    settle,
 )
 from tests.live_helpers import (
     ACTIVE,
@@ -83,9 +85,7 @@ FORGOTTEN = (
 )
 DROPPED = "Clean of ...1234 from our start dropped: {}; previous steps restored"
 BOUND = f"not seen within {START_WATCH_SECONDS} s"
-NOT_FINISHED = (
-    "Clean of ...1234: the timeline of the dropped start is not a finished clean's"
-)
+SHOWN = "Clean of ...1234: start sent by a control; the clean already shows"
 IGNORED = "Timeline of ...1234 is still the one from before this clean; ignored"
 RESTORED_KEPT = (
     "Timeline of ...1234 is not the one restored after the dropped start; ignored"
@@ -229,6 +229,14 @@ def test_a_cleaning_state_takes_the_start_as_a_clean_seen_from_the_state() -> No
     assert activity.observe(status(RoborockStateCode.paused), 4.0)
     assert not activity.observe(CHARGING, 5.0)
     assert activity.dropped_start is None
+
+
+def test_a_clean_already_shown_arms_no_start() -> None:
+    activity = CleanActivity()
+    activity.observe(status(RoborockStateCode.segment_cleaning), 0.0)
+    assert activity.start_requested(1.0) is False
+    assert not activity.start_pending(1.0)
+    assert not activity.begins_at(status(RoborockStateCode.attaching_the_mop))
 
 
 def test_a_stop_forgets_the_start() -> None:
@@ -422,6 +430,7 @@ async def test_a_clean_after_a_dropped_start_keeps_the_robot_s_new_timeline(
         ],
     )
     await poll_after(hass, clock, core, 900, dock(RoborockStateCode.charging))
+    calls = record_all(manager)
     manager.note_start()
     await poll_after(hass, clock, core, 2, ATTACHING)
     assert manager._clean_begin == OTHER
@@ -434,7 +443,11 @@ async def test_a_clean_after_a_dropped_start_keeps_the_robot_s_new_timeline(
     assert manager.live.timeline.begin == OTHER
     assert manager._clean_begin == OTHER
     assert logged(caplog, "Live timeline of ...1234 begins at") == []
-    assert NOT_FINISHED in caplog.messages
+    # The event of the preparation was fired once; only the new one now.
+    assert [[e.time for e in events] for _, events in calls if events] == [
+        [OTHER],
+        [OTHER + 1],
+    ]
     await manager.async_stop()
 
 
@@ -495,10 +508,120 @@ async def test_the_restored_tail_keeps_its_steps_over_the_dropped_start_s_timeli
     assert [len(e) for _, e in calls if e] == [1]
     assert logged(caplog, "Timeline of") == [RESTORED_KEPT]
 
-    # The next clean takes the robot's timeline again.
+    # The next clean takes the robot's timeline again, without its first event
+    # (fired in the watch).
     await poll_after(hass, clock, core, 5, PUSHED)
     assert manager.live.timeline.begin == OTHER
     assert manager._clean_begin == OTHER
+    assert calls[-1][1][0].time == OTHER + 1
+    await manager.async_stop()
+
+
+async def test_the_restored_steps_read_again_fire_nothing(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,  # noqa: F811 - the fixture
+) -> None:
+    """After the drop the robot answers with the restored timeline itself."""
+    manager, core, source = await end_of_clean(
+        hass, [*timelines(3), make_timeline(1, OTHER), *[make_timeline(3)] * 4]
+    )
+    await poll_after(hass, clock, core, 5, dock(RoborockStateCode.charging))
+    previous = manager.live.timeline
+    calls = record_all(manager)
+    manager.note_start()
+    await poll_after(hass, clock, core, 2, ATTACHING)
+    await poll_after(hass, clock, core, 3, dock(RoborockStateCode.charging))
+    for _ in range(2):
+        await poll_after(hass, clock, core, INTERVAL + 1, WASHING)
+    assert len(source.calls) >= 6
+    assert manager.live.timeline.begin == previous.begin
+    assert len(manager.live.timeline.events) == len(previous.events)
+    # Only the preparation's event was fired; the restored steps never again.
+    assert [[e.time for e in events] for _, events in calls if events] == [[OTHER]]
+    await manager.async_stop()
+
+
+async def test_restored_empty_steps_stay_empty(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,  # noqa: F811 - the fixture
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    manager, core, _ = await watched(hass, [make_timeline(1, OTHER)] * 2)
+    await poll_after(hass, clock, core, 2, ATTACHING)
+    assert manager.live.timeline.begin == OTHER
+    await poll_after(hass, clock, core, 3, dock(RoborockStateCode.charging))
+    assert manager.live.timeline.events == []
+
+    await manager.async_refresh_live(force=True)
+    assert manager.live.timeline.events == []
+    assert logged(caplog, "Timeline of") == [RESTORED_KEPT]
+    await manager.async_stop()
+
+
+async def test_a_preparation_seen_while_the_command_went_begins_at_once(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,  # noqa: F811 - the fixture
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    manager, core, source = make_live_manager(
+        hass, timelines_of(OTHER, 2), FakeStatus(**IDLE)
+    )
+    await manager.async_start()
+    # Core's update came before the command's answer: no start to watch yet.
+    await poll_after(hass, clock, core, 2, ATTACHING)
+    assert manager.live.active is False
+    calls = record_all(manager)
+
+    manager.note_start()
+    assert manager.live.active is True
+    assert calls[-1][0].active is True
+    await settle(hass)
+    assert source.calls == [None]
+    assert logged(caplog, "Clean of") == [WATCHED, BEGUN.format("attaching_the_mop")]
+    await manager.async_stop()
+
+
+async def test_a_clean_shown_while_the_command_went_is_not_watched(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,  # noqa: F811 - the fixture
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    manager, core, _ = make_live_manager(
+        hass, timelines_of(OTHER, 4), FakeStatus(**IDLE)
+    )
+    await manager.async_start()
+    await poll_after(hass, clock, core, 2, PUSHED)  # before the command's answer
+    timeline = manager.live.timeline
+    manager.note_start()
+    assert manager.start_watched is False
+    assert logged(caplog, "Clean of") == [
+        "Clean of ...1234 seen from the state: segment_cleaning",
+        SHOWN,
+    ]
+    # The clean seen from the state goes on by its own rules, nothing of ours.
+    await poll_after(hass, clock, core, 5, dock(RoborockStateCode.paused))
+    assert manager.live.active is True
+    await poll_after(hass, clock, core, 5, dock(RoborockStateCode.charging))
+    assert manager.live.active is False
+    assert manager.live.timeline.begin == timeline.begin == OTHER
+    assert logged(caplog, "Clean of ...1234 from our start") == []
+    await manager.async_stop()
+
+
+async def test_a_begin_at_once_that_fails_leaves_the_answer(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,  # noqa: F811 - the fixture
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager, core, _ = make_live_manager(hass, [], FakeStatus(**IDLE))
+    await manager.async_start()
+    await poll_after(hass, clock, core, 2, ATTACHING)
+    monkeypatch.setattr(manager, "_schedule", Mock(side_effect=RuntimeError))
+    manager.note_start()  # raises nothing
+    assert "Clean of ...1234 from our start not begun at once: RuntimeError" in (
+        caplog.messages
+    )
     await manager.async_stop()
 
 
