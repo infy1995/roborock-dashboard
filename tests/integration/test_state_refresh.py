@@ -1,7 +1,8 @@
 """The refresh of core's state a client asks for (``roborock_dashboard/refresh``).
 
 Core's own poll brought forward, once per vacuum every ten seconds, never a
-request of ours: no slot, no write, nothing on its own.
+request of ours: no slot, no write. On its own only once per clean, when the
+dock is done (``test_core_refresh_dock_done.py``).
 """
 
 from __future__ import annotations

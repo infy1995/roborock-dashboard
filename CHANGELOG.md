@@ -27,6 +27,10 @@ changes bump the minor version.
   again. Until the clean shows (at most two minutes), another room or zone clean
   from the card is refused as busy. The card's Start button, the Roborock app
   and the vacuum's own button work as before.
+- **The end of a clean can show sooner.** On a dock that washes the mop or
+  empties the bin after a clean, the integration asks Home Assistant's Roborock
+  integration to read the robot once when the dock is done, instead of waiting
+  for its next update (seen on a Saros: about 15 s sooner).
 
 ## [0.11.0] - 2026-12-19
 
