@@ -644,7 +644,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   `controls: false`, at most one in flight. An answer's `cleaning` is shown
   until the next live payload; one of another vacuum is dropped. A tap while
   it runs waits for it and is sent once when it settles, whatever its answer:
-  the user's request, not a timer or a retry.
+  the user's request, not a timer or a retry. A mode changed in the Roborock
+  app while the robot is docked, with equal values, shows the old mode until
+  the settings are opened again or a clean starts.
 - **The last values.** A regular mode button sends the suction, water and route
   of the last regular mode the card showed (`last`, per vacuum, in memory
   only), taken when the call goes: the regular mode shown then counts, also

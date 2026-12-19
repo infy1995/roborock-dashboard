@@ -173,7 +173,9 @@ the values of the live `cleaning` that the last answer did not bring, or when
 core's vacuum turns to cleaning (also from paused; no other change of its
 entity), and on a tap on the Mode row or its line
 while the mode is not read (`ask`), never with a call pending and at most one
-in flight; a tap during that read waits for it and is then sent once.
+in flight; a tap during that read waits for it and is then sent once. A mode
+changed in the Roborock app while the robot is docked, with equal values, shows
+the old mode until the settings are opened again or a clean starts.
 
 On the second path `control.py` holds the allowlist `COMMANDS`: each row
 (`CommandRule`) has its action, the robot commands it may send (`sends`) and
