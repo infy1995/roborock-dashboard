@@ -755,7 +755,7 @@ Asks for the cleaning settings with the robot's cleaning sequence (vac then
 mop or not), which core's status does not hold. The card sends it on a robot
 with vac then mop only, while it shows the settings: when they come on screen,
 on a change of the settings or when core's vacuum turns to cleaning (also on a
-resume from a pause), and on a
+resume from a pause, with one more read after a read in flight), and on a
 user's tap on the mode it does not know yet, never while
 a control of its own is pending and never two at once: a change seen while one
 is in flight is dropped, not read after it (the next change reads again), and a

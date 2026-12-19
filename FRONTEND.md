@@ -639,7 +639,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   on screen (`useVisible`) and `modes` has Vac followed by Mop; once when they
   come on screen, then on a change of the values of the live `cleaning` that
   the last answer did not bring, or when core's vacuum turns to cleaning
-  (also from paused; no other change of its entity), and on a user's tap on the unknown mode. Never on a re-render or another live
+  (also from paused, one more read after one in flight; no other change of its entity), and on a user's tap on the unknown mode. Never on a re-render or another live
   payload, never with a call of either path pending, never in an error, without a state of the vacuum or with
   `controls: false`, at most one in flight. An answer's `cleaning` is shown
   until the next live payload; one of another vacuum is dropped. A tap while

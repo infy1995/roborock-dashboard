@@ -440,6 +440,8 @@ export function useCleaningRead(
   const inFlight = useRef<Promise<void> | null>(null);
   // The vacuum whose tap on the unread mode waits for the read in flight.
   const tapWaits = useRef<string | null>(null);
+  // The vacuum whose clean started while a read was in flight: one more read after it.
+  const startWaits = useRef<string | null>(null);
   const latest = useRef({ hass, entityId, live, busy, mounted: true, on: false });
   latest.current = { hass, entityId, live, busy, mounted: true, on: false };
   const seen = useRef<{ on: boolean; key: string; cleaning: boolean; answered: string }>({
@@ -465,6 +467,10 @@ export function useCleaningRead(
     const started = cleaningNow && !before.cleaning;
     const changed = (key !== before.key && key !== before.answered) || started;
     seen.current = { ...before, on, key, cleaning: cleaningNow };
+    if (on && started && inFlight.current) {
+      console.debug('roborock-dashboard-card: cleaning read: a clean started, asks once after the read in flight');
+      startWaits.current = latest.current.entityId;
+    }
     if (!on || !(came || changed)) {
       return;
     }
@@ -508,6 +514,12 @@ export function useCleaningRead(
         // or shows another vacuum, or it no longer reads (the gates of now).
         if (tapped !== null && !told && now.mounted && now.on && now.entityId === tapped) {
           console.debug('roborock-dashboard-card: cleaning read: asked by a tap, after the read');
+          start();
+        }
+        const started = startWaits.current;
+        startWaits.current = null;
+        if (started !== null && now.mounted && now.on && now.entityId === started) {
+          console.debug('roborock-dashboard-card: cleaning read: asked by the start of a clean, after the read');
           start();
         }
       });

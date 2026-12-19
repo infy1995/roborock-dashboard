@@ -461,7 +461,7 @@ describe('useCleaningRead', () => {
   it('one read in flight, a trigger meanwhile is dropped', async () => {
     const { ws, again } = await start();
     expect(view!.reading()).not.toBeNull();
-    await again({ vacuum: entity('cleaning', '2') });
+    await again({ live: liveOf(row(saros(), 'fan', { current: 101 })) });
     expect(reads(ws.calls)).toBe(1);
     expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: cleaning read: dropped (%s)', 'one in flight');
     await answer(ws.calls[0], { read: 'ok', cleaning: saros() });
@@ -535,6 +535,31 @@ describe('useCleaningRead', () => {
     await answer(ws.calls[2], { read: 'busy', cleaning: null });
     await act(() => Promise.resolve());
     expect(reads(ws.calls)).toBe(3);
+  });
+
+  it('a clean that starts while a read is in flight gets one more read after it', async () => {
+    const { ws, again } = await start();
+    expect(view!.reading()).not.toBeNull();
+    await again({ vacuum: entity('cleaning', '2') });
+    expect(reads(ws.calls)).toBe(1);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: cleaning read: a clean started, asks once after the read in flight');
+    await answer(ws.calls[0], { read: 'ok', cleaning: saros() });
+    await act(() => Promise.resolve());
+    expect(reads(ws.calls)).toBe(2);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: cleaning read: asked by the start of a clean, after the read');
+    // Only one: it settles and nothing follows.
+    await answer(ws.calls[1], { read: 'ok', cleaning: saros() });
+    await act(() => Promise.resolve());
+    expect(reads(ws.calls)).toBe(2);
+  });
+
+  it('a clean that starts during a read reads nothing after it once the settings went off screen', async () => {
+    const { ws, again } = await start();
+    await again({ vacuum: entity('cleaning', '2') });
+    await again({ visible: false, vacuum: entity('cleaning', '2') });
+    await answer(ws.calls[0], { read: 'ok', cleaning: saros() });
+    await act(() => Promise.resolve());
+    expect(reads(ws.calls)).toBe(1);
   });
 
   it('a tap during a read asks nothing after it once the card shows another vacuum', async () => {

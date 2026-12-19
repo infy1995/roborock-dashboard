@@ -205,7 +205,8 @@ the sheet is open, as it does while the rows are on screen.
 - A vacuum with **Vac followed by Mop** reports that mode like Vac & Mop, so
   while the settings are shown the card asks the vacuum for its mode (a read,
   which changes nothing): when they come on screen, when a setting changes and
-  when core's state of the vacuum changes. Until the vacuum has told the mode,
+  when core's state of the vacuum turns to cleaning (also when it resumes from a
+  pause; a clean that starts while a read runs gets one more read after it). Until the vacuum has told the mode,
   Mode shows a dash and "The vacuum hasn't told the mode yet.", it and the
   passes cannot be changed, and the other rows work. A tap on Mode or on that
   line asks the vacuum once more; if it answers busy or not at all, Mode stays
@@ -214,8 +215,9 @@ the sheet is open, as it does while the rows are on screen.
   the mode. A choice tapped while a read runs waits for it and is then sent
   once. A tap right after "The vacuum hasn't told
   the mode yet." or while another open card reads the mode may be told the
-  vacuum is busy: tap again. A mode changed in the app that changes no value
-  shows at the next change the card sees.
+  vacuum is busy: tap again. A mode changed in the app while the vacuum is docked, that changes no
+  value, shows the old mode until the settings are opened again or a clean
+  starts.
 - The passes of a vacuum that does not keep them (it takes them with each clean)
   are not shown: a clean of chosen rooms from the card cleans each room once on
   such a vacuum.
