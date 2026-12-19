@@ -117,10 +117,31 @@ class HandledEvents:
         self.seen: tuple[int | None, int] = (None, 0)
         # Events found when the manager starts mid-clean are not fired.
         self.baseline_pending = False
+        # Another timeline whose events were handled too: the one the robot
+        # began for a start of ours that was dropped (``put_back``).
+        self._aside: tuple[int | None, int] | None = None
+
+    def put_back(self, seen: tuple[int | None, int]) -> None:
+        """Go back to the events handled before a dropped start of ours.
+
+        Those of the timeline that start began stay handled too, so that
+        neither is fired again.
+        """
+        if self.seen[0] == seen[0]:
+            # The same timeline grew meanwhile: those events stay handled too.
+            seen = (seen[0], max(seen[1], self.seen[1]))
+        elif self.seen[0] is not None:
+            # May stay set after a second drop: it only skips handled events.
+            self._aside = self.seen
+        self.seen = seen
 
     def take_new(self, timeline: CleanTimeline) -> tuple[CleanTimelineEvent, ...]:
         """Return the events not handled yet and remember them as handled."""
         begin, count = self.seen
+        aside = self._aside
+        if aside is not None and timeline.begin == aside[0] != begin:
+            begin, count = aside
+            self._aside = None
         if timeline.begin != begin or len(timeline.events) < count:
             # A new clean, or a list that was rebuilt shorter: all of it is new.
             count = 0

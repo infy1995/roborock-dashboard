@@ -11,12 +11,17 @@ CONF_RETENTION = "retention_cleans"
 DEFAULT_RETENTION = 30
 MIN_RETENTION = 10
 MAX_RETENTION = 1000
-# Minimum seconds between live timeline reads. Core updates a cleaning vacuum
-# every 15 s on a local connection and every 30 s on a cloud one, and the reads
-# follow those updates.
-LIVE_INTERVAL_SECONDS = 15
+# Minimum seconds between live timeline reads while the robot's state stays the
+# same. Core updates a cleaning vacuum every 15 s on a local connection and every
+# 30 s on a cloud one, and the reads follow those updates: every other one on a
+# local connection, each one on a cloud one.
+LIVE_INTERVAL_SECONDS = 30
 # Core polls at about the live interval; an update this much early still counts.
 THROTTLE_SLACK_SECONDS = 1.0
+# A new state of the robot that core shows (a push or a poll) makes a live read
+# due at once, without the interval; only a read of the same state as the
+# previous read waits this long after it.
+LIVE_STATE_SPACING_SECONDS = 5
 # After a clean the dock keeps working. The timeline is read until the robot has
 # shown no dock activity for the quiet time, at most for the maximum after the
 # end of the clean.
@@ -25,6 +30,10 @@ LIVE_TAIL_MAX_SECONDS = 900
 # A clean seen from the state only (core has not set ``in_cleaning`` yet) is
 # dropped when it stays paused or in error this long after it last cleaned.
 STATE_CLEAN_PAUSE_MAX_SECONDS = 120
+# A room or zone start of ours that went through is watched this long, judged
+# at core's updates: from the robot's first new state (its preparation, such as
+# attaching the mop) until core or a cleaning state shows the clean.
+START_WATCH_SECONDS = 120
 # After a clean the robot's map lags its state by some seconds: core's map read
 # at the state change to charging may still show the robot away from the dock.
 # The integration asks core for one more map at the first core update at least

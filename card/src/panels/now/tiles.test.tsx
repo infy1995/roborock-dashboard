@@ -270,7 +270,7 @@ describe('the headline of a clean that runs', () => {
     ['the room it cleans', {}, 'Cleaning', 'Kitchen'],
     ['a room of the map by name, whatever its id', { room_id: 41, rooms: { '41': 'Hall' } }, 'Cleaning', 'Hall'],
     ['a room without a name by number', { room_id: 40 }, 'Cleaning', 'Room 40'],
-    ['the state without a room, with a capital letter', { room_id: null }, 'cleaning', 'Cleaning'],
+    ['the label of the state without a room', { room_id: null }, 'Washing the mop', 'Washing the mop'],
     ['a zone clean by what it is', { room_id: 41, events: [] }, 'Cleaning', 'Zone cleaning'],
   ])('a zone clean is headed by what it is: %s', (_, live, state, headline) => {
     expect(cleanHeadline({ ...active, ...live }, state, t)).toBe(headline);

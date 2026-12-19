@@ -101,14 +101,14 @@ async def test_a_clean_that_ends_on_the_dock_reads_the_map_once_more(
     # Back on the dock: core reads the map at the change of state.
     await script.finish()
     before = counts(simulated, *MAP_READS)
-    await script.wait(25)
+    await script.wait(30)
     assert counts(simulated, *MAP_READS) == {
         method: count + 1 for method, count in before.items()
     }
     lines = caplog.messages
     assert lines.count(f"Map of {SHORT}: charging after the clean; refresh due in 20 s")
     done = (
-        f"Map of {SHORT} refreshed after the clean, 25 s after charging was first seen"
+        f"Map of {SHORT} refreshed after the clean, 30 s after charging was first seen"
     )
     assert lines.count(done) == 1
     after = counts(simulated, *MAP_READS)

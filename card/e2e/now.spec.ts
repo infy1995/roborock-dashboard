@@ -17,7 +17,7 @@ test('the card follows the vacuum to the end of its clean', async ({ page }) => 
   const card = await openDemo(page);
   await expect(card.locator('.this-clean-room')).toHaveText('Hallway');
   await page.getByRole('button', { name: 'Next update' }).click();
-  await expect(card.locator('.state-pill')).toHaveText('Docked');
+  await expect(card.locator('.state-pill')).toHaveText('Docked · drying');
   await expect(card.locator('.steps')).toHaveCount(0);
   await expect(card.locator('.last-clean-headline > span')).toHaveText([
     'Today 18:22, 33 m² in 55 min',

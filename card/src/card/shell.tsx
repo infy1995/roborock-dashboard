@@ -8,8 +8,8 @@ import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass'
 import { useHistory, useLive, usePastMap, usePhotos, useRecord } from '../data/hooks';
 import { useMapRooms } from '../data/map-rooms';
 import { PhotoChanges } from '../data/photo-changes';
-import { cleanTarget } from '../format/labels';
-import { capitalize, formatPercent } from '../format/values';
+import { cleanTarget, stateLabel } from '../format/labels';
+import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
 import { BatteryIcon, LOW_BATTERY } from '../ui/battery';
 import { Chip } from '../ui/blocks';
@@ -161,8 +161,15 @@ export function Shell(props: {
   // The room of the clean's current step, the one "This clean" names: only while a clean is open and
   // the vacuum cleans or is paused (not after the clean ended), and none in a zone clean.
   const room = ready && roomShown(props.state, ready) ? cleanTarget(ready, t).room : null;
-  const stateWords = capitalize(props.stateText);
-  const pillText = room ? t('header.state_room', { state: stateWords, room }) : stateWords;
+  // One label for the pill and for the headline of "This clean": what the dock does while it works.
+  const label = stateLabel(
+    props.state,
+    props.stateText,
+    ready,
+    facts.station.some((one) => one.action === 'dry' && one.on),
+    t,
+  );
+  const pillText = room ? t('header.state_room', { state: label.text, room }) : label.text;
   // The cleaning settings: none with the controls off, and none, nor a read,
   // while the vacuum has no state or core cannot reach it.
   const controlsOn = props.controls !== false;
@@ -216,7 +223,7 @@ export function Shell(props: {
   const data: DashboardData = {
     live,
     history,
-    stateText: props.stateText,
+    stateText: label.text,
     facts,
     loadMore: () => setLimit((old) => Math.min(old + HISTORY_PAGE, HISTORY_MAX)),
     retryMore: () => setRetries((old) => old + 1),
@@ -303,7 +310,8 @@ export function Shell(props: {
     <div class={`shell ${form}${full ? ' full' : ''}${fixed ? ' fixed' : ''}`} ref={wrapper}>
       <header>
         <div class="name">{props.name}</div>
-        <Chip class="state-pill" tone={toneOf(props.state)} dot={props.state === 'docked' ? 'success' : true}>
+        <Chip class="state-pill" tone={label.work ? 'primary' : toneOf(props.state)}
+          dot={props.state === 'docked' && !label.work ? 'success' : true}>
           {pillText}
         </Chip>
         {live.status === 'ready' && (

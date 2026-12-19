@@ -48,8 +48,9 @@ from tests.sim.websocket import within
 # moves the robot lets more time pass before the update.
 MAP_STEP_SECONDS = 31
 # Core polls every 15 s while a clean runs, and the integration reads the live
-# timeline at most every 15 s by default: every step lets that much pass.
-STEP_SECONDS = 16
+# timeline every 30 s while the robot's state stays the same (a new state at
+# once): every step lets that much pass.
+STEP_SECONDS = 30
 # After the dock: core updates, 30 s apart, until the dock tail is over (120 s
 # without dock work) and the history has read the record again, its timeline
 # and the map of the clean, one request per update: the last came at the fourth

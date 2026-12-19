@@ -50,6 +50,8 @@ const SOURCES = {
   'settings-cleaning': { folder: 'cleaning', frames: [0, 2] },
   // The clean of the recording with its rooms on the map (fake-hass.ts adds them).
   'cleaning-rooms': { folder: 'cleaning', frames: [0] },
+  // The clean of the recording while the dock washes the mop (fake-hass.ts: core's vacuum Docked, the live state).
+  'dock-work': { folder: 'cleaning', frames: [0] },
 };
 export type RecordedScenario = keyof typeof SOURCES;
 export const RECORDED_SCENARIOS = Object.keys(SOURCES) as RecordedScenario[];

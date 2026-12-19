@@ -9,6 +9,38 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-19
+
+### Added
+
+- **The header says what the dock does**: washing the mop, emptying the bin,
+  docking, attaching or detaching the mop, and drying. On docks that report
+  these states, the state in the header and the headline of "This clean" say
+  it instead of "Docked" while the dock works during a clean, and a docked
+  vacuum whose mop dries reads "Docked · drying".
+
+### Changed
+
+- **The card follows the robot sooner during a clean.** When the robot changes
+  state (returning, washing the mop, emptying the bin, back to cleaning), the
+  steps of the clean are read at the update from the core Roborock integration
+  that shows the new state. A room or zone clean started from the card shows
+  its steps from the robot's first move, also while the dock washes the mop
+  before it leaves (seen on a Saros); if the robot does not start after all, the
+  card shows the previous clean's steps again. Until that clean shows (at most
+  two minutes), another room or zone clean from the card is refused as busy.
+  The card's Start button, the Roborock app and the vacuum's own button work as
+  before. While the state stays the same, the steps are read every 30 seconds
+  instead of every 15, so a step within one state, such as entering a room, can
+  show later than before. On a local connection the robot is asked less often
+  between state changes; on a cloud connection, where it was already read every
+  30 seconds, the reads at each new state come on top.
+- **The end of a clean can show sooner.** On a dock that washes the mop or
+  empties the bin after a clean, the integration asks Home Assistant's Roborock
+  integration to read the robot once when the dock is done, instead of waiting
+  for its next update (on one Saros, core showed the end about 15 s after the
+  dock was done, so this can save up to that time).
+
 ## [0.11.0] - 2026-12-19
 
 ### Added
