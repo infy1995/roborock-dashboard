@@ -127,7 +127,11 @@ class HandledEvents:
         Those of the timeline that start began stay handled too, so that
         neither is fired again.
         """
-        if self.seen[0] not in (None, seen[0]):
+        if self.seen[0] == seen[0]:
+            # The same timeline grew meanwhile: those events stay handled too.
+            seen = (seen[0], max(seen[1], self.seen[1]))
+        elif self.seen[0] is not None:
+            # May stay set after a second drop: it only skips handled events.
             self._aside = self.seen
         self.seen = seen
 

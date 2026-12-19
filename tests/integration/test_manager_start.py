@@ -23,6 +23,7 @@ from custom_components.roborock_dashboard.const import (
 from custom_components.roborock_dashboard.const import (
     LIVE_INTERVAL_SECONDS as INTERVAL,
 )
+from custom_components.roborock_dashboard.live import HandledEvents
 from custom_components.roborock_dashboard.manager import VacuumManager
 from custom_components.roborock_dashboard.parsing import (
     CleanTimeline,
@@ -229,6 +230,23 @@ def test_a_cleaning_state_takes_the_start_as_a_clean_seen_from_the_state() -> No
     assert activity.observe(status(RoborockStateCode.paused), 4.0)
     assert not activity.observe(CHARGING, 5.0)
     assert activity.dropped_start is None
+
+
+def test_a_cleaning_state_or_an_open_clean_is_no_preparation() -> None:
+    activity = started()
+    assert activity.begins_at(status(RoborockStateCode.attaching_the_mop))
+    assert not activity.begins_at(status(RoborockStateCode.segment_cleaning))
+    assert not activity.begins_at(
+        status(RoborockStateCode.attaching_the_mop, CONFIRMED["in_cleaning"])
+    )
+
+
+def test_putting_back_with_nothing_handled_keeps_nothing_aside() -> None:
+    handled = HandledEvents()
+    handled.put_back((BASE, 2))
+    assert handled.seen == (BASE, 2)
+    # No other timeline was handled: all of one is new.
+    assert len(handled.take_new(make_timeline(2, OTHER))) == 2
 
 
 def test_a_clean_already_shown_arms_no_start() -> None:
@@ -538,6 +556,48 @@ async def test_the_restored_steps_read_again_fire_nothing(
     assert len(manager.live.timeline.events) == len(previous.events)
     # Only the preparation's event was fired; the restored steps never again.
     assert [[e.time for e in events] for _, events in calls if events] == [[OTHER]]
+    await manager.async_stop()
+
+
+async def test_the_restored_steps_grown_in_the_watch_fire_once(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,  # noqa: F811 - the fixture
+) -> None:
+    """The preparation read answers the previous timeline with one more event."""
+    manager, core, _ = await end_of_clean(
+        hass, [*timelines(3), *[make_timeline(4)] * 6]
+    )
+    await poll_after(hass, clock, core, 5, dock(RoborockStateCode.charging))
+    calls = record_all(manager)
+    manager.note_start()
+    await poll_after(hass, clock, core, 2, ATTACHING)
+    await poll_after(hass, clock, core, 3, dock(RoborockStateCode.charging))
+    for _ in range(2):
+        await poll_after(hass, clock, core, INTERVAL + 1, WASHING)
+    # The fourth event fired once, in the watch; none fired twice, none lost.
+    assert [[e.time for e in events] for _, events in calls if events] == [[BASE + 3]]
+    await manager.async_stop()
+
+
+async def test_a_preparation_begun_at_once_is_read_despite_a_recent_read(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,  # noqa: F811 - the fixture
+) -> None:
+    manager, core, source = make_live_manager(
+        hass, timelines_of(OTHER, 2), FakeStatus(**IDLE)
+    )
+    await manager.async_start()
+    await poll_after(hass, clock, core, 2, ATTACHING)
+    # A read of a few seconds ago (in a dock tail): the interval would hold.
+    manager._last_refresh = clock.now - 1
+    manager._control_pending = True  # the control's command is in flight
+    manager.note_start()
+    await settle(hass)
+    assert source.calls == []  # the read waits for the control
+    manager._control_pending = False
+    manager._control_done()
+    await settle(hass)
+    assert source.calls == [None]
     await manager.async_stop()
 
 
