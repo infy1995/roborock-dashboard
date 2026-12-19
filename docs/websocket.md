@@ -668,7 +668,7 @@ holds now. It is
 
 | `reason` | When |
 | --- | --- |
-| `robot_busy` | The robot is neither idle nor on its dock charging or charged (also off its dock with the charger disconnected): it cleans, is paused, returns, docks, empties the bin, washes the mop or goes to wash it, updates, builds a map, is in error, or its state is unknown; or a clean is still open (also on the dock in the middle of one), the robot is being located, or core or the robot's answer has no suction of it. |
+| `robot_busy` | The robot is neither idle nor on its dock charging or charged (also off its dock with the charger disconnected): it cleans, is paused, returns, docks, empties the bin, washes the mop or goes to wash it, updates, builds a map, is in error, or its state is unknown; or a clean is still open (also on the dock in the middle of one), a room or zone clean of this command went through less than 120 s ago and neither core nor the robot's state shows it yet (the robot may prepare on its dock), the robot is being located, or core or the robot's answer has no suction of it. |
 | `map_changed` | `map` is not the robot's current map, or the integration holds no rooms of it (`map_rooms` answers `null`, or the map changed since core's last update), or `map_rooms_version` is not the version of the rooms it holds now (the rooms or the frame changed since the client's `map_rooms`). Ask `map_rooms` again. |
 | `not_offered` | An id that is no room of the map, a room twice, `repeat` out of 1 to 2 on a robot that keeps its passes or out of 1 to 3 on another, or more than one pass on a robot whose room clean takes no passes (no feature 114) or in vac then mop. |
 | `custom_per_room` | The robot is in custom mode (any of its suction, water and route is custom's) and has the exact custom mode: the app then cleans each room with that room's own settings, by a command the integration does not send. Choose another mode first. |
@@ -709,7 +709,7 @@ nothing:
 
 | `reason` | When |
 | --- | --- |
-| `robot_busy` | As for `rooms`: the robot is neither idle nor on its dock charging or charged (also off its dock with the charger disconnected), a clean is still open, it is being located, or there is no suction of it. |
+| `robot_busy` | As for `rooms`: the robot is neither idle nor on its dock charging or charged (also off its dock with the charger disconnected), a clean is still open, a room or zone clean of this command is still watched, it is being located, or there is no suction of it. |
 | `map_changed` | As for `rooms`: not the current map, no rooms (and so no frame) of it, or another `map_rooms_version` (the grid and its frame changed since the zones were drawn). Ask `map_rooms` again. |
 | `not_offered` | `repeat` is out of range for the robot as for `rooms` (3 on a robot that keeps its passes), or more than one pass in vac then mop. |
 | `too_small` | A zone narrower or lower than 500 mm after the rounding. The app has no minimum; this one is the integration's. |

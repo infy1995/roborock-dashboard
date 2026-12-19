@@ -236,7 +236,8 @@ order of the taps (which does not count, as in the app), the passes, `clean_mop`
 the bare list of ids (and then one pass only, as the list carries none). It
 checks, in this order: the robot idle or on its dock (`charging`,
 `charging_complete`), no clean open (`in_cleaning`, also docked in the middle
-of one), not being located and with a suction (`robot_busy`); the request's map
+of one), no start of ours watched (`ControlContext.start_watched`, see "Live
+clean"), not being located and with a suction (`robot_busy`); the request's map
 is core's current map flag and the rooms the manager read of that map
 (`ControlContext.rooms`, `map_rooms` of core's last update: the grid the card
 was given) are of it, and the request's `map_rooms_version` is that grid's
@@ -364,6 +365,31 @@ clean is unconfirmed, `area_m2` and `duration_s` of `LiveClean` are `None`, as
 core still holds the previous clean's values. Only the start and the
 coordinator updates observe the status; a timeline read in between builds the
 live state with the activity observed last.
+
+A room or zone start of ours (`control._async_run` calls `manager.note_start()`
+after an `ok` of `rooms` or `zones`, never after a timeout, a refusal or a
+failure, and before it asks core for the read-back) arms a watch in
+`CleanActivity` with the robot's state at that moment. Core's read-back still
+shows the robot on its dock, so nothing begins there: the first status with
+`in_cleaning` `complete` and another known state that is neither idle, on the
+dock (`charging`, `charging_complete`) nor `error` begins an unconfirmed clean,
+such as `attaching_the_mop` about 2 s later on a Saros, so that the preparation
+on the dock (washing the mop before it leaves) is read like any new state. The
+watch ends when core opens the clean (confirmed, as above) or a cleaning state
+shows it (from then on a clean seen from the state). It is dropped at the first
+status that shows the robot idle, on the dock or in error (or no clean status),
+or the first one `START_WATCH_SECONDS` (120 s) after the start; a start that
+never began is forgotten at that bound. All of it is judged at coordinator
+updates, without a timer, lives in memory only (a reload forgets it) and is
+cleared by `async_stop`. A dropped watch calls no `end_clean`: no tail, no
+closing read and no map refresh after a clean. Instead the manager takes back
+what the begin replaced (`_BeforeClean`, `CleanActivity.restore`): the begin of
+the previous clean's timeline, its live steps, its dock tail with its closing
+read and gate, and its map refresh after the clean with its own docked time.
+The events handled stay handled; a timeline the robot began for the dropped
+start is not taken for a finished clean's at the next clean's begin. While a
+start is watched (also before it began, until the bound), `rooms` and `zones`
+are refused `robot_busy`: the robot may still sit on its dock, preparing.
 
 The robot may also still answer with the previous timeline. In a clean seen from
 the state, also one found at the start of the manager, an answer with the begin

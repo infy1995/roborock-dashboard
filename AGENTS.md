@@ -94,7 +94,11 @@ state of a board says so (FRONTEND rule 10).
   clean and its dock tail the live timeline is read at core's updates at least
   30 s apart, and, when core shows a new state of the robot, at the first core
   update (or as a request of ours that held it back ends), a read of the same
-  state as the previous read only at least 5 s after it. A
+  state as the previous read only at least 5 s after it. A room or zone start
+  that the card's control sent and that went through opens the watch at the
+  robot's next state, so its preparation is read; until core or the robot's
+  state shows the clean it lasts at most 120 s, judged at core's updates, and a
+  stop in between restores what was shown. A
   user-initiated websocket request may also fetch one missing record, its
   missing timeline (all its pages) and the map of a past clean on demand, under
   the same gates as background reads (the map: see its rules below; a record or
