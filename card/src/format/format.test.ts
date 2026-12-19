@@ -6,6 +6,7 @@ import {
   eventLabel,
   formatError,
   roomName,
+  stateLabel,
   stepDetail,
   typeName,
   withAreaNames,
@@ -160,6 +161,34 @@ describe('mop wash end reasons', () => {
     expect(en('wash_end_reason.20')).toBe('left dock bumper error');
     expect(en('wash_end_reason.21')).toBe('middle dock bumper error');
     expect(en('wash_end_reason.22')).toBe('right dock bumper error');
+  });
+});
+
+describe('the state label', () => {
+  const label = (vacuum: string, text: string, code: string | null, drying = false) =>
+    stateLabel(vacuum, text, { state: code }, drying, en);
+
+  it('names what the dock does, with core docked or returning', () => {
+    expect(label('docked', 'Docked', 'washing_the_mop')).toEqual({ text: 'Washing the mop', work: true });
+    expect(label('returning', 'Returning', 'washing_the_mop_2')).toEqual({ text: 'Washing the mop', work: true });
+    expect(label('docked', 'Docked', 'emptying_the_bin').text).toBe('Emptying the bin');
+    expect(label('docked', 'Docked', 'docking').text).toBe('Docking');
+    expect(label('returning', 'Returning', 'going_to_wash_the_mop').text).toBe('Going to wash the mop');
+    expect(label('docked', 'Docked', 'attaching_the_mop').text).toBe('Attaching the mop');
+    expect(label('docked', 'Docked', 'detaching_the_mop').text).toBe('Detaching the mop');
+  });
+
+  it('is Home Assistant\'s words for any other code, state or no live data', () => {
+    expect(label('docked', 'docked', 'charging')).toEqual({ text: 'Docked', work: false });
+    expect(label('cleaning', 'cleaning', 'washing_the_mop')).toEqual({ text: 'Cleaning', work: false });
+    expect(label('docked', 'Docked', 'toString')).toEqual({ text: 'Docked', work: false });
+    expect(stateLabel('docked', 'Docked', null, false, en).text).toBe('Docked');
+  });
+
+  it('says drying only when docked with the switch on, after the dock work', () => {
+    expect(label('docked', 'Docked', null, true)).toEqual({ text: 'Docked · drying', work: false });
+    expect(label('returning', 'Returning', null, true).text).toBe('Returning');
+    expect(label('docked', 'Docked', 'washing_the_mop', true).text).toBe('Washing the mop');
   });
 });
 

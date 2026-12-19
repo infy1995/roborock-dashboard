@@ -46,7 +46,7 @@ export type PanelId = 'now' | 'history' | 'photos';
 export interface DashboardData {
   live: Loadable<LivePayload>;
   history: Loadable<HistoryPayload>;
-  /** The state of the vacuum in Home Assistant's words. */
+  /** The state of the vacuum in words, as the pill says it (what the dock does, else Home Assistant's words). */
   stateText: string | null;
   /** What core's own entities say about the vacuum and its dock. */
   facts: VacuumFacts;

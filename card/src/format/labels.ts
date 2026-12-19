@@ -73,6 +73,44 @@ export function cleanTarget(
   return { zone: false, room: roomName(live.room_id, rooms, t) };
 }
 
+/**
+ * The dock states of the robot's finer state (the live push) that the state label
+ * names, with the key of their words. The two washes read the same.
+ */
+const DOCK_WORK_WORDS = {
+  washing_the_mop: 'header.dock_state.washing_the_mop',
+  washing_the_mop_2: 'header.dock_state.washing_the_mop',
+  emptying_the_bin: 'header.dock_state.emptying_the_bin',
+  docking: 'header.dock_state.docking',
+  going_to_wash_the_mop: 'header.dock_state.going_to_wash_the_mop',
+  attaching_the_mop: 'header.dock_state.attaching_the_mop',
+  detaching_the_mop: 'header.dock_state.detaching_the_mop',
+} as const;
+
+/**
+ * What the vacuum is doing in words, for the state pill and the headline of
+ * "This clean" alike. With core's state Docked or Returning and a dock state the
+ * card knows, what the dock does ("Washing the mop"; `work`, the tone of
+ * cleaning); Docked with core's mop drying switch on, "Docked · drying" (by the
+ * switch alone, which answers at once); otherwise Home Assistant's words.
+ */
+export function stateLabel(
+  vacuum: string,
+  stateText: string,
+  live: Pick<LivePayload, 'state'> | null,
+  drying: boolean,
+  t: Translate,
+): { text: string; work: boolean } {
+  const code = live?.state ?? null;
+  if ((vacuum === 'docked' || vacuum === 'returning') && code !== null && Object.hasOwn(DOCK_WORK_WORDS, code)) {
+    return { text: t(DOCK_WORK_WORDS[code as keyof typeof DOCK_WORK_WORDS]), work: true };
+  }
+  if (vacuum === 'docked' && drying) {
+    return { text: t('header.dock_state.drying'), work: false };
+  }
+  return { text: capitalize(stateText), work: false };
+}
+
 export function errorName(code: number, t: Translate): string {
   const key = `error.${ERROR_NAMES[String(code)]}`;
   return hasMessage(key) ? t(key) : t('step.robot_error', { code });

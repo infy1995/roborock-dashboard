@@ -299,6 +299,111 @@ describe('shell', () => {
     expect(root.querySelector('.battery .battery-level')).toBeNull();
   });
 
+  describe('what the dock does in the pill and in the headline', () => {
+    const SWITCH = 'switch.robot_mop_drying';
+    const WORDS: Record<string, string> = { docked: 'Docked', returning: 'Returning to dock', cleaning: 'Cleaning', idle: 'Idle' };
+    // A docked (or returning) vacuum with core's mop drying switch in the given state.
+    async function dock(vacuum: string, code: string | null, drying: 'on' | 'off' | null, language = 'en') {
+      const fake = fakeConnection();
+      const hass = fakeHass({
+        connection: fake.connection,
+        callWS: <T,>() => Promise.resolve({} as T),
+        entities: {
+          [VACUUM]: { entity_id: VACUUM, platform: 'roborock', device_id: 'robot' },
+          ...(drying && {
+            [SWITCH]: { entity_id: SWITCH, platform: 'roborock', device_id: 'dock', translation_key: 'mop_drying' },
+          }),
+        },
+        devices: {
+          robot: { identifiers: [['roborock', 'duid']] },
+          dock: { identifiers: [['roborock', 'duid_dock']] },
+        },
+        states: {
+          ...fakeHass().states,
+          [VACUUM]: { entity_id: VACUUM, state: vacuum, attributes: { friendly_name: 'Robot' } },
+          ...(drying && { [SWITCH]: { entity_id: SWITCH, state: drying, attributes: {} } }),
+        },
+      });
+      const root = await mount(
+        <Shell
+          hass={hass}
+          entityId={VACUUM}
+          name="Robot"
+          state={vacuum}
+          stateText={WORDS[vacuum] ?? vacuum}
+          panels={PANELS}
+          t={createTranslator(language)}
+        />,
+      );
+      if (code !== null) {
+        await settle(() => fake.latest('live').send({ ...liveActive, state: code, room_id: null }));
+      }
+      const pill = root.querySelector('header .state-pill')!;
+      return { root, pill, headline: root.querySelector('.this-clean-room')?.textContent };
+    }
+
+    it.each([
+      ['washing_the_mop', 'Washing the mop'],
+      ['washing_the_mop_2', 'Washing the mop'],
+      ['emptying_the_bin', 'Emptying the bin'],
+      ['docking', 'Docking'],
+      ['going_to_wash_the_mop', 'Going to wash the mop'],
+      ['attaching_the_mop', 'Attaching the mop'],
+      ['detaching_the_mop', 'Detaching the mop'],
+    ])('says %s as "%s", in the tone of cleaning, in the pill and the headline', async (code, words) => {
+      for (const vacuum of ['docked', 'returning']) {
+        const { pill, headline } = await dock(vacuum, code, 'on');
+        expect(pill.textContent).toBe(words);
+        expect(headline).toBe(words);
+        expect(pill.classList.contains('chip-primary')).toBe(true);
+        expect(pill.querySelector('.chip-dot')!.className.trim()).toBe('chip-dot');
+      }
+    });
+
+    it('says the words in Polish too', async () => {
+      expect((await dock('docked', 'emptying_the_bin', null, 'pl')).pill.textContent).toBe('Opróżnianie pojemnika');
+      expect((await dock('docked', null, 'on', 'pl')).pill.textContent).toBe('W stacji · suszenie');
+    });
+
+    it("keeps Home Assistant's words for a code the card does not know, and before any live push", async () => {
+      const unknown = await dock('docked', 'something_new', null);
+      expect(unknown.pill.textContent).toBe('Docked');
+      expect(unknown.headline).toBe('Docked');
+      expect((await dock('returning', null, null)).pill.textContent).toBe('Returning to dock');
+    });
+
+    it('says a dock state only while core says docked or returning', async () => {
+      expect((await dock('cleaning', 'washing_the_mop', null)).pill.textContent).toBe('Cleaning');
+      expect((await dock('idle', 'emptying_the_bin', null)).pill.textContent).toBe('Idle');
+    });
+
+    it('says "Docked · drying" while docked with the drying switch on, in the quiet tone with the green dot', async () => {
+      const { pill } = await dock('docked', null, 'on');
+      expect(pill.textContent).toBe('Docked · drying');
+      expect(pill.classList.contains('chip-neutral')).toBe(true);
+      expect(pill.querySelector('.chip-dot')!.className.trim()).toBe('chip-dot success');
+    });
+
+    it('says drying by the switch alone, not with the switch off or missing, nor when not docked', async () => {
+      expect((await dock('docked', null, 'off')).pill.textContent).toBe('Docked');
+      expect((await dock('docked', null, null)).pill.textContent).toBe('Docked');
+      expect((await dock('returning', null, 'on')).pill.textContent).toBe('Returning to dock');
+    });
+
+    it('lets the dock work win over drying, and the headline of a clean say it too', async () => {
+      const { pill, headline } = await dock('docked', 'washing_the_mop', 'on');
+      expect(pill.textContent).toBe('Washing the mop');
+      expect(headline).toBe('Washing the mop');
+    });
+
+    it('keeps naming the room while it cleans', async () => {
+      const { root, fake } = await show(PANELS, {}, { state: 'cleaning', stateText: 'Cleaning' });
+      await settle(() => fake.latest('live').send({ ...liveActive, state: 'washing_the_mop' }));
+      expect(root.querySelector('header .state-pill')!.textContent).toBe('Cleaning · Kitchen');
+      expect(root.querySelector('.this-clean-room')!.textContent).toBe('Kitchen');
+    });
+  });
+
   it('starts the state in the pill with a capital letter', async () => {
     const { root } = await show(both, {}, { state: 'docked', stateText: 'zadokowany' });
     expect(root.querySelector('header .state-pill')!.textContent).toBe('Zadokowany');

@@ -9,6 +9,14 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Added
+
+- **The header says what the dock does**: washing the mop, emptying the bin,
+  docking, attaching or detaching the mop, and drying. The state in the header
+  and the headline of "This clean" say it instead of "Docked" while the dock
+  works during a clean, and a docked vacuum whose mop dries reads "Docked ·
+  drying".
+
 ### Changed
 
 - **The steps of a running clean follow the robot's state sooner.** When the

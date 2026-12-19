@@ -82,6 +82,7 @@ export const SCENARIOS = {
   'settings-fails': 'Cleaning settings: the vacuum does not take them',
   'settings-cleaning': 'Cleaning settings during a clean',
   'cleaning-rooms': 'Cleaning rooms: the rooms of the clean on the map',
+  'dock-work': 'The dock works during the clean (washing the mop)',
 };
 
 /**
@@ -665,7 +666,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   let updated = false;
   let refusedOlder = false;
   /** The state a tap of a control put the vacuum in: core's own answer to it. */
-  let controlled: string | null = null;
+  let controlled: string | null = scenario === 'dock-work' ? 'docked' : null;
   /** What the dock does, by switch: the mop dries at first, as the sensor of its time says. */
   const dock = new Map<string, boolean>([['mop_drying', scenario !== 'sparse']]);
   const recorded = isRecorded(scenario) ? loadScenario(scenario, new Date(now)) : null;
@@ -934,6 +935,10 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           // The battery drops with each return, to show that the card asked again.
           const live = payload as LivePayload;
           payload = { ...live, battery: live.battery === null ? null : live.battery - returns, ...withSettings() };
+          if (scenario === 'dock-work') {
+            // The clean is still open while the dock washes the mop: the robot's finer state says so, no room.
+            payload = { ...(payload as LivePayload), state: 'washing_the_mop', room_id: null };
+          }
           if (scenario === 'cleaning-rooms') {
             const ids = Object.keys(live.rooms).filter((id) => TASK_ROOMS.includes(live.rooms[id]));
             payload = { ...(payload as LivePayload), task_rooms: ids.map(Number).sort((a, b) => a - b) };

@@ -68,7 +68,10 @@ The header names the vacuum, shows its state (Docked, Cleaning, …) in a pill a
 at the right, its battery level as a percent with an icon that fills with it.
 The pill is in your theme's primary colour while the vacuum cleans or returns,
 in its warning colour for an error and quiet otherwise, with a green dot while it
-is docked; a long state takes a line of its own and is not cut. While the vacuum
+is docked; a long state takes a line of its own and is not cut. While the dock works during a
+clean the pill says what it does ("Washing the mop", "Emptying the bin", "Docking", "Going to wash the mop",
+"Attaching the mop", "Detaching the mop") in the primary colour, and "This clean" says the same instead of "Docked";
+a docked vacuum whose mop dries reads "Docked · drying". While the vacuum
 cleans or a clean is paused, the pill names the room of the clean's current step, as in
 "Cleaning · Kitchen" or "Paused · Kitchen", the same room that "This clean"
 names; it is not where the robot stands. A zone clean has no room to name, so

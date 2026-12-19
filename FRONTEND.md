@@ -197,7 +197,13 @@ does today.
   return to the dock does; the helper `roomShown` decides) and the battery at the
   right, drawn and then its percent (the word "Battery" is for assistive
   technology only; the text turns to the warning ink at 20% and below). A docked
-  "Now" (between cleans) has no heading of the state: the pill says it. The tabs are 44px high; on
+  "Now" (between cleans) has no heading of the state: the pill says it. One function, `stateLabel` of `format/labels.ts`, words the
+  state for the pill and for the headline of "This clean" alike (no copy of it): with core's state docked or
+  returning and a dock state of the live data that it knows (washing the mop, emptying the bin, docking, going
+  to wash the mop, attaching or detaching the mop) it says what the dock does, in the primary tint with the
+  plain dot; docked with core's mop drying switch on (the switch alone, not the time left) it says "Docked ·
+  drying", neutral with the green dot; otherwise Home Assistant's words. While it cleans or is paused the
+  headline still names the room or "Zone cleaning" (`now-dock-work-wide`). The tabs are 44px high; on
   a phone each takes an equal share of the row, from the medium form they have
   14px of padding, 4px between them and 6px between the icon and the label; the
   current tab's icon and label are in the primary ink with a 2px line under it.
