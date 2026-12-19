@@ -414,8 +414,9 @@ export interface CleaningView {
  * on screen (`visible`), on a robot with Vac followed by Mop only, as core's
  * status cannot tell it from Vac & Mop: once when they come on screen, then on a
  * change of the values of the live payload's settings that the last answer did
- * not bring (so that a read's own push does not read again) or of core's vacuum
- * entity. A tap on the mode not read yet asks once more (`ask`), under the
+ * not bring (so that a read's own push does not read again) or when core's
+ * vacuum turns to cleaning (also on a resume from a pause; no other change of
+ * its state or attributes reads). A tap on the mode not read yet asks once more (`ask`), under the
  * same gates. Never on a re-render or another live payload with the same values,
  * never while a call of the controls is pending (`busy`), at most one in flight
  * (a change meanwhile is dropped, not read after it; a tap waits for it), and
@@ -439,12 +440,14 @@ export function useCleaningRead(
   const inFlight = useRef<Promise<void> | null>(null);
   // The vacuum whose tap on the unread mode waits for the read in flight.
   const tapWaits = useRef<string | null>(null);
+  // The vacuum whose clean started while a read was in flight: one more read after it.
+  const startWaits = useRef<string | null>(null);
   const latest = useRef({ hass, entityId, live, busy, mounted: true, on: false });
   latest.current = { hass, entityId, live, busy, mounted: true, on: false };
-  const seen = useRef<{ on: boolean; key: string; updated: string; answered: string }>({
+  const seen = useRef<{ on: boolean; key: string; cleaning: boolean; answered: string }>({
     on: false,
     key: '',
-    updated: '',
+    cleaning: false,
     answered: '',
   });
   useEffect(
@@ -455,19 +458,24 @@ export function useCleaningRead(
   );
   const on = visible && enabled && readsMode(liveCleaning);
   const key = valuesKey(liveCleaning);
-  // A change of core's vacuum entity: its last update, else its state where that is not given.
-  const updated = vacuum ? (vacuum.last_updated ?? `${vacuum.state}`) : '';
+  // Core's vacuum turning to cleaning (from docked, paused, ...), not any other change of its entity.
+  const cleaningNow = vacuum?.state === 'cleaning';
   latest.current.on = on;
   useEffect(() => {
     const before = seen.current;
     const came = on && !before.on;
-    const changed = (key !== before.key && key !== before.answered) || updated !== before.updated;
-    seen.current = { ...before, on, key, updated };
+    const started = cleaningNow && !before.cleaning;
+    const changed = (key !== before.key && key !== before.answered) || started;
+    seen.current = { ...before, on, key, cleaning: cleaningNow };
+    if (on && started && inFlight.current) {
+      console.debug('roborock-dashboard-card: cleaning read: a clean started, asks once after the read in flight');
+      startWaits.current = latest.current.entityId;
+    }
     if (!on || !(came || changed)) {
       return;
     }
     start();
-  }, [on, key, updated, entityId]);
+  }, [on, key, cleaningNow, entityId]);
 
   /** Starts a read, unless one is in flight or a call is pending. */
   function start(): void {
@@ -506,6 +514,12 @@ export function useCleaningRead(
         // or shows another vacuum, or it no longer reads (the gates of now).
         if (tapped !== null && !told && now.mounted && now.on && now.entityId === tapped) {
           console.debug('roborock-dashboard-card: cleaning read: asked by a tap, after the read');
+          start();
+        }
+        const started = startWaits.current;
+        startWaits.current = null;
+        if (started !== null && now.mounted && now.on && now.entityId === started) {
+          console.debug('roborock-dashboard-card: cleaning read: asked by the start of a clean, after the read');
           start();
         }
       });
