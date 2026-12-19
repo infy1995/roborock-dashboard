@@ -90,7 +90,7 @@ failed vacuum, and a state that outlives its clean (cleaning, or a paused return
 to the dock, after the clean ended) say the plain state. The recorded no-map demo has no room in its live data, so its pill
 and its headline are plain there: that is the recorded data, not a rule.
 
-While the dock works (`now-dock-work-wide`, a `redesign` board), the pill says
+While the dock works (`now-dock-work-wide`), the pill says
 what the dock does instead of Home Assistant's "Docked" or "Returning to dock":
 with core's state Docked or Returning and a dock state of the live data that
 the card knows, "Washing the mop", "Emptying the bin", "Docking", "Going to
@@ -387,7 +387,7 @@ guard.
 | [now-docked-zones-wide](now-docked-zones-wide.html) | Now docked, zones | 1440×900 | `long-clean`, panel: Zones, Add zone twice | now |
 | [now-docked-zones-phone](now-docked-zones-phone.html) | Now docked, zones, phone | 390 wide | `long-clean`, card: Zones, Edit zones, Add zone twice, Done | now |
 | [now-cleaning-rooms-wide](now-cleaning-rooms-wide.html) | Now, cleaning, the rooms of the clean | 1440×900 | `cleaning-rooms`, panel | now |
-| [now-dock-work-wide](now-dock-work-wide.html) | Now, the dock works during a clean | 1440×900 | none yet: `dock-work`, panel, a state that the card's change adds to `card/demo/fake-hass.ts` (the recorded `cleaning` clean with core's vacuum Docked and the live state `washing_the_mop`, no room named) and then names in [boards.json](boards.json); until then the guard renders the board alone | redesign |
+| [now-dock-work-wide](now-dock-work-wide.html) | Now, the dock works during a clean | 1440×900 | `dock-work`, panel (the recorded `cleaning` clean with core's vacuum Docked and the live state `washing_the_mop`, no room named) | now |
 | [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 1800 wide (four screens of 390×844) | none for the guard (a board of four screens); compared by hand, card 390 wide, the Settings line opened: with `settings` (screens 1 and 4), `settings-fails` (the notice of the second screen: a choice in the sheet that the demo refuses) and a choice in `settings` (the pending state of the third). No board draws the sheet with the mode not read (`settings-unknown`): its groups without options show a dash, dimmed, as the rows of board 7 of `now-settings-wide` do | now |
 | [now-settings-wide](now-settings-wide.html) | Now, the settings choice, wide and medium | 1440 wide | none for the guard (a board of many states); compared by hand with `settings` (made: a vacuum like the Saros, Vac & Mop), panel, its rows opened one by one; the other states by choices there and `settings-unknown`, `settings-readonly`, `settings-fails` (during a clean); the running rows `settings-cleaning` (the recorded clean, whose simulated vacuum has its own settings) | now |
 | [now-zones-fullscreen-phone](now-zones-fullscreen-phone.html) | Zones, full screen on a phone | 390×844 | `long-clean`, card: Zones, Edit zones, Add zone twice | now |
