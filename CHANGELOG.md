@@ -12,10 +12,10 @@ changes bump the minor version.
 ### Added
 
 - **The header says what the dock does**: washing the mop, emptying the bin,
-  docking, attaching or detaching the mop, and drying. The state in the header
-  and the headline of "This clean" say it instead of "Docked" while the dock
-  works during a clean, and a docked vacuum whose mop dries reads "Docked ·
-  drying".
+  docking, attaching or detaching the mop, and drying. On docks that report
+  these states, the state in the header and the headline of "This clean" say
+  it instead of "Docked" while the dock works during a clean, and a docked
+  vacuum whose mop dries reads "Docked · drying".
 
 ### Changed
 
