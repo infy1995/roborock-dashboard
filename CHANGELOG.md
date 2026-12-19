@@ -30,7 +30,8 @@ changes bump the minor version.
 - **The end of a clean can show sooner.** On a dock that washes the mop or
   empties the bin after a clean, the integration asks Home Assistant's Roborock
   integration to read the robot once when the dock is done, instead of waiting
-  for its next update (seen on a Saros: about 15 s sooner).
+  for its next update (on one Saros, core showed the end about 15 s after the
+  dock was done, so this can save up to that time).
 
 ## [0.11.0] - 2026-12-19
 

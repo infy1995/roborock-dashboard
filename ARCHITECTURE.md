@@ -557,9 +557,9 @@ per clean the manager asks core for its own refresh then:
   photo, the history, a record on demand and a user's past map open, a tap,
   past maps, the map refresh after a clean and a control, which waits for it
   within `CONTROL_WAIT_SECONDS`; `job_in_flight` says `core refresh`). Core's
-  update inside it closes the clean (`end_clean`), arms the map refresh after
-  the clean and is its first status on the dock, so that map goes 20 s later,
-  after this request. When it ends, `_core_refresh_done` lets a due live read
+  update inside it normally closes the clean (`end_clean`), arms the map
+  refresh after the clean and is its first status on the dock, so that map
+  goes 20 s later, after this request. When it ends, `_core_refresh_done` lets a due live read
   (the closing read), the map refresh after a clean, a photo and the history go;
 - `async_stop` waits for it and does not cancel it: a cancel inside core's
   `_async_refresh` would mark core's vacuum as failed until its next poll;
