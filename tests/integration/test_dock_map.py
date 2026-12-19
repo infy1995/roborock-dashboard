@@ -127,7 +127,7 @@ async def held_map(setup: Setup) -> None:
     """The map refresh is due and stays in flight until ``setup.release()``."""
     setup.robot.held = {"map"}
     setup.robot.gate = asyncio.Event()
-    assert await setup.poll(seconds=25) == ["live", MAP]
+    assert await setup.poll(seconds=30) == ["live", MAP]
     assert setup.manager.job_in_flight == "current map"
 
 
@@ -137,8 +137,8 @@ async def test_refreshed_once_at_the_first_update_20_s_after_charging(
     await docked(setup)
     assert caplog.messages.count(DUE) == 1
     assert await setup.poll(seconds=10) == []
-    # 20 s after charging: the live read that is due first, then the map.
-    assert await setup.poll(seconds=10) == ["live", MAP]
+    # 20 s after charging: the map (the next live read is due at 30 s).
+    assert await setup.poll(seconds=10) == [MAP]
     assert caplog.messages.count(ASKED.format(20)) == 1
     assert caplog.messages.count(DONE.format(20)) == 1
     for _ in range(3):
@@ -153,7 +153,7 @@ async def test_it_goes_after_a_live_read_that_answers_later(
     # A read that suspends ends in its done callback, which starts the map.
     setup.robot.live_suspends = True
     await docked(setup)
-    assert await setup.poll(seconds=25) == ["live", MAP]
+    assert await setup.poll(seconds=30) == ["live", MAP]
 
 
 async def test_charging_is_the_robot_on_the_dock_not_the_end_of_the_clean(
@@ -162,10 +162,10 @@ async def test_charging_is_the_robot_on_the_dock_not_the_end_of_the_clean(
     assert await setup.poll(ACTIVE) == ["live"]
     assert await setup.poll(RETURNING) == ["live"]
     assert DUE not in caplog.messages
-    assert await setup.poll(RETURNING, seconds=25) == ["live"]
+    assert await setup.poll(RETURNING, seconds=25) == []
     assert await setup.poll(IDLE, seconds=25) == ["live"]
     assert caplog.messages.count(DUE) == 1
-    assert await setup.poll(seconds=19) == ["live"]
+    assert await setup.poll(seconds=19) == []
     assert await setup.poll(seconds=1) == [MAP]
 
 
@@ -189,7 +189,7 @@ async def test_skipped_when_core_read_the_map_after_docking(
 ) -> None:
     await docked(setup)
     setup.core.last_home_update = dt_util.utcnow() + timedelta(seconds=21)
-    assert await setup.poll(seconds=25) == ["live"]
+    assert await setup.poll(seconds=30) == ["live"]
     assert SKIPPED.format("core read it") in caplog.messages
     assert MAP not in await setup.poll()
 
@@ -200,7 +200,7 @@ async def test_core_s_own_read_at_docking_does_not_skip_it(
     # Core reads the map at the change of state, which still lags.
     await docked(setup)
     setup.core.last_home_update = dt_util.utcnow() + timedelta(seconds=19)
-    assert await setup.poll(seconds=25) == ["live", MAP]
+    assert await setup.poll(seconds=30) == ["live", MAP]
 
 
 async def test_skipped_unless_core_holds_every_map(
@@ -210,7 +210,7 @@ async def test_skipped_unless_core_holds_every_map(
     # Core read no map since docking: that alone does not let it go.
     setup.core.last_home_update = dt_util.utcnow() - timedelta(hours=1)
     await docked(setup)
-    assert await setup.poll(seconds=25) == ["live"]
+    assert await setup.poll(seconds=30) == ["live"]
     assert SKIPPED.format("core does not hold every map") in caplog.messages
     setup.robot.every_map = True
     assert MAP not in await setup.poll()
@@ -236,7 +236,7 @@ async def test_a_new_clean_disarms_it(
     assert await setup.poll(ACTIVE) == ["live"]
     # The next clean arms it again.
     assert await setup.poll(IDLE) == ["live"]
-    assert await setup.poll(seconds=25) == ["live", MAP]
+    assert await setup.poll(seconds=30) == ["live", MAP]
 
 
 async def test_the_end_of_the_dock_tail_disarms_it(
@@ -258,10 +258,10 @@ async def test_a_failure_is_logged_by_type_and_not_retried(
 ) -> None:
     setup.robot.errors["map"] = [RuntimeError("secret payload")]
     await docked(setup)
-    assert await setup.poll(seconds=25) == ["live", MAP]
+    assert await setup.poll(seconds=30) == ["live", MAP]
     assert FAILED.format("RuntimeError") in caplog.messages
     assert not any("secret payload" in m for m in caplog.messages)
-    assert DONE.format(25) not in caplog.messages
+    assert DONE.format(30) not in caplog.messages
     for _ in range(3):
         assert MAP not in await setup.poll()
 
@@ -277,7 +277,7 @@ async def test_a_failure_to_start_is_logged_by_type_and_not_retried(
 
     monkeypatch.setattr(setup.robot, "core_holds_every_map", broken)
     await docked(setup)
-    assert await setup.poll(seconds=25) == ["live"]
+    assert await setup.poll(seconds=30) == ["live"]
     assert (
         f"Map of {SHORT}: refresh after the clean not started: RuntimeError"
         in caplog.messages
@@ -325,7 +325,7 @@ async def test_a_task_that_cannot_be_created_is_logged_and_not_retried(
         return create(hass, target, name, **kwargs)
 
     with patch.object(setup.entry, "async_create_background_task", refuse_the_map):
-        assert await setup.poll(seconds=25) == ["live"]
+        assert await setup.poll(seconds=30) == ["live"]
     assert (
         f"Map of {SHORT}: refresh after the clean not started: RuntimeError"
         in caplog.messages
@@ -358,7 +358,7 @@ async def test_its_own_core_update_runs_with_it_in_flight_and_starts_nothing(
     setup: Setup, core_map: CoreMap
 ) -> None:
     await docked(setup)
-    assert await setup.poll(seconds=25) == ["live", MAP]
+    assert await setup.poll(seconds=30) == ["live", MAP]
     # Core's update came inside the request: the slot was taken, nothing else
     # started, and it was not asked again.
     assert core_map.inner == ["current map"]
@@ -374,7 +374,7 @@ async def test_its_new_map_ends_a_step_of_the_pause_and_counts_as_a_sign(
     assert photos.pause.paused
     proofs = photos.pause.proofs
     # The pause does not hold it back, and it counts nothing towards it.
-    assert await setup.poll(seconds=25) == ["live", MAP]
+    assert await setup.poll(seconds=30) == ["live", MAP]
     assert not photos.pause.paused or photos.pause.step_over(setup.clock.now)
     assert photos.pause.proofs == proofs + 1
     assert photos.pause.row == 3
@@ -466,7 +466,7 @@ async def test_photos_and_the_history_go_after_it(
     # Due only now: a photo on the map and a record of an older clean.
     setup.robot.ids = [OLDER]
     setup.robot.refs = [ObstaclePhotoRef(IDS[0], 49)]
-    requests = await setup.poll(seconds=25)
+    requests = await setup.poll(seconds=30)
     assert requests[:3] == ["live", MAP, f"photo {IDS[0]}"]
     assert f"record {OLDER}" in requests
 

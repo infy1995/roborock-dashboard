@@ -384,7 +384,7 @@ async def test_a_tap_is_busy_while_a_live_read_waits_for_a_fill(
     setup.robot.ids = [OLDER]
     assert await setup.hold("record", values=ACTIVE) == ["live", f"record {OLDER}"]
     fill = setup.manager._history_task
-    assert await setup.poll(ACTIVE, seconds=16) == []
+    assert await setup.poll(ACTIVE, seconds=30) == []
     assert "Live timeline of ...1234 waits for the record request" in caplog.messages
     assert (await tap(setup, 0)).error == "busy"
     assert TAP.format("busy, a live read waits") in caplog.messages

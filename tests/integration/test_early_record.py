@@ -243,7 +243,8 @@ async def test_an_update_without_a_read_asks_while_the_gate_is_open(
     setup.source.current = timeline(START, END)
     assert await setup.poll(RETURNING) == ["timeline"]
     setup.source.ids = [NEW]  # core learns of the clean a little later
-    assert await setup.poll(DOCKING, seconds=1) == [f"record {NEW}"]
+    # The same state again: no state read, so no timeline read either.
+    assert await setup.poll(RETURNING, seconds=1) == [f"record {NEW}"]
 
 
 async def test_a_task_end_read_during_the_clean_counts_once_confirmed_after_it(

@@ -90,7 +90,11 @@ state of a board says so (FRONTEND rule 10).
   and zones with `app_zoned_clean`.
 - No second connection and no account or credentials of our own: reads and
   writes go over the core Roborock integration's objects.
-- No polling timers of our own: work is triggered by core's updates. A
+- No polling timers of our own: work is triggered by core's updates. During a
+  clean and its dock tail the live timeline is read at core's updates at least
+  30 s apart, and, when core shows a new state of the robot, at the first core
+  update (or as a request of ours that held it back ends), a read of the same
+  state as the previous read only at least 5 s after it. A
   user-initiated websocket request may also fetch one missing record, its
   missing timeline (all its pages) and the map of a past clean on demand, under
   the same gates as background reads (the map: see its rules below; a record or

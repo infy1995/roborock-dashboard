@@ -15,7 +15,13 @@ from custom_components.roborock_dashboard.activity import (
     is_clean_open,
     is_dock_busy,
 )
-from custom_components.roborock_dashboard.const import DOMAIN
+from custom_components.roborock_dashboard.const import (
+    DOMAIN,
+    LIVE_STATE_SPACING_SECONDS,
+)
+from custom_components.roborock_dashboard.const import (
+    LIVE_INTERVAL_SECONDS as INTERVAL,
+)
 from custom_components.roborock_dashboard.live import LiveClean
 from custom_components.roborock_dashboard.live import current_room as _room_id
 from custom_components.roborock_dashboard.manager import VacuumManager
@@ -455,7 +461,7 @@ async def test_refresh_is_throttled(
     await manager.async_start()
     core.poll(**ACTIVE)
     await settle(hass)
-    clock.now += 13.5
+    clock.now += INTERVAL - 1.5
     core.poll(**ACTIVE)
     core.poll(**ACTIVE)
     await settle(hass)
@@ -479,18 +485,18 @@ async def test_throttle_allows_poll_at_the_interval(
     await manager.async_start()
     core.poll(**ACTIVE)
     await settle(hass)
-    clock.now += 14.99  # core polls about every 15 s, sometimes a hair earlier
+    clock.now += INTERVAL - 0.01  # a core update a hair early still counts
     core.poll(**ACTIVE)
     await settle(hass)
     assert len(source.calls) == 2
     await manager.async_stop()
 
 
-@pytest.mark.parametrize("old_option", [5, 120, 30.0])
+@pytest.mark.parametrize("old_option", [5, 120, 45.0])
 async def test_old_interval_option_is_ignored(
     hass: HomeAssistant, clock: SimpleNamespace, old_option: float
 ) -> None:
-    # The option was removed; an entry that still holds it reads every 15 s.
+    # The option was removed; an entry that still holds it reads every 30 s.
     manager, core, source = make_live_manager(
         hass,
         [make_timeline(1), make_timeline(2)],
@@ -499,7 +505,7 @@ async def test_old_interval_option_is_ignored(
     await manager.async_start()
     core.poll(**ACTIVE)
     await settle(hass)
-    clock.now += 10
+    clock.now += 25
     core.poll(**ACTIVE)
     await settle(hass)
     assert len(source.calls) == 1
@@ -590,7 +596,7 @@ async def test_baseline_events_are_not_fired(
     assert len(manager.live.timeline.events) == 10
     assert manager.live.last_event is manager.live.timeline.events[-1]
 
-    clock.now += 15
+    clock.now += INTERVAL
     core.poll(**ACTIVE)
     await settle(hass)
     assert source.calls[1] is calls[0][0].timeline
@@ -611,13 +617,13 @@ async def test_new_clean_fires_all_events_and_resets_baseline(
     await manager.async_start()
     assert calls[0][1] == ()
 
-    clock.now += 15
+    clock.now += INTERVAL
     core.poll(**ACTIVE)
     await settle(hass)
     assert len(calls[1][1]) == 2  # a different begin: everything is new
     assert manager.live.timeline.begin == other
 
-    clock.now += 15
+    clock.now += INTERVAL
     core.poll(**ACTIVE)
     await settle(hass)
     assert [e.time for e in calls[2][1]] == [other + 2]
@@ -638,7 +644,7 @@ async def test_new_clean_starts_from_an_empty_timeline(
     await settle(hass)
     assert source.calls[1] is not None  # the closing refresh is incremental
 
-    clock.now += 15
+    clock.now += INTERVAL
     source.gate = asyncio.Event()
     core.poll(**ACTIVE)
     await asyncio.sleep(0)
@@ -664,7 +670,7 @@ async def test_room_id_follows_the_refreshed_timeline(
     core.poll(**ACTIVE)
     await settle(hass)
     assert manager.live.room_id == 6
-    clock.now += 15
+    clock.now += INTERVAL
     core.poll(**ACTIVE)
     await settle(hass)
     assert manager.live.room_id is None
@@ -773,7 +779,7 @@ async def test_failure_keeps_state_and_logs_once_at_debug(
     before = manager.live
     caplog.clear()
 
-    clock.now += 15
+    clock.now += INTERVAL
     core.poll(**ACTIVE, battery=44)
     await settle(hass)
     assert len(source.calls) == 2
@@ -791,7 +797,7 @@ async def test_failure_keeps_state_and_logs_once_at_debug(
     assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
     assert "SECRET" not in caplog.text
 
-    clock.now += 15
+    clock.now += INTERVAL
     core.poll(**ACTIVE)
     await settle(hass)
     assert len(manager.live.timeline.events) == 4
@@ -811,7 +817,7 @@ async def test_failed_attempts_are_throttled(
         core.poll(**ACTIVE)
         await settle(hass)
     assert len(source.calls) == 1
-    clock.now += 15
+    clock.now += INTERVAL
     core.poll(**ACTIVE)
     await settle(hass)
     assert len(source.calls) == 2
@@ -833,7 +839,7 @@ async def test_failed_final_refresh_is_retried_only_after_the_throttle(
     await settle(hass)
     assert len(source.calls) == 2
 
-    clock.now += 15  # the tail asks again at the usual pace
+    clock.now += INTERVAL  # the tail asks again at the usual pace
     core.poll(**IDLE)
     await settle(hass)
     assert len(manager.live.timeline.events) == 4
@@ -874,7 +880,7 @@ async def test_request_in_flight_across_a_new_clean_is_dropped(
     await asyncio.sleep(0)
     assert len(source.calls) == 2
 
-    clock.now += 15
+    clock.now += INTERVAL
     core.poll(**ACTIVE)  # a new clean starts meanwhile
     await asyncio.sleep(0)
     assert source.cancelled  # the old request is abandoned...
@@ -934,7 +940,7 @@ async def test_shrinking_timeline_with_the_same_begin_fires_everything(
     await manager.async_start()
     core.poll(**ACTIVE)
     await settle(hass)
-    clock.now += 15
+    clock.now += INTERVAL
     core.poll(**ACTIVE, clean_time=5)
     await settle(hass)
     assert [len(events) for _, events in calls] == [5, 3]
@@ -1038,15 +1044,180 @@ async def test_tail_catches_events_after_cleaning_ends(
     hass: HomeAssistant, clock: SimpleNamespace
 ) -> None:
     manager, core, source = await end_of_clean(
-        hass, [make_timeline(3), make_timeline(4), make_timeline(6)]
+        hass, [make_timeline(3), make_timeline(4), make_timeline(5), make_timeline(6)]
     )
     calls = record(manager)
-    await poll_after(hass, clock, core, 5, dock(RoborockStateCode.emptying_the_bin))
-    assert len(source.calls) == 2  # the throttle holds in the tail too
-    await poll_after(hass, clock, core, 10, dock(RoborockStateCode.emptying_the_bin))
-    assert len(source.calls) == 3
-    assert [e.time for e in calls[-1][1]] == [BASE + 4, BASE + 5]
+    emptying = dock(RoborockStateCode.emptying_the_bin)
+    await poll_after(hass, clock, core, 5, emptying)
+    assert len(source.calls) == 3  # a new state: read at once
+    assert [e.time for e in calls[-1][1]] == [BASE + 4]
+    await poll_after(hass, clock, core, 10, emptying)
+    assert len(source.calls) == 3  # the same state: the throttle holds in the tail too
+    await poll_after(hass, clock, core, INTERVAL - 10, emptying)
+    assert len(source.calls) == 4
+    assert [e.time for e in calls[-1][1]] == [BASE + 5]
     assert manager.live.active is False
+    await manager.async_stop()
+
+
+# --- a read on a new state of the robot ---------------------------------------
+
+WASHING = {"in_cleaning": OPEN, "state": RoborockStateCode.washing_the_mop}
+DUE_LINE = "Live timeline of ...1234 due: state {} -> {}"
+STATE_WAITS = "Live timeline of ...1234: the state read waits ({})"
+
+
+async def test_a_new_state_is_read_at_once_and_the_same_one_at_the_interval(
+    hass: HomeAssistant, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    manager, core, source = make_live_manager(hass, timelines(3))
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    await poll_after(hass, clock, core, 1, WASHING)
+    assert len(source.calls) == 2
+    assert DUE_LINE.format("cleaning", "washing_the_mop") in caplog.messages
+    # The same state again: the interval holds.
+    await poll_after(hass, clock, core, 10, WASHING)
+    assert len(source.calls) == 2
+    await poll_after(hass, clock, core, INTERVAL - 11, WASHING)
+    assert len(source.calls) == 3
+    assert caplog.text.count("due: state") == 1
+    assert DUID not in caplog.text
+    await manager.async_stop()
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"battery": 50},
+        {"state": None},
+        {"state": RoborockStateCode.unknown},
+    ],
+    ids=["battery", "no state", "unknown"],
+)
+async def test_no_state_change_reads_nothing(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,
+    caplog: pytest.LogCaptureFixture,
+    values: dict[str, Any],
+) -> None:
+    manager, core, source = make_live_manager(hass, timelines(2))
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    await poll_after(hass, clock, core, 1, {**ACTIVE, **values})
+    await poll_after(hass, clock, core, 1, ACTIVE)  # and back
+    assert len(source.calls) == 1
+    assert "due: state" not in caplog.text
+    await manager.async_stop()
+
+
+async def test_a_new_state_outside_a_clean_makes_nothing_due(
+    hass: HomeAssistant, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    manager, core, source = make_live_manager(hass, [], FakeStatus(**IDLE))
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, IDLE)
+    await poll_after(hass, clock, core, 1, dock(RoborockStateCode.emptying_the_bin))
+    assert source.calls == []
+    assert "due: state" not in caplog.text
+    assert manager._state_read_pending is False
+    await manager.async_stop()
+
+
+async def test_the_start_update_leaves_no_state_read_due(
+    hass: HomeAssistant, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    manager, core, source = make_live_manager(hass, timelines(2), FakeStatus(**IDLE))
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    assert DUE_LINE.format("charging", "cleaning") in caplog.messages
+    assert len(source.calls) == 1
+    # The start's read took it: the next update of the same state waits.
+    await poll_after(hass, clock, core, LIVE_STATE_SPACING_SECONDS, ACTIVE)
+    assert len(source.calls) == 1
+    await manager.async_stop()
+
+
+async def test_a_state_after_a_read_in_flight_is_read_as_it_ends(
+    hass: HomeAssistant, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    manager, core, source = make_live_manager(hass, timelines(3))
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    source.gate = asyncio.Event()
+    clock.now += 1
+    core.poll(**WASHING)
+    await asyncio.sleep(0)
+    clock.now += 1
+    core.poll(**ACTIVE)  # another state while the washing read is in flight
+    assert len(source.calls) == 2
+    assert STATE_WAITS.format("the read in flight") in caplog.messages
+    source.gate.set()
+    await settle(hass)
+    # Not the state of the read that ended: read at once, with no update.
+    assert len(source.calls) == 3
+    assert manager._state_read_pending is False
+    await manager.async_stop()
+
+
+async def test_the_same_state_again_waits_for_the_spacing(
+    hass: HomeAssistant, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    manager, core, source = make_live_manager(hass, timelines(3))
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    source.gate = asyncio.Event()
+    clock.now += INTERVAL
+    core.poll(**ACTIVE)  # the periodic read, in flight
+    await asyncio.sleep(0)
+    clock.now += 1
+    core.poll(**WASHING)
+    clock.now += 1
+    core.poll(**ACTIVE)  # back to the state of the read in flight
+    source.gate.set()
+    await settle(hass)
+    assert len(source.calls) == 2
+    assert (
+        STATE_WAITS.format("the spacing after a read of this state") in caplog.messages
+    )
+    await poll_after(hass, clock, core, 2.5, ACTIVE)
+    assert len(source.calls) == 2
+    await poll_after(hass, clock, core, 0.5, ACTIVE)  # 5 s after that read
+    assert len(source.calls) == 3
+    await manager.async_stop()
+
+
+@pytest.mark.parametrize(
+    ("blocker", "reason"),
+    [
+        ("_control_pending", "a control"),
+        ("_dock_map_task", "the current map refresh"),
+        ("_history_task", "the history request"),
+        ("_photo_task", "the obstacle photo request"),
+    ],
+)
+async def test_a_state_read_waits_and_abandons_nothing(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,
+    caplog: pytest.LogCaptureFixture,
+    blocker: str,
+    reason: str,
+) -> None:
+    manager, core, source = make_live_manager(hass, timelines(2))
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    request = hass.loop.create_future()
+    setattr(manager, blocker, True if blocker == "_control_pending" else request)
+    manager._history_started = clock.now + 1
+    await poll_after(hass, clock, core, 1, WASHING)
+    await poll_after(hass, clock, core, 1, WASHING)
+    assert len(source.calls) == 1
+    assert not request.cancelled()
+    assert caplog.messages.count(STATE_WAITS.format(reason)) == 1
+    setattr(manager, blocker, False if blocker == "_control_pending" else None)
+    await poll_after(hass, clock, core, 1, WASHING)  # still due
+    assert len(source.calls) == 2
+    request.cancel()
     await manager.async_stop()
 
 
@@ -1080,8 +1251,8 @@ async def test_long_dock_washing_keeps_the_tail_open(
     # A late poll that still finds the dock busy does not end the tail either.
     await poll_after(hass, clock, core, 200, dock(RoborockStateCode.washing_the_mop))
     await poll_after(hass, clock, core, 119, dock(RoborockStateCode.charging))
-    await poll_after(hass, clock, core, 15, dock(RoborockStateCode.charging))
-    await poll_after(hass, clock, core, 15, dock(RoborockStateCode.charging))
+    await poll_after(hass, clock, core, INTERVAL, dock(RoborockStateCode.charging))
+    await poll_after(hass, clock, core, INTERVAL, dock(RoborockStateCode.charging))
     assert len(source.calls) == 13  # still busy, still quiet, closing; then none
     await manager.async_stop()
 
@@ -1247,8 +1418,8 @@ async def test_same_begin_after_flap_does_not_refire(
     calls = record(manager)
     await manager.async_start()
     await poll_after(hass, clock, core, 0, ACTIVE)
-    await poll_after(hass, clock, core, 15, END)
-    await poll_after(hass, clock, core, 15, ACTIVE)  # the same clean goes on
+    await poll_after(hass, clock, core, INTERVAL, END)
+    await poll_after(hass, clock, core, INTERVAL, ACTIVE)  # the same clean goes on
     assert source.calls[2] is None
     assert len(manager.live.timeline.events) == 5
     first = 0 if started_mid_clean else 3  # the baseline is silent
@@ -1289,7 +1460,7 @@ async def test_shorter_timeline_after_a_flap_fires_everything(
         hass, [make_timeline(5), make_timeline(5), make_timeline(3)]
     )
     calls = record(manager)
-    await poll_after(hass, clock, core, 15, ACTIVE)
+    await poll_after(hass, clock, core, INTERVAL, ACTIVE)
     assert len(calls[-1][1]) == 3
     await manager.async_stop()
 

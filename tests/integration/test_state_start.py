@@ -10,6 +10,9 @@ from homeassistant.core import HomeAssistant
 from roborock import RoborockInCleaning, RoborockStateCode
 
 from custom_components.roborock_dashboard.activity import CleanActivity
+from custom_components.roborock_dashboard.const import (
+    LIVE_INTERVAL_SECONDS as INTERVAL,
+)
 from custom_components.roborock_dashboard.const import STATE_CLEAN_PAUSE_MAX_SECONDS
 from custom_components.roborock_dashboard.parsing import (
     CleanTimeline,
@@ -199,20 +202,23 @@ async def test_confirmation_by_core_resets_nothing(
     await poll_after(hass, clock, core, 0, {**PUSHED, **NUMBERS})
     timeline = manager.live.timeline
 
-    core.poll(**ACTIVE, clean_area=1_000_000, clean_time=30)
+    # Core confirms the clean in the same state (another would be read at once).
+    core.poll(
+        **{**ACTIVE, "state": PUSHED["state"]}, clean_area=1_000_000, clean_time=30
+    )
     assert manager.live.timeline is timeline
     assert manager.live.last_event is timeline.events[-1]
     assert (manager.live.area_m2, manager.live.duration_s) == (1.0, 30)
     await settle(hass)
     assert len(source.calls) == 1  # no new clean: the throttle holds
 
-    await poll_after(hass, clock, core, 15, ACTIVE)
+    await poll_after(hass, clock, core, INTERVAL, ACTIVE)
     assert source.calls[1] is timeline
     assert [len(events) for _, events in calls if events] == [2, 1]
     assert logged(caplog, "Clean of") == [SEEN, CONFIRMED]
 
     # From here core decides: its end of the clean ends it.
-    await poll_after(hass, clock, core, 15, {**IDLE, **NUMBERS})
+    await poll_after(hass, clock, core, INTERVAL, {**IDLE, **NUMBERS})
     assert manager.live.active is False
     assert (manager.live.area_m2, manager.live.duration_s) == (23.0, 1200)
     await manager.async_stop()
@@ -261,7 +267,7 @@ async def test_another_state_ends_an_unconfirmed_clean_with_its_tail(
     assert manager.live.active is False
     assert len(source.calls) == 2
     assert logged(caplog, DROPPED) == [DROPPED + values["state"].name]
-    await poll_after(hass, clock, core, 15, values)
+    await poll_after(hass, clock, core, INTERVAL, values)
     assert len(source.calls) == 3  # the tail
     await manager.async_stop()
 
@@ -275,7 +281,7 @@ async def test_dock_work_starts_no_clean_outside_the_tail(
 ) -> None:
     manager, core, source = make_live_manager(hass, [])
     await manager.async_start()
-    await poll_after(hass, clock, core, 15, dock(state))
+    await poll_after(hass, clock, core, INTERVAL, dock(state))
     assert manager.live.active is False
     assert source.calls == []
     assert logged(caplog, "Clean of") == []
@@ -291,7 +297,7 @@ async def test_dock_work_starts_no_clean_inside_the_tail(
 ) -> None:
     manager, core, source = await end_of_clean(hass, timelines(3))
     timeline = manager.live.timeline
-    await poll_after(hass, clock, core, 15, dock(state))
+    await poll_after(hass, clock, core, INTERVAL, dock(state))
     assert manager.live.active is False
     assert source.calls[2] is timeline  # the tail goes on
     assert logged(caplog, "Clean of") == []
@@ -314,8 +320,9 @@ async def test_the_timeline_of_the_previous_clean_is_ignored(
     calls = record_all(manager)
 
     await poll_after(hass, clock, core, 60, PUSHED)
-    await poll_after(hass, clock, core, 15, PUSHED)
-    await poll_after(hass, clock, core, 15, ACTIVE)  # confirmed, still the old answer
+    await poll_after(hass, clock, core, INTERVAL, PUSHED)
+    # Confirmed, still the old answer.
+    await poll_after(hass, clock, core, INTERVAL, ACTIVE)
     assert len(source.calls) == 6
     assert source.calls[-1] is None  # nothing of it was kept
     assert manager.live.timeline.events == []
@@ -323,7 +330,7 @@ async def test_the_timeline_of_the_previous_clean_is_ignored(
     assert all(events == () and not c.timeline.events for c, events in calls)
     assert logged(caplog, "Timeline of") == [IGNORED]
 
-    await poll_after(hass, clock, core, 15, ACTIVE)
+    await poll_after(hass, clock, core, INTERVAL, ACTIVE)
     assert manager.live.timeline is new
     assert manager.live.room_id == 7
     assert [events for _, events in calls if events] == [tuple(new.events)]
@@ -338,7 +345,7 @@ async def test_every_clean_seen_from_the_state_notes_the_old_timeline(
     manager, core, _ = await end_of_clean(hass, [make_timeline(2)] * 6)
     for _ in range(2):
         await poll_after(hass, clock, core, 60, PUSHED)
-        await poll_after(hass, clock, core, 15, dock(RoborockStateCode.charging))
+        await poll_after(hass, clock, core, INTERVAL, dock(RoborockStateCode.charging))
     assert logged(caplog, "Timeline of") == [IGNORED, IGNORED]
     await manager.async_stop()
 
@@ -373,7 +380,7 @@ async def test_a_start_in_a_cleaning_state_takes_a_baseline(
     assert manager.live.duration_s is None
     assert logged(caplog, "Clean of") == [SEEN]
 
-    await poll_after(hass, clock, core, 15, ACTIVE)
+    await poll_after(hass, clock, core, INTERVAL, ACTIVE)
     assert [len(events) for _, events in calls if events] == [1]
     assert logged(caplog, "Clean of") == [SEEN, CONFIRMED]
     await manager.async_stop()
@@ -399,8 +406,8 @@ async def test_a_state_left_over_by_a_clean_starts_none(
     manager, core, source = make_live_manager(hass, timelines(4))
     await manager.async_start()
     await poll_after(hass, clock, core, 0, ACTIVE)
-    await poll_after(hass, clock, core, 15, PUSHED)
-    await poll_after(hass, clock, core, 15, PUSHED)
+    await poll_after(hass, clock, core, INTERVAL, PUSHED)
+    await poll_after(hass, clock, core, INTERVAL, PUSHED)
     assert manager.live.active is False
     assert source.calls[-1] is not None  # the tail of the clean, not a new one
     assert logged(caplog, "State of") == [LEFT_OVER]
@@ -495,7 +502,7 @@ async def test_after_a_restart_a_finished_timeline_is_the_previous_one(
     calls = record_all(manager)
     await manager.async_start()
     for _ in range(3):
-        await poll_after(hass, clock, core, 15, PUSHED)
+        await poll_after(hass, clock, core, INTERVAL, PUSHED)
     assert len(source.calls) == 3
     assert source.calls[-1] is None or source.calls[-1].begin is None
     assert manager.live.timeline.events == []
@@ -503,7 +510,7 @@ async def test_after_a_restart_a_finished_timeline_is_the_previous_one(
     assert fired(calls) == []
     assert logged(caplog, "Timeline of") == [IGNORED]
 
-    await poll_after(hass, clock, core, 15, PUSHED)
+    await poll_after(hass, clock, core, INTERVAL, PUSHED)
     assert manager.live.timeline is new
     assert fired(calls) == [tuple(new.events)]
     await manager.async_stop()
@@ -518,12 +525,12 @@ async def test_the_ignored_timeline_is_never_fired_later(
     calls = record_all(manager)
     await manager.async_start()
     await poll_after(hass, clock, core, 0, PUSHED)
-    await poll_after(hass, clock, core, 15, dock(RoborockStateCode.charging))
+    await poll_after(hass, clock, core, INTERVAL, dock(RoborockStateCode.charging))
     # The closing read of the dropped clean: that task end opens no gate.
     assert logged(caplog, "History gate") == [
         "History gate of ...1234 still closed: task end from before this clean"
     ]
-    await poll_after(hass, clock, core, 15, ACTIVE)  # core reports the next one
+    await poll_after(hass, clock, core, INTERVAL, ACTIVE)  # core reports the next one
     assert fired(calls) == []
     await manager.async_stop()
 
@@ -550,7 +557,7 @@ async def test_after_a_restart_the_own_timeline_keeps_its_later_task_end(
     calls = record_all(manager)
     await manager.async_start()
     await poll_after(hass, clock, core, 0, PUSHED)
-    await poll_after(hass, clock, core, 15, END)
+    await poll_after(hass, clock, core, INTERVAL, END)
     assert manager.live.timeline is last
     assert fired(calls) == [tuple(first.events), (last.events[-1],)]
     assert logged(caplog, "Timeline of") == []
@@ -588,10 +595,10 @@ async def test_a_start_in_a_cleaning_state_ignores_a_finished_timeline(
     assert manager.live.timeline.events == []
     assert logged(caplog, "Timeline of") == [IGNORED]
 
-    await poll_after(hass, clock, core, 15, ACTIVE)
+    await poll_after(hass, clock, core, INTERVAL, ACTIVE)
     assert len(manager.live.timeline.events) == 2
     assert fired(calls) == []  # the baseline: they may be from before the restart
-    await poll_after(hass, clock, core, 15, ACTIVE)
+    await poll_after(hass, clock, core, INTERVAL, ACTIVE)
     assert fired(calls) == [(new.events[2],)]
     await manager.async_stop()
 
