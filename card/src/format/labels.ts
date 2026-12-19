@@ -83,6 +83,7 @@ const DOCK_WORK_WORDS = {
   emptying_the_bin: 'header.dock_state.emptying_the_bin',
   docking: 'header.dock_state.docking',
   going_to_wash_the_mop: 'header.dock_state.going_to_wash_the_mop',
+  back_to_dock_washing_duster: 'header.dock_state.going_to_wash_the_mop',
   attaching_the_mop: 'header.dock_state.attaching_the_mop',
   detaching_the_mop: 'header.dock_state.detaching_the_mop',
 } as const;

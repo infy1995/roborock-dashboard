@@ -348,6 +348,7 @@ describe('shell', () => {
       ['emptying_the_bin', 'Emptying the bin'],
       ['docking', 'Docking'],
       ['going_to_wash_the_mop', 'Going to wash the mop'],
+      ['back_to_dock_washing_duster', 'Going to wash the mop'],
       ['attaching_the_mop', 'Attaching the mop'],
       ['detaching_the_mop', 'Detaching the mop'],
     ])('says %s as "%s", in the tone of cleaning, in the pill and the headline', async (code, words) => {

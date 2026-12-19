@@ -174,6 +174,7 @@ describe('the state label', () => {
     expect(label('docked', 'Docked', 'emptying_the_bin').text).toBe('Emptying the bin');
     expect(label('docked', 'Docked', 'docking').text).toBe('Docking');
     expect(label('returning', 'Returning', 'going_to_wash_the_mop').text).toBe('Going to wash the mop');
+    expect(label('docked', 'Docked', 'back_to_dock_washing_duster').text).toBe('Going to wash the mop');
     expect(label('docked', 'Docked', 'attaching_the_mop').text).toBe('Attaching the mop');
     expect(label('docked', 'Docked', 'detaching_the_mop').text).toBe('Detaching the mop');
   });
