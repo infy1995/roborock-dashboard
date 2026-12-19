@@ -70,7 +70,8 @@ state of a board says so (FRONTEND rule 10).
   commands, among them `get_clean_record_map` with a record's start time, which
   reads the map of a past clean and changes nothing of core's own map, and, when
   the card shows the cleaning settings: as they come on screen, on a change of
-  the settings or of core's vacuum state the card sees, on a user's tap on the
+  the settings or when core's vacuum turns to cleaning (also on a resume from a
+  pause), on a user's tap on the
   mode not read yet, and while a user's tap waits for it, our own `get_status`
   for the cleaning
   sequence (`seq_type`, vac then mop), which core's status lacks, and for the

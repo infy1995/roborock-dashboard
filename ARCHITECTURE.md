@@ -169,8 +169,9 @@ sheet that line opens (a `ModalDialog`), `card/src/data/settings.ts` names the v
 once with `sendControl` on a tap only. The card also asks `read_cleaning` for
 the cleaning sequence (`useCleaningRead`), on a robot with vac then mop only
 and only while the rows are on screen (or, on a phone, the sheet is open): when they come on screen, on a change of
-the values of the live `cleaning` that the last answer did not bring, or of
-core's vacuum entity (`last_updated`), and on a tap on the Mode row or its line
+the values of the live `cleaning` that the last answer did not bring, or when
+core's vacuum turns to cleaning (also from paused; no other change of its
+entity), and on a tap on the Mode row or its line
 while the mode is not read (`ask`), never with a call pending and at most one
 in flight; a tap during that read waits for it and is then sent once.
 
