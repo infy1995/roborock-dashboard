@@ -9,6 +9,8 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-19
+
 ### Added
 
 - **The header says what the dock does**: washing the mop, emptying the bin,
@@ -19,22 +21,20 @@ changes bump the minor version.
 
 ### Changed
 
-- **The steps of a running clean follow the robot's state sooner.** When the
-  robot changes state (returning, washing the mop, emptying the bin, back to
-  cleaning), the timeline is read at the update from the core Roborock
-  integration that shows the new state, so its steps come sooner. While the state
-  stays the same it is read every 30 seconds instead of every 15, so steps
-  within one state, such as entering a room, can show later than before. On a
-  local connection the robot is asked less often between state changes; on a
-  cloud connection, where it was already read every 30 seconds, the reads at
-  each new state come on top.
-- **A room or zone clean started from the card shows sooner.** Its steps follow
-  the robot from its first move, also while the dock washes the mop before it
-  leaves (seen on a Saros), instead of from Home Assistant's next update. If the
-  robot does not start after all, the card shows the previous clean's steps
-  again. Until the clean shows (at most two minutes), another room or zone clean
-  from the card is refused as busy. The card's Start button, the Roborock app
-  and the vacuum's own button work as before.
+- **The card follows the robot sooner during a clean.** When the robot changes
+  state (returning, washing the mop, emptying the bin, back to cleaning), the
+  steps of the clean are read at the update from the core Roborock integration
+  that shows the new state. A room or zone clean started from the card shows
+  its steps from the robot's first move, also while the dock washes the mop
+  before it leaves (seen on a Saros); if the robot does not start after all, the
+  card shows the previous clean's steps again. Until that clean shows (at most
+  two minutes), another room or zone clean from the card is refused as busy.
+  The card's Start button, the Roborock app and the vacuum's own button work as
+  before. While the state stays the same, the steps are read every 30 seconds
+  instead of every 15, so a step within one state, such as entering a room, can
+  show later than before. On a local connection the robot is asked less often
+  between state changes; on a cloud connection, where it was already read every
+  30 seconds, the reads at each new state come on top.
 - **The end of a clean can show sooner.** On a dock that washes the mop or
   empties the bin after a clean, the integration asks Home Assistant's Roborock
   integration to read the robot once when the dock is done, instead of waiting
