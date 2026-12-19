@@ -378,7 +378,7 @@ describe('useCleaningRead', () => {
     expect(ws.calls.map((call) => call.message)).toEqual([commands.requests.read_cleaning].map((one) => ({ ...one, entity_id: VACUUM })));
   });
 
-  it('reads again on a change of the settings values and of the vacuum entity', async () => {
+  it('reads again on a change of the settings values', async () => {
     const { ws, again } = await start();
     await answer(ws.calls[0], { read: 'ok', cleaning: saros() });
     // Another payload with the same values: nothing.
@@ -386,8 +386,28 @@ describe('useCleaningRead', () => {
     expect(reads(ws.calls)).toBe(1);
     await again({ live: liveOf(row(saros(), 'fan', { current: 101 })) });
     expect(reads(ws.calls)).toBe(2);
-    await answer(ws.calls[1], { read: 'fresh', cleaning: row(saros(), 'fan', { current: 101 }) });
-    await again({ live: liveOf(row(saros(), 'fan', { current: 101 })), vacuum: entity('docked', '2') });
+  });
+
+  it('reads when core turns to cleaning, from docked and from paused, and on nothing else of its entity', async () => {
+    const { ws, again } = await start();
+    await answer(ws.calls[0], { read: 'ok', cleaning: saros() });
+    // A new update of the entity, a change of attributes, other states: nothing.
+    await again({ vacuum: entity('docked', '2') });
+    await again({ vacuum: { ...entity('docked', '3'), attributes: { friendly_name: 'Robot' } } });
+    await again({ vacuum: entity('returning', '4') });
+    await again({ vacuum: entity('idle', '5') });
+    expect(reads(ws.calls)).toBe(1);
+    // docked -> cleaning
+    await again({ vacuum: entity('cleaning', '6') });
+    expect(reads(ws.calls)).toBe(2);
+    await answer(ws.calls[1], { read: 'ok', cleaning: saros() });
+    // Still cleaning, a new update of it: nothing.
+    await again({ vacuum: entity('cleaning', '7') });
+    expect(reads(ws.calls)).toBe(2);
+    // cleaning -> paused: nothing; paused -> cleaning: a read.
+    await again({ vacuum: entity('paused', '8') });
+    expect(reads(ws.calls)).toBe(2);
+    await again({ vacuum: entity('cleaning', '9') });
     expect(reads(ws.calls)).toBe(3);
   });
 
@@ -396,8 +416,18 @@ describe('useCleaningRead', () => {
     await answer(ws.calls[0], { read: 'ok', cleaning: saros() });
     await again({ vacuum: { entity_id: VACUUM, state: 'docked', attributes: {} } });
     expect(reads(ws.calls)).toBe(1);
-    await again({ vacuum: { entity_id: VACUUM, state: 'idle', attributes: {} } });
+    await again({ vacuum: { entity_id: VACUUM, state: 'cleaning', attributes: {} } });
     expect(reads(ws.calls)).toBe(2);
+  });
+
+  it('a clean that began off screen reads once, as the settings come on', async () => {
+    const { ws, again } = await start({ visible: false, vacuum: entity('cleaning') });
+    expect(reads(ws.calls)).toBe(0);
+    await again({ visible: true, vacuum: entity('cleaning', '2') });
+    expect(reads(ws.calls)).toBe(1);
+    await answer(ws.calls[0], { read: 'ok', cleaning: saros() });
+    await again({ vacuum: entity('cleaning', '3') });
+    expect(reads(ws.calls)).toBe(1);
   });
 
   it('a read\x27s own push does not read again', async () => {
@@ -417,7 +447,7 @@ describe('useCleaningRead', () => {
     const without = await start({ live: liveOf(saros({ modes: ['vac_and_mop', 'vacuum'] })) });
     expect(reads(without.ws.calls)).toBe(0);
     const disabled = await start({ enabled: false });
-    await disabled.again({ enabled: false, vacuum: entity('idle', '5') });
+    await disabled.again({ enabled: false, vacuum: entity('cleaning', '5') });
     expect(reads(disabled.ws.calls)).toBe(0);
     const none = await start({ live: null });
     expect(reads(none.ws.calls)).toBe(0);
@@ -431,7 +461,7 @@ describe('useCleaningRead', () => {
   it('one read in flight, a trigger meanwhile is dropped', async () => {
     const { ws, again } = await start();
     expect(view!.reading()).not.toBeNull();
-    await again({ vacuum: entity('idle', '2') });
+    await again({ vacuum: entity('cleaning', '2') });
     expect(reads(ws.calls)).toBe(1);
     expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: cleaning read: dropped (%s)', 'one in flight');
     await answer(ws.calls[0], { read: 'ok', cleaning: saros() });
