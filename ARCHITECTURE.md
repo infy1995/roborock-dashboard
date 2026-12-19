@@ -374,10 +374,20 @@ timeline. The first other answer ends that check, so the clean's own task end
 counts.
 
 During a clean and in the tail after it, it asks its source for the live
-timeline at core's pace, at least `LIVE_INTERVAL_SECONDS` (15 s) apart. The
-tail lasts until the robot has shown no dock activity for
-`LIVE_TAIL_QUIET_SECONDS`, at most `LIVE_TAIL_MAX_SECONDS` after the clean.
-One read right after the clean and one when the tail ends skip the throttle.
+timeline at core's updates, at least `LIVE_INTERVAL_SECONDS` (30 s) apart while
+the robot's state stays the same (every other update of core's local poll, each
+one of its cloud poll). A new state of the robot that core shows (a push or a
+poll, from one known state to another; no state and `unknown` are not one) makes
+a state read due: it goes at the first core update, or as a request of ours that
+held it back ends, without the interval, except that a read of the same state as
+the previous read waits `LIVE_STATE_SPACING_SECONDS` (5 s) after it. A state read
+is a live read like the others: it waits for a control, the map refresh after a
+clean, the read in flight, a photo answer and the history or a past map within
+their yield, and is never forced. It stays due when the vacuum goes unavailable
+during it, as the closing read does. The tail lasts until the robot has shown no
+dock activity for `LIVE_TAIL_QUIET_SECONDS`, at most `LIVE_TAIL_MAX_SECONDS`
+after the clean. One read right after the clean and one when the tail ends skip
+the throttle.
 The manager has no timers of its own, so the tail also ends on a coordinator
 update.
 

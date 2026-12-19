@@ -238,11 +238,17 @@ not an integer or does not fit in 64 bits (signed) is left out.
 
 - The timeline is read when the core Roborock integration updates the vacuum,
   while a clean runs. The integration has no timers of its own.
-- Reads follow core's updates, at least 15 seconds apart per vacuum (give or
-  take a second; core updates a cleaning vacuum every 15 seconds on a local
-  connection and every 30 on a cloud one), plus one right after a clean and
-  one when reading stops. A long timeline can take several requests in one
-  read.
+- Reads follow core's updates, at least 30 seconds apart per vacuum while the
+  robot's state stays the same (give or take a second; core updates a cleaning
+  vacuum every 15 seconds on a local connection and every 30 on a cloud one),
+  plus one right after a clean and one when reading stops. A long timeline can
+  take several requests in one read.
+- When core shows a new state of the robot (returning, washing the mop,
+  emptying the bin, back to cleaning…), the timeline is read at that update
+  instead of waiting for the 30 seconds, so the steps of the new state usually
+  come within seconds. Only a state that is the same as at the previous read
+  waits 5 seconds after it. On a cloud connection this adds reads at each new
+  state; on a local one fewer reads are made between states.
 - After the clean it keeps reading while the dock finishes (emptying, mop
   handling), until the robot has shown no dock activity (including the way back
   to the dock) for two minutes, and for 15 minutes after the end of the clean
