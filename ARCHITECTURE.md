@@ -369,7 +369,8 @@ live state with the activity observed last.
 A room or zone start of ours (`control._async_run` calls `manager.note_start()`
 after an `ok` of `rooms` or `zones`, never after a timeout, a refusal or a
 failure, and before it asks core for the read-back) arms a watch in
-`CleanActivity` with the robot's state at that moment. Core's read-back still
+`CleanActivity` with the time of the start (a start goes only from idle or the
+dock, so any state outside those is new). Core's read-back still
 shows the robot on its dock, so nothing begins there: the first status with
 `in_cleaning` `complete` and another known state that is neither idle, on the
 dock (`charging`, `charging_complete`) nor `error` begins an unconfirmed clean,
@@ -386,8 +387,11 @@ closing read and no map refresh after a clean. Instead the manager takes back
 what the begin replaced (`_BeforeClean`, `CleanActivity.restore`): the begin of
 the previous clean's timeline, its live steps, its dock tail with its closing
 read and gate, and its map refresh after the clean with its own docked time.
-The events handled stay handled; a timeline the robot began for the dropped
-start is not taken for a finished clean's at the next clean's begin. While a
+The events handled stay handled. Until the next clean a read that answers
+another timeline than the restored one (the robot's newest, begun for the
+dropped start) is ignored, so the restored tail keeps showing the previous
+clean's steps; at the next clean's begin that timeline is not taken for a
+finished clean's. While a
 start is watched (also before it began, until the bound), `rooms` and `zones`
 are refused `robot_busy`: the robot may still sit on its dock, preparing.
 

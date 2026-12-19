@@ -395,6 +395,12 @@ class VacuumManager:
         # timeline the robot began for the dropped start is no finished clean's.
         self._before_begin = _BeforeClean()
         self._dropped_seen: tuple[int | None, int] | None = None
+        # After such a drop, until the next clean: the begin of the steps it
+        # restored. A read that answers another timeline (the one the robot
+        # began for the dropped start) is not shown in their place; whether
+        # that was logged.
+        self._restored_begin: int | None = None
+        self._restored_logged = False
         # Ids whose history request yielded to a live read: the history leaves
         # them out in the background until the robot is idle, so a routine does
         # not ask the same long timeline again in every clean.
@@ -1453,6 +1459,7 @@ class VacuumManager:
         self._cancel_refresh()
         seen = self._handled.seen
         dropped, self._dropped_seen = self._dropped_seen, None
+        self._restored_begin = None
         if dropped is not None and seen[0] != dropped[0]:
             # The robot began a timeline for a start of ours that was dropped:
             # it is this clean's, not a finished one.
@@ -1491,9 +1498,7 @@ class VacuumManager:
         begins at the robot's first new state (``CleanActivity``), judged at
         core's updates. Memory only: a reload forgets it.
         """
-        self._activity.start_requested(
-            time.monotonic(), self.coordinator.properties_api.status
-        )
+        self._activity.start_requested(time.monotonic())
         _LOGGER.debug(
             "Clean of %s: start sent by a control; watched from the robot's next state",
             short_id(self.duid),
@@ -1515,6 +1520,8 @@ class VacuumManager:
         self._forget_clean_begin()
         self._begin_before_clean = before.begin
         self._dropped_seen = before.seen
+        self._restored_begin = before.timeline.begin
+        self._restored_logged = False
         self._dock_map.restore(before.dock_map)
         self.live = replace(
             self.live,
@@ -3361,6 +3368,17 @@ class VacuumManager:
             )
             return
         self._delivered = True
+        restored = self._restored_begin
+        if restored is not None and timeline.begin != restored:
+            # The steps a dropped start of ours restored stay until a clean.
+            if not self._restored_logged:
+                self._restored_logged = True
+                _LOGGER.debug(
+                    "Timeline of %s is not the one restored after the dropped "
+                    "start; ignored",
+                    short_id(self.duid),
+                )
+            return
         # First: an old timeline recognised here must not open the gate.
         old = self._activity.take_from_before(timeline)
         if in_tail and (note := self._activity.check_task_end(timeline)):

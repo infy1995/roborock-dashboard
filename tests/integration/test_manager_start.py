@@ -87,6 +87,9 @@ NOT_FINISHED = (
     "Clean of ...1234: the timeline of the dropped start is not a finished clean's"
 )
 IGNORED = "Timeline of ...1234 is still the one from before this clean; ignored"
+RESTORED_KEPT = (
+    "Timeline of ...1234 is not the one restored after the dropped start; ignored"
+)
 
 
 @pytest.fixture(autouse=True)
@@ -109,7 +112,7 @@ def started(at: float = 0.0) -> CleanActivity:
     """An activity of a robot on its dock whose start of ours went through."""
     activity = CleanActivity()
     activity.observe(CHARGING, at)
-    activity.start_requested(at, CHARGING)
+    activity.start_requested(at)
     return activity
 
 
@@ -460,6 +463,42 @@ async def test_a_start_in_the_dock_tail_gives_its_map_refresh_back(
     assert manager._dock_map.due(docked[0] + DOCK_MAP_DELAY_SECONDS)
     assert manager.live.timeline.begin == previous.begin
     assert DROPPED.format("charging") in caplog.messages
+    await manager.async_stop()
+
+
+async def test_the_restored_tail_keeps_its_steps_over_the_dropped_start_s_timeline(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,  # noqa: F811 - the fixture
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The robot began a timeline for the dropped start and answers with it."""
+    manager, core, source = await end_of_clean(
+        hass, [*timelines(3), *timelines_of(OTHER, 8)]
+    )
+    await poll_after(hass, clock, core, 5, dock(RoborockStateCode.charging))
+    previous = manager.live
+    assert previous.timeline.begin == BASE
+    calls = record_all(manager)
+    manager.note_start()
+    await poll_after(hass, clock, core, 2, ATTACHING)
+    assert manager.live.timeline.begin == OTHER
+
+    await poll_after(hass, clock, core, 3, dock(RoborockStateCode.charging))
+    reads = len(source.calls)
+    for _ in range(3):  # the tail goes on reading
+        await poll_after(hass, clock, core, INTERVAL + 1, WASHING)
+    assert len(source.calls) == reads + 3
+    assert manager._activity.in_tail is True
+    assert manager.live.timeline is previous.timeline
+    assert manager.live.last_event is previous.last_event
+    # Its events were fired once, in the watch; never again.
+    assert [len(e) for _, e in calls if e] == [1]
+    assert logged(caplog, "Timeline of") == [RESTORED_KEPT]
+
+    # The next clean takes the robot's timeline again.
+    await poll_after(hass, clock, core, 5, PUSHED)
+    assert manager.live.timeline.begin == OTHER
+    assert manager._clean_begin == OTHER
     await manager.async_stop()
 
 

@@ -260,9 +260,9 @@ class CleanActivity:
         # The events that were handled when the current clean started: the
         # timeline they belong to and their number.
         self._before_clean: tuple[int | None, int] = (None, 0)
-        # A room or zone start of ours that went through: when (the caller's
-        # clock) and the robot's state then; ``None`` without one. Memory only.
-        self._start: tuple[float, object] | None = None
+        # When a room or zone start of ours went through (the caller's clock);
+        # ``None`` without one. Memory only.
+        self._start: float | None = None
         # Whether that start began a clean that nothing else shows yet.
         self._watching = False
         # What became of the start at the last status, for the caller's log:
@@ -287,21 +287,25 @@ class CleanActivity:
         kind, detail = self.start_change or ("", "")
         return detail if kind == "dropped" else None
 
-    def start_requested(self, now: float, status: Any) -> None:
-        """A room or zone start of ours went through: watch the robot's next state."""
-        self._start = (now, read_attr(status, "state"))
+    def start_requested(self, now: float) -> None:
+        """A room or zone start of ours went through: watch the robot's next state.
+
+        It goes only from idle or the dock (``control._ROOMS_STATES``), all of
+        them ``_STOPPED_STATES``: the robot's next state outside them is new.
+        """
+        self._start = now
         self._watching = False
 
     def start_pending(self, now: float) -> bool:
         """Whether a start of ours is watched: not shown by core or the state yet."""
-        return self._start is not None and now - self._start[0] < START_WATCH_SECONDS
+        return self._start is not None and now - self._start < START_WATCH_SECONDS
 
     def _follow_start(self, status: Any, now: float) -> None:
         """Begin, keep, end or drop the watch of a start of ours at a status."""
         self.start_change = None
         if self._start is None:
             return
-        at, before = self._start
+        at = self._start
         state = read_attr(status, "state")
         name = read_attr(state, "name")
         name = name if isinstance(name, str) else "no state"
@@ -325,7 +329,7 @@ class CleanActivity:
         elif (
             read_attr(status, "in_cleaning") == RoborockInCleaning.complete
             and isinstance(state, int)
-            and state not in (before, RoborockStateCode.unknown)
+            and state != RoborockStateCode.unknown
             and not _state_in(status, _STOPPED_STATES)
         ):
             # The robot's first new state: its preparation for the clean.
