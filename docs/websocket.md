@@ -790,8 +790,11 @@ live subscribers.
 Has core's own refresh of the vacuum run once, so that its state shows what the
 robot did after a call. The card sends it about 5 seconds after a call of its
 own went through (a button, an action of the dock, a clean of rooms or zones; not
-a setting), if the call still waits for core's state; the integration never runs
-it on its own. It is core's poll brought forward (about 13 reads of the robot
+a setting), if the call still waits for core's state. The integration runs it
+on its own only once per clean, when the dock is done (see
+[Live clean](../ARCHITECTURE.md#live-clean)); that one counts for the
+10 seconds too, and while it runs this answer is `busy`. It is core's poll
+brought forward (about 13 reads of the robot
 through core's own objects), not a request of the integration: it takes none of
 its slots and sends no command. It is read-only only while core holds every map
 of the robot: at a change of state core reads the current map, and with a map
