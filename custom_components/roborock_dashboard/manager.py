@@ -1752,7 +1752,7 @@ class VacuumManager:
         self._core_refresh_due = False
         self._core_refresh_waits = None
         short = short_id(self.duid)
-        run = self._refresh_core(short)
+        run = self._refresh_core(short, self._state_refresh_asked)
         try:
             # Not eager: the slot is taken before any of core's code runs, so
             # that every gate sees it in the core update the refresh sets off.
@@ -1770,8 +1770,25 @@ class VacuumManager:
         self._core_refresh_task = task
         task.add_done_callback(self._core_refresh_done)
 
-    async def _refresh_core(self, short: str) -> None:
-        """Run core's refresh after dock work; its log says what core showed."""
+    async def _refresh_core(self, short: str, asked_before: float | None) -> None:
+        """Run core's refresh after dock work; its log says what core showed.
+
+        The task is not started eagerly, so a core update may close the clean
+        before it starts: then core already showed the end, and nothing is
+        asked. The running flag and the spacing it took are given back
+        (``asked_before``), so a client's refresh is not held back by it; the
+        once per clean stays spent (that clean is over).
+        """
+        activity = self._activity
+        if self._stopped or not activity.was_active or activity.unconfirmed:
+            self._state_refresh_running = False
+            self._state_refresh_asked = asked_before
+            _LOGGER.debug(
+                "State refresh of %s after dock work dropped: %s",
+                short,
+                "stopping" if self._stopped else "core ended the clean",
+            )
+            return
         _LOGGER.debug("State refresh of %s after dock work asked", short)
         await self._run_core_refresh(short)
 

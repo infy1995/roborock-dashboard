@@ -597,3 +597,25 @@ async def test_one_cancelled_before_it_started_gives_the_gates_back(
     assert setup.core.full_refreshes == 0
     setup.clock.now += STATE_REFRESH_SPACING_SECONDS
     assert await manager.async_refresh_state() == "ok"
+
+
+async def test_one_whose_clean_core_ended_before_it_started_asks_nothing(
+    setup: Setup, core: CoreRefresh, caplog: pytest.LogCaptureFixture
+) -> None:
+    manager = setup.manager
+    await washed(setup)
+    with patch.object(manager, "_control_pending", True):
+        await setup.poll(CHARGING, seconds=5)
+    # Created, not started yet (not eager); core's next update ends the clean.
+    manager._schedule_core_refresh()
+    assert manager._core_refresh_task is not None
+    setup.core.poll(**IDLE)
+    await setup.settle()
+    assert setup.core.full_refreshes == 0
+    assert REFRESH not in setup.robot.requests
+    assert DROPPED.format("core ended the clean") in caplog.messages
+    assert ASKED not in caplog.messages
+    assert manager._core_refresh_task is None
+    # The slot and the gates are given back: a client's refresh goes at once.
+    assert manager.job_in_flight is None
+    assert await manager.async_refresh_state() == "ok"
