@@ -26,7 +26,13 @@ from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.roborock_typing import RoborockCommand
 from roborock.testing import V1VacuumSimulator
 
-from custom_components.roborock_dashboard.control import ControlResult, async_control
+from custom_components.roborock_dashboard import control
+from custom_components.roborock_dashboard.control import (
+    COMMANDS,
+    ControlRefused,
+    ControlResult,
+    async_control,
+)
 from custom_components.roborock_dashboard.manager import async_get_managers
 from tests.sim.commands import CONTROL_WRITES, READ_ONLY, WRITES, check_received
 from tests.sim.core import SEAMS, Simulated
@@ -332,6 +338,17 @@ async def test_a_room_clean_reaches_the_simulated_robot(
     entry = {"clean_mop": 0, "segments": chosen, "repeat": 2, "clean_order_mode": 0}
     assert writes == [("app_segment_clean", [entry])]
     check_received(simulated.vacuum)
+    # The start is watched after core's read-back (the simulated robot stays on
+    # its dock): the row refuses a second one (the spacing of controls aside).
+    await hass.async_block_till_done()
+    assert manager.start_watched
+    assert manager.live.active is False
+    with pytest.raises(ControlRefused) as refused:
+        COMMANDS["rooms"].build(control._context(manager), data)
+    assert (refused.value.reason, refused.value.detail) == (
+        "robot_busy",
+        "a start is being watched",
+    )
 
 
 async def test_a_zone_clean_reaches_the_simulated_robot(

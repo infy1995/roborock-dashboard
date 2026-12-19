@@ -30,6 +30,10 @@ LIVE_TAIL_MAX_SECONDS = 900
 # A clean seen from the state only (core has not set ``in_cleaning`` yet) is
 # dropped when it stays paused or in error this long after it last cleaned.
 STATE_CLEAN_PAUSE_MAX_SECONDS = 120
+# A room or zone start of ours that went through is watched this long, judged
+# at core's updates: from the robot's first new state (its preparation, such as
+# attaching the mop) until core or a cleaning state shows the clean.
+START_WATCH_SECONDS = 120
 # After a clean the robot's map lags its state by some seconds: core's map read
 # at the state change to charging may still show the robot away from the dock.
 # The integration asks core for one more map at the first core update at least

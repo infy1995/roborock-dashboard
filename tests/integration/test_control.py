@@ -291,6 +291,61 @@ async def test_success_asks_one_refresh(
     assert LINE.format("rooms", "ok") in caplog.messages
 
 
+@pytest.mark.parametrize(
+    ("action", "watched"),
+    [("rooms", True), ("zones", True), ("set_setting", False)],
+)
+async def test_only_a_room_or_zone_start_that_went_through_is_watched(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    caplog: pytest.LogCaptureFixture,
+    action: str,
+    watched: bool,
+) -> None:
+    allow("app_segment_clean", action=action)
+
+    assert await send(setup, action) == ControlResult("ok")
+
+    assert setup.manager.start_watched is watched
+    line = (
+        "Clean of " + SHORT + ": start sent by a control; watched from the "
+        "robot's next state"
+    )
+    assert (line in caplog.messages) is watched
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ControlTimeout("a control request timed out"),
+        ControlAnswerError("RoborockException"),
+    ],
+    ids=["timeout", "failed"],
+)
+async def test_a_start_that_did_not_go_through_is_not_watched(
+    setup: Setup, allow: Callable[..., CommandRule], error: Exception
+) -> None:
+    allow("app_segment_clean")
+    setup.robot.errors["control"] = [error]
+
+    assert (await send(setup)).code != "ok"
+
+    assert setup.manager.start_watched is False
+
+
+async def test_a_refused_start_is_not_watched(
+    setup: Setup, allow: Callable[..., CommandRule], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(context: ControlContext, data: Mapping[str, object]) -> list[Any]:
+        raise ControlRefused("robot_busy")
+
+    rule = dataclasses.replace(allow("app_segment_clean"), build=refuse)
+    monkeypatch.setattr(control, "COMMANDS", MappingProxyType({"rooms": rule}))
+
+    assert await send(setup) == ControlResult("refused", "robot_busy")
+    assert setup.manager.start_watched is False
+
+
 async def test_a_read_back_that_cannot_be_asked_leaves_the_answer(
     setup: Setup,
     allow: Callable[..., CommandRule],

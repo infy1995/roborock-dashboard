@@ -22,7 +22,10 @@ from roborock import RoborockInCleaning
 from roborock.data.v1.v1_code_mappings import RoborockStateCode
 
 from custom_components.roborock_dashboard import control
-from custom_components.roborock_dashboard.const import CONTROL_SPACING_SECONDS
+from custom_components.roborock_dashboard.const import (
+    CONTROL_SPACING_SECONDS,
+    START_WATCH_SECONDS,
+)
 from custom_components.roborock_dashboard.control import (
     COMMANDS,
     ControlContext,
@@ -625,7 +628,49 @@ async def test_a_second_control_within_2_s_is_busy(docked: Setup) -> None:
     assert await send(docked) == ControlResult("ok")
     assert await send(docked) == ControlResult("busy")
 
+    # Past the spacing; and past the watch of the first start, which the robot
+    # never showed (else the next one is refused, robot_busy).
     later(docked)
+    await docked.poll(DOCKED, seconds=START_WATCH_SECONDS)
+    assert await send(docked) == ControlResult("ok")
+    assert room_cleans(docked) == [APP_ORDERED, APP_ORDERED]
+
+
+@pytest.mark.parametrize("update", [True, False], ids=["core update", "no update"])
+async def test_a_second_start_while_the_first_is_watched_is_robot_busy(
+    docked: Setup, caplog: pytest.LogCaptureFixture, update: bool
+) -> None:
+    assert await send(docked) == ControlResult("ok")
+    assert docked.manager.start_watched
+    # Core's read-back still shows the robot on its dock; it may prepare there.
+    later(docked)
+    await docked.poll(DOCKED, seconds=0)
+
+    assert await send(docked) == ControlResult("refused", "robot_busy")
+    assert room_cleans(docked) == [APP_ORDERED]
+    assert (
+        LINE.format("refused (robot_busy: a start is being watched)") in caplog.messages
+    )
+    # 120 s after the start a start goes again: the watch is dropped at a core
+    # update past it, and without one the request itself is judged by the time.
+    if update:
+        await docked.poll(DOCKED, seconds=START_WATCH_SECONDS)
+    else:
+        docked.clock.now += START_WATCH_SECONDS
+    assert await send(docked) == ControlResult("ok")
+    assert room_cleans(docked) == [APP_ORDERED, APP_ORDERED]
+
+
+async def test_a_reload_forgets_a_watched_start(docked: Setup) -> None:
+    assert await send(docked) == ControlResult("ok")
+    await docked.poll(DOCKED | {"state": RoborockStateCode.attaching_the_mop})
+    assert docked.manager.live.active is True
+
+    await docked.reload()
+    assert docked.manager.live.active is False
+    assert docked.manager.start_watched is False
+    # Back on the dock, a start goes: nothing of the first one is watched.
+    await docked.poll(DOCKED)
     assert await send(docked) == ControlResult("ok")
     assert room_cleans(docked) == [APP_ORDERED, APP_ORDERED]
 
@@ -663,7 +708,8 @@ async def test_a_command_that_does_not_go_through_is_not_retried_nor_read_back(
     await docked.settle()
     await docked.poll(DOCKED)
 
-    # Sent once, never again, and nothing read back.
+    # Sent once, never again, and nothing read back nor watched.
     assert room_cleans(docked) == [APP_ORDERED]
     assert docked.core.refreshes == 0
+    assert docked.manager.start_watched is False
     assert LINE.format(why) in caplog.messages

@@ -20,6 +20,13 @@ changes bump the minor version.
   local connection the robot is asked less often between state changes; on a
   cloud connection, where it was already read every 30 seconds, the reads at
   each new state come on top.
+- **A room or zone clean started from the card shows sooner.** Its steps follow
+  the robot from its first move, also while the dock washes the mop before it
+  leaves (seen on a Saros), instead of from Home Assistant's next update. If the
+  robot does not start after all, the card shows the previous clean's steps
+  again. Until the clean shows (at most two minutes), another room or zone clean
+  from the card is refused as busy. The card's Start button, the Roborock app
+  and the vacuum's own button work as before.
 
 ## [0.11.0] - 2026-12-19
 

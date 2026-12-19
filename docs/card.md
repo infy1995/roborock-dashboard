@@ -333,7 +333,13 @@ steps stay open.
   the Roborock app. Under them the area and the duration of the clean, each only
   once the robot reports it: at the [start of a clean](entities.md#when-a-clean-starts)
   they are not known yet, and the section then holds only the room and the start
-  time, if known.
+  time, if known. After a clean of rooms or zones that you started from the
+  card, the section shows from the robot's first step, also while the dock
+  still prepares it (attaching or washing the mop before it leaves): the state
+  of the vacuum in large type and the dock's steps in the timeline, while the
+  pill of the header may still read Docked, as the core Roborock integration
+  reports it. If the robot does not start after all (it goes back to charging
+  or reports an error), the card shows what it showed before.
 - The "Timeline" section shows the steps of the clean, with their times, running
   down in time: the oldest on top, the newest at the bottom, with the note
   "since 11:41, all steps". A step such as the start of a room
