@@ -79,7 +79,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
+      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage). The pill \"Docked · drying\" (core's mop drying switch on) comes with the label of now-dock-work-wide.",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -88,7 +88,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
+      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage). The pill \"Docked · drying\" (core's mop drying switch on) comes with the label of now-dock-work-wide.",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -97,7 +97,7 @@
       "width": 1280,
       "height": 644,
       "stage": "now",
-      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
+      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage). The pill \"Docked · drying\" (core's mop drying switch on) comes with the label of now-dock-work-wide.",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -106,7 +106,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage).",
+      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section. In total is no longer on Now: it moved to the top of History (a later stage). The pill \"Docked · drying\" (core's mop drying switch on) comes with the label of now-dock-work-wide.",
       "demo": [{ "state": "long-clean", "view": "card", "wait": ".last-clean .step" }]
     },
     {
@@ -119,12 +119,21 @@
       "demo": [{ "state": "cleaning-rooms", "view": "panel", "wait": ".map-room-ring" }]
     },
     {
+      "file": "now-dock-work-wide.html",
+      "title": "Now, the dock works during a clean",
+      "width": 1440,
+      "height": 900,
+      "stage": "redesign",
+      "later": "The label of the state pill and of the headline of This clean while the dock works (here washing the mop), from one place; the rest is built. The demo state dock-work comes with the card's change, which then names it here (until then the board is rendered alone).",
+      "demo": null
+    },
+    {
       "file": "now-docked-zones-wide.html",
       "title": "Now docked, zones",
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "In total is no longer on Now: it moved to the top of History (a later stage). The rest is built: the zones on the map with their number and size, the handles and the × of each, Add zone, the hint, Zones (2) in What to clean and Clean: 2 zones.",
+      "later": "In total is no longer on Now: it moved to the top of History (a later stage). The rest is built: the zones on the map with their number and size, the handles and the × of each, Add zone, the hint, Zones (2) in What to clean and Clean: 2 zones. The pill \"Docked · drying\" (core's mop drying switch on) comes with the label of now-dock-work-wide.",
       "demo": [{ "state": "long-clean", "view": "panel", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-add", ".map-tool-add"], "wait": ".map-zone" }]
     },
     {
@@ -133,7 +142,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "In total is no longer on Now: it moved to the top of History (a later stage). The rest is built: the zones drawn read-only on the map with Edit zones (which opens now-zones-fullscreen-phone), Zones (2) in What to clean and Clean: 2 zones.",
+      "later": "In total is no longer on Now: it moved to the top of History (a later stage). The rest is built: the zones drawn read-only on the map with Edit zones (which opens now-zones-fullscreen-phone), Zones (2) in What to clean and Clean: 2 zones. The pill \"Docked · drying\" (core's mop drying switch on) comes with the label of now-dock-work-wide.",
       "demo": [{ "state": "long-clean", "view": "card", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-edit", ".zones-dialog .map-tool-add", ".zones-dialog .map-tool-add", ".zones-done"], "wait": ".map-zone" }]
     },
     {

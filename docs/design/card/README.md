@@ -31,7 +31,7 @@ last 24 px, to what lies behind it, while more lies below it; a board draws
 that (a mask on the scrolling region) exactly where its own region holds more
 than it shows, as it stands: the list of `now-cleaning-wide` and `now-cleaning-rooms-wide` (with the
 controls' Clean section of a later stage), `now-cleaning-medium`,
-`now-no-map-medium`, `now-docked-wide`, `now-docked-zones-wide`,
+`now-no-map-medium`, `now-dock-work-wide`, `now-docked-wide`, `now-docked-zones-wide`,
 `now-docked-medium` and `now-docked-cramped-medium`, the timeline of
 `now-cleaning-medium`, the last clean of `now-docked-wide`,
 `now-docked-zones-wide` and `now-docked-medium`, and Details of
@@ -89,6 +89,36 @@ clean, a clean without a room in its live data, a returning, docked, idle or
 failed vacuum, and a state that outlives its clean (cleaning, or a paused return
 to the dock, after the clean ended) say the plain state. The recorded no-map demo has no room in its live data, so its pill
 and its headline are plain there: that is the recorded data, not a rule.
+
+While the dock works (`now-dock-work-wide`, a `redesign` board), the pill says
+what the dock does instead of Home Assistant's "Docked" or "Returning to dock":
+with core's state Docked or Returning and a dock state of the live data that
+the card knows, "Washing the mop", "Emptying the bin", "Docking", "Going to
+wash the mop", "Attaching the mop" or "Detaching the mop", in the primary tone
+as cleaning is. Docked with core's mop drying switch on, it reads "Docked ·
+drying", in the quiet tone with the green dot (every `now-docked-*` board,
+which draws the mop drying). Any other state keeps Home Assistant's words
+("Docked", "Charging"), as does a dock state the card does not know. One
+function gives the label to the pill and to "This clean" (rule 12 of
+[FRONTEND.md](../../../FRONTEND.md)). The settings boards
+(`now-settings-sheet-phone`) draw a docked robot that does not dry, while the
+demo state `settings` has the drying switch on, so the card shows "Docked ·
+drying" there: a difference of the demo's data, not of the design.
+
+## This clean
+
+"This clean" keeps the progress of the open clean: its headline (24 px) with
+the share, the bar, and the area and time as tiles, at every width. The
+headline names the room of the current step while it cleans or is paused
+("Hallway"), "Zone cleaning" in a zone clean, and otherwise the same label as
+the state pill, from the same function: while the dock works during the clean
+"Washing the mop" (`now-dock-work-wide`), never "Docked". The headline stays
+rather than going away, because it is the subject of the share and the bar
+next to it (a bare "66%" would not say of what), and the same words in the
+pill and the headline cannot contradict each other. The pill stays the short
+current state on every tab; the steps of the clean stay in the timeline.
+No phone board draws this state: the phone has the same pill, which wraps
+onto a line of its own where it is long, and the same headline, which wraps.
 
 ## Later stages
 
@@ -357,6 +387,7 @@ guard.
 | [now-docked-zones-wide](now-docked-zones-wide.html) | Now docked, zones | 1440×900 | `long-clean`, panel: Zones, Add zone twice | now |
 | [now-docked-zones-phone](now-docked-zones-phone.html) | Now docked, zones, phone | 390 wide | `long-clean`, card: Zones, Edit zones, Add zone twice, Done | now |
 | [now-cleaning-rooms-wide](now-cleaning-rooms-wide.html) | Now, cleaning, the rooms of the clean | 1440×900 | `cleaning-rooms`, panel | now |
+| [now-dock-work-wide](now-dock-work-wide.html) | Now, the dock works during a clean | 1440×900 | none yet: `dock-work`, panel, a state that the card's change adds to `card/demo/fake-hass.ts` (the recorded `cleaning` clean with core's vacuum Docked and the live state `washing_the_mop`, no room named) and then names in [boards.json](boards.json); until then the guard renders the board alone | redesign |
 | [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 1800 wide (four screens of 390×844) | none for the guard (a board of four screens); compared by hand, card 390 wide, the Settings line opened: with `settings` (screens 1 and 4), `settings-fails` (the notice of the second screen: a choice in the sheet that the demo refuses) and a choice in `settings` (the pending state of the third). No board draws the sheet with the mode not read (`settings-unknown`): its groups without options show a dash, dimmed, as the rows of board 7 of `now-settings-wide` do | now |
 | [now-settings-wide](now-settings-wide.html) | Now, the settings choice, wide and medium | 1440 wide | none for the guard (a board of many states); compared by hand with `settings` (made: a vacuum like the Saros, Vac & Mop), panel, its rows opened one by one; the other states by choices there and `settings-unknown`, `settings-readonly`, `settings-fails` (during a clean); the running rows `settings-cleaning` (the recorded clean, whose simulated vacuum has its own settings) | now |
 | [now-zones-fullscreen-phone](now-zones-fullscreen-phone.html) | Zones, full screen on a phone | 390×844 | `long-clean`, card: Zones, Edit zones, Add zone twice | now |
