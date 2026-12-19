@@ -906,7 +906,7 @@ async def test_the_photos_go_on_after_a_waiting_live_read(setup: Setup) -> None:
     assert await setup.poll() == ["enabled"]
     setup.robot.current = make_timeline(1, BASE)
     assert await setup.hold("photo", values=ACTIVE) == ["live", f"photo {IDS[0]}"]
-    setup.clock.now += 16  # the live throttle ends while the photo is asked
+    setup.clock.now += 30  # the live throttle ends while the photo is asked
     # The photo's end starts the live read; its end starts the next photo.
     assert await setup.release() == ["live", f"photo {IDS[1]}", f"photo {IDS[2]}"]
 

@@ -10,6 +10,7 @@ import pytest
 from homeassistant.const import EVENT_STATE_CHANGED, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
 from pytest_homeassistant.common import async_capture_events
+from roborock import RoborockStateCode
 
 from custom_components.roborock_dashboard.const import LIVE_TAIL_MAX_SECONDS
 from custom_components.roborock_dashboard.history_entry import HistoryEntry
@@ -203,6 +204,37 @@ async def test_a_read_in_flight_when_the_vacuum_goes_comes_again_on_return(
     assert STATE_UNAVAILABLE not in {s.state for s in fired}
     assert states.index(fired[0]) > [s.state for s in states].index(STATE_UNAVAILABLE)
     assert _states(hass)["live_timeline_events"].state == "2"
+
+
+async def test_a_state_read_in_flight_when_the_vacuum_goes_stays_due(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    clock: SimpleNamespace,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    core, manager = await _setup(hass, make_roborock_entry)
+    robot = _Robot(core, 2)
+    core.poll(**ACTIVE)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    reads = robot.reads
+    clock.now += 1
+    robot.gate.clear()
+    core.poll(**{**ACTIVE, "state": RoborockStateCode.washing_the_mop})
+    await hass.async_block_till_done()
+    assert robot.reads == reads + 1  # the state read, in flight
+    await _flip(hass, core, False)
+    robot.gate.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert (
+        "Live timeline read of ...1234 abandoned: vacuum unavailable "
+        "(the state read stays due)"
+    ) in caplog.messages
+    assert manager._state_read_pending is True
+
+    await _flip(hass, core, True)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert robot.reads == reads + 2
+    assert manager._state_read_pending is False
 
 
 async def test_a_closing_read_in_flight_when_the_vacuum_goes_is_made_again(

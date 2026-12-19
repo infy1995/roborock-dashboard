@@ -9,6 +9,7 @@ websocket API, and the debug log a user would send.
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 from typing import Any
 
@@ -272,6 +273,40 @@ async def test_debug_log_tells_the_clean(
         assert lines.count(line) == 1, (line, [x for x in lines if short in x])
     reads = [x for x in lines if x.startswith(f"Live timeline of {short}: ")]
     assert reads[-1].startswith(f"Live timeline of {short}: {steps_count} events")
+
+
+async def test_each_new_state_reads_the_timeline_once(
+    hass: HomeAssistant,
+    simulated: Simulated,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    caplog.clear()
+    script = Script(hass, simulated, freezer)
+    await run_clean(script)
+
+    short = "...0001"
+    due = f"Live timeline of {short} due: state "
+    read = re.compile(rf"Live timeline of {re.escape(short)}: \d+ events, \d+ new")
+    lines = [r.getMessage() for r in caplog.records if r.name.startswith(LOGGER)]
+    changes = [x.removeprefix(due) for x in lines if x.startswith(due)]
+    # The end of the clean and the dock work after it bring new states.
+    assert changes[-3:] == [
+        "segment_cleaning -> charging",
+        "charging -> washing_the_mop_2",
+        "washing_the_mop_2 -> charging",
+    ]
+    # Each new state is read before the next one comes, without waiting.
+    pending = False
+    for line in lines:
+        if line.startswith(due):
+            assert not pending, line
+            pending = True
+        elif read.fullmatch(line):
+            pending = False
+    assert not pending
+    assert "the state read waits" not in caplog.text
 
 
 @pytest.fixture

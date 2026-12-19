@@ -192,7 +192,7 @@ async def test_live_read_waits_for_a_young_history_request(
     await timeline_in_flight(setup)
     caplog.clear()
     assert await setup.poll(ACTIVE, seconds=5) == []
-    assert await setup.poll(ACTIVE, seconds=15) == []
+    assert await setup.poll(ACTIVE, seconds=25) == []
     assert caplog.messages.count(WAITS.format("past timeline")) == 1
     assert "Abandoning" not in caplog.text
     # The end of the history request starts the live read at once.
@@ -311,7 +311,7 @@ async def test_wait_line_logged_once_per_wait(
     assert await setup.release() == ["live"]
     # The next request is another wait, logged once again.
     setup.robot.ids = [OLDER, PREV]
-    assert await setup.hold(ACTIVE, seconds=15) == ["live", f"record {PREV}"]
+    assert await setup.hold(ACTIVE, seconds=30) == ["live", f"record {PREV}"]
     for _ in range(2):
         assert await setup.poll(ACTIVE, seconds=15) == []
     assert caplog.messages.count(WAITS.format("record")) == 1
