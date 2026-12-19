@@ -13,7 +13,11 @@ rules:
       core shows a new state (a read of the state read last at least 5 s after
       it), one when the clean ends, one when reading stops, and once per clean
       one refresh of the current map on the dock; a client may
-      bring one of core's polls forward, at most once per vacuum every 10 s.
+      bring one of core's polls forward, at most once per vacuum every 10 s,
+      and the integration brings one forward itself once per clean, at the
+      core update that shows the dock done while core still reports the clean.
+      Core schedules its next poll from such a refresh, so it replaces a poll
+      instead of adding one.
   brands:
     status: done
     comment: The icons and logos are in the brand folder of the integration.

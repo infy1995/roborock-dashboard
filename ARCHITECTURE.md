@@ -15,7 +15,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | Module | What it does |
 | --- | --- |
 | `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo and past map views once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded (and shows a repair issue while none is set up or all are disabled), reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted and loads its past map stores, and deletes the histories, photos and maps when the integration is removed. |
-| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), asks core once after a clean for a refresh of its current map (see [Live clean](#live-clean)), runs core's own refresh of the vacuum on a client's request (`async_refresh_state`, see [Writes to the vacuum](#writes-to-the-vacuum)), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`): it prunes it to the history's records at the start, and flushes it and tells the history's change listeners of a kept map. |
+| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), asks core once after a clean for a refresh of its current map (see [Live clean](#live-clean)), runs core's own refresh of the vacuum on a client's request (`async_refresh_state`, see [Writes to the vacuum](#writes-to-the-vacuum)) and once per clean when the dock is done (`_schedule_core_refresh`, see [Live clean](#live-clean)), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`): it prunes it to the history's records at the start, and flushes it and tells the history's change listeners of a kept map. |
 | `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), the request of a tap (`async_tap`), the pictures held in memory, expiring old photos, the photo failures counted for the Home Assistant run, and the vacuum's pause of photo and map requests as the requests and core's map show it (`may_send`, `note_timeout`, `note_answer`, `observe_core_map`). |
 | `request_pause.py` | `RequestPause`, one per vacuum in `PhotoRun`: the row of timeouts, the steps of the pause and its probe, the signs that MQTT works, the map timeouts per record and the photos asked again after a timeout (`retry_delay`). Pure state with the time passed in; it sends and logs nothing. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate, and `DockMapRefresh`, when the one map refresh after a clean is due (`is_on_dock`). It sends nothing and does not log. |
@@ -110,6 +110,11 @@ settings, passes, rooms, zones:
 the state after a call of either path (not a setting):
   card -(5 s after the call went through)-> websocket roborock_dashboard/refresh
        -> VacuumManager.async_refresh_state -> core's coordinator.async_refresh
+
+the end of a clean, once the dock is done (no card involved):
+  core update (dock work -> charging, core's clean still open)
+       -> VacuumManager._schedule_core_refresh (request slot)
+       -> core's coordinator.async_refresh
 ```
 
 The first path is what Home Assistant's own vacuum card does (in the card,
@@ -148,7 +153,13 @@ core update or while stopping. Only core's own poll can make it wait for Home
 Assistant's refresh lock: it then follows that poll. It
 may overlap the one map refresh after a clean (see [Live clean](#live-clean)):
 both only read, and the 20 s that one waits keeps it rare. The debug line gives
-the state before and after, which measures the robot's own delay.
+the state before and after, which measures the robot's own delay. Core's
+`_async_refresh` cancels its scheduled poll and schedules the next one
+`update_interval` after the refresh (Home Assistant 2026.12), so a refresh
+brings core's next poll forward instead of adding one. The same gates and the
+same spacing (`_state_refresh_block`, one `_run_core_refresh`) hold for the one
+refresh the integration asks for itself when the dock is done after a clean
+(see [Live clean](#live-clean)); that one does take the vacuum's request slot.
 
 In the card the second path is the cleaning settings (`card/src/ui/settings.tsx`
 draws the rows and the Settings line of a phone, `card/src/ui/settings-sheet.tsx` the
@@ -181,7 +192,8 @@ vacuum for it (`VacuumManager.async_control`):
   map open), the photo gates, `_schedule_past_maps` and `_tap_busy` see it, so
   the done callbacks of the reads that end meanwhile start nothing;
 - a background history read is abandoned and waited for until its own request
-  is cancelled too; it, a live read, the map refresh after a clean, a photo
+  is cancelled too; it, a live read, core's refresh when the dock is done, the
+  map refresh after a clean, a photo
   (background or tap), a past map or a record on demand is waited for, at most
   `CONTROL_WAIT_SECONDS` (5 s, on the
   event loop's clock), else the answer is `busy`; core that failed meanwhile
@@ -193,7 +205,8 @@ vacuum for it (`VacuumManager.async_control`):
   was sent is not waited for and is answered `timeout`); `job_in_flight` says
   `control` while the slot is taken;
 - when it ends, `_control_done` lets a due live read (also the closing read),
-  then a due map refresh after a clean, a due photo and then the history go at
+  then a due core refresh when the dock is done, a due map refresh after a
+  clean, a due photo and then the history go at
   once, each under its own gates,
   without waiting for core's next update;
 - it takes no turn of the account-wide photo run;
@@ -423,8 +436,8 @@ poll, from one known state to another; no state and `unknown` are not one) makes
 a state read due: it goes at the first core update, or as a request of ours that
 held it back ends, without the interval, except that a read of the same state as
 the previous read waits `LIVE_STATE_SPACING_SECONDS` (5 s) after it. A state read
-is a live read like the others: it waits for a control, the map refresh after a
-clean, the read in flight, a photo answer and the history or a past map within
+is a live read like the others: it waits for a control, core's refresh when the
+dock is done, the map refresh after a clean, the read in flight, a photo answer and the history or a past map within
 their yield, and is never forced. It stays due when the vacuum goes unavailable
 during it, as the closing read does. The tail lasts until the robot has shown no
 dock activity for `LIVE_TAIL_QUIET_SECONDS`, at most `LIVE_TAIL_MAX_SECONDS`
@@ -486,11 +499,14 @@ clean (`DockMapRefresh` of `activity.py`, the job in `manager.py`):
   the poll that makes it due also changes the state, core's `update_map` and
   ours may overlap, which is two sets of the same reads and no write;
 - it takes the vacuum's one request slot as `_dock_map_task`, after live reads
-  and before photos, the history and past maps: it starts only when no control,
-  live read, history, photo or past map request is in flight (else it waits for
+  and core's refresh when the dock is done, and before photos, the history and
+  past maps: it starts only when no control, live read, core refresh, history,
+  photo or past map request is in flight (else it waits for
   the end of that request or a later update, logged once per reason) and
   abandons nothing. Every gate sees
-  it: `_schedule` (a live read waits, also a forced one), `_record_blocker` (so
+  it, through `_own_requests` (the requests of ours that hold the slot: the live
+  read, this one and core's refresh when the dock is done): `_schedule` (a live
+  read waits, also a forced one), `_record_blocker` (so
   the history, a record on demand and a user's past map open, which are told
   `busy`), the photo gates, `_tap_busy` (a tap is told `busy`),
   `_schedule_past_maps`, `_control_waits_for` (a control waits for it within its
@@ -506,6 +522,50 @@ clean (`DockMapRefresh` of `activity.py`, the job in `manager.py`):
   [pause of photo and map requests](#the-pause-of-photo-and-map-requests) and is
   a sign that MQTT works (which may let a past map that times out give up its
   record). The pause itself neither holds the request back nor counts it.
+
+On a dock that washes the mop or empties the bin, the robot closes its clean as
+the dock work ends, while core's status still reports it until core's next poll
+(seen on a Saros: our own `get_status` about 1 s after the push to `charging`
+already read `in_cleaning` complete, core's poll showed it 15 s later). So once
+per clean the manager asks core for its own refresh then:
+
+- it is due (`_observe_dock_done` in `_on_update`, from the same old and new
+  state as the state read) at the first core update whose state is on the dock
+  (`charging`, `charging_complete`) right after dock work (`washing_the_mop`,
+  `washing_the_mop_2`, `emptying_the_bin`, `back_to_dock_washing_duster`,
+  `detaching_the_mop`) while core's clean is open and confirmed; charging after
+  `returning_home` or `docking` is no trigger. Once per clean
+  (`_core_refresh_spent`, reset by `_begin_clean`), whatever comes of it: a
+  return in the middle of a clean followed by a wash, or a recharge after a
+  wash, spends it, and the real end falls back to core's poll;
+- it is dropped (logged) when core ends the clean first (`_follow_clean`), at a
+  new clean and at `async_stop`; it lives in memory only;
+- it starts from `_schedule_core_refresh`, called where `_schedule_dock_map` is
+  and just before it: on core updates after a due live read (so the state read
+  of the same push goes first), and as a live read that delivered, a control, a
+  history, photo or past map request or the map refresh after a clean ends. It
+  waits (logged once per reason) for a control and for any request of ours in
+  flight, and abandons nothing;
+- its gates are those of a client's refresh (`_state_refresh_block`): within
+  `STATE_REFRESH_SPACING_SECONDS` of another, or while a client's runs, it stays
+  due to a later core update or the end of a request of ours; a stop, a failed
+  core update or core not holding every map drop it, logged, not asked again.
+  Starting it takes the spacing and the running flag at once, so a client's
+  refresh in between is `busy`;
+- it takes the vacuum's one request slot as `_core_refresh_task`, a task not
+  started eagerly, so every gate sees it through `_own_requests` (a live read, a
+  photo, the history, a record on demand and a user's past map open, a tap,
+  past maps, the map refresh after a clean and a control, which waits for it
+  within `CONTROL_WAIT_SECONDS`; `job_in_flight` says `core refresh`). Core's
+  update inside it closes the clean (`end_clean`), arms the map refresh after
+  the clean and is its first status on the dock, so that map goes 20 s later,
+  after this request. When it ends, `_core_refresh_done` lets a due live read
+  (the closing read), the map refresh after a clean, a photo and the history go;
+- `async_stop` waits for it and does not cancel it: a cancel inside core's
+  `_async_refresh` would mark core's vacuum as failed until its next poll;
+- core's own scheduling makes it cost nearly nothing: it replaces core's next
+  poll (see [Writes to the vacuum](#writes-to-the-vacuum)), and core's `update_map`
+  at that change of state would come with that poll anyway.
 
 The source returns parsed models and reads room names from core's current map
 (`room_names()`, sending nothing; if that read fails, the old names are kept; the

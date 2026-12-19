@@ -43,12 +43,19 @@ state of a board says so (FRONTEND rule 10).
   `roborock_dashboard/refresh` once, from a timer of the card; the integration
   then runs core's own refresh of the vacuum (`async_refresh`), at most one per
   vacuum every 10 s from the start of the one that ran, answered or not, and
-  never on its own. Core's refresh may read the map at a change of state, and
+  on its own once per clean: at the first core update that shows the robot on
+  its dock right after dock work (washing the mop, emptying the bin) while core
+  still reports the clean, in the vacuum's request slot after live reads and
+  before the map refresh after a clean, waiting for a control or a request of
+  ours, under the same 10 s and every-map gates (within the 10 s it waits for
+  a later core update or the end of a request of ours; without every map it is
+  not asked); core then reschedules its own next poll from this one. Core's
+  refresh may read the map at a change of state, and
   its `update_map` could then switch the robot's maps (`load_multi_map`), so the
   refresh is run only while core holds every map of the robot (else it answers
-  `unavailable`); the remaining case is the persisted copy of core's maps that
-  is empty or unreadable while the one in memory is full (see the map refresh
-  after a clean, below).
+  `unavailable`); the remaining case is the same as for the map refresh after a
+  clean: the persisted copy of core's maps that is empty or unreadable while
+  the one in memory is full (see the map refresh after a clean, below).
 - Besides that, the integration changes only what Home Assistant saved:
   obstacle photos can be added to favorites, removed from them and deleted, by
   any signed-in user, and with saving on a user's tap on an obstacle of the map
@@ -111,7 +118,9 @@ state of a board says so (FRONTEND rule 10).
   (above) and core's refresh of the vacuum (`roborock_dashboard/refresh`,
   above) are the other reads a client may set off; the refresh is a full poll
   of core's (about 13 reads), which any signed-in client can bring forward at
-  most once per vacuum every 10 s. Once per clean, at least 20 s
+  most once per vacuum every 10 s, and which the integration brings forward
+  itself once per clean when the dock is done (above), at a core update, not
+  from a timer. Once per clean, at least 20 s
   after core showed the robot charging after the clean (at the first core
   update then, or as a request of ours that held it back ends), the
   integration asks core for one refresh of the current map (`update_map`:
@@ -121,7 +130,8 @@ state of a board says so (FRONTEND rule 10).
   cycle the maps with `load_multi_map`; it still would when core's copy in
   memory is full while its persisted copy is empty or cannot be parsed) and
   not when core read the map itself after that. It takes the vacuum's one
-  request slot after live reads and before photos, the history and past maps,
+  request slot after live reads and core's refresh when the dock is done, and
+  before photos, the history and past maps,
   abandons nothing (a control waits for it within its 5 s, a tap or an open is
   told `busy`), and is not asked again after a failure. Requests to a robot
   stay few, and a vacuum has at most one in flight.
@@ -148,7 +158,8 @@ state of a board says so (FRONTEND rule 10).
   progress is read only after it ended.
 - On its own (without a tap), the integration may read obstacle photos while a
   clean runs, one at a time, only with the option to save them on. They go after
-  live reads and the one map refresh after a clean, and before the history and
+  live reads, core's refresh when the dock is done and the one map refresh after
+  a clean, and before the history and
   the past maps: the robot serves only the
   photos of its newest clean, while records, timelines and maps stay readable as
   long as it lists the clean. A photo that got an answer lets the next one go at
@@ -193,7 +204,8 @@ state of a board says so (FRONTEND rule 10).
   already kept stay, are served and are pruned with their records. A map that
   its record no longer has is not served.
 - In the background the map is the last job of a core update, after live reads,
-  the photos and the history, and only when nothing else is due, with no clean
+  core's refresh when the dock is done, the map refresh after a clean, the
+  photos and the history, and only when nothing else is due, with no clean
   or dock work on, one request per update: for any record the history holds
   (not only news of this run) that is read for good, is listed by the robot,
   has no map kept and is not given up, newest first, also after a restart. It takes the run's one
