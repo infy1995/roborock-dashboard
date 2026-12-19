@@ -17,6 +17,7 @@ from .const import (
     DOCK_MAP_DELAY_SECONDS,
     LIVE_TAIL_MAX_SECONDS,
     LIVE_TAIL_QUIET_SECONDS,
+    START_WATCH_SECONDS,
     STATE_CLEAN_PAUSE_MAX_SECONDS,
 )
 from .parsing import CleanTimeline, CleanTimelineEventType
@@ -64,6 +65,18 @@ _DOCK_ACTIVITY_STATES = frozenset(
 # sits on the dock in another state never gets the map refresh after a clean.
 _ON_DOCK_STATES = frozenset(
     {RoborockStateCode.charging, RoborockStateCode.charging_complete}
+)
+
+# States in which a start of ours has not begun yet, or after which its
+# preparation stopped: idle, on the dock, or in error. A room or zone start goes
+# only from idle or the dock (``control._ROOMS_STATES``).
+_STOPPED_STATES = frozenset(
+    {
+        RoborockStateCode.idle,
+        RoborockStateCode.charging,
+        RoborockStateCode.charging_complete,
+        RoborockStateCode.error,
+    }
 )
 
 # Timeline events that mean cleaning went on after the end of a task.
@@ -162,6 +175,14 @@ class DockMapRefresh:
         armed, self.armed, self.docked = self.armed, False, None
         return armed
 
+    def state(self) -> tuple[bool, tuple[float, datetime] | None]:
+        """Whether it is armed and when the robot docked, to be restored later."""
+        return self.armed, self.docked
+
+    def restore(self, state: tuple[bool, tuple[float, datetime] | None]) -> None:
+        """Take back a state of ``state()``: a watched start was dropped."""
+        self.armed, self.docked = state
+
     def observe(self, status: Any, now: float, utc: datetime) -> bool:
         """Take a status; returns whether it is the first one on the dock."""
         if not self.armed or self.docked is not None or not is_on_dock(status):
@@ -205,6 +226,14 @@ class CleanActivity:
     the state first: a cleaning state while ``in_cleaning`` still reads
     ``complete``. Such a clean is unconfirmed until core reports it; until then
     it lasts while the robot cleans, and for a short while paused or in error.
+
+    A room or zone start of ours that went through (``start_requested``) begins
+    an unconfirmed clean at the robot's first new state that is neither idle, on
+    the dock nor an error (its preparation, such as attaching the mop), so that
+    the preparation is read. That watch ends when core or a cleaning state shows
+    the clean, and is dropped at idle, on the dock or in error, or at the first
+    status ``START_WATCH_SECONDS`` after the start: judged at core's updates
+    only, no timer. A start that never began is forgotten at that bound.
     """
 
     def __init__(self) -> None:
@@ -231,11 +260,83 @@ class CleanActivity:
         # The events that were handled when the current clean started: the
         # timeline they belong to and their number.
         self._before_clean: tuple[int | None, int] = (None, 0)
+        # A room or zone start of ours that went through: when (the caller's
+        # clock) and the robot's state then; ``None`` without one. Memory only.
+        self._start: tuple[float, object] | None = None
+        # Whether that start began a clean that nothing else shows yet.
+        self._watching = False
+        # What became of the start at the last status, for the caller's log:
+        # ``begun``, ``taken``, ``forgotten`` or ``dropped``, and a detail.
+        self.start_change: tuple[str, str] | None = None
+        # What the last ``start_clean`` replaced, taken back by ``restore``.
+        self._replaced = self._kept()
 
     @property
     def unconfirmed(self) -> bool:
-        """Whether the clean in progress was seen from the state only."""
-        return self._state_seen is not None
+        """Whether the clean in progress was seen from the state or our start only."""
+        return self._state_seen is not None or self._watching
+
+    @property
+    def watching(self) -> bool:
+        """Whether the clean in progress is a start of ours that nothing shows yet."""
+        return self._watching
+
+    @property
+    def dropped_start(self) -> str | None:
+        """Why the last status dropped a clean begun from our start, if it did."""
+        kind, detail = self.start_change or ("", "")
+        return detail if kind == "dropped" else None
+
+    def start_requested(self, now: float, status: Any) -> None:
+        """A room or zone start of ours went through: watch the robot's next state."""
+        self._start = (now, read_attr(status, "state"))
+        self._watching = False
+
+    def start_pending(self, now: float) -> bool:
+        """Whether a start of ours is watched: not shown by core or the state yet."""
+        return self._start is not None and now - self._start[0] < START_WATCH_SECONDS
+
+    def _follow_start(self, status: Any, now: float) -> None:
+        """Begin, keep, end or drop the watch of a start of ours at a status."""
+        self.start_change = None
+        if self._start is None:
+            return
+        at, before = self._start
+        state = read_attr(status, "state")
+        name = read_attr(state, "name")
+        name = name if isinstance(name, str) else "no state"
+        if is_clean_open(status):
+            change = ("taken", "core reports it")
+        elif _state_in(status, _CLEANING_STATES):
+            # The clean goes on as one seen from the state, still unconfirmed.
+            self._state_seen = now
+            change = ("taken", f"state {name}")
+        elif self._watching:
+            if read_attr(
+                status, "in_cleaning"
+            ) != RoborockInCleaning.complete or _state_in(status, _STOPPED_STATES):
+                change = ("dropped", name)
+            elif now - at >= START_WATCH_SECONDS:
+                change = ("dropped", f"not seen within {START_WATCH_SECONDS} s")
+            else:
+                return
+        elif now - at >= START_WATCH_SECONDS:
+            change = ("forgotten", f"no new state within {START_WATCH_SECONDS} s")
+        elif (
+            read_attr(status, "in_cleaning") == RoborockInCleaning.complete
+            and isinstance(state, int)
+            and state not in (before, RoborockStateCode.unknown)
+            and not _state_in(status, _STOPPED_STATES)
+        ):
+            # The robot's first new state: its preparation for the clean.
+            self._watching = True
+            self.start_change = ("begun", name)
+            return
+        else:
+            return
+        self._start = None
+        self._watching = False
+        self.start_change = change
 
     def _shows_clean(self, status: Any, now: float) -> bool:
         """Whether this status shows a clean in progress, given what came before."""
@@ -247,7 +348,7 @@ class CleanActivity:
             return False  # core ends the clean it reported
         if _state_in(status, _CLEANING_STATES):
             return not self.left_over
-        return (
+        return self._watching or (
             self._state_seen is not None
             and _state_in(status, _INTERRUPTED_STATES)
             and now - self._state_seen < STATE_CLEAN_PAUSE_MAX_SECONDS
@@ -259,6 +360,7 @@ class CleanActivity:
         The only place that derives the activity: reads between updates use what
         was observed last.
         """
+        self._follow_start(status, now)
         active = self._shows_clean(status, now)
         opened = is_clean_open(status)
         cleaning = _state_in(status, _CLEANING_STATES)
@@ -283,13 +385,48 @@ class CleanActivity:
         """Whether the tail lasts and no read showed that the task ended."""
         return self._tail is not None and not self._task_ended
 
+    def _kept(
+        self,
+    ) -> tuple[
+        tuple[int | None, int],
+        tuple[float, float] | None,
+        bool,
+        bool,
+        str | None,
+        bool,
+    ]:
+        """What a clean's begin replaces: the previous clean's tail and its gate."""
+        return (
+            self._before_clean,
+            self._tail,
+            self.final_pending,
+            self._task_ended,
+            self._noted_gate,
+            self._from_state,
+        )
+
     def start_clean(self, handled: tuple[int | None, int]) -> None:
         """A new clean began; ``handled`` are the events known by now."""
+        self._replaced = self._kept()
         self.final_pending = False
         self._tail = None
         self._reset_gate()
         self._before_clean = handled
         self._from_state = self.unconfirmed
+
+    def restore(self) -> None:
+        """A clean begun from our start was dropped: back to before its begin.
+
+        The previous clean's tail, closing read and gate go on as they were.
+        """
+        (
+            self._before_clean,
+            self._tail,
+            self.final_pending,
+            self._task_ended,
+            self._noted_gate,
+            self._from_state,
+        ) = self._replaced
 
     def end_clean(self, now: float) -> None:
         """The clean ended: the tail begins."""
@@ -373,9 +510,11 @@ class CleanActivity:
         return False
 
     def stop(self) -> None:
-        """Forget the tail and the read it still wanted."""
+        """Forget the tail, the read it still wanted and a start of ours."""
         self.final_pending = False
         self._tail = None
+        self._start = None
+        self._watching = False
 
     def _reset_gate(self) -> None:
         """Forget what the timeline said about the end of the previous clean."""

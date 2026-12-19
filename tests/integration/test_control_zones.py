@@ -27,6 +27,7 @@ from custom_components.roborock_dashboard import control
 from custom_components.roborock_dashboard.const import (
     CONTROL_SPACING_SECONDS,
     MIN_ZONE_MM,
+    START_WATCH_SECONDS,
 )
 from custom_components.roborock_dashboard.control import (
     COMMANDS,
@@ -254,7 +255,8 @@ def test_the_corners_go_lower_left_first_in_any_order() -> None:
 async def test_one_zone_and_five_zones_go(docked: Setup) -> None:
     whole = [0.0, 0.0, 1.0, 1.0]
     assert await send(docked, DATA | {"zones": [whole]}) == ControlResult("ok")
-    docked.clock.now += CONTROL_SPACING_SECONDS
+    # Past the watch of the first start, which the robot never showed.
+    docked.clock.now += START_WATCH_SECONDS
     assert await send(docked, DATA | {"zones": [whole] * 5}) == ControlResult("ok")
 
     sent = [p for _, p in zone_cleans(docked) if isinstance(p, list)]
@@ -611,7 +613,10 @@ async def test_a_second_control_within_2_s_is_busy(docked: Setup) -> None:
     assert await send(docked) == ControlResult("ok")
     assert await send(docked) == ControlResult("busy")
 
+    # Past the spacing a start is still refused while the first is watched.
     docked.clock.now += CONTROL_SPACING_SECONDS
+    assert await send(docked) == ControlResult("refused", "robot_busy")
+    docked.clock.now += START_WATCH_SECONDS
     assert await send(docked) == ControlResult("ok")
     assert zone_cleans(docked) == [APP_ZONES, APP_ZONES]
     assert docked.core.refreshes == 2

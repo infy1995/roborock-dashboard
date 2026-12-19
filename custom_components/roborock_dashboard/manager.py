@@ -105,6 +105,13 @@ type ShownCodes = tuple[int | None, int | None, int | None, int | None]
 # core's next poll, 30 s to 1 min later, shows them). A count, not a timer; one
 # a model gets without our answer.
 HELD_CORE_UPDATES: Final = 1
+# What the log says when a start of ours changes (``CleanActivity.start_change``);
+# a dropped one is logged with what it restores.
+_START_LINES: Final = {
+    "begun": "Clean of %s begun from our start: %s",
+    "taken": "Clean of %s from our start goes on: %s",
+    "forgotten": "Clean of %s: our start not watched any more: %s",
+}
 # Where each setting a control sets is in ``ShownCodes``.
 _SHOWN_INDEX: Final = {"fan": 0, "water": 1, "route": 2, "passes": 3}
 
@@ -128,6 +135,23 @@ class PhotoAnswer:
     error: PhotoError | None = None
     # Why, for the log and the websocket's error message; never an id.
     reason: str | None = field(default=None, compare=False)
+
+
+@dataclass(frozen=True)
+class _BeforeClean:
+    """What a clean's begin replaced; taken back when a watched start is dropped.
+
+    ``begin``: the begin known as the previous clean's; ``seen``: the events
+    handled when the clean began; the live steps shown then; and the map refresh
+    after the previous clean (armed, docked).
+    """
+
+    begin: int | None = None
+    seen: tuple[int | None, int] = (None, 0)
+    timeline: CleanTimeline = field(default_factory=lambda: CleanTimeline(None, []))
+    last_event: CleanTimelineEvent | None = None
+    room_id: int | None = None
+    dock_map: tuple[bool, tuple[float, datetime] | None] = (False, None)
 
 
 # What a user who opens a past clean gets of its map.
@@ -366,6 +390,11 @@ class VacuumManager:
         # The begin of the live timeline known when this clean started (the
         # previous clean's); a begin up to it is not this clean's.
         self._begin_before_clean: int | None = None
+        # What the last clean's begin replaced, for a watched start of ours that
+        # is dropped; and, after such a drop, the events handled before it: the
+        # timeline the robot began for the dropped start is no finished clean's.
+        self._before_begin = _BeforeClean()
+        self._dropped_seen: tuple[int | None, int] | None = None
         # Ids whose history request yielded to a live read: the history leaves
         # them out in the background until the robot is idle, so a routine does
         # not ask the same long timeline again in every clean.
@@ -844,12 +873,16 @@ class VacuumManager:
         active = activity.observe(status, now)
         state = status_fields(status, active, activity.unconfirmed)["state"]
         short = short_id(self.duid)
+        kind, detail = activity.start_change or ("", "")
+        if (line := _START_LINES.get(kind)) is not None:
+            _LOGGER.debug(line, short, detail)
         if activity.unconfirmed and not was_active:
-            _LOGGER.debug("Clean of %s seen from the state: %s", short, state)
+            if kind != "begun":
+                _LOGGER.debug("Clean of %s seen from the state: %s", short, state)
         elif unconfirmed and not activity.unconfirmed:
             if active:
                 _LOGGER.debug("Clean of %s confirmed by core", short)
-            else:
+            elif kind != "dropped":  # logged with what it restores
                 _LOGGER.debug(
                     "Clean of %s seen from the state dropped unconfirmed: %s",
                     short,
@@ -1346,17 +1379,8 @@ class VacuumManager:
             }
             now = time.monotonic()
             activity = self._activity
-            was_active = activity.was_active
-            active = self._observe_clean(now)
+            active = self._follow_clean(now)
             fields = {**self._status_fields(), **source_fields}
-            if active and not was_active:
-                self._begin_clean()
-            elif was_active and not active:
-                activity.end_clean(now)
-                self._forget_clean_begin()
-                self._dock_map.arm()
-            elif activity.in_tail:
-                activity.follow_tail(self.coordinator.properties_api.status, now)
             if not active and not activity.in_tail:
                 self._forget_yielded()
             if not activity.in_tail:
@@ -1398,16 +1422,58 @@ class VacuumManager:
                 type(err).__name__,
             )
 
+    def _follow_clean(self, now: float) -> bool:
+        """Let a core update begin, end or drop a clean, or follow its tail.
+
+        Returns whether a clean is in progress.
+        """
+        activity = self._activity
+        was_active = activity.was_active
+        active = self._observe_clean(now)
+        status = self.coordinator.properties_api.status
+        if active and not was_active:
+            self._begin_clean()
+        elif (dropped := activity.dropped_start) is not None:
+            # Nothing of a clean happened: no end, no tail, no map refresh.
+            self._restore_before_start(dropped)
+            activity.follow_tail(status, now)
+        elif was_active and not active:
+            activity.end_clean(now)
+            self._forget_clean_begin()
+            self._dock_map.arm()
+        elif activity.in_tail:
+            activity.follow_tail(status, now)
+        return active
+
     def _begin_clean(self) -> None:
         """A new clean began (seen on a core update)."""
         # A new clean must not inherit the previous clean's events, so abandon
         # a read that would still deliver them. A history request goes on: it
         # is for a finished clean.
         self._cancel_refresh()
-        self._activity.start_clean(self._handled.seen)
+        seen = self._handled.seen
+        dropped, self._dropped_seen = self._dropped_seen, None
+        if dropped is not None and seen[0] != dropped[0]:
+            # The robot began a timeline for a start of ours that was dropped:
+            # it is this clean's, not a finished one.
+            seen = dropped
+            _LOGGER.debug(
+                "Clean of %s: the timeline of the dropped start is not a finished "
+                "clean's",
+                short_id(self.duid),
+            )
+        self._before_begin = _BeforeClean(
+            begin=self._begin_before_clean,
+            seen=seen,
+            timeline=self.live.timeline,
+            last_event=self.live.last_event,
+            room_id=self.live.room_id,
+            dock_map=self._dock_map.state(),
+        )
+        self._activity.start_clean(seen)
         self._noted_old_timeline = False
         self._forget_clean_begin()
-        self._begin_before_clean = self._handled.seen[0]
+        self._begin_before_clean = seen[0]
         self.live = replace(
             self.live,
             timeline=CleanTimeline(None, []),
@@ -1417,6 +1483,50 @@ class VacuumManager:
         self._handled.baseline_pending = False
         self._state_read_pending = False
         self._disarm_dock_map("a new clean began")
+
+    def note_start(self) -> None:
+        """A room or zone start of ours went through: watch the robot's next state.
+
+        The read-back that follows still shows the robot on its dock; the clean
+        begins at the robot's first new state (``CleanActivity``), judged at
+        core's updates. Memory only: a reload forgets it.
+        """
+        self._activity.start_requested(
+            time.monotonic(), self.coordinator.properties_api.status
+        )
+        _LOGGER.debug(
+            "Clean of %s: start sent by a control; watched from the robot's next state",
+            short_id(self.duid),
+        )
+
+    @property
+    def start_watched(self) -> bool:
+        """Whether a start of ours is watched: core and the state do not show it yet."""
+        return self._activity.start_pending(time.monotonic())
+
+    def _restore_before_start(self, reason: str) -> None:
+        """A clean begun from our start was dropped: show what was shown before.
+
+        The previous clean's steps, its tail and its map refresh after the clean
+        (with its own docked time) come back; the events handled stay handled.
+        """
+        before = self._before_begin
+        self._activity.restore()
+        self._forget_clean_begin()
+        self._begin_before_clean = before.begin
+        self._dropped_seen = before.seen
+        self._dock_map.restore(before.dock_map)
+        self.live = replace(
+            self.live,
+            timeline=before.timeline,
+            last_event=before.last_event,
+            room_id=before.room_id,
+        )
+        _LOGGER.debug(
+            "Clean of %s from our start dropped: %s; previous steps restored",
+            short_id(self.duid),
+            reason,
+        )
 
     def _observe_state(self, state: str | None, watched: bool) -> None:
         """A new state of the robot during a clean or its tail makes a read due.

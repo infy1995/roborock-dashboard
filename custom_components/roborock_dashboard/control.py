@@ -118,6 +118,8 @@ class ControlContext:
     ``get_status`` of a moment ago, while no control sent anything since and
     no core update came. ``rooms``: the rooms of the current map as of core's
     last update (those the card was given), ``None`` without them.
+    ``start_watched``: a room or zone start of ours went through and neither
+    core nor the robot's state shows its clean yet.
     """
 
     features: ControlFeatures
@@ -126,6 +128,7 @@ class ControlContext:
     sequence: int | None = None
     answer: CleanStatus | None = None
     rooms: MapRooms | None = None
+    start_watched: bool = False
 
 
 @dataclass(frozen=True)
@@ -336,6 +339,8 @@ _SETTING_COMMANDS: Final = frozenset(
     }
 )
 ROOMS_COMMAND: Final = "app_segment_clean"
+# The actions that start a clean: one command each, so either ``ok`` or nothing.
+_STARTS: Final = frozenset({"rooms", "zones"})
 # The states a room or zone clean may start in, as the app's home screen starts one:
 # idle, or on the dock charging or charged. Any other (a clean, a pause, the
 # way home, the dock's work, an update, building a map, an error, an unknown
@@ -352,8 +357,9 @@ def _check_rooms_robot(context: ControlContext) -> None:
     """Refuse a room or zone clean unless the robot waits idle or on its dock.
 
     ``robot_busy`` while a clean is open (also docked in the middle of one),
-    in a state outside ``_ROOMS_STATES``, while being located, or without a
-    suction in core's status or our own answer.
+    in a state outside ``_ROOMS_STATES``, while a start of ours is watched (the
+    robot may still be on its dock, preparing), while being located, or without
+    a suction in core's status or our own answer.
     """
     state = read_attr(read_attr(context.status, "state"), "name")
     answer = context.answer
@@ -369,6 +375,8 @@ def _check_rooms_robot(context: ControlContext) -> None:
         raise ControlRefused("robot_busy", detail)
     if is_clean_open(context.status):
         raise ControlRefused("robot_busy", "a clean is open")
+    if context.start_watched:
+        raise ControlRefused("robot_busy", "a start is being watched")
     if locating == 1:
         raise ControlRefused("robot_busy", "being located")
     if fan is None:
@@ -754,6 +762,7 @@ def _context(manager: VacuumManager) -> ControlContext:
         sequence=manager.clean_sequence,
         answer=manager.clean_status,
         rooms=manager.map_rooms,
+        start_watched=manager.start_watched,
     )
 
 
@@ -787,6 +796,9 @@ async def _async_run(
         done += 1
     else:
         _note_control(manager, commands, befores)
+        if action in _STARTS:
+            # Before the read-back, which still shows the robot on its dock.
+            manager.note_start()
         _read_back(manager, action)
         _LOGGER.debug("Control %s of %s: ok", action, short)
         return ControlResult("ok")
