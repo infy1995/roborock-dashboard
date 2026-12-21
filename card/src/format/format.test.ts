@@ -237,7 +237,7 @@ describe('rooms and errors', () => {
   });
 
   it.each([
-    [14, 'Temperature protection', 'Ochrona przed temperaturą'],
+    [14, 'Temperature protection', 'Zabezpieczenie temperaturowe'],
     [27, 'Mop module jammed', 'Zacięty moduł mopa'],
     [56, 'Mop module jammed', 'Zacięty moduł mopa'],
     [29, 'Cannot cross the carpet', 'Nie można przejechać przez dywan'],

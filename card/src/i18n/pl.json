@@ -325,7 +325,7 @@
   "error.compass_error": "Wykryto silne pole magnetyczne",
   "error.low_battery": "Słaba bateria",
   "error.charging_error": "Błąd ładowania",
-  "error.battery_error": "Ochrona przed temperaturą",
+  "error.battery_error": "Zabezpieczenie temperaturowe",
   "error.wall_sensor_dirty": "Zabrudzony czujnik ściany",
   "error.robot_tilted": "Robot przechylony",
   "error.side_brush_error": "Błąd szczotki bocznej",
