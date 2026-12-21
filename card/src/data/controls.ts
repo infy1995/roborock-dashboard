@@ -401,6 +401,7 @@ export interface SettingsInput {
 const ZONES_REFUSED: Partial<Record<RefusalReason, MessageKey>> = {
   map_changed: 'zones.failed_map_changed',
   custom_per_room: 'zones.failed_custom',
+  robot_busy: 'controls.robot_busy',
   too_small: 'zones.failed_too_small',
   outside_map: 'zones.failed_outside',
   too_many: 'zones.failed_too_many',
@@ -441,7 +442,9 @@ export function roomsNotice(
           ? 'rooms.failed_map_changed'
           : reason === 'custom_per_room'
             ? 'rooms.failed_custom'
-            : 'rooms.failed_refused';
+            : reason === 'robot_busy'
+              ? 'controls.robot_busy'
+              : 'rooms.failed_refused';
       return [t(key), `refused ${reason}`.trim()];
     }
     default:

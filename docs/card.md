@@ -322,6 +322,9 @@ the vacuum's own coordinates), "What to clean" also offers **Zones**. In Zones:
   clears the chosen rooms; Zones stays chosen. If the vacuum refuses the zones,
   the card says why (the map changed, a zone too small or outside the map, too
   many zones, or Customize) and sends nothing else.
+- When the vacuum is doing something else (it cleans, returns, washes the mop,
+  or a clean is not finished) as the rooms or zones reach it, the card says "The
+  vacuum is busy now. Try again when it's free."
 
 ### Warnings
 

@@ -543,6 +543,7 @@
   "controls.failed_pause": "The vacuum didn't confirm pausing; it may have done it.",
   "controls.failed_dock": "The vacuum didn't confirm going to the dock; it may have done it.",
   "controls.failed_plain": "Couldn't send the command.",
+  "controls.robot_busy": "The vacuum is busy now. Try again when it's free.",
   "controls.empty": "Empty the bin",
   "controls.wash": "Wash the mop",
   "controls.dry": "Dry the mop",

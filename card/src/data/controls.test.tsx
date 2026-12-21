@@ -1576,6 +1576,7 @@ describe('useControls: Clean of the chosen rooms', () => {
 
   it.each([
     [{ code: 'refused', reason: 'custom_per_room' }, "In Customize the vacuum cleans each room with its own settings, which the card can't start. Choose another mode.", 'refused custom_per_room'],
+    [{ code: 'refused', reason: 'robot_busy' }, "The vacuum is busy now. Try again when it's free.", 'refused robot_busy'],
     [{ code: 'refused', reason: 'not_offered' }, "The vacuum can't clean these rooms now.", 'refused not_offered'],
     [{ code: 'refused' }, "The vacuum can't clean these rooms now.", 'refused'],
     [{ code: 'busy' }, 'The vacuum is busy, try again.', 'busy'],
@@ -1625,6 +1626,7 @@ describe('useControls: Clean of the chosen rooms', () => {
     [{ code: 'refused', reason: 'too_small' }, 'A zone is too small: each side needs at least 0.5 m.'],
     [{ code: 'refused', reason: 'outside_map' }, 'A zone covers no room of the map. Draw it over a room.'],
     [{ code: 'refused', reason: 'too_many' }, 'At most 5 zones can be cleaned at once.'],
+    [{ code: 'refused', reason: 'robot_busy' }, "The vacuum is busy now. Try again when it's free."],
     [{ code: 'refused', reason: 'not_offered' }, "The vacuum can't clean these zones now."],
     [{ code: 'refused' }, "The vacuum can't clean these zones now."],
     [{ code: 'rejected', error: 'invalid_format' }, "The zones couldn't be sent. Draw them again."],
