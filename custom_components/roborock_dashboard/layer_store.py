@@ -265,6 +265,14 @@ class LayerStore:
 
         return await self._async_change(prune)
 
+    async def async_flush(self) -> None:
+        """Wait for the changes under way, also those of a cancelled caller."""
+
+        async def flush() -> None:
+            return None
+
+        await self._async_change(flush)
+
     async def _async_change[T](self, change: Callable[[], Awaitable[T]]) -> T:
         """Run a change on its own and to its end, also for a cancelled caller."""
 

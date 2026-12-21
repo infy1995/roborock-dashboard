@@ -171,12 +171,12 @@ async def test_a_cancelled_caller_still_ends_with_a_whole_file(
     adding = hass.async_create_task(store.async_write(FIRST, LAYERS))
     assert await hass.async_add_executor_job(writing.wait, 5)
     adding.cancel()
-    pruning = hass.async_create_task(store.async_prune({FIRST}))
+    flushing = hass.async_create_task(store.async_flush())
     await asyncio.sleep(0)
-    assert not pruning.done()
+    assert not flushing.done()
 
     go_on.set()
-    await pruning
+    await flushing
 
     assert adding.cancelled()
     assert store.has(FIRST)

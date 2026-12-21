@@ -31,6 +31,7 @@ from .parsing import (
     PastMap,
     PastMapUnavailable,
     create_blob_response_decoder,
+    cut_layers,
     is_rotated_map,
     map_obstacles,
     obstacle_photo_refs,
@@ -204,7 +205,19 @@ class CleanDataSource(Protocol):
         ``PastMapUnavailable`` (``error answer``) for another error answer of the
         robot (``robot_answered``); other errors of the request, failures of the
         library or the connection, pass through. The obstacles are ``None`` for
-        a rotated map.
+        a rotated map. ``layers`` is the layer file cut from the same answer
+        before the picture is read (``cut_layers``), ``None`` with the error's
+        type in ``layers_error`` when the cut failed, which never fails the
+        picture.
+        """
+        ...
+
+    async def record_layers(self, begin: int) -> bytes | None:
+        """Fetch the map of one past clean and return only its layer file.
+
+        The same request and errors as ``record_map``; the picture is never
+        read. ``None`` when the cut failed, ``b""`` for a map without any of
+        the layers.
         """
         ...
 
@@ -501,6 +514,19 @@ def _joining_channel(trait: Any) -> BlobRpcChannel:
         raise PhotosUnsupported("the library has another photo channel") from err
 
 
+def _cut(raw: bytes) -> tuple[bytes | None, str | None]:
+    """Return the layers of a past map's bytes, or ``None`` and the error's type.
+
+    Any failure of the cut is caught: it never fails the picture.
+    """
+    try:
+        return cut_layers(raw), None
+    except Exception as err:
+        # Only the type: the message may hold what the robot sent.
+        _LOGGER.debug("Past map layers not cut: %s", type(err).__name__)
+        return None, type(err).__name__
+
+
 def _named_rooms(rooms: Any) -> dict[int, str]:
     """Return ``{segment_id: name}`` of the rooms of a map that have a name."""
     if rooms is None:
@@ -710,6 +736,25 @@ class RawCommandSource:
             return False
 
     async def record_map(self, begin: int) -> PastMap:
+        raw = await self._record_map_bytes(begin)
+        # Before the picture: a failure of either leaves the other as it is.
+        layers, layers_error = _cut(raw)
+        try:
+            # As core's trait parses its own map; this changes nothing of core's.
+            content = await self._api.map_content.converter.async_parse_map_content(raw)
+        except (TypeError, ValueError, RoborockException) as err:
+            # Only the type: the message may hold what the robot sent.
+            _LOGGER.debug("Past map answer unreadable: %s", type(err).__name__)
+            raise PastMapUnavailable("unparseable") from err
+        found = past_map_from_content(content, other_dock=self._has_other_dock())
+        return replace(found, layers=layers, layers_error=layers_error)
+
+    async def record_layers(self, begin: int) -> bytes | None:
+        raw = await self._record_map_bytes(begin)
+        return _cut(raw)[0]
+
+    async def _record_map_bytes(self, begin: int) -> bytes:
+        """Send ``get_clean_record_map`` and return the map file it answers."""
         if not self.supports_past_maps:
             _LOGGER.debug("Past map not asked: no map channel")
             raise PastMapsUnsupported("no map channel")
@@ -730,14 +775,7 @@ class RawCommandSource:
         if not isinstance(raw, bytes) or not raw:
             _LOGGER.debug("Past map answer is %s, not a map", type(raw).__name__)
             raise PastMapUnavailable("empty")
-        try:
-            # As core's trait parses its own map; this changes nothing of core's.
-            content = await trait.converter.async_parse_map_content(raw)
-        except (TypeError, ValueError, RoborockException) as err:
-            # Only the type: the message may hold what the robot sent.
-            _LOGGER.debug("Past map answer unreadable: %s", type(err).__name__)
-            raise PastMapUnavailable("unparseable") from err
-        return past_map_from_content(content, other_dock=self._has_other_dock())
+        return raw
 
     def core_map_response(self) -> object | None:
         # Public: the trait's raw answer, which core's map refresh replaces only

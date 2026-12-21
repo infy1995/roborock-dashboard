@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import gzip
 import logging
 import threading
 from collections.abc import Awaitable, Callable
@@ -10,7 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
 from typing import Any
-from unittest.mock import Mock, PropertyMock, patch
+from unittest.mock import AsyncMock, Mock, PropertyMock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -41,6 +42,7 @@ from custom_components.roborock_dashboard.parsing import (
     ObstaclePhotoRef,
     PastMap,
     PastMapUnavailable,
+    cut_layers,
 )
 from custom_components.roborock_dashboard.past_map_store import PastMapStore
 from custom_components.roborock_dashboard.photos import PhotoRun
@@ -59,6 +61,7 @@ from tests.live_helpers import (
     make_properties_api,
     timeline_event,
 )
+from tests.map_helpers import layered_map_file
 from tests.photo_robot import DUID, IDS, SHORT, VACUUM, Robot, Setup, uid
 
 PACKAGE = "custom_components.roborock_dashboard"
@@ -68,6 +71,8 @@ SILENT = (OLD, OLD + 100, OLD + 200)
 N1 = BASE + 1000
 N2 = BASE + 2000
 PNG = b"\x89PNG\r\n\x1a\n a map"
+# The layers that come with each map (`PastMap.layers`), from a made-up map.
+LAYERS = cut_layers(layered_map_file())
 # A waiting test fails, rather than hangs, when nothing answers.
 ANSWER_SECONDS = 5
 
@@ -99,7 +104,7 @@ class MapRobot(Robot):
         super().__init__()
         self.supports_history = False
         self.supports_past_maps = True
-        self.found = PastMap(PNG, MapObstacles(100, 100, ()))
+        self.found = PastMap(PNG, MapObstacles(100, 100, ()), layers=LAYERS)
         self.refs = []
 
     async def record_map(self, begin: int) -> PastMap:
@@ -1931,3 +1936,137 @@ async def test_a_map_that_ends_while_a_control_waits_starts_no_photo(
         "control app_segment_clean",
         *(f"photo {photo_id}" for photo_id in IDS),
     ]
+
+
+# The layers kept beside a kept picture, from the same answer.
+
+
+LAYER = f"Layers {VACUUM[:6]}: "
+
+
+def layer_files(setup: Setup) -> dict[int, bytes]:
+    """The layer files of the vacuum, decompressed, by record."""
+    folder = Path(setup.hass.config.path(DOMAIN, "layers", VACUUM))
+    if not folder.is_dir():
+        return {}
+    return {
+        int(path.name.split(".")[0]): gzip.decompress(path.read_bytes())
+        for path in folder.iterdir()
+    }
+
+
+async def test_a_kept_map_keeps_its_layers_from_the_same_answer(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    await news(setup, N1)
+
+    assert await setup.poll() == [f"map {N1}"]
+
+    assert maps(setup).get(N1) is not None
+    assert layer_files(setup) == {N1: LAYERS}
+    assert setup.manager.layers.has(N1)
+    assert any(m.startswith(f"{LAYER}record kept, ") for m in caplog.messages)
+
+
+async def test_a_map_without_any_layer_keeps_a_file_without_data(setup: Setup) -> None:
+    await news(setup, N1)
+    robot_of(setup).found = PastMap(PNG, None, layers=b"")
+
+    assert await setup.poll() == [f"map {N1}"]
+
+    assert layer_files(setup) == {N1: b""}
+
+
+async def test_a_cut_that_failed_keeps_the_picture_and_no_layers(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    await news(setup, N1)
+    robot_of(setup).found = PastMap(PNG, None, layers=None, layers_error="RuntimeError")
+
+    assert await setup.poll() == [f"map {N1}"]
+
+    assert maps(setup).get(N1) is not None
+    assert layer_files(setup) == {}
+    assert f"{LAYER}not cut (RuntimeError)" in caplog.messages
+
+
+async def test_a_refused_picture_keeps_no_layers(setup: Setup) -> None:
+    await news(setup, N1)
+    robot_of(setup).found = PastMap(b"not a png", None, layers=LAYERS)
+
+    assert await setup.poll() == [f"map {N1}"]
+
+    assert maps(setup).get(N1) is None
+    assert layer_files(setup) == {}
+
+
+@pytest.mark.parametrize("why", ["left the history", "not read for good"])
+async def test_a_picture_not_kept_keeps_no_layers(setup: Setup, why: str) -> None:
+    await news(setup, N1)
+    await hold_map(setup)
+    if why == "left the history":
+        del setup.manager.history._cache.records[N1]
+    else:
+        setup.manager.history._cache.reread.add(N1)
+
+    await setup.release()
+
+    assert maps(setup).get(N1) is None
+    assert layer_files(setup) == {}
+
+
+async def test_an_early_map_that_was_kept_keeps_its_layers(setup: Setup) -> None:
+    await early_in_the_tail(setup)
+
+    assert await asked(setup, N1) == PastMapAnswer("ready")
+
+    assert layer_files(setup) == {N1: LAYERS}
+
+
+async def test_an_early_map_that_was_not_kept_keeps_no_layers(setup: Setup) -> None:
+    await early_in_the_tail(setup)
+    robot_of(setup).found = PastMap(b"not a png", None, layers=LAYERS)
+
+    await asked(setup, N1)
+
+    assert layer_files(setup) == {}
+
+
+async def test_a_record_that_left_the_history_meanwhile_gets_no_layers(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await news(setup, N1)
+    add = PastMapStore.async_add
+
+    async def add_and_forget(store: PastMapStore, record_id: int, *args: Any) -> bool:
+        kept = await add(store, record_id, *args)
+        del setup.manager.history._cache.records[record_id]
+        return kept
+
+    monkeypatch.setattr(PastMapStore, "async_add", add_and_forget)
+
+    assert await setup.poll() == [f"map {N1}"]
+
+    assert maps(setup).get(N1) is not None
+    assert layer_files(setup) == {}
+
+
+async def test_a_layer_write_that_fails_stops_the_layers_and_keeps_the_picture(
+    setup: Setup, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await news(setup, N1, N2)
+    write = AsyncMock(side_effect=OSError("disk full"))
+    monkeypatch.setattr(setup.manager.layers, "async_write", write)
+
+    assert await setup.poll() == [f"map {N2}"]
+
+    assert maps(setup).get(N2) is not None
+    assert N2 not in setup.manager._maps_given_up
+    assert setup.manager.layers_stopped
+    assert f"{LAYER}writes stopped until a restart: OSError" in caplog.messages
+    # The maps go on; no layer is written again in this run, also after a reload.
+    assert await setup.poll() == [f"map {N1}"]
+    assert maps(setup).get(N1) is not None
+    write.assert_awaited_once()
+    await setup.reload()
+    assert setup.manager.layers_stopped

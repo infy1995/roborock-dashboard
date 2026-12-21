@@ -39,6 +39,7 @@ from .const import (
     THROTTLE_SLACK_SECONDS,
 )
 from .history import CleanHistory
+from .layer_store import LayerStore
 from .live import (
     HandledEvents,
     LiveClean,
@@ -270,15 +271,17 @@ class PastMapAnswer:
 class VacuumManager:
     """Owns the clean history of one vacuum, read from a core coordinator."""
 
-    def __init__(  # noqa: PLR0915 - one statement per piece of the manager's state, each explained where it is set
+    def __init__(  # noqa: PLR0913, PLR0915 - one statement per piece of the manager's state, each explained where it is set; one argument per store of the vacuum's files
         self,
         hass: HomeAssistant,
         entry: ConfigEntry,
         coordinator: Any,
         photo_store: PhotoStore | None = None,
         past_map_store: PastMapStore | None = None,
+        *,
+        layer_store: LayerStore | None = None,
     ) -> None:
-        """``photo_store`` and ``past_map_store``: the vacuum's, loaded already.
+        """``photo_store``, ``past_map_store``, ``layer_store``: the vacuum's, loaded.
 
         Without one the manager makes its own and loads it when it starts.
         """
@@ -296,6 +299,11 @@ class VacuumManager:
         self._unsubscribe_maps: Callable[[], None] | None = self.past_maps.add_listener(
             self.history.async_notify_change
         )
+        # The layers (route, grid, dirt) kept beside each kept picture, and the
+        # short hash their log lines name the vacuum by, as the store does.
+        self._layers_loaded = layer_store is not None
+        self.layers = layer_store or LayerStore(hass, vacuum_hash(self.duid))
+        self._layers_name = vacuum_hash(self.duid)[:6]
         self._photos_loaded = photo_store is not None
         self.photos = PhotoCollector(
             self.duid,
@@ -405,6 +413,9 @@ class VacuumManager:
         # Records whose map is not asked again in this run, and why: kept in the
         # run, so that a reload does not forget them.
         self._maps_given_up = self.photos.maps_given_up
+        # What the layers of past cleans showed in this run (kept over a reload):
+        # whether they stopped, and the back-reads asked again or timed out.
+        self._layer_run = self.photos.layer_run
         # Why the map of a record was left unstored by the request that got it.
         self._maps_unkept: dict[int, str] = {}
         # Records whose last map request got no answer, and why: asked again.
@@ -1438,10 +1449,9 @@ class VacuumManager:
         await self.history.async_load()
         if self._stopped:
             return
-        if not self._past_maps_loaded:
-            await self.past_maps.async_load()
-            if self._stopped:
-                return
+        await self._async_load_map_stores()
+        if self._stopped:
+            return
         await self._async_prune_past_maps()
         if self._stopped:
             return
@@ -1486,12 +1496,24 @@ class VacuumManager:
             self._handled.baseline_pending = True
             self._schedule()
 
+    async def _async_load_map_stores(self) -> None:
+        """Load the past map and layer stores the setup did not give; a stop ends it."""
+        stores: tuple[tuple[bool, PastMapStore | LayerStore], ...] = (
+            (self._past_maps_loaded, self.past_maps),
+            (self._layers_loaded, self.layers),
+        )
+        for loaded, store in stores:
+            if not loaded:
+                await store.async_load()
+                if self._stopped:
+                    return
+
     async def _async_prune_past_maps(self) -> None:
-        """Keep the maps of the records the history holds, and no other.
+        """Keep the maps and layers of the records the history holds, and no other.
 
         Only for a history and a map index that were both read whole: a doubt
-        about either never deletes a map. A history without any record is a
-        doubt too (a file Home Assistant moved aside reads as none).
+        about either never deletes a map or a layer file. A history without any
+        record is a doubt too (a file Home Assistant moved aside reads as none).
         """
         short = short_id(self.duid)
         if not self.history.readable:
@@ -1505,6 +1527,7 @@ class VacuumManager:
             )
         elif keep := {entry.record_id for entry in self.history.entries()}:
             await self.past_maps.async_prune(keep)
+            await self.layers.async_prune(keep)
         elif self.past_maps.count:
             # Home Assistant moves an unreadable history aside, which reads as
             # no history at all: that must not delete every map.
@@ -3187,6 +3210,41 @@ class VacuumManager:
         _LOGGER.debug("Past map of %s: stored (%d bytes)", short, len(found.png))
         if found.obstacles is None:
             _LOGGER.debug("Past map of %s: stored without pins, rotated map", short)
+        # Only with a kept picture, from the same answer.
+        if found.layers is None:
+            # The record is then one for the back-read.
+            _LOGGER.debug(
+                "Layers %s: not cut (%s)",
+                self._layers_name,
+                found.layers_error or "no layers in the answer",
+            )
+            return
+        await self._write_layers(record_id, found.layers)
+
+    @property
+    def layers_stopped(self) -> bool:
+        """Whether layers are neither written nor read back until a restart."""
+        return self._layer_run.stopped
+
+    def _stop_layers(self, line: str, reason: str) -> None:
+        """No more layer writes or back-reads in this run (also over a reload)."""
+        self._layer_run.stopped = True
+        _LOGGER.debug(line, self._layers_name, reason)
+
+    async def _write_layers(self, record_id: int, layers: bytes) -> None:
+        """Keep the layers of a record the history still holds; never raises.
+
+        A write that fails stops the layers until a restart; the picture and
+        the past maps are not touched.
+        """
+        if self._stopped or self.layers_stopped or self.history.get(record_id) is None:
+            return
+        try:
+            await self.layers.async_write(record_id, layers)
+        except Exception as err:
+            self._stop_layers(
+                "Layers %s: writes stopped until a restart: %s", type(err).__name__
+            )
 
     def _cancel_map(self, reason: str) -> None:
         """Abandon the past map request in flight; nothing of it is counted."""
@@ -3946,6 +4004,7 @@ class VacuumManager:
         # A photo write outlives its cancelled job; it ends before this returns.
         await self.photos.store.async_flush()
         await self.past_maps.async_flush()
+        await self.layers.async_flush()
         await self.history.async_stop()
         _LOGGER.debug("Manager for %s stopped", short_id(self.duid))
 

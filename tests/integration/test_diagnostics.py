@@ -29,6 +29,7 @@ from custom_components.roborock_dashboard.const import (
 )
 from custom_components.roborock_dashboard.history import CleanHistory
 from custom_components.roborock_dashboard.history_file import history_store_key
+from custom_components.roborock_dashboard.layer_store import LayerStore
 from custom_components.roborock_dashboard.parsing import CleanRecordDetail
 from tests.integration.test_setup import _coordinator
 from tests.live_helpers import ACTIVE, IDLE, FakeStatus, make_properties_api
@@ -216,6 +217,7 @@ async def test_the_diagnostics_of_a_set_up_entry(
                     "starred": 2,
                 },
                 "past_maps": {"keep": True, "readable": True, "count": 0},
+                "layers": {"readable": True, "count": 0, "stopped": False},
                 "job_in_flight": None,
             }
         },
@@ -292,6 +294,30 @@ async def test_unreadable_stores_have_no_counts(
     assert vacuum["photos"]["saved"] is None
     assert vacuum["photos"]["starred"] is None
     assert vacuum["past_maps"] == {"keep": True, "readable": False, "count": None}
+
+
+async def test_the_layers_show_only_flags_and_a_count(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    make_roborock_entry: Any,
+) -> None:
+    entry = await _setup(hass, make_roborock_entry, {})
+    manager = entry.runtime_data[0]
+    assert await manager.layers.async_write(1_700_000_000, b"")
+    manager.photos.layer_run.stopped = True
+
+    data, text = await _download(hass, hass_client, entry)
+
+    layers = data["vacuums"][VACUUM[:6]]["layers"]
+    assert layers == {"readable": True, "count": 1, "stopped": True}
+    assert "1700000000" not in text
+    with patch.object(LayerStore, "readable", False):
+        data, _ = await _download(hass, hass_client, entry)
+    assert data["vacuums"][VACUUM[:6]]["layers"] == {
+        "readable": False,
+        "count": None,
+        "stopped": True,
+    }
 
 
 async def test_a_failing_part_is_reported_by_its_type(
