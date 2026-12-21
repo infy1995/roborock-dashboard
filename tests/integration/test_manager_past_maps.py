@@ -2037,20 +2037,26 @@ async def test_an_early_map_that_was_not_kept_keeps_no_layers(setup: Setup) -> N
     assert layer_files(setup) == {}
 
 
+@pytest.mark.parametrize("suspends", [False, True])
 async def test_a_record_that_left_the_history_meanwhile_gets_no_layers(
-    setup: Setup, monkeypatch: pytest.MonkeyPatch
+    setup: Setup, monkeypatch: pytest.MonkeyPatch, suspends: bool
 ) -> None:
     await news(setup, N1)
     add = PastMapStore.async_add
 
     async def add_and_forget(store: PastMapStore, record_id: int, *args: Any) -> bool:
+        if suspends:
+            await asyncio.sleep(0)
         kept = await add(store, record_id, *args)
         del setup.manager.history._cache.records[record_id]
         return kept
 
     monkeypatch.setattr(PastMapStore, "async_add", add_and_forget)
 
-    assert await setup.poll() == [f"map {N1}"]
+    # The record the robot still lists is read again once the map job ended,
+    # also when the job ended before it suspended (Home Assistant starts tasks
+    # eagerly).
+    assert await setup.poll() == [f"map {N1}", f"record {N1}"]
 
     assert maps(setup).get(N1) is not None
     assert layer_files(setup) == {}

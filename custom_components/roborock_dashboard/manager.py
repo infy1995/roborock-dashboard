@@ -3113,6 +3113,11 @@ class VacuumManager:
             self._map_record = record_id
             self._map_started = time.monotonic()
             task.add_done_callback(self._map_done)
+        else:
+            # Home Assistant starts tasks eagerly: one that ended before it
+            # suspended (whether it does depends on the store's writes) still
+            # lets what waited for it go, from the loop as after any other.
+            task.add_done_callback(lambda _: self._after_map())
         return task
 
     async def _fetch_past_map(self, record_id: int, begin: int, early: bool) -> None:
@@ -3438,8 +3443,16 @@ class VacuumManager:
         self._map_task = None
         self._map_record = None
         self._waited_for_map = None
-        # A live read, the map refresh after a clean, a photo or a history
-        # request that waited starts now; the next map waits for the next update.
+        self._after_map()
+
+    def _after_map(self) -> None:
+        """Start what waited for a past map request that ended; never raises.
+
+        A live read, the map refresh after a clean, a photo or a history request
+        that waited starts now; the next map waits for the next update.
+        """
+        if self._stopped:
+            return
         try:
             self._schedule()
             self._schedule_core_refresh()

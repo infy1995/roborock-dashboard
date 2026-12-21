@@ -1084,7 +1084,10 @@ maps of past cleans" on (`_maps_on`, which logs once when it is off). The
 manager runs it in `_map_task`, with the claim of the run that the photos share
 (`PhotoRun.claim(queue=False)`, released in the task's done callback), so at
 most one photo or map job of all vacuums is in flight. A job never abandons
-another request; the same record asked twice shares one.
+another request; the same record asked twice shares one. When it ends, what
+waited for it (a live read, the map refresh after a clean, a photo, a history
+request) goes (`_after_map`), also for a job that ended before it suspended
+(Home Assistant starts tasks eagerly).
 
 In the background (`_schedule_past_maps`) it is the last job of a core update,
 after the live read, the photos and the history. It starts only when:

@@ -102,7 +102,7 @@ def test_a_damaged_tail_is_a_failed_cut() -> None:
     data = map_file(block(1, b"dock"), block(2, b"cells")) + le(3, 2) + le(8, 2)
     assert split_map_file(data).truncated
 
-    with pytest.raises(MapFileParseError, match="^truncated$"):
+    with pytest.raises(MapFileParseError, match=r"^truncated$"):
         cut_layers(data)
 
 
