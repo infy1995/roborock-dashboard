@@ -752,6 +752,7 @@
       "clean_open": false,
       "returning": false,
       "unknown_errors": [],
+      "dock_tray": false,
       "events": [
        {"time": 1796667000, "type": "clean_start", "raw_type": 25, "values": {"8": 0}},
        {"time": 1796667000, "type": "clean_start", "raw_type": 25, "values": {"251": 2, "252": 3, "3": 3, "4": 2, "5": 1}},

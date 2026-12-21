@@ -490,6 +490,8 @@
   "part.strainer": "Dock strainer",
   "part.used_of": "used {used} h of {life} h",
   "part.replace": "Replace",
+  "part.clean": "Clean",
+  "part.tray": "Cleaning tray",
   "controls.title": "Clean",
   "controls.clean": "Clean: whole home",
   "controls.clean_map": "Clean: whole home, {map}",

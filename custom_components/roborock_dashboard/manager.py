@@ -325,6 +325,7 @@ class VacuumManager:
         self._cleaning_logged: tuple[str | None, bool] | str | None = None
         self._rooms_passes_logged: bool | None = None
         self._unknown_errors_logged: tuple[str, ...] = ()
+        self._dock_tray_logged: bool | None = None
         self.live = LiveClean(
             **self._status_fields(), supports_live=self.source.supports_live
         )
@@ -499,6 +500,20 @@ class VacuumManager:
                 ", ".join(unknown) or "none",
             )
         return fields | {"cleaning": self._cleaning()}
+
+    def _dock_tray(self) -> bool:
+        """Whether the dock has a cleaning tray, per the library's dock features.
+
+        No request. Logged on change: the dock is known only after core's first
+        update, so the first answer may be a later one.
+        """
+        tray = self.source.dock_has_tray
+        if tray != self._dock_tray_logged:
+            self._dock_tray_logged = tray
+            _LOGGER.debug(
+                "Dock of %s has a cleaning tray: %s", short_id(self.duid), tray
+            )
+        return tray
 
     def _cleaning(self) -> CleaningSettings | None:
         """The cleaning settings as the card shows them.
@@ -1377,6 +1392,7 @@ class VacuumManager:
             obstacles=obstacles,
             map_rooms_version=map_rooms.version if map_rooms else None,
             task_rooms=self._task_rooms(map_rooms),
+            dock_tray=self._dock_tray(),
         )
         # Sends nothing: what core's status says about the photos is known before
         # the first update, so no question goes and the tab is right after a reload.
@@ -1452,6 +1468,7 @@ class VacuumManager:
                 "obstacles": self._read_obstacles(map_entity),
                 "map_rooms_version": map_rooms.version if map_rooms else None,
                 "task_rooms": self._task_rooms(map_rooms),
+                "dock_tray": self._dock_tray(),
             }
             now = time.monotonic()
             activity = self._activity

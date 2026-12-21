@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from roborock.data import CombinedMapInfo, NamedRoomMapping
 from roborock.data.v1.v1_code_mappings import RoborockDockTypeCode
+from roborock.device_features import RoborockDockFeatures
 from roborock.devices.rpc import v1_channel
 from roborock.devices.rpc.v1_channel import BlobRpcChannel, RpcChannel, RpcStrategy
 from roborock.devices.traits.v1.home import HomeTrait
@@ -1304,3 +1305,23 @@ async def test_capture_from_status_sends_nothing() -> None:
     api.status = SimpleNamespace(camera_status=28071)
     assert RawCommandSource(api).capture_from_status() is True
     send.assert_not_awaited()
+
+
+@pytest.mark.parametrize(("dock", "tray"), [(16, True), (10, False)])
+def test_the_dock_has_a_tray_by_the_library_s_flags_of_its_features(
+    dock: int, tray: bool
+) -> None:
+    features = SimpleNamespace(
+        dock_features=RoborockDockFeatures.from_dock_type(RoborockDockTypeCode(dock))
+    )
+    source = RawCommandSource(SimpleNamespace(device_features=features))
+    assert source.dock_has_tray is tray
+
+
+@pytest.mark.parametrize(
+    "features",
+    [SimpleNamespace(), SimpleNamespace(dock_features=None), None],
+)
+def test_without_dock_features_the_dock_has_no_tray(features: object) -> None:
+    api = SimpleNamespace(device_features=features)
+    assert RawCommandSource(api).dock_has_tray is False

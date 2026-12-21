@@ -351,7 +351,7 @@ function NowZones(
             <Station drying={data.facts.drying} controls={data.controls} t={t} />
           )}
           {before('a')}
-          <Parts parts={data.facts.parts} t={t} language={language} />
+          <Parts parts={data.facts.parts} t={t} language={language} tray={live.dock_tray === true} />
           {before('b')}
           <Totals totals={data.facts.totals} t={t} language={language} />
         </>

@@ -88,6 +88,7 @@ request of this vacuum finds that the library cannot ask for photos (for
 | `clean_open` | boolean | Whether core reports a clean that is not finished, also while the robot recharges on its dock or is in an error: core's `vacuum.start` then continues it, except a clean of a kind the library does not name (a map build), for which core sends a plain start. Unlike `active`, it stays false for a clean that only the robot's state or a room start of the card shows so far. |
 | `returning` | boolean | Whether core reports that the robot is on its way back to the dock (also when it stopped there in an error): core's `vacuum.start` then sends it to the dock instead of cleaning. |
 | `unknown_errors` | list of strings | Whose current error has a code the library does not know: `vacuum`, `dock`, both or none (empty). Core's error sensors read `unknown` then, as they do before the first status, when this list is empty. |
+| `dock_tray` | boolean | Whether the dock has a cleaning tray (the library's features of the dock; false until it knows the dock). The card names the dock strainer a cleaning tray then. Missing in an older integration: false. |
 | `events` | list | The steps of the timeline, in the order the robot sends them. |
 | `cleaning` | object or null | The cleaning settings as the Roborock app offers them, see [below](#cleaning-settings); null until core reports the robot's suction. |
 

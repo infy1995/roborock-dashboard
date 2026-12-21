@@ -14,6 +14,7 @@ from roborock import (
     RoborockStateCode,
 )
 from roborock.data.v1.v1_code_mappings import RoborockDockTypeCode
+from roborock.device_features import RoborockDockFeatures
 from roborock.exceptions import RoborockException
 
 from custom_components.roborock_dashboard import manager as manager_module
@@ -261,6 +262,35 @@ async def test_unknown_errors_are_pushed_and_logged_on_change(
     await manager.async_stop()
 
 
+@pytest.mark.parametrize(("dock", "tray"), [(16, True), (10, False)])
+async def test_the_tray_of_the_dock_follows_the_library_s_dock_features(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture, dock: int, tray: bool
+) -> None:
+    manager, core, _ = make_manager(hass, FakeStatus(**IDLE))
+    assert manager.live.dock_tray is False
+    features = core.properties_api.device_features
+    features.dock_features = RoborockDockFeatures.from_dock_type(
+        RoborockDockTypeCode(dock)
+    )
+    await manager.async_start()
+    assert manager.live.dock_tray is tray
+    # The dock is known only after core's first update of the vacuum.
+    features.dock_features = RoborockDockFeatures.from_dock_type(
+        RoborockDockTypeCode(10 if tray else 16)
+    )
+    core.poll()
+    assert manager.live.dock_tray is (not tray)
+    core.poll()
+    # Logged on change, never the id.
+    line = "Dock of ...1234 has a cleaning tray: "
+    assert [m.removeprefix(line) for m in caplog.messages if m.startswith(line)] == [
+        str(tray),
+        str(not tray),
+    ]
+    assert DUID not in caplog.text
+    await manager.async_stop()
+
+
 async def test_idle_robot_with_empty_status_has_empty_fields(
     hass: HomeAssistant,
 ) -> None:
@@ -370,6 +400,7 @@ class FakeSource:
 
     supports_history = False
     supports_past_maps = False
+    dock_has_tray = False
 
     def __init__(self, results: list[Any], *, supports_live: bool = True) -> None:
         self.supports_live = supports_live

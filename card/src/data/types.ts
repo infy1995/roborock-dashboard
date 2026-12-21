@@ -60,6 +60,8 @@ export interface LivePayload {
   returning?: boolean;
   /** Whose error has a code the library does not know. Missing in an older integration: none. */
   unknown_errors?: ('vacuum' | 'dock')[];
+  /** Whether the dock has a cleaning tray (it replaces the strainer). Missing in an older integration: false. */
+  dock_tray?: boolean;
   /**
    * The cleaning settings as the Roborock app offers them; null until core
    * reports the robot's suction. Missing in an older integration.

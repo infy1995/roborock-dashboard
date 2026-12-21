@@ -106,10 +106,10 @@ const part = (value: Partial<Part>): Part => ({
 });
 
 describe('PartRow', () => {
-  const show = (value: Partial<Part>, translate = t) =>
+  const show = (value: Partial<Part>, translate = t, tray = false) =>
     mount(
       <ul>
-        <PartRow part={part(value)} t={translate} language="en" />
+        <PartRow part={part(value)} t={translate} language="en" tray={tray} />
       </ul>,
     );
 
@@ -126,6 +126,32 @@ describe('PartRow', () => {
     expect(due.querySelector('.part')!.classList.contains('due')).toBe(true);
     expect(path(due.querySelector('.part')!)).toBe(ICONS.sideBrush);
     expect(due.querySelector('.part-used')!.textContent).toBe('used 210 h of 200 h');
+  });
+
+  it.each([
+    ['sensor', 'Clean', 'Wyczyść'],
+    ['strainer', 'Clean', 'Wyczyść'],
+    ['filter', 'Replace', 'Do wymiany'],
+    ['main_brush', 'Replace', 'Do wymiany'],
+    ['side_brush', 'Replace', 'Do wymiany'],
+    ['dock_brush', 'Replace', 'Do wymiany'],
+  ] as const)('says what to do with an overdue %s: %s', async (key, english, polish) => {
+    const overdue = { key, percent: 0, left: 0, overdue: true };
+    expect((await show(overdue)).querySelector('.part-left')!.textContent).toBe(english);
+    expect((await show(overdue, pl)).querySelector('.part-left')!.textContent).toBe(polish);
+  });
+
+  it('names the strainer of a dock with a cleaning tray after the tray', async () => {
+    expect((await show({ key: 'strainer' })).querySelector('.part-name')!.textContent).toBe('Dock strainer');
+    const tray = await show({ key: 'strainer' }, t, true);
+    expect(tray.querySelector('.part-name')!.textContent).toBe('Cleaning tray');
+    expect((await show({ key: 'strainer' }, pl, true)).querySelector('.part-name')!.textContent).toBe(
+      'Taca czyszcząca',
+    );
+    // Only the strainer is renamed.
+    expect((await show({ key: 'dock_brush' }, t, true)).querySelector('.part-name')!.textContent).toBe(
+      'Dock brush',
+    );
   });
 
   it.each([

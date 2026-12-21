@@ -24,6 +24,9 @@ changes bump the minor version.
   temperature protection, "Internal error" for a dustbin or filter not
   installed), and codes the library does not know now have one. A clean started
   from a routine, the dock or by Matter no longer reads "Unknown".
+- **Worn sensors and the dock strainer say "Clean", not "Replace"**, as the
+  Roborock app does. On a dock with a cleaning tray the strainer is called
+  "Cleaning tray".
 
 ### Changed
 

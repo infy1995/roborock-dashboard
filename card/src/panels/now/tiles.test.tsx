@@ -73,6 +73,14 @@ describe('the parts', () => {
     expect(root.querySelector('.parts')!.classList.contains('part-parts')).toBe(true);
   });
 
+  it('name the strainer a tray when the dock has one', async () => {
+    const strainer = { ...ALL.parts[0], key: 'strainer' as const };
+    const plain = await mount(<Parts parts={[strainer]} t={createTranslator('en')} language="en" />);
+    expect(texts(plain, '.part-name')).toEqual(['Dock strainer']);
+    const tray = await mount(<Parts parts={[strainer]} tray t={createTranslator('en')} language="en" />);
+    expect(texts(tray, '.part-name')).toEqual(['Cleaning tray']);
+  });
+
   it('speak Polish', async () => {
     const root = await parts(ALL, 'pl');
     expect(title(root)).toBe('Części');

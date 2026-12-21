@@ -140,14 +140,32 @@ const PART_ICONS: Record<PartKey, IconName> = {
   strainer: 'strainer',
 };
 
+/** What an overdue part asks for: the sensors and the strainer (or tray) are cleaned, the others replaced. */
+const CLEANED: readonly PartKey[] = ['sensor', 'strainer'];
+
 /**
  * A part as the maintenance screen of the Roborock app shows it: its icon, its
  * name with the hours used of its life below, the share left (or that it is due)
  * on the right, then the bar. In a unit that is not one of a time, Home
  * Assistant's words of the time left instead.
  */
-export function PartRow({ part, t, language }: { part: Part; t: Translate; language: string }) {
-  const left = part.overdue ? t('part.replace') : part.percent === null ? null : formatPercent(part.percent);
+export function PartRow({
+  part,
+  t,
+  language,
+  tray = false,
+}: {
+  part: Part;
+  t: Translate;
+  language: string;
+  /** The dock has a cleaning tray, which the strainer is called then. */
+  tray?: boolean;
+}) {
+  const left = part.overdue
+    ? t(CLEANED.includes(part.key) ? 'part.clean' : 'part.replace')
+    : part.percent === null
+      ? null
+      : formatPercent(part.percent);
   const detail =
     part.used !== null
       ? t('part.used_of', {
@@ -161,7 +179,7 @@ export function PartRow({ part, t, language }: { part: Part; t: Translate; langu
     <li class={part.overdue ? 'part due' : 'part'}>
       <Icon name={PART_ICONS[part.key]} size={20} />
       <span class="part-text">
-        <span class="part-name">{t(PART_NAMES[part.key])}</span>
+        <span class="part-name">{t(tray && part.key === 'strainer' ? 'part.tray' : PART_NAMES[part.key])}</span>
         {detail !== null && <span class="part-used">{detail}</span>}
       </span>
       {left !== null && <span class={part.overdue ? 'part-left replace' : 'part-left'}>{left}</span>}

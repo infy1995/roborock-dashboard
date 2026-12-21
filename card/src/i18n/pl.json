@@ -490,6 +490,8 @@
   "part.strainer": "Sitko stacji",
   "part.used_of": "zużycie {used} h z {life} h",
   "part.replace": "Do wymiany",
+  "part.clean": "Wyczyść",
+  "part.tray": "Taca czyszcząca",
   "controls.title": "Sprzątanie",
   "controls.clean": "Sprzątaj: cały dom",
   "controls.clean_map": "Sprzątaj: cały dom, {map}",

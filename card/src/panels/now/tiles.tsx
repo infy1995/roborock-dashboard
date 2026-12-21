@@ -114,7 +114,18 @@ export const partsToShow = (parts: readonly Part[]) =>
   parts.filter((part) => part.overdue || part.text !== null || part.left !== null);
 
 /** The parts of the vacuum and its dock, while it rests and while it cleans. */
-export function Parts({ parts, t, language }: { parts: readonly Part[]; t: Translate; language: string }) {
+export function Parts({
+  parts,
+  t,
+  language,
+  tray = false,
+}: {
+  parts: readonly Part[];
+  t: Translate;
+  language: string;
+  /** The dock has a cleaning tray (the live push's `dock_tray`). */
+  tray?: boolean;
+}) {
   const shown = partsToShow(parts);
   if (shown.length === 0) {
     return null;
@@ -123,7 +134,7 @@ export function Parts({ parts, t, language }: { parts: readonly Part[]; t: Trans
     <Section class="parts part-parts" icon="parts" title={t('tiles.parts')}>
       <ul>
         {shown.map((part) => (
-          <PartRow key={part.key} part={part} t={t} language={language} />
+          <PartRow key={part.key} part={part} t={t} language={language} tray={tray} />
         ))}
       </ul>
     </Section>

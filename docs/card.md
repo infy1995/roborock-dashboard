@@ -463,7 +463,9 @@ Dock has buttons for dock actions (see [Controls](#controls)).
   below the name the hours used of its life, for example "used 18 h of
   150 h", and a thin bar of what is left. The dock's brush and strainer count uses instead of hours: their
   share left and the bar. A part past its life reads "Replace", with an empty
-  bar. A time in a unit the card does not know is shown as Home Assistant words
+  bar; for the sensors and the strainer it reads "Clean", as in the app. On a
+  dock with a cleaning tray (the Saros 10R's has one) the strainer is called
+  "Cleaning tray". A time in a unit the card does not know is shown as Home Assistant words
   it, without a share. Parts and the totals stay while the vacuum cleans.
 - A value that Home Assistant does not have (no such entity on your vacuum, or
   one that is disabled, unavailable or unknown) is left out, and so is a section

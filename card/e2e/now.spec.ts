@@ -40,7 +40,7 @@ async function expectParts(card: Locator) {
     'Dock brush',
     'Dock strainer',
   ]);
-  await expect(parts.locator('.part-left')).toHaveText(['72%', '64%', '41%', 'Replace', '78%', '57%']);
+  await expect(parts.locator('.part-left')).toHaveText(['72%', '64%', '41%', 'Clean', '78%', '57%']);
   await expect(async () => {
     const level = await parts.evaluateAll((rows) =>
       rows.map((row) => {
