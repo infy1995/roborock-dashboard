@@ -4,7 +4,8 @@ python-roborock module.
 
 Must not import anything from Home Assistant. The map file parser is read for
 the rooms of the current map (``map_rooms``) and the rooms of its task
-(``read_selected_rooms``) only.
+(``read_selected_rooms``), and cut into the layers kept of a past clean
+(``cut_layers``).
 """
 
 from .blob import create_blob_response_decoder
@@ -54,6 +55,7 @@ from .map_file import (
     MapFileParseError,
     split_map_file,
 )
+from .map_layers import LAYER_BLOCKS, LAYERS_VERSION, cut_layers, has_dirt, read_layers
 from .map_rooms import (
     ROOM_LETTERS,
     MapFrame,
@@ -65,6 +67,7 @@ from .map_rooms import (
     map_rooms,
     read_map_rooms,
     read_selected_rooms,
+    room_cells,
 )
 from .models import CleanTimeline, CleanTimelineEvent, TimelinePage
 from .obstacles import (
@@ -83,6 +86,8 @@ from .past_map import PastMap, PastMapUnavailable, past_map_from_content
 from .record import CleanRecordDetail, CleanRecordParseError, parse_record_response
 
 __all__ = [
+    "LAYERS_VERSION",
+    "LAYER_BLOCKS",
     "MAX_BLOCKS",
     "MAX_GRID_CELLS",
     "MAX_MAP_BYTES",
@@ -132,10 +137,12 @@ __all__ = [
     "cell_letters",
     "classify_cell",
     "create_blob_response_decoder",
+    "cut_layers",
     "decode_map",
     "event_to_raw",
     "floor_material",
     "frame_of",
+    "has_dirt",
     "is_rotated_map",
     "map_obstacles",
     "map_rooms",
@@ -146,8 +153,10 @@ __all__ = [
     "parse_timeline_page",
     "past_map_from_content",
     "photo_uid",
+    "read_layers",
     "read_map_rooms",
     "read_selected_rooms",
+    "room_cells",
     "room_of",
     "split_map_file",
     "to_cells",

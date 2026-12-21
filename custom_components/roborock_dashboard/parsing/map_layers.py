@@ -1,0 +1,80 @@
+"""The layers of a past clean's map: some blocks of its map file, kept as they came.
+
+A layer file is a map file of its own: a new 20-byte header and only the blocks
+of ``LAYER_BLOCKS``, byte for byte, in file order. It holds the route and the
+dirt of a clean beside the picture kept of it, never an obstacle or a photo.
+
+Nothing here logs or echoes the bytes of a map.
+"""
+
+from typing import Final
+
+from .map_blocks import BlockType
+from .map_file import MapFile, MapFileParseError, split_map_file
+
+# The charger, the grid, the path, the clean zones, the selected rooms, the
+# carpet and dirt flags, the mop path flags and the dirt rectangles.
+LAYER_BLOCKS: Final = frozenset({1, 2, 3, 6, 11, 17, 18, 42})
+# The version of what a layer file holds; it is part of the file's name.
+LAYERS_VERSION: Final = 1
+
+_MAGIC = b"rr"
+# The fixed file header: magic, header length, body length, major, minor,
+# index and sequence.
+_HEADER_SIZE = 20
+# The bits of a carpet flag (block 17) that mark dirt the robot saw, and the
+# flag values without either (deleted to see whether any other is left).
+_DIRT_BITS = 0x02 | 0x04
+_WITHOUT_DIRT = bytes(value for value in range(256) if not value & _DIRT_BITS)
+
+
+def cut_layers(data: bytes) -> bytes:
+    """Return the layer file of a map file's bytes.
+
+    ``b""`` when none of the blocks is there (checked, no data). Raises
+    ``MapFileParseError`` for an unreadable file. Of the source header only its
+    major, minor, index and sequence are taken; a damaged tail is left out with
+    the blocks after the damage.
+    """
+    source = split_map_file(data)
+    body = b"".join(
+        block.header + block.payload
+        for block in source.blocks
+        if block.type in LAYER_BLOCKS
+    )
+    if not body:
+        return b""
+    return b"".join(
+        (
+            _MAGIC,
+            _HEADER_SIZE.to_bytes(2, "little"),
+            len(body).to_bytes(4, "little"),
+            source.major.to_bytes(2, "little"),
+            source.minor.to_bytes(2, "little"),
+            source.index.to_bytes(4, "little"),
+            source.sequence.to_bytes(4, "little"),
+            body,
+        )
+    )
+
+
+def read_layers(data: bytes) -> MapFile | None:
+    """Return the blocks of a (decompressed) layer file.
+
+    ``None`` for no data (``b""``) or a file that cannot be read.
+    """
+    if not data:
+        return None
+    try:
+        return split_map_file(data)
+    except MapFileParseError:
+        return None
+
+
+def has_dirt(layers: MapFile) -> bool:
+    """Whether the robot marked dirt on some cell (bit 2 or 4 of block 17).
+
+    Without block 17 there is no data, which is never read as a clean floor.
+    """
+    block = layers.find(BlockType.CARPET_FLAGS)
+    return block is not None and bool(block.payload.translate(None, _WITHOUT_DIRT))
