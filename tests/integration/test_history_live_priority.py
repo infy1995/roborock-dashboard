@@ -60,6 +60,7 @@ class Robot:
 
     supports_history = True
     supports_past_maps = False
+    dock_has_tray = False
     supports_dust_count = False
     supports_live = True
 

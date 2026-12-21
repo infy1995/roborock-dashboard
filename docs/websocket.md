@@ -88,6 +88,7 @@ request of this vacuum finds that the library cannot ask for photos (for
 | `clean_open` | boolean | Whether core reports a clean that is not finished, also while the robot recharges on its dock or is in an error: core's `vacuum.start` then continues it, except a clean of a kind the library does not name (a map build), for which core sends a plain start. Unlike `active`, it stays false for a clean that only the robot's state or a room start of the card shows so far. |
 | `returning` | boolean | Whether core reports that the robot is on its way back to the dock (also when it stopped there in an error): core's `vacuum.start` then sends it to the dock instead of cleaning. |
 | `unknown_errors` | list of strings | Whose current error has a code the library does not know: `vacuum`, `dock`, both or none (empty). Core's error sensors read `unknown` then, as they do before the first status, when this list is empty. |
+| `dock_tray` | boolean | Whether the dock has a cleaning tray (the library's features of the dock; false until it knows the dock). The card names the dock strainer a cleaning tray then. Missing in an older integration: false. |
 | `events` | list | The steps of the timeline, in the order the robot sends them. |
 | `cleaning` | object or null | The cleaning settings as the Roborock app offers them, see [below](#cleaning-settings); null until core reports the robot's suction. |
 
@@ -190,6 +191,9 @@ which the event keeps; a
   "clean_type": "all_zone",
   "finish_reason": "finished_cleaning",
   "error": 0,
+  "raw_start_type": 2,
+  "raw_clean_type": 1,
+  "raw_finish_reason": 52,
   "result": "completed"
 }
 ```
@@ -225,7 +229,7 @@ null):
 | Fields | Meaning |
 | --- | --- |
 | `complete` | 1 if the record marks the clean as complete. |
-| `raw_start_type`, `raw_clean_type`, `raw_finish_reason` | The codes behind the three names, also for a code that reads `unknown`. |
+| `raw_start_type`, `raw_clean_type`, `raw_finish_reason` | The codes behind the three names, also for a code that reads `unknown`. In a summary too. |
 | `area_ids` | A list of integers the record carries under this name, or null. |
 | `dust_count_supported` | True if `dust_collection_status` is the number of dust emptyings on this vacuum; otherwise a value above 0 only means that the dust bin was emptied. Read from the vacuum's features when asked, without a request; not part of the stored record. |
 | `avoid_count`, `wash_count`, `wash_time`, `clean_mop`, `dust_collection_status`, `map_flag`, `manual_replenish`, `dirty_replenish`, `is_replenish`, `has_omission`, `task_id`, `extra_time`, `sub_source` | Further values of the record, passed on without interpretation. |

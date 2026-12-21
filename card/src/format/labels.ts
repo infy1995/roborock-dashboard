@@ -117,9 +117,24 @@ export function stateLabel(
   return { text: capitalize(stateText), work: false };
 }
 
+/** The codes 100 to 110 of the robot share one text. */
+const INTERNAL_ERRORS = { first: 100, last: 110 };
+
+/**
+ * The name of an error code. The key of a code is the library's name for it,
+ * but some of the library's names are wrong: the English texts follow the
+ * Roborock app (compared with the app plugin), not the names; the Polish ones
+ * say the same naturally. A code the library lacks has
+ * a text of its own under `error_code.<code>`; any other reads "Robot error".
+ */
 export function errorName(code: number, t: Translate): string {
   const key = `error.${ERROR_NAMES[String(code)]}`;
-  return hasMessage(key) ? t(key) : t('step.robot_error', { code });
+  if (hasMessage(key)) return t(key);
+  const own =
+    code >= INTERNAL_ERRORS.first && code <= INTERNAL_ERRORS.last
+      ? 'error_code.internal'
+      : `error_code.${code}`;
+  return hasMessage(own) ? t(own) : t('step.robot_error', { code });
 }
 
 /** The error of a clean record; 0 reads as none. */
@@ -129,7 +144,8 @@ export function formatError(error: number | null, t: Translate): string {
 
 /**
  * The name of a start type, clean type or finish reason of a clean. For one
- * that reads `unknown` the robot's code is added, where the record has it.
+ * that reads `unknown` the robot's code names it, where the card has a text for
+ * that code, else the code is added; where the record has one.
  */
 export function typeName(
   group: 'start_type' | 'clean_type' | 'finish_reason',
@@ -141,7 +157,9 @@ export function typeName(
     return DASH;
   }
   if (name === 'unknown' && code !== null) {
-    return t('format.unknown_code', { code });
+    // A code the library lacks may have a text of the card's own.
+    const own = `${group}_code.${code}`;
+    return hasMessage(own) ? t(own) : t('format.unknown_code', { code });
   }
   const key = `${group}.${name}`;
   if (hasMessage(key)) {

@@ -205,7 +205,7 @@ describe('history list', () => {
     expect(days(root)).toEqual([...new Set(fixture.records.map(day))]);
     expect(rows(root).map((row) => texts(row, 'time, .record-line'))).toEqual([
       [formatTime(completed.begin), '25 m² in 15 min', 'Button on the robot'],
-      [formatTime(interrupted.begin), '10 m² in 7 min', 'Unknown'],
+      [formatTime(interrupted.begin), '10 m² in 7 min', 'Unknown (999)'],
       [formatTime(empty.begin), '– in –', '–'],
     ]);
   });
@@ -223,7 +223,7 @@ describe('history list', () => {
     expect(root.textContent).not.toContain('Completed');
     expect(rows(root).map((row) => row.getAttribute('aria-label'))).toEqual([
       `${formatTime(completed.begin)}, 25 m² in 15 min, Button on the robot, Completed`,
-      `${formatTime(interrupted.begin)}, 10 m² in 7 min, Unknown, Interrupted`,
+      `${formatTime(interrupted.begin)}, 10 m² in 7 min, Unknown (999), Interrupted`,
       `${formatTime(empty.begin)}, – in –, –, Interrupted`,
     ]);
   });
@@ -238,6 +238,13 @@ describe('history list', () => {
   it('keeps a start type it has no text for readable', async () => {
     const { root } = await show({ history: page([{ ...completed, start_type: 'door_bell' }]) });
     expect(texts(root, '.record .secondary')).toEqual(['Door bell']);
+  });
+
+  it('names a start type from its code when the library has no name for it', async () => {
+    const routine = { ...completed, start_type: 'unknown', raw_start_type: 823 };
+    const old = { ...completed, record_id: 7, start_type: 'unknown', raw_start_type: undefined };
+    const { root } = await show({ history: page([routine, old]) });
+    expect(texts(root, '.record .secondary')).toEqual(['Routine', 'Unknown']);
   });
 
   it('puts a clean without a begin last, under a dash', async () => {
@@ -306,7 +313,7 @@ describe('history list', () => {
     const history = { ...page(fixture.records, { total: 40 }), moreError: 'unavailable' };
     const { root } = await show({ history }, {}, 'pl');
     expect(rows(root)[1].getAttribute('aria-label')).toBe(
-      `${formatTime(interrupted.begin)}, 10 m² w 7 min, Nieznane, Przerwane`,
+      `${formatTime(interrupted.begin)}, 10 m² w 7 min, Nieznane (999), Przerwane`,
     );
     expect(root.textContent).toContain(
       'Nie udało się wczytać starszych sprzątań. Ta lista może być nieaktualna.',

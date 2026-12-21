@@ -332,7 +332,10 @@ vacuum and an error of the dock. Errors are worded by the card, in the
 card's language, as in History ("Vacuum: Main brush jammed"); an error the
 card has no name for shows Home Assistant's words. A code that the
 integration does not know says "Unknown error. Check it in the Roborock app."
-(or "Unknown dock error. …"). When the dock's error says the same as a tank
+(or "Unknown dock error. …"). A code that the library lacks but the Roborock app
+names (for example 46 or 57) has its name in History and in the timeline, but on
+Now it reads "Unknown error", as core gives no number there. When the dock's
+error says the same as a tank
 warning, it is shown once. Without a warning nothing takes their place, and a
 warning that comes or goes changes nothing else: the map keeps its zoom and the
 steps stay open.
@@ -460,7 +463,9 @@ Dock has buttons for dock actions (see [Controls](#controls)).
   below the name the hours used of its life, for example "used 18 h of
   150 h", and a thin bar of what is left. The dock's brush and strainer count uses instead of hours: their
   share left and the bar. A part past its life reads "Replace", with an empty
-  bar. A time in a unit the card does not know is shown as Home Assistant words
+  bar; for the sensors and the strainer it reads "Clean", as in the app. On a
+  dock with a cleaning tray, going by the library's description of the dock
+  type, the strainer is called "Cleaning tray". A time in a unit the card does not know is shown as Home Assistant words
   it, without a share. Parts and the totals stay while the vacuum cleans.
 - A value that Home Assistant does not have (no such entity on your vacuum, or
   one that is disabled, unavailable or unknown) is left out, and so is a section

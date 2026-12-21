@@ -73,12 +73,20 @@ describe('the parts', () => {
     expect(root.querySelector('.parts')!.classList.contains('part-parts')).toBe(true);
   });
 
+  it('name the strainer a tray when the dock has one', async () => {
+    const strainer = { ...ALL.parts[0], key: 'strainer' as const };
+    const plain = await mount(<Parts parts={[strainer]} t={createTranslator('en')} language="en" />);
+    expect(texts(plain, '.part-name')).toEqual(['Dock strainer']);
+    const tray = await mount(<Parts parts={[strainer]} tray t={createTranslator('en')} language="en" />);
+    expect(texts(tray, '.part-name')).toEqual(['Cleaning tray']);
+  });
+
   it('speak Polish', async () => {
     const root = await parts(ALL, 'pl');
     expect(title(root)).toBe('Części');
     expect(rows(root).map((row) => row.slice(1, 3))).toEqual([
       ['Filtrzużycie 1234 h z 150 h', '93%'],
-      ['Szczotka bocznazużycie 210 h z 200 h', 'Do wymiany'],
+      ['Szczotka bocznazużycie 210 h z 200 h', 'Wymień'],
       ['Szczotka stacji', '71%'],
       ['Czujnikizostało 3 weeks'],
     ]);

@@ -77,6 +77,7 @@ class Source:
 
     supports_history = False
     supports_past_maps = False
+    dock_has_tray = False
     supports_live = True
 
     def __init__(self) -> None:

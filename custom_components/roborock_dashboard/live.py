@@ -49,6 +49,9 @@ class LiveClean:
     returning: bool = False
     # Whose error the library does not know: ``vacuum``, ``dock``, in this order.
     unknown_errors: tuple[str, ...] = ()
+    # Whether the dock has a cleaning tray (the library's dock features): the
+    # card then calls the dock strainer the tray.
+    dock_tray: bool = False
     # The cleaning settings as the card shows them, once core read the status.
     cleaning: CleaningSettings | None = None
 

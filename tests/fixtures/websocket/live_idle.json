@@ -18,6 +18,7 @@
   "task_rooms": null,
   "clean_open": false,
   "returning": false,
+  "dock_tray": false,
   "unknown_errors": [],
   "events": [],
   "cleaning": {

@@ -354,8 +354,10 @@ Checking) and does not renumber this rule as 6. -->
   both. States of the vacuum are worded by Home Assistant, errors by the card
   (`error.*`, `dock_error.*`; Home Assistant's words only for a name the card
   lacks).
-- Plain wording: short, the words of the Roborock app where it has one, no codes
-  except with an error.
+- Plain wording: short, no codes except with an error. The English texts use the
+  words of the Roborock app where it has one; the Polish ones say the same
+  naturally and clearly (what the thing is, what happened), without copying the
+  app's translation.
 - A value the robot or Home Assistant did not report is a dash, never 0; an
   unknown code or step shows its number.
 

@@ -60,6 +60,8 @@ export interface LivePayload {
   returning?: boolean;
   /** Whose error has a code the library does not know. Missing in an older integration: none. */
   unknown_errors?: ('vacuum' | 'dock')[];
+  /** Whether the dock has a cleaning tray (it replaces the strainer). Missing in an older integration: false. */
+  dock_tray?: boolean;
   /**
    * The cleaning settings as the Roborock app offers them; null until core
    * reports the robot's suction. Missing in an older integration.
@@ -233,6 +235,10 @@ export interface RecordSummary {
   start_type: string | null;
   clean_type: string | null;
   finish_reason: string | null;
+  /** The codes behind the three names; missing in a record of an older integration. */
+  raw_start_type?: number | null;
+  raw_clean_type?: number | null;
+  raw_finish_reason?: number | null;
   error: number | null;
   result: 'completed' | 'interrupted';
 }

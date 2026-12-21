@@ -319,6 +319,7 @@ def live_payload(live: LiveClean, photos_tab: bool) -> dict[str, Any]:
         "clean_open": live.clean_open,
         "returning": live.returning,
         "unknown_errors": list(live.unknown_errors),
+        "dock_tray": live.dock_tray,
         "events": events_payload(live.timeline.events),
         "cleaning": cleaning_payload(live.cleaning),
     }

@@ -56,6 +56,9 @@ class HistoryEntry:
             "clean_type": _name(record.clean_type),
             "finish_reason": _name(record.finish_reason),
             "error": record.error,
+            "raw_start_type": record.raw_start_type,
+            "raw_clean_type": record.raw_clean_type,
+            "raw_finish_reason": record.raw_finish_reason,
         }
 
 
