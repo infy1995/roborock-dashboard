@@ -13,13 +13,13 @@
 # tests. The release in the URL must equal the plugin's; set it by hand in the
 # same PR as a plugin bump. The long form `--constraint` is deliberate: Dependabot
 # would look for a `-c` URL as a file of the repository and fail.
---constraint https://raw.githubusercontent.com/home-assistant/core/2026.12.2/homeassistant/package_constraints.txt
-pytest-homeassistant==2026.12.2
+--constraint https://raw.githubusercontent.com/home-assistant/core/2026.12.3/homeassistant/package_constraints.txt
+pytest-homeassistant==2026.12.3
 # For the simulated vacuum (tests/sim): roborock.testing imports aioresponses
 # (its fake cloud, which we do not use). Dependabot's python group bumps it;
 # test_ha_pins.py ignores it.
 aioresponses==0.7.9
-mypy==2.4.1
+mypy==2.5.0
 pre-commit==4.7.0
 pytest-cov==7.1.0
 # For the simulated vacuum (tests/sim): a wall-clock limit on its tests, whose
@@ -27,4 +27,4 @@ pytest-cov==7.1.0
 # it.
 pytest-timeout==2.4.0
 python-roborock==7.26.1
-ruff==0.17.7
+ruff==0.17.8
