@@ -29,11 +29,10 @@ updates:
       # pytest-homeassistant requires in its roborock manifest, because the
       # integration runs on core's copy of the library. Dependabot never bumps
       # it: when it bumps pytest-homeassistant, tests/repo/test_ha_pins.py fails
-      # until python-roborock (and the image tag in dev/compose.yaml) is set by
-      # hand in the same pull request to the version the failing test names.
+      # until python-roborock, the release in the `--constraint` URL of
+      # requirements_test.txt and the image tag in dev/compose.yaml are set by
+      # hand in the same pull request to what the failing test names.
       - dependency-name: python-roborock
-      # Same for habluetooth: the version core's bluetooth manifest requires.
-      - dependency-name: habluetooth
 
   # The image of the development Home Assistant in dev/compose.yaml, in a pull
   # request of its own. Sharing one with pytest-homeassistant would mean moving

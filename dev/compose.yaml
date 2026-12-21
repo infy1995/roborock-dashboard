@@ -1,7 +1,7 @@
 # Development Home Assistant. See dev/README.md.
 # The image tag matches the Home Assistant release pinned (through
-# pytest-homeassistant) in requirements_test.txt; tests/repo/test_ha_pins.py
-# checks it.
+# pytest-homeassistant) and in the --constraint line of requirements_test.txt;
+# tests/repo/test_ha_pins.py checks it.
 services:
   homeassistant:
     image: ghcr.io/home-assistant/home-assistant:2026.12.2

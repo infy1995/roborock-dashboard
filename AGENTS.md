@@ -285,8 +285,9 @@ state of a board says so (FRONTEND rule 10).
   change breaks the integration, or it needs something only a newer release has,
   raise the minimum instead of adding a compatibility workaround: move
   `hacs.json`, the README requirement and the pins in `requirements_test.txt`
-  and `dev/compose.yaml` together (`python-roborock` is the version that
-  release's core roborock manifest requires), remove old workarounds, and say in
+  (with its `--constraint` line, Home Assistant's package constraints of the
+  same release) and `dev/compose.yaml` together (`python-roborock` is the
+  version that release's core roborock manifest requires), remove old workarounds, and say in
   the changelog which version older installations stay on.
 - The copy of the Roborock app's setting rules in `parsing/clean_modes.py` (the
   modes, the options per mode, the command each model takes) is the one
