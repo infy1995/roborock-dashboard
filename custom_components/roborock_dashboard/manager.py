@@ -122,8 +122,8 @@ class _HeldCode:
     """A code a control set, until core shows what the robot has.
 
     ``before``: core's code just before the command. ``updates``: core's
-    successful updates since. ``unsure``: a later command of the setting got no
-    answer, so the robot may have this code or another.
+    successful updates since the last control. ``unsure``: a later command of the
+    setting got no answer, so the robot may have this code or another.
     """
 
     sent: int
@@ -746,6 +746,10 @@ class VacuumManager:
         shown = list(self._shown_values())
         core = cleaning_values(self.coordinator.properties_api.status)
         features = self._clean_mode_features()
+        for held in self._held.values():
+            # The read-back comes after this control now: core may not have read
+            # what the ones before it set (a route is never pushed).
+            held.updates = 0
         taken: list[str] = []
         newer: list[str] = []
         for key, code in sent.items():

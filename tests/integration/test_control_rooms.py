@@ -661,23 +661,6 @@ async def test_our_answer_ends_what_is_not_sure(docked: Setup) -> None:
     assert await send(docked) == ControlResult("ok")
 
 
-async def test_a_later_control_does_not_keep_an_older_value_longer(
-    docked: Setup,
-) -> None:
-    """Each setting counts core's updates since its own command."""
-    await docked.poll(DOCKED | CUSTOM)
-    assert await send_mode(docked, "vac_and_mop") == "ok"
-    await docked.poll(DOCKED | CUSTOM, seconds=0)
-    later(docked)
-    data = {"setting": "fan", "option": "102"}
-    assert await send(docked, data, "set_setting") == ControlResult("ok")
-    # The second update since the mode, the first since the suction.
-    await docked.poll(DOCKED | CUSTOM, seconds=0)
-    later(docked)
-
-    assert await send(docked) == ControlResult("refused", "custom_per_room")
-
-
 @QUICK
 async def test_the_state_of_the_robot_is_core_s_after_a_control(
     docked: Setup, monkeypatch: pytest.MonkeyPatch, seconds: float

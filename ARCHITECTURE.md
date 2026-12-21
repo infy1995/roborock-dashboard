@@ -327,7 +327,10 @@ elsewhere before core showed ours, cannot be told from core's old value, so unti
 the hold ends the control goes by the code we sent, as the card shows; and two
 pushes can end the hold before core reads the route, which the robot never
 pushes, so that a room clean right after leaving custom may still be refused
-(nothing wrong is sent).
+(nothing wrong is sent), while right after entering custom one may start in it.
+A chain of controls keeps a held value longer, as each starts the count again.
+A custom mode button whose answer is missing is not remembered: rooms may start
+in custom until core shows it.
 
 The card's settings (`_cleaning`) show their own copy (`_shown_codes`, display
 only): the codes of our answer or of core's last successful update, whichever
@@ -336,7 +339,7 @@ their codes there at once (`note_sent_values`, then the sequence, then one
 `refresh_cleaning`, so one push carries the final state), each held per
 setting (`_held`) until our next answer, until core shows a new code of that
 setting (an old water level, below, is none, except after the water was turned
-off), or at the second successful core update after the send of that setting
+off), or at the second successful core update after the send
 (`HELD_CORE_UPDATES`: the robot's push of another setting comes first, the next
 is normally core's read-back, which HA's debouncer may delay up to 10 s; a count
 of updates, not a timer, so a value the robot did not take never sticks, also

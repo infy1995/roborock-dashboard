@@ -1898,7 +1898,23 @@ async def test_a_value_set_back_in_the_app_shows_after_core_s_read_back(
     assert rows_shown(saros)["fan"] == 104
 
 
-async def test_each_setting_counts_core_s_updates_since_its_own_command(
+async def test_a_route_is_still_known_after_two_changes_of_the_suction(
+    saros: Setup,
+) -> None:
+    """The robot pushes each suction, never the route: core has not read it yet."""
+    assert await send(saros, "route", "304") == ControlResult("ok")
+    for fan in (102, 103):
+        later(saros)
+        assert await send(saros, "fan", str(fan)) == ControlResult("ok")
+        await saros.poll(VAC_AND_MOP | {"fan_power": fan}, seconds=0)
+    later(saros)
+
+    assert rows_shown(saros)["route"] == 304
+    assert await send(saros, "mode", "vac_and_mop") == ControlResult("ok")
+    assert saros.robot.sent[-1] == motor(103, 225, 304)
+
+
+async def test_a_second_control_starts_the_count_of_core_updates_again(
     saros: Setup,
 ) -> None:
     await saros.poll(VAC_AND_MOP | {"water_box_mode": 235}, seconds=0)
@@ -1907,6 +1923,6 @@ async def test_each_setting_counts_core_s_updates_since_its_own_command(
     later(saros)
     assert await send(saros, "fan", "102") == ControlResult("ok")
 
-    # The second update since the route, the first since the suction.
+    # The push after the second control: both values just set stay.
     await saros.poll(VAC_AND_MOP | {"water_box_mode": 202}, seconds=0)
-    assert (rows_shown(saros)["fan"], rows_shown(saros)["route"]) == (102, 300)
+    assert (rows_shown(saros)["fan"], rows_shown(saros)["route"]) == (102, 304)
