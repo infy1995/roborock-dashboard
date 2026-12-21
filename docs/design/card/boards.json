@@ -174,7 +174,16 @@
       "width": 1440,
       "height": null,
       "stage": "later",
-      "later": "Built: the buttons (Clean, Pause, Resume, To the dock, End and go to the dock) in every state, pending, the notice and controls: false, and the settings rows (a setting pending, dimmed in an error). Not built: What to clean and the station buttons (later stages).",
+      "later": "Built: the buttons (Clean, Pause, Resume, To the dock, End and go to the dock) in every state, pending, the notice and controls: false, and the settings rows (a setting pending, dimmed in an error). Not built: What to clean and the station buttons (later stages). Proposed, to be approved by the owner and not built: the unfinished clean (Resume instead of Clean: whole home while docked), Resume and Clean in an error, the unknown error and the offline note.",
+      "demo": null
+    },
+    {
+      "file": "now-unfinished-phone.html",
+      "title": "Now, an unfinished clean and an error, phone",
+      "width": 860,
+      "height": null,
+      "screens": "Two phone screens of 390 px: docked and recharging with a clean still open, and an error with a clean open.",
+      "stage": "redesign",
       "demo": null
     },
     {

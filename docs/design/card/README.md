@@ -98,7 +98,11 @@ wash the mop", "Attaching the mop" or "Detaching the mop", in the primary tone
 as cleaning is. Docked with core's mop drying switch on, it reads "Docked ·
 drying", in the quiet tone with the green dot (every `now-docked-*` board,
 which draws the mop drying). Any other state keeps Home Assistant's words
-("Docked", "Charging"), as does a dock state the card does not know. One
+("Docked", "Charging"), as does a dock state the card does not know, except
+that a vacuum on its dock with a clean still open (it recharges in the middle
+of the clean) says "Charging · clean unfinished"
+(`now-controls-states-wide`, `now-unfinished-phone`): a proposal that the
+owner has still to approve. One
 function gives the label to the pill and to "This clean" (rule 12 of
 [FRONTEND.md](../../../FRONTEND.md)). The settings boards
 (`now-settings-sheet-phone`) draw a docked robot that does not dry, while the
@@ -117,6 +121,9 @@ rather than going away, because it is the subject of the share and the bar
 next to it (a bare "66%" would not say of what), and the same words in the
 pill and the headline cannot contradict each other. The pill stays the short
 current state on every tab; the steps of the clean stay in the timeline.
+An unfinished clean (docked, recharging, the clean still open) has the same
+words in both, "Charging · clean unfinished", with the share, the bar, the area
+and the time as when paused (`now-unfinished-phone`, proposed).
 No phone board draws this state: the phone has the same pill, which wraps
 onto a line of its own where it is long, and the same headline, which wraps.
 
@@ -159,7 +166,12 @@ redraws a board only for a state it adds.
   While a clean runs or is paused, What to clean is hidden, the rows stay as
   they are when docked (nothing locks during a clean, as in the Roborock app),
   Pause or Resume stands where Clean stood and "End and go to the dock" where
-  To the dock stood.
+  To the dock stood. A clean that is still open while the vacuum recharges on
+  its dock (`now-controls-states-wide`, proposed) has no What to clean either:
+  Resume (the tap continues that clean, so Clean: whole home is not offered)
+  stands where Clean stood, To the dock is disabled and a note under the buttons
+  says what Resume does; the Dock section has no station buttons while a clean is
+  open, and while the dock works Resume is disabled in Clean's place.
 - **A phone and a narrow card** (`now-docked-phone`, `now-docked-zones-phone`,
   `now-cleaning-phone`, `now-paused-phone`, `now-no-map-phone`,
   `now-cleaning-section-narrow`):
@@ -337,7 +349,12 @@ redraws a board only for a state it adds.
      other stages and are not part of this comparison.
 - **States** (`now-controls-states-wide`): what each state of the robot puts
   in these places, a pending button (Pause and To the dock, or End and go to
-  the dock, stay enabled), the notices, which stand in the warnings first in
+  the dock, stay enabled), an unfinished clean and the errors (proposed: in an
+  error Resume stays where a clean is open and Clean: whole home comes back where
+  none is, both with a note "Fix the problem first, then tap Resume." or "...
+  Clean.", the settings dimmed and no To the dock; an error the card has no
+  name for says "Unknown error. Check it in the Roborock app."; an offline
+  vacuum has no buttons and the note "The vacuum is offline."), the notices, which stand in the warnings first in
   List (rule 7 of [FRONTEND.md](../../../FRONTEND.md)), and the card option
   `controls: false`, which hides every control. No control asks a question
   first: each button names what it does.
@@ -392,6 +409,7 @@ guard.
 | [now-settings-wide](now-settings-wide.html) | Now, the settings choice, wide and medium | 1440 wide | none for the guard (a board of many states); compared by hand with `settings` (made: a vacuum like the Saros, Vac & Mop), panel, its rows opened one by one; the other states by choices there and `settings-unknown`, `settings-readonly`, `settings-fails` (during a clean); the running rows `settings-cleaning` (the recorded clean, whose simulated vacuum has its own settings) | now |
 | [now-zones-fullscreen-phone](now-zones-fullscreen-phone.html) | Zones, full screen on a phone | 390×844 | `long-clean`, card: Zones, Edit zones, Add zone twice | now |
 | [now-controls-states-wide](now-controls-states-wide.html) | Now, the states of the controls | 1440 wide | none | later |
+| [now-unfinished-phone](now-unfinished-phone.html) | Now, an unfinished clean and an error, phone | 860 wide (two screens of 390) | none for the guard (a board of two screens); proposed, the card does not show it | redesign |
 | [now-rooms-states-wide](now-rooms-states-wide.html) | Now, choosing rooms | 1440 wide | none | now |
 | [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | now |
 | [history-wide-cramped](history-wide-cramped.html) | History, three columns in a low window | 1440×644 | `past-map`, panel, History tab (a window 700 px high) | now |
