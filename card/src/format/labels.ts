@@ -122,8 +122,9 @@ const INTERNAL_ERRORS = { first: 100, last: 110 };
 
 /**
  * The name of an error code. The key of a code is the library's name for it,
- * but some of the library's names are wrong: the texts follow the Roborock app
- * (compared with the app plugin), not the names. A code the library lacks has
+ * but some of the library's names are wrong: the English texts follow the
+ * Roborock app (compared with the app plugin), not the names; the Polish ones
+ * say the same naturally. A code the library lacks has
  * a text of its own under `error_code.<code>`; any other reads "Robot error".
  */
 export function errorName(code: number, t: Translate): string {
