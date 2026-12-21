@@ -364,7 +364,7 @@ redraws a board only for a state it adds.
   and go to the dock), "Docked · clean unfinished" (the robot full or not
   reporting that it charges) and an unknown error of the dock ("Unknown dock
   error. Check it in the Roborock app."). An error is worded by the card
-  ("Vacuum: Main brush jammed"), a state by Home Assistant.
+  ("Vacuum: Main brush jammed"; in Polish without "Robot: "), a state by Home Assistant.
 
 - In total (cleans, area and time of all cleans): no longer on Now; it stands
   at the top of History's List, above the list of cleans, and stays in view

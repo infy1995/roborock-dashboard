@@ -332,7 +332,9 @@ Warnings come first: at the top of the list, and at the top of the page on a
 phone. They are: not enough clean
 water, the clean water tank empty, the dirty water tank full, an error of the
 vacuum and an error of the dock. Errors are worded by the card, in the
-card's language, as in History ("Vacuum: Main brush jammed"); an error the
+card's language, as in History ("Vacuum: Main brush jammed"; in Polish an error
+of the vacuum has no such word before it, as many names already begin with
+"Robot"); an error the
 card has no name for shows Home Assistant's words. A code that the
 integration does not know says "Unknown error. Check it in the Roborock app."
 (or "Unknown dock error. …"). A code that the library lacks but the Roborock app

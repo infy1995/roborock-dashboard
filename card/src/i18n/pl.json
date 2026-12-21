@@ -478,7 +478,7 @@
   "warning.water_shortage": "Za mało czystej wody",
   "warning.clean_water_empty": "Pusty zbiornik czystej wody",
   "warning.dirty_water_full": "Pełny zbiornik brudnej wody",
-  "warning.vacuum_error": "Robot: {error}",
+  "warning.vacuum_error": "{error}",
   "warning.dock_error": "Stacja: {error}",
   "warning.unknown_vacuum_error": "Nieznany błąd. Sprawdź go w aplikacji Roborock.",
   "warning.unknown_dock_error": "Nieznany błąd stacji. Sprawdź go w aplikacji Roborock.",

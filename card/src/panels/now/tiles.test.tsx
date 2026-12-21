@@ -323,9 +323,14 @@ describe('the warnings', () => {
     expect(icons.every((icon) => icon.getAttribute('width') === '20')).toBe(true);
   });
 
+  it('name only the dock in Polish: error names there begin with "Robot" already', async () => {
+    const root = await mount(warn([{ error: 'vacuum', text: 'Robot utknął' }, { error: 'dock', text: 'Zator' }], 'pl'));
+    expect(texts(root, '.now-warnings li')).toEqual(['Robot utknął', 'Stacja: Zator']);
+  });
+
   it('speak Polish, and never scroll on their own', async () => {
     const root = await mount(warn(ALL.warnings, 'pl'));
-    expect(texts(root, '.now-warnings li')).toEqual(['Pełny zbiornik brudnej wody', 'Robot: Wheels jammed']);
+    expect(texts(root, '.now-warnings li')).toEqual(['Pełny zbiornik brudnej wody', 'Wheels jammed']);
     const warnings = root.querySelector('.now-warnings')!;
     expect(['tabindex', 'role', 'aria-label'].map((name) => warnings.getAttribute(name))).toEqual([
       null,

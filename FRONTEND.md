@@ -151,7 +151,8 @@ does today.
    little towards its text), 16px of padding, 12px between its head and its
    content and between sections, its title 14px/500 in the primary text colour
    with its icon in the secondary one, and optionally a note (12px, secondary)
-   and an action at the right of the title. No own frames, no divider lines as
+   and an action at the right of the title. The title keeps its words whole; on
+   a narrow card the note wraps. No own frames, no divider lines as
    section borders, no own title styles, no frame inside a frame. The warnings
    are the one variant: a block without a head, in an opaque tint of the warning
    colour, one item per warning with its own icon (the warning triangle, or the
