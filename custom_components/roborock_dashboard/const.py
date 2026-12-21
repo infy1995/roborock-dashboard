@@ -133,3 +133,6 @@ SIGNAL_MANAGER_ADDED = f"{DOMAIN}_manager_added_{{}}"
 PAST_MAP_STORAGE_VERSION = 1
 # The largest picture of a past clean's map that is kept; a larger one is refused.
 PAST_MAP_MAX_BYTES = 2 * 1024 * 1024
+# The largest layer file of a past clean (after compression) that is kept; a
+# larger one is kept as a file without data, so that it is not asked again.
+LAYERS_MAX_BYTES = 2 * 1024 * 1024
