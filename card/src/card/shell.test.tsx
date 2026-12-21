@@ -20,6 +20,7 @@ import {
 } from '../testing/fake-hass';
 import { PANELS, type DashboardData, type PanelDef, type PanelProps } from './panels';
 import { MapPicture } from '../ui/map-picture';
+import type { RoomChoice } from '../ui/room-choice';
 import { newCardMemory, Shell } from './shell';
 import { STYLES } from '../styles/styles';
 
@@ -275,7 +276,7 @@ describe('shell', () => {
       ['idle', 'Idle'],
       ['error', 'Error'],
     ])('keeps the plain state while %s, though the live data names a room', async (state, text) => {
-      expect(await pill(state, {}, text)).toBe(text);
+      expect(await pill(state, { clean_open: false }, text)).toBe(text);
     });
 
     it('keeps a long room name whole', async () => {
@@ -303,7 +304,7 @@ describe('shell', () => {
     const SWITCH = 'switch.robot_mop_drying';
     const WORDS: Record<string, string> = { docked: 'Docked', returning: 'Returning to dock', cleaning: 'Cleaning', idle: 'Idle' };
     // A docked (or returning) vacuum with core's mop drying switch in the given state.
-    async function dock(vacuum: string, code: string | null, drying: 'on' | 'off' | null, language = 'en') {
+    async function dock(vacuum: string, code: string | null, drying: 'on' | 'off' | null, language = 'en', more: Partial<LivePayload> = { clean_open: false }) {
       const fake = fakeConnection();
       const hass = fakeHass({
         connection: fake.connection,
@@ -336,7 +337,7 @@ describe('shell', () => {
         />,
       );
       if (code !== null) {
-        await settle(() => fake.latest('live').send({ ...liveActive, state: code, room_id: null }));
+        await settle(() => fake.latest('live').send({ ...liveActive, state: code, room_id: null, ...more }));
       }
       const pill = root.querySelector('header .state-pill')!;
       return { root, pill, headline: root.querySelector('.this-clean-room')?.textContent };
@@ -371,6 +372,24 @@ describe('shell', () => {
       expect(unknown.pill.textContent).toBe('Docked');
       expect(unknown.headline).toBe('Docked');
       expect((await dock('returning', null, null)).pill.textContent).toBe('Returning to dock');
+    });
+
+    it('says in both places that the clean is unfinished, and that it charges only while it does', async () => {
+      const said = async (code: string, more: Partial<LivePayload>, language = 'en') => {
+        const { pill, headline } = await dock('docked', code, 'on', language, { clean_open: true, ...more });
+        expect(headline).toBe(pill.textContent);
+        expect(pill.classList.contains('chip-neutral')).toBe(true);
+        expect(pill.querySelector('.chip-dot')!.className.trim()).toBe('chip-dot success');
+        return pill.textContent;
+      };
+      expect(await said('charging', { battery: 13 })).toBe('Charging · clean unfinished');
+      expect(await said('charging', { battery: 100 })).toBe('Docked · clean unfinished');
+      expect(await said('charging_complete', {})).toBe('Docked · clean unfinished');
+      expect(await said('idle', {})).toBe('Docked · clean unfinished');
+      expect(await said('charging', { battery: 13 }, 'pl')).toBe('Ładuje się · sprzątanie niedokończone');
+      expect(await said('idle', {}, 'pl')).toBe('W stacji · sprzątanie niedokończone');
+      // An integration without the field says nothing of it.
+      expect((await dock('docked', 'charging', null, 'en', { clean_open: undefined })).pill.textContent).toBe('Docked');
     });
 
     it('says a dock state only while core says docked or returning', async () => {
@@ -1441,7 +1460,7 @@ describe('the rooms of the shell', () => {
         t={createTranslator('en')}
       />,
     );
-    const live = (version: string) => ({ ...liveActive, active: false, state: 'charging', task_rooms: null, map_rooms_version: version });
+    const live = (version: string) => ({ ...liveActive, active: false, clean_open: false, state: 'charging', task_rooms: null, map_rooms_version: version });
     await settle(() => fake.latest('live').send(live(example.version)));
     return {
       root,
@@ -1459,6 +1478,66 @@ describe('the rooms of the shell', () => {
     // The live payload moved on: the grid read for the old version is not used.
     await send('ffffffffffffffff');
     expect(texts(root, '.panel p')).toEqual(['rooms no grid []']);
+  });
+
+  describe('in an error with rooms or zones chosen', () => {
+    it.each(['rooms', 'zones'] as const)('%s: Clean is the whole home, starts it once, and the choice comes back', async (area) => {
+      const calls: { type: string }[] = [];
+      const callService = vi.fn(() => Promise.resolve()) as unknown as Hass['callService'];
+      const fake = fakeConnection();
+      const hass = fakeHass({
+        connection: fake.connection,
+        callService,
+        callWS: <T,>(message: object) => {
+          calls.push(message as { type: string });
+          const { type } = message as { type: string };
+          return Promise.resolve((type === 'roborock_dashboard/map_rooms' ? example : { read: 'busy', cleaning: null }) as T);
+        },
+      });
+      let rooms: RoomChoice | undefined;
+      const now = PANELS[0].component;
+      function Spy(props: PanelProps) {
+        rooms = props.data.controls?.rooms;
+        const Now = now;
+        return <Now {...props} />;
+      }
+      const shell = (state: string) => (
+        <Shell hass={hass} entityId={VACUUM} name="Robot" state={state} stateText={state}
+          panels={[{ ...PANELS[0], component: Spy }]} t={createTranslator('en')} />
+      );
+      const root = await mount(shell('docked'));
+      await settle(() => fake.latest('live').send({
+        ...liveActive, active: false, clean_open: false, state: 'charging', task_rooms: null, map_rooms_version: example.version,
+      }));
+      const [first, second] = example.labels.map(({ id }: { id: number }) => id);
+      await act(() => rooms!.choose(area));
+      if (area === 'rooms') {
+        await act(() => rooms!.toggle(first));
+        await act(() => rooms!.toggle(second));
+      } else {
+        await act(() => rooms!.setZones([[0.05, 0.05, 0.95, 0.95]]));
+      }
+      const chosen = () => [rooms!.area, rooms!.chosen, rooms!.zones.length];
+      const before = chosen();
+      const checked = () => root.querySelector('.clean-tab[aria-checked="true"]')!;
+      const main = () => root.querySelector<HTMLButtonElement>('.controls .control-main')!;
+      const named = main().textContent;
+      expect(checked().getAttribute('data-area')).toBe(area);
+      expect(named).not.toContain('whole home');
+
+      await act(() => { render(shell('error'), root); });
+      expect(main().textContent).toBe('Clean: whole home');
+      expect(checked().textContent).toBe('Whole home');
+      expect([...root.querySelectorAll('.controls .clean-tab')].every((one) => one.getAttribute('aria-disabled') === 'true')).toBe(true);
+      expect(root.querySelector('button.map-room')).toBeNull();
+      await settle(() => main().click());
+      expect(vi.mocked(callService).mock.calls).toEqual([['vacuum', 'start', {}, { entity_id: VACUUM }, false]]);
+      expect(calls.filter((call) => call.type === 'roborock_dashboard/control')).toEqual([]);
+
+      await act(() => { render(shell('docked'), root); });
+      expect(chosen()).toEqual(before);
+      expect(main().textContent).toBe(named);
+    });
   });
 
   describe('the rooms a tap on Clean sent', () => {
@@ -1522,6 +1601,7 @@ describe('the cleaning settings of the shell', () => {
     panels: readonly PanelDef[] = PANELS,
     live: object = liveActive,
     callService?: Hass['callService'],
+    more: Partial<LivePayload> = {},
   ) {
     const fake = fakeConnection();
     const calls: { type: string }[] = [];
@@ -1546,7 +1626,7 @@ describe('the cleaning settings of the shell', () => {
       />,
     );
     // The live example has Vac followed by Mop: the card reads its mode while the rows show.
-    await settle(() => fake.latest('live').send({ ...live, active: false, state: 'charging' }));
+    await settle(() => fake.latest('live').send({ ...live, active: false, clean_open: false, state: 'charging', ...more }));
     return { root, calls, fake };
   }
   const reads = (calls: { type: string }[]) => calls.filter((call) => call.type === READ).length;
@@ -1556,6 +1636,7 @@ describe('the cleaning settings of the shell', () => {
     return {
       ...liveActive,
       active: false,
+      clean_open: false,
       state: 'charging',
       cleaning: {
         ...cleaning,
@@ -1596,6 +1677,49 @@ describe('the cleaning settings of the shell', () => {
     expect(chosen.calls.filter((call) => call.type === 'roborock_dashboard/control')).toHaveLength(1);
     await settle(() => chosen.fake.latest('live').send(moved('water', 1)));
     expect(reads(chosen.calls)).toBe(1);
+  });
+
+  it.each([
+    ['docked', { clean_open: true, active: true }, 'Resume', 'start'],
+    ['error', { clean_open: true, active: true }, 'Resume', 'start'],
+    ['error', {}, 'Clean: whole home', 'start'],
+    ['error', { returning: true }, 'To the dock', 'return_to_base'],
+  ] as const)("in %s with %j the button is what core does: %s", async (state, more, label, called) => {
+    const service = vi.fn(() => Promise.resolve()) as unknown as Hass['callService'];
+    const { root, calls } = await showSettings(undefined, state, PANELS, liveActive, service, more);
+    const tapped = root.querySelector<HTMLButtonElement>('.controls .control')!;
+    expect(tapped.textContent).toBe(label);
+    await settle(() => tapped.click());
+    expect(vi.mocked(service).mock.calls).toEqual([['vacuum', called, {}, { entity_id: VACUUM }, false]]);
+    expect(calls.filter((call) => call.type === 'roborock_dashboard/control')).toEqual([]);
+  });
+
+  it('says on the dock with a clean open that the vacuum may go on by itself while it charges', async () => {
+    const more = { clean_open: true, active: true };
+    const { root } = await showSettings(undefined, 'docked', PANELS, liveActive, undefined, more);
+    expect(texts(root, '.controls .control-note')).toEqual([
+      'Resume continues this clean. The vacuum may also go on by itself once charged.',
+    ]);
+  });
+
+  it('warns of an unknown error the live data names, not of one still held while offline', async () => {
+    const more = { unknown_errors: ['vacuum' as const] };
+    const warned = async (state: string) =>
+      texts((await showSettings(undefined, state, PANELS, liveActive, undefined, more)).root, '.now-warnings li');
+    expect(await warned('error')).toEqual(['Unknown error. Check it in the Roborock app.']);
+    expect(await warned('unavailable')).toEqual([]);
+  });
+
+  it('offline the section only says so, and with controls false not even that', async () => {
+    const { root } = await showSettings(undefined, 'unavailable');
+    expect(texts(root, '.controls .control-note')).toEqual(['The vacuum is offline.']);
+    expect(root.querySelector('.controls .control')).toBeNull();
+    // The robot's own offline state, which core reports as an error.
+    const own = await showSettings(undefined, 'error', PANELS, liveActive, undefined, { state: 'device_offline' });
+    expect(texts(own.root, '.controls .control-note')).toEqual(['The vacuum is offline.']);
+    expect(own.root.querySelector('.controls .control, .controls .setting-rows, .controls .settings-line')).toBeNull();
+    expect((await showSettings(false, 'unavailable')).root.querySelector('.controls')).toBeNull();
+    expect((await showSettings(false, 'error')).root.querySelector('.controls')).toBeNull();
   });
 
   it('reads nothing while the vacuum is in error', async () => {

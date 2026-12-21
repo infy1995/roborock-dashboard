@@ -60,6 +60,9 @@ KEYS = {
     "obstacles",
     "map_rooms_version",
     "task_rooms",
+    "clean_open",
+    "returning",
+    "unknown_errors",
     "events",
     "cleaning",
 }
@@ -265,9 +268,23 @@ async def test_payload_of_an_empty_clean() -> None:
         "obstacles": None,
         "map_rooms_version": None,
         "task_rooms": None,
+        "clean_open": False,
+        "returning": False,
+        "unknown_errors": [],
         "events": [],
         "cleaning": None,
     }
+
+
+async def test_payload_of_an_open_clean_and_unknown_errors() -> None:
+    payload = live_payload(
+        LiveClean(clean_open=True, returning=True, unknown_errors=("vacuum", "dock")),
+        photos_tab=False,
+    )
+
+    assert payload["clean_open"] is True
+    assert payload["returning"] is True
+    assert payload["unknown_errors"] == ["vacuum", "dock"]
 
 
 async def test_payload_of_the_obstacles() -> None:

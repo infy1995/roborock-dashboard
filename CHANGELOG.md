@@ -9,6 +9,23 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A vacuum charging in the middle of a clean says so and offers Resume.** The
+  header reads "Charging · clean unfinished" (or "Docked · clean unfinished"),
+  and the button is Resume, which continues that clean. It used to offer
+  "Clean: whole home", which resumed the clean anyway.
+- **An error the card does not know is shown.** A vacuum or dock error with a
+  code that Home Assistant has no name for now says "Unknown error. Check it in
+  the Roborock app." instead of nothing.
+- **Errors have names in the card's language**, as in History.
+
+### Changed
+
+- **In an error the card keeps Clean or Resume**, with a note to fix the problem
+  first; the settings stay dimmed. On its way to the dock the button is
+  "To the dock". An offline vacuum shows a note instead of buttons.
+
 ## [0.12.0] - 2026-12-19
 
 ### Added

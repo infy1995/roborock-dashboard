@@ -324,6 +324,7 @@ class VacuumManager:
         self._held_updates = 0
         self._cleaning_logged: tuple[str | None, bool] | str | None = None
         self._rooms_passes_logged: bool | None = None
+        self._unknown_errors_logged: tuple[str, ...] = ()
         self.live = LiveClean(
             **self._status_fields(), supports_live=self.source.supports_live
         )
@@ -479,13 +480,25 @@ class VacuumManager:
         return retention(self.entry.options)
 
     def _status_fields(self) -> dict[str, Any]:
-        """Read the live fields of core's status trait, with the observed activity."""
+        """Read the live fields of core's status trait, with the observed activity.
+
+        Logged on change: whose error the library does not know.
+        """
         activity = self._activity
-        return status_fields(
+        fields = status_fields(
             self.coordinator.properties_api.status,
             activity.was_active,
             activity.unconfirmed,
-        ) | {"cleaning": self._cleaning()}
+        )
+        unknown = fields["unknown_errors"]
+        if unknown != self._unknown_errors_logged:
+            self._unknown_errors_logged = unknown
+            _LOGGER.debug(
+                "Errors of %s the library does not know: %s",
+                short_id(self.duid),
+                ", ".join(unknown) or "none",
+            )
+        return fields | {"cleaning": self._cleaning()}
 
     def _cleaning(self) -> CleaningSettings | None:
         """The cleaning settings as the card shows them.

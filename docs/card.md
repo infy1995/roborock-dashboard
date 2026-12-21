@@ -71,7 +71,9 @@ in its warning colour for an error and quiet otherwise, with a green dot while i
 is docked; a long state takes a line of its own and is not cut. While the dock works during a
 clean the pill says what it does ("Washing the mop", "Emptying the bin", "Docking", "Going to wash the mop",
 "Attaching the mop", "Detaching the mop") in the primary colour, and "This clean" says the same instead of "Docked";
-a docked vacuum whose mop dries reads "Docked · drying". While the vacuum
+a docked vacuum whose mop dries reads "Docked · drying". A docked vacuum in the middle of a clean (it went
+to charge before the clean was done) reads "Charging · clean unfinished", or "Docked · clean unfinished" when it
+is full or does not say that it charges. While the vacuum
 cleans or a clean is paused, the pill names the room of the clean's current step, as in
 "Cleaning · Kitchen" or "Paused · Kitchen", the same room that "This clean"
 names; it is not where the robot stands. A zone clean has no room to name, so
@@ -128,14 +130,16 @@ names what it does.
 | State | Buttons |
 | --- | --- |
 | Docked | Clean: whole home (with several maps, the map: "Clean: whole home, Ground floor"); To the dock, off |
-| Idle away from the dock | Clean; To the dock |
+| Docked, a clean unfinished | Resume (it continues that clean; no choice of what to clean); To the dock, off; a note says what Resume does |
+| Idle away from the dock | Clean (Resume while a clean is unfinished); To the dock (End and go to the dock while a clean is unfinished) |
 | Cleaning | Pause; End and go to the dock, which ends the clean |
 | Paused | Resume; End and go to the dock (only Resume when no clean is open, or while the robot's own state has not arrived) |
 | Returning to the dock | Pause (Resume goes on to the dock where core reports a pause) |
-| Updating, emptying the bin, washing the mop | Clean and To the dock, off |
+| Updating, emptying the bin, washing the mop | Clean (Resume while a clean is unfinished) and To the dock, off |
 | On its way to wash the mop | Pause; End and go to the dock |
 | Building a map | Pause |
-| Error | no button; the section says "Clean comes back when the error is cleared." and the error stands in the warnings |
+| Error | Resume where a clean is unfinished, else Clean: whole home (it starts the whole home, whatever you chose before), with the note "Fix the problem first, then tap Resume." (or "…tap Clean."); the error stands in the warnings. On its way to the dock: To the dock, no Clean or Resume |
+| Offline (also when the robot itself reports it, which Home Assistant shows as an error) | no buttons; the note "The vacuum is offline." |
 
 The Dock section has a button for each action of the dock where the core
 integration has its switch and it answers: **Empty the bin**, **Wash the mop**
@@ -229,7 +233,7 @@ the sheet is open, as it does while the rows are on screen.
   waits, the other rows, Clean, Resume and the Dock's buttons are off; Pause and
   the way to the dock stay on, and a pending start or dock action keeps the
   rows off too. The rows are also off, dimmed, while the robot updates, builds
-  a map or is in an error (then the section shows them above its note); dock
+  a map or is in an error (then the section shows them beside its buttons and note); dock
   work, a clean and a pause change nothing.
 - When the vacuum does not take a choice, a notice in the warnings says what
   happened: "The vacuum didn't confirm the new suction; it may have changed
@@ -324,7 +328,11 @@ the vacuum's own coordinates), "What to clean" also offers **Zones**. In Zones:
 Warnings come first: at the top of the list, and at the top of the page on a
 phone. They are: not enough clean
 water, the clean water tank empty, the dirty water tank full, an error of the
-vacuum and an error of the dock. When the dock's error says the same as a tank
+vacuum and an error of the dock. Errors are worded by the card, in the
+card's language, as in History ("Vacuum: Main brush jammed"); an error the
+card has no name for shows Home Assistant's words. A code that the
+integration does not know says "Unknown error. Check it in the Roborock app."
+(or "Unknown dock error. …"). When the dock's error says the same as a tank
 warning, it is shown once. Without a warning nothing takes their place, and a
 warning that comes or goes changes nothing else: the map keeps its zoom and the
 steps stay open.
@@ -363,7 +371,7 @@ steps stay open.
   the room the vacuum is in with a white line over a dark edge, along the
   room's outside (no ring round furniture enclosed in the room). The names of the rooms stay on the map,
   read only and grey on the dimmed rooms. Nothing on it can be tapped but the
-  obstacles, and no choice of rooms is drawn, also when Clean comes back
+  obstacles, and no choice of rooms is drawn, also when Clean or Resume comes back
   during the clean (a mop wash, a recharge on the dock). The ring follows the
   name the core Roborock integration's current room sensor gives: it is the
   vacuum's position on the map, which may lag a map refresh, while the state

@@ -165,8 +165,8 @@ describe('mop wash end reasons', () => {
 });
 
 describe('the state label', () => {
-  const label = (vacuum: string, text: string, code: string | null, drying = false) =>
-    stateLabel(vacuum, text, { state: code }, drying, en);
+  const label = (vacuum: string, text: string, code: string | null, drying = false, open = false, charging = false) =>
+    stateLabel(vacuum, text, { state: code }, { drying, open, charging }, en);
 
   it('names what the dock does, with core docked or returning', () => {
     expect(label('docked', 'Docked', 'washing_the_mop')).toEqual({ text: 'Washing the mop', work: true });
@@ -183,13 +183,22 @@ describe('the state label', () => {
     expect(label('docked', 'docked', 'charging')).toEqual({ text: 'Docked', work: false });
     expect(label('cleaning', 'cleaning', 'washing_the_mop')).toEqual({ text: 'Cleaning', work: false });
     expect(label('docked', 'Docked', 'toString')).toEqual({ text: 'Docked', work: false });
-    expect(stateLabel('docked', 'Docked', null, false, en).text).toBe('Docked');
+    expect(stateLabel('docked', 'Docked', null, { drying: false, open: false, charging: false }, en).text).toBe('Docked');
   });
 
   it('says drying only when docked with the switch on, after the dock work', () => {
     expect(label('docked', 'Docked', null, true)).toEqual({ text: 'Docked · drying', work: false });
     expect(label('returning', 'Returning', null, true).text).toBe('Returning');
     expect(label('docked', 'Docked', 'washing_the_mop', true).text).toBe('Washing the mop');
+  });
+
+  it('says on the dock that the clean is unfinished, after the dock work and before drying', () => {
+    expect(label('docked', 'Docked', 'charging', false, true, true)).toEqual({ text: 'Charging · clean unfinished', work: false });
+    expect(label('docked', 'Docked', 'idle', false, true, false)).toEqual({ text: 'Docked · clean unfinished', work: false });
+    expect(label('docked', 'Docked', 'charging', true, true, true).text).toBe('Charging · clean unfinished');
+    expect(label('docked', 'Docked', 'washing_the_mop', false, true, true)).toEqual({ text: 'Washing the mop', work: true });
+    expect(label('idle', 'Idle', 'idle', false, true, true).text).toBe('Idle');
+    expect(label('error', 'Error', 'error', false, true, true).text).toBe('Error');
   });
 });
 

@@ -50,6 +50,17 @@ export interface LivePayload {
    */
   task_rooms?: number[] | null;
   /**
+   * Whether core reports a clean that is not finished (also on the dock or in an
+   * error), which Resume continues; not true for a clean that only the robot's
+   * state or a room start shows so far, as `active` is. Missing in an older
+   * integration, which counts as false.
+   */
+  clean_open?: boolean;
+  /** Whether core's start would send the vacuum to the dock (it was on its way there). Missing in an older integration: false. */
+  returning?: boolean;
+  /** Whose error has a code the library does not know. Missing in an older integration: none. */
+  unknown_errors?: ('vacuum' | 'dock')[];
+  /**
    * The cleaning settings as the Roborock app offers them; null until core
    * reports the robot's suction. Missing in an older integration.
    */

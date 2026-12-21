@@ -862,6 +862,7 @@ describe('the controls in Now', () => {
       pending: new Set(),
       busy: false,
       blocked: false,
+      note: null,
       notice,
       press: vi.fn(),
       pendingSetting: null,

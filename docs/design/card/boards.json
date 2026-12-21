@@ -174,8 +174,20 @@
       "width": 1440,
       "height": null,
       "stage": "later",
-      "later": "Built: the buttons (Clean, Pause, Resume, To the dock, End and go to the dock) in every state, pending, the notice and controls: false, and the settings rows (a setting pending, dimmed in an error). Not built: What to clean and the station buttons (later stages).",
+      "later": "Built: the buttons (Clean, Pause, Resume, To the dock, End and go to the dock) in every state, pending, the notice and controls: false, the settings rows (a setting pending, dimmed in an error), What to clean and the station buttons. Built and compared by hand with the demo states (this board has no demo): the unfinished clean (Resume instead of Clean: whole home while docked, `unfinished`), Resume and Clean in an error (`error-open`, `error`), the unknown error (`error-unknown`) and the offline note (`offline`).",
       "demo": null
+    },
+    {
+      "file": "now-unfinished-phone.html",
+      "title": "Now, an unfinished clean and an error, phone",
+      "width": 860,
+      "height": null,
+      "screens": "Two phone screens of 390 px: docked and recharging with a clean still open, and an error with a clean open.",
+      "stage": "now",
+      "demo": [
+        { "state": "unfinished", "view": "card" },
+        { "state": "error-open", "view": "card" }
+      ]
     },
     {
       "file": "now-rooms-states-wide.html",

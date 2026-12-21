@@ -202,7 +202,10 @@ does today.
   returning and a dock state of the live data that it knows (washing the mop, emptying the bin, docking, going
   to wash the mop, attaching or detaching the mop) it says what the dock does, in the primary tint with the
   plain dot; docked with core's mop drying switch on (the switch alone, not the time left) it says "Docked ·
-  drying", neutral with the green dot; otherwise Home Assistant's words. While it cleans or is paused the
+  drying", neutral with the green dot; a docked vacuum with a clean open (the live `clean_open`) says "Charging
+  · clean unfinished" while it charges below full (core's sensor of charging on, or the live state `charging`)
+  and "Docked · clean unfinished" otherwise (dock work wins over it, it wins over drying); otherwise Home
+  Assistant's words. While it cleans or is paused the
   headline still names the room or "Zone cleaning" (`now-dock-work-wide`). The tabs are 44px high; on
   a phone each takes an equal share of the row, from the medium form they have
   14px of padding, 4px between them and 6px between the icon and the label; the
@@ -348,7 +351,9 @@ Checking) and does not renumber this rule as 6. -->
    the rest scrolls, never over the focus.
 
 - Texts live in the card's translations, in English and Polish, the same keys in
-  both. States of the vacuum are worded by Home Assistant.
+  both. States of the vacuum are worded by Home Assistant, errors by the card
+  (`error.*`, `dock_error.*`; Home Assistant's words only for a name the card
+  lacks).
 - Plain wording: short, the words of the Roborock app where it has one, no codes
   except with an error.
 - A value the robot or Home Assistant did not report is a dash, never 0; an
@@ -576,9 +581,19 @@ are the rules of the controls, which the pull requests that add them keep; where
   Pending lives in memory only: after a remount or a reconnect the buttons
   follow core's state.
 - **The gates** follow the Roborock app. No Clean or Resume while the robot is
-  updating, building a map, emptying the bin, washing the mop, going to wash or
-  in error: during dock work Clean and To the dock stay, disabled; in error they
-  are hidden, and the section says when Clean comes back. Updating, building a map and an error dim What to clean and the
+  updating, building a map, emptying the bin, washing the mop or going to wash:
+  during dock work Clean (Resume while a clean is open) and To the dock stay,
+  disabled. In an error the start stays: Resume where a clean is open (`clean_open`),
+  else Clean: whole home (a tap sends core's `vacuum.start` and nothing through
+  `roborock_dashboard/control`, so a choice of rooms or zones is not used, the
+  button says so and the whole-home tab shows); on the way to the dock (`returning`)
+  core's start would send the robot to the dock, so the button is To the dock,
+  enabled, with no Clean or Resume. A docked vacuum with a clean open has Resume in
+  Clean's place, with no What to clean, and To the dock disabled. A note under the
+  buttons (`controls.note_*`, from `controlNote`, whatever is pending) says what
+  Resume continues, to fix the problem first in an error, or that the vacuum is
+  offline (also core's error with the robot's own state `device_offline`), which has
+  no buttons and no rows. Updating, building a map and an error dim What to clean and the
   settings. To the dock is disabled while the robot is docked; while it returns
   there is Pause only; while it goes to wash the running form stays, with Pause
   and no Resume. Without any map only the whole home can be cleaned. A station
@@ -697,8 +712,9 @@ are the rules of the controls, which the pull requests that add them keep; where
 - **A choice that waited for the read** is checked again against the read's
   answer when it settles: one the mode told does not offer is not sent.
 - **Where the section stops.** In an error the section shows the rows dimmed
-  above its note; while the vacuum is unavailable or has no state, nothing,
-  rows included, whatever settings are still held, and no read.
+  beside its buttons and note; while the vacuum is unavailable the section holds
+  its note only, no rows, whatever settings are still held, and no read; with
+  no state of the vacuum, nothing.
 - **Choosing rooms** (the boards' `now-rooms-states-wide` and `now-docked-*`;
   `ui/room-choice.tsx`): What to clean offers Whole home, Rooms and Zones (see
   Drawing zones), only where Clean is offered. The room names are always on
