@@ -14,6 +14,7 @@ import pytest
 from homeassistant.components.roborock import const as core_const
 from homeassistant.components.roborock import image as image_module
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from roborock import RoborockDockErrorCode, RoborockErrorCode
 from roborock.data.code_mappings import RoborockProductNickname
 from roborock.data.v1.v1_containers import (
     MultiMapsList,
@@ -470,3 +471,9 @@ async def test_an_unanswered_status_read_is_a_robot_timeout() -> None:
         await source.clean_status()
     assert type(caught.value) is RobotTimeout
     assert str(caught.value) == "a status request timed out"
+
+
+@pytest.mark.parametrize("codes", [RoborockErrorCode, RoborockDockErrorCode])
+def test_an_error_code_the_library_lacks_is_the_member_unknown(codes) -> None:
+    """``unknown_errors`` of the live push tells it from an error not reported."""
+    assert codes(9999) is codes.unknown

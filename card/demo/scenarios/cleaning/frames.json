@@ -1833,6 +1833,9 @@
       "obstacles": {"width": 736, "height": 496, "items": []},
       "map_rooms_version": "893c526960b047fa",
       "task_rooms": null,
+      "clean_open": true,
+      "returning": false,
+      "unknown_errors": [],
       "events": [
        {"time": 1796667720, "type": "clean_start", "raw_type": 25, "values": {"8": 0}},
        {"time": 1796667720, "type": "clean_start", "raw_type": 25, "values": {"251": 2, "252": 3, "3": 4, "4": 2, "5": 1}},
@@ -2246,6 +2249,9 @@
       "obstacles": {"width": 736, "height": 496, "items": []},
       "map_rooms_version": "893c526960b047fa",
       "task_rooms": null,
+      "clean_open": true,
+      "returning": false,
+      "unknown_errors": [],
       "events": [
        {"time": 1796667720, "type": "clean_start", "raw_type": 25, "values": {"8": 0}},
        {"time": 1796667720, "type": "clean_start", "raw_type": 25, "values": {"251": 2, "252": 3, "3": 4, "4": 2, "5": 1}},
@@ -2428,6 +2434,9 @@
       "obstacles": {"width": 736, "height": 496, "items": []},
       "map_rooms_version": "893c526960b047fa",
       "task_rooms": null,
+      "clean_open": false,
+      "returning": false,
+      "unknown_errors": [],
       "events": [
        {"time": 1796667720, "type": "clean_start", "raw_type": 25, "values": {"8": 0}},
        {"time": 1796667720, "type": "clean_start", "raw_type": 25, "values": {"251": 2, "252": 3, "3": 4, "4": 2, "5": 1}},

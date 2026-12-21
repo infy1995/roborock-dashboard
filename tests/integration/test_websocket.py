@@ -60,6 +60,9 @@ KEYS = {
     "obstacles",
     "map_rooms_version",
     "task_rooms",
+    "clean_open",
+    "returning",
+    "unknown_errors",
     "events",
     "cleaning",
 }
@@ -265,6 +268,9 @@ async def test_payload_of_an_empty_clean() -> None:
         "obstacles": None,
         "map_rooms_version": None,
         "task_rooms": None,
+        "clean_open": False,
+        "returning": False,
+        "unknown_errors": [],
         "events": [],
         "cleaning": None,
     }
