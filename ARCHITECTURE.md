@@ -309,6 +309,17 @@ each attempt is kept). The suction, water, route and passes of that answer
 control sends something (`forget_clean_values`) or core's next successful
 update (`_on_update`): the newest source decides.
 
+A control is checked against `ControlContext.codes`, the one source of
+suction, water and route for its checks and builders: our answer of a moment ago
+(above), else `known_codes`: core's status now with the codes that our last
+controls set and the robot took, as long as they are held (`_held`, below) and
+core shows no newer ones. So a tap right after a mode button is judged in the new
+mode, though core reads it back up to 10 s later. A command that failed or was
+not answered adds nothing; the robot's state, map and errors are always core's.
+A change back to the very code from before our command, made elsewhere before
+core showed ours, cannot be told from core's old value: until the hold ends (at
+the second core update) the control goes by the code we sent, as the card shows.
+
 The card's settings (`_cleaning`) show their own copy (`_shown_codes`, display
 only): the codes of our answer or of core's last successful update, whichever
 came last, with no time limit; a control's commands that went through set

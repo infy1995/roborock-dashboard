@@ -28,9 +28,8 @@ changes bump the minor version.
 - **Worn sensors and the dock strainer say "Clean", not "Replace"**, as the
   Roborock app does. On a dock with a cleaning tray the strainer is called
   "Cleaning tray".
-- **Two changes in a row both go through.** A setting or a clean of rooms or
-  zones sent within 2 seconds after the last one now waits for its turn instead
-  of answering "The vacuum is busy, try again."
+- **A second change right after the first waits for its turn** instead of being
+  refused, and is checked against what the first one set.
 - **A clean of rooms or zones refused because the vacuum is doing something else
   says so**: "The vacuum is busy now. Try again when it's free.", instead of
   "The vacuum can't clean these rooms now."

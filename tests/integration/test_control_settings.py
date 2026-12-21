@@ -435,7 +435,11 @@ async def test_the_commands_of_one_control_go_one_after_the_other(
     # And the next control of the vacuum only after the spacing.
     assert await send(saros, "mode", "vacuum") == ControlResult("ok")
     assert [m for m in caplog.messages if " after the last one" in m]
-    assert len(saros.robot.sent) == 6
+    # Two commands: the first control set the route already.
+    assert [name for name, _ in saros.robot.sent[3:]] == [
+        "set_custom_mode",
+        "set_water_box_custom_mode",
+    ]
 
 
 # Refusals
@@ -558,7 +562,8 @@ async def test_every_model_changes_its_settings_by_its_own_rules(
 
     assert saros.robot.sent == [
         ("set_custom_mode", [102]),
-        ("set_custom_mode", [103]),
+        # The suction just set, not core's old one (103).
+        ("set_custom_mode", [102]),
         ("set_water_box_custom_mode", [200]),
     ]
     assert reads(saros) == []
@@ -1141,7 +1146,9 @@ async def test_a_mode_button_after_a_send_core_does_not_show_yet_still_sends(
     later(saros)
 
     assert await send(saros, "mode", "vac_and_mop") == ControlResult("ok")
-    assert saros.robot.sent == [motor(104, 200, 300), motor(104, 225, 300)]
+    # From Vacuum, as the robot is now: the mode's default water, not core's
+    # from before (225).
+    assert saros.robot.sent == [motor(104, 200, 300), motor(104, 235, 300)]
 
 
 async def test_a_core_update_after_the_card_s_read_decides_a_control(
@@ -1574,6 +1581,23 @@ async def test_a_water_send_shows_the_sent_step_through_a_pushed_level(
     # The card's read a moment later asks nothing and shows the same.
     assert await saros.manager.async_read_cleaning() == "fresh"
     assert water_shown(saros) == 245
+
+
+@pytest.mark.parametrize("seconds", [0.5, 2.0])
+async def test_a_step_of_the_mode_just_chosen_goes(
+    saros: Setup, monkeypatch: pytest.MonkeyPatch, seconds: float
+) -> None:
+    """The card offers the water of the new mode; core still shows Vacuum."""
+    monkeypatch.setattr(manager_module, "CONTROL_SPACING_SECONDS", 0.55)
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 200, "mop_mode": 300})
+    assert await send(saros, "water", "240") == ControlResult("refused", "not_offered")
+    saros.clock.now += CONTROL_SPACING_SECONDS
+    assert await send(saros, "mode", "vac_and_mop") == ControlResult("ok")
+    assert water_shown(saros) not in (None, 200)
+    saros.clock.now += seconds
+
+    assert await send(saros, "water", "240") == ControlResult("ok")
+    assert saros.robot.sent[-1] == ("set_water_box_custom_mode", [240])
 
 
 async def test_a_partial_mode_button_shows_only_what_went_through(

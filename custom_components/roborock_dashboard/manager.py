@@ -312,9 +312,10 @@ class VacuumManager:
         self._core_refresh_task: asyncio.Task[None] | None = None
         self._core_refresh_waits: str | None = None
         self._status_values: CleanStatus | None = None
-        # Display only, never what a control decides from: the suction, water,
-        # route and passes codes the card shows, from our own answer or core's
-        # last successful update, whichever came last (``None``: core's now).
+        # Display only, never what a control decides from (``known_codes``): the
+        # suction, water, route and passes codes the card shows, from our own
+        # answer or core's last successful update, whichever came last
+        # (``None``: core's now).
         self._shown_codes: ShownCodes | None = None
         self._water_untrusted: str | None = None
         # The codes a control just set, by index of ``ShownCodes``, with core's
@@ -595,14 +596,31 @@ class VacuumManager:
             # Our answer, or core's read-back has had its turn: the robot's own.
             self._held.clear()
         else:
-            taken = list(codes)
-            for index, (sent, before) in list(self._held.items()):
-                if taken[index] == before:
-                    taken[index] = sent
-                else:
-                    del self._held[index]
-            codes = (taken[0], taken[1], taken[2], taken[3])
+            overlaid = self._with_held(codes)
+            self._held = {
+                index: (sent, before)
+                for index, (sent, before) in self._held.items()
+                if codes[index] == before
+            }
+            codes = overlaid
         self._shown_codes = self._trusted_codes(codes, source)
+
+    def _with_held(self, codes: ShownCodes) -> ShownCodes:
+        """Core's codes, with the one a control set where core's is from before it."""
+        taken = list(codes)
+        for index, (sent, before) in self._held.items():
+            if taken[index] == before:
+                taken[index] = sent
+        return (taken[0], taken[1], taken[2], taken[3])
+
+    def known_codes(self) -> ShownCodes:
+        """The codes a control is checked against: what the robot has, as known now.
+
+        Core's status now, with the codes our last controls set and the robot
+        took, as long as they are held (``_take_shown_codes``) and core shows
+        no newer one. No request.
+        """
+        return self._with_held(cleaning_values(self.coordinator.properties_api.status))
 
     def _clean_mode_features(self) -> CleanModeFeatures | None:
         """The model's setting rules; ``None`` when they cannot be read."""
@@ -654,7 +672,8 @@ class VacuumManager:
         """Show what a control's commands set, as the robot took them.
 
         ``before`` holds core's code of each setting just before its command
-        went. Display only (a control goes by its own source): each code is
+        went. The next control is checked against them too (``known_codes``).
+        Each code is
         held until our own answer, or until core shows a new code of that
         setting (``_take_shown_codes``), so a push of another setting or an old
         water level keeps the value just set. A setting whose code core already
