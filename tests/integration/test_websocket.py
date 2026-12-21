@@ -276,6 +276,17 @@ async def test_payload_of_an_empty_clean() -> None:
     }
 
 
+async def test_payload_of_an_open_clean_and_unknown_errors() -> None:
+    payload = live_payload(
+        LiveClean(clean_open=True, returning=True, unknown_errors=("vacuum", "dock")),
+        photos_tab=False,
+    )
+
+    assert payload["clean_open"] is True
+    assert payload["returning"] is True
+    assert payload["unknown_errors"] == ["vacuum", "dock"]
+
+
 async def test_payload_of_the_obstacles() -> None:
     live = LiveClean(
         obstacles=MapObstacles(

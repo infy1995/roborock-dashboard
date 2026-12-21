@@ -174,7 +174,7 @@
       "width": 1440,
       "height": null,
       "stage": "later",
-      "later": "Built: the buttons (Clean, Pause, Resume, To the dock, End and go to the dock) in every state, pending, the notice and controls: false, and the settings rows (a setting pending, dimmed in an error). Not built: What to clean and the station buttons (later stages). Built too, and compared by hand with the demo states (this board has no demo): the unfinished clean (Resume instead of Clean: whole home while docked, `unfinished`), Resume and Clean in an error (`error-open`, `error`), the unknown error (`error-unknown`) and the offline note (`offline`).",
+      "later": "Built: the buttons (Clean, Pause, Resume, To the dock, End and go to the dock) in every state, pending, the notice and controls: false, the settings rows (a setting pending, dimmed in an error), What to clean and the station buttons. Built and compared by hand with the demo states (this board has no demo): the unfinished clean (Resume instead of Clean: whole home while docked, `unfinished`), Resume and Clean in an error (`error-open`, `error`), the unknown error (`error-unknown`) and the offline note (`offline`).",
       "demo": null
     },
     {

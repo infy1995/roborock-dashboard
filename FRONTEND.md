@@ -592,7 +592,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   Clean's place, with no What to clean, and To the dock disabled. A note under the
   buttons (`controls.note_*`, from `controlNote`, whatever is pending) says what
   Resume continues, to fix the problem first in an error, or that the vacuum is
-  offline, which has no buttons and no rows. Updating, building a map and an error dim What to clean and the
+  offline (also core's error with the robot's own state `device_offline`), which has
+  no buttons and no rows. Updating, building a map and an error dim What to clean and the
   settings. To the dock is disabled while the robot is docked; while it returns
   there is Pause only; while it goes to wash the running form stays, with Pause
   and no Resume. Without any map only the whole home can be cleaned. A station

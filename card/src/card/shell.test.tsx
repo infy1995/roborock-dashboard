@@ -1694,6 +1694,14 @@ describe('the cleaning settings of the shell', () => {
     expect(calls.filter((call) => call.type === 'roborock_dashboard/control')).toEqual([]);
   });
 
+  it('says on the dock with a clean open that the vacuum may go on by itself while it charges', async () => {
+    const more = { clean_open: true, active: true };
+    const { root } = await showSettings(undefined, 'docked', PANELS, liveActive, undefined, more);
+    expect(texts(root, '.controls .control-note')).toEqual([
+      'Resume continues this clean. The vacuum may also go on by itself once charged.',
+    ]);
+  });
+
   it('warns of an unknown error the live data names, not of one still held while offline', async () => {
     const more = { unknown_errors: ['vacuum' as const] };
     const warned = async (state: string) =>
@@ -1706,6 +1714,10 @@ describe('the cleaning settings of the shell', () => {
     const { root } = await showSettings(undefined, 'unavailable');
     expect(texts(root, '.controls .control-note')).toEqual(['The vacuum is offline.']);
     expect(root.querySelector('.controls .control')).toBeNull();
+    // The robot's own offline state, which core reports as an error.
+    const own = await showSettings(undefined, 'error', PANELS, liveActive, undefined, { state: 'device_offline' });
+    expect(texts(own.root, '.controls .control-note')).toEqual(['The vacuum is offline.']);
+    expect(own.root.querySelector('.controls .control, .controls .setting-group, .controls .settings-line')).toBeNull();
     expect((await showSettings(false, 'unavailable')).root.querySelector('.controls')).toBeNull();
     expect((await showSettings(false, 'error')).root.querySelector('.controls')).toBeNull();
   });

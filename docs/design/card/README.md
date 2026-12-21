@@ -109,6 +109,10 @@ function gives the label to the pill and to "This clean" (rule 12 of
 demo state `settings` has the drying switch on, so the card shows "Docked ·
 drying" there: a difference of the demo's data, not of the design.
 
+In an error the boards (`now-controls-states-wide`, `now-unfinished-phone`) draw
+the pill red, while the card gives it the warning amber of
+[FRONTEND.md](../../../FRONTEND.md): a difference the card keeps.
+
 ## This clean
 
 "This clean" keeps the progress of the open clean: its headline (24 px) with

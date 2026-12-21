@@ -98,6 +98,11 @@ describe('controlState', () => {
     },
   );
 
+  it('gives none in an error that is the robot saying it is offline', () => {
+    expect(kinds('error', 'device_offline')).toEqual([null, null]);
+    expect(kinds('error', 'device_offline', true, { open: true, returning: true })).toEqual([null, null]);
+  });
+
   it('minds the way back only in an error', () => {
     expect(kinds('unavailable', null, false, { returning: true })).toEqual([null, null]);
     expect(kinds('paused', 'paused', false, { returning: true })).toEqual(['resume', null]);
@@ -132,6 +137,8 @@ describe('controlNote', () => {
     ['error', { returning: true }, 'error_dock'],
     ['error', { open: true, returning: true }, 'error_dock'],
     ['unavailable', { open: true, returning: true }, 'offline'],
+    ['error', { state: 'device_offline' }, 'offline'],
+    ['error', { state: 'device_offline', open: true, returning: true }, 'offline'],
     ['unknown', {}, null],
   ] as const)('%s with %j is %s', (state, more, expected) => {
     expect(controlNote(state, { state: null, active: false, ...more })).toBe(expected);
@@ -493,6 +500,12 @@ describe('useControls with calls in flight together', () => {
   it('reports an error state as blocked', async () => {
     await mount(<Probe hass={hass} state="error" />);
     expect(latest!.blocked).toBe(true);
+  });
+
+  it('reports a robot that says it is offline as offline, not as blocked', async () => {
+    await mount(<Probe hass={hass} state="error" live={{ state: 'device_offline', active: false }} />);
+    expect(latest!.blocked).toBe(false);
+    expect(latest!.note).toBe('offline');
   });
 });
 

@@ -139,7 +139,7 @@ names what it does.
 | On its way to wash the mop | Pause; End and go to the dock |
 | Building a map | Pause |
 | Error | Resume where a clean is unfinished, else Clean: whole home (it starts the whole home, whatever you chose before), with the note "Fix the problem first, then tap Resume." (or "…tap Clean."); the error stands in the warnings. On its way to the dock: To the dock, no Clean or Resume |
-| Offline | no buttons; the note "The vacuum is offline." |
+| Offline (also when the robot itself reports it, which Home Assistant shows as an error) | no buttons; the note "The vacuum is offline." |
 
 The Dock section has a button for each action of the dock where the core
 integration has its switch and it answers: **Empty the bin**, **Wash the mop**

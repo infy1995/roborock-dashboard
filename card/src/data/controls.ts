@@ -88,6 +88,13 @@ const dock = (disabled = false): ControlButton => ({ kind: 'dock', disabled });
 const end = (): ControlButton => ({ kind: 'end', disabled: false });
 
 /**
+ * Whether the vacuum cannot be reached: core says so, or the robot's own state
+ * does, which core reports as an error.
+ */
+const isOffline = (vacuum: string, live: Pick<LiveState, 'state'>): boolean =>
+  vacuum === 'unavailable' || (vacuum === 'error' && live.state === 'device_offline');
+
+/**
  * Whether the vacuum is paused with a clean open. Core reports a paused return
  * to the dock as paused as well: with the clean still open (a low battery, a tap
  * on the dock) it counts, and after the clean ended (no clean open) it does not.
@@ -114,8 +121,8 @@ export const roomShown = (vacuum: string, live: Pick<LiveState, 'active'>): bool
  */
 export function controlState(vacuum: string, live: LiveState): ControlButtons {
   const name = live.state;
-  // None for a vacuum core cannot reach, whatever stale live state is still held.
-  if (vacuum === 'unavailable') {
+  // None for a vacuum that cannot be reached, whatever stale live state is still held.
+  if (isOffline(vacuum, live)) {
     return { main: null, dock: null };
   }
   const start = live.open ? resume : clean;
@@ -157,10 +164,11 @@ export function controlState(vacuum: string, live: LiveState): ControlButtons {
  * work; what to do in an error; that the vacuum is offline. Null for no note.
  */
 export function controlNote(vacuum: string, live: LiveState): ControlNote | null {
+  if (isOffline(vacuum, live)) {
+    return 'offline';
+  }
   const { main, dock: toDock } = controlState(vacuum, live);
   switch (vacuum) {
-    case 'unavailable':
-      return 'offline';
     case 'error':
       return toDock ? 'error_dock' : main?.kind === 'resume' ? 'error_resume' : 'error_clean';
     case 'docked':
@@ -347,7 +355,7 @@ export interface Controls {
   pending: ReadonlySet<PressKind>;
   /** Whether any call is pending, of either path. */
   busy: boolean;
-  /** Whether the vacuum is in an error: the start is there, the settings and What to clean wait. */
+  /** Whether the vacuum is in an error (not offline): the start is there, the settings and What to clean wait. */
   blocked: boolean;
   /** The note under the buttons, if there is one; a pending call does not take it away. */
   note: ControlNote | null;
@@ -932,7 +940,7 @@ export function useControls(
     station: stationButtons,
     pending: kinds,
     busy,
-    blocked: state === 'error',
+    blocked: state === 'error' && !isOffline(state, live),
     note: controlNote(state, live),
     notice: failure && holds(failure, now) ? failure.text : null,
     press,
