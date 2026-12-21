@@ -31,7 +31,7 @@ CONSTRAINTS_URL = (
 # Only the long form: Dependabot would look for a `-c` URL as a file of the
 # repository and fail.
 CONSTRAINTS_LINE = re.compile(
-    r"--constraint\s+https?://raw\.githubusercontent\.com/home-assistant/core/"
+    r"--constraint\s+https://raw\.githubusercontent\.com/home-assistant/core/"
     r"(?P<release>[^/\s]+)/homeassistant/package_constraints\.txt"
 )
 
@@ -173,7 +173,6 @@ def test_pinned_version_skips_option_lines():
 def test_constraints_release_finds_the_long_form():
     line = "--constraint " + CONSTRAINTS_URL.format(release="2026.1.0")
     assert constraints_release(f"# c\n{line}  # note\nruff==1\n") == "2026.1.0"
-    assert constraints_release(line.replace("https", "http")) == "2026.1.0"
 
 
 @pytest.mark.parametrize(
@@ -182,6 +181,7 @@ def test_constraints_release_finds_the_long_form():
         "ruff==1\n",
         "-c " + CONSTRAINTS_URL.format(release="2026.1.0"),
         "--constraint https://example.com/package_constraints.txt",
+        "--constraint " + CONSTRAINTS_URL.format(release="1").replace("https", "http"),
         "--constraint " + CONSTRAINTS_URL.format(release="1") + "\n"
         "--constraint " + CONSTRAINTS_URL.format(release="2"),
     ],

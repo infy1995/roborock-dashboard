@@ -63,12 +63,12 @@ their coverage.
 
 `python-roborock` is pinned to the version required by the Home Assistant
 release that the test plugin pins, because the integration runs on core's copy
-of the library. The first line of the pins, `--constraint <URL>`, holds Home
-Assistant's own `package_constraints.txt` of that release, so the tests install
-the package versions Home Assistant ships and a new release of a package it
-leaves open cannot break CI. The release in the URL must equal the plugin's. It
-is written in the long form on purpose: Dependabot would look for a `-c` URL as
-a file of the repository and fail.
+of the library. The `--constraint <URL>` line of `requirements_test.txt` holds
+Home Assistant's own `package_constraints.txt` of that release, so the tests
+install the package versions Home Assistant ships and a new release of a
+package it leaves open cannot break CI. The release in the URL must equal the
+plugin's. It is written in the long form on purpose: Dependabot would look for
+a `-c` URL as a file of the repository and fail.
 
 Dependabot bumps `pytest-homeassistant` (with the other Python packages; a new
 year's release, such as 2027.1.0, comes in a pull request of its own) and, in a
@@ -77,15 +77,17 @@ request would mean moving the whole `pip` entry into a multi-ecosystem group, or
 adding a second `pip` entry for the same directory and branch, and entries of
 one ecosystem and branch may not overlap. It never bumps `python-roborock`.
 `tests/repo/test_ha_pins.py` fails until `python-roborock` equals the version
-that the installed Home Assistant's roborock manifest requires and the image tag
-equals the installed Home Assistant version, and the failing tests name the
-versions. So on a Home Assistant bump take the `pip` pull request and commit
-`python-roborock`, the release in the `--constraint` line and the image tag there
-by hand, set to the versions the tests name. Set the `--constraint` line first:
-after a plugin bump the old constraints can make `pip install` itself fail with
-a version conflict, before the test can name the fix. After such a commit Dependabot no longer rebases that pull request, and
-`@dependabot recreate` would drop the hand edits. The image pull request usually
-closes itself once the `pip` one is merged; otherwise close it.
+that the installed Home Assistant's roborock manifest requires, the release in
+the `--constraint` line equals the installed Home Assistant version and so does
+the image tag, and the failing tests name the versions. So on a Home Assistant
+bump take the `pip` pull request and commit `python-roborock`, the release in
+the `--constraint` line and the image tag there by hand, set to the versions the
+tests name. Set the `--constraint` line first: after a plugin bump the old
+constraints can make `pip install` itself fail with a version conflict, before
+the test can name the fix. After such a commit Dependabot no longer rebases that
+pull request, and `@dependabot recreate` would drop the hand edits. The image
+pull request usually closes itself once the `pip` one is merged; otherwise
+close it.
 
 The minimum Home Assistant version (`homeassistant` in `hacs.json`, repeated in
 the README) follows the version policy in [AGENTS.md](AGENTS.md#code).
