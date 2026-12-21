@@ -105,10 +105,15 @@ class MapRobot(Robot):
         self.supports_history = False
         self.supports_past_maps = True
         self.found = PastMap(PNG, MapObstacles(100, 100, ()), layers=LAYERS)
+        # What a back-read of the layers answers.
+        self.layers: bytes | None = LAYERS
         self.refs = []
 
     async def record_map(self, begin: int) -> PastMap:
         return await self._answer("map", f"map {begin}", self.found)
+
+    async def record_layers(self, begin: int) -> bytes | None:
+        return await self._answer("layers", f"layers {begin}", self.layers)
 
     def maps(self) -> list[int]:
         return [int(r[4:]) for r in self.requests if r.startswith("map ")]

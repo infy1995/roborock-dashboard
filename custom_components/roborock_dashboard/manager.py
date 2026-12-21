@@ -30,6 +30,7 @@ from .const import (
     DOCK_MAP_DELAY_SECONDS,
     DOMAIN,
     HISTORY_YIELD_SECONDS,
+    LAYER_READ_TIMEOUTS,
     LIVE_INTERVAL_SECONDS,
     LIVE_STATE_SPACING_SECONDS,
     PAST_MAP_TIMEOUTS_TO_THE_BACK,
@@ -416,6 +417,8 @@ class VacuumManager:
         # What the layers of past cleans showed in this run (kept over a reload):
         # whether they stopped, and the back-reads asked again or timed out.
         self._layer_run = self.photos.layer_run
+        # How many kept maps still lacked their layers when last logged.
+        self._layers_to_read_logged: int | None = None
         # Why the map of a record was left unstored by the request that got it.
         self._maps_unkept: dict[int, str] = {}
         # Records whose last map request got no answer, and why: asked again.
@@ -2913,12 +2916,19 @@ class VacuumManager:
         ):
             return
         record_id = self._next_past_map()
+        # With no map due, the layers of a map kept without them (once).
+        back_read = record_id is None
+        if back_read:
+            record_id = self._next_layer_read()
         if record_id is None or not self._maps_ready():
             return
         # Nothing else is due: the map is the last job.
         if self.history.async_next_due(False, None, frozenset(self._yielded)):
             return
-        self._start_past_map(record_id, self._begin_of(record_id))
+        if back_read:
+            self._start_layer_read(record_id, self._begin_of(record_id))
+        else:
+            self._start_past_map(record_id, self._begin_of(record_id))
 
     def _maps_ready(self) -> bool:
         """Whether maps may be asked and kept now, apart from the vacuum's state."""
@@ -2964,6 +2974,43 @@ class VacuumManager:
                 retries.get(record_id, (0, now))[0] >= PAST_MAP_TIMEOUTS_TO_THE_BACK
             ),
             default=None,
+        )
+
+    def _next_layer_read(self) -> int | None:
+        """The newest record whose kept map lacks its layers, if one is due.
+
+        Held, read for good, listed by the robot, a kept map and no layer file,
+        while the layer folder is readable and the layers are not stopped. A
+        record that got no answer waits for its time to be asked again, except
+        for the probe of a pause. The option is checked by the caller.
+        """
+        if not self.layers.readable or self.layers_stopped:
+            return None
+        listed = set(self.history.read_listed() or ())
+        due = [
+            record_id
+            for record_id in self.history.map_candidates()
+            if record_id in listed
+            and self.past_maps.get(record_id) is not None
+            and not self.layers.has(record_id)
+        ]
+        if len(due) != self._layers_to_read_logged and (
+            due or self._layers_to_read_logged is not None
+        ):
+            _LOGGER.debug(
+                "Layers %s: %d records still to read", self._layers_name, len(due)
+            )
+        self._layers_to_read_logged = len(due)
+        paused = self.photos.pause.paused
+        now = time.monotonic()
+        retries = self._layer_run.retries
+        return next(
+            (
+                record_id
+                for record_id in due
+                if paused or now >= retries.get(record_id, (0, now))[1]
+            ),
+            None,
         )
 
     def _log_map_skips(self, listed: set[int] | None) -> None:
@@ -3025,13 +3072,36 @@ class VacuumManager:
         for. The claim is released however the task ends. ``None`` when refused;
         the task also when it finished at once, which then never took the slot.
         """
+        early = not self.history.is_final(record_id)
+        return self._start_map_job(
+            record_id, lambda: self._fetch_past_map(record_id, begin, early), "past map"
+        )
+
+    def _start_layer_read(
+        self, record_id: int, begin: int
+    ) -> asyncio.Task[None] | None:
+        """Start the back-read of a record's layers, in the past map's slot.
+
+        Everything that looks at the past map request sees it as one: a live
+        read waits for it and then abandons it, an open is told ``busy``.
+        """
+        return self._start_map_job(
+            record_id, lambda: self._fetch_layers(record_id, begin), "layers"
+        )
+
+    def _start_map_job(
+        self,
+        record_id: int,
+        job: Callable[[], Coroutine[Any, Any, None]],
+        name: str,
+    ) -> asyncio.Task[None] | None:
+        """Start a request of the past map slot; see ``_start_past_map``."""
         if (claim := self.photos.claim(queue=False)) is None:
             return None
-        early = not self.history.is_final(record_id)
-        run = self._fetch_past_map(record_id, begin, early)
+        run = job()
         try:
             task = self.entry.async_create_background_task(
-                self.hass, run, f"{DOMAIN} past map {short_id(self.duid)}"
+                self.hass, run, f"{DOMAIN} {name} {short_id(self.duid)}"
             )
         except BaseException:
             run.close()
@@ -3139,6 +3209,109 @@ class VacuumManager:
             return
         self._map_again(record_id, "the robot did not answer")
         self.photos.note_timeout()
+
+    async def _fetch_layers(self, record_id: int, begin: int) -> None:
+        """Read the layers of a record whose map is kept without them; never raises.
+
+        Any final answer leaves a file (a map's layers, or none), so the record
+        is not asked again, also after a restart. The kept picture is never
+        touched, whatever the answer. Nothing here gives up or stops a past map.
+        """
+        _LOGGER.debug("Layers %s: back-read of record %s", self._layers_name, record_id)
+        pause = self.photos.pause
+        proofs = pause.proofs
+        probe = self.photos.start_request("layers")
+        try:
+            layers = await self.source.record_layers(begin)
+        except asyncio.CancelledError:
+            self.photos.give_back(probe)
+            raise
+        except RobotTimeout:
+            await self._layers_timed_out(record_id, proofs, probe)
+            return
+        except PastMapUnavailable as err:
+            # An answer is final: an error, an empty or an unreadable map.
+            self.photos.note_answer(proof=False)
+            await self._layers_without_data(record_id, f"no map: {err.reason}")
+            return
+        except PastMapsRefused:
+            self.photos.note_answer(proof=False)
+            self._stop_layers(
+                "Layers %s: back-read stopped: %s",
+                "the robot does not know the command",
+            )
+            return
+        except PastMapsUnsupported:
+            self.photos.give_back(probe)  # nothing was sent
+            self._stop_layers("Layers %s: back-read stopped: %s", "not supported")
+            return
+        except Exception as err:
+            # A failure of the library or the connection, no answer: asked again,
+            # counting nothing towards the pause; a probe starts its step again.
+            self.photos.note_no_outcome(probe)
+            self._layers_again(record_id, f"the request failed: {type(err).__name__}")
+            return
+        self.photos.note_answer(proof=False)
+        pause.maps_received = True
+        if layers is None:
+            # The answer is final also when it could not be cut.
+            await self._layers_without_data(record_id, "not cut")
+            return
+        self._forget_layer_read(record_id)
+        await self._write_layers(record_id, layers)
+
+    async def _layers_timed_out(self, record_id: int, proofs: int, probe: bool) -> None:
+        """A back-read timed out: asked again, or the record ends without data.
+
+        ``proofs``: the vacuum's signs that MQTT works when the request started.
+        A sign after this record's previous timeout, or a third timeout of it,
+        ends it without data and without an outcome for the pause. Otherwise it
+        is asked again and the timeout counts towards the pause. The timeouts of
+        the past maps are not touched.
+        """
+        timeouts = self._layer_run.timeouts
+        previous = timeouts.get(record_id)
+        count = 1 if previous is None else previous[0] + 1
+        timeouts[record_id] = (count, self.photos.pause.proofs)
+        if count >= LAYER_READ_TIMEOUTS or (
+            previous is not None and proofs > previous[1]
+        ):
+            self.photos.note_no_outcome(probe)
+            await self._layers_without_data(record_id, "the robot did not answer")
+            return
+        self._layers_again(record_id, "the robot did not answer")
+        self.photos.note_timeout()
+
+    def _layers_again(self, record_id: int, why: str) -> None:
+        """No answer: the back-read is asked again after the pause's steps."""
+        retries = self._layer_run.retries
+        count = retries.get(record_id, (0, 0.0))[0] + 1
+        delay = retry_delay(count)
+        retries[record_id] = (count, time.monotonic() + delay)
+        _LOGGER.debug(
+            "Layers %s: back-read of record %s not answered (%d): %s, asked again "
+            "in %s",
+            self._layers_name,
+            record_id,
+            count,
+            why,
+            f"{round(delay / 60)} min",
+        )
+
+    async def _layers_without_data(self, record_id: int, why: str) -> None:
+        """A back-read ends for good without layers: a file without data."""
+        _LOGGER.debug(
+            "Layers %s: back-read of record %s ends without data: %s",
+            self._layers_name,
+            record_id,
+            why,
+        )
+        self._forget_layer_read(record_id)
+        await self._write_layers(record_id, b"")
+
+    def _forget_layer_read(self, record_id: int) -> None:
+        self._layer_run.retries.pop(record_id, None)
+        self._layer_run.timeouts.pop(record_id, None)
 
     def _stop_maps(self, reason: str) -> None:
         self.photos.stop_maps()

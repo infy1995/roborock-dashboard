@@ -87,6 +87,9 @@ PAUSE_STEPS_SECONDS = (300, 600, 1200, 1800)
 # A record whose map request timed out this many times is asked after the
 # other records, so that the next one goes as the probe.
 PAST_MAP_TIMEOUTS_TO_THE_BACK = 2
+# The back-read of the layers of a kept map ends without data after this many
+# timeouts of the same record.
+LAYER_READ_TIMEOUTS = 3
 # Only one photo job runs at a time, for all vacuums. Of those refused for that,
 # the one that has waited longest goes first; one not refused again within this
 # long waits no more.

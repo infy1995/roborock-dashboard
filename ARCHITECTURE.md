@@ -1137,6 +1137,49 @@ one received in this run) gives up that record, and one without any stops its
 maps for the run (no feature bit tells whether a robot has past maps); neither
 counts towards the pause.
 
+#### The layers of a kept map
+
+Beside the picture the manager keeps the layers of the same clean (`LayerStore`,
+see [Past map storage](#past-map-storage)): `RawCommandSource.record_map` cuts
+the answer with `cut_layers` before it reads the picture (`PastMap.layers`; a
+cut that fails gives `None` and its error type, and never fails the picture),
+and `_keep_past_map` writes them only after `async_add` kept the picture and the
+history still holds the record: bytes as the file, `b""` as a file without data,
+`None` as nothing ("Layers ...: not cut"), which makes the record one for the
+back-read. A write that fails stops the layers until a restart (`LayerRun.stopped`
+in `PhotoRun`, so a reload keeps it); the picture is kept and nothing is given up.
+
+The back-read reads the layers of a map kept without them (before 0.13.0, or a
+cut that failed), once. In `_schedule_past_maps`, when `_next_past_map` gives
+none, `_next_layer_read` gives the newest record that the history holds, is
+final, the robot lists, has a kept map and no layer file, while the layer folder
+is readable and the layers are not stopped; how many are left is logged on
+change. `_start_layer_read` takes the same slot as a past map (the run's claim
+without queueing, `_map_task`, `_map_record`, `_map_started`, `_map_done`), so
+every gate of a past map holds for it: nothing else due, no clean or dock work,
+one request per core update, the pause; a live read waits for it and abandons
+it, an open is told `busy`, and it abandons nothing. `_fetch_layers` sends
+`record_layers` (the same `get_clean_record_map`, only cut, the picture never
+read or touched) with a probe as a past map does:
+
+- cancelled: the probe is given back, nothing counted;
+- a map: an answer (`note_answer`); its layers, or a file without data when the
+  cut failed, are written (after the history check of `_write_layers`);
+- `PastMapUnavailable` (an error, empty or unreadable answer): an answer, a file
+  without data;
+- `PastMapsRefused` or `PastMapsUnsupported`: the back-reads stop for the run, no
+  file, the past maps go on;
+- `RobotTimeout` (`_layers_timed_out`, on its own `LayerRun.timeouts`): a sign that
+  MQTT works since the record's previous timeout, or its third timeout, ends it
+  with a file without data and no outcome for the pause; otherwise it is asked
+  again after `retry_delay` (`LayerRun.retries`, except as the probe of a pause)
+  and counts towards the pause. The past maps' timeouts, give-ups and stop are
+  never touched;
+- a failure of ours: asked again after `retry_delay`, counting nothing.
+
+Any final answer leaves a file, so a record is not asked again, also after a
+restart.
+
 A client's `record_map` request (the websocket command; the `record` command only
 reads `past_map_state`; the card sends `record_map` too, once for a clean
 the user opened whose map is `pending`) asks
@@ -1331,6 +1374,28 @@ nothing is deleted.
   `hass.data`), and a manager takes its vacuum's from there.
 - A listener of the store (the manager's) hears of each change; it makes the
   history call its change listeners, as a kept map changes what a record shows.
+
+The layers of each kept map lie beside the maps, in `layer_store.py` (`LayerStore`,
+one per vacuum, loaded by the setup as `_LAYER_STORES` and given to the manager):
+
+- `<config>/roborock_dashboard/layers/<vacuum>/<record id>.v<LAYERS_VERSION>.map.gz`,
+  the layer file of `parsing/map_layers.py` compressed with gzip (`mtime=0`), no
+  index. A file whose content is empty says that the answer held none of the
+  layers (also one over `LAYERS_MAX_BYTES` after compression); it counts as
+  read. Files of another version are left alone, for a later version.
+- Written under a temporary name and renamed (`photo_store._write`), never
+  overwritten, one change at a time and to its end also for a cancelled caller
+  (the manager's stop waits for it, `async_flush`). Loading deletes the
+  temporary files and any file of this version that is not a whole gzip file
+  (a write cut off by a power loss), so the record is read back again; a folder
+  that cannot be listed writes and deletes nothing.
+- Pruned with the maps (`_async_prune_past_maps`): only when the history and the
+  map index are readable and the history holds records. The map index knows
+  nothing of the folder, so an older version neither keeps nor deletes it.
+- `async_delete_layers` removes the folder of one vacuum; `async_remove_entry`
+  does it for every noted vacuum.
+- The route, the grid and the dirt are part of a home: a log line names only
+  sizes, counts and which of grid, path and dirt a file holds.
 
 ## Showing the photos
 
