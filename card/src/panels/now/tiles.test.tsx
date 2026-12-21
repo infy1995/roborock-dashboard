@@ -122,6 +122,7 @@ function stationControls(on: StationAction[] = [], more: Partial<Controls> = {})
     pending: new Set(),
     busy: false,
     blocked: false,
+    note: null,
     notice: null,
     press: vi.fn(),
     pendingSetting: null,

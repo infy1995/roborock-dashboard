@@ -2,6 +2,7 @@
 // Its entities are found in the registry by their translation keys and read
 // from `hass.states`; nothing is asked of Home Assistant or the robot.
 import type { Hass, HassConnection, HassEntity } from './hass';
+import type { LivePayload } from './types';
 
 export type PartKey = 'filter' | 'main_brush' | 'side_brush' | 'sensor' | 'dock_brush' | 'strainer';
 /**
@@ -56,6 +57,17 @@ export interface VacuumFacts {
    * without one.
    */
   currentRoom: string | null;
+}
+
+/**
+ * Whether the vacuum is charging, not full: core's sensor of charging stays on
+ * when the battery is full, so the robot's own state and its level decide then.
+ */
+export function recharging(charging: boolean | null, live: Pick<LivePayload, 'state' | 'battery'> | null): boolean {
+  if (live?.state === 'charging_complete' || live?.battery === 100) {
+    return false;
+  }
+  return charging === true || live?.state === 'charging';
 }
 
 const KEYS = [

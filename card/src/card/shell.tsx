@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { deletePhoto, requestObstaclePhoto, updatePhoto } from '../data/client';
 import { mapName, roomShown, useControls, type LastValues } from '../data/controls';
 import { rememberLast, useCleaningRead } from '../data/settings';
-import { vacuumFacts } from '../data/facts';
+import { recharging, vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, usePastMap, usePhotos, useRecord } from '../data/hooks';
 import { useMapRooms } from '../data/map-rooms';
@@ -16,7 +16,7 @@ import { Chip } from '../ui/blocks';
 import { useForm, useTall } from '../ui/form';
 import { Icon } from '../ui/icon';
 import type { ShapeMemory } from '../ui/map-picture';
-import { choiceTarget, roomsLabel, useRoomChoice, useStartingRooms } from '../ui/room-choice';
+import { choiceTarget, roomsLabel, useRoomChoice, useStartingRooms, type RoomChoice } from '../ui/room-choice';
 import type { ZoomMemory } from '../ui/zoom-store';
 import type { DashboardData, Nav, PanelDef, PanelId } from './panels';
 
@@ -161,12 +161,14 @@ export function Shell(props: {
   // The room of the clean's current step, the one "This clean" names: only while a clean is open and
   // the vacuum cleans or is paused (not after the clean ended), and none in a zone clean.
   const room = ready && roomShown(props.state, ready) ? cleanTarget(ready, t).room : null;
+  const open = ready?.clean_open === true;
+  const charging = recharging(facts.charging, ready);
   // One label for the pill and for the headline of "This clean": what the dock does while it works.
   const label = stateLabel(
     props.state,
     props.stateText,
     ready,
-    facts.station.some((one) => one.action === 'dry' && one.on),
+    { drying: facts.station.some((one) => one.action === 'dry' && one.on), open, charging },
     t,
   );
   const pillText = room ? t('header.state_room', { state: label.text, room }) : label.text;
@@ -189,6 +191,9 @@ export function Shell(props: {
   // The rooms of the current map, asked as their version changes, and what Clean cleans.
   const mapRooms = useMapRooms(hass, entityId, ready?.map_rooms_version, controlsOn && stated, epoch);
   const choice = useRoomChoice(mapRooms, ready?.rooms ?? NO_ROOMS, ready?.map_rooms_version);
+  // In an error Clean is always the whole home (the integration refuses rooms and zones then):
+  // the one value for what it sends, its name and What to clean; the choice comes back after it.
+  const offered: RoomChoice = props.state === 'error' ? { ...choice, area: 'whole' } : choice;
   // The rooms a tap on Clean sent, shown until the robot's own come (display only).
   const starting = useStartingRooms(choice.grid, {
     entityId,
@@ -204,7 +209,13 @@ export function Shell(props: {
     hass,
     entityId,
     props.state,
-    { state: ready?.state ?? null, active: ready?.active ?? false },
+    {
+      state: ready?.state ?? null,
+      active: ready?.active ?? false,
+      open,
+      returning: ready?.returning === true,
+      charging,
+    },
     t,
     epoch,
     facts.station,
@@ -212,7 +223,7 @@ export function Shell(props: {
       cleaning,
       reading: read.reading,
       last: () => memory.last.get(entityId) ?? {},
-      target: () => choiceTarget(choice, cleaning),
+      target: () => choiceTarget(offered, cleaning),
       mapChanged: (version) => choice.clear(version),
       roomsSent: (call, answer) => (answer === undefined ? starting.sent(call) : starting.answered(call, answer)),
     },
@@ -258,8 +269,8 @@ export function Shell(props: {
         ? null
         : {
             ...buttons,
-            cleanLabel: roomsLabel(choice, t) ?? (map === null ? t('controls.clean') : t('controls.clean_map', { map })),
-            rooms: choice,
+            cleanLabel: roomsLabel(offered, t) ?? (map === null ? t('controls.clean') : t('controls.clean_map', { map })),
+            rooms: offered,
             starting: starting.rooms,
             cleaning,
             settingsShown: setSettingsOnScreen,

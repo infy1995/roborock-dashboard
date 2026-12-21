@@ -92,19 +92,24 @@ const DOCK_WORK_WORDS = {
  * What the vacuum is doing in words, for the state pill and the headline of
  * "This clean" alike. With core's state Docked or Returning and a dock state the
  * card knows, what the dock does ("Washing the mop"; `work`, the tone of
- * cleaning); Docked with core's mop drying switch on, "Docked · drying" (by the
- * switch alone, which answers at once); otherwise Home Assistant's words.
+ * cleaning); Docked with a clean open, that it is unfinished, and "Charging" for
+ * "Docked" while the battery charges; Docked with core's mop drying switch on,
+ * "Docked · drying" (by the switch alone, which answers at once); otherwise Home
+ * Assistant's words.
  */
 export function stateLabel(
   vacuum: string,
   stateText: string,
   live: Pick<LivePayload, 'state'> | null,
-  drying: boolean,
+  { drying, open, charging }: { drying: boolean; open: boolean; charging: boolean },
   t: Translate,
 ): { text: string; work: boolean } {
   const code = live?.state ?? null;
   if ((vacuum === 'docked' || vacuum === 'returning') && code !== null && Object.hasOwn(DOCK_WORK_WORDS, code)) {
     return { text: t(DOCK_WORK_WORDS[code as keyof typeof DOCK_WORK_WORDS]), work: true };
+  }
+  if (vacuum === 'docked' && open) {
+    return { text: t(`header.dock_state.unfinished${charging ? '_charging' : ''}`), work: false };
   }
   if (vacuum === 'docked' && drying) {
     return { text: t('header.dock_state.drying'), work: false };

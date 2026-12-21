@@ -1,7 +1,9 @@
-import { controlState, type ButtonKind, type Controls, type LiveState } from '../data/controls';
+import { controlNote, controlState, type ButtonKind, type Controls, type LiveState } from '../data/controls';
 import { createTranslator } from '../i18n';
 import { mount } from '../testing/fake-hass';
 import { ControlsSection } from './controls';
+import type { LivePayload } from '../data/types';
+import liveActive from '../../../tests/fixtures/websocket/live_active.json';
 
 const t = createTranslator('en');
 
@@ -10,7 +12,7 @@ function controlsOf(
   live: LiveState = { state: null, active: false },
   more: Partial<Controls> = {},
 ): Controls {
-  return { buttons: controlState(state, live), station: [], pending: new Set(), busy: false, blocked: state === 'error', notice: null, press: vi.fn(), pendingSetting: null, settingsDisabled: state === 'error', choose: vi.fn(), ...more };
+  return { buttons: controlState(state, live), station: [], pending: new Set(), busy: false, blocked: state === 'error', note: controlNote(state, live), notice: null, press: vi.fn(), pendingSetting: null, settingsDisabled: state === 'error', choose: vi.fn(), ...more };
 }
 
 const show = (controls: Controls, clean = 'Clean: whole home') =>
@@ -41,15 +43,63 @@ describe('controls section', () => {
     expect(root.querySelector('.control-row')?.classList.contains('has-end')).toBe(expected.length === 2);
   });
 
-  it('draws no button in an error, and says when Clean comes back', async () => {
-    const root = await show(controlsOf('error'));
-    expect(root.querySelector('.control')).toBeNull();
-    expect(root.querySelector('.control-note')?.textContent).toBe('Clean comes back when the error is cleared.');
+  const note = (root: ParentNode) => root.querySelector('.control-note')?.textContent ?? null;
+  const OPEN = { state: null, active: true, open: true };
+  const RESUME = 'Resume continues this clean.';
+
+  it.each([
+    ['docked', OPEN, ['Resume', 'To the dock'], RESUME],
+    ['docked', { ...OPEN, charging: true }, ['Resume', 'To the dock'], `${RESUME} The vacuum may also go on by itself once charged.`],
+    ['docked', { ...OPEN, state: 'washing_the_mop' }, ['Resume', 'To the dock'], null],
+    ['idle', OPEN, ['Resume', 'End and go to the dock'], null],
+    ['docked', undefined, ['Clean: whole home', 'To the dock'], null],
+    ['error', undefined, ['Clean: whole home'], 'Fix the problem first, then tap Clean.'],
+    ['error', OPEN, ['Resume'], 'Fix the problem first, then tap Resume.'],
+    ['error', { ...OPEN, returning: true }, ['To the dock'], 'Fix the problem first, then tap To the dock.'],
+  ] as const)('%s with %j draws %j and the note %s under them', async (state, live, buttons, expected) => {
+    const root = await show(controlsOf(state, live));
+    expect(labels(root)).toEqual(buttons);
+    expect(note(root)).toBe(expected);
+    if (expected !== null) {
+      expect(root.querySelector('.control-row + .control-note')).not.toBeNull();
+    }
   });
 
-  it('draws nothing where the state is not known', async () => {
-    const root = await show(controlsOf('unavailable'));
-    expect(root.querySelector('.controls')).toBeNull();
+  it('lets a lone To the dock keep its words on a phone', async () => {
+    // `has-dock` makes it the round icon beside Clean (the stylesheet).
+    const lone = await show(controlsOf('error', { ...OPEN, returning: true }));
+    expect(lone.querySelector('.control-row')!.className).toBe('control-row');
+    expect((await show(controlsOf('docked'))).querySelector('.control-row')!.className).toBe('control-row has-dock');
+  });
+
+  it('offers What to clean with Clean only, not with Resume', async () => {
+    const rooms = {
+      area: 'whole', grid: null, chosen: [], zones: [], frame: null, names: {},
+      choose: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
+    } as const;
+    const tabs = async (state: string, live?: LiveState) =>
+      (await mount(<ControlsSection controls={controlsOf(state, live)} clean="Clean" t={t} rooms={rooms} form="wide" />))
+        .querySelector('.clean-tabs');
+    expect(await tabs('docked')).not.toBeNull();
+    expect(await tabs('error')).not.toBeNull();
+    for (const state of ['docked', 'idle', 'error']) {
+      expect(await tabs(state, OPEN)).toBeNull();
+    }
+  });
+
+  it('says only that the vacuum is offline, whatever settings are held, and nothing without a state', async () => {
+    const { cleaning } = liveActive as unknown as LivePayload;
+    const root = await mount(<ControlsSection controls={controlsOf('unavailable')} clean="Clean" cleaning={cleaning} t={t} />);
+    expect(root.querySelectorAll('section')).toHaveLength(1);
+    expect(note(root)).toBe('The vacuum is offline.');
+    expect(root.querySelector('.control, .setting-rows, .settings-line, dialog')).toBeNull();
+    expect((await show(controlsOf('unknown'))).querySelector('.controls')).toBeNull();
+  });
+
+  it('has its notes in Polish', async () => {
+    const polish = createTranslator('pl');
+    const root = await mount(<ControlsSection controls={controlsOf('error')} clean="Clean" t={polish} />);
+    expect(note(root)).toBe('Najpierw usuń problem, potem stuknij Sprzątaj.');
   });
 
   it('presses the kind of the button that was tapped', async () => {

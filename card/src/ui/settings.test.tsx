@@ -1,6 +1,6 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
-import { controlState, type Controls, type LiveState } from '../data/controls';
+import { controlNote, controlState, type Controls, type LiveState } from '../data/controls';
 import type { CleaningPayload } from '../data/types';
 import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
@@ -39,6 +39,7 @@ function controlsOf(state = 'docked', live: LiveState = { state: null, active: f
     pending: new Set(),
     busy: false,
     blocked: state === 'error',
+    note: controlNote(state, live),
     notice: null,
     press: vi.fn(),
     pendingSetting: null,
@@ -199,17 +200,18 @@ describe('the setting rows', () => {
     expect(controls.choose).not.toHaveBeenCalled();
   });
 
-  it('in an error the section shows the note and the rows dimmed', async () => {
+  it('in an error the section shows the rows dimmed, the start and the note', async () => {
     const root = await mount(
       <ControlsSection controls={controlsOf('error')} clean="Clean" cleaning={saros()} t={t} />,
     );
     expect(texts(root, '.setting-label')).toEqual(['Mode', 'Suction', 'Water', 'Passes and route']);
     expect(root.querySelectorAll('.setting-row.dim')).toHaveLength(4);
-    // The rows, then the note.
+    // The rows, the start, then the note.
     expect(root.querySelector('.setting-rows')!.compareDocumentPosition(root.querySelector('.control-note')!)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
-    expect(root.querySelector('.control')).toBeNull();
+    expect(root.querySelector('.control-row + .control-note')).not.toBeNull();
+    expect([...root.querySelectorAll('.control')].map((one) => one.textContent)).toEqual(['Clean']);
   });
 
   it('the rows come before the buttons', async () => {
@@ -223,7 +225,8 @@ describe('the setting rows', () => {
     const root = await mount(
       <ControlsSection controls={controlsOf('unavailable')} clean="Clean" cleaning={saros()} t={t} />,
     );
-    expect(root.innerHTML).toBe('');
+    expect(root.querySelector('.setting-rows, .settings-line, .control')).toBeNull();
+    expect(root.querySelector('.control-note')!.textContent).toBe('The vacuum is offline.');
   });
 
   it('the unknown mode dims Mode with its line and the passes, Route works', async () => {

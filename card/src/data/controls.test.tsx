@@ -9,6 +9,7 @@ import {
   pausedClean,
   roomShown,
   stationState,
+  controlNote,
   controlState,
   PENDING_MS,
   SERVICE_OF,
@@ -22,6 +23,7 @@ import {
   type RoomsCall,
   type ZonesCall,
   type Controls,
+  type LiveState,
   type SettingKey,
   type StationAction,
 } from './controls';
@@ -29,8 +31,8 @@ import type { StationSwitch } from './facts';
 import type { Hass } from './hass';
 import type { CleaningPayload } from './types';
 
-const kinds = (state: string, live: string | null = null, active = false) => {
-  const { main, dock } = controlState(state, { state: live, active });
+const kinds = (state: string, live: string | null = null, active = false, more: Partial<LiveState> = {}) => {
+  const { main, dock } = controlState(state, { state: live, active, ...more });
   const show = (button: typeof main) => (button ? `${button.kind}${button.disabled ? ' (off)' : ''}` : null);
   return [show(main), show(dock)];
 };
@@ -50,7 +52,7 @@ describe('controlState', () => {
     ['docked', 'washing_the_mop_2', false, ['clean (off)', 'dock (off)']],
     ['returning', 'going_to_wash_the_mop', true, ['pause', 'end']],
     ['cleaning', 'mapping', false, ['pause', null]],
-    ['error', 'error', false, [null, null]],
+    ['error', 'error', false, ['clean', null]],
     ['unavailable', null, false, [null, null]],
     // A stale live state of a vacuum that core now calls unavailable gives no button.
     ['unavailable', 'going_to_wash_the_mop', true, [null, null]],
@@ -58,6 +60,48 @@ describe('controlState', () => {
     ['unknown', null, false, [null, null]],
   ] as const)('%s / %s / active %s gives %j', (state, live, active, expected) => {
     expect(kinds(state, live, active)).toEqual(expected);
+  });
+
+  it.each([
+    // A clean core has open: Resume for Clean, wherever a start is offered.
+    ['docked', 'charging', ['resume', 'dock (off)']],
+    ['docked', null, ['resume', 'dock (off)']],
+    ['idle', 'idle', ['resume', 'end']],
+    ['docked', 'updating', ['resume (off)', 'dock (off)']],
+    ['docked', 'emptying_the_bin', ['resume (off)', 'dock (off)']],
+    ['cleaning', 'washing_the_mop', ['resume (off)', 'dock (off)']],
+    ['error', 'error', ['resume', null]],
+    // The rest as without it.
+    ['cleaning', 'cleaning', ['pause', 'end']],
+    ['paused', 'paused', ['resume', 'end']],
+    ['returning', 'returning_home', ['pause', null]],
+    ['returning', 'going_to_wash_the_mop', ['pause', 'end']],
+    ['docked', 'mapping', ['pause', null]],
+    ['unavailable', 'charging', [null, null]],
+    ['unknown', null, [null, null]],
+  ] as const)('%s / %s with a clean open gives %j', (state, live, expected) => {
+    expect(kinds(state, live, true, { open: true })).toEqual(expected);
+  });
+
+  it('gives Clean on the dock while only a start of ours says a clean is on', () => {
+    expect(kinds('docked', 'charging', true, { open: false })).toEqual(['clean', 'dock (off)']);
+    expect(controlNote('docked', { state: 'charging', active: true, open: false, charging: true })).toBeNull();
+  });
+
+  it.each([null, 'error', 'mapping', 'going_to_wash_the_mop', 'updating', 'washing_the_mop'])(
+    'in an error (finer state %s) the start stays, and on the way back only the dock, which core would send it to',
+    (live) => {
+      expect(kinds('error', live)).toEqual(['clean', null]);
+      expect(kinds('error', live, true, { open: true })).toEqual(['resume', null]);
+      expect(kinds('error', live, false, { returning: true })).toEqual([null, 'dock']);
+      expect(kinds('error', live, true, { open: true, returning: true })).toEqual([null, 'dock']);
+    },
+  );
+
+  it('minds the way back only in an error', () => {
+    expect(kinds('unavailable', null, false, { returning: true })).toEqual([null, null]);
+    expect(kinds('paused', 'paused', false, { returning: true })).toEqual(['resume', null]);
+    expect(kinds('docked', 'charging', false, { returning: true })).toEqual(['clean', 'dock (off)']);
   });
 
   it('knows the service of each button', () => {
@@ -68,6 +112,29 @@ describe('controlState', () => {
       dock: 'return_to_base',
       end: 'return_to_base',
     });
+  });
+});
+
+describe('controlNote', () => {
+  it.each([
+    ['docked', { open: true }, 'unfinished'],
+    ['docked', { open: true, charging: true }, 'unfinished_charging'],
+    ['docked', { charging: true }, null],
+    // No Resume to explain: the dock works, or a map is being built.
+    ['docked', { open: true, charging: true, state: 'washing_the_mop' }, null],
+    ['docked', { open: true, state: 'updating' }, null],
+    ['docked', { open: true, state: 'mapping' }, null],
+    ['idle', { open: true, charging: true }, null],
+    ['paused', { open: true }, null],
+    ['cleaning', { open: true }, null],
+    ['error', {}, 'error_clean'],
+    ['error', { open: true, charging: true }, 'error_resume'],
+    ['error', { returning: true }, 'error_dock'],
+    ['error', { open: true, returning: true }, 'error_dock'],
+    ['unavailable', { open: true, returning: true }, 'offline'],
+    ['unknown', {}, null],
+  ] as const)('%s with %j is %s', (state, more, expected) => {
+    expect(controlNote(state, { state: null, active: false, ...more })).toBe(expected);
   });
 });
 
@@ -410,6 +477,17 @@ describe('useControls with calls in flight together', () => {
     await press('clean');
     await flush();
     expect(latest!.notice).toBe("The vacuum didn't confirm starting; it may have done it.");
+  });
+
+  it('keeps the note while a call is pending', async () => {
+    callService.mockReturnValue(new Promise(() => {}));
+    const live = { state: 'charging', active: true, open: true, charging: true };
+    await mount(<Probe hass={hass} state="docked" live={live} />);
+    expect(latest!.note).toBe('unfinished_charging');
+    await press('resume');
+    expect(latest!.pending.has('resume')).toBe(true);
+    expect(latest!.buttons.main).toEqual({ kind: 'resume', disabled: true });
+    expect(latest!.note).toBe('unfinished_charging');
   });
 
   it('reports an error state as blocked', async () => {

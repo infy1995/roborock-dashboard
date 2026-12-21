@@ -1,5 +1,5 @@
 import { fakeHass, noFacts, VACUUM } from '../testing/fake-hass';
-import { vacuumFacts } from './facts';
+import { recharging, vacuumFacts } from './facts';
 import type { Hass, HassEntity } from './hass';
 
 const DUID = 'robot-one';
@@ -587,5 +587,26 @@ describe('the time of drying', () => {
     for (const state of ['off', 'unknown', 'unavailable', null]) {
       expect(drying(state)).toBeNull();
     }
+  });
+});
+
+describe('recharging', () => {
+  it.each([
+    [true, 'charging', 13, true],
+    // By either source: core's sensor may be missing or late.
+    [null, 'charging', 13, true],
+    [true, null, 13, true],
+    [false, 'idle', 13, false],
+    [null, null, null, false],
+    // Full: core's sensor stays on then.
+    [true, 'charging_complete', 99, false],
+    [true, 'charging', 100, false],
+  ])('sensor %s, state %s, battery %s is %s', (sensor, state, battery, expected) => {
+    expect(recharging(sensor, { state, battery })).toBe(expected);
+  });
+
+  it('goes by the sensor before the live data came', () => {
+    expect(recharging(true, null)).toBe(true);
+    expect(recharging(null, null)).toBe(false);
   });
 });
