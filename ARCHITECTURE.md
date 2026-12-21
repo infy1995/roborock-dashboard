@@ -201,8 +201,13 @@ vacuum for it (`VacuumManager.async_control`):
   `CONTROL_WAIT_SECONDS` (5 s, on the
   event loop's clock), else the answer is `busy`; core that failed meanwhile
   makes it `unavailable`, whatever was still in flight;
-- a second control, or one within `CONTROL_SPACING_SECONDS` (2 s) of the end of
-  the last, is `busy`;
+- a second control while one holds the slot is `busy`; one that comes within
+  `CONTROL_SPACING_SECONDS` (2 s) of the end of the last takes the slot and waits
+  for the rest first (`_control_space`), within the same `CONTROL_WAIT_SECONDS`;
+  `async_stop` ends that wait at once (`unavailable`). The card's read of the
+  cleaning sequence is not spaced;
+- what a control may send is checked after the waits: a stop and core's
+  availability in `async_control`, then the row's build on core's state;
 - the commands run as a task of their own: a caller that goes away leaves them
   running, `async_stop` cancels them (a command not sent is dropped, one that
   was sent is not waited for and is answered `timeout`); `job_in_flight` says

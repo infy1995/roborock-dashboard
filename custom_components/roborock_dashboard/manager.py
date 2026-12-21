@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import time
 from collections.abc import Callable, Coroutine, Mapping
@@ -336,6 +337,8 @@ class VacuumManager:
         self._was_available = self.core_available
         self._unsubscribe_updates: Callable[[], None] | None = None
         self._stopped = False
+        # Set with it: ends at once a control's wait for the spacing.
+        self._stopping = asyncio.Event()
         # The one refresh in flight, if any (a request per vacuum at a time).
         self._task: asyncio.Task[None] | None = None
         # Whether that refresh is the closing read of a clean or its tail.
@@ -3289,14 +3292,17 @@ class VacuumManager:
     ) -> T | ControlSlotRefusal:
         """Run a user's control in the control slot of this vacuum.
 
-        One control at a time, and the next only ``CONTROL_SPACING_SECONDS``
-        after the last ended. The slot is taken as the control arrives, before
-        any wait: from then on no read of ours starts. A background history
+        One control at a time: a second one meanwhile is ``busy``. The slot is
+        taken as the control arrives, before any wait: from then on no read of
+        ours starts. The control then waits until ``CONTROL_SPACING_SECONDS``
+        passed since the last one ended. A background history
         request is abandoned, and the control waits for it to end; a live read,
         the map refresh after a clean, a photo (background or tap), a past map
         or a record on demand is waited for, all within the same
-        ``CONTROL_WAIT_SECONDS`` budget (a wait on the user's request, not a
-        timer), else the answer is ``busy``. The pause of
+        ``CONTROL_WAIT_SECONDS`` budget as the spacing (a wait on the user's
+        request, not a timer), else the answer is ``busy``. A stop or core's
+        loss of the vacuum meanwhile sends nothing, and the job checks the
+        robot's state itself, so after the wait. The pause of
         photo and map requests does not hold a control back, and nothing of a
         control counts in it: the job sends through the source, never through
         the photo collector. A caller
@@ -3307,7 +3313,7 @@ class VacuumManager:
         does not space the next one and abandons no history request.
         """
         control = kind == "control"
-        if (refusal := self._control_refusal(spaced=control)) is not None:
+        if (refusal := self._control_refusal()) is not None:
             return refusal
         self._control_pending = True
         self._control_kind = kind
@@ -3320,7 +3326,7 @@ class VacuumManager:
             ):
                 abandoned = self._history_task
                 self._cancel_history("control")
-            reason = await self._control_wait(abandoned)
+            reason = await self._control_wait(abandoned, spaced=control)
         except BaseException:
             self._control_release()
             raise
@@ -3356,7 +3362,7 @@ class VacuumManager:
             return ControlSlotRefusal("unavailable", "stopping")
         return task.result()
 
-    def _control_refusal(self, *, spaced: bool = True) -> ControlSlotRefusal | None:
+    def _control_refusal(self) -> ControlSlotRefusal | None:
         """Why a control may not take the slot now, if anything."""
         if self._stopped:
             return ControlSlotRefusal("unavailable", "stopping")
@@ -3364,15 +3370,6 @@ class VacuumManager:
             return ControlSlotRefusal("unavailable", "last core update failed")
         if self._control_pending:
             return ControlSlotRefusal("busy", "another control in flight")
-        ended = self._control_ended
-        if (
-            spaced
-            and ended is not None
-            and time.monotonic() - ended < CONTROL_SPACING_SECONDS
-        ):
-            return ControlSlotRefusal(
-                "busy", f"within {CONTROL_SPACING_SECONDS} s of the last control"
-            )
         return None
 
     def _control_waits_for(
@@ -3400,21 +3397,38 @@ class VacuumManager:
         }
 
     async def _control_wait(
-        self, abandoned: asyncio.Task[Any] | None = None
+        self, abandoned: asyncio.Task[Any] | None = None, *, spaced: bool = True
     ) -> str | None:
-        """Wait for the reads in flight, bounded; ``None`` once none is left.
+        """Wait for the spacing (``spaced``), then for the reads in flight.
 
-        Else why not: the first kind still in flight, or ``stopping``. Measured
-        on the event loop's clock, not the manager's.
+        ``None`` once the control may go, else why not: the first kind still in
+        flight at the end of the one budget of both waits, or ``stopping``.
+        Measured on the event loop's clock, not the manager's.
         """
         loop = asyncio.get_running_loop()
         end = loop.time() + CONTROL_WAIT_SECONDS
+        if spaced:
+            await self._control_space()
         while not self._stopped and (pending := self._control_waits_for(abandoned)):
             left = end - loop.time()
             if left <= 0:
                 return f"{next(iter(pending))} in flight"
             await asyncio.wait(set(pending.values()), timeout=left)
         return "stopping" if self._stopped else None
+
+    async def _control_space(self) -> None:
+        """Wait for the rest of the spacing after the last control, or a stop."""
+        if self._control_ended is None:
+            return
+        rest = self._control_ended + CONTROL_SPACING_SECONDS - time.monotonic()
+        if rest <= 0:
+            return
+        _LOGGER.debug(
+            "Control of %s waits %.1f s after the last one", short_id(self.duid), rest
+        )
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(rest):
+                await self._stopping.wait()
 
     def _control_finished(self, task: asyncio.Task[Any]) -> None:
         if self._control_task is task:
@@ -3803,6 +3817,7 @@ class VacuumManager:
     async def async_stop(self) -> None:
         """Stop collecting. Safe to call more than once or before the start ends."""
         self._stopped = True
+        self._stopping.set()
         self._activity.stop()
         self._dock_map.disarm()
         self._core_refresh_due = False

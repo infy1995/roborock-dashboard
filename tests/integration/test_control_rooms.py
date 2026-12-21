@@ -22,6 +22,7 @@ from roborock import RoborockInCleaning
 from roborock.data.v1.v1_code_mappings import RoborockStateCode
 
 from custom_components.roborock_dashboard import control
+from custom_components.roborock_dashboard import manager as manager_module
 from custom_components.roborock_dashboard.const import (
     CONTROL_SPACING_SECONDS,
     START_WATCH_SECONDS,
@@ -624,16 +625,34 @@ async def test_a_second_control_in_flight_is_busy(
     assert room_cleans(docked) == [APP_ORDERED]
 
 
-async def test_a_second_control_within_2_s_is_busy(docked: Setup) -> None:
+async def test_a_second_control_goes_past_the_watch_of_the_first(docked: Setup) -> None:
     assert await send(docked) == ControlResult("ok")
-    assert await send(docked) == ControlResult("busy")
 
-    # Past the spacing; and past the watch of the first start, which the robot
-    # never showed (else the next one is refused, robot_busy).
-    later(docked)
+    # The robot never showed the first start (before that the next one is
+    # refused, robot_busy: below).
     await docked.poll(DOCKED, seconds=START_WATCH_SECONDS)
     assert await send(docked) == ControlResult("ok")
     assert room_cleans(docked) == [APP_ORDERED, APP_ORDERED]
+
+
+async def test_the_robot_is_checked_after_the_wait_for_the_spacing(
+    docked: Setup, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A clean that began while the control waited: nothing is sent into it."""
+    monkeypatch.setattr(manager_module, "CONTROL_SPACING_SECONDS", 0.2)
+    # Not taken, so no start is watched: the state alone decides.
+    docked.robot.errors["control"] = [ControlAnswerError("RoborockException")]
+    assert await send(docked) == ControlResult("failed")
+    waiting = asyncio.ensure_future(send(docked))
+    for _ in range(10):
+        await asyncio.sleep(0)
+    assert not waiting.done()
+
+    await docked.poll(DOCKED | {"state": RoborockStateCode.cleaning}, seconds=0)
+
+    assert await waiting == ControlResult("refused", "robot_busy")
+    assert LINE.format("refused (robot_busy: state cleaning)") in caplog.messages
+    assert room_cleans(docked) == [APP_ORDERED]
 
 
 @pytest.mark.parametrize("update", [True, False], ids=["core update", "no update"])
