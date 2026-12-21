@@ -1307,7 +1307,7 @@ async def test_capture_from_status_sends_nothing() -> None:
     send.assert_not_awaited()
 
 
-@pytest.mark.parametrize(("dock", "tray"), [(16, True), (10, False)])
+@pytest.mark.parametrize(("dock", "tray"), [(16, True), (42, True), (10, False)])
 def test_the_dock_has_a_tray_by_the_library_s_flags_of_its_features(
     dock: int, tray: bool
 ) -> None:

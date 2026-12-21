@@ -495,6 +495,7 @@ def test_library_keeps_the_dock_features_the_tray_is_read_from() -> None:
     assert trait.dock_features.dock_type is RoborockDockTypeCode.o0_dock
     for dock, tray in (
         (RoborockDockTypeCode(16), True),
+        (RoborockDockTypeCode(42), True),
         (RoborockDockTypeCode(10), False),
     ):
         trait.dock_features = RoborockDockFeatures.from_dock_type(dock)

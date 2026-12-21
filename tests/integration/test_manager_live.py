@@ -262,7 +262,7 @@ async def test_unknown_errors_are_pushed_and_logged_on_change(
     await manager.async_stop()
 
 
-@pytest.mark.parametrize(("dock", "tray"), [(16, True), (10, False)])
+@pytest.mark.parametrize(("dock", "tray"), [(16, True), (42, True), (10, False)])
 async def test_the_tray_of_the_dock_follows_the_library_s_dock_features(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture, dock: int, tray: bool
 ) -> None:
@@ -274,13 +274,21 @@ async def test_the_tray_of_the_dock_follows_the_library_s_dock_features(
     )
     await manager.async_start()
     assert manager.live.dock_tray is tray
+    pushed: list[bool] = []
+    manager.add_live_listener(lambda live, _events: pushed.append(live.dock_tray))
+    # A poll that changes nothing does not notify.
+    core.poll()
+    assert pushed == []
     # The dock is known only after core's first update of the vacuum.
     features.dock_features = RoborockDockFeatures.from_dock_type(
         RoborockDockTypeCode(10 if tray else 16)
     )
     core.poll()
     assert manager.live.dock_tray is (not tray)
+    # Only the tray changed, and it notified once; the next poll does not.
+    assert pushed == [not tray]
     core.poll()
+    assert pushed == [not tray]
     # Logged on change, never the id.
     line = "Dock of ...1234 has a cleaning tray: "
     assert [m.removeprefix(line) for m in caplog.messages if m.startswith(line)] == [
