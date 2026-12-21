@@ -37,11 +37,11 @@ def pinned_version(text: str, name: str) -> str | None:
     return None
 
 
-def core_roborock_version() -> str | None:
-    """Return the python-roborock version that core's roborock manifest needs."""
-    manifest = files("homeassistant.components").joinpath("roborock/manifest.json")
+def core_requirement(component: str, name: str) -> str | None:
+    """Return the version that a core component's manifest requires for `name`."""
+    manifest = files("homeassistant.components").joinpath(f"{component}/manifest.json")
     requirements = json.loads(manifest.read_text(encoding="utf-8"))["requirements"]
-    return pinned_version("\n".join(requirements), "python-roborock")
+    return pinned_version("\n".join(requirements), name)
 
 
 def compose_image_tag(text: str) -> str:
@@ -66,7 +66,7 @@ def compose_image_tag(text: str) -> str:
 def test_python_roborock_matches_core_manifest():
     requirements = REQUIREMENTS.read_text(encoding="utf-8")
     pinned = pinned_version(requirements, "python-roborock")
-    required = core_roborock_version()
+    required = core_requirement("roborock", "python-roborock")
     assert required is not None, "core's roborock manifest names no python-roborock"
     assert pinned == required, (
         f"requirements_test.txt pins python-roborock=={pinned}, but Home "
@@ -121,3 +121,17 @@ def test_compose_image_tag_finds_the_home_assistant_service():
 def test_compose_image_tag_refuses_what_it_cannot_compare(text, message):
     with pytest.raises(ValueError, match=message):
         compose_image_tag(text)
+
+
+def test_habluetooth_matches_core_manifest():
+    requirements = REQUIREMENTS.read_text(encoding="utf-8")
+    pinned = pinned_version(requirements, "habluetooth")
+    required = core_requirement("bluetooth", "habluetooth")
+    assert required is not None, "core's bluetooth manifest names no habluetooth"
+    assert pinned == required, (
+        f"requirements_test.txt pins habluetooth=={pinned}, but Home Assistant "
+        f"{HA_VERSION} (installed by pytest-homeassistant) requires "
+        f"habluetooth=={required} in its bluetooth manifest. Set "
+        f"habluetooth=={required} in requirements_test.txt in the same pull "
+        "request."
+    )
