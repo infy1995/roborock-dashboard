@@ -186,12 +186,53 @@ async def test_a_live_read_waits_and_then_abandons_it_as_a_past_map(
 
     assert setup.manager._map_task is None
     assert any("Abandoning the past map request of" in m for m in caplog.messages)
-    # Nothing counted, the probe is given back, and the record is still due.
+    # Nothing counted and the record is still due (the probe: see the reload test).
     assert pause_of(setup).row == 0
     assert setup.manager._layer_run.retries == {}
     assert layer_files(setup) == {}
     assert setup.manager._next_layer_read() == N2
     not_given_up_or_stopped(setup)
+
+
+async def test_a_back_read_probe_cancelled_by_a_reload_goes_again(
+    setup: Setup,
+) -> None:
+    for _ in range(3):
+        setup.manager.photos.note_timeout()
+    level = pause_of(setup).level
+    setup.clock.now += 300
+    assert await setup.hold("layers") == [f"layers {N2}"]
+    assert pause_of(setup).probe_spent
+
+    await setup.reload()
+
+    # Given back: the step is the same and its probe goes again.
+    assert not pause_of(setup).probe_spent
+    assert pause_of(setup).level == level
+    assert pause_of(setup).paused
+    setup.robot.gate = None
+    setup.robot.held = set()
+    assert await setup.poll() == [f"layers {N2}"]
+    assert not pause_of(setup).paused
+    assert layer_files(setup) == {N2: LAYERS}
+
+
+@pytest.mark.parametrize(
+    ("error", "why"),
+    [(PastMapUnavailable("empty"), "given up"), (timeout(), "in its retry delay")],
+)
+async def test_a_record_without_a_kept_map_gets_no_back_read(
+    setup: Setup, error: Exception, why: str
+) -> None:
+    await maps(setup).async_prune({OLD, N1})
+    setup.robot.errors["map"] = [error]
+    assert await setup.poll() == [f"map {N2}"]
+    assert maps(setup).get(N2) is None, why
+
+    assert await setup.poll() == [f"layers {N1}"]
+    assert await setup.poll() == [f"layers {OLD}"]
+    assert await setup.poll() == []
+    assert N2 not in layer_files(setup)
 
 
 @pytest.mark.parametrize(

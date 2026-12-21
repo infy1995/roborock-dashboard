@@ -1295,7 +1295,24 @@ async def test_record_map_of_bytes_that_are_no_map_file_has_no_layers() -> None:
 
     assert found.png == PNG
     assert found.layers is None
-    assert found.layers_error == "MapFileParseError"
+    assert found.layers_error == "not a map file"
+
+
+async def test_a_cut_off_answer_has_no_layers(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="custom_components.roborock_dashboard")
+    raw = layered_map_file() + (3).to_bytes(2, "little") + (8).to_bytes(2, "little")
+    api, _ = make_map_api(answer=raw, parsed=_past_content())
+
+    found = await RawCommandSource(api).record_map(1)
+    layers = await RawCommandSource(api).record_layers(1)
+
+    assert found.png == PNG
+    assert found.layers is None
+    assert found.layers_error == "truncated"
+    assert layers is None
+    assert caplog.messages.count("Past map layers not cut: truncated") == 2
 
 
 async def test_record_layers_sends_the_same_request_and_never_reads_the_picture() -> (

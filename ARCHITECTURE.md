@@ -1142,7 +1142,9 @@ counts towards the pause.
 Beside the picture the manager keeps the layers of the same clean (`LayerStore`,
 see [Past map storage](#past-map-storage)): `RawCommandSource.record_map` cuts
 the answer with `cut_layers` before it reads the picture (`PastMap.layers`; a
-cut that fails gives `None` and its error type, and never fails the picture),
+cut that fails gives `None` and why: the word of a `MapFileParseError`, such as
+`truncated` for a cut-off answer, which would otherwise look whole, or else the
+error type; it never fails the picture),
 and `_keep_past_map` writes them only after `async_add` kept the picture and the
 history still holds the record: bytes as the file, `b""` as a file without data,
 `None` as nothing ("Layers ...: not cut"), which makes the record one for the
@@ -1177,8 +1179,10 @@ read or touched) with a probe as a past map does:
   never touched;
 - a failure of ours: asked again after `retry_delay`, counting nothing.
 
-Any final answer leaves a file, so a record is not asked again, also after a
-restart.
+Every outcome above that leaves a file (a map, an error, empty or unreadable
+answer, the timeouts that end it) keeps the record from being asked again, also
+after a restart; `unknown_method` and no map channel leave none and only stop
+the back-reads for the run.
 
 A client's `record_map` request (the websocket command; the `record` command only
 reads `past_map_state`; the card sends `record_map` too, once for a clean

@@ -13,7 +13,7 @@ changes bump the minor version.
 
 - Each finished clean now also keeps its route and dirt beside its map, for
   statistics in a later version; maps already kept are completed once in the
-  background.
+  background while the robot still lists the clean.
 
 ## [0.12.1] - 2026-12-21
 

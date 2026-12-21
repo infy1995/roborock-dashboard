@@ -25,6 +25,7 @@ from .parsing import (
     CleanTimeline,
     CleanTimelineEvent,
     CleanTimelineParseError,
+    MapFileParseError,
     MapObstacles,
     MapRooms,
     ObstaclePhotoRef,
@@ -515,16 +516,20 @@ def _joining_channel(trait: Any) -> BlobRpcChannel:
 
 
 def _cut(raw: bytes) -> tuple[bytes | None, str | None]:
-    """Return the layers of a past map's bytes, or ``None`` and the error's type.
+    """Return the layers of a past map's bytes, or ``None`` and why not.
 
-    Any failure of the cut is caught: it never fails the picture.
+    Any failure of the cut is caught: it never fails the picture. Why: the
+    fixed word of a ``MapFileParseError`` (such as ``truncated``), else the
+    error's type.
     """
     try:
         return cut_layers(raw), None
     except Exception as err:
-        # Only the type: the message may hold what the robot sent.
-        _LOGGER.debug("Past map layers not cut: %s", type(err).__name__)
-        return None, type(err).__name__
+        # Only a fixed word or the type: another message may hold what the
+        # robot sent.
+        why = str(err) if type(err) is MapFileParseError else type(err).__name__
+        _LOGGER.debug("Past map layers not cut: %s", why)
+        return None, why
 
 
 def _named_rooms(rooms: Any) -> dict[int, str]:

@@ -475,9 +475,11 @@ Maps of past cleans:
   folder, one file per clean, so they are in the backups too, and go with the
   map. The map of a clean kept before 0.13.0 has none: for each such clean that
   the robot still lists, the robot is asked once more, in the background, as the
-  last request of an update (with the same rules as a map). Whatever it answers
-  leaves a file, so it is not asked again, also after a restart; the kept picture
-  is not changed. If you go back to an older version and then remove the
+  last request of an update (with the same rules as a map). An answer, even an
+  error or an empty one, or no answer three times, leaves a file, so it is not
+  asked again, also after a restart; a robot that does not know the request gets
+  no more such requests until Home Assistant restarts. The kept picture is not
+  changed. If you go back to an older version and then remove the
   integration, that version does not know the folder: delete
   `roborock_dashboard/layers` by hand.
 

@@ -32,11 +32,14 @@ def cut_layers(data: bytes) -> bytes:
     """Return the layer file of a map file's bytes.
 
     ``b""`` when none of the blocks is there (checked, no data). Raises
-    ``MapFileParseError`` for an unreadable file. Of the source header only its
-    major, minor, index and sequence are taken; a damaged tail is left out with
-    the blocks after the damage.
+    ``MapFileParseError`` for an unreadable file, and ``MapFileParseError
+    ("truncated")`` for a damaged tail: a cut-off answer would otherwise look
+    whole. Of the source header only its major, minor, index and sequence are
+    taken.
     """
     source = split_map_file(data)
+    if source.truncated:
+        raise MapFileParseError("truncated")
     body = b"".join(
         block.header + block.payload
         for block in source.blocks

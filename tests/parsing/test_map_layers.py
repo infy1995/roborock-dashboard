@@ -97,14 +97,13 @@ def test_an_unreadable_file_raises(data: bytes) -> None:
         cut_layers(data)
 
 
-def test_a_damaged_tail_keeps_the_blocks_before_it() -> None:
+def test_a_damaged_tail_is_a_failed_cut() -> None:
+    # A cut-off answer: its blocks before the damage would look like a whole file.
     data = map_file(block(1, b"dock"), block(2, b"cells")) + le(3, 2) + le(8, 2)
+    assert split_map_file(data).truncated
 
-    result = read_layers(cut_layers(data))
-
-    assert result is not None
-    assert [(b.type, b.payload) for b in result.blocks] == [(1, b"dock"), (2, b"cells")]
-    assert not result.truncated
+    with pytest.raises(MapFileParseError, match="^truncated$"):
+        cut_layers(data)
 
 
 @pytest.mark.parametrize("data", [b"", b"not a map", gzip.compress(b"x")])

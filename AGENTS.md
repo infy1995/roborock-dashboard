@@ -211,8 +211,11 @@ state of a board says so (FRONTEND rule 10).
   under `layers/<hash>`, pruned and deleted with the picture. For a picture
   kept without them (before 0.13.0, or a cut that failed) the robot is asked
   once more (`get_clean_record_map`), as the last job, in the map's slot and
-  under its gates; any final answer, three timeouts, or a timeout after a sign
-  that MQTT works leaves a file, so it is not asked again.
+  under its gates; a map, an error, empty or unreadable answer, a cut that
+  failed (also a cut-off answer), three timeouts, or a timeout after a sign
+  that MQTT works since the record's previous timeout leaves a file, so it is
+  not asked again; `unknown_method` or no map channel leaves none and stops the
+  back-reads for the run.
 - In the background the map is the last job of a core update, after live reads,
   core's refresh when the dock is done, the map refresh after a clean, the
   photos and the history, and only when nothing else is due, with no clean
