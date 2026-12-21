@@ -19,7 +19,7 @@ pytest-homeassistant==2026.12.2
 # (its fake cloud, which we do not use). Dependabot's python group bumps it;
 # test_ha_pins.py ignores it.
 aioresponses==0.7.9
-mypy==2.4.1
+mypy==2.5.0
 pre-commit==4.7.0
 pytest-cov==7.1.0
 # For the simulated vacuum (tests/sim): a wall-clock limit on its tests, whose
@@ -27,4 +27,4 @@ pytest-cov==7.1.0
 # it.
 pytest-timeout==2.4.0
 python-roborock==7.26.1
-ruff==0.17.7
+ruff==0.17.8
