@@ -1694,6 +1694,14 @@ describe('the cleaning settings of the shell', () => {
     expect(calls.filter((call) => call.type === 'roborock_dashboard/control')).toEqual([]);
   });
 
+  it('warns of an unknown error the live data names, not of one still held while offline', async () => {
+    const more = { unknown_errors: ['vacuum' as const] };
+    const warned = async (state: string) =>
+      texts((await showSettings(undefined, state, PANELS, liveActive, undefined, more)).root, '.now-warnings li');
+    expect(await warned('error')).toEqual(['Unknown error. Check it in the Roborock app.']);
+    expect(await warned('unavailable')).toEqual([]);
+  });
+
   it('offline the section only says so, and with controls false not even that', async () => {
     const { root } = await showSettings(undefined, 'unavailable');
     expect(texts(root, '.controls .control-note')).toEqual(['The vacuum is offline.']);

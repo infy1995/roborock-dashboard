@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 from roborock import RoborockCleanType, RoborockFinishReason, RoborockStartType
-from roborock.data import RoborockErrorCode
+from roborock.data import RoborockDockErrorCode, RoborockErrorCode
 
 from custom_components.roborock_dashboard.parsing import CleanTimelineEventType
 from custom_components.roborock_dashboard.parsing.obstacles import OBSTACLE_KEYS
@@ -17,6 +17,7 @@ ROOT = Path(__file__).parents[2]
 SOURCES = ROOT / "card" / "src"
 TRANSLATIONS = ROOT / "custom_components" / "roborock_dashboard" / "translations"
 LANGUAGES = ("en", "pl")
+_NO_DOCK_ERROR = ("ok", "unknown")
 
 
 def _load(path: str) -> dict[str, str]:
@@ -46,6 +47,11 @@ def test_both_languages_have_the_same_keys_and_placeholders() -> None:
         ("clean_type", RoborockCleanType),
         ("finish_reason", RoborockFinishReason),
         ("error", RoborockErrorCode),
+        # ``ok`` warns of nothing, ``unknown`` has a warning of its own.
+        (
+            "dock_error",
+            [code for code in RoborockDockErrorCode if code.name not in _NO_DOCK_ERROR],
+        ),
     ],
 )
 def test_every_name_has_a_text(

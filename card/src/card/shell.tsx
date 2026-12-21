@@ -62,6 +62,8 @@ export const newCardMemory = (): CardMemory => ({
 const NO_STATE: ReadonlySet<string> = new Set(['unavailable', 'unknown', '']);
 /** No names of rooms, the same each time. */
 const NO_ROOMS: Record<string, string> = {};
+/** No unknown error. */
+const NO_ERRORS: readonly ('vacuum' | 'dock')[] = [];
 /** No rooms of the clean: one array, so that the rooms sent see no change. */
 const NO_TASK_ROOMS: readonly number[] = [];
 
@@ -157,7 +159,9 @@ export function Shell(props: {
   const live = useLive(hass, entityId);
   const history = useHistory(hass, entityId, limit, retries);
   const ready = live.status === 'ready' ? live.data : null;
-  const facts = vacuumFacts(hass, entityId);
+  // As core's sensors, which have no error while it cannot reach the vacuum, whatever live data is held.
+  const unknownErrors = props.state === 'unavailable' ? NO_ERRORS : (ready?.unknown_errors ?? NO_ERRORS);
+  const facts = vacuumFacts(hass, entityId, unknownErrors, t);
   // The room of the clean's current step, the one "This clean" names: only while a clean is open and
   // the vacuum cleans or is paused (not after the clean ended), and none in a zone clean.
   const room = ready && roomShown(props.state, ready) ? cleanTarget(ready, t).room : null;

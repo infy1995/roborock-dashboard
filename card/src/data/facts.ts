@@ -1,6 +1,7 @@
 // What core's Roborock integration already knows about a vacuum and its dock.
 // Its entities are found in the registry by their translation keys and read
 // from `hass.states`; nothing is asked of Home Assistant or the robot.
+import { hasMessage, type Translate } from '../i18n';
 import type { Hass, HassConnection, HassEntity } from './hass';
 import type { LivePayload } from './types';
 
@@ -27,7 +28,9 @@ export type WarningKey = 'water_shortage' | 'clean_water_empty' | 'dirty_water_f
 export type Warning =
   | { key: WarningKey }
   /** `low`: the robot's own error of a low battery, which has an icon of its own. */
-  | { error: 'vacuum' | 'dock'; text: string; low?: true };
+  | { error: 'vacuum' | 'dock'; text: string; low?: true }
+  /** An error with a code the library does not know (`unknown_errors` of the live payload). */
+  | { error: 'vacuum' | 'dock'; unknown: true };
 /** What the dock can be told to do, each with core's switch for it. */
 export type StationAction = 'empty' | 'wash' | 'dry';
 /** One of core's dock switches that the dock has and that answers. */
@@ -129,10 +132,10 @@ const SWITCHES: readonly { action: StationAction; key: string }[] = [
   { action: 'dry', key: 'mop_drying' },
 ];
 
-/** The error sensors, each with its own word for no error. */
-const ERRORS: readonly { error: 'vacuum' | 'dock'; from: CoreKey; fine: string }[] = [
-  { error: 'vacuum', from: 'vacuum_error', fine: 'none' },
-  { error: 'dock', from: 'dock_error', fine: 'ok' },
+/** The error sensors, each with its own word for no error and the card's names of the errors. */
+const ERRORS: readonly { error: 'vacuum' | 'dock'; from: CoreKey; fine: string; names: string }[] = [
+  { error: 'vacuum', from: 'vacuum_error', fine: 'none', names: 'error' },
+  { error: 'dock', from: 'dock_error', fine: 'ok', names: 'dock_error' },
 ];
 
 /** The dock errors that say of a tank what its water warning says. */
@@ -229,7 +232,16 @@ function wholeHours(entity: HassEntity | undefined): number | null {
   return hours >= 1 ? Math.round(hours) : null;
 }
 
-export function vacuumFacts(hass: Hass, entityId: string): VacuumFacts {
+/**
+ * `unknownErrors` are those of the live payload: core's sensor of such an error
+ * reads `unknown`, as before the first status.
+ */
+export function vacuumFacts(
+  hass: Hass,
+  entityId: string,
+  unknownErrors: readonly ('vacuum' | 'dock')[],
+  t: Translate,
+): VacuumFacts {
   const log = logger(hass, entityId);
   const found = find(hass, entityId);
   log(
@@ -299,7 +311,7 @@ export function vacuumFacts(hass: Hass, entityId: string): VacuumFacts {
   const warnings: Warning[] = WARNINGS.filter(({ from }) => values.get(from)?.state === 'on').map(
     ({ key }) => ({ key }),
   );
-  for (const { error, from, fine } of ERRORS) {
+  for (const { error, from, fine, names } of ERRORS) {
     const entity = values.get(from);
     const tank = error === 'dock' && entity ? TANK_ERRORS.get(entity.state) : undefined;
     const repeated = warnings.some((warning) => 'key' in warning && warning.key === tank);
@@ -311,13 +323,17 @@ export function vacuumFacts(hass: Hass, entityId: string): VacuumFacts {
       );
     }
     if (entity && entity.state !== fine && !repeated) {
-      const text = hass.formatEntityState(entity);
-      // Core has no words for some errors, which then show as their keys.
+      // The card's own name, as History and the timeline say it; core's words for a
+      // name newer than the card, which may show as its key.
+      const key = `${names}.${entity.state}`;
+      const text = hasMessage(key) ? t(key) : hass.formatEntityState(entity);
       warnings.push({
         error,
         text: text === entity.state ? text.replace(/_/g, ' ') : text,
         ...(entity.state === 'low_battery' ? { low: true as const } : {}),
       });
+    } else if (!entity && unknownErrors.includes(error)) {
+      warnings.push({ error, unknown: true });
     }
   }
 

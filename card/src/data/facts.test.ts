@@ -1,6 +1,11 @@
 import { fakeHass, noFacts, VACUUM } from '../testing/fake-hass';
-import { recharging, vacuumFacts } from './facts';
+import { createTranslator } from '../i18n';
+import { recharging, vacuumFacts as factsOf } from './facts';
 import type { Hass, HassEntity } from './hass';
+
+/** The facts as the shell asks for them: whose error is unknown, and the language of the card. */
+const vacuumFacts = (hass: Hass, entityId: string, unknown: readonly ('vacuum' | 'dock')[] = [], language = 'en') =>
+  factsOf(hass, entityId, unknown, createTranslator(language));
 
 const DUID = 'robot-one';
 
@@ -102,8 +107,8 @@ describe('vacuum facts', () => {
         { key: 'water_shortage' },
         { key: 'clean_water_empty' },
         { key: 'dirty_water_full' },
-        { error: 'vacuum', text: '<wheels_jammed>' },
-        { error: 'dock', text: '<duct_blockage>' },
+        { error: 'vacuum', text: 'Wheels jammed' },
+        { error: 'dock', text: 'Clean the dust duct of the dock' },
       ],
       parts: [
         { key: 'filter', percent: 50, used: 75, life: 150, left: 0.5, text: null, overdue: false },
@@ -198,8 +203,8 @@ describe('vacuum facts', () => {
   });
 
   const TANKS = [
-    ['water_empty', 'clean_box_empty', 'clean_water_empty'],
-    ['waste_water_tank_full', 'dirty_box_full', 'dirty_water_full'],
+    ['water_empty', 'clean_box_empty', 'clean_water_empty', 'Check the clean water tank'],
+    ['waste_water_tank_full', 'dirty_box_full', 'dirty_water_full', 'Check the dirty water tank'],
   ] as const;
 
   it.each(TANKS)('says %s once while its sensor warns of it', (error, sensor, key) => {
@@ -214,9 +219,9 @@ describe('vacuum facts', () => {
     ]);
   });
 
-  it.each(TANKS)('keeps %s while its sensor does not warn of it', (error, sensor) => {
+  it.each(TANKS)('keeps %s while its sensor does not warn of it', (error, sensor, _key, text) => {
     const dock: Value = ['dock_error', error, undefined, 'dock'];
-    const shown = [{ error: 'dock', text: `<${error}>` }];
+    const shown = [{ error: 'dock', text }];
     expect(facts([dock]).warnings).toEqual(shown);
     for (const state of ['off', 'unavailable', 'unknown']) {
       expect(facts([dock, [sensor, state, undefined, 'dock']]).warnings).toEqual(shown);
@@ -234,7 +239,7 @@ describe('vacuum facts', () => {
     ]).warnings;
     expect(warnings.slice(3)).toEqual([
       { error: 'vacuum', text: '<water_empty>' },
-      { error: 'dock', text: '<duct_blockage>' },
+      { error: 'dock', text: 'Clean the dust duct of the dock' },
     ]);
     // Each tank has its own sensor, and a shortage of water is neither.
     expect(
@@ -243,23 +248,67 @@ describe('vacuum facts', () => {
         ['dirty_box_full', 'on', undefined, 'dock'],
         ['dock_error', 'water_empty', undefined, 'dock'],
       ]).warnings,
-    ).toContainEqual({ error: 'dock', text: '<water_empty>' });
+    ).toContainEqual({ error: 'dock', text: 'Check the clean water tank' });
   });
 
   it('marks the error of a low battery, which has an icon of its own', () => {
     expect(facts([['vacuum_error', 'low_battery']]).warnings).toEqual([
-      { error: 'vacuum', text: '<low_battery>', low: true },
+      { error: 'vacuum', text: 'Low battery', low: true },
     ]);
     expect(facts([['vacuum_error', 'wheels_jammed']]).warnings).toEqual([
-      { error: 'vacuum', text: '<wheels_jammed>' },
+      { error: 'vacuum', text: 'Wheels jammed' },
     ]);
   });
 
-  it('writes an error Home Assistant has no words for as its key with spaces', () => {
-    const values: Value[] = [['dock_error', 'auto_empty_dock_fan_error', undefined, 'dock']];
-    expect(facts(values, { formatEntityState: ({ state }) => state }).warnings).toEqual([
-      { error: 'dock', text: 'auto empty dock fan error' },
+  it("words an error by the card's own names, whatever Home Assistant says", () => {
+    const hass = home([
+      ['vacuum_error', 'main_brush_jammed'],
+      ['dock_error', 'no_dustbin', undefined, 'dock'],
     ]);
+    expect(vacuumFacts(hass, VACUUM).warnings).toEqual([
+      { error: 'vacuum', text: 'Main brush jammed' },
+      // The robot's own error of that name is another one ("No dustbin").
+      { error: 'dock', text: 'Check the dust bag' },
+    ]);
+    expect(vacuumFacts(hass, VACUUM, [], 'pl').warnings).toEqual([
+      { error: 'vacuum', text: 'Zablokowana szczotka główna' },
+      { error: 'dock', text: 'Sprawdź worek na kurz' },
+    ]);
+  });
+
+  it("keeps Home Assistant's words for an error the card has no name for, else its key with spaces", () => {
+    const values: Value[] = [['dock_error', 'a_new_dock_error', undefined, 'dock']];
+    expect(facts(values).warnings).toEqual([{ error: 'dock', text: '<a_new_dock_error>' }]);
+    expect(facts(values, { formatEntityState: ({ state }) => state }).warnings).toEqual([
+      { error: 'dock', text: 'a new dock error' },
+    ]);
+  });
+
+  describe('an error the library does not know', () => {
+    const UNREAD: Value[] = [
+      ['vacuum_error', 'unknown'],
+      ['dock_error', 'unknown', undefined, 'dock'],
+    ];
+
+    it('warns of none while the errors are only not reported yet', () => {
+      expect(vacuumFacts(home(UNREAD), VACUUM).warnings).toEqual([]);
+    });
+
+    it.each([
+      [['vacuum'], [{ error: 'vacuum', unknown: true }]],
+      [['dock'], [{ error: 'dock', unknown: true }]],
+      [['vacuum', 'dock'], [{ error: 'vacuum', unknown: true }, { error: 'dock', unknown: true }]],
+    ] as const)('warns of %j, with and without the sensors', (unknown, expected) => {
+      expect(vacuumFacts(home(UNREAD), VACUUM, unknown).warnings).toEqual(expected);
+      expect(vacuumFacts(home([]), VACUUM, unknown).warnings).toEqual(expected);
+      expect(vacuumFacts(home([]), 'vacuum.gone', unknown).warnings).toEqual(expected);
+    });
+
+    it('never warns of the same error twice: a sensor with a value says it', () => {
+      expect(vacuumFacts(home([['vacuum_error', 'wheels_jammed']]), VACUUM, ['vacuum']).warnings).toEqual([
+        { error: 'vacuum', text: 'Wheels jammed' },
+      ]);
+    });
   });
 
   it.each(['0', '-12.5'])('says that a part with %s time left is overdue', (state) => {
