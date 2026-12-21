@@ -114,7 +114,9 @@ class ControlContext:
 
     ``status`` is core's status trait, ``known`` its suction, water, route and
     passes with what our last controls set and core does not show yet
-    (``VacuumManager.known_codes``; ``None``: core's status alone),
+    (``VacuumManager.known_codes``; ``None``: core's status alone), ``maybe``
+    the same with what the robot may have instead, after a command without an
+    answer (``None``: nothing is unsure),
     ``map_flag`` the current map (``None``
     without one), ``sequence`` the robot's cleaning sequence (``seq_type``) if
     it was read a moment ago, else ``None``, and ``answer`` our own
@@ -133,6 +135,7 @@ class ControlContext:
     rooms: MapRooms | None = None
     start_watched: bool = False
     known: ShownCodes | None = None
+    maybe: ShownCodes | None = None
 
     @property
     def codes(self) -> tuple[int | None, int | None, int | None]:
@@ -483,11 +486,16 @@ def _is_custom(context: ControlContext) -> bool:
     """Whether the robot is in custom mode: any of its values is custom's.
 
     By our own answer when it was just asked, else by core's status with what
-    our last controls set.
+    our last controls set; where that is not sure, also when it only may be.
     """
-    fan, water, route = context.codes
-    special = get_reported_special_mode(fan, water, route, context.features.clean_modes)
-    return special is CleaningMode.CUSTOM
+    candidates = [context.codes]
+    if context.answer is None and context.maybe is not None:
+        candidates.append(context.maybe[:3])
+    features = context.features.clean_modes
+    return any(
+        get_reported_special_mode(*codes, features) is CleaningMode.CUSTOM
+        for codes in candidates
+    )
 
 
 def _build_rooms(
@@ -776,6 +784,7 @@ def _context(manager: VacuumManager) -> ControlContext:
         rooms=manager.map_rooms,
         start_watched=manager.start_watched,
         known=manager.known_codes(),
+        maybe=manager.known_codes(unsure=True),
     )
 
 
@@ -815,7 +824,7 @@ async def _async_run(
         _read_back(manager, action)
         _LOGGER.debug("Control %s of %s: ok", action, short)
         return ControlResult("ok")
-    _note_control(manager, commands, befores)
+    _note_control(manager, commands, befores, unanswered=outcome == "timeout")
     if done == 0:
         return ControlResult(outcome)
     _read_back(manager, action)
@@ -946,9 +955,13 @@ def _note_control(
     manager: VacuumManager,
     commands: list[RobotCommand],
     befores: list[dict[str, int | None]],
+    *,
+    unanswered: bool = False,
 ) -> None:
     """Show what the commands that went through set, in one push.
 
+    ``unanswered``: the command after them got no answer and may have been
+    carried out, so what was known of its settings is not sure any more.
     ``befores`` holds core's codes just before each of them went. The values
     and the sequence are noted first, then the card's settings are built once,
     so that no state between them goes out.
@@ -960,6 +973,8 @@ def _note_control(
             sent[key] = code
             before[key] = core[key]
     manager.note_sent_values(sent, before)
+    if unanswered:
+        manager.note_unanswered(_sent_values([commands[len(befores)]]).keys())
     _note_sequence(manager, commands, len(befores))
     manager.refresh_cleaning()
 

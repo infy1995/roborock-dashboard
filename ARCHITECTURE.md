@@ -316,9 +316,18 @@ controls set and the robot took, as long as they are held (`_held`, below) and
 core shows no newer ones. So a tap right after a mode button is judged in the new
 mode, though core reads it back up to 10 s later. A command that failed or was
 not answered adds nothing; the robot's state, map and errors are always core's.
-A change back to the very code from before our command, made elsewhere before
-core showed ours, cannot be told from core's old value: until the hold ends (at
-the second core update) the control goes by the code we sent, as the card shows.
+After a command without an answer (a timeout, a failed connection; not an error
+answer of the robot) the held codes of its settings are unsure
+(`note_unanswered`), as the robot may have carried it out: the card and the
+checks go by core's code, and a room or zone clean is refused
+(`custom_per_room`) when either core's code or the held one is custom's
+(`ControlContext.maybe`), until the hold ends, counted anew from that command.
+Known limits: a change back to the very code from before our command, made
+elsewhere before core showed ours, cannot be told from core's old value, so until
+the hold ends the control goes by the code we sent, as the card shows; and two
+pushes can end the hold before core reads the route, which the robot never
+pushes, so that a room clean right after leaving custom may still be refused
+(nothing wrong is sent).
 
 The card's settings (`_cleaning`) show their own copy (`_shown_codes`, display
 only): the codes of our answer or of core's last successful update, whichever
@@ -326,7 +335,8 @@ came last, with no time limit; a control's commands that went through set
 their codes there at once (`note_sent_values`, then the sequence, then one
 `refresh_cleaning`, so one push carries the final state), each held per
 setting (`_held`) until our next answer, until core shows a new code of that
-setting, or at the second successful core update after the send
+setting (an old water level, below, is none, except after the water was turned
+off), or at the second successful core update after the send of that setting
 (`HELD_CORE_UPDATES`: the robot's push of another setting comes first, the next
 is normally core's read-back, which HA's debouncer may delay up to 10 s; a count
 of updates, not a timer, so a value the robot did not take never sticks, also

@@ -1600,6 +1600,48 @@ async def test_a_step_of_the_mode_just_chosen_goes(
     assert saros.robot.sent[-1] == ("set_water_box_custom_mode", [240])
 
 
+@pytest.mark.parametrize("seconds", [2, 9])
+@pytest.mark.parametrize(
+    ("setting", "option", "step"), [("water", "245", 245), ("mode", "vac_and_mop", 235)]
+)
+async def test_a_mode_right_after_a_water_change_knows_the_step(
+    saros: Setup, setting: str, option: str, step: int, seconds: int
+) -> None:
+    """The robot pushes an old level after the change: no news of the water."""
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 235}, seconds=0)
+    assert await send(saros, setting, option) == ControlResult("ok")
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 202}, seconds=0)
+    saros.clock.now += seconds
+
+    assert await send(saros, "mode", "mop") == ControlResult("ok")
+    assert saros.robot.sent[-1] == motor(105, step, 300)
+    assert reads(saros) == ["sequence"]
+
+
+async def test_a_pushed_level_after_our_vacuum_is_news_of_the_water(
+    saros: Setup,
+) -> None:
+    """Water off has no level: one that comes after it says that it is on."""
+    assert await send(saros, "mode", "vacuum") == ControlResult("ok")
+    await saros.poll(VAC_AND_MOP | {"water_box_mode": 202}, seconds=0)
+
+    assert water_shown(saros) is None
+    assert saros.manager.live.cleaning is not None
+    assert saros.manager.live.cleaning.mode is None
+
+
+async def test_the_water_sent_stays_known_for_one_core_update_only(
+    saros: Setup,
+) -> None:
+    assert await send(saros, "water", "245") == ControlResult("ok")
+    for _ in range(2):
+        await saros.poll(VAC_AND_MOP | {"water_box_mode": 202}, seconds=0)
+    later(saros)
+
+    # Core's water is an old level again: the robot was asked a moment ago.
+    assert await send(saros, "mode", "mop") == ControlResult("busy")
+
+
 async def test_a_partial_mode_button_shows_only_what_went_through(
     saros: Setup,
 ) -> None:
@@ -1856,7 +1898,7 @@ async def test_a_value_set_back_in_the_app_shows_after_core_s_read_back(
     assert rows_shown(saros)["fan"] == 104
 
 
-async def test_a_second_control_starts_the_count_of_core_updates_again(
+async def test_each_setting_counts_core_s_updates_since_its_own_command(
     saros: Setup,
 ) -> None:
     await saros.poll(VAC_AND_MOP | {"water_box_mode": 235}, seconds=0)
@@ -1865,6 +1907,6 @@ async def test_a_second_control_starts_the_count_of_core_updates_again(
     later(saros)
     assert await send(saros, "fan", "102") == ControlResult("ok")
 
-    # The push after the second control: both values just set stay.
+    # The second update since the route, the first since the suction.
     await saros.poll(VAC_AND_MOP | {"water_box_mode": 202}, seconds=0)
-    assert (rows_shown(saros)["fan"], rows_shown(saros)["route"]) == (102, 304)
+    assert (rows_shown(saros)["fan"], rows_shown(saros)["route"]) == (102, 300)

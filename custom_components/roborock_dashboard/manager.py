@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 import logging
 import time
-from collections.abc import Callable, Coroutine, Mapping
+from collections.abc import Callable, Collection, Coroutine, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any, Final, Literal
@@ -115,6 +115,21 @@ _START_LINES: Final = {
 }
 # Where each setting a control sets is in ``ShownCodes``.
 _SHOWN_INDEX: Final = {"fan": 0, "water": 1, "route": 2, "passes": 3}
+
+
+@dataclass
+class _HeldCode:
+    """A code a control set, until core shows what the robot has.
+
+    ``before``: core's code just before the command. ``updates``: core's
+    successful updates since. ``unsure``: a later command of the setting got no
+    answer, so the robot may have this code or another.
+    """
+
+    sent: int
+    before: int | None
+    updates: int = 0
+    unsure: bool = False
 
 
 class RecordNotListed(LookupError):
@@ -318,12 +333,11 @@ class VacuumManager:
         # (``None``: core's now).
         self._shown_codes: ShownCodes | None = None
         self._water_untrusted: str | None = None
-        # The codes a control just set, by index of ``ShownCodes``, with core's
-        # code of that setting when they were sent (``note_sent_values``), and
-        # the successful core updates since: at most ``HELD_CORE_UPDATES`` keep
-        # them, so a value the robot did not take shows for a moment only.
-        self._held: dict[int, tuple[int, int | None]] = {}
-        self._held_updates = 0
+        # The codes a control just set, by index of ``ShownCodes``
+        # (``note_sent_values``): at most ``HELD_CORE_UPDATES`` successful core
+        # updates keep each, so a value the robot did not take shows for a
+        # moment only.
+        self._held: dict[int, _HeldCode] = {}
         self._cleaning_logged: tuple[str | None, bool] | str | None = None
         self._rooms_passes_logged: bool | None = None
         self._unknown_errors_logged: tuple[str, ...] = ()
@@ -585,42 +599,87 @@ class VacuumManager:
         A value a control just set (``note_sent_values``) is held per setting:
         our own answer ends every hold; core's update ends the hold of a setting
         whose code changed since the send, and keeps the sent code where core
-        still shows the code from before it (another setting was pushed), for
+        still shows an old one (``_is_old_code``; another setting was pushed), for
         at most ``HELD_CORE_UPDATES`` successful core updates after the send:
         the next one, normally core's read-back (core's next poll when no push
         came before it), shows core's codes.
         """
-        if not answer and self._held:
-            self._held_updates += 1
-        if answer or self._held_updates > HELD_CORE_UPDATES:
-            # Our answer, or core's read-back has had its turn: the robot's own.
-            self._held.clear()
-        else:
-            overlaid = self._with_held(codes)
-            self._held = {
-                index: (sent, before)
-                for index, (sent, before) in self._held.items()
-                if codes[index] == before
-            }
-            codes = overlaid
-        self._shown_codes = self._trusted_codes(codes, source)
+        for held in self._held.values():
+            held.updates += 1
+        # Our answer, or core's read-back has had its turn: the robot's own.
+        self._held = {
+            index: held
+            for index, held in self._held.items()
+            if not answer
+            and held.updates <= HELD_CORE_UPDATES
+            and self._is_old_code(index, codes[index], held)
+        }
+        self._shown_codes = self._trusted_codes(self._with_held(codes), source)
 
-    def _with_held(self, codes: ShownCodes) -> ShownCodes:
-        """Core's codes, with the one a control set where core's is from before it."""
+    def _is_old_code(self, index: int, code: int | None, held: _HeldCode) -> bool:
+        """Whether core's code is no news since the command that set ``held``.
+
+        The code from before it, or an old water level that the robot pushes
+        after a change of the water (``is_unresolvable_water_level``); not after
+        the water was turned off, which has no level: then it is on again.
+        """
+        if code == held.before:
+            return True
+        if index != _SHOWN_INDEX["water"] or held.sent == WaterModes.OFF.code:
+            return False
+        features = self._clean_mode_features()
+        return features is not None and is_unresolvable_water_level(code, features)
+
+    def _with_held(self, codes: ShownCodes, *, unsure: bool = False) -> ShownCodes:
+        """Core's codes, with the one a control set where core's is an old one.
+
+        Those that are not sure only with ``unsure``.
+        """
         taken = list(codes)
-        for index, (sent, before) in self._held.items():
-            if taken[index] == before:
-                taken[index] = sent
+        for index, held in self._held.items():
+            if (unsure or not held.unsure) and self._is_old_code(
+                index, taken[index], held
+            ):
+                taken[index] = held.sent
         return (taken[0], taken[1], taken[2], taken[3])
 
-    def known_codes(self) -> ShownCodes:
+    def known_codes(self, *, unsure: bool = False) -> ShownCodes:
         """The codes a control is checked against: what the robot has, as known now.
 
         Core's status now, with the codes our last controls set and the robot
         took, as long as they are held (``_take_shown_codes``) and core shows
-        no newer one. No request.
+        no newer one. A held code that is not sure (``note_unanswered``) counts
+        only with ``unsure``: what the robot may have instead. No request.
         """
-        return self._with_held(cleaning_values(self.coordinator.properties_api.status))
+        return self._with_held(
+            cleaning_values(self.coordinator.properties_api.status), unsure=unsure
+        )
+
+    def note_unanswered(self, keys: Collection[str]) -> None:
+        """A command that sets these got no answer: the robot may have done it.
+
+        What an earlier control set there is not sure any more, until core shows
+        a newer code or its update has had its turn, counted from now. The card
+        shows core's code meanwhile. The caller then calls ``refresh_cleaning``.
+        """
+        shown = list(self._shown_values())
+        core = cleaning_values(self.coordinator.properties_api.status)
+        unsure = [key for key in keys if _SHOWN_INDEX[key] in self._held]
+        if not unsure:
+            return
+        for key in unsure:
+            index = _SHOWN_INDEX[key]
+            held = self._held[index]
+            held.unsure, held.updates = True, 0
+            shown[index] = core[index]
+        self._shown_codes = self._trusted_codes(
+            (shown[0], shown[1], shown[2], shown[3]), "core's status"
+        )
+        _LOGGER.debug(
+            "Cleaning settings of %s: a command got no answer, not sure of %s",
+            short_id(self.duid),
+            ", ".join(sorted(unsure)),
+        )
 
     def _clean_mode_features(self) -> CleanModeFeatures | None:
         """The model's setting rules; ``None`` when they cannot be read."""
@@ -687,7 +746,6 @@ class VacuumManager:
         shown = list(self._shown_values())
         core = cleaning_values(self.coordinator.properties_api.status)
         features = self._clean_mode_features()
-        self._held_updates = 0
         taken: list[str] = []
         newer: list[str] = []
         for key, code in sent.items():
@@ -703,7 +761,7 @@ class VacuumManager:
                 newer.append(key)
                 continue
             shown[index] = code
-            self._held[index] = (code, before[key])
+            self._held[index] = _HeldCode(code, before[key])
             taken.append(key)
         self._shown_codes = (shown[0], shown[1], shown[2], shown[3])
         if taken:
