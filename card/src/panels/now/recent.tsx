@@ -154,7 +154,7 @@ export function PreviousCleans({
                 area: formatArea(record.cleaned_area_m2, language),
                 duration: formatDuration(record.duration_s, t),
               })}
-              source={typeName('start_type', record.start_type, t)}
+              source={typeName('start_type', record.start_type, t, record.raw_start_type)}
               state={record.result}
               onOpen={linked ? () => nav.open('history', record.record_id) : undefined}
             />

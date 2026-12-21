@@ -33,5 +33,20 @@ describe('warning list', () => {
   it('names a warning by its key or its error', () => {
     expect(warningName({ key: 'water_shortage' })).toBe('water_shortage');
     expect(warningName({ error: 'vacuum', text: 'x' })).toBe('vacuum error');
+    expect(warningName({ error: 'dock', unknown: true })).toBe('unknown dock error');
+  });
+
+  it.each([
+    ['en', 'Unknown error. Check it in the Roborock app.', 'Unknown dock error. Check it in the Roborock app.'],
+    ['pl', 'Nieznany błąd. Sprawdź go w aplikacji Roborock.', 'Nieznany błąd stacji. Sprawdź go w aplikacji Roborock.'],
+  ])('says in %s whose error is unknown and where to look', async (language, vacuum, dock) => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const warnings: Warning[] = [
+      { error: 'vacuum', unknown: true },
+      { error: 'dock', unknown: true },
+    ];
+    await act(() => render(<WarningList warnings={warnings} t={createTranslator(language)} />, host));
+    expect([...host.querySelectorAll('li')].map((item) => item.textContent)).toEqual([vacuum, dock]);
+    await act(() => render(null, host));
   });
 });

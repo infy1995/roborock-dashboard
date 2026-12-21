@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import time
-from collections.abc import Callable, Coroutine, Mapping
+from collections.abc import Callable, Collection, Coroutine, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any, Final, Literal
@@ -114,6 +115,21 @@ _START_LINES: Final = {
 }
 # Where each setting a control sets is in ``ShownCodes``.
 _SHOWN_INDEX: Final = {"fan": 0, "water": 1, "route": 2, "passes": 3}
+
+
+@dataclass
+class _HeldCode:
+    """A code a control set, until core shows what the robot has.
+
+    ``before``: core's code just before the command. ``updates``: core's
+    successful updates since the last control. ``unsure``: a later command of the
+    setting got no answer, so the robot may have this code or another.
+    """
+
+    sent: int
+    before: int | None
+    updates: int = 0
+    unsure: bool = False
 
 
 class RecordNotListed(LookupError):
@@ -311,19 +327,21 @@ class VacuumManager:
         self._core_refresh_task: asyncio.Task[None] | None = None
         self._core_refresh_waits: str | None = None
         self._status_values: CleanStatus | None = None
-        # Display only, never what a control decides from: the suction, water,
-        # route and passes codes the card shows, from our own answer or core's
-        # last successful update, whichever came last (``None``: core's now).
+        # Display only, never what a control decides from (``known_codes``): the
+        # suction, water, route and passes codes the card shows, from our own
+        # answer or core's last successful update, whichever came last
+        # (``None``: core's now).
         self._shown_codes: ShownCodes | None = None
         self._water_untrusted: str | None = None
-        # The codes a control just set, by index of ``ShownCodes``, with core's
-        # code of that setting when they were sent (``note_sent_values``), and
-        # the successful core updates since: at most ``HELD_CORE_UPDATES`` keep
-        # them, so a value the robot did not take shows for a moment only.
-        self._held: dict[int, tuple[int, int | None]] = {}
-        self._held_updates = 0
+        # The codes a control just set, by index of ``ShownCodes``
+        # (``note_sent_values``): at most ``HELD_CORE_UPDATES`` successful core
+        # updates keep each, so a value the robot did not take shows for a
+        # moment only.
+        self._held: dict[int, _HeldCode] = {}
         self._cleaning_logged: tuple[str | None, bool] | str | None = None
         self._rooms_passes_logged: bool | None = None
+        self._unknown_errors_logged: tuple[str, ...] = ()
+        self._dock_tray_logged: bool | None = None
         self.live = LiveClean(
             **self._status_fields(), supports_live=self.source.supports_live
         )
@@ -334,6 +352,8 @@ class VacuumManager:
         self._was_available = self.core_available
         self._unsubscribe_updates: Callable[[], None] | None = None
         self._stopped = False
+        # Set with it: ends at once a control's wait for the spacing.
+        self._stopping = asyncio.Event()
         # The one refresh in flight, if any (a request per vacuum at a time).
         self._task: asyncio.Task[None] | None = None
         # Whether that refresh is the closing read of a clean or its tail.
@@ -479,13 +499,39 @@ class VacuumManager:
         return retention(self.entry.options)
 
     def _status_fields(self) -> dict[str, Any]:
-        """Read the live fields of core's status trait, with the observed activity."""
+        """Read the live fields of core's status trait, with the observed activity.
+
+        Logged on change: whose error the library does not know.
+        """
         activity = self._activity
-        return status_fields(
+        fields = status_fields(
             self.coordinator.properties_api.status,
             activity.was_active,
             activity.unconfirmed,
-        ) | {"cleaning": self._cleaning()}
+        )
+        unknown = fields["unknown_errors"]
+        if unknown != self._unknown_errors_logged:
+            self._unknown_errors_logged = unknown
+            _LOGGER.debug(
+                "Errors of %s the library does not know: %s",
+                short_id(self.duid),
+                ", ".join(unknown) or "none",
+            )
+        return fields | {"cleaning": self._cleaning()}
+
+    def _dock_tray(self) -> bool:
+        """Whether the dock has a cleaning tray, per the library's dock features.
+
+        No request. Logged on change: the dock is known only after core's first
+        update, so the first answer may be a later one.
+        """
+        tray = self.source.dock_has_tray
+        if tray != self._dock_tray_logged:
+            self._dock_tray_logged = tray
+            _LOGGER.debug(
+                "Dock of %s has a cleaning tray: %s", short_id(self.duid), tray
+            )
+        return tray
 
     def _cleaning(self) -> CleaningSettings | None:
         """The cleaning settings as the card shows them.
@@ -553,25 +599,87 @@ class VacuumManager:
         A value a control just set (``note_sent_values``) is held per setting:
         our own answer ends every hold; core's update ends the hold of a setting
         whose code changed since the send, and keeps the sent code where core
-        still shows the code from before it (another setting was pushed), for
+        still shows an old one (``_is_old_code``; another setting was pushed), for
         at most ``HELD_CORE_UPDATES`` successful core updates after the send:
         the next one, normally core's read-back (core's next poll when no push
         came before it), shows core's codes.
         """
-        if not answer and self._held:
-            self._held_updates += 1
-        if answer or self._held_updates > HELD_CORE_UPDATES:
-            # Our answer, or core's read-back has had its turn: the robot's own.
-            self._held.clear()
-        else:
-            taken = list(codes)
-            for index, (sent, before) in list(self._held.items()):
-                if taken[index] == before:
-                    taken[index] = sent
-                else:
-                    del self._held[index]
-            codes = (taken[0], taken[1], taken[2], taken[3])
-        self._shown_codes = self._trusted_codes(codes, source)
+        for held in self._held.values():
+            held.updates += 1
+        # Our answer, or core's read-back has had its turn: the robot's own.
+        self._held = {
+            index: held
+            for index, held in self._held.items()
+            if not answer
+            and held.updates <= HELD_CORE_UPDATES
+            and self._is_old_code(index, codes[index], held)
+        }
+        self._shown_codes = self._trusted_codes(self._with_held(codes), source)
+
+    def _is_old_code(self, index: int, code: int | None, held: _HeldCode) -> bool:
+        """Whether core's code is no news since the command that set ``held``.
+
+        The code from before it, or an old water level that the robot pushes
+        after a change of the water (``is_unresolvable_water_level``); not after
+        the water was turned off, which has no level: then it is on again.
+        """
+        if code == held.before:
+            return True
+        if index != _SHOWN_INDEX["water"] or held.sent == WaterModes.OFF.code:
+            return False
+        features = self._clean_mode_features()
+        return features is not None and is_unresolvable_water_level(code, features)
+
+    def _with_held(self, codes: ShownCodes, *, unsure: bool = False) -> ShownCodes:
+        """Core's codes, with the one a control set where core's is an old one.
+
+        Those that are not sure only with ``unsure``.
+        """
+        taken = list(codes)
+        for index, held in self._held.items():
+            if (unsure or not held.unsure) and self._is_old_code(
+                index, taken[index], held
+            ):
+                taken[index] = held.sent
+        return (taken[0], taken[1], taken[2], taken[3])
+
+    def known_codes(self, *, unsure: bool = False) -> ShownCodes:
+        """The codes a control is checked against: what the robot has, as known now.
+
+        Core's status now, with the codes our last controls set and the robot
+        took, as long as they are held (``_take_shown_codes``) and core shows
+        no newer one. A held code that is not sure (``note_unanswered``) counts
+        only with ``unsure``: what the robot may have instead. No request.
+        """
+        return self._with_held(
+            cleaning_values(self.coordinator.properties_api.status), unsure=unsure
+        )
+
+    def note_unanswered(self, keys: Collection[str]) -> None:
+        """A command that sets these got no answer: the robot may have done it.
+
+        What an earlier control set there is not sure any more, until core shows
+        a newer code or its update has had its turn, counted from now. The card
+        shows core's code meanwhile. The caller then calls ``refresh_cleaning``.
+        """
+        shown = list(self._shown_values())
+        core = cleaning_values(self.coordinator.properties_api.status)
+        unsure = [key for key in keys if _SHOWN_INDEX[key] in self._held]
+        if not unsure:
+            return
+        for key in unsure:
+            index = _SHOWN_INDEX[key]
+            held = self._held[index]
+            held.unsure, held.updates = True, 0
+            shown[index] = core[index]
+        self._shown_codes = self._trusted_codes(
+            (shown[0], shown[1], shown[2], shown[3]), "core's status"
+        )
+        _LOGGER.debug(
+            "Cleaning settings of %s: a command got no answer, not sure of %s",
+            short_id(self.duid),
+            ", ".join(sorted(unsure)),
+        )
 
     def _clean_mode_features(self) -> CleanModeFeatures | None:
         """The model's setting rules; ``None`` when they cannot be read."""
@@ -623,7 +731,8 @@ class VacuumManager:
         """Show what a control's commands set, as the robot took them.
 
         ``before`` holds core's code of each setting just before its command
-        went. Display only (a control goes by its own source): each code is
+        went. The next control is checked against them too (``known_codes``).
+        Each code is
         held until our own answer, or until core shows a new code of that
         setting (``_take_shown_codes``), so a push of another setting or an old
         water level keeps the value just set. A setting whose code core already
@@ -637,7 +746,10 @@ class VacuumManager:
         shown = list(self._shown_values())
         core = cleaning_values(self.coordinator.properties_api.status)
         features = self._clean_mode_features()
-        self._held_updates = 0
+        for held in self._held.values():
+            # The read-back comes after this control now: core may not have read
+            # what the ones before it set (a route is never pushed).
+            held.updates = 0
         taken: list[str] = []
         newer: list[str] = []
         for key, code in sent.items():
@@ -653,7 +765,7 @@ class VacuumManager:
                 newer.append(key)
                 continue
             shown[index] = code
-            self._held[index] = (code, before[key])
+            self._held[index] = _HeldCode(code, before[key])
             taken.append(key)
         self._shown_codes = (shown[0], shown[1], shown[2], shown[3])
         if taken:
@@ -1364,6 +1476,7 @@ class VacuumManager:
             obstacles=obstacles,
             map_rooms_version=map_rooms.version if map_rooms else None,
             task_rooms=self._task_rooms(map_rooms),
+            dock_tray=self._dock_tray(),
         )
         # Sends nothing: what core's status says about the photos is known before
         # the first update, so no question goes and the tab is right after a reload.
@@ -1439,6 +1552,7 @@ class VacuumManager:
                 "obstacles": self._read_obstacles(map_entity),
                 "map_rooms_version": map_rooms.version if map_rooms else None,
                 "task_rooms": self._task_rooms(map_rooms),
+                "dock_tray": self._dock_tray(),
             }
             now = time.monotonic()
             activity = self._activity
@@ -3259,14 +3373,17 @@ class VacuumManager:
     ) -> T | ControlSlotRefusal:
         """Run a user's control in the control slot of this vacuum.
 
-        One control at a time, and the next only ``CONTROL_SPACING_SECONDS``
-        after the last ended. The slot is taken as the control arrives, before
-        any wait: from then on no read of ours starts. A background history
+        One control at a time: a second one meanwhile is ``busy``. The slot is
+        taken as the control arrives, before any wait: from then on no read of
+        ours starts. The control then waits until ``CONTROL_SPACING_SECONDS``
+        passed since the last one ended. A background history
         request is abandoned, and the control waits for it to end; a live read,
         the map refresh after a clean, a photo (background or tap), a past map
         or a record on demand is waited for, all within the same
-        ``CONTROL_WAIT_SECONDS`` budget (a wait on the user's request, not a
-        timer), else the answer is ``busy``. The pause of
+        ``CONTROL_WAIT_SECONDS`` budget as the spacing (a wait on the user's
+        request, not a timer), else the answer is ``busy``. A stop or core's
+        loss of the vacuum meanwhile sends nothing, and the job checks the
+        robot's state itself, so after the wait. The pause of
         photo and map requests does not hold a control back, and nothing of a
         control counts in it: the job sends through the source, never through
         the photo collector. A caller
@@ -3277,7 +3394,7 @@ class VacuumManager:
         does not space the next one and abandons no history request.
         """
         control = kind == "control"
-        if (refusal := self._control_refusal(spaced=control)) is not None:
+        if (refusal := self._control_refusal()) is not None:
             return refusal
         self._control_pending = True
         self._control_kind = kind
@@ -3290,7 +3407,7 @@ class VacuumManager:
             ):
                 abandoned = self._history_task
                 self._cancel_history("control")
-            reason = await self._control_wait(abandoned)
+            reason = await self._control_wait(abandoned, spaced=control)
         except BaseException:
             self._control_release()
             raise
@@ -3326,7 +3443,7 @@ class VacuumManager:
             return ControlSlotRefusal("unavailable", "stopping")
         return task.result()
 
-    def _control_refusal(self, *, spaced: bool = True) -> ControlSlotRefusal | None:
+    def _control_refusal(self) -> ControlSlotRefusal | None:
         """Why a control may not take the slot now, if anything."""
         if self._stopped:
             return ControlSlotRefusal("unavailable", "stopping")
@@ -3334,15 +3451,6 @@ class VacuumManager:
             return ControlSlotRefusal("unavailable", "last core update failed")
         if self._control_pending:
             return ControlSlotRefusal("busy", "another control in flight")
-        ended = self._control_ended
-        if (
-            spaced
-            and ended is not None
-            and time.monotonic() - ended < CONTROL_SPACING_SECONDS
-        ):
-            return ControlSlotRefusal(
-                "busy", f"within {CONTROL_SPACING_SECONDS} s of the last control"
-            )
         return None
 
     def _control_waits_for(
@@ -3370,21 +3478,38 @@ class VacuumManager:
         }
 
     async def _control_wait(
-        self, abandoned: asyncio.Task[Any] | None = None
+        self, abandoned: asyncio.Task[Any] | None = None, *, spaced: bool = True
     ) -> str | None:
-        """Wait for the reads in flight, bounded; ``None`` once none is left.
+        """Wait for the spacing (``spaced``), then for the reads in flight.
 
-        Else why not: the first kind still in flight, or ``stopping``. Measured
-        on the event loop's clock, not the manager's.
+        ``None`` once the control may go, else why not: the first kind still in
+        flight at the end of the one budget of both waits, or ``stopping``.
+        Measured on the event loop's clock, not the manager's.
         """
         loop = asyncio.get_running_loop()
         end = loop.time() + CONTROL_WAIT_SECONDS
+        if spaced:
+            await self._control_space()
         while not self._stopped and (pending := self._control_waits_for(abandoned)):
             left = end - loop.time()
             if left <= 0:
                 return f"{next(iter(pending))} in flight"
             await asyncio.wait(set(pending.values()), timeout=left)
         return "stopping" if self._stopped else None
+
+    async def _control_space(self) -> None:
+        """Wait for the rest of the spacing after the last control, or a stop."""
+        if self._control_ended is None:
+            return
+        rest = self._control_ended + CONTROL_SPACING_SECONDS - time.monotonic()
+        if rest <= 0:
+            return
+        _LOGGER.debug(
+            "Control of %s waits %.1f s after the last one", short_id(self.duid), rest
+        )
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(rest):
+                await self._stopping.wait()
 
     def _control_finished(self, task: asyncio.Task[Any]) -> None:
         if self._control_task is task:
@@ -3773,6 +3898,7 @@ class VacuumManager:
     async def async_stop(self) -> None:
         """Stop collecting. Safe to call more than once or before the start ends."""
         self._stopped = True
+        self._stopping.set()
         self._activity.stop()
         self._dock_map.disarm()
         self._core_refresh_due = False

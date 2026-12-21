@@ -391,6 +391,24 @@ describe('the cleans before the last one', () => {
     expect(open).toHaveBeenCalledWith('history', five[2].record_id);
   });
 
+  it('names the start of a clean from its code when the library has no name for it', async () => {
+    const { root } = await show({
+      history: list(
+        five.map((item, index) => ({
+          ...item,
+          start_type: 'unknown',
+          raw_start_type: index === 1 ? 823 : undefined,
+        })),
+      ),
+    });
+    const rows = [...root.querySelectorAll('.previous-cleans button.record')];
+    expect(rows.map((row) => row.querySelector('.secondary')?.textContent)).toEqual([
+      'Routine',
+      'Unknown',
+      'Unknown',
+    ]);
+  });
+
   it('has a way to the History tab beside the title, which opens the tab itself', async () => {
     const { root, open } = await show();
     const action = root.querySelector<HTMLButtonElement>('.previous-cleans .section-head button')!;

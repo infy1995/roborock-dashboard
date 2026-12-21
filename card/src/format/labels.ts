@@ -92,19 +92,24 @@ const DOCK_WORK_WORDS = {
  * What the vacuum is doing in words, for the state pill and the headline of
  * "This clean" alike. With core's state Docked or Returning and a dock state the
  * card knows, what the dock does ("Washing the mop"; `work`, the tone of
- * cleaning); Docked with core's mop drying switch on, "Docked · drying" (by the
- * switch alone, which answers at once); otherwise Home Assistant's words.
+ * cleaning); Docked with a clean open, that it is unfinished, and "Charging" for
+ * "Docked" while the battery charges; Docked with core's mop drying switch on,
+ * "Docked · drying" (by the switch alone, which answers at once); otherwise Home
+ * Assistant's words.
  */
 export function stateLabel(
   vacuum: string,
   stateText: string,
   live: Pick<LivePayload, 'state'> | null,
-  drying: boolean,
+  { drying, open, charging }: { drying: boolean; open: boolean; charging: boolean },
   t: Translate,
 ): { text: string; work: boolean } {
   const code = live?.state ?? null;
   if ((vacuum === 'docked' || vacuum === 'returning') && code !== null && Object.hasOwn(DOCK_WORK_WORDS, code)) {
     return { text: t(DOCK_WORK_WORDS[code as keyof typeof DOCK_WORK_WORDS]), work: true };
+  }
+  if (vacuum === 'docked' && open) {
+    return { text: t(`header.dock_state.unfinished${charging ? '_charging' : ''}`), work: false };
   }
   if (vacuum === 'docked' && drying) {
     return { text: t('header.dock_state.drying'), work: false };
@@ -112,9 +117,24 @@ export function stateLabel(
   return { text: capitalize(stateText), work: false };
 }
 
+/** The codes 100 to 110 of the robot share one text. */
+const INTERNAL_ERRORS = { first: 100, last: 110 };
+
+/**
+ * The name of an error code. The key of a code is the library's name for it,
+ * but some of the library's names are wrong: the English texts follow the
+ * Roborock app (compared with the app plugin), not the names; the Polish ones
+ * say the same naturally. A code the library lacks has
+ * a text of its own under `error_code.<code>`; any other reads "Robot error".
+ */
 export function errorName(code: number, t: Translate): string {
   const key = `error.${ERROR_NAMES[String(code)]}`;
-  return hasMessage(key) ? t(key) : t('step.robot_error', { code });
+  if (hasMessage(key)) return t(key);
+  const own =
+    code >= INTERNAL_ERRORS.first && code <= INTERNAL_ERRORS.last
+      ? 'error_code.internal'
+      : `error_code.${code}`;
+  return hasMessage(own) ? t(own) : t('step.robot_error', { code });
 }
 
 /** The error of a clean record; 0 reads as none. */
@@ -124,7 +144,8 @@ export function formatError(error: number | null, t: Translate): string {
 
 /**
  * The name of a start type, clean type or finish reason of a clean. For one
- * that reads `unknown` the robot's code is added, where the record has it.
+ * that reads `unknown` the robot's code names it, where the card has a text for
+ * that code, else the code is added; where the record has one.
  */
 export function typeName(
   group: 'start_type' | 'clean_type' | 'finish_reason',
@@ -136,7 +157,9 @@ export function typeName(
     return DASH;
   }
   if (name === 'unknown' && code !== null) {
-    return t('format.unknown_code', { code });
+    // A code the library lacks may have a text of the card's own.
+    const own = `${group}_code.${code}`;
+    return hasMessage(own) ? t(own) : t('format.unknown_code', { code });
   }
   const key = `${group}.${name}`;
   if (hasMessage(key)) {

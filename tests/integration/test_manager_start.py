@@ -293,6 +293,8 @@ async def test_the_preparation_is_read_from_its_first_state(
     await poll_after(hass, clock, core, 2, {**ATTACHING, **NUMBERS})
     assert manager.live.active is True
     assert source.calls == [None]
+    # Core has no clean open yet: there is nothing to resume.
+    assert manager.live.clean_open is False
     assert len(manager.live.timeline.events) == 1
     # Unconfirmed: core's numbers are still those of the previous clean.
     assert (manager.live.area_m2, manager.live.duration_s) == (None, None)
@@ -302,6 +304,7 @@ async def test_the_preparation_is_read_from_its_first_state(
     await poll_after(hass, clock, core, 9, WASHING)
     assert len(source.calls) == 2
     await poll_after(hass, clock, core, 30, CONFIRMED)
+    assert manager.live.clean_open is True
     assert len(source.calls) == 3
     assert logged(caplog, "Clean of") == [
         WATCHED,

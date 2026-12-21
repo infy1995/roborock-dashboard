@@ -178,6 +178,14 @@ class CleanDataSource(Protocol):
         """Whether the map of a past clean can be read (the map channel is set up)."""
         ...
 
+    @property
+    def dock_has_tray(self) -> bool:
+        """Whether the dock has a cleaning tray, which the strainer is called then.
+
+        Read from the library's features of the dock, without a request.
+        """
+        ...
+
     async def live_timeline(self, current: CleanTimeline | None) -> CleanTimeline:
         """Return the live timeline updated from ``current`` (incremental)."""
         ...
@@ -528,6 +536,18 @@ class RawCommandSource:
     def supports_dust_count(self) -> bool:
         features = self._api.device_features
         return getattr(features, "is_collect_dust_count_show_supported", False) is True
+
+    @property
+    def dock_has_tray(self) -> bool:
+        # The library keeps the features of the dock, which it learns from the
+        # robot's status, on the features trait (pinned in ``test_core_compat.py``).
+        dock = getattr(
+            getattr(self._api, "device_features", None), "dock_features", None
+        )
+        return (
+            getattr(dock, "is_clean_carousel_self_clean_supported", False) is True
+            or getattr(dock, "is_no_water_flow_carousel", False) is True
+        )
 
     @property
     def supports_history(self) -> bool:

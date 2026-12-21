@@ -7,7 +7,14 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from pytest_homeassistant.common import MockConfigEntry
-from roborock import RoborockInCleaning, RoborockStateCode
+from roborock import (
+    RoborockDockErrorCode,
+    RoborockErrorCode,
+    RoborockInCleaning,
+    RoborockStateCode,
+)
+from roborock.data.v1.v1_code_mappings import RoborockDockTypeCode
+from roborock.device_features import RoborockDockFeatures
 from roborock.exceptions import RoborockException
 
 from custom_components.roborock_dashboard import manager as manager_module
@@ -22,7 +29,7 @@ from custom_components.roborock_dashboard.const import (
 from custom_components.roborock_dashboard.const import (
     LIVE_INTERVAL_SECONDS as INTERVAL,
 )
-from custom_components.roborock_dashboard.live import LiveClean
+from custom_components.roborock_dashboard.live import LiveClean, status_fields
 from custom_components.roborock_dashboard.live import current_room as _room_id
 from custom_components.roborock_dashboard.manager import VacuumManager
 from custom_components.roborock_dashboard.parsing import (
@@ -166,7 +173,129 @@ async def test_state_fields_come_from_status(hass: HomeAssistant) -> None:
         battery=57,
         area_m2=23.5,
         duration_s=1234,
+        clean_open=True,
     )
+    await manager.async_stop()
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        RoborockStateCode.charging,
+        RoborockStateCode.error,
+        RoborockStateCode.cleaning,
+    ],
+)
+@pytest.mark.parametrize("in_cleaning", [*RoborockInCleaning, None])
+def test_clean_open_is_what_core_reports(state: Any, in_cleaning: Any) -> None:
+    status = FakeStatus(state=state, in_cleaning=in_cleaning)
+    fields = status_fields(status, False, False)
+    # ``unknown`` too: what the library makes of a raw 4, a map being built.
+    assert fields["clean_open"] is (in_cleaning not in (DONE, None))
+
+
+@pytest.mark.parametrize(("value", "expected"), [(1, True), (0, False), (None, False)])
+def test_returning_is_the_flag_core_s_start_goes_by(value: Any, expected: bool) -> None:
+    status = FakeStatus(**IDLE, in_returning=value)
+    assert status_fields(status, False, False)["returning"] is expected
+
+
+VACUUM_UNKNOWN = RoborockErrorCode.unknown
+DOCK_UNKNOWN = RoborockDockErrorCode.unknown
+
+
+@pytest.mark.parametrize(
+    ("error", "dock_error", "dock_type", "expected"),
+    [
+        (VACUUM_UNKNOWN, None, None, ("vacuum",)),
+        (None, DOCK_UNKNOWN, None, ("dock",)),
+        (RoborockErrorCode.none, DOCK_UNKNOWN, None, ("dock",)),
+        (VACUUM_UNKNOWN, DOCK_UNKNOWN, None, ("vacuum", "dock")),
+        (None, DOCK_UNKNOWN, RoborockDockTypeCode.unknown, ("dock",)),
+        (None, DOCK_UNKNOWN, RoborockDockTypeCode.shell_3s_dock, ("dock",)),
+        # As core's sensor, which has no value on a dock without errors.
+        (None, DOCK_UNKNOWN, RoborockDockTypeCode.o0_dock, ()),
+        # Not reported yet, no error and a known one.
+        (None, None, None, ()),
+        (RoborockErrorCode.none, RoborockDockErrorCode.ok, None, ()),
+        (
+            RoborockErrorCode.main_brush_jammed,
+            RoborockDockErrorCode.water_empty,
+            None,
+            (),
+        ),
+    ],
+)
+def test_unknown_errors_are_named_by_whose_they_are(
+    error: Any, dock_error: Any, dock_type: Any, expected: tuple[str, ...]
+) -> None:
+    status = FakeStatus(
+        error_code=error, dock_error_status=dock_error, dock_type=dock_type
+    )
+    assert status_fields(status, False, False)["unknown_errors"] == expected
+
+
+async def test_unknown_errors_are_pushed_and_logged_on_change(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    manager, core, _ = make_manager(hass, FakeStatus(**IDLE))
+    await manager.async_start()
+    pushed: list[tuple[str, ...]] = []
+    manager.add_live_listener(lambda live, _events: pushed.append(live.unknown_errors))
+    line = "Errors of ...1234 the library does not know: "
+    core.poll()
+    assert line not in caplog.text
+
+    core.poll(error_code=VACUUM_UNKNOWN)
+    core.poll()
+    core.poll(dock_error_status=DOCK_UNKNOWN)
+    core.poll(error_code=None, dock_error_status=None)
+    core.poll()
+
+    assert pushed == [("vacuum",), ("vacuum", "dock"), ()]
+    assert [m.removeprefix(line) for m in caplog.messages if m.startswith(line)] == [
+        "vacuum",
+        "vacuum, dock",
+        "none",
+    ]
+    assert DUID not in caplog.text
+    await manager.async_stop()
+
+
+@pytest.mark.parametrize(("dock", "tray"), [(16, True), (42, True), (10, False)])
+async def test_the_tray_of_the_dock_follows_the_library_s_dock_features(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture, dock: int, tray: bool
+) -> None:
+    manager, core, _ = make_manager(hass, FakeStatus(**IDLE))
+    assert manager.live.dock_tray is False
+    features = core.properties_api.device_features
+    features.dock_features = RoborockDockFeatures.from_dock_type(
+        RoborockDockTypeCode(dock)
+    )
+    await manager.async_start()
+    assert manager.live.dock_tray is tray
+    pushed: list[bool] = []
+    manager.add_live_listener(lambda live, _events: pushed.append(live.dock_tray))
+    # A poll that changes nothing does not notify.
+    core.poll()
+    assert pushed == []
+    # The dock is known only after core's first update of the vacuum.
+    features.dock_features = RoborockDockFeatures.from_dock_type(
+        RoborockDockTypeCode(10 if tray else 16)
+    )
+    core.poll()
+    assert manager.live.dock_tray is (not tray)
+    # Only the tray changed, and it notified once; the next poll does not.
+    assert pushed == [not tray]
+    core.poll()
+    assert pushed == [not tray]
+    # Logged on change, never the id.
+    line = "Dock of ...1234 has a cleaning tray: "
+    assert [m.removeprefix(line) for m in caplog.messages if m.startswith(line)] == [
+        str(tray),
+        str(not tray),
+    ]
+    assert DUID not in caplog.text
     await manager.async_stop()
 
 
@@ -279,6 +408,7 @@ class FakeSource:
 
     supports_history = False
     supports_past_maps = False
+    dock_has_tray = False
 
     def __init__(self, results: list[Any], *, supports_live: bool = True) -> None:
         self.supports_live = supports_live

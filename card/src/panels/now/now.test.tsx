@@ -431,6 +431,14 @@ describe('the zones of Now', () => {
     kept().forEach((found, index) => expect(found).toBe(before[index]));
   });
 
+  it('names the dock strainer a cleaning tray when the live push says the dock has one', async () => {
+    const strainer = { ...FULL_FACTS, parts: [{ ...FULL_FACTS.parts[0], key: 'strainer' as const }] };
+    const name = async (live: LivePayload) =>
+      texts((await show({ facts: strainer, live: ready(live) })).root, '.part-name');
+    expect(await name(idle)).toEqual(['Dock strainer']);
+    expect(await name({ ...idle, dock_tray: true })).toEqual(['Cleaning tray']);
+  });
+
   it('says what Now shows, once for each change', async () => {
     const memory = new PhotoChanges();
     const said = () => lines().filter((line) => line.includes('Now shows'));
@@ -862,6 +870,7 @@ describe('the controls in Now', () => {
       pending: new Set(),
       busy: false,
       blocked: false,
+      note: null,
       notice,
       press: vi.fn(),
       pendingSetting: null,

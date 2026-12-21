@@ -9,6 +9,40 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-21
+
+### Fixed
+
+- **A vacuum that went to charge in the middle of a clean says so and offers
+  Resume.** The header reads "Charging · clean unfinished" (or "Docked · clean
+  unfinished"), and the button is Resume, which continues that clean. Before,
+  the card offered "Clean: whole home", which resumed the clean anyway.
+- **Errors are named as in the Roborock app, in the card's language.** Many
+  errors had a wrong name (for example "Battery error" for temperature
+  protection, "Internal error" for a dustbin or filter not installed), and some
+  codes had none. An error the card cannot name now says "Unknown error. Check
+  it in the Roborock app." instead of nothing. History and the timeline name
+  errors, finish reasons and starts the same way: a clean started from a
+  routine, the dock button or Matter no longer reads "Unknown", and the raw
+  codes are in the attributes of the history event.
+- **Worn sensors and the dock strainer say "Clean", not "Replace"**, as the
+  Roborock app does. On a dock with a cleaning tray the strainer is called
+  "Cleaning tray" (checked on a Saros 10R).
+- **A change sent right after another one waits for its turn** (up to 2 seconds)
+  instead of being refused, and is checked against what the first one set (quick
+  changes of settings checked on a Saros 10R).
+- **A clean of rooms or zones that the vacuum cannot take because it is busy says
+  so**: "The vacuum is busy now. Try again when it's free." instead of "The
+  vacuum can't clean these rooms now."
+- **In Polish** a warning no longer reads "Robot: Robot utknął", and on a narrow
+  card the title "Przebieg" is no longer split.
+
+### Changed
+
+- **In an error the card keeps Clean or Resume**, with a note to fix the problem
+  first; the settings stay dimmed. On its way to the dock the button is "To the
+  dock". An offline vacuum shows a note instead of buttons.
+
 ## [0.12.0] - 2026-12-19
 
 ### Added

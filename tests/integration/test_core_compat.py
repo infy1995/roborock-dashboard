@@ -14,13 +14,15 @@ import pytest
 from homeassistant.components.roborock import const as core_const
 from homeassistant.components.roborock import image as image_module
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from roborock import RoborockDockErrorCode, RoborockErrorCode
 from roborock.data.code_mappings import RoborockProductNickname
+from roborock.data.v1 import RoborockDockTypeCode
 from roborock.data.v1.v1_containers import (
     MultiMapsList,
     MultiMapsListMapInfo,
     StatusV2,
 )
-from roborock.device_features import DeviceFeatures
+from roborock.device_features import DeviceFeatures, RoborockDockFeatures
 from roborock.devices.rpc import v1_channel
 from roborock.devices.traits.v1 import PropertiesApi
 from roborock.devices.traits.v1.clean_summary import (
@@ -29,6 +31,7 @@ from roborock.devices.traits.v1.clean_summary import (
 )
 from roborock.devices.traits.v1.command import CommandTrait
 from roborock.devices.traits.v1.common import merge_trait_values
+from roborock.devices.traits.v1.device_features import DeviceFeaturesTrait
 from roborock.devices.traits.v1.home import HomeTrait
 from roborock.devices.traits.v1.map_content import MapContent, MapContentTrait
 from roborock.devices.traits.v1.maps import MapsTrait
@@ -470,3 +473,33 @@ async def test_an_unanswered_status_read_is_a_robot_timeout() -> None:
         await source.clean_status()
     assert type(caught.value) is RobotTimeout
     assert str(caught.value) == "a status request timed out"
+
+
+@pytest.mark.parametrize("codes", [RoborockErrorCode, RoborockDockErrorCode])
+def test_an_error_code_the_library_lacks_is_the_member_unknown(codes) -> None:
+    """``unknown_errors`` of the live push tells it from an error not reported."""
+    assert codes(9999) is codes.unknown
+
+
+def test_library_keeps_the_dock_features_the_tray_is_read_from() -> None:
+    """``dock_has_tray`` reads ``device_features.dock_features`` on a real trait.
+
+    A wrong path or name would read as no tray, so both are pinned.
+    """
+    assert isinstance(
+        RoborockDockFeatures.is_clean_carousel_self_clean_supported, property
+    )
+    assert isinstance(RoborockDockFeatures.is_no_water_flow_carousel, property)
+    # The library sets the dock's features on the instance once it knows the dock.
+    trait = DeviceFeaturesTrait(SimpleNamespace(), SimpleNamespace())
+    assert trait.dock_features.dock_type is RoborockDockTypeCode.o0_dock
+    for dock, tray in (
+        (RoborockDockTypeCode(16), True),
+        (RoborockDockTypeCode(42), True),
+        (RoborockDockTypeCode(10), False),
+    ):
+        trait.dock_features = RoborockDockFeatures.from_dock_type(dock)
+        assert (
+            RawCommandSource(SimpleNamespace(device_features=trait)).dock_has_tray
+            is tray
+        )

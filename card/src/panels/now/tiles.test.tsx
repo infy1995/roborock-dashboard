@@ -73,12 +73,20 @@ describe('the parts', () => {
     expect(root.querySelector('.parts')!.classList.contains('part-parts')).toBe(true);
   });
 
+  it('name the strainer a tray when the dock has one', async () => {
+    const strainer = { ...ALL.parts[0], key: 'strainer' as const };
+    const plain = await mount(<Parts parts={[strainer]} t={createTranslator('en')} language="en" />);
+    expect(texts(plain, '.part-name')).toEqual(['Dock strainer']);
+    const tray = await mount(<Parts parts={[strainer]} tray t={createTranslator('en')} language="en" />);
+    expect(texts(tray, '.part-name')).toEqual(['Cleaning tray']);
+  });
+
   it('speak Polish', async () => {
     const root = await parts(ALL, 'pl');
     expect(title(root)).toBe('Części');
     expect(rows(root).map((row) => row.slice(1, 3))).toEqual([
       ['Filtrzużycie 1234 h z 150 h', '93%'],
-      ['Szczotka bocznazużycie 210 h z 200 h', 'Do wymiany'],
+      ['Szczotka bocznazużycie 210 h z 200 h', 'Wymień'],
       ['Szczotka stacji', '71%'],
       ['Czujnikizostało 3 weeks'],
     ]);
@@ -122,6 +130,7 @@ function stationControls(on: StationAction[] = [], more: Partial<Controls> = {})
     pending: new Set(),
     busy: false,
     blocked: false,
+    note: null,
     notice: null,
     press: vi.fn(),
     pendingSetting: null,
@@ -314,9 +323,14 @@ describe('the warnings', () => {
     expect(icons.every((icon) => icon.getAttribute('width') === '20')).toBe(true);
   });
 
+  it('name only the dock in Polish: error names there begin with "Robot" already', async () => {
+    const root = await mount(warn([{ error: 'vacuum', text: 'Robot utknął' }, { error: 'dock', text: 'Zator' }], 'pl'));
+    expect(texts(root, '.now-warnings li')).toEqual(['Robot utknął', 'Stacja: Zator']);
+  });
+
   it('speak Polish, and never scroll on their own', async () => {
     const root = await mount(warn(ALL.warnings, 'pl'));
-    expect(texts(root, '.now-warnings li')).toEqual(['Pełny zbiornik brudnej wody', 'Robot: Wheels jammed']);
+    expect(texts(root, '.now-warnings li')).toEqual(['Pełny zbiornik brudnej wody', 'Wheels jammed']);
     const warnings = root.querySelector('.now-warnings')!;
     expect(['tabindex', 'role', 'aria-label'].map((name) => warnings.getAttribute(name))).toEqual([
       null,

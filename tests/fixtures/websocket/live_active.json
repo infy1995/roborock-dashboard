@@ -39,6 +39,10 @@
   },
   "map_rooms_version": "0123456789abcdef",
   "task_rooms": [16, 17],
+  "clean_open": true,
+  "returning": false,
+  "dock_tray": false,
+  "unknown_errors": [],
   "events": [
     {
       "time": 1700000000,

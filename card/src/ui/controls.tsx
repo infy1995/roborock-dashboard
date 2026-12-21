@@ -134,9 +134,9 @@ export function StationButtons({ buttons, controls, t }: { buttons: readonly Sta
 }
 
 /**
- * The setting rows and the buttons; nothing where the state has neither (no
- * state, or a vacuum core cannot reach, whatever settings are still held). In an
- * error the rows stay, dimmed, and the section says when Clean comes back.
+ * The setting rows, the buttons and the note under them; nothing without a state,
+ * and only the note for a vacuum core cannot reach, whatever settings are still
+ * held. In an error the rows stay, dimmed.
  * `clean` is the text of Clean, which names what it cleans and the map where
  * there are several; `cleaning` the settings to show, and `onShown` hears
  * whether their rows can be seen, `onAskMode` a tap on the mode not read yet.
@@ -174,7 +174,7 @@ export function ControlsSection({
   const phone = form === 'narrow' || form === 'split';
   const widened = useRef(false);
   // The sheet is only for a vacuum whose settings can be changed, in a section that is shown.
-  const sheet = !!cleaning && cleaning.editable && (!!main || !!dock || controls.blocked);
+  const sheet = !!cleaning && cleaning.editable && (!!main || !!dock);
   // A card that left the phone forms closes the sheet: the open state alone would keep it.
   const sheetOpen = open && sheet && phone;
   // Noted in a layout effect, in the commit that closes the dialog: its close event
@@ -199,7 +199,7 @@ export function ControlsSection({
     report.current?.(rowsOn || sheetOpen);
   }, [rowsOn, sheetOpen]);
   useEffect(() => () => report.current?.(false), []);
-  // What to clean, only where Clean is offered (not while a clean runs or in an error).
+  // What to clean, only where Clean is offered (not while a clean is open); dimmed in an error.
   const tabs = rooms && main?.kind === 'clean' && (
     <RoomTabs choice={rooms} disabled={controls.settingsDisabled} t={t} />
   );
@@ -231,7 +231,8 @@ export function ControlsSection({
           controls={controls}
           onAskMode={onAskMode}
           clean={
-            main?.kind === 'clean'
+            // In an error the start is the section's alone, beside its note.
+            main?.kind === 'clean' && !controls.blocked
               ? {
                   label: clean,
                   disabled: main.disabled,
@@ -256,16 +257,14 @@ export function ControlsSection({
       {line}
     </Section>
   );
+  const note = controls.note && (
+    <p class="control-note">{t(`controls.note_${controls.note}` satisfies MessageKey)}</p>
+  );
   if (!main && !dock) {
-    // In an error nothing can start: the section stays, and says when Clean comes back.
-    return controls.blocked ? (
-      <>
-        <Section class="controls part-controls" icon="start" title={t('controls.title')} sectionRef={section}>
-          {rows}
-          <p class="control-note">{t('controls.error')}</p>
-        </Section>
-        {settings}
-      </>
+    return note ? (
+      <Section class="controls part-controls" icon="start" title={t('controls.title')} sectionRef={section}>
+        {note}
+      </Section>
     ) : null;
   }
   const text = (button: ControlButton): string =>
@@ -275,7 +274,7 @@ export function ControlsSection({
       <Section class="controls part-controls" icon="start" title={t('controls.title')} sectionRef={section}>
         {tabs}
         {rows}
-        <div class={`control-row${dock ? ` has-${dock.kind === 'dock' ? 'dock' : 'end'}` : ''}`}>
+        <div class={`control-row${main && dock ? ` has-${dock.kind === 'dock' ? 'dock' : 'end'}` : ''}`}>
           {main && (
             <ControlButtonView
               key="main"
@@ -297,6 +296,7 @@ export function ControlsSection({
             />
           )}
         </div>
+        {note}
       </Section>
       {settings}
     </>

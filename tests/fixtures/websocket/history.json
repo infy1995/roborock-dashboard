@@ -11,6 +11,9 @@
       "start_type": "button",
       "clean_type": "unknown",
       "finish_reason": "unknown",
+      "raw_start_type": 1,
+      "raw_clean_type": 0,
+      "raw_finish_reason": 1,
       "error": 0,
       "result": "completed"
     },
@@ -25,6 +28,9 @@
       "start_type": "unknown",
       "clean_type": "unknown",
       "finish_reason": "unknown",
+      "raw_start_type": 999,
+      "raw_clean_type": 999,
+      "raw_finish_reason": 999,
       "error": 0,
       "result": "interrupted"
     },
@@ -39,6 +45,9 @@
       "start_type": null,
       "clean_type": null,
       "finish_reason": null,
+      "raw_start_type": null,
+      "raw_clean_type": null,
+      "raw_finish_reason": null,
       "error": null,
       "result": "interrupted"
     }

@@ -52,9 +52,24 @@ export const PENDING_MS = 10_000;
 export interface LiveState {
   /** The robot's own state name (`updating`, `emptying_the_bin`, ...); null if unknown. */
   state: string | null;
-  /** Whether a clean is in progress. */
+  /** Whether a clean is in progress, also one only the robot's state or a start of ours shows. */
   active: boolean;
+  /** Whether core reports a clean that is not finished, which core's start continues; missing counts as false. */
+  open?: boolean;
+  /** Whether core's start would send the vacuum to the dock; missing counts as false. */
+  returning?: boolean;
+  /** Whether the battery is being charged (`recharging` of data/facts.ts); missing counts as false. */
+  charging?: boolean;
 }
+
+/** What the note under the buttons says; its words are `controls.note_<note>`. */
+export type ControlNote =
+  | 'unfinished'
+  | 'unfinished_charging'
+  | 'error_clean'
+  | 'error_resume'
+  | 'error_dock'
+  | 'offline';
 
 /** The states in which the robot works at its dock: Clean and To the dock wait. */
 const DOCK_WORK = new Set([
@@ -68,9 +83,16 @@ const DOCK_WORK = new Set([
 
 const clean = (disabled = false): ControlButton => ({ kind: 'clean', disabled });
 const pause = (): ControlButton => ({ kind: 'pause', disabled: false });
-const resume = (): ControlButton => ({ kind: 'resume', disabled: false });
+const resume = (disabled = false): ControlButton => ({ kind: 'resume', disabled });
 const dock = (disabled = false): ControlButton => ({ kind: 'dock', disabled });
 const end = (): ControlButton => ({ kind: 'end', disabled: false });
+
+/**
+ * Whether the vacuum cannot be reached: core says so, or the robot's own state
+ * does, which core reports as an error.
+ */
+const isOffline = (vacuum: string, live: Pick<LiveState, 'state'>): boolean =>
+  vacuum === 'unavailable' || (vacuum === 'error' && live.state === 'device_offline');
 
 /**
  * Whether the vacuum is paused with a clean open. Core reports a paused return
@@ -92,15 +114,20 @@ export const roomShown = (vacuum: string, live: Pick<LiveState, 'active'>): bool
  * The buttons core's state of the vacuum (and the robot's finer state, and
  * whether a clean is open) gives, by the gates of the Roborock app: no Clean or
  * Resume while the robot updates, or works at its dock; Pause and the way to
- * the dock where the state has them; none in an error or without a state.
- * Pending calls are applied by `useControls`.
+ * the dock where the state has them; none without a state. Where a clean is open
+ * Resume stands for Clean, as core's start continues that clean. In an error the
+ * start stays, except on the way back to the dock, where core's start would send
+ * the vacuum there: To the dock then. Pending calls are applied by `useControls`.
  */
 export function controlState(vacuum: string, live: LiveState): ControlButtons {
   const name = live.state;
-  // No button where nothing can start, and none for a vacuum core cannot reach,
-  // whatever stale live state is still held.
-  if (vacuum === 'error' || vacuum === 'unavailable') {
+  // None for a vacuum that cannot be reached, whatever stale live state is still held.
+  if (isOffline(vacuum, live)) {
     return { main: null, dock: null };
+  }
+  const start = live.open ? resume : clean;
+  if (vacuum === 'error') {
+    return live.returning ? { main: null, dock: dock() } : { main: start(), dock: null };
   }
   // Building a map can be paused, and nothing else.
   if (name === 'mapping') {
@@ -111,13 +138,13 @@ export function controlState(vacuum: string, live: LiveState): ControlButtons {
     return { main: pause(), dock: end() };
   }
   if (name === 'updating' || (name !== null && DOCK_WORK.has(name))) {
-    return { main: clean(true), dock: dock(true) };
+    return { main: start(true), dock: dock(true) };
   }
   switch (vacuum) {
     case 'docked':
-      return { main: clean(), dock: dock(true) };
+      return { main: start(), dock: dock(true) };
     case 'idle':
-      return { main: clean(), dock: dock() };
+      return { main: start(), dock: live.open ? end() : dock() };
     case 'cleaning':
       return { main: pause(), dock: end() };
     case 'paused':
@@ -128,6 +155,26 @@ export function controlState(vacuum: string, live: LiveState): ControlButtons {
       return { main: pause(), dock: null };
     default:
       return { main: null, dock: null };
+  }
+}
+
+/**
+ * The note under the buttons, by the state alone (a pending call does not take it
+ * away): what Resume does on the dock with a clean open, while the dock does not
+ * work; what to do in an error; that the vacuum is offline. Null for no note.
+ */
+export function controlNote(vacuum: string, live: LiveState): ControlNote | null {
+  if (isOffline(vacuum, live)) {
+    return 'offline';
+  }
+  const { main, dock: toDock } = controlState(vacuum, live);
+  switch (vacuum) {
+    case 'error':
+      return toDock ? 'error_dock' : main?.kind === 'resume' ? 'error_resume' : 'error_clean';
+    case 'docked':
+      return main?.kind === 'resume' && !main.disabled ? (live.charging ? 'unfinished_charging' : 'unfinished') : null;
+    default:
+      return null;
   }
 }
 
@@ -308,8 +355,10 @@ export interface Controls {
   pending: ReadonlySet<PressKind>;
   /** Whether any call is pending, of either path. */
   busy: boolean;
-  /** Whether the vacuum is in an error: no button, and the section says when Clean comes back. */
+  /** Whether the vacuum is in an error (not offline): the start is there, the settings and What to clean wait. */
   blocked: boolean;
+  /** The note under the buttons, if there is one; a pending call does not take it away. */
+  note: ControlNote | null;
   /** What a refused, failed or unconfirmed call may have done, until the state changes, the connection is ready again, or the next tap. */
   notice: string | null;
   /** The tap of a button: ignored where the button is not there or is disabled. */
@@ -352,6 +401,7 @@ export interface SettingsInput {
 const ZONES_REFUSED: Partial<Record<RefusalReason, MessageKey>> = {
   map_changed: 'zones.failed_map_changed',
   custom_per_room: 'zones.failed_custom',
+  robot_busy: 'controls.robot_busy',
   too_small: 'zones.failed_too_small',
   outside_map: 'zones.failed_outside',
   too_many: 'zones.failed_too_many',
@@ -392,7 +442,9 @@ export function roomsNotice(
           ? 'rooms.failed_map_changed'
           : reason === 'custom_per_room'
             ? 'rooms.failed_custom'
-            : 'rooms.failed_refused';
+            : reason === 'robot_busy'
+              ? 'controls.robot_busy'
+              : 'rooms.failed_refused';
       return [t(key), `refused ${reason}`.trim()];
     }
     default:
@@ -891,7 +943,8 @@ export function useControls(
     station: stationButtons,
     pending: kinds,
     busy,
-    blocked: state === 'error',
+    blocked: state === 'error' && !isOffline(state, live),
+    note: controlNote(state, live),
     notice: failure && holds(failure, now) ? failure.text : null,
     press,
     pendingSetting,

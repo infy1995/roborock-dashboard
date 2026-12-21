@@ -85,6 +85,10 @@ request of this vacuum finds that the library cannot ask for photos (for
 | `obstacles` | object or null | The obstacles on the current map, placed on the picture of `map_entity`, see below; null when they cannot be placed: no map entity, no map or picture of it, a rotated map, or they cannot be read. A failed read of the same map as before (the same `map_entity`) sends the previous obstacles again instead, so a value does not prove that the latest read succeeded. |
 | `map_rooms_version` | string or null | The version of the rooms of the current map, to compare with the `version` of [`map_rooms`](#roborock_dashboardmap_rooms): it changes with the rooms, the frame or the map, not with the robot's path. Null when there are none to give: a rotated map, no map or no bytes of it, or bytes that are no usable map. The grid itself is never in the live payload. |
 | `task_rooms` | list of integers or null | The rooms the robot reports for the room clean that runs, by room number, sorted. Read from block 11 of the current map's bytes, the same bytes as the rooms of `map_rooms_version`, and treated as a set, not the order in which the robot cleans them (not yet checked on a live robot). Given only while core's status says a room clean runs (`in_cleaning` 3, also while it is paused or recharging during it); rooms that the current map does not have are left out. Null for a whole-home, zone or spot clean, no clean, no rooms of the map (`map_rooms_version` null), or a map without that block. It comes with core's map updates, so it may come a little after the start. While the list is not empty the card draws no choice of rooms on the map, and it draws these rooms only when it also has the room grid of the map (`map_rooms`; none with the card option `controls: false`). |
+| `clean_open` | boolean | Whether core reports a clean that is not finished, also while the robot recharges on its dock or is in an error: core's `vacuum.start` then continues it, except a clean of a kind the library does not name (a map build), for which core sends a plain start. Unlike `active`, it stays false for a clean that only the robot's state or a room start of the card shows so far. |
+| `returning` | boolean | Whether core reports that the robot is on its way back to the dock (also when it stopped there in an error): core's `vacuum.start` then sends it to the dock instead of cleaning. |
+| `unknown_errors` | list of strings | Whose current error has a code the library does not know: `vacuum`, `dock`, both or none (empty). Core's error sensors read `unknown` then, as they do before the first status, when this list is empty. |
+| `dock_tray` | boolean | Whether the dock has a cleaning tray (the library's features of the dock; false until it knows the dock). The card names the dock strainer a cleaning tray then. Missing in an older integration: false. |
 | `events` | list | The steps of the timeline, in the order the robot sends them. |
 | `cleaning` | object or null | The cleaning settings as the Roborock app offers them, see [below](#cleaning-settings); null until core reports the robot's suction. |
 
@@ -187,6 +191,9 @@ which the event keeps; a
   "clean_type": "all_zone",
   "finish_reason": "finished_cleaning",
   "error": 0,
+  "raw_start_type": 2,
+  "raw_clean_type": 1,
+  "raw_finish_reason": 52,
   "result": "completed"
 }
 ```
@@ -222,7 +229,7 @@ null):
 | Fields | Meaning |
 | --- | --- |
 | `complete` | 1 if the record marks the clean as complete. |
-| `raw_start_type`, `raw_clean_type`, `raw_finish_reason` | The codes behind the three names, also for a code that reads `unknown`. |
+| `raw_start_type`, `raw_clean_type`, `raw_finish_reason` | The codes behind the three names, also for a code that reads `unknown`. In a summary too. |
 | `area_ids` | A list of integers the record carries under this name, or null. |
 | `dust_count_supported` | True if `dust_collection_status` is the number of dust emptyings on this vacuum; otherwise a value above 0 only means that the dust bin was emptied. Read from the vacuum's features when asked, without a request; not part of the stored record. |
 | `avoid_count`, `wash_count`, `wash_time`, `clean_mop`, `dust_collection_status`, `map_flag`, `manual_replenish`, `dirty_replenish`, `is_replenish`, `has_omission`, `task_id`, `extra_time`, `sub_source` | Further values of the record, passed on without interpretation. |
@@ -730,11 +737,17 @@ message:
 | `ok` | All the commands of the control went through. Core is asked to read the vacuum again, once. |
 | `not_allowed` | The action is not in the allowlist, or its row built no command it may send (a mistake of the row). Nothing was sent. |
 | `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small` or `outside_map` (those of [`set_setting`](#set_setting), [`rooms`](#rooms) and [`zones`](#zones) above). Nothing was sent. |
-| `busy` | Another control of this vacuum is in flight or ended less than 2 seconds ago, a read of the integration (a live timeline read, a photo, a past map or a record asked on demand) was still in flight after 5 seconds, or the control needs the cleaning sequence, which was asked less than 10 seconds ago and is not known (no answer, none in it, or a sequence command that did not go through). Nothing was sent. |
+| `busy` | Another control of this vacuum is in flight, a read of the integration (a live timeline read, core's refresh after dock work, the refresh of the map after a clean, a photo, a past map or a record asked on demand) was still in flight after 5 seconds (these include the wait after the last control, below), or the control needs the cleaning sequence, which was asked less than 10 seconds ago and is not known (no answer, none in it, or a sequence command that did not go through). Nothing was sent. |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited, and while it read the cleaning sequence), the robot's features or its cleaning sequence cannot be read, or the integration is stopping or failed before anything was sent. |
 | `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent: it may have been carried out. It is not sent again. |
 | `partial` | The first of two or three commands went through and a later one was not confirmed. Core is asked to read the vacuum again, once. The answer also holds `applied` and `unconfirmed`: the settings (`fan`, `water`, `route`) the commands that went through wrote, and those of the one that was not confirmed (it failed or timed out, and may still have been carried out) and of the ones not sent. They come from what each command carries, so a route that the button does not send is never named: `{"code": "partial", "applied": ["fan"], "unconfirmed": ["water", "route"]}`. |
 | `failed` | The robot answered with an error. |
+
+A control that comes less than 2 seconds after the last one of the vacuum ended
+is not refused: it waits for the rest of them, then is checked and sent. One
+that comes while it waits is `busy`. The mode and values it is checked against
+are core's, with those that the controls before it set and core does not show
+yet.
 
 While a control is in flight the integration starts no request of its own for
 that vacuum: a background request of the history is abandoned for it (and the

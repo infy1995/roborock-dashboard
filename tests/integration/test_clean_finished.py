@@ -113,6 +113,9 @@ async def test_a_new_record_fires_with_its_details_under_the_requested_id(
         start_type=RoborockStartType.app,
         clean_type=RoborockCleanType.select_zone,
         finish_reason=RoborockFinishReason.finished_cleaning,
+        raw_start_type=2,
+        raw_clean_type=3,
+        raw_finish_reason=52,
         error=0,
     )
     await _notify(hass, entry, False, HistoryEntry(BASE, record))
@@ -133,6 +136,9 @@ async def test_a_new_record_fires_with_its_details_under_the_requested_id(
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning",
         "error": 0,
+        "raw_start_type": 2,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 52,
     }
     assert _log(caplog) == [
         f"Clean finished of ...1234: record {BASE} fired as completed"
@@ -165,6 +171,9 @@ async def test_the_event_type_follows_the_complete_flag(
         "clean_type",
         "finish_reason",
         "error",
+        "raw_start_type",
+        "raw_clean_type",
+        "raw_finish_reason",
     ):
         assert attributes[name] is None, name
 

@@ -33,7 +33,8 @@ state of a board says so (FRONTEND rule 10).
   vacuum, and with one read-back after success, also a partial one (the first
   of two or three commands went through). Any signed-in client can send the request, so the integration checks the robot's state itself and does not
   rely on what the card disables. A control may wait a few seconds for a
-  request of ours in flight: a wait on the user's request, not a timer. The
+  request of ours in flight, and for the rest of the 2 s after the last control:
+  a wait on the user's request, not a timer. The
   card may call core's `vacuum.start`, `vacuum.pause`,
   `vacuum.return_to_base` and core's dock switches (`dust_emptying`,
   `mop_washing`, `mop_drying`) on a user's tap, and nothing else of core that
@@ -285,9 +286,10 @@ state of a board says so (FRONTEND rule 10).
   change breaks the integration, or it needs something only a newer release has,
   raise the minimum instead of adding a compatibility workaround: move
   `hacs.json`, the README requirement and the pins in `requirements_test.txt`
-  and `dev/compose.yaml` together (`python-roborock` is the version that
-  release's core roborock manifest requires), remove old workarounds, and say in
-  the changelog which version older installations stay on.
+  (with its `--constraint` line) and `dev/compose.yaml` together
+  (`python-roborock` is the version that release's core roborock manifest
+  requires), remove old workarounds, and say in the changelog which version
+  older installations stay on.
 - The copy of the Roborock app's setting rules in `parsing/clean_modes.py` (the
   modes, the options per mode, the command each model takes) is the one
   exception to "raise the minimum instead of a workaround": it goes when core

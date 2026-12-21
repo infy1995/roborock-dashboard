@@ -946,6 +946,10 @@
       },
       "map_rooms_version": "893c526960b047fa",
       "task_rooms": null,
+      "clean_open": false,
+      "returning": false,
+      "unknown_errors": [],
+      "dock_tray": false,
       "events": [],
       "cleaning": {
        "mode": "vacuum",
@@ -973,6 +977,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 101,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -987,6 +994,9 @@
         "clean_type": "all_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 1,
+        "raw_clean_type": 1,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1001,6 +1011,9 @@
         "clean_type": "draw_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 2,
+        "raw_clean_type": 2,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1015,6 +1028,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 2,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1029,6 +1045,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 2,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1043,6 +1062,9 @@
         "clean_type": "select_zone",
         "finish_reason": "breakpoint",
         "error": 8,
+        "raw_start_type": 2,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 32,
         "result": "interrupted"
        },
        {
@@ -1057,6 +1079,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 101,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1071,6 +1096,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 2,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1085,6 +1113,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 2,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1099,6 +1130,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 101,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        }
       ],
@@ -1356,6 +1390,10 @@
       },
       "map_rooms_version": "893c526960b047fa",
       "task_rooms": null,
+      "clean_open": false,
+      "returning": false,
+      "unknown_errors": [],
+      "dock_tray": false,
       "events": [
        {"time": 1796671800, "type": "clean_start", "raw_type": 25, "values": {"8": 0}},
        {"time": 1796671800, "type": "clean_start", "raw_type": 25, "values": {"251": 2, "252": 3, "3": 3, "4": 2, "5": 1}},
@@ -1410,6 +1448,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 2,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1424,6 +1465,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 101,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1438,6 +1482,9 @@
         "clean_type": "all_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 1,
+        "raw_clean_type": 1,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1452,6 +1499,9 @@
         "clean_type": "draw_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 2,
+        "raw_clean_type": 2,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1466,6 +1516,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 2,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1480,6 +1533,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 2,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1494,6 +1550,9 @@
         "clean_type": "select_zone",
         "finish_reason": "breakpoint",
         "error": 8,
+        "raw_start_type": 2,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 32,
         "result": "interrupted"
        },
        {
@@ -1508,6 +1567,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 101,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1522,6 +1584,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 2,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1536,6 +1601,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 2,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1550,6 +1618,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 101,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        }
       ],

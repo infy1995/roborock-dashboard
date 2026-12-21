@@ -22,6 +22,7 @@ from roborock import RoborockInCleaning
 from roborock.data.v1.v1_code_mappings import RoborockStateCode
 
 from custom_components.roborock_dashboard import control
+from custom_components.roborock_dashboard import manager as manager_module
 from custom_components.roborock_dashboard.const import (
     CONTROL_SPACING_SECONDS,
     START_WATCH_SECONDS,
@@ -453,6 +454,226 @@ async def test_smart_mode_on_an_exact_custom_mode_model_goes(docked: Setup) -> N
     assert docked.robot.sent == [APP_ORDERED]
 
 
+# A control right before it: core's status does not show what that one set yet
+
+
+def after_a_control(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch, seconds: float
+) -> None:
+    """So long after the last control; within the spacing a control waits first."""
+    monkeypatch.setattr(manager_module, "CONTROL_SPACING_SECONDS", 0.55)
+    setup.clock.now += seconds
+
+
+async def send_mode(setup: Setup, mode: str) -> str:
+    data = {"setting": "mode", "option": mode}
+    return (await send(setup, data, "set_setting")).code
+
+
+# Within the spacing (the control waits) and past it.
+QUICK = pytest.mark.parametrize("seconds", [0.5, 2.0])
+
+
+@QUICK
+async def test_rooms_right_after_customize_are_refused(
+    docked: Setup, monkeypatch: pytest.MonkeyPatch, seconds: float
+) -> None:
+    assert await send_mode(docked, "custom") == "ok"
+    after_a_control(docked, monkeypatch, seconds)
+
+    assert await send(docked) == ControlResult("refused", "custom_per_room")
+    assert room_cleans(docked) == []
+
+
+@QUICK
+async def test_rooms_right_after_leaving_customize_go(
+    docked: Setup, monkeypatch: pytest.MonkeyPatch, seconds: float
+) -> None:
+    await docked.poll(DOCKED | CUSTOM)
+    assert await send_mode(docked, "vac_and_mop") == "ok"
+    after_a_control(docked, monkeypatch, seconds)
+
+    assert await send(docked) == ControlResult("ok")
+    assert room_cleans(docked) == [APP_ORDERED]
+
+
+@QUICK
+async def test_what_went_through_of_a_partial_control_counts(
+    docked: Setup, monkeypatch: pytest.MonkeyPatch, seconds: float
+) -> None:
+    """The suction of Customize went, its water did not: custom, as the app counts."""
+    known = features()
+    docked.robot.control_features = dataclasses.replace(
+        known,
+        clean_modes=dataclasses.replace(
+            known.clean_modes,
+            is_shake_mop_set_supported=False,
+            is_set_clean_motor_mode_supported=False,
+        ),
+    )
+    docked.robot.errors["control"] = [None, ControlAnswerError("RoborockException")]
+    assert await send_mode(docked, "custom") == "partial"
+    after_a_control(docked, monkeypatch, seconds)
+
+    assert await send(docked) == ControlResult("refused", "custom_per_room")
+
+
+@QUICK
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (ControlAnswerError("RoborockException"), "failed"),
+        (ControlTimeout("a control request timed out"), "timeout"),
+    ],
+)
+async def test_a_control_that_did_not_go_through_counts_for_nothing(
+    docked: Setup,
+    monkeypatch: pytest.MonkeyPatch,
+    seconds: float,
+    error: Exception,
+    code: str,
+) -> None:
+    await docked.poll(DOCKED | CUSTOM)
+    docked.robot.errors["control"] = [error]
+    assert await send_mode(docked, "vac_and_mop") == code
+    after_a_control(docked, monkeypatch, seconds)
+
+    # Core's status alone: still custom.
+    assert await send(docked) == ControlResult("refused", "custom_per_room")
+
+
+@QUICK
+async def test_a_mode_changed_elsewhere_after_a_control_counts(
+    docked: Setup, monkeypatch: pytest.MonkeyPatch, seconds: float
+) -> None:
+    assert await send_mode(docked, "custom") == "ok"
+    # Core's next update: the app chose other values meanwhile.
+    changed = {"fan_power": 102, "water_box_mode": 240, "mop_mode": 304}
+    await docked.poll(DOCKED | changed, seconds=0)
+    cleaning = docked.manager.live.cleaning
+    assert cleaning is not None
+    assert cleaning.mode == "vac_and_mop"
+    after_a_control(docked, monkeypatch, seconds)
+
+    assert await send(docked) == ControlResult("ok")
+    assert room_cleans(docked) == [APP_ORDERED]
+
+
+async def test_a_newer_status_counts_before_core_tells_of_it(docked: Setup) -> None:
+    """Core's status is read as it is, also before its listeners were called."""
+    assert await send_mode(docked, "custom") == "ok"
+    later(docked)
+    status = docked.core.properties_api.status
+    status.fan_power, status.water_box_mode, status.mop_mode = 102, 240, 304
+
+    assert await send(docked) == ControlResult("ok")
+
+
+async def test_core_s_own_status_counts_from_its_second_update_on(
+    docked: Setup,
+) -> None:
+    """The robot did not keep the mode (or it was set back): core is believed."""
+    await docked.poll(DOCKED | CUSTOM)
+    assert await send_mode(docked, "vac_and_mop") == "ok"
+    await docked.poll(DOCKED | CUSTOM)
+    await docked.poll(DOCKED | CUSTOM)
+
+    assert await send(docked) == ControlResult("refused", "custom_per_room")
+    assert room_cleans(docked) == []
+
+
+UNSURE = f"Cleaning settings of {SHORT}: a command got no answer, not sure of {{}}"
+
+
+@pytest.mark.parametrize("error", [ControlTimeout("timed out"), OSError("x")])
+async def test_customize_without_an_answer_after_another_mode_is_no_send(
+    docked: Setup, caplog: pytest.LogCaptureFixture, error: Exception
+) -> None:
+    """The robot may be back in Customize, which core shows as before."""
+    await docked.poll(DOCKED | CUSTOM)
+    assert await send_mode(docked, "vac_and_mop") == "ok"
+    later(docked)
+    docked.robot.errors["control"] = [error]
+    assert await send_mode(docked, "custom") == "timeout"
+    assert UNSURE.format("fan, route, water") in caplog.messages
+    later(docked)
+    # Shown and checked as core has it, now and after its next update.
+    cleaning = docked.manager.live.cleaning
+    assert cleaning is not None
+    assert cleaning.mode == "custom"
+    assert await send(docked) == ControlResult("refused", "custom_per_room")
+    await docked.poll(DOCKED | CUSTOM)
+
+    assert await send(docked) == ControlResult("refused", "custom_per_room")
+    assert room_cleans(docked) == []
+
+
+async def test_leaving_customize_without_an_answer_is_refused_until_core_reads(
+    docked: Setup,
+) -> None:
+    """Core shows no custom, the held value does: the robot may be in either."""
+    assert await send_mode(docked, "custom") == "ok"
+    # An update before the command without an answer does not count.
+    await docked.poll(DOCKED, seconds=0)
+    later(docked)
+    docked.robot.errors["control"] = [ControlTimeout("timed out")]
+    assert await send_mode(docked, "vac_and_mop") == "timeout"
+    later(docked)
+    cleaning = docked.manager.live.cleaning
+    assert cleaning is not None
+    assert cleaning.mode == "vac_and_mop"
+    assert await send(docked) == ControlResult("refused", "custom_per_room")
+
+    # Core's second update is its own read, as for any held value.
+    await docked.poll(DOCKED)
+    assert await send(docked) == ControlResult("refused", "custom_per_room")
+    await docked.poll(DOCKED)
+    assert await send(docked) == ControlResult("ok")
+
+
+async def test_an_error_answer_leaves_the_mode_before_it_known(docked: Setup) -> None:
+    """The robot answered that it did not do it: what it took before stands."""
+    await docked.poll(DOCKED | CUSTOM)
+    assert await send_mode(docked, "vac_and_mop") == "ok"
+    later(docked)
+    docked.robot.errors["control"] = [ControlAnswerError("RoborockException")]
+    assert await send_mode(docked, "custom") == "failed"
+    later(docked)
+
+    assert await send(docked) == ControlResult("ok")
+
+
+async def test_our_answer_ends_what_is_not_sure(docked: Setup) -> None:
+    await docked.poll(DOCKED | CUSTOM)
+    assert await send_mode(docked, "vac_and_mop") == "ok"
+    later(docked)
+    docked.robot.errors["control"] = [ControlTimeout("timed out")]
+    assert await send_mode(docked, "custom") == "timeout"
+    docked.clock.now += 10
+    # The robot tells that it is in vac and mop; core still shows custom.
+    docked.robot.status_values = {
+        "fan_power": 104,
+        "water_box_mode": 225,
+        "mop_mode": 300,
+    }
+    assert await docked.manager.async_read_cleaning() == "ok"
+
+    assert await send(docked) == ControlResult("ok")
+
+
+@QUICK
+async def test_the_state_of_the_robot_is_core_s_after_a_control(
+    docked: Setup, monkeypatch: pytest.MonkeyPatch, seconds: float
+) -> None:
+    await docked.poll(DOCKED | CUSTOM)
+    assert await send_mode(docked, "vac_and_mop") == "ok"
+    cleaning = CUSTOM | {"state": RoborockStateCode.cleaning}
+    await docked.poll(DOCKED | cleaning, seconds=0)
+    after_a_control(docked, monkeypatch, seconds)
+
+    assert await send(docked) == ControlResult("refused", "robot_busy")
+
+
 # The robot's state
 
 
@@ -624,16 +845,34 @@ async def test_a_second_control_in_flight_is_busy(
     assert room_cleans(docked) == [APP_ORDERED]
 
 
-async def test_a_second_control_within_2_s_is_busy(docked: Setup) -> None:
+async def test_a_second_control_goes_past_the_watch_of_the_first(docked: Setup) -> None:
     assert await send(docked) == ControlResult("ok")
-    assert await send(docked) == ControlResult("busy")
 
-    # Past the spacing; and past the watch of the first start, which the robot
-    # never showed (else the next one is refused, robot_busy).
-    later(docked)
+    # The robot never showed the first start (before that the next one is
+    # refused, robot_busy: below).
     await docked.poll(DOCKED, seconds=START_WATCH_SECONDS)
     assert await send(docked) == ControlResult("ok")
     assert room_cleans(docked) == [APP_ORDERED, APP_ORDERED]
+
+
+async def test_the_robot_is_checked_after_the_wait_for_the_spacing(
+    docked: Setup, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A clean that began while the control waited: nothing is sent into it."""
+    monkeypatch.setattr(manager_module, "CONTROL_SPACING_SECONDS", 0.2)
+    # Not taken, so no start is watched: the state alone decides.
+    docked.robot.errors["control"] = [ControlAnswerError("RoborockException")]
+    assert await send(docked) == ControlResult("failed")
+    waiting = asyncio.ensure_future(send(docked))
+    for _ in range(10):
+        await asyncio.sleep(0)
+    assert not waiting.done()
+
+    await docked.poll(DOCKED | {"state": RoborockStateCode.cleaning}, seconds=0)
+
+    assert await waiting == ControlResult("refused", "robot_busy")
+    assert LINE.format("refused (robot_busy: state cleaning)") in caplog.messages
+    assert room_cleans(docked) == [APP_ORDERED]
 
 
 @pytest.mark.parametrize("update", [True, False], ids=["core update", "no update"])

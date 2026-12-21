@@ -1,6 +1,6 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
-import { controlState, type Controls, type LiveState } from '../data/controls';
+import { controlNote, controlState, type Controls, type LiveState } from '../data/controls';
 import type { CleaningPayload } from '../data/types';
 import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
@@ -34,6 +34,7 @@ function controlsOf(state = 'docked', live: LiveState = { state: null, active: f
     pending: new Set(),
     busy: false,
     blocked: state === 'error',
+    note: controlNote(state, live),
     notice: null,
     press: vi.fn(),
     pendingSetting: null,
@@ -224,6 +225,16 @@ describe('the settings sheet', () => {
     expect(root.querySelector('.control-note')).not.toBeNull();
     await openSheet();
     expect(sheet().open).toBe(false);
+  });
+
+  it('has no Clean in an error: that one is the section\'s, beside its note', async () => {
+    await show(saros(), controlsOf());
+    await openSheet();
+    expect(sheet().querySelector('.sheet-clean')).not.toBeNull();
+    await again(saros(), controlsOf('error'));
+    expect(sheet().open).toBe(true);
+    expect(sheet().querySelector('.sheet-clean')).toBeNull();
+    expect(root.querySelector('.control-clean')).not.toBeNull();
   });
 
   it('the open sheet counts as on screen for the read', async () => {

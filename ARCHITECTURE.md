@@ -19,7 +19,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), the request of a tap (`async_tap`), the pictures held in memory, expiring old photos, the photo failures counted for the Home Assistant run, and the vacuum's pause of photo and map requests as the requests and core's map show it (`may_send`, `note_timeout`, `note_answer`, `observe_core_map`). |
 | `request_pause.py` | `RequestPause`, one per vacuum in `PhotoRun`: the row of timeouts, the steps of the pause and its probe, the signs that MQTT works, the map timeouts per record and the photos asked again after a timeout (`retry_delay`). Pure state with the time passed in; it sends and logs nothing. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate, and `DockMapRefresh`, when the one map refresh after a clean is due (`is_on_dock`). It sends nothing and does not log. |
-| `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), and which timeline events are new. |
+| `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), what the card's buttons and warnings need of core's status (`clean_open`, core's open clean, which `active` may run ahead of; `returning`; `unknown_errors`; `dock_tray`, whether the dock has a cleaning tray, from the library's dock features on `source.py`'s `dock_has_tray`), and which timeline events are new. |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, and the switch "Keep maps of past cleans", on unless it is false. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`). |
 | `control.py` | The control command of the second path of the writes: the allowlist `COMMANDS` (the rows: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, and `zones`, a clean of drawn zones), its rows (`CommandRule`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
@@ -201,8 +201,13 @@ vacuum for it (`VacuumManager.async_control`):
   `CONTROL_WAIT_SECONDS` (5 s, on the
   event loop's clock), else the answer is `busy`; core that failed meanwhile
   makes it `unavailable`, whatever was still in flight;
-- a second control, or one within `CONTROL_SPACING_SECONDS` (2 s) of the end of
-  the last, is `busy`;
+- a second control while one holds the slot is `busy`; one that comes within
+  `CONTROL_SPACING_SECONDS` (2 s) of the end of the last takes the slot and waits
+  for the rest first (`_control_space`), within the same `CONTROL_WAIT_SECONDS`;
+  `async_stop` ends that wait at once (`unavailable`). The card's read of the
+  cleaning sequence is not spaced;
+- what a control may send is checked after the waits: a stop and core's
+  availability in `async_control`, then the row's build on core's state;
 - the commands run as a task of their own: a caller that goes away leaves them
   running, `async_stop` cancels them (a command not sent is dropped, one that
   was sent is not waited for and is answered `timeout`); `job_in_flight` says
@@ -304,13 +309,37 @@ each attempt is kept). The suction, water, route and passes of that answer
 control sends something (`forget_clean_values`) or core's next successful
 update (`_on_update`): the newest source decides.
 
+A control is checked against `ControlContext.codes`, the one source of
+suction, water and route for its checks and builders: our answer of a moment ago
+(above), else `known_codes`: core's status now with the codes that our last
+controls set and the robot took, as long as they are held (`_held`, below) and
+core shows no newer ones. So a tap right after a mode button is judged in the new
+mode, though core reads it back up to 10 s later. A command that failed or was
+not answered adds nothing; the robot's state, map and errors are always core's.
+After a command without an answer (a timeout, a failed connection; not an error
+answer of the robot) the held codes of its settings are unsure
+(`note_unanswered`), as the robot may have carried it out: the card and the
+checks go by core's code, and a room or zone clean is refused
+(`custom_per_room`) when either core's code or the held one is custom's
+(`ControlContext.maybe`), until the hold ends, counted anew from that command.
+Known limits: a change back to the very code from before our command, made
+elsewhere before core showed ours, cannot be told from core's old value, so until
+the hold ends the control goes by the code we sent, as the card shows; and two
+pushes can end the hold before core reads the route, which the robot never
+pushes, so that a room clean right after leaving custom may still be refused
+(nothing wrong is sent), while right after entering custom one may start in it.
+A chain of controls keeps a held value longer, as each starts the count again.
+A custom mode button whose answer is missing is not remembered: rooms may start
+in custom until core shows it.
+
 The card's settings (`_cleaning`) show their own copy (`_shown_codes`, display
 only): the codes of our answer or of core's last successful update, whichever
 came last, with no time limit; a control's commands that went through set
 their codes there at once (`note_sent_values`, then the sequence, then one
 `refresh_cleaning`, so one push carries the final state), each held per
 setting (`_held`) until our next answer, until core shows a new code of that
-setting, or at the second successful core update after the send
+setting (an old water level, below, is none, except after the water was turned
+off), or at the second successful core update after the send
 (`HELD_CORE_UPDATES`: the robot's push of another setting comes first, the next
 is normally core's read-back, which HA's debouncer may delay up to 10 s; a count
 of updates, not a timer, so a value the robot did not take never sticks, also

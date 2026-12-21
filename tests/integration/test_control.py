@@ -56,6 +56,13 @@ PACKAGE = "custom_components.roborock_dashboard"
 LINE = "Control {} of " + SHORT + ": {}"
 # A waiting test fails, rather than hangs, when nothing answers.
 ANSWER_SECONDS = 5
+# The spacing a control waits for in a test, and one longer than ANSWER_SECONDS:
+# an answer that waited it out fails the test.
+SHORT_SPACING = 0.2
+ENDLESS_SPACING = 60
+# The event loop may fire a timer earlier by its clock's resolution.
+CLOCK_RESOLUTION = 0.01
+WAITS = f"Control of {SHORT} waits {{:.1f}} s after the last one"
 DATA = {"map": 0, "segments": [16], "repeat": 1}
 
 
@@ -639,19 +646,171 @@ async def test_a_stopped_manager_is_unavailable(
 # The slot
 
 
-async def test_a_second_control_within_2_s_is_busy(
-    setup: Setup, allow: Callable[..., CommandRule], caplog: pytest.LogCaptureFixture
+def spacing(monkeypatch: pytest.MonkeyPatch, seconds: float) -> None:
+    """Another spacing of controls: the wait for it runs on the real clock."""
+    monkeypatch.setattr(manager_module, "CONTROL_SPACING_SECONDS", seconds)
+
+
+async def test_a_second_control_waits_for_the_rest_of_the_spacing(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """The manager's clock stands still here: the wait is the loop's real one."""
     assert CONTROL_SPACING_SECONDS == 2
+    spacing(monkeypatch, SHORT_SPACING * 2)
+    allow("app_segment_clean")
+    loop = asyncio.get_running_loop()
+    robot_send = setup.robot.async_send
+    went: list[float] = []
+
+    async def timed(command: str, params: Any) -> object:
+        went.append(loop.time())
+        return await robot_send(command, params)
+
+    monkeypatch.setattr(setup.robot, "async_send", timed)
+    assert await send(setup) == ControlResult("ok")
+
+    # Half of the spacing passed: only the rest is waited for.
+    setup.clock.now += SHORT_SPACING
+    asked = loop.time()
+    second = started(setup)
+    await steps()
+    assert not second.done()
+    assert setup.manager.job_in_flight == "control"
+    assert WAITS.format(SHORT_SPACING) in caplog.messages
+
+    # The slot is taken while it waits: a third one is not queued.
+    assert await send(setup) == ControlResult("busy")
+    assert LINE.format("rooms", "busy (another control in flight)") in caplog.messages
+
+    assert await second == ControlResult("ok")
+    assert went[1] - asked >= SHORT_SPACING - CLOCK_RESOLUTION
+    assert sent(setup) == ["app_segment_clean"] * 2
+    assert setup.manager.job_in_flight is None
+
+
+async def test_a_control_past_the_spacing_does_not_wait_for_it(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    spacing(monkeypatch, ENDLESS_SPACING)
     allow("app_segment_clean")
     assert await send(setup) == ControlResult("ok")
 
-    setup.clock.now += CONTROL_SPACING_SECONDS - 0.5
-    assert await send(setup) == ControlResult("busy")
-    assert LINE.format("rooms", "busy (within 2 s of the last control)") in (
-        caplog.messages
+    setup.clock.now += ENDLESS_SPACING
+    assert await send(setup) == ControlResult("ok")
+    assert not [
+        message for message in caplog.messages if " after the last one" in message
+    ]
+
+
+async def test_the_spacing_and_a_read_in_flight_share_one_budget(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    budget = SHORT_SPACING * 2
+    spacing(monkeypatch, SHORT_SPACING)
+    monkeypatch.setattr(manager_module, "CONTROL_WAIT_SECONDS", budget)
+    allow("app_segment_clean")
+    assert await send(setup) == ControlResult("ok")
+    read: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+    monkeypatch.setattr(setup.manager, "_photo_task", read)
+    # How long the read may be waited for: what the spacing left of the budget.
+    lefts: list[float] = []
+    wait = asyncio.wait
+
+    async def spied(tasks: Any, *, timeout: float | None = None) -> Any:  # noqa: ASYNC109 - asyncio's own
+        if timeout is not None:
+            lefts.append(timeout)
+        return await wait(tasks, timeout=timeout)
+
+    monkeypatch.setattr(asyncio, "wait", spied)
+    loop = asyncio.get_running_loop()
+    asked = loop.time()
+
+    try:
+        assert await send(setup) == ControlResult("busy")
+    finally:
+        read.set_result(None)
+
+    assert loop.time() - asked >= budget - CLOCK_RESOLUTION
+    assert all(left <= budget - SHORT_SPACING + CLOCK_RESOLUTION for left in lefts)
+    assert (
+        LINE.format("rooms", "busy (obstacle photo request in flight)")
+        in caplog.messages
     )
-    setup.clock.now += 0.5
+    assert sent(setup) == ["app_segment_clean"]
+
+
+async def test_stop_ends_the_wait_for_the_spacing_at_once(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Not at the end of the spacing: ``send`` gives up long before that."""
+    spacing(monkeypatch, ENDLESS_SPACING)
+    allow("app_segment_clean")
+    assert await send(setup) == ControlResult("ok")
+    waiting = started(setup)
+    await steps()
+    assert not waiting.done()
+
+    await setup.manager.async_stop()
+
+    assert await waiting == ControlResult("unavailable")
+    assert LINE.format("rooms", "unavailable (stopping)") in caplog.messages
+    assert sent(setup) == ["app_segment_clean"]
+    assert setup.manager.job_in_flight is None
+
+
+async def test_core_lost_during_the_wait_for_the_spacing_is_unavailable(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    spacing(monkeypatch, SHORT_SPACING)
+    allow("app_segment_clean")
+    assert await send(setup) == ControlResult("ok")
+    waiting = started(setup)
+    await steps()
+    assert not waiting.done()
+
+    set_update_success(setup.core, False)
+
+    assert await waiting == ControlResult("unavailable")
+    assert (
+        LINE.format("rooms", "unavailable (last core update failed)") in caplog.messages
+    )
+    assert sent(setup) == ["app_segment_clean"]
+    assert setup.manager.job_in_flight is None
+
+
+async def test_a_caller_that_goes_away_during_the_spacing_frees_the_slot(
+    setup: Setup, allow: Callable[..., CommandRule], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The client's request is cancelled: nothing goes, the next one is taken."""
+    spacing(monkeypatch, ENDLESS_SPACING)
+    allow("app_segment_clean")
+    assert await send(setup) == ControlResult("ok")
+    waiting = started(setup)
+    await steps()
+    assert setup.manager.job_in_flight == "control"
+
+    waiting.cancel()
+    await steps()
+
+    assert waiting.cancelled()
+    assert setup.manager.job_in_flight is None
+    assert sent(setup) == ["app_segment_clean"]
+    setup.clock.now += ENDLESS_SPACING
     assert await send(setup) == ControlResult("ok")
     assert sent(setup) == ["app_segment_clean"] * 2
 
@@ -809,9 +968,9 @@ async def test_a_read_in_flight_is_waited_for_then_busy(  # noqa: PLR0913, PLR09
     setattr(manager, slot, None)
     manager._history_on_demand = False
     # A control that waited and gave up is spaced like any other.
-    assert await send(setup) == ControlResult("busy")
-    later(setup)
+    spacing(monkeypatch, 0.05)
     assert await send(setup) == ControlResult("ok")
+    assert [message for message in caplog.messages if " after the last one" in message]
 
 
 @pytest.mark.parametrize("slot", ["_task", "_photo_task", "_map_task"])

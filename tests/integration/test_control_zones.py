@@ -24,8 +24,8 @@ from roborock import RoborockInCleaning
 from roborock.data.v1.v1_code_mappings import RoborockStateCode
 
 from custom_components.roborock_dashboard import control
+from custom_components.roborock_dashboard import manager as manager_module
 from custom_components.roborock_dashboard.const import (
-    CONTROL_SPACING_SECONDS,
     MIN_ZONE_MM,
     START_WATCH_SECONDS,
 )
@@ -609,12 +609,15 @@ async def test_idle_or_on_the_dock_the_zones_go(
 # Only on a user's request, one at a time
 
 
-async def test_a_second_control_within_2_s_is_busy(docked: Setup) -> None:
+async def test_a_second_start_within_the_spacing_waits_then_is_robot_busy(
+    docked: Setup, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(manager_module, "CONTROL_SPACING_SECONDS", 0.05)
     assert await send(docked) == ControlResult("ok")
-    assert await send(docked) == ControlResult("busy")
 
-    # Past the spacing a start is still refused while the first is watched.
-    docked.clock.now += CONTROL_SPACING_SECONDS
+    # It waits for the spacing, and is refused while the first is watched.
+    assert await send(docked) == ControlResult("refused", "robot_busy")
+    assert [message for message in caplog.messages if " after the last one" in message]
     assert await send(docked) == ControlResult("refused", "robot_busy")
     docked.clock.now += START_WATCH_SECONDS
     assert await send(docked) == ControlResult("ok")

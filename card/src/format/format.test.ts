@@ -165,8 +165,8 @@ describe('mop wash end reasons', () => {
 });
 
 describe('the state label', () => {
-  const label = (vacuum: string, text: string, code: string | null, drying = false) =>
-    stateLabel(vacuum, text, { state: code }, drying, en);
+  const label = (vacuum: string, text: string, code: string | null, drying = false, open = false, charging = false) =>
+    stateLabel(vacuum, text, { state: code }, { drying, open, charging }, en);
 
   it('names what the dock does, with core docked or returning', () => {
     expect(label('docked', 'Docked', 'washing_the_mop')).toEqual({ text: 'Washing the mop', work: true });
@@ -183,13 +183,22 @@ describe('the state label', () => {
     expect(label('docked', 'docked', 'charging')).toEqual({ text: 'Docked', work: false });
     expect(label('cleaning', 'cleaning', 'washing_the_mop')).toEqual({ text: 'Cleaning', work: false });
     expect(label('docked', 'Docked', 'toString')).toEqual({ text: 'Docked', work: false });
-    expect(stateLabel('docked', 'Docked', null, false, en).text).toBe('Docked');
+    expect(stateLabel('docked', 'Docked', null, { drying: false, open: false, charging: false }, en).text).toBe('Docked');
   });
 
   it('says drying only when docked with the switch on, after the dock work', () => {
     expect(label('docked', 'Docked', null, true)).toEqual({ text: 'Docked · drying', work: false });
     expect(label('returning', 'Returning', null, true).text).toBe('Returning');
     expect(label('docked', 'Docked', 'washing_the_mop', true).text).toBe('Washing the mop');
+  });
+
+  it('says on the dock that the clean is unfinished, after the dock work and before drying', () => {
+    expect(label('docked', 'Docked', 'charging', false, true, true)).toEqual({ text: 'Charging · clean unfinished', work: false });
+    expect(label('docked', 'Docked', 'idle', false, true, false)).toEqual({ text: 'Docked · clean unfinished', work: false });
+    expect(label('docked', 'Docked', 'charging', true, true, true).text).toBe('Charging · clean unfinished');
+    expect(label('docked', 'Docked', 'washing_the_mop', false, true, true)).toEqual({ text: 'Washing the mop', work: true });
+    expect(label('idle', 'Idle', 'idle', false, true, true).text).toBe('Idle');
+    expect(label('error', 'Error', 'error', false, true, true).text).toBe('Error');
   });
 });
 
@@ -225,6 +234,46 @@ describe('rooms and errors', () => {
     const named = withAreaNames(map, segments(41, 42), en);
     // The named room is no area, so the other one is the only area.
     expect(named).toEqual({ '41': 'Hall', '42': 'Area' });
+  });
+
+  it.each([
+    [14, 'Temperature protection', 'Robot jest za gorący lub za zimny'],
+    [27, 'Mop module jammed', 'Zacięty moduł mopa'],
+    [56, 'Mop module jammed', 'Zacięty moduł mopa'],
+    [29, 'Cannot cross the carpet', 'Robot nie może przejechać przez dywan'],
+    [31, 'Front and rear sensor error', 'Błąd czujników z przodu i z tyłu'],
+    [32, 'Dustbin or filter not installed', 'Brak pojemnika na kurz lub filtra'],
+    [36, 'Front sensor dirty', 'Zabrudzony przedni czujnik'],
+    [37, 'Rear sensor dirty', 'Zabrudzony tylny czujnik'],
+    [41, 'Cannot open the electric hatch', 'Klapa się nie otwiera'],
+    [45, 'Cannot close the electric hatch', 'Klapa się nie zamyka'],
+    [52, 'Check the cleaning tray', 'Sprawdź tacę do mycia mopa'],
+    [55, 'Check the cleaning tray', 'Sprawdź tacę do mycia mopa'],
+    [99, 'Check the cleaning tray', 'Sprawdź tacę do mycia mopa'],
+    [53, 'Cleaning tray full', 'Taca do mycia mopa jest pełna wody'],
+    [54, 'Mop mount fell off', 'Odpadło mocowanie mopa'],
+    [46, 'Check the dust bag', 'Sprawdź worek na kurz'],
+    [57, 'Maintenance brush error', 'Błąd szczotki myjącej mopa w stacji'],
+    [59, 'Main wheels jammed', 'Zablokowane główne koła'],
+    [60, 'Omnidirectional wheel jammed', 'Zablokowane kółko skrętne'],
+    [61, 'Check that the LiDAR can move up and down', 'Wieżyczka lasera nie może się podnieść lub opuścić'],
+    [62, 'Check the water filter of the dock', 'Sprawdź filtr wody w stacji'],
+    [85, 'Mop mount not installed', 'Brak mocowania mopa'],
+    [95, 'Attaching the mop mount failed', 'Nie udało się założyć mocowania mopa'],
+    [97, 'Check the cleaning solution', 'Sprawdź płyn do mycia podłóg'],
+    [98, 'LiDAR dirty', 'Zabrudzony czujnik laserowy (LiDAR)'],
+    [100, 'Internal error', 'Błąd wewnętrzny'],
+    [105, 'Internal error', 'Błąd wewnętrzny'],
+    [110, 'Internal error', 'Błąd wewnętrzny'],
+  ])('names error %i as the Roborock app does', (code, english, polish) => {
+    expect(errorName(code, en)).toBe(english);
+    expect(errorName(code, pl)).toBe(polish);
+  });
+
+  it('keeps the number of the codes of other models', () => {
+    for (const code of [64, 71, 86, 111, 200]) {
+      expect(errorName(code, en)).toBe(`Robot error (${code})`);
+    }
   });
 
   it('names error codes and keeps the number of the others', () => {
@@ -738,6 +787,30 @@ describe('the types of a clean', () => {
     expect(typeName('start_type', 'unknown', en, 77)).toBe('Unknown (77)');
     expect(typeName('start_type', 'unknown', en, null)).toBe('Unknown');
     expect(typeName('start_type', 'unknown', en)).toBe('Unknown');
+  });
+
+  it('words the finish reasons and start types the library lacks, from their code', () => {
+    expect(typeName('finish_reason', 'unknown', en, 78)).toBe('Cleaning finished');
+    expect(typeName('finish_reason', 'unknown', en, 79)).toBe('Cleaning finished');
+    expect(typeName('start_type', 'unknown', en, 19)).toBe('Button on the dock');
+    expect(typeName('start_type', 'unknown', en, 121)).toBe('Matter');
+    expect(typeName('start_type', 'unknown', en, 822)).toBe('Voice routine');
+    expect(typeName('start_type', 'unknown', en, 823)).toBe('Routine');
+    expect(typeName('start_type', 'unknown', en, 824)).toBe('Scheduled routine');
+    expect(typeName('start_type', 'unknown', pl, 19)).toBe('Przycisk na stacji');
+    expect(typeName('start_type', 'unknown', pl, 822)).toBe('Rutyna głosowa');
+    expect(typeName('start_type', 'unknown', pl, 823)).toBe('Rutyna');
+    expect(typeName('start_type', 'unknown', pl, 824)).toBe('Rutyna z harmonogramu');
+    expect(typeName('finish_reason', 'unknown', pl, 78)).toBe('Sprzątanie zakończone');
+    // A code without a text stays a number.
+    expect(typeName('start_type', 'unknown', en, 77)).toBe('Unknown (77)');
+  });
+
+  it('says a finish reason that stopped the clean could not continue it', () => {
+    for (const name of ['breakpoint', 'breakpoint_2', 'breakpoint_4']) {
+      expect(typeName('finish_reason', name, en)).toBe('Could not continue cleaning');
+      expect(typeName('finish_reason', name, pl)).toBe('Nie udało się wznowić sprzątania');
+    }
   });
 
   it('keeps a name without a text readable', () => {

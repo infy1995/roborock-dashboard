@@ -64,6 +64,7 @@ class FakeRecords:
 
     supports_history = False
     supports_past_maps = False
+    dock_has_tray = False
 
     def __init__(self, *ids: int) -> None:
         self.ids = list(ids)

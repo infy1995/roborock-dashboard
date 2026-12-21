@@ -5,7 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from .activity import read_attr
+from roborock import RoborockDockErrorCode, RoborockErrorCode
+from roborock.data.v1.v1_code_mappings import RoborockDockTypeCode
+
+from .activity import is_clean_open, read_attr
 from .parsing import (
     CleanTimeline,
     CleanTimelineEvent,
@@ -39,8 +42,35 @@ class LiveClean:
     # The rooms of a room clean that runs, on those rooms (block 11 of the same
     # map), sorted; ``None`` for any other clean or none.
     task_rooms: tuple[int, ...] | None = None
+    # Whether core reports a clean that is not complete. Unlike ``active``, never
+    # for a clean seen from the state or our start only: core's start resumes it.
+    clean_open: bool = False
+    # Core's ``in_returning``: its start then sends the robot to the dock.
+    returning: bool = False
+    # Whose error the library does not know: ``vacuum``, ``dock``, in this order.
+    unknown_errors: tuple[str, ...] = ()
+    # Whether the dock has a cleaning tray (the library's dock features): the
+    # card then calls the dock strainer the tray.
+    dock_tray: bool = False
     # The cleaning settings as the card shows them, once core read the status.
     cleaning: CleaningSettings | None = None
+
+
+def _unknown_errors(status: Any) -> tuple[str, ...]:
+    """Name whose error has a code the library lacks (its member ``unknown``).
+
+    Home Assistant shows such an error and one not reported yet (``None``) with
+    the same state. A dock without errors has none, as in core's sensor.
+    """
+    errors = []
+    if read_attr(status, "error_code") == RoborockErrorCode.unknown:
+        errors.append("vacuum")
+    if (
+        read_attr(status, "dock_error_status") == RoborockDockErrorCode.unknown
+        and read_attr(status, "dock_type") != RoborockDockTypeCode.o0_dock
+    ):
+        errors.append("dock")
+    return tuple(errors)
 
 
 def status_fields(status: Any, active: bool, unconfirmed: bool) -> dict[str, Any]:
@@ -67,6 +97,9 @@ def status_fields(status: Any, active: bool, unconfirmed: bool) -> dict[str, Any
         "duration_s": (
             duration if isinstance(duration, int) and not unconfirmed else None
         ),
+        "clean_open": is_clean_open(status),
+        "returning": read_attr(status, "in_returning") == 1,
+        "unknown_errors": _unknown_errors(status),
     }
 
 

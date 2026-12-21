@@ -58,6 +58,7 @@ class Robot:
     supports_dust_count = False
     supports_live = True
     supports_past_maps = False
+    dock_has_tray = False
 
     def __init__(self) -> None:
         self.supports_photos = True

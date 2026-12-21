@@ -41,6 +41,9 @@ SUMMARY_KEYS = {
     "clean_type",
     "finish_reason",
     "error",
+    "raw_start_type",
+    "raw_clean_type",
+    "raw_finish_reason",
 }
 DETAIL_KEYS = SUMMARY_KEYS | {
     "result",
@@ -280,6 +283,9 @@ async def test_history_lists_summaries_newest_first_with_limit(
         "clean_type": "all_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 2,
+        "raw_clean_type": 1,
+        "raw_finish_reason": 56,
         "result": "completed",
     }
     limited = await vacuum.history(limit=2)

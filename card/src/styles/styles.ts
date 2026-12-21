@@ -126,7 +126,7 @@ header {
 /* The word that only assistive technology reads. */
 .visually-hidden,
 :is(.narrow, .split) .part-controls > .section-head,
-:is(.narrow, .split) .control-dock .control-label {
+:is(.narrow, .split) .has-dock .control-dock .control-label {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -317,9 +317,11 @@ nav button[aria-current] {
   margin-bottom: 12px;
   color: var(--secondary-text-color);
 }
+/* The title keeps its words whole; a long note beside it wraps instead. */
 .section-head > .section-title {
   flex: 1;
-  min-width: 0;
+  min-width: min-content;
+  overflow-wrap: break-word;
 }
 /* The small text in the secondary colour: the note of a section head, the
    label of a day and, in Photos, the label of the kinds and the line under the
@@ -2112,10 +2114,11 @@ dialog > .viewer {
   padding: 0 12px;
   text-align: center;
 }
-/* The note of a section where nothing can start. */
+/* The note under the buttons, or alone where there are none; on a phone 12px under them too. */
 .control-note {
-  margin: 0;
+  margin: 12px 0 0;
   color: var(--secondary-text-color);
+  font-size: 12px;
 }
 .control-main {
   height: 48px;
@@ -2568,7 +2571,7 @@ dialog.settings-sheet {
 :is(.narrow, .split) .control {
   height: 52px;
 }
-/* To the dock is only its icon on a phone (\`.visually-hidden\`); its name stays for assistive technology. */
+/* To the dock beside Clean is only its icon on a phone (\`.visually-hidden\`); its name stays for assistive technology. */
 /* "This clean": the room and the share, 24px, a bar of the share, the tiles. */
 .this-clean-headline {
   display: flex;

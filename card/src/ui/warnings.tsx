@@ -7,13 +7,17 @@ import type { Translate } from '../i18n';
 import { Icon } from './icon';
 
 function warningText(warning: Warning, t: Translate): string {
-  return 'key' in warning
-    ? t(`warning.${warning.key}`)
+  if ('key' in warning) {
+    return t(`warning.${warning.key}`);
+  }
+  return 'unknown' in warning
+    ? t(`warning.unknown_${warning.error}_error`)
     : t(`warning.${warning.error}_error`, { error: warning.text });
 }
 
 /** What a warning is in the log: its key, or which error it is. */
-export const warningName = (warning: Warning) => ('key' in warning ? warning.key : `${warning.error} error`);
+export const warningName = (warning: Warning) =>
+  'key' in warning ? warning.key : `${'unknown' in warning ? 'unknown ' : ''}${warning.error} error`;
 
 /** The warnings, then the notices, each with its icon. */
 export function WarningList({

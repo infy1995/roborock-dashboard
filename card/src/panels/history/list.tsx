@@ -58,7 +58,7 @@ function Row({
       t={t}
       when={time}
       title={clean}
-      source={typeName('start_type', record.start_type, t)}
+      source={typeName('start_type', record.start_type, t, record.raw_start_type)}
       state={record.result}
       current={current}
       onOpen={onOpen}

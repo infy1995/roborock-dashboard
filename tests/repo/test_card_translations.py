@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 from roborock import RoborockCleanType, RoborockFinishReason, RoborockStartType
-from roborock.data import RoborockErrorCode
+from roborock.data import RoborockDockErrorCode, RoborockErrorCode
 
 from custom_components.roborock_dashboard.parsing import CleanTimelineEventType
 from custom_components.roborock_dashboard.parsing.obstacles import OBSTACLE_KEYS
@@ -17,6 +17,7 @@ ROOT = Path(__file__).parents[2]
 SOURCES = ROOT / "card" / "src"
 TRANSLATIONS = ROOT / "custom_components" / "roborock_dashboard" / "translations"
 LANGUAGES = ("en", "pl")
+_NO_DOCK_ERROR = ("ok", "unknown")
 
 
 def _load(path: str) -> dict[str, str]:
@@ -46,6 +47,11 @@ def test_both_languages_have_the_same_keys_and_placeholders() -> None:
         ("clean_type", RoborockCleanType),
         ("finish_reason", RoborockFinishReason),
         ("error", RoborockErrorCode),
+        # ``ok`` warns of nothing, ``unknown`` has a warning of its own.
+        (
+            "dock_error",
+            [code for code in RoborockDockErrorCode if code.name not in _NO_DOCK_ERROR],
+        ),
     ],
 )
 def test_every_name_has_a_text(
@@ -94,3 +100,32 @@ def test_the_card_knows_the_error_codes() -> None:
     assert _load("format/error_codes.json") == {
         str(code.value): code.name for code in RoborockErrorCode
     }
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+@pytest.mark.parametrize(
+    ("prefix", "names"),
+    [
+        ("error_code", RoborockErrorCode),
+        ("start_type_code", RoborockStartType),
+        ("finish_reason_code", RoborockFinishReason),
+    ],
+)
+def test_the_card_names_by_code_only_what_the_library_lacks(
+    language: str, prefix: str, names: type[Enum]
+) -> None:
+    """A library update that learns a code removes the card's own text for it."""
+    known = {member.value for member in names}
+    ours = {
+        int(key.rsplit(".", 1)[1])
+        for key in _texts(language)
+        if re.fullmatch(rf"{prefix}\.\d+", key)
+    }
+    assert ours
+    assert sorted(ours & known) == []
+
+
+def test_the_internal_errors_of_the_card_are_codes_the_library_lacks() -> None:
+    """The card words codes 100 to 110 as one text (``error_code.internal``)."""
+    known = {member.value for member in RoborockErrorCode}
+    assert sorted(known & set(range(100, 111))) == []
