@@ -237,31 +237,31 @@ describe('rooms and errors', () => {
   });
 
   it.each([
-    [14, 'Temperature protection', 'Zabezpieczenie temperaturowe'],
+    [14, 'Temperature protection', 'Robot jest za gorący lub za zimny'],
     [27, 'Mop module jammed', 'Zacięty moduł mopa'],
     [56, 'Mop module jammed', 'Zacięty moduł mopa'],
-    [29, 'Cannot cross the carpet', 'Nie można przejechać przez dywan'],
-    [31, 'Front and rear sensor error', 'Błąd przedniego i tylnego czujnika'],
+    [29, 'Cannot cross the carpet', 'Robot nie może przejechać przez dywan'],
+    [31, 'Front and rear sensor error', 'Błąd czujników z przodu i z tyłu'],
     [32, 'Dustbin or filter not installed', 'Brak pojemnika na kurz lub filtra'],
     [36, 'Front sensor dirty', 'Zabrudzony przedni czujnik'],
     [37, 'Rear sensor dirty', 'Zabrudzony tylny czujnik'],
-    [41, 'Cannot open the electric hatch', 'Nie można otworzyć elektrycznej klapki'],
-    [45, 'Cannot close the electric hatch', 'Nie można zamknąć elektrycznej klapki'],
-    [52, 'Check the cleaning tray', 'Sprawdź tacę czyszczącą'],
-    [55, 'Check the cleaning tray', 'Sprawdź tacę czyszczącą'],
-    [99, 'Check the cleaning tray', 'Sprawdź tacę czyszczącą'],
-    [53, 'Cleaning tray full', 'Taca czyszcząca pełna'],
+    [41, 'Cannot open the electric hatch', 'Klapa się nie otwiera'],
+    [45, 'Cannot close the electric hatch', 'Klapa się nie zamyka'],
+    [52, 'Check the cleaning tray', 'Sprawdź tacę do mycia mopa'],
+    [55, 'Check the cleaning tray', 'Sprawdź tacę do mycia mopa'],
+    [99, 'Check the cleaning tray', 'Sprawdź tacę do mycia mopa'],
+    [53, 'Cleaning tray full', 'Taca do mycia mopa jest pełna wody'],
     [54, 'Mop mount fell off', 'Odpadło mocowanie mopa'],
     [46, 'Check the dust bag', 'Sprawdź worek na kurz'],
-    [57, 'Maintenance brush error', 'Błąd szczotki czyszczącej stacji'],
+    [57, 'Maintenance brush error', 'Błąd szczotki myjącej mopa w stacji'],
     [59, 'Main wheels jammed', 'Zablokowane główne koła'],
-    [60, 'Omnidirectional wheel jammed', 'Zablokowane koło wielokierunkowe'],
-    [61, 'Check that the LiDAR can move up and down', 'Sprawdź, czy LiDAR może się podnosić i opuszczać'],
+    [60, 'Omnidirectional wheel jammed', 'Zablokowane kółko skrętne'],
+    [61, 'Check that the LiDAR can move up and down', 'Wieżyczka lasera nie może się podnieść lub opuścić'],
     [62, 'Check the water filter of the dock', 'Sprawdź filtr wody w stacji'],
     [85, 'Mop mount not installed', 'Brak mocowania mopa'],
     [95, 'Attaching the mop mount failed', 'Nie udało się założyć mocowania mopa'],
-    [97, 'Check the cleaning solution', 'Sprawdź poziom płynu'],
-    [98, 'LiDAR dirty', 'Zabrudzony LiDAR'],
+    [97, 'Check the cleaning solution', 'Sprawdź płyn do mycia podłóg'],
+    [98, 'LiDAR dirty', 'Zabrudzony czujnik laserowy (LiDAR)'],
     [100, 'Internal error', 'Błąd wewnętrzny'],
     [105, 'Internal error', 'Błąd wewnętrzny'],
     [110, 'Internal error', 'Błąd wewnętrzny'],
@@ -809,7 +809,7 @@ describe('the types of a clean', () => {
   it('says a finish reason that stopped the clean could not continue it', () => {
     for (const name of ['breakpoint', 'breakpoint_2', 'breakpoint_4']) {
       expect(typeName('finish_reason', name, en)).toBe('Could not continue cleaning');
-      expect(typeName('finish_reason', name, pl)).toBe('Nie udało się kontynuować sprzątania');
+      expect(typeName('finish_reason', name, pl)).toBe('Nie udało się wznowić sprzątania');
     }
   });
 

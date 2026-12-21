@@ -146,7 +146,7 @@ describe('PartRow', () => {
     const tray = await show({ key: 'strainer' }, t, true);
     expect(tray.querySelector('.part-name')!.textContent).toBe('Cleaning tray');
     expect((await show({ key: 'strainer' }, pl, true)).querySelector('.part-name')!.textContent).toBe(
-      'Taca czyszcząca',
+      'Taca do mycia mopa',
     );
     // Only the strainer is renamed.
     expect((await show({ key: 'dock_brush' }, t, true)).querySelector('.part-name')!.textContent).toBe(
