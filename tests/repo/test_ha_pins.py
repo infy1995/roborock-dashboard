@@ -4,10 +4,13 @@ pytest-homeassistant installs the Home Assistant release the tests run on.
 Dependabot never bumps python-roborock, and bumps the image of the development
 Home Assistant in a pull request of its own, so these tests name what has to
 follow by hand in the pull request that bumps the plugin: python-roborock (the
-version core's roborock manifest requires) and the image tag in dev/compose.yaml.
+version core's roborock manifest requires), the release in the `--constraint`
+URL of requirements_test.txt (Home Assistant's package constraints) and the
+image tag in dev/compose.yaml.
 """
 
 import json
+import re
 from importlib.resources import files
 from pathlib import Path
 
@@ -21,14 +24,24 @@ ROOT = Path(__file__).parents[2]
 REQUIREMENTS = ROOT / "requirements_test.txt"
 COMPOSE = ROOT / "dev" / "compose.yaml"
 HA_IMAGE = "ghcr.io/home-assistant/home-assistant"
+CONSTRAINTS_URL = (
+    "https://raw.githubusercontent.com/home-assistant/core/{release}"
+    "/homeassistant/package_constraints.txt"
+)
+# Only the long form: Dependabot would look for a `-c` URL as a file of the
+# repository and fail.
+CONSTRAINTS_LINE = re.compile(
+    r"--constraint\s+https://raw\.githubusercontent\.com/home-assistant/core/"
+    r"(?P<release>[^/\s]+)/homeassistant/package_constraints\.txt"
+)
 
 
 def pinned_version(text: str, name: str) -> str | None:
     """Return the `==` version that a requirements text pins for `name`."""
     for raw_line in text.splitlines():
         line = raw_line.split("#", 1)[0].strip()
-        if not line:
-            continue
+        if not line or line.startswith("-"):
+            continue  # an option such as --constraint, not a requirement
         requirement = Requirement(line)
         if canonicalize_name(requirement.name) == canonicalize_name(name):
             (spec,) = requirement.specifier
@@ -42,6 +55,21 @@ def core_requirement(component: str, name: str) -> str | None:
     manifest = files("homeassistant.components").joinpath(f"{component}/manifest.json")
     requirements = json.loads(manifest.read_text(encoding="utf-8"))["requirements"]
     return pinned_version("\n".join(requirements), name)
+
+
+def constraints_release(text: str) -> str:
+    """Return the Home Assistant release of the `--constraint` line of a text."""
+    releases = [
+        match["release"]
+        for raw_line in text.splitlines()
+        if (match := CONSTRAINTS_LINE.fullmatch(raw_line.split("#", 1)[0].strip()))
+    ]
+    if len(releases) != 1:
+        raise ValueError(
+            f"requirements_test.txt has {len(releases)} lines of the form "
+            f"--constraint {CONSTRAINTS_URL.format(release='<release>')}, not one"
+        )
+    return releases[0]
 
 
 def compose_image_tag(text: str) -> str:
@@ -74,6 +102,20 @@ def test_python_roborock_matches_core_manifest():
         f"python-roborock=={required} in its roborock manifest. Set "
         f"python-roborock=={required} in requirements_test.txt in the same pull "
         "request."
+    )
+
+
+def test_constraints_release_matches_installed_home_assistant():
+    line = "--constraint " + CONSTRAINTS_URL.format(release=HA_VERSION)
+    try:
+        release = constraints_release(REQUIREMENTS.read_text(encoding="utf-8"))
+    except ValueError as error:
+        pytest.fail(f"{error}. Set the line `{line}` in requirements_test.txt.")
+    assert release == HA_VERSION, (
+        f"requirements_test.txt constrains the packages to Home Assistant "
+        f"{release}, but pytest-homeassistant installs {HA_VERSION}. Set the "
+        f"line `{line}` in requirements_test.txt in the same pull request "
+        "(before pip install, which the old constraints can make fail)."
     )
 
 
@@ -123,15 +165,27 @@ def test_compose_image_tag_refuses_what_it_cannot_compare(text, message):
         compose_image_tag(text)
 
 
-def test_habluetooth_matches_core_manifest():
-    requirements = REQUIREMENTS.read_text(encoding="utf-8")
-    pinned = pinned_version(requirements, "habluetooth")
-    required = core_requirement("bluetooth", "habluetooth")
-    assert required is not None, "core's bluetooth manifest names no habluetooth"
-    assert pinned == required, (
-        f"requirements_test.txt pins habluetooth=={pinned}, but Home Assistant "
-        f"{HA_VERSION} (installed by pytest-homeassistant) requires "
-        f"habluetooth=={required} in its bluetooth manifest. Set "
-        f"habluetooth=={required} in requirements_test.txt in the same pull "
-        "request."
-    )
+def test_pinned_version_skips_option_lines():
+    text = "--constraint https://x/y.txt\n-r other.txt\nruff==0.1.0\n"
+    assert pinned_version(text, "ruff") == "0.1.0"
+
+
+def test_constraints_release_finds_the_long_form():
+    line = "--constraint " + CONSTRAINTS_URL.format(release="2026.1.0")
+    assert constraints_release(f"# c\n{line}  # note\nruff==1\n") == "2026.1.0"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ruff==1\n",
+        "-c " + CONSTRAINTS_URL.format(release="2026.1.0"),
+        "--constraint https://example.com/package_constraints.txt",
+        "--constraint " + CONSTRAINTS_URL.format(release="1").replace("https", "http"),
+        "--constraint " + CONSTRAINTS_URL.format(release="1") + "\n"
+        "--constraint " + CONSTRAINTS_URL.format(release="2"),
+    ],
+)
+def test_constraints_release_refuses_other_forms(text):
+    with pytest.raises(ValueError, match="not one"):
+        constraints_release(text)
