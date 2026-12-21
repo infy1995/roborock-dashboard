@@ -151,7 +151,8 @@ does today.
    little towards its text), 16px of padding, 12px between its head and its
    content and between sections, its title 14px/500 in the primary text colour
    with its icon in the secondary one, and optionally a note (12px, secondary)
-   and an action at the right of the title. No own frames, no divider lines as
+   and an action at the right of the title. The title keeps its words whole; on
+   a narrow card the note wraps. No own frames, no divider lines as
    section borders, no own title styles, no frame inside a frame. The warnings
    are the one variant: a block without a head, in an opaque tint of the warning
    colour, one item per warning with its own icon (the warning triangle, or the
@@ -821,7 +822,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   version, the zones (six decimals) and the live passes, 1 in vac then mop or
   without the settings read; each refusal is worded for the user
   (`map_changed`, `custom_per_room`, `too_small`, `outside_map`, `too_many`, the
-  schema's `invalid_format`), never by its code.
+  schema's `invalid_format`, and as for rooms `robot_busy`, "The vacuum is busy
+  now. Try again when it's free."), never by its code.
 - **The rooms of a running room clean** (the board `now-cleaning-rooms-wide`;
   `TaskRoomLayer` of `ui/room-choice.tsx`): while the live payload has
   `task_rooms` (only during a room clean, also paused) and the grid of the live

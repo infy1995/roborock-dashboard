@@ -52,7 +52,7 @@ from .source import ControlAnswerError, ControlFeatures, ControlTimeout
 from .util import short_id
 
 if TYPE_CHECKING:
-    from .manager import VacuumManager
+    from .manager import ShownCodes, VacuumManager
     from .parsing import MapRooms
 
 __all__ = [
@@ -110,9 +110,14 @@ type RobotCommand = tuple[str, Params]
 
 @dataclass(frozen=True)
 class ControlContext:
-    """What a rule checks a request against: the robot as core reports it now.
+    """What a rule checks a request against: the robot as it is known now.
 
-    ``status`` is core's status trait, ``map_flag`` the current map (``None``
+    ``status`` is core's status trait, ``known`` its suction, water, route and
+    passes with what our last controls set and core does not show yet
+    (``VacuumManager.known_codes``; ``None``: core's status alone), ``maybe``
+    the same with what the robot may have instead, after a command without an
+    answer (``None``: nothing is unsure),
+    ``map_flag`` the current map (``None``
     without one), ``sequence`` the robot's cleaning sequence (``seq_type``) if
     it was read a moment ago, else ``None``, and ``answer`` our own
     ``get_status`` of a moment ago, while no control sent anything since and
@@ -129,6 +134,20 @@ class ControlContext:
     answer: CleanStatus | None = None
     rooms: MapRooms | None = None
     start_watched: bool = False
+    known: ShownCodes | None = None
+    maybe: ShownCodes | None = None
+
+    @property
+    def codes(self) -> tuple[int | None, int | None, int | None]:
+        """Suction, water and route: our own answer of a moment ago, else known.
+
+        The one source of these for the checks and the builders of the rows.
+        """
+        answer = self.answer
+        if answer is not None:
+            return answer.fan_power, answer.water_box_mode, answer.mop_mode
+        known = cleaning_values(self.status) if self.known is None else self.known
+        return known[:3]
 
 
 @dataclass(frozen=True)
@@ -278,8 +297,9 @@ def _build_set_setting(
     option that the current mode does not offer (``not_offered``). Allowed
     during a clean, a pause and the dock's work. What needs no robot is checked
     before the cleaning sequence is asked for. The values are those of our own
-    ``get_status`` when it was just asked, else core's; a mode button reads the
-    robot first while core's water is an old level (``WaterNeeded``). The vac
+    ``get_status`` when it was just asked, else core's with what our last
+    controls set (``ControlContext.codes``); a mode button reads the
+    robot first while that water is an old level (``WaterNeeded``). The vac
     then mop button sends nothing (``AlreadySet``) only when that answer shows
     the robot in vac then mop; any other mode button always sends, also the
     mode the robot seems to be in (the same values again change nothing).
@@ -288,7 +308,7 @@ def _build_set_setting(
     setting = cast(str, data["setting"])
     option = data["option"]
     code = _check_request(context, setting, option)
-    fan, water, route, _ = cleaning_values(context.status)
+    fan, water, route = context.codes
     sequence = context.sequence
     if has_vac_then_mop(features) and sequence is None:
         raise SequenceNeeded
@@ -302,10 +322,8 @@ def _build_set_setting(
         # mode button would keep the wrong step (a single setting does not use
         # the water, and the mode is told the same). Read the robot first.
         raise WaterNeeded
-    if answer is not None:
-        fan, water, route = answer.fan_power, answer.water_box_mode, answer.mop_mode
-        if fan is None:
-            raise ControlRefused("robot_busy")
+    if fan is None:
+        raise ControlRefused("robot_busy")
     mode = get_app_mode(fan, water, route, sequence, features)
     if setting == "mode":
         target = cast(AppMode, option)  # one of the model's, checked above
@@ -368,7 +386,7 @@ def _check_rooms_robot(context: ControlContext) -> None:
         if answer is not None and answer.is_locating is not None
         else read_attr(context.status, "is_locating")
     )
-    fan = cleaning_values(context.status)[0] if answer is None else answer.fan_power
+    fan = context.codes[0]
     if state not in _ROOMS_STATES:
         # The state's name only: one of the library's.
         detail = f"state {state}" if isinstance(state, str) else "no state"
@@ -467,15 +485,17 @@ def _check_one_pass_in_vac_then_mop(context: ControlContext, repeat: int) -> Non
 def _is_custom(context: ControlContext) -> bool:
     """Whether the robot is in custom mode: any of its values is custom's.
 
-    By our own answer when it was just asked, else by core's status.
+    By our own answer when it was just asked, else by core's status with what
+    our last controls set; where that is not sure, also when it only may be.
     """
-    answer = context.answer
-    if answer is not None:
-        fan, water, route = answer.fan_power, answer.water_box_mode, answer.mop_mode
-    else:
-        fan, water, route, _ = cleaning_values(context.status)
-    special = get_reported_special_mode(fan, water, route, context.features.clean_modes)
-    return special is CleaningMode.CUSTOM
+    candidates = [context.codes]
+    if context.answer is None and context.maybe is not None:
+        candidates.append(context.maybe[:3])
+    features = context.features.clean_modes
+    return any(
+        get_reported_special_mode(*codes, features) is CleaningMode.CUSTOM
+        for codes in candidates
+    )
 
 
 def _build_rooms(
@@ -763,6 +783,8 @@ def _context(manager: VacuumManager) -> ControlContext:
         answer=manager.clean_status,
         rooms=manager.map_rooms,
         start_watched=manager.start_watched,
+        known=manager.known_codes(),
+        maybe=manager.known_codes(unsure=True),
     )
 
 
@@ -802,7 +824,7 @@ async def _async_run(
         _read_back(manager, action)
         _LOGGER.debug("Control %s of %s: ok", action, short)
         return ControlResult("ok")
-    _note_control(manager, commands, befores)
+    _note_control(manager, commands, befores, unanswered=outcome == "timeout")
     if done == 0:
         return ControlResult(outcome)
     _read_back(manager, action)
@@ -933,9 +955,13 @@ def _note_control(
     manager: VacuumManager,
     commands: list[RobotCommand],
     befores: list[dict[str, int | None]],
+    *,
+    unanswered: bool = False,
 ) -> None:
     """Show what the commands that went through set, in one push.
 
+    ``unanswered``: the command after them got no answer and may have been
+    carried out, so what was known of its settings is not sure any more.
     ``befores`` holds core's codes just before each of them went. The values
     and the sequence are noted first, then the card's settings are built once,
     so that no state between them goes out.
@@ -947,6 +973,8 @@ def _note_control(
             sent[key] = code
             before[key] = core[key]
     manager.note_sent_values(sent, before)
+    if unanswered:
+        manager.note_unanswered(_sent_values([commands[len(befores)]]).keys())
     _note_sequence(manager, commands, len(befores))
     manager.refresh_cleaning()
 

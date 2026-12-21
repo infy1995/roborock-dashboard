@@ -317,9 +317,11 @@ nav button[aria-current] {
   margin-bottom: 12px;
   color: var(--secondary-text-color);
 }
+/* The title keeps its words whole; a long note beside it wraps instead. */
 .section-head > .section-title {
   flex: 1;
-  min-width: 0;
+  min-width: min-content;
+  overflow-wrap: break-word;
 }
 /* The small text in the secondary colour: the note of a section head, the
    label of a day and, in Photos, the label of the kinds and the line under the

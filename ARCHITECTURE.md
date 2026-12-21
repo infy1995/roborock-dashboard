@@ -201,8 +201,13 @@ vacuum for it (`VacuumManager.async_control`):
   `CONTROL_WAIT_SECONDS` (5 s, on the
   event loop's clock), else the answer is `busy`; core that failed meanwhile
   makes it `unavailable`, whatever was still in flight;
-- a second control, or one within `CONTROL_SPACING_SECONDS` (2 s) of the end of
-  the last, is `busy`;
+- a second control while one holds the slot is `busy`; one that comes within
+  `CONTROL_SPACING_SECONDS` (2 s) of the end of the last takes the slot and waits
+  for the rest first (`_control_space`), within the same `CONTROL_WAIT_SECONDS`;
+  `async_stop` ends that wait at once (`unavailable`). The card's read of the
+  cleaning sequence is not spaced;
+- what a control may send is checked after the waits: a stop and core's
+  availability in `async_control`, then the row's build on core's state;
 - the commands run as a task of their own: a caller that goes away leaves them
   running, `async_stop` cancels them (a command not sent is dropped, one that
   was sent is not waited for and is answered `timeout`); `job_in_flight` says
@@ -304,13 +309,37 @@ each attempt is kept). The suction, water, route and passes of that answer
 control sends something (`forget_clean_values`) or core's next successful
 update (`_on_update`): the newest source decides.
 
+A control is checked against `ControlContext.codes`, the one source of
+suction, water and route for its checks and builders: our answer of a moment ago
+(above), else `known_codes`: core's status now with the codes that our last
+controls set and the robot took, as long as they are held (`_held`, below) and
+core shows no newer ones. So a tap right after a mode button is judged in the new
+mode, though core reads it back up to 10 s later. A command that failed or was
+not answered adds nothing; the robot's state, map and errors are always core's.
+After a command without an answer (a timeout, a failed connection; not an error
+answer of the robot) the held codes of its settings are unsure
+(`note_unanswered`), as the robot may have carried it out: the card and the
+checks go by core's code, and a room or zone clean is refused
+(`custom_per_room`) when either core's code or the held one is custom's
+(`ControlContext.maybe`), until the hold ends, counted anew from that command.
+Known limits: a change back to the very code from before our command, made
+elsewhere before core showed ours, cannot be told from core's old value, so until
+the hold ends the control goes by the code we sent, as the card shows; and two
+pushes can end the hold before core reads the route, which the robot never
+pushes, so that a room clean right after leaving custom may still be refused
+(nothing wrong is sent), while right after entering custom one may start in it.
+A chain of controls keeps a held value longer, as each starts the count again.
+A custom mode button whose answer is missing is not remembered: rooms may start
+in custom until core shows it.
+
 The card's settings (`_cleaning`) show their own copy (`_shown_codes`, display
 only): the codes of our answer or of core's last successful update, whichever
 came last, with no time limit; a control's commands that went through set
 their codes there at once (`note_sent_values`, then the sequence, then one
 `refresh_cleaning`, so one push carries the final state), each held per
 setting (`_held`) until our next answer, until core shows a new code of that
-setting, or at the second successful core update after the send
+setting (an old water level, below, is none, except after the water was turned
+off), or at the second successful core update after the send
 (`HELD_CORE_UPDATES`: the robot's push of another setting comes first, the next
 is normally core's read-back, which HA's debouncer may delay up to 10 s; a count
 of updates, not a timer, so a value the robot did not take never sticks, also

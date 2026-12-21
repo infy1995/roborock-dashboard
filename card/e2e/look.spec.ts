@@ -1,6 +1,7 @@
 // Every section of every tab is the card's one section: the same frame, padding
 // and title, no frame inside a frame; only the warnings have their own colour.
 // The tabs are walked by their buttons, so that one added later is checked too.
+import type { Locator } from '@playwright/test';
 import type { RoborockDashboardCard } from '../src/card/element';
 import {
   addFavorite,
@@ -8,10 +9,31 @@ import {
   expect,
   expectWarningInk,
   openDemo,
+  resize,
   setWidth,
   tabNames,
   test,
 } from './card';
+
+/** On how many lines the text of an element is drawn. */
+const lines = (element: Element) => {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+};
+
+/** The words of an element that are broken over two lines. */
+const brokenWords = (element: Element) => {
+  const text = element.firstChild as Text;
+  return [...text.data.matchAll(/\S+/g)]
+    .filter((word) => {
+      const range = document.createRange();
+      range.setStart(text, word.index);
+      range.setEnd(text, word.index + word[0].length);
+      return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size > 1;
+    })
+    .map((word) => word[0]);
+};
 
 /** What each section, each title and each frame of the tab shown looks like. */
 const look = (panel: Element) => {
@@ -609,15 +631,62 @@ test('the tabs keep their names whole at 280 px, in Polish', { tag: '@phone' }, 
   await setWidth(page, 280);
   await expect(card.locator('.shell')).toHaveClass(/narrow/);
   for (const label of await card.locator('nav .tab-label').all()) {
-    const lines = await label.evaluate((element) => {
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
-    });
-    expect(lines, (await label.textContent()) ?? '').toBe(1);
+    expect(await label.evaluate(lines), (await label.textContent()) ?? '').toBe(1);
   }
   // Nothing is wider than the row.
   expect(await card.locator('nav').evaluate((nav) => nav.scrollWidth - nav.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+// The titles of the sections beside their notes and actions: the note gives way.
+test('the section heads keep their words whole at 280 and 375 px, in Polish', { tag: '@phone' }, async ({ page }) => {
+  const seen = new Set<string>();
+  /** Every head of the tab shown, at both widths. */
+  const heads = async (card: Locator, tab: string) => {
+    for (const width of [280, 375]) {
+      await resize(page, width);
+      // The head of the buttons is there only for assistive technology on a narrow card.
+      for (const head of await card.locator(':not(.part-controls) > .section-head:visible').all()) {
+        const title = head.locator('.section-title');
+        const text = (await title.textContent()) ?? '';
+        const what = `${tab}, ${width} px: ${text}`;
+        seen.add(text);
+        for (const part of await head.locator('.section-title, .section-note, .section-action').all()) {
+          expect(await part.evaluate(brokenWords), `${what}: broken words`).toEqual([]);
+          // At the width of a phone nothing in a head has to wrap.
+          if (width === 375) {
+            expect(await part.evaluate(lines), `${what}: lines of ${await part.textContent()}`).toBe(1);
+          }
+        }
+        expect(await head.evaluate((element) => {
+          const { left, right } = element.getBoundingClientRect();
+          return [...element.children].filter((child) => {
+            const box = child.getBoundingClientRect();
+            return box.left < left - 1 || box.right > right + 1 || child.scrollWidth > child.clientWidth + 1;
+          }).length;
+        }), `${what}: parts that stick out`).toBe(0);
+      }
+    }
+  };
+
+  const live = await openDemo(page, { lang: 'pl' });
+  await expect(live.locator('.steps .section-note')).toHaveText(/^od .*, wszystkie kroki$/);
+  await heads(live, 'Now, cleaning');
+  expect(seen).toContain('Przebieg');
+
+  const card = await openDemo(page, { lang: 'pl', state: 'photos' });
+  const [, history, photos] = await tabNames(card);
+  await expect(card.locator('.last-clean .section-action')).toBeVisible();
+  await heads(card, 'Now, idle');
+  await card.getByRole('button', { name: photos, exact: true }).click();
+  await expect(card.locator('.photo-tile').first()).toBeVisible();
+  await heads(card, 'Photos');
+  await card.getByRole('button', { name: history, exact: true }).click();
+  await expect(card.locator('.record').first()).toBeVisible();
+  await heads(card, 'History');
+  await card.locator('.record').first().click();
+  await expect(card.locator('.past-steps .step').first()).toBeVisible();
+  await heads(card, 'a clean');
+  expect(seen.size, [...seen].join(', ')).toBeGreaterThan(4);
 });
 
 test('on a phone the tabs share the row and are 44px high', { tag: '@phone' }, async ({ page }) => {

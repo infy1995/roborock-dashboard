@@ -28,6 +28,13 @@ changes bump the minor version.
 - **Worn sensors and the dock strainer say "Clean", not "Replace"**, as the
   Roborock app does. On a dock with a cleaning tray the strainer is called
   "Cleaning tray".
+- **A second change right after the first waits for its turn** instead of being
+  refused, and is checked against what the first one set.
+- **A clean of rooms or zones refused because the vacuum is doing something else
+  says so**: "The vacuum is busy now. Try again when it's free.", instead of
+  "The vacuum can't clean these rooms now."
+- **In Polish a warning no longer reads "Robot: Robot utknął"**, and on a narrow
+  card the title "Przebieg" is no longer split.
 
 ### Changed
 

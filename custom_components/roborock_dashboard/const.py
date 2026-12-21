@@ -97,8 +97,9 @@ PHOTO_HELD_SECONDS = 60
 PHOTO_HELD_MAX = 4
 
 # A control (a user's request that writes to the vacuum) waits at most this long
-# for a read of ours in flight, and is answered ``busy`` after that; a vacuum
-# takes the next control only this long after the last one ended.
+# for a read of ours in flight, and is answered ``busy`` after that; the next
+# control of a vacuum goes only this long after the last one ended, waiting for
+# the rest of it within the same time.
 CONTROL_WAIT_SECONDS = 5
 CONTROL_SPACING_SECONDS = 2
 # The highest room id a map has (the app's limit of rooms on a map); a room

@@ -33,7 +33,8 @@ state of a board says so (FRONTEND rule 10).
   vacuum, and with one read-back after success, also a partial one (the first
   of two or three commands went through). Any signed-in client can send the request, so the integration checks the robot's state itself and does not
   rely on what the card disables. A control may wait a few seconds for a
-  request of ours in flight: a wait on the user's request, not a timer. The
+  request of ours in flight, and for the rest of the 2 s after the last control:
+  a wait on the user's request, not a timer. The
   card may call core's `vacuum.start`, `vacuum.pause`,
   `vacuum.return_to_base` and core's dock switches (`dust_emptying`,
   `mop_washing`, `mop_drying`) on a user's tap, and nothing else of core that
