@@ -190,6 +190,9 @@ which the event keeps; a
   "clean_type": "all_zone",
   "finish_reason": "finished_cleaning",
   "error": 0,
+  "raw_start_type": 2,
+  "raw_clean_type": 1,
+  "raw_finish_reason": 52,
   "result": "completed"
 }
 ```
@@ -225,7 +228,7 @@ null):
 | Fields | Meaning |
 | --- | --- |
 | `complete` | 1 if the record marks the clean as complete. |
-| `raw_start_type`, `raw_clean_type`, `raw_finish_reason` | The codes behind the three names, also for a code that reads `unknown`. |
+| `raw_start_type`, `raw_clean_type`, `raw_finish_reason` | The codes behind the three names, also for a code that reads `unknown`. In a summary too. |
 | `area_ids` | A list of integers the record carries under this name, or null. |
 | `dust_count_supported` | True if `dust_collection_status` is the number of dust emptyings on this vacuum; otherwise a value above 0 only means that the dust bin was emptied. Read from the vacuum's features when asked, without a request; not part of the stored record. |
 | `avoid_count`, `wash_count`, `wash_time`, `clean_mop`, `dust_collection_status`, `map_flag`, `manual_replenish`, `dirty_replenish`, `is_replenish`, `has_omission`, `task_id`, `extra_time`, `sub_source` | Further values of the record, passed on without interpretation. |

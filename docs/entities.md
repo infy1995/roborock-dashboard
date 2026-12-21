@@ -62,6 +62,7 @@ not report a value):
 | `clean_type` | The kind of clean, for example `all_zone`, `select_zone` or `draw_zone`. |
 | `finish_reason` | Why it ended, for example `finished_cleaning` or `manual_interrupt`. |
 | `error` | The error code of the record; 0 usually means none. |
+| `raw_start_type`, `raw_clean_type`, `raw_finish_reason` | The codes behind the three names, also for a code that reads `unknown`. |
 
 The names in `start_type`, `clean_type` and `finish_reason` are those of the
 `python-roborock` library; a code it does not know reads `unknown`.

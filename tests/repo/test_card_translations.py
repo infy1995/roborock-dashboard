@@ -100,3 +100,32 @@ def test_the_card_knows_the_error_codes() -> None:
     assert _load("format/error_codes.json") == {
         str(code.value): code.name for code in RoborockErrorCode
     }
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+@pytest.mark.parametrize(
+    ("prefix", "names"),
+    [
+        ("error_code", RoborockErrorCode),
+        ("start_type_code", RoborockStartType),
+        ("finish_reason_code", RoborockFinishReason),
+    ],
+)
+def test_the_card_names_by_code_only_what_the_library_lacks(
+    language: str, prefix: str, names: type[Enum]
+) -> None:
+    """A library update that learns a code removes the card's own text for it."""
+    known = {member.value for member in names}
+    ours = {
+        int(key.rsplit(".", 1)[1])
+        for key in _texts(language)
+        if re.fullmatch(rf"{prefix}\.\d+", key)
+    }
+    assert ours
+    assert sorted(ours & known) == []
+
+
+def test_the_internal_errors_of_the_card_are_codes_the_library_lacks() -> None:
+    """The card words codes 100 to 110 as one text (``error_code.internal``)."""
+    known = {member.value for member in RoborockErrorCode}
+    assert sorted(known & set(range(100, 111))) == []

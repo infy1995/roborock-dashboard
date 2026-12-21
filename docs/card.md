@@ -332,7 +332,10 @@ vacuum and an error of the dock. Errors are worded by the card, in the
 card's language, as in History ("Vacuum: Main brush jammed"); an error the
 card has no name for shows Home Assistant's words. A code that the
 integration does not know says "Unknown error. Check it in the Roborock app."
-(or "Unknown dock error. …"). When the dock's error says the same as a tank
+(or "Unknown dock error. …"). A code that the library lacks but the Roborock app
+names (for example 46 or 57) has its name in History and in the timeline, but on
+Now it reads "Unknown error", as core gives no number there. When the dock's
+error says the same as a tank
 warning, it is shown once. Without a warning nothing takes their place, and a
 warning that comes or goes changes nothing else: the map keeps its zoom and the
 steps stay open.

@@ -233,6 +233,10 @@ export interface RecordSummary {
   start_type: string | null;
   clean_type: string | null;
   finish_reason: string | null;
+  /** The codes behind the three names; missing in a record of an older integration. */
+  raw_start_type?: number | null;
+  raw_clean_type?: number | null;
+  raw_finish_reason?: number | null;
   error: number | null;
   result: 'completed' | 'interrupted';
 }

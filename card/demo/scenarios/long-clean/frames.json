@@ -1160,6 +1160,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 2,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1174,6 +1177,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 101,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1188,6 +1194,9 @@
         "clean_type": "all_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 1,
+        "raw_clean_type": 1,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1202,6 +1211,9 @@
         "clean_type": "draw_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 2,
+        "raw_clean_type": 2,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1216,6 +1228,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 2,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1230,6 +1245,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 2,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1244,6 +1262,9 @@
         "clean_type": "select_zone",
         "finish_reason": "breakpoint",
         "error": 8,
+        "raw_start_type": 2,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 32,
         "result": "interrupted"
        },
        {
@@ -1258,6 +1279,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 101,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1272,6 +1296,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 2,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1286,6 +1313,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 2,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        },
        {
@@ -1300,6 +1330,9 @@
         "clean_type": "select_zone",
         "finish_reason": "finished_cleaning_4",
         "error": 0,
+        "raw_start_type": 101,
+        "raw_clean_type": 3,
+        "raw_finish_reason": 56,
         "result": "completed"
        }
       ],
