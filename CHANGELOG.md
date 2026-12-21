@@ -9,38 +9,39 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-21
+
 ### Fixed
 
-- **A vacuum charging in the middle of a clean says so and offers Resume.** The
-  header reads "Charging · clean unfinished" (or "Docked · clean unfinished"),
-  and the button is Resume, which continues that clean. It used to offer
-  "Clean: whole home", which resumed the clean anyway.
-- **An error the card does not know is shown.** A vacuum or dock error with a
-  code that Home Assistant has no name for now says "Unknown error. Check it in
-  the Roborock app." instead of nothing.
-- **Errors have names in the card's language**, as in History.
-- **Errors, finish reasons and starts are named as in the Roborock app.** A
-  number of errors had a wrong name (for example "Battery error" for
-  temperature protection, "Internal error" for a dustbin or filter not
-  installed), and codes the library does not know now have one in
-  History and the timeline. A clean started
-  from a routine, the dock or by Matter no longer reads "Unknown".
+- **A vacuum that went to charge in the middle of a clean says so and offers
+  Resume.** The header reads "Charging · clean unfinished" (or "Docked · clean
+  unfinished"), and the button is Resume, which continues that clean. Before,
+  the card offered "Clean: whole home", which resumed the clean anyway.
+- **Errors are named as in the Roborock app, in the card's language.** Many
+  errors had a wrong name (for example "Battery error" for temperature
+  protection, "Internal error" for a dustbin or filter not installed), and some
+  codes had none. An error the card cannot name now says "Unknown error. Check
+  it in the Roborock app." instead of nothing. History and the timeline name
+  errors, finish reasons and starts the same way: a clean started from a
+  routine, the dock button or Matter no longer reads "Unknown", and the raw
+  codes are in the attributes of the history event.
 - **Worn sensors and the dock strainer say "Clean", not "Replace"**, as the
   Roborock app does. On a dock with a cleaning tray the strainer is called
-  "Cleaning tray".
-- **A second change right after the first waits for its turn** instead of being
-  refused, and is checked against what the first one set.
-- **A clean of rooms or zones refused because the vacuum is doing something else
-  says so**: "The vacuum is busy now. Try again when it's free.", instead of
-  "The vacuum can't clean these rooms now."
-- **In Polish a warning no longer reads "Robot: Robot utknął"**, and on a narrow
+  "Cleaning tray" (checked on a Saros 10R).
+- **A change sent right after another one waits for its turn** (up to 2 seconds)
+  instead of being refused, and is checked against what the first one set (quick
+  changes of settings checked on a Saros 10R).
+- **A clean of rooms or zones that the vacuum cannot take because it is busy says
+  so**: "The vacuum is busy now. Try again when it's free." instead of "The
+  vacuum can't clean these rooms now."
+- **In Polish** a warning no longer reads "Robot: Robot utknął", and on a narrow
   card the title "Przebieg" is no longer split.
 
 ### Changed
 
 - **In an error the card keeps Clean or Resume**, with a note to fix the problem
-  first; the settings stay dimmed. On its way to the dock the button is
-  "To the dock". An offline vacuum shows a note instead of buttons.
+  first; the settings stay dimmed. On its way to the dock the button is "To the
+  dock". An offline vacuum shows a note instead of buttons.
 
 ## [0.12.0] - 2026-12-19
 
