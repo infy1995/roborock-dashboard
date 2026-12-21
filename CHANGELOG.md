@@ -22,7 +22,8 @@ changes bump the minor version.
 - **Errors, finish reasons and starts are named as in the Roborock app.** A
   number of errors had a wrong name (for example "Battery error" for
   temperature protection, "Internal error" for a dustbin or filter not
-  installed), and codes the library does not know now have one. A clean started
+  installed), and codes the library does not know now have one in
+  History and the timeline. A clean started
   from a routine, the dock or by Matter no longer reads "Unknown".
 - **Worn sensors and the dock strainer say "Clean", not "Replace"**, as the
   Roborock app does. On a dock with a cleaning tray the strainer is called

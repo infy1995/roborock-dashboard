@@ -131,10 +131,10 @@ describe('PartRow', () => {
   it.each([
     ['sensor', 'Clean', 'Wyczyść'],
     ['strainer', 'Clean', 'Wyczyść'],
-    ['filter', 'Replace', 'Do wymiany'],
-    ['main_brush', 'Replace', 'Do wymiany'],
-    ['side_brush', 'Replace', 'Do wymiany'],
-    ['dock_brush', 'Replace', 'Do wymiany'],
+    ['filter', 'Replace', 'Wymień'],
+    ['main_brush', 'Replace', 'Wymień'],
+    ['side_brush', 'Replace', 'Wymień'],
+    ['dock_brush', 'Replace', 'Wymień'],
   ] as const)('says what to do with an overdue %s: %s', async (key, english, polish) => {
     const overdue = { key, percent: 0, left: 0, overdue: true };
     expect((await show(overdue)).querySelector('.part-left')!.textContent).toBe(english);

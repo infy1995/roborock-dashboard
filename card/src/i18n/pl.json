@@ -489,7 +489,7 @@
   "part.dock_brush": "Szczotka stacji",
   "part.strainer": "Sitko stacji",
   "part.used_of": "zużycie {used} h z {life} h",
-  "part.replace": "Do wymiany",
+  "part.replace": "Wymień",
   "part.clean": "Wyczyść",
   "part.tray": "Taca czyszcząca",
   "controls.title": "Sprzątanie",

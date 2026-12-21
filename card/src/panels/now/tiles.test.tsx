@@ -86,7 +86,7 @@ describe('the parts', () => {
     expect(title(root)).toBe('Części');
     expect(rows(root).map((row) => row.slice(1, 3))).toEqual([
       ['Filtrzużycie 1234 h z 150 h', '93%'],
-      ['Szczotka bocznazużycie 210 h z 200 h', 'Do wymiany'],
+      ['Szczotka bocznazużycie 210 h z 200 h', 'Wymień'],
       ['Szczotka stacji', '71%'],
       ['Czujnikizostało 3 weeks'],
     ]);
