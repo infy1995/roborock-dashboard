@@ -188,7 +188,8 @@ to compare with (a made board, compared by hand once the card has them):
 - `now-warnings-states-wide`: the advice under an error or a warning, a second
   12 px line in the same ink, in the warnings block of Now only (History and the
   timeline show none); an error without advice looks as it does today; one block
-  holds all the items; the warning "No floor cleaning solution"; at a phone width.
+  holds all the items; the missing floor cleaning solution is no warning but a quiet row
+  "Floor cleaning solution: empty or removed" in the Dock section; at a phone width.
 
 ## The controls
 
