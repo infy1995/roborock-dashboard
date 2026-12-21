@@ -714,6 +714,14 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   let refusedOlder = false;
   /** The state a tap of a control put the vacuum in: core's own answer to it. */
   let controlled: string | null = MADE_VACUUM[scenario] ?? null;
+  /** Whether a call of a vacuum action went through: the made state of the scenario is then over. */
+  let acted = false;
+  /** Core's state after an action, and the live data of a clean that runs, pushed at once. */
+  function moveTo(state: string): void {
+    controlled = state;
+    acted = true;
+    setTimeout(() => livePushes.forEach((push) => push()));
+  }
   /** What the dock does, by switch: the mop dries at first, as the sensor of its time says. */
   const dock = new Map<string, boolean>([['mop_drying', scenario !== 'sparse']]);
   const recorded = isRecorded(scenario) ? loadScenario(scenario, new Date(now)) : null;
@@ -750,14 +758,14 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     if (message.action === 'rooms') {
       // As core does once the robot took the room clean: it cleans.
       report(`answered ${CONTROL} rooms ${message.segments!.join(' ')}`);
-      controlled = 'cleaning';
+      moveTo('cleaning');
       setTimeout(changed);
       return { code: 'ok' };
     }
     if (message.action === 'zones') {
       // As core does once the robot took the zone clean: it cleans.
       report(`answered ${CONTROL} zones ${message.zones!.length}`);
-      controlled = 'cleaning';
+      moveTo('cleaning');
       setTimeout(changed);
       return { code: 'ok' };
     }
@@ -987,7 +995,9 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             payload = { ...(payload as LivePayload), state: 'washing_the_mop', room_id: null };
           }
           if (MADE_LIVE[scenario]) {
-            payload = { ...(payload as LivePayload), ...MADE_LIVE[scenario] };
+            // Until an action went through; then a clean that runs, as the integration says it.
+            const running = { active: true, clean_open: true, unknown_errors: [], state: controlled! };
+            payload = { ...(payload as LivePayload), ...(acted ? running : MADE_LIVE[scenario]) };
           }
           if (scenario === 'cleaning-rooms') {
             const ids = Object.keys(live.rooms).filter((id) => TASK_ROOMS.includes(live.rooms[id]));
@@ -1083,7 +1093,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       : [];
     const states = {
       ...base.states,
-      ...madeSensors(base.states, scenario),
+      ...(acted ? {} : madeSensors(base.states, scenario)),
       ...Object.fromEntries(
         touched.map(([id, on]) => [id, { ...base.states[id]!, state: on ? 'on' : 'off' }]),
       ),
@@ -1112,7 +1122,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             setTimeout(changed);
             return;
           }
-          controlled = service === 'start' ? 'cleaning' : service === 'pause' ? 'paused' : 'returning';
+          moveTo(service === 'start' ? 'cleaning' : service === 'pause' ? 'paused' : 'returning');
           // Core reads its status a moment later.
           setTimeout(changed);
         });

@@ -180,6 +180,48 @@ describe('the loader of the recorded scenarios', () => {
   });
 });
 
+describe('the made states of the demo once Clean or Resume went through', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['unfinished', true],
+    ['error-open', true],
+    ['error', false],
+    ['error-unknown', false],
+  ] as const)('"%s" turns into a clean that runs', async (scenario, open) => {
+    const fake = createFakeHass(scenario, () => {});
+    const pushes: LivePayload[] = [];
+    void fake
+      .hass('en')
+      .connection!.subscribeMessage<LivePayload>((payload) => pushes.push(payload), ask(SUBSCRIBE_LIVE));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(pushes.at(-1)).toMatchObject({ active: open, clean_open: open });
+    const error = 'sensor.demo_robot_vacuum_error';
+    const fails = scenario !== 'unfinished';
+    expect(fake.hass('en').states[error]!.state === 'none').toBe(!fails);
+
+    void fake.hass('en').callService('vacuum', 'start', {}, { entity_id: VACUUM }, false);
+    await vi.advanceTimersByTimeAsync(500);
+    // At once, without a "Next update".
+    expect(pushes.at(-1)).toMatchObject({
+      active: true,
+      clean_open: true,
+      state: 'cleaning',
+      unknown_errors: [],
+    });
+    expect(fake.hass('en').states[error]!.state).toBe('none');
+    // A later update keeps it.
+    fake.next();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(pushes.at(-1)).toMatchObject({ active: true, clean_open: true, unknown_errors: [] });
+  });
+});
+
 describe('the card on every state of the demo', () => {
   const errors: unknown[] = [];
   const internal = options as unknown as {

@@ -109,10 +109,6 @@ function gives the label to the pill and to "This clean" (rule 12 of
 demo state `settings` has the drying switch on, so the card shows "Docked ·
 drying" there: a difference of the demo's data, not of the design.
 
-In an error the boards (`now-controls-states-wide`, `now-unfinished-phone`) draw
-the pill red, while the card gives it the warning amber of
-[FRONTEND.md](../../../FRONTEND.md): a difference the card keeps.
-
 ## This clean
 
 "This clean" keeps the progress of the open clean: its headline (24 px) with
@@ -128,7 +124,7 @@ current state on every tab; the steps of the clean stay in the timeline.
 An unfinished clean (docked, recharging, the clean still open) has the same
 words in both, "Charging · clean unfinished", with the share, the bar, the area
 and the time as when paused (`now-unfinished-phone`).
-No phone board draws this state: the phone has the same pill, which wraps
+No phone board draws the dock's work during a clean: the phone has the same pill, which wraps
 onto a line of its own where it is long, and the same headline, which wraps.
 
 ## Later stages
