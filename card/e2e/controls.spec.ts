@@ -227,6 +227,31 @@ test('the settings sheet keeps the focus and closes with Esc', { tag: '@phone' }
   await expect(card.locator('button.setting-row').first()).toBeFocused();
 });
 
+// The buttons of an unfinished clean and of an error on a phone: which element a tap
+// hits and where the note stands need a real browser. Which button each state has
+// and its words are in the unit tests (src/data/controls.test.tsx, src/ui/controls.test.tsx).
+test('a phone resumes an unfinished clean and starts out of an error, under its note', { tag: '@phone' }, async ({ page }) => {
+  /** The button in the middle of the action row is the one a tap there hits, and the note is below it. */
+  async function tapped(card: Locator, name: RegExp, note: RegExp): Promise<void> {
+    const button = card.locator('.control-row').getByRole('button', { name });
+    await expect(button).toBeVisible();
+    await expect(button).toBeEnabled();
+    const { x, y, width, height } = (await button.boundingBox())!;
+    const hit = await button.evaluate(
+      (node, [px, py]) => node.contains((node.getRootNode() as ShadowRoot).elementFromPoint(px, py)),
+      [x + width / 2, y + height / 2],
+    );
+    expect(hit, 'a tap in the middle of the button hits it').toBe(true);
+    const text = card.locator('.control-note');
+    await expect(text).toHaveText(note);
+    expect((await text.boundingBox())!.y).toBeGreaterThanOrEqual(y + height);
+    await button.click();
+    await expect(card.locator('.control-row').getByRole('button', { name: 'Pause' })).toBeVisible();
+  }
+  await tapped(await openDemo(page, { state: 'unfinished' }), /^Resume$/, /^Resume continues this clean\./);
+  await tapped(await openDemo(page, { state: 'error' }), /^Clean: whole home/, /^Fix the problem first, then tap Clean\.$/);
+});
+
 // Choosing rooms on the map: which element a tap hits needs a real browser. The
 // rooms' names and the dimming are in the unit tests (src/ui/room-choice.test.tsx).
 test('a tap inside a room chooses it, a tap on a pin still opens its photo', { tag: '@desktop' }, async ({ page }) => {

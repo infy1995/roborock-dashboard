@@ -83,6 +83,11 @@ export const SCENARIOS = {
   'settings-cleaning': 'Cleaning settings during a clean',
   'cleaning-rooms': 'Cleaning rooms: the rooms of the clean on the map',
   'dock-work': 'The dock works during the clean (washing the mop)',
+  unfinished: 'Unfinished clean: charging on the dock',
+  'error-open': 'Error in the middle of a clean (main brush jammed)',
+  error: 'Error with no clean open (main brush jammed)',
+  'error-unknown': 'Error the library does not know',
+  offline: 'Vacuum offline',
 };
 
 /**
@@ -601,6 +606,48 @@ const NO_WARNINGS: Record<string, string> = {
   dirty_box_full: 'off',
 };
 
+/**
+ * The recorded clean with the vacuum put in another state, the way core and the
+ * integration would show it: the state of core's vacuum (a tap changes it), what
+ * the live push says of the clean, and the sensors that go with it.
+ */
+const MADE_VACUUM: Partial<Record<Scenario, string>> = {
+  'dock-work': 'docked',
+  unfinished: 'docked',
+  'error-open': 'error',
+  error: 'error',
+  'error-unknown': 'error',
+  offline: 'unavailable',
+};
+const MADE_LIVE: Partial<Record<Scenario, Partial<LivePayload>>> = {
+  // Charging in the middle of a clean (below full): Resume continues it. An open clean is active, as the integration says it.
+  unfinished: { state: 'charging', active: true, battery: 62, clean_open: true, room_id: null },
+  'error-open': { state: 'error', active: true, clean_open: true, room_id: null },
+  error: { state: 'error', active: false, clean_open: false, room_id: null },
+  // Core's error sensor says unknown (see madeSensors); the integration says whose it is.
+  'error-unknown': { state: 'error', active: false, clean_open: false, room_id: null, unknown_errors: ['vacuum'] },
+  offline: { clean_open: true },
+};
+/** The states of core's sensors that a made state changes, found by the end of their ids. */
+function madeSensors(states: Hass['states'], scenario: Scenario): Hass['states'] {
+  const set = (suffix: string, state: string): Hass['states'] =>
+    Object.fromEntries(
+      Object.entries(states)
+        .filter(([id]) => id.endsWith(suffix))
+        .map(([id]) => [id, { ...states[id]!, state }]),
+    );
+  if (scenario === 'unfinished') {
+    return set('_charging', 'on');
+  }
+  if (scenario === 'error-open' || scenario === 'error') {
+    return set('_vacuum_error', 'main_brush_jammed');
+  }
+  if (scenario === 'error-unknown') {
+    return set('_vacuum_error', 'unknown');
+  }
+  return {};
+}
+
 function coreStates(cleaning: boolean, scenario: Scenario, updated: boolean): Hass['states'] {
   // Many warnings, gone after the next update; a robot that reports little has
   // nothing for the tiles while it cleans.
@@ -666,7 +713,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   let updated = false;
   let refusedOlder = false;
   /** The state a tap of a control put the vacuum in: core's own answer to it. */
-  let controlled: string | null = scenario === 'dock-work' ? 'docked' : null;
+  let controlled: string | null = MADE_VACUUM[scenario] ?? null;
   /** What the dock does, by switch: the mop dries at first, as the sensor of its time says. */
   const dock = new Map<string, boolean>([['mop_drying', scenario !== 'sparse']]);
   const recorded = isRecorded(scenario) ? loadScenario(scenario, new Date(now)) : null;
@@ -939,6 +986,9 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             // The clean is still open while the dock washes the mop: the robot's finer state says so, no room.
             payload = { ...(payload as LivePayload), state: 'washing_the_mop', room_id: null };
           }
+          if (MADE_LIVE[scenario]) {
+            payload = { ...(payload as LivePayload), ...MADE_LIVE[scenario] };
+          }
           if (scenario === 'cleaning-rooms') {
             const ids = Object.keys(live.rooms).filter((id) => TASK_ROOMS.includes(live.rooms[id]));
             payload = { ...(payload as LivePayload), task_rooms: ids.map(Number).sort((a, b) => a - b) };
@@ -1033,6 +1083,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       : [];
     const states = {
       ...base.states,
+      ...madeSensors(base.states, scenario),
       ...Object.fromEntries(
         touched.map(([id, on]) => [id, { ...base.states[id]!, state: on ? 'on' : 'off' }]),
       ),
