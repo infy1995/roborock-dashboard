@@ -1717,7 +1717,7 @@ describe('the cleaning settings of the shell', () => {
     // The robot's own offline state, which core reports as an error.
     const own = await showSettings(undefined, 'error', PANELS, liveActive, undefined, { state: 'device_offline' });
     expect(texts(own.root, '.controls .control-note')).toEqual(['The vacuum is offline.']);
-    expect(own.root.querySelector('.controls .control, .controls .setting-group, .controls .settings-line')).toBeNull();
+    expect(own.root.querySelector('.controls .control, .controls .setting-rows, .controls .settings-line')).toBeNull();
     expect((await showSettings(false, 'unavailable')).root.querySelector('.controls')).toBeNull();
     expect((await showSettings(false, 'error')).root.querySelector('.controls')).toBeNull();
   });
