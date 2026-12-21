@@ -148,6 +148,47 @@ the card does not have them yet, so a comparison skips them:
   drying): every `now-docked-*` board. On a phone What to clean below the
   action row with Whole home, Rooms and Zones, the Settings line and the
   settings sheet How to clean (`now-settings-sheet-phone`) are built.
+- the regions that release 0.13.0 adds, which the card does not have yet:
+  the Find the robot icon in the header of every board that draws the header of
+  a vacuum that is online (`now-*`, `history-*`, `photos-*`; not an offline one),
+  the Routines section under Clean on every `now-docked-*` board (on a phone
+  after the Clean section, never while a clean is open), the advice line under
+  an error or a warning in the warnings block (`now-cleaning-*`, `now-docked-*`,
+  `now-dock-work-wide`, `now-no-map-*`, `now-paused-phone`,
+  `now-unfinished-phone`, `now-controls-states-wide`, `system`), and the three
+  boards that draw their states, below. The Parts rows of the other boards are
+  drawn plain, as the card shows them today: where the card makes a part a
+  button (`now-parts-states-wide`) that board wins.
+
+## The 0.13.0 boards
+
+Three boards of states, each at 1440 wide in columns of 340 px, with no demo state
+to compare with (a made board, compared by hand once the card has them):
+
+- `now-parts-states-wide`: the Parts section. A part whose counter can be reset
+  is a button that ends in a chevron (also while a clean runs); a part at 20% or
+  less, above 0, turns amber: the icon, the bar and the value "18%, replace soon"
+  (sensors and the tray: "15%, clean soon"); at 0 the value stays "Replace" or
+  "Clean". A tap opens the question on a tile under the row (one row at a time),
+  with "Reset the counter" and "Cancel"; sending shows the ring in the first pill
+  and dims the second; no answer closes the row and puts the notice in the
+  warnings; `controls: false` draws plain rows. In a section narrower than about
+  320 px the words "replace soon" and "clean soon" would crowd the name and its
+  detail line, so there they move to a line of their own under the detail line.
+- `now-routines-find-wide`: the Routines section (a pill with a play glyph per
+  routine, the pills wrap and a long name wraps in its pill; dimmed while Clean is
+  disabled; the ring while a tap is sent; no section without routines, with a
+  clean open or in an error) and the Find the robot icon: a round 40 px button
+  (`IconButton`) at the right of the header before the battery, in every state
+  and on every tab, the ring while it is sent, the notice "The robot did not
+  confirm; it may have made a sound." in the warnings under the tabs (on the tab
+  that is open, until the next try or another tab), and no icon for a vacuum that
+  is offline. The icon is the glyph `mdiMapMarkerRadius`. On a phone a long state
+  pill takes a line of its own, and the icon with the battery follow it.
+- `now-warnings-states-wide`: the advice under an error or a warning, a second
+  12 px line in the same ink, in the warnings block of Now only (History and the
+  timeline show none); an error without advice looks as it does today; one block
+  holds all the items; the warning "No floor cleaning solution"; at a phone width.
 
 ## The controls
 
@@ -418,6 +459,9 @@ guard.
 | [now-controls-states-wide](now-controls-states-wide.html) | Now, the states of the controls | 1440 wide | none for the guard; compared by hand with the demo states `unfinished`, `error-open`, `error`, `error-unknown`, `offline` and `dock-work` | later |
 | [now-unfinished-phone](now-unfinished-phone.html) | Now, an unfinished clean and an error, phone | 860 wide (two screens of 390) | `unfinished` and `error-open`, card (a board of two screens: docked and recharging with a clean open, and an error with a clean open) | now |
 | [now-rooms-states-wide](now-rooms-states-wide.html) | Now, choosing rooms | 1440 wide | none | now |
+| [now-parts-states-wide](now-parts-states-wide.html) | Now, the Parts section: resetting a counter | 1440 wide | none for the guard; a made board of states | later |
+| [now-routines-find-wide](now-routines-find-wide.html) | Now, routines and finding the robot | 1440 wide | none for the guard; a made board of states | later |
+| [now-warnings-states-wide](now-warnings-states-wide.html) | Now, the warnings with advice | 1440 wide | none for the guard; a made board of states | later |
 | [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | now |
 | [history-wide-cramped](history-wide-cramped.html) | History, three columns in a low window | 1440×644 | `past-map`, panel, History tab (a window 700 px high) | now |
 | [history-wide-no-map](history-wide-no-map.html) | History, a clean without a map | 1440×900 | `no-map`, panel, History tab | now |
