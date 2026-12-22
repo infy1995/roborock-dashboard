@@ -245,7 +245,8 @@ type SequenceRead = Literal[
 # moment ago, or stored by a control since), ``unsupported`` (the robot keeps no
 # order), ``busy`` (the slot, or asked a moment ago without an order to give),
 # ``timeout`` and ``failed`` (no answer, or an error or unreadable one) and
-# ``unavailable`` (no vacuum, no rooms of its map, or they changed meanwhile).
+# ``unavailable`` (no vacuum, no rooms of its map, they changed meanwhile, or the
+# robot's order names none of them).
 type CleanOrderCode = Literal[
     "ok", "unsupported", "busy", "timeout", "failed", "unavailable"
 ]
@@ -1152,6 +1153,9 @@ class VacuumManager:
             return CleanOrderAnswer(
                 "timeout" if isinstance(err, RobotTimeout) else "failed"
             )
+        finally:
+            # An unanswered read lasts longer than the spacing: count from its end.
+            self._order_asked = time.monotonic()
         now = self._order_rooms()
         if now is None or (now.map, now.version) != (rooms.map, rooms.version):
             _LOGGER.debug(
@@ -1161,6 +1165,14 @@ class VacuumManager:
         on_map = {label.id for label in rooms.labels}
         found = dict.fromkeys(order)  # each room once, in their order
         segments = tuple(room for room in found if room in on_map)
+        if found and not segments:
+            # Another map than core knows, or rooms that are gone: not no order.
+            _LOGGER.debug(
+                "Cleaning order of %s not kept: none of its %d room(s) on the map",
+                short,
+                len(found),
+            )
+            return CleanOrderAnswer("unavailable")
         self._order = _KeptOrder(rooms.map, rooms.version, segments)
         _LOGGER.debug(
             "Cleaning order of %s read: %d room(s), %d not on the map left out",

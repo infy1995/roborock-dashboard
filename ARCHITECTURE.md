@@ -338,7 +338,9 @@ order itself); the map and its grid as for `rooms` (`map_changed`, also for an
 empty order); and at most `MAX_ORDER_ROOMS` (16) rooms of that grid, each once
 (`not_offered`). The robot confirms it over MQTT only, so the library, which asks
 over the local connection first, sends it again after its 10 s and the call takes
-10 to 13 s; the same order twice changes nothing. The slot is held until then.
+10 to 13 s. The slot is held until then. The same order stored twice is the same
+order, but `failed` may also mean that only the library's second send was refused
+(a clean started meanwhile), so the order is not known then and is read again.
 It is no cleaning setting (`cleaning` is `False`). Its `describe` logs the count
 of rooms, never which.
 
@@ -350,20 +352,26 @@ sequence read below (not spaced, abandons nothing). It is kept in memory only
 (`_order`), with the map flag and the `version` of the rooms it belongs to, both
 taken as the request starts:
 
-- within `ORDER_FRESH_SECONDS` (10 s) of the last read, answered or not, nothing
+- within `ORDER_FRESH_SECONDS` (10 s) of the end of the last read (an unanswered
+  one lasts up to 20 s), answered or not, nothing
   is asked: the order comes from memory, or the answer is `busy` when that read
   failed or its order belongs to another map or version;
 - a map or version that changed during the read keeps nothing (`unavailable`), as
   does core's flag being ahead of the rooms the manager read;
 - ids that are no room of the map are left out, and only their count is logged;
+  an order that names rooms, but none of the map, is not kept and is
+  `unavailable`, never an empty order (one the robot gives empty is);
 - a control `order` makes it unknown as its command goes (`note_clean_order` with
   no order), so that no read gives the old one while the robot takes the new; an
   `ok` then keeps the order sent, if its map and version are still the current
   ones. After any other end the next read asks the robot, also within the 10 s.
 
 Known limit: the map is the one core knows. A map switched in the app reaches core
-with a later poll; until then the robot answers for its own map, and the order is
-told for core's.
+with a later poll; until then the robot answers for its own map, and an order that
+shares a room id with core's map is told for core's. One that shares none is
+`unavailable` (above), at a cost: while a robot keeps a list of rooms that no
+longer exist, the card never learns its order, so it can only be set in the
+Roborock app.
 
 The cleaning sequence (`seq_type`, vac then mop) is not in core's status, so
 the manager reads it with our own `get_status` (`source.clean_status`, a

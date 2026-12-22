@@ -779,7 +779,8 @@ applies:
 | `map_changed` | As for `rooms`, also for an empty list. |
 | `not_offered` | A room is not on the map, there more than once, or there are more than 16. |
 
-A robot that refuses the order itself is `failed`. After `timeout` or `failed` ask
+A robot that refuses the order itself is `failed`, also when it took the order and
+refused only the library's second send of it (a clean started meanwhile). After `timeout` or `failed` ask
 [`clean_order`](#roborock_dashboardclean_order) for what the robot holds.
 
 ### Answers
@@ -862,7 +863,7 @@ live subscribers.
 
 Asks for the order in which the robot cleans the rooms of the current map. One
 `get_clean_sequence` (read-only) goes to the robot, unless the order was read in
-the last 10 seconds, answered or not, or stored by the control [`order`](#order)
+the last 10 seconds (from the end of that read), answered or not, or stored by the control [`order`](#order)
 in them: then the answer comes from memory. It waits for a request of the
 integration in flight, like a control, but abandons none and is not counted in
 the 2 seconds between controls. Nothing is read without a request, and nothing is
@@ -874,7 +875,8 @@ kept through a reload. The integration does not push the order.
 
 `map` and `segments` come only with `ok`: the map flag the order belongs to, and
 its room ids, without those that are no room of the map. An empty list means that
-no order is stored; every other code means that the order is not known.
+the robot itself stores no order; every other code means that the order is not
+known.
 
 | `code` | When |
 | --- | --- |
@@ -883,7 +885,7 @@ no order is stored; every other code means that the order is not known.
 | `busy` | A control or another read of the vacuum was in flight, or a request of the integration still was after 5 seconds; or the robot was asked less than 10 seconds ago and gave no order for the map and rooms as they are now. Nothing was asked. |
 | `timeout` | The robot did not answer. |
 | `failed` | The robot answered with an error or with no list of rooms, or the request failed. |
-| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed, its features cannot be read, there are no rooms of the current map (see [`map_rooms`](#roborock_dashboardmap_rooms)), the map or its rooms changed during the read, or the integration is stopping. |
+| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed, its features cannot be read, there are no rooms of the current map (see [`map_rooms`](#roborock_dashboardmap_rooms)), the map or its rooms changed during the read, the robot's order names rooms but none of the current map, or the integration is stopping. |
 
 ## `roborock_dashboard/refresh`
 

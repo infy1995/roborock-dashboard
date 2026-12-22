@@ -149,6 +149,18 @@ async def test_what_is_no_room_of_the_map_is_left_out(
     assert LINE.format("read: 2 room(s), 2 not on the map left out") in caplog.messages
 
 
+async def test_an_order_of_other_rooms_only_is_no_empty_order(
+    robot: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The robot is on another map than core knows, or keeps rooms that are gone.
+    robot.robot.order = [30, 31]
+
+    assert await read(robot) == CleanOrderAnswer("unavailable")
+    assert LINE.format("not kept: none of its 2 room(s) on the map") in caplog.messages
+    assert await read(robot) == CleanOrderAnswer("busy")
+    assert reads(robot) == 1
+
+
 async def test_nothing_reads_it_by_itself(robot: Setup) -> None:
     await robot.poll(DOCKED, seconds=3600)
     set_update_success(robot.core, False)
@@ -184,6 +196,43 @@ async def test_a_failed_read_is_no_empty_order_and_is_not_repeated(
     assert reads(robot) == 1
     robot.clock.now += ORDER_FRESH_SECONDS
     assert await read(robot) == READ
+
+
+@pytest.mark.parametrize(
+    ("error", "seconds", "first", "second"),
+    [
+        # Both connections of the library waited for an answer.
+        (
+            RobotTimeout("timed out"),
+            20,
+            CleanOrderAnswer("timeout"),
+            CleanOrderAnswer("busy"),
+        ),
+        # A late answer is as good as a quick one.
+        (None, 11, READ, READ),
+    ],
+    ids=["unanswered", "answered late"],
+)
+async def test_the_ten_seconds_run_from_the_end_of_a_slow_read(
+    robot: Setup,
+    error: Exception | None,
+    seconds: int,
+    first: CleanOrderAnswer,
+    second: CleanOrderAnswer,
+) -> None:
+    robot.robot.errors["order"] = [error]
+    task = await held(robot, "order", read(robot))
+    robot.clock.now += seconds
+    await robot.release()
+    assert await task == first
+
+    robot.clock.now += ORDER_FRESH_SECONDS - 1
+    assert await read(robot) == second
+    assert reads(robot) == 1
+
+    robot.clock.now += 1
+    assert await read(robot) == READ
+    assert reads(robot) == 2
 
 
 async def test_a_failed_read_forgets_the_order_before_it(robot: Setup) -> None:
@@ -456,6 +505,12 @@ async def test_the_live_state_says_whether_there_is_an_order(
     line = f"Cleaning order of {SHORT} supported: {{}}"
     assert caplog.messages.count(line.format(True)) == 1
     assert caplog.messages.count(line.format(False)) == 1
+
+
+async def test_the_first_state_says_it_before_any_update(robot: Setup) -> None:
+    await robot.reload()
+
+    assert robot.manager.live.control_features.order is True
 
 
 async def test_features_not_read_keep_what_the_card_was_told(

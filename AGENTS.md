@@ -90,7 +90,7 @@ state of a board says so (FRONTEND rule 10).
   off). The cleaning order of the rooms (`get_clean_sequence`) is read when the
   card shows Rooms or Order and when the rooms of the map change while it does,
   on a robot that keeps one: on a client's request only, no timer, in the control
-  slot, at most one per vacuum every 10 s, answered or not (within them the
+  slot, at most one per vacuum every 10 s from its end, answered or not (within them the
   answer comes from memory; only after an order of ours that did not go through,
   or whose map or rooms changed meanwhile, may the next read go sooner). It is
   kept in memory only, with the map and the version of its rooms it was read or
@@ -114,8 +114,10 @@ state of a board says so (FRONTEND rule 10).
   `set_clean_sequence` with the room ids in their order (`[]` clears it), only
   on a robot with feature 123 that waits idle or on its dock without an open
   clean, for rooms of the current map and grid. The robot confirms it after 10
-  to 13 s, so the library sends it a second time by itself, which changes
-  nothing; we send it once.
+  to 13 s, so the library sends it a second time by itself; we send it once. The
+  same order stored twice is the same order, but `failed` may also mean that only
+  that second send was refused (a clean started meanwhile), so the order is read
+  again.
 - No second connection and no account or credentials of our own: reads and
   writes go over the core Roborock integration's objects.
 - No polling timers of our own: work is triggered by core's updates. During a

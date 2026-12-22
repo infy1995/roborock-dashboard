@@ -760,7 +760,9 @@ def _build_order(
 
     The robot confirms it over the cloud only, so the library, which asks over
     the local connection first, sends it again itself after 10 s and the answer
-    takes 10 to 13 s; the same order twice changes nothing.
+    takes 10 to 13 s. The same order stored twice is the same order, but
+    ``failed`` may also mean that only the second send was refused (a clean
+    started meanwhile), so the order is then not known and is read again.
     """
     if not context.features.is_order_clean_supported:
         raise ControlRefused("not_offered", "no feature 123")
