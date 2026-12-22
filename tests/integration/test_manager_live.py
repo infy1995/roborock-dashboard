@@ -943,7 +943,7 @@ async def test_failure_keeps_state_and_logs_once_at_debug(
     assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
     assert "SECRET" not in caplog.text
 
-    clock.now += INTERVAL
+    clock.now += 2 * INTERVAL  # a failed read is asked again later
     core.poll(**ACTIVE)
     await settle(hass)
     assert len(manager.live.timeline.events) == 4
@@ -963,7 +963,7 @@ async def test_failed_attempts_are_throttled(
         core.poll(**ACTIVE)
         await settle(hass)
     assert len(source.calls) == 1
-    clock.now += INTERVAL
+    clock.now += 2 * INTERVAL
     core.poll(**ACTIVE)
     await settle(hass)
     assert len(source.calls) == 2
@@ -985,7 +985,7 @@ async def test_failed_final_refresh_is_retried_only_after_the_throttle(
     await settle(hass)
     assert len(source.calls) == 2
 
-    clock.now += INTERVAL  # the tail asks again at the usual pace
+    clock.now += 2 * INTERVAL  # the tail asks again, later after a failure
     core.poll(**IDLE)
     await settle(hass)
     assert len(manager.live.timeline.events) == 4
@@ -1803,5 +1803,94 @@ async def test_an_abandoned_interval_read_does_not_hold_back_the_next(
     source.gate = None
     core.last_update_success = True
     await poll_after(hass, clock, core, 1, ACTIVE)
+    assert len(source.calls) == 3
+    await manager.async_stop()
+
+
+# --- after a read that failed -------------------------------------------------
+
+AFTER_FAILED = (
+    "Live timeline of ...1234: after a failed read the next one of the interval "
+    "waits 30 s"
+)
+
+
+async def test_after_a_failed_read_the_next_interval_read_waits_twice_as_long(
+    hass: HomeAssistant, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    results: list[Any] = [TimeoutError(), TimeoutError(), *timelines(3)]
+    manager, core, source = make_live_manager(hass, results)
+    await manager.async_start()
+    calls = []
+    for seconds in (0, 15, 15, 15, 15, 15, 15):
+        await poll_after(hass, clock, core, seconds, ACTIVE)
+        calls.append(len(source.calls))
+    # Every other update while reads fail, every update once one delivered.
+    assert calls == [1, 1, 2, 2, 3, 4, 5]
+    assert caplog.messages.count(AFTER_FAILED) == 1
+    await manager.async_stop()
+
+
+async def test_a_state_read_is_not_held_back_by_a_failed_read(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    manager, core, source = make_live_manager(hass, [TimeoutError(), *timelines(1)])
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    await poll_after(hass, clock, core, 6, WASHING)
+    assert len(source.calls) == 2
+    await manager.async_stop()
+
+
+async def test_an_outage_ends_the_wait_after_a_failed_read(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    manager, core, source = make_live_manager(hass, [TimeoutError(), *timelines(1)])
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    core.last_update_success = False
+    await poll_after(hass, clock, core, 1, ACTIVE)
+    core.last_update_success = True
+    await poll_after(hass, clock, core, 14, ACTIVE)
+    assert len(source.calls) == 2
+    await manager.async_stop()
+
+
+async def test_a_new_clean_ends_the_wait_after_a_failed_read(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    resting = dock(RoborockStateCode.charging)
+    results: list[Any] = [TimeoutError(), TimeoutError(), *timelines(1)]
+    manager, core, source = make_live_manager(hass, results)
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    await poll_after(hass, clock, core, 6, resting)  # the closing read fails
+    assert len(source.calls) == 2
+    await poll_after(hass, clock, core, 15, {**resting, "in_cleaning": OPEN})
+    assert len(source.calls) == 3
+    await manager.async_stop()
+
+
+async def test_an_abandoned_interval_read_gives_the_rhythm_back(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    manager, core, source = make_live_manager(hass, timelines(4))
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    source.gate = asyncio.Event()
+    clock.now += 15
+    core.poll(**ACTIVE)  # the interval read, in flight
+    await asyncio.sleep(0)
+    clock.now += 1
+    core.last_update_success = False
+    core.poll(**ACTIVE)
+    await settle(hass)
+    assert source.cancelled
+    source.gate = None
+    core.last_update_success = True
+    # Due from the read at 0, so this state read at 20 sets the rhythm.
+    await poll_after(hass, clock, core, 4, WASHING)
+    assert len(source.calls) == 3
+    await poll_after(hass, clock, core, 10, WASHING)
     assert len(source.calls) == 3
     await manager.async_stop()

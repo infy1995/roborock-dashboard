@@ -11,8 +11,8 @@ rules:
       While a clean runs and the dock works after it they are at least 15 s
       apart, apart from one read when core shows a new state (a read of the
       state read last at least 5 s after it; made before the 15 s are over it
-      does not move the rhythm, and the next read goes at least 5 s after it), one when the clean ends, one
-      when reading stops, and once per clean
+      does not move the rhythm, and the next read goes at least 5 s after it),
+      one when the clean ends, one when reading stops, and once per clean
       one refresh of the current map on the dock; a client may
       bring one of core's polls forward, at most once per vacuum every 10 s,
       and the integration brings one forward itself once per clean, at the

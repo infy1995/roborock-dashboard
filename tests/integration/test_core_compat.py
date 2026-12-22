@@ -371,9 +371,9 @@ def test_library_summary_says_no_cleans_only_once_read(
 
 
 def test_core_updates_a_cleaning_vacuum_every_15_or_30_seconds() -> None:
-    # The live timeline is read at core's updates, every 30 s
-    # (LIVE_INTERVAL_SECONDS: every other one on a local link, each one on a
-    # cloud link) and at a new state: the docs and the quality scale say so.
+    # The live timeline is read at core's updates, at least 15 s apart
+    # (LIVE_INTERVAL_SECONDS: each one on a local link and on a cloud link) and
+    # at a new state: the docs and the quality scale say so.
     assert timedelta(seconds=15) == core_const.V1_LOCAL_IN_CLEANING_INTERVAL
     assert timedelta(seconds=30) == core_const.V1_CLOUD_IN_CLEANING_INTERVAL
 

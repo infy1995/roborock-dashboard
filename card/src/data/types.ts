@@ -62,7 +62,7 @@ export interface LivePayload {
   unknown_errors?: ('vacuum' | 'dock')[];
   /** Whether the dock has a cleaning tray (it replaces the strainer). Missing in an older integration: false. */
   dock_tray?: boolean;
-  /** Why the robot goes to its dock: 1 to wash the mop, 4 to empty the bin, 5 to charge, 0 none. Missing in an older integration: null. */
+  /** Why the robot goes to its dock: 1 wash, 4 empty, 5 charge; any other value, such as 0 or -1, gives no reason the card names. Missing in an older integration: null. */
   back_type?: number | null;
   /**
    * The cleaning settings as the Roborock app offers them; null until core

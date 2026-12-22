@@ -475,6 +475,10 @@ class VacuumManager:
         # it is abandoned.
         self._last_interval_read: float | None = None
         self._interval_read_before: float | None = None
+        # Whether the last live read that ended failed: the next read of the
+        # interval then waits twice as long, so that core's update between
+        # is free for photos and records.
+        self._read_failed = False
         # Whether the timeline request in flight delivered a timeline.
         self._delivered = False
         # Whether the history sent its request since the last core update.
@@ -1458,6 +1462,7 @@ class VacuumManager:
         self._was_available = available
         self._log_availability(available)
         if not available:
+            self._read_failed = False
             self._abandon_live_read()
         for listener in tuple(self._availability_listeners):
             try:
@@ -1877,6 +1882,7 @@ class VacuumManager:
         )
         self._handled.baseline_pending = False
         self._last_interval_read = None
+        self._read_failed = False
         self._state_read_pending = False
         self._disarm_dock_map("a new clean began")
         self._drop_core_refresh("a new clean began")
@@ -2296,7 +2302,8 @@ class VacuumManager:
 
         A read that is not for a new state waits until the interval has passed
         since the last read that set the rhythm (a core update a little early
-        still counts), and at least the spacing after any read. A state read goes
+        still counts), and at least the spacing after any read; after a read that
+        failed also until twice the interval since that one. A state read goes
         at once for a state other than the one of the previous read, and
         otherwise at least the spacing after it.
         """
@@ -2305,7 +2312,12 @@ class VacuumManager:
             return False
         elapsed = now - last
         if not state_read:
-            return elapsed < LIVE_STATE_SPACING_SECONDS or not self._interval_over(now)
+            failed_wait = 2 * LIVE_INTERVAL_SECONDS - THROTTLE_SLACK_SECONDS
+            return (
+                elapsed < LIVE_STATE_SPACING_SECONDS
+                or not self._interval_over(now)
+                or (self._read_failed and elapsed < failed_wait)
+            )
         if self.live.state != self._read_state:
             return False
         if elapsed < LIVE_STATE_SPACING_SECONDS:
@@ -4257,8 +4269,17 @@ class VacuumManager:
                 short_id(self.duid),
                 type(err).__name__,
             )
+            if not self._read_failed:
+                _LOGGER.debug(
+                    "Live timeline of %s: after a failed read the next one of the "
+                    "interval waits %d s",
+                    short_id(self.duid),
+                    2 * LIVE_INTERVAL_SECONDS,
+                )
+            self._read_failed = True
             return
         self._delivered = True
+        self._read_failed = False
         if self._restored and timeline.begin != self._restored_begin:
             # The steps a dropped start of ours restored stay until a clean.
             if not self._restored_logged:

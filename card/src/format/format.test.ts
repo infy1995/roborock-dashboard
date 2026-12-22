@@ -368,6 +368,7 @@ describe('an added area', () => {
 
   it('lasts to the end of the steps while it runs', () => {
     expect(addedAreas(added(1).slice(0, 3), {})).toEqual(new Set([36]));
+    expect(addedAreas(added(1).slice(0, 2), {})).toEqual(new Set([36]));
   });
 
   it('is no room of the map, nor an id also used outside it', () => {

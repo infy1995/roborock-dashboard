@@ -493,7 +493,10 @@ timeline at core's updates, at least `LIVE_INTERVAL_SECONDS` (15 s) apart (each
 update of core's local and cloud poll). That rhythm is set by the reads that are
 not for a new state of the robot, by a read for a new state that goes when the
 read of the rhythm was due anyway, and by the first read of a clean; a read of the rhythm also waits `LIVE_STATE_SPACING_SECONDS` (5 s) after
-any read, and a read abandoned as the vacuum went unavailable does not count. A
+any read, and a read abandoned as the vacuum went unavailable does not count.
+After a read that failed, the next read of the rhythm waits twice the interval,
+so that a core update between is free for photos and records; a delivered read, a
+new clean or an outage ends that, and a state read does not wait for it. A
 new state of the robot that core shows (a push or a
 poll, from one known state to another; no state and `unknown` are not one) makes
 a state read due: it goes at the first core update, or as a request of ours that

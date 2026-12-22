@@ -65,9 +65,9 @@ class CleanTimelineField(IntEnum):
     error_code = 311
     sub_error_code = 312
     room_type = 422
+    dock_reason = 512
     mop_wash_mode = 521
     mop_wash_end_reason = 531
-    dock_reason = 512
     dust_collection_reason = 542
     unknown = -1
 

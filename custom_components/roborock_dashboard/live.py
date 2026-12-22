@@ -52,8 +52,9 @@ class LiveClean:
     # Whether the dock has a cleaning tray (the library's dock features): the
     # card then calls the dock strainer the tray.
     dock_tray: bool = False
-    # Why the robot goes to its dock (core's ``back_type``: 1 to wash the mop,
-    # 4 to empty the bin, 5 to charge, 0 none); ``None`` when not reported.
+    # Why the robot goes to its dock (core's ``back_type``: 1 wash, 4 empty,
+    # 5 charge; any other value, such as 0 or -1, gives no reason the card
+    # names); ``None`` when not reported.
     back_type: int | None = None
     # The cleaning settings as the card shows them, once core read the status.
     cleaning: CleaningSettings | None = None
