@@ -450,3 +450,26 @@ async def test_a_failing_final_listener_is_logged_and_the_others_are_told(
 
     assert told == [1]
     assert "A clean history final listener failed" in caplog.text
+
+
+async def test_updates_that_change_no_finality_tell_no_final_listener(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    history = setup.manager.history
+    told: list[int] = []
+    syncs: list[int] = []
+    original = setup.manager._request_rows_sync
+
+    def counted() -> None:
+        syncs.append(1)
+        original()
+
+    monkeypatch.setattr(history, "_final_listeners", [lambda: told.append(1), counted])
+    # A map fetched by an update would reach the rows by the change listeners.
+    setup.robot.supports_past_maps = False
+
+    await setup.poll()
+    await setup.poll()
+    history._notify_if_changed()
+
+    assert (told, syncs) == ([], [])
