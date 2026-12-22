@@ -27,8 +27,8 @@ const fromEnd = (region: Locator) =>
 
 /**
  * Scrolls with the wheel, as a user does: `overflow: hidden` would not. Returns
- * once the box has moved and stopped. Chromium now and then drops a wheel event
- * sent right after the page changed, so it is sent again while the box stays.
+ * once the box has moved and stopped. A wheel event sent right after the page
+ * changed is now and then lost, so it is sent again while the box stays.
  */
 async function wheel(page: Page, region: Locator, by: number) {
   const before = await settled(page, () => scrolled(region));

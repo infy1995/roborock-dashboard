@@ -122,7 +122,8 @@ export async function drawn(page: Page): Promise<void> {
 }
 
 /**
- * A scroll position once it has settled: the same in two reads two frames apart.
+ * Waits until a scroll position is not moving right now (two reads two frames
+ * apart are equal) and returns it. A move that starts later is not seen.
  */
 export async function settled(page: Page, read: () => Promise<number>): Promise<number> {
   let value = 0;
