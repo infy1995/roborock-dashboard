@@ -226,6 +226,74 @@ describe('useCleanOrder', () => {
     expect(await opened!).toBe(true);
   });
 
+  it('lets go of a tap when the version of the rooms changes, and reads again on the next', async () => {
+    const { ws, set, answer } = await start();
+    await act(() => {
+      void shown.open();
+    });
+    const next = gridAt('ffffffffffffffff');
+    await set({ grid: null, version: next.payload.version });
+    expect(shown.opening).toBe(false);
+    await set({ grid: next });
+    await answer(ORDERED, 0);
+    expect([shown.opening, shown.draft]).toEqual([false, null]);
+    await act(() => {
+      void shown.open();
+    });
+    expect([ws.calls.length, shown.opening]).toEqual([2, true]);
+    await answer(ORDERED);
+    expect(shown.draft).toEqual([2, 1, 3]);
+  });
+
+  it('lets go of a tap on a reconnect, also with an answer that never comes, and the old one leaves the next tap be', async () => {
+    const { ws, set, answer } = await start();
+    let first: Promise<boolean>;
+    await act(() => {
+      first = shown.open();
+    });
+    await set({ epoch: 1, grid: null });
+    expect(shown.opening).toBe(false);
+    await set({ grid: GRID });
+    await act(() => {
+      void shown.open();
+    });
+    expect([ws.calls.length, shown.opening]).toEqual([2, true]);
+    await answer(ORDERED, 0);
+    expect([shown.opening, shown.draft]).toEqual([true, null]);
+    expect(await first!).toBe(true);
+    await answer(ORDERED);
+    expect([shown.opening, shown.draft]).toEqual([false, [2, 1, 3]]);
+  });
+
+  it.each([
+    ['the grid is gone', { grid: null }],
+    ['the grid is of another map', { grid: gridAt(GRID.payload.version, 1) }],
+  ])('lets go of a tap whose read ends while %s', async (_, change) => {
+    const { set, answer } = await start();
+    await act(() => {
+      void shown.open();
+    });
+    await set(change);
+    await answer(ORDERED, 0);
+    expect([shown.opening, shown.draft]).toEqual([false, null]);
+  });
+
+  it.each([
+    ['busy', { code: 'busy' }, 'ready', [2, 1, 3]],
+    ['failed', { code: 'failed' }, 'failed', []],
+    ['another map', { ...ORDERED, map: 1 }, 'unknown', []],
+  ])('a read again that is %s leaves the known order %s', async (_, data, status, segments) => {
+    const { answer } = await start({ wanted: true });
+    await answer(ORDERED);
+    let opened: Promise<boolean>;
+    await act(() => {
+      opened = shown.open();
+    });
+    await answer(data);
+    expect([shown.status, shown.segments, shown.draft, shown.opening]).toEqual([status, segments, null, false]);
+    expect(await opened!).toBe(false);
+  });
+
   async function edited() {
     const made = await start();
     await act(() => {

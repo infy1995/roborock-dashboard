@@ -2136,6 +2136,12 @@ describe('the cleaning order in the shell', () => {
     const sent: { type: string; action?: string }[] = [];
     let stored = [2, 1];
     let grid = example;
+    let late: (() => void)[] | null = null;
+    /** From here the order is answered only when the test says so. */
+    const holdOrder = () => {
+      const held: (() => void)[] = (late = []);
+      return () => settle(() => held.splice(0).forEach((answer) => answer()));
+    };
     const serveVersion = (version: string) => {
       grid = { ...example, version };
     };
@@ -2155,6 +2161,9 @@ describe('the cleaning order in the shell', () => {
               : type === 'roborock_dashboard/control'
                 ? { code: 'ok' }
                 : { read: 'busy', cleaning: null };
+        if (late && type === 'roborock_dashboard/clean_order') {
+          return new Promise<T>((resolve) => late!.push(() => resolve(reply as T)));
+        }
         return Promise.resolve(reply as T);
       },
     });
@@ -2175,7 +2184,7 @@ describe('the cleaning order in the shell', () => {
       await settle();
     };
     const tab = (name: string) => act(() => button(root, name)!.click());
-    return { root, sent, fake, send, reads, state, open, tab, answerOrder, serveVersion };
+    return { root, sent, fake, send, reads, state, open, tab, answerOrder, serveVersion, holdOrder };
   }
 
   it('offers the order only to a free robot that keeps one', async () => {
@@ -2257,6 +2266,17 @@ describe('the cleaning order in the shell', () => {
         map_rooms_version: example.version, segments: [1, 3] },
     ]);
     expect([controls.order.draft, controls.order.segments, reads()]).toEqual([null, [1, 3], 1]);
+  });
+
+  it('opens no editor for a tap whose answer comes after a tab switch', async () => {
+    const { tab, holdOrder } = await showOrder();
+    const answer = holdOrder();
+    await settle(() => void controls.order.open());
+    expect(controls.order.opening).toBe(true);
+    await tab('History');
+    await tab('Now');
+    await answer();
+    expect([controls.order.opening, controls.order.draft]).toEqual([false, null]);
   });
 
   it('reads again on a tap on Order and opens on the newer order', async () => {

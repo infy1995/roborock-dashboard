@@ -864,7 +864,10 @@ are the rules of the controls, which the pull requests that add them keep; where
   every tap on "Order" (it may have been changed in the Roborock app; the
   editor opens on that answer only), never on a push, a re-render, a timer or
   a reconnect. While a tap waits, "Order" has the ring and takes no tap; a
-  change of What to clean or of the panel drops the tap. An order belongs
+  change of What to clean, of the panel, of the rooms' version or of the
+  connection drops the tap, and no read leaves the ring behind. A `busy` read
+  keeps the numbers already known. The editor closes a Settings sheet opened
+  meanwhile. An order belongs
   to one vacuum, map and version of its rooms; one that was not read (`busy`,
   `unavailable`, a failure) is never shown as "no order": Rooms keeps the
   checks and the editor does not open, with a notice. In the editor the map

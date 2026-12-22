@@ -336,7 +336,8 @@ docked or idle. It opens the map with the stored numbers:
 - **Save** sends the order to the vacuum, which takes about 10 to 20 seconds.
   If the vacuum does not confirm it, open the order again to see what it keeps.
 
-Where the order cannot be read, the editor does not open and the card says so.
+The card asks the vacuum for the order as you tap Order; the ring on it says
+that the editor is coming. Where the order cannot be read, the editor does not open and the card says so.
 If the rooms of the map change while you edit, the editor closes. In Rooms the
 chosen rooms show their numbers instead of the check, counted among the chosen
 ones; a room without a number keeps the check.

@@ -40,13 +40,13 @@ export interface CleanOrder {
   forget(): void;
   /** The order under edit; null while the editor is closed. */
   draft: readonly number[] | null;
-  /**
-   * Opens the editor on the stored order, reading it first where it is not
-   * known. False where the robot did not give it; true otherwise, also where
-   * the editor was no longer wanted by then.
-   */
   /** Whether a tap on Order waits for its read. */
   opening: boolean;
+  /**
+   * Reads the stored order and opens the editor on that answer. False where the
+   * robot did not give it; true otherwise, also where the editor was no longer
+   * wanted by then.
+   */
   open(): Promise<boolean>;
   set(draft: readonly number[]): void;
   cancel(): void;
@@ -120,12 +120,13 @@ export function useCleanOrder(hass: Hass, entityId: string, input: OrderInput): 
   // The newest read: an older one, or one overtaken by a save, changes nothing.
   const turn = useRef(0);
   const inFlight = useRef<{ mark: string; done: Promise<readonly number[] | null> } | null>(null);
-  // The map a tap on Order waits for; the state says so to the page.
-  const opening = useRef<string | null>(null);
+  // The tap on Order that waits, each its own object, so that an earlier one does
+  // not end the wait of a later one; the state says to the page that one waits.
+  const opening = useRef<object | null>(null);
   const [waiting, setWaiting] = useState(false);
-  const waitFor = (asked: string | null) => {
-    opening.current = asked;
-    setWaiting(asked !== null);
+  const waitFor = (tap: object | null) => {
+    opening.current = tap;
+    setWaiting(tap !== null);
   };
 
   /** The stored order, or null where this read did not give it. */
@@ -141,6 +142,7 @@ export function useCleanOrder(hass: Hass, entityId: string, input: OrderInput): 
       return inFlight.current.done;
     }
     const { map } = at.grid.payload;
+    const known = at.current.status === 'ready' ? at.current.segments : null;
     const mine = ++turn.current;
     setHeld((old) => ({
       key: asked,
@@ -170,12 +172,14 @@ export function useCleanOrder(hass: Hass, entityId: string, input: OrderInput): 
           answer.code === 'ok' ? 'another map' : answer.code,
         );
       }
+      // `busy` says nothing new: what was known of this map still holds. It and
+      // another map say nothing where nothing was.
+      const kept = segments ?? (answer.code === 'busy' ? known : null);
       setHeld({
         key: asked,
         epoch: since,
-        // `busy` and another map say nothing about the order of this one.
-        status: segments ? 'ready' : answer.code === 'busy' || answer.code === 'ok' ? 'unknown' : 'failed',
-        segments: segments ?? NO_ROOMS,
+        status: kept ? 'ready' : answer.code === 'busy' || answer.code === 'ok' ? 'unknown' : 'failed',
+        segments: kept ?? NO_ROOMS,
       });
       return segments;
     });
@@ -219,13 +223,14 @@ export function useCleanOrder(hass: Hass, entityId: string, input: OrderInput): 
     }
   }, [gone]);
   // A tap on Order holds only where it was made: not once the editor is not
-  // allowed, nor after another area or panel, also when the user comes back.
+  // allowed, nor after another area, panel, version of the rooms or connection
+  // (whose answer may never come), also when the user comes back.
   useEffect(() => {
     if (!allowed) {
       waitFor(null);
     }
   }, [allowed]);
-  useEffect(() => waitFor(null), [place]);
+  useEffect(() => waitFor(null), [place, version, epoch]);
 
   const close = () => {
     waitFor(null);
@@ -233,12 +238,15 @@ export function useCleanOrder(hass: Hass, entityId: string, input: OrderInput): 
   };
 
   /** Opens the editor, unless what the tap was on is gone by now. */
-  const start = (asked: string, map: number, of: string, rooms: readonly number[]) => {
+  const start = (tap: object, asked: string, map: number, of: string, rooms: readonly number[]) => {
     const now = latest.current;
-    if (opening.current !== asked || now.key !== asked || !now.input.allowed) {
+    if (opening.current !== tap) {
       return;
     }
     waitFor(null);
+    if (now.key !== asked || !now.input.allowed) {
+      return;
+    }
     console.debug('roborock-dashboard-card: cleaning order: the editor opened');
     setDraft({ entityId: now.entityId, map, version: of, rooms: [...rooms] });
   };
@@ -273,18 +281,20 @@ export function useCleanOrder(hass: Hass, entityId: string, input: OrderInput): 
       }
       const asked = at.key;
       const { map, version: of } = at.grid.payload;
-      waitFor(asked);
+      const tap = {};
+      waitFor(tap);
       // Always read, also a known order: it may have been changed in the app since.
       return ask().then((segments) => {
         if (segments) {
-          start(asked, map, of, segments);
+          start(tap, asked, map, of, segments);
           return true;
         }
-        const waited = opening.current === asked && latest.current.key === asked;
-        if (waited) {
+        const mine = opening.current === tap;
+        if (mine) {
           waitFor(null);
         }
-        return !waited;
+        // Said only where the map of the tap is still shown.
+        return !(mine && latest.current.key === asked);
       });
     },
     set: (rooms) => setDraft((old) => old && { ...old, rooms }),

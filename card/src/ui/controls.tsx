@@ -178,6 +178,7 @@ export function ControlsSection({
   const sheet = !!cleaning && cleaning.editable && (!!main || !!dock);
   // A card that left the phone forms closes the sheet: the open state alone would keep it.
   const sheetOpen = open && sheet && phone;
+  const editing = !!editor;
   // Noted in a layout effect, in the commit that closes the dialog: its close event
   // can come before a passive effect, and `onClose` must find the note.
   useLayoutEffect(() => {
@@ -186,17 +187,17 @@ export function ControlsSection({
     widened.current = open && sheet && !phone ? true : sheet ? widened.current : false;
   });
   useEffect(() => {
-    if (open && !sheet) {
+    // Nor under the editor of the order, which takes the place of the section.
+    if (open && (!sheet || editing)) {
       setOpen(false);
     } else if (open && !phone) {
       // What opened it is gone from the page: the focus goes where its place is now, the rows.
       console.debug('roborock-dashboard-card: settings sheet: the card is wide now; closed');
       setOpen(false);
     }
-  }, [open, sheet, phone]);
+  }, [open, sheet, phone, editing]);
   const report = useRef(onShown);
   report.current = onShown;
-  const editing = !!editor;
   useEffect(() => {
     report.current?.(rowsOn || sheetOpen);
   }, [rowsOn, sheetOpen]);
