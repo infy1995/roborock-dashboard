@@ -201,7 +201,8 @@ export function Parts({
   // An open row that a push took away closes; a focus lost with a row goes to the first one.
   const focusWasIn = holdsFocus(list.current);
   useLayoutEffect(() => {
-    if (open !== null && !shown.some((part) => part.key === open)) {
+    // Not while its reset is sent: the question is back with a row that was gone for a moment.
+    if (open !== null && !sending && !shown.some((part) => part.key === open)) {
       setOpen(null);
     }
     const first = list.current?.querySelector<HTMLElement>('button');

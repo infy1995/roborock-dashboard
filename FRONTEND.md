@@ -341,7 +341,7 @@ Checking) and does not renumber this rule as 6. -->
     warnings and notices `WarningList` (`ui/warnings.tsx`), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
     the rows and the phone's sheet `SettingsSheet`), the ring and the button of the controls
-    `Spinner` and `ActionButton` (`ui/controls.tsx`), the one zone editor
+    `Spinner` (`ui/icon.tsx`) and `ActionButton` (`ui/controls.tsx`), the one zone editor
     `ZoneLayer` with its full screen `ZonesDialog` (`ui/zone-editor.tsx`, over
     `MapPicture`'s overlay and its corner of tools)
     and the focus and scroll helpers (`ui/focus.ts`, `ui/stick.ts`). When a panel needs something that
@@ -592,9 +592,12 @@ are the rules of the controls, which the pull requests that add them keep; where
   tap close it, the focus back on the row. "Reset the counter" sends
   `reset_part` once: the ring stands in its pill, the question stays and Cancel
   waits until the answer, which closes it. After an `ok` the row waits, with the
-  ring beside its old value, until the part's share changes or 10 s after the
+  ring in the place of its chevron, until the part's share changes or 10 s after the
   answer (a part at 100% keeps its value), without a notice; every other answer is
-  a notice (`part.*`; a lost connection as a timeout). The state of the vacuum
+  a notice (`part.*`; a lost connection as a timeout), which only a newer reset
+  suppresses: Pause and the way to the dock stay usable meanwhile, and where one
+  of them fails too both notices show. Until the answer a share that ticks or a
+  row gone for a moment changes nothing. The state of the vacuum
   neither ends the wait nor hides the question. A focus lost with a row that
   went goes to the first row.
 - **Pending.** While a call of either path is pending, Clean, Resume, the

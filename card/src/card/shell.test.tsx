@@ -1832,3 +1832,43 @@ describe('the cleaning settings of the shell', () => {
     ]);
   });
 });
+
+it("the reset of a part's counter goes from its row to the integration, once", async () => {
+  const id = 'sensor.robot_main_brush_time_left';
+  const fake = fakeConnection();
+  const calls: object[] = [];
+  const base = fakeHass();
+  const hass = fakeHass({
+    connection: fake.connection,
+    states: { ...base.states, [id]: { entity_id: id, state: '54', attributes: { unit_of_measurement: 'h' } } },
+    entities: {
+      [VACUUM]: { entity_id: VACUUM, platform: 'roborock', device_id: 'robot' },
+      [id]: { entity_id: id, platform: 'roborock', device_id: 'robot', translation_key: 'main_brush_time_left' },
+    },
+    callWS: <T,>(message: object) => {
+      calls.push(message);
+      return new Promise<T>(() => {});
+    },
+  });
+  const root = await mount(
+    <Shell
+      hass={hass}
+      entityId={VACUUM}
+      name="Robot"
+      state="docked"
+      stateText="Docked"
+      panels={PANELS}
+      t={createTranslator('en')}
+    />,
+  );
+  await settle(() => fake.latest('live').send(liveIdle));
+  await settle(() => root.querySelector<HTMLButtonElement>('button.part')!.click());
+  await settle(() => button(root, 'Reset the counter')!.click());
+  const sent = () => calls.filter((call) => (call as { action?: string }).action === 'reset_part');
+  expect(sent()).toEqual([
+    { type: 'roborock_dashboard/control', entity_id: VACUUM, action: 'reset_part', part: 'main_brush' },
+  ]);
+  expect(root.querySelector('.part-question [aria-busy="true"]')).not.toBeNull();
+  await settle(() => button(root, 'Reset the counter')!.click());
+  expect(sent()).toHaveLength(1);
+});

@@ -1685,10 +1685,7 @@ button.part > .icon:last-of-type {
   display: flex;
   flex-direction: column;
 }
-.part-left .icon {
-  margin-inline-end: 6px;
-  vertical-align: -3px;
-}
+
 .part-left {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;

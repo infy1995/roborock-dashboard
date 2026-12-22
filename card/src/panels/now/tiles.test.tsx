@@ -272,12 +272,31 @@ describe('the question before a part counter starts again', () => {
     expect(questions()).toEqual([]);
     expect(document.activeElement).toBe(row('Filter'));
     expect(row('Filter').getAttribute('aria-busy')).toBe('true');
-    expect(row('Filter').querySelector('.part-left .control-spinner')).not.toBeNull();
+    // The ring stands in the place of the chevron, so that nothing moves.
+    expect(row('Filter').querySelector('.part-left .control-spinner')).toBeNull();
+    const ring = row('Filter').querySelector(':scope > .control-spinner')!;
+    expect([ring.getAttribute('width'), row('Filter').querySelectorAll(':scope > .icon').length]).toEqual(['20', 2]);
     await act(() => row('Filter').click());
     expect(questions()).toEqual([]);
     await again(stationControls());
     expect(row('Filter').getAttribute('aria-busy')).toBeNull();
     expect(row('Filter').querySelector('.control-spinner')).toBeNull();
+  });
+
+  it('is back with its row, when that was gone for a moment while the reset is sent', async () => {
+    const sending = () => stationControls([], { busy: true, pendingPart: 'sensor', partSending: true });
+    root = await mount(view(stationControls()));
+    await tap(row('Sensors'));
+    await again(sending());
+    await again(sending(), PARTS.slice(0, 2));
+    expect(questions()).toEqual([]);
+    await again(sending());
+    expect(open()).toEqual(['Sensors']);
+    // Gone again as the answer comes: closed for good.
+    await again(sending(), []);
+    await again(stationControls(), []);
+    await again(stationControls());
+    expect(open()).toEqual([]);
   });
 
   it('closes on an answer without taking the focus from elsewhere', async () => {

@@ -555,7 +555,7 @@ interface Call extends Moment {
   from?: string | null;
   /** For a setting: true while it waits for the card's own read; its value is not followed then. */
   waiting?: boolean;
-  /** For a part: which, its share when the reset was sent, and whether the answer is still to come. */
+  /** For a part: which, its share when the reset was sent (then when it was answered), and whether the answer is still to come. */
   part?: PartKey;
   share?: number | null;
   sending?: boolean;
@@ -592,10 +592,11 @@ export function useControls(
   state: string,
   live: LiveState,
   t: Translate,
-  epoch = 0,
-  station: readonly StationSwitch[] = [],
+  epoch: number,
+  station: readonly StationSwitch[],
   settings: SettingsInput = NO_SETTINGS,
-  parts: readonly Part[] = [],
+  // Required, so that a card that forgets them does not compile: without them no reset is sent.
+  parts: readonly Part[],
 ): Controls {
   // The state the pending calls and the notice belong to: when core's state
   // changes, or the connection is ready again, they go; a live payload that only
@@ -611,11 +612,20 @@ export function useControls(
   }
   lastMoment.current = now;
   const [calls, setCalls] = useState<Call[]>([]);
-  const [failure, setFailure] = useState<(Moment & { text: string }) | null>(null);
+  type Failure = (Moment & { text: string }) | null;
+  const [failure, setFailure] = useState<Failure>(null);
+  // Of a reset of a part's counter, which may be answered while Pause is on its way: neither notice hides the other.
+  const [resetFailure, setResetFailure] = useState<Failure>(null);
+  const clearFailures = () => {
+    setFailure(null);
+    setResetFailure(null);
+  };
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   // The one waiting refresh of core's state (also in `timers`, which an unmount clears).
   const refresh = useRef<ReturnType<typeof setTimeout> | null>(null);
   const counter = useRef(0);
+  // The newest reset of a part's counter: only a newer one takes its notice away.
+  const lastReset = useRef(0);
   const mounted = useRef(true);
   // The calls that have started and not yet settled, by id, set at once (a second
   // tap before the next render finds the buttons as they were). `seen` holds the
@@ -640,15 +650,19 @@ export function useControls(
   /** The share of a part: undefined for one that is not there. */
   const shareOf = (key: PartKey) => parts.find((part) => part.key === key)?.percent;
   const callHolds = (call: Call) =>
-    call.part !== undefined ? call.epoch === now.epoch && shareOf(call.part) === call.share :
-    holds(call, now) &&
+    call.part !== undefined
+      ? // Until the answer whatever its share does: it may tick, or be gone for a moment.
+        call.epoch === now.epoch && (call.sending === true || shareOf(call.part) === call.share)
+      : holds(call, now) &&
     (call.was === undefined || switches.get(call.kind as PressKind) === call.was) &&
     // A choice of a setting also ends when its value changes, or its row goes.
     (call.setting === undefined || call.waiting === true || settingValue(cleaning, call.setting) === call.from);
   useEffect(() => {
     // What no longer holds goes for good, so that it does not come back with the state.
     setCalls((old) => (old.every(callHolds) ? old : old.filter(callHolds)));
-    setFailure((old) => (old && !holds(old, now) ? null : old));
+    const gone = (old: Failure) => (old && !holds(old, now) ? null : old);
+    setFailure(gone);
+    setResetFailure(gone);
     // The robot's finer state that fills in after a call was made is adopted once, so that a later change of it ends the call.
     if (now.live !== '') {
       setCalls((old) =>
@@ -656,7 +670,10 @@ export function useControls(
           ? old.map((call) => (call.live === '' && holds(call, now) ? { ...call, live: now.live } : call))
           : old,
       );
-      setFailure((old) => (old && old.live === '' && holds(old, now) ? { ...old, live: now.live } : old));
+      const filled = (old: Failure) =>
+        old && old.live === '' && holds(old, now) ? { ...old, live: now.live } : old;
+      setFailure(filled);
+      setResetFailure(filled);
     }
   }, [moment, dock, values, shares]);
 
@@ -769,7 +786,7 @@ export function useControls(
     }
     const mine: Call = { ...now.now, id: ++counter.current, kind: pressed, was: running };
     started.current.set(mine.id, pressed);
-    setFailure(null);
+    clearFailures();
     setCalls((old) => [...old, mine]);
     if (rooms) {
       const sendRoomsNow = (at: typeof now, call: RoomsCall | ZonesCall) => {
@@ -885,7 +902,7 @@ export function useControls(
       console.debug('roborock-dashboard-card: control %s: already set', key);
       // Still a newer choice: the late answer of an older one gives no notice.
       counter.current += 1;
-      setFailure(null);
+      clearFailures();
       return;
     }
     const reading = now.settings.reading?.() ?? null;
@@ -899,7 +916,7 @@ export function useControls(
       waiting: reading !== null,
     };
     started.current.set(mine.id, 'setting');
-    setFailure(null);
+    clearFailures();
     setCalls((old) => [...old, mine]);
     const era = eras.current;
     const send = () => {
@@ -992,12 +1009,19 @@ export function useControls(
   const resetPart = (part: PartKey) => {
     const now = latest.current;
     const share = now.shareOf(part);
-    if (share === undefined || now.calls.some(now.callHolds) || stillHolding().length > 0) {
+    const waits = now.calls.some(now.callHolds) || stillHolding().length > 0;
+    if (share === undefined || waits) {
+      console.debug(
+        'roborock-dashboard-card: control reset_part: not sent (%s): %s',
+        part,
+        waits ? 'another control waits' : 'the part is not reported',
+      );
       return;
     }
     const mine: Call = { ...now.now, id: ++counter.current, kind: 'part', part, share, sending: true };
+    lastReset.current = mine.id;
     started.current.set(mine.id, 'part');
-    setFailure(null);
+    clearFailures();
     setCalls((old) => [...old, mine]);
     console.debug('roborock-dashboard-card: control reset_part: sending (%s)', part);
     sendControl(now.hass, now.entityId, { action: 'reset_part', part }).then((answer) => {
@@ -1009,8 +1033,14 @@ export function useControls(
         return;
       }
       if (notice === null) {
+        const at = done.shareOf(part);
+        if (typeof at === 'number' && typeof share === 'number' && at > share) {
+          // The new share came before the answer.
+          drop(mine.id);
+          return;
+        }
         // It waits for the new share, which core's read brings; a part at 100% keeps its own.
-        setCalls((old) => old.map((one) => (one.id === mine.id ? { ...one, sending: false } : one)));
+        setCalls((old) => old.map((one) => (one.id === mine.id ? { ...one, sending: false, share: at } : one)));
         const timer = setTimeout(() => {
           timers.current.delete(timer);
           drop(mine.id);
@@ -1020,9 +1050,10 @@ export function useControls(
       }
       drop(mine.id);
       // Whatever the vacuum did meanwhile: a counter does not depend on its state.
-      // Not for another vacuum, nor after a newer tap.
-      if (done.entityId === now.entityId && counter.current === mine.id) {
-        setFailure({ ...done.now, text: notice[0] });
+      // Not for another vacuum, nor after a newer reset; another tap (Pause and the
+      // way to the dock stay usable) does not take it away.
+      if (done.entityId === now.entityId && lastReset.current === mine.id) {
+        setResetFailure({ ...done.now, text: notice[0] });
       }
     });
   };
@@ -1034,7 +1065,8 @@ export function useControls(
     busy,
     blocked: state === 'error' && !isOffline(state, live),
     note: controlNote(state, live),
-    notice: failure && holds(failure, now) ? failure.text : null,
+    notice:
+      [resetFailure, failure].flatMap((one) => (one && holds(one, now) ? [one.text] : [])).join(' ') || null,
     press,
     pendingSetting,
     settingsDisabled,

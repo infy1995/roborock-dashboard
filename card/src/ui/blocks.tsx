@@ -172,7 +172,7 @@ export function PartRow({
   tray?: boolean;
   /** Whether what stands under the row is open. */
   expanded?: boolean;
-  /** The row waits for its new value: a ring beside the old one. */
+  /** The row waits for its new value: a ring in the place of the chevron, so that nothing moves. */
   waiting?: boolean;
   /** A tap does nothing now. */
   disabled?: boolean;
@@ -209,17 +209,15 @@ export function PartRow({
       </span>
       {left !== null && (
         <span class={part.overdue ? 'part-left replace' : 'part-left'}>
-          {waiting && <Spinner size={16} />}
           {left}
         </span>
       )}
       {part.soon && (
         <span class="part-left part-left-short">
-          {waiting && <Spinner size={16} />}
           {share}
         </span>
       )}
-      {onToggle && <Icon name={expanded ? 'collapse' : 'next'} size={20} />}
+      {onToggle && (waiting ? <Spinner size={20} /> : <Icon name={expanded ? 'collapse' : 'next'} size={20} />)}
       {part.left !== null && (
         <span class="part-bar" aria-hidden="true" style={{ '--left': String(part.left) }} />
       )}

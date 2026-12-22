@@ -206,7 +206,7 @@ function Probe({
   epoch?: number;
   station?: StationSwitch[];
 }) {
-  latest = useControls(hass, VACUUM, state, live, t, epoch, station);
+  latest = useControls(hass, VACUUM, state, live, t, epoch, station, undefined, []);
   return null;
 }
 
@@ -963,7 +963,7 @@ describe('useControls: the settings', () => {
       cleaning,
       reading,
       last: () => ({ fan: 103, water: 230, route: 304 }),
-    });
+    }, []);
     return null;
   }
   let target: HTMLElement;
@@ -1406,7 +1406,7 @@ describe('useControls: Clean of the chosen rooms', () => {
       cleaning: null,
       target,
       ...(reading ? { reading } : {}),
-    });
+    }, []);
     return null;
   }
 
@@ -1461,7 +1461,7 @@ describe('useControls: Clean of the chosen rooms', () => {
       cleaning: null,
       target: () => ROOMS,
       mapChanged,
-    });
+    }, []);
     return null;
   }
 
@@ -1479,7 +1479,7 @@ describe('useControls: Clean of the chosen rooms', () => {
       cleaning: null,
       target: () => target,
       roomsSent,
-    });
+    }, []);
     return null;
   }
 
@@ -1607,7 +1607,7 @@ describe('useControls: Clean of the chosen rooms', () => {
         cleaning: null,
         target: () => ZONES,
         mapChanged,
-      });
+      }, []);
       return null;
     }
     await mount(<ZonesProbe />);
@@ -1646,9 +1646,16 @@ describe("useControls: the reset of a part's counter", () => {
   let hass: Hass;
   let debug: ReturnType<typeof vi.spyOn>;
   let target: HTMLElement;
-  type Props = { state?: string; epoch?: number; parts?: Part[]; entityId?: string };
-  function PartProbe({ state = 'docked', epoch = 0, parts = FULL, entityId = VACUUM }: Props) {
-    latest = useControls(hass, entityId, state, { state: null, active: false }, t, epoch, [], undefined, parts);
+  type Props = {
+    state?: string;
+    live?: { state: string | null; active: boolean };
+    epoch?: number;
+    parts?: Part[];
+    entityId?: string;
+  };
+  const resting = { state: null, active: false };
+  function PartProbe({ state = 'docked', live = resting, epoch = 0, parts = FULL, entityId = VACUUM }: Props) {
+    latest = useControls(hass, entityId, state, live, t, epoch, [], undefined, parts);
     return null;
   }
   const show = async (props: Props = {}) => {
@@ -1792,8 +1799,8 @@ describe("useControls: the reset of a part's counter", () => {
     expect(latest!.notice).toBeNull();
 
     await reset('filter');
-    // Its share changed, so the next one may go; the late answer is of the past.
-    await again({ entityId: 'vacuum.other', parts: [made('filter', 99), FULL[1]] });
+    // The connection came back, so the next one may go; the late answer is of the past.
+    await again({ entityId: 'vacuum.other', epoch: 1 });
     await reset('main_brush');
     await answer({ code: 'timeout' }, 1);
     expect([latest!.notice, latest!.pendingPart]).toEqual([null, 'main_brush']);
@@ -1802,6 +1809,104 @@ describe("useControls: the reset of a part's counter", () => {
     const timers = vi.getTimerCount();
     await answer({ code: 'ok' }, 2);
     expect(vi.getTimerCount()).toBe(timers);
+  });
+
+  it.each([
+    ['its share ticks', [FULL[0], made('main_brush', 17)]],
+    ['its row is gone for a moment', [FULL[0]]],
+  ])('stays in flight while %s: no second reset goes, and the late notice shows', async (_, parts) => {
+    await show();
+    await reset('main_brush');
+    await again({ parts });
+    expect([latest!.pendingPart, latest!.partSending, latest!.busy]).toEqual(['main_brush', true, true]);
+    await reset('filter');
+    await again({});
+    await reset('main_brush');
+    expect(ws.calls).toHaveLength(1);
+    expect(latest!.partSending).toBe(true);
+    await answer({ code: 'timeout' });
+    expect([latest!.pendingPart, latest!.notice]).toEqual([
+      null,
+      'The robot did not confirm the reset. Check whether the value changed.',
+    ]);
+  });
+
+  it('after an ok waits from the share of that moment, unless the new one came before', async () => {
+    await show();
+    await reset('main_brush');
+    // A tick is not the reset.
+    await again({ parts: [FULL[0], made('main_brush', 17)] });
+    await answer({ code: 'ok' });
+    expect([latest!.pendingPart, latest!.partSending]).toEqual(['main_brush', false]);
+    const renewed = { parts: [FULL[0], made('main_brush', 100)] };
+    await again(renewed);
+    expect(latest!.pendingPart).toBeNull();
+
+    await again({});
+    await reset('main_brush');
+    await again(renewed);
+    expect(latest!.partSending).toBe(true);
+    await answer({ code: 'ok' }, 1);
+    expect([latest!.pendingPart, latest!.busy]).toEqual([null, false]);
+  });
+
+  it.each(['pause', 'end'] as const)('keeps its notice when %s was tapped meanwhile, which stays usable', async (kind) => {
+    const callService = vi.mocked(hass.callService);
+    await show({ state: 'cleaning', live: { state: 'cleaning', active: true } });
+    await reset('main_brush');
+    await press(kind);
+    expect(callService).toHaveBeenCalledTimes(1);
+    expect(latest!.pending.has(kind)).toBe(true);
+    await answer({ code: 'timeout' });
+    expect(latest!.notice).toBe('The robot did not confirm the reset. Check whether the value changed.');
+    // Pause and the way to the dock still wait for their own answer.
+    expect(latest!.pending.has(kind)).toBe(true);
+  });
+
+  it('and a Pause that failed meanwhile each keep their notice, whichever comes first', async () => {
+    const running = { state: 'cleaning', live: { state: 'cleaning', active: true } };
+    const paused = "The vacuum didn't confirm pausing; it may have done it.";
+    const both = `The robot did not confirm the reset. Check whether the value changed. ${paused}`;
+    let refuse: (error: unknown) => void = () => {};
+    vi.mocked(hass.callService).mockImplementation(() => new Promise((_, reject) => (refuse = reject)));
+    const fail = () =>
+      act(async () => {
+        refuse({ message: 'Error while calling pause' });
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    await show(running);
+    await reset('main_brush');
+    await press('pause');
+    await fail();
+    expect(latest!.notice).toBe(paused);
+    await answer({ code: 'timeout' });
+    expect(latest!.notice).toBe(both);
+    // A newer tap takes both away.
+    await reset('main_brush');
+    expect(latest!.notice).toBeNull();
+    await press('pause');
+    await answer({ code: 'timeout' }, 1);
+    await fail();
+    expect(latest!.notice).toBe(both);
+    // So does the next state.
+    await again({ ...running, state: 'paused' });
+    expect(latest!.notice).toBeNull();
+    // A reset that went through leaves Pause its own.
+    await again(running);
+    await reset('main_brush');
+    await press('pause');
+    await fail();
+    await answer({ code: 'ok' }, 2);
+    expect(latest!.notice).toBe(paused);
+  });
+
+  it('says in the log why a tap sent nothing', async () => {
+    await show();
+    await reset('sensor');
+    expect(debug).toHaveBeenLastCalledWith('roborock-dashboard-card: control reset_part: not sent (%s): %s', 'sensor', 'the part is not reported');
+    await reset('filter');
+    await reset('main_brush');
+    expect(debug).toHaveBeenLastCalledWith('roborock-dashboard-card: control reset_part: not sent (%s): %s', 'main_brush', 'another control waits');
   });
 
   it('is dropped when the connection is ready again', async () => {
@@ -1849,7 +1954,7 @@ describe("useControls: one refresh of core's state after a call", () => {
     latest = useControls(hass, entityId, state, live, t, epoch, station, {
       cleaning,
       ...(rooms ? { target: () => ROOMS } : {}),
-    });
+    }, []);
     return null;
   }
   const show = async (props: Props = {}) => {
