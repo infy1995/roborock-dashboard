@@ -61,7 +61,8 @@ def waits(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     """Record the waits instead of waiting."""
     seconds: list[float] = []
     # Only the module: subprocess sleeps too, in wait(timeout), and would be counted.
-    monkeypatch.setattr(install_requirements, "time", SimpleNamespace(sleep=seconds.append))
+    stand_in = SimpleNamespace(sleep=seconds.append)
+    monkeypatch.setattr(install_requirements, "time", stand_in)
     return seconds
 
 

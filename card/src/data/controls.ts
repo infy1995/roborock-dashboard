@@ -482,7 +482,7 @@ export interface SettingsInput {
   /** The actions of the clean that runs; none without them. */
   actions?: readonly CleanAction[];
   /** An End of the card, sent for a vacuum; `refused` where it was not carried out. */
-  ends?: { sent(entityId: string): void; refused(entityId: string): void; unconfirmed?(entityId: string): void };
+  ends?: { sent(entityId: string): void; refused(entityId: string): void };
   /** What Clean cleans, as the user chose it; core's own start without it. */
   target?: () => CleanTarget;
   /**
@@ -1182,9 +1182,8 @@ export function useControls(
       (error: unknown) => {
         const notice = noticeOf(error, pressed as ServiceKind | StationAction, running === true, now.t);
         // A refusal leaves the clean as it was; anything else may have ended it.
-        if (pressed === 'end') {
-          const refused = notice[1] === 'refused' || notice[1] === 'no reason';
-          latest.current.settings.ends?.[refused ? 'refused' : 'unconfirmed']?.(now.entityId);
+        if (pressed === 'end' && (notice[1] === 'refused' || notice[1] === 'no reason')) {
+          latest.current.settings.ends?.refused(now.entityId);
         }
         rejected(mine, notice);
       },

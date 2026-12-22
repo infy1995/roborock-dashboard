@@ -717,11 +717,14 @@ are the rules of the controls, which the pull requests that add them keep; where
   to be over (docked, idle, paused, error); and paused or in an error (there
   Clean too) until the live data is there. It comes back with a push that says
   otherwise: the live data, the way over, a later start or resume in the
-  timeline, or core's next poll closing the clean. The card's own End is
-  forgotten when a push shows no open clean, or a clean that runs again after the
-  state had left cleaning, when it was refused, and at a push 10 s or more after
-  it that shows it did nothing: the robot still cleans, or, after an End that was
-  not confirmed, waits paused and not bound for the dock.
+  timeline, or core's next poll closing the clean. A clean is known to be over by
+  the card's own End or by a task end of the timeline, and neither counts for
+  good: at the first live push 150 s (`CLEAN_OVER_MS`, longer than core's status
+  can be old) or more after the tap, or after the card first saw the task end,
+  that still says the clean is open, it stops counting, in any state. The End is
+  also forgotten when it was refused, when a push shows no open clean, and when a
+  clean runs again after the state had left cleaning. Without a push nothing
+  changes; there is no timer.
 - **Notices.** A refusal, failure, timeout or partial change is a notice in the
   warnings (rule 7) that names what may have happened. It is the only notice:
   a service call asks the frontend for no toast of its own. "This clean can no

@@ -1,9 +1,9 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { deletePhoto, requestObstaclePhoto, updatePhoto } from '../data/client';
-import { awayFromPlace, cleanActions, cleanEnded } from '../data/clean-actions';
+import { CLEAN_OVER_MS, awayFromPlace, cleanActions, taskEnd } from '../data/clean-actions';
 import type { LivePayload } from '../data/types';
-import { PENDING_MS, controlState, mapName, roomShown, useControls, type LastValues } from '../data/controls';
+import { controlState, mapName, roomShown, useControls, type LastValues } from '../data/controls';
 import { useCleanOrder } from '../data/order';
 import { rememberLast, useCleaningRead } from '../data/settings';
 import { recharging, vacuumFacts } from '../data/facts';
@@ -33,6 +33,21 @@ const HISTORY_PAGE = 20;
 /** The most the integration serves. */
 const HISTORY_MAX = 1000;
 
+/** Something that said a clean was over: since when, and the last live push that was judged by it. */
+interface OverMark {
+  at: number;
+  live?: LivePayload;
+}
+
+const FORGOTTEN = 'roborock-dashboard-card: controls: the clean is still open long after %s, which no longer says it is over';
+
+/** Whether this is a new push, `CLEAN_OVER_MS` or later, that still says the clean is open. */
+function outlived(mark: OverMark, live: LivePayload): boolean {
+  const fresh = live !== mark.live;
+  mark.live = live;
+  return fresh && live.clean_open === true && Date.now() - mark.at >= CLEAN_OVER_MS;
+}
+
 /** What a card keeps of its map for as long as its element lives. */
 export interface CardMemory {
   /** The `states` of a time without a connection; see `mapSkipReason`. */
@@ -58,7 +73,9 @@ export interface CardMemory {
    * The vacuums whose clean the card ended, in memory only, until the
    * integration shows that: `left`, once the state was not cleaning since.
    */
-  ended: Map<string, { left: boolean; at: number; unconfirmed?: boolean; live?: LivePayload }>;
+  ended: Map<string, OverMark & { left: boolean }>;
+  /** The task end of the timeline last seen, by vacuum; `old` once it says nothing any more. */
+  finished: Map<string, OverMark & { time: number; old?: boolean }>;
 }
 
 export const newCardMemory = (): CardMemory => ({
@@ -70,6 +87,7 @@ export const newCardMemory = (): CardMemory => ({
   photoChanges: new Map(),
   last: new Map(),
   ended: new Map(),
+  finished: new Map(),
 });
 
 /** States of the vacuum without the settings: none is known, or core cannot reach it. */
@@ -251,23 +269,35 @@ export function Shell(props: {
   useEffect(() => {
     memory.last.set(entityId, rememberLast(memory.last.get(entityId) ?? {}, cleaning));
   }, [cleaning, entityId]);
-  // An End of the card holds until a push shows no open clean, or one that runs
-  // again after the state had left cleaning: core's status comes with a poll.
-  // Nor past a push `PENDING_MS` after it that shows it did nothing: the robot
-  // still cleans, or, where the End was not confirmed, still waits paused.
+  // The clean is known over by an End of the card, or by a task end of the
+  // timeline, though core may still report it open: its status comes with a poll.
+  // Neither counts for good (`outlived`). An End also goes with a push that shows
+  // no open clean, or one that runs again after the state had left cleaning.
   const end = memory.ended.get(entityId);
-  if (end && ready) {
-    const late = ready !== end.live && Date.now() - end.at >= PENDING_MS;
-    end.live = ready;
-    const nothing =
-      props.state === 'cleaning' || (end.unconfirmed === true && props.state === 'paused' && ready.returning !== true);
-    if (ready.clean_open === false || (end.left && props.state === 'cleaning') || (late && nothing)) {
-      memory.ended.delete(entityId);
-    } else if (props.state !== 'cleaning') {
-      end.left = true;
+  const finished = ready ? taskEnd(ready.events) : null;
+  if (ready) {
+    if (end) {
+      const old = outlived(end, ready);
+      if (old) {
+        console.debug(FORGOTTEN, 'the End of the card');
+      }
+      if (old || ready.clean_open === false || (end.left && props.state === 'cleaning')) {
+        memory.ended.delete(entityId);
+      } else if (props.state !== 'cleaning') {
+        end.left = true;
+      }
+    }
+    const seen = memory.finished.get(entityId);
+    if (finished === null || ready.clean_open === false) {
+      memory.finished.delete(entityId);
+    } else if (seen?.time !== finished) {
+      memory.finished.set(entityId, { time: finished, at: Date.now(), live: ready });
+    } else if (outlived(seen, ready) && !seen.old) {
+      seen.old = true;
+      console.debug(FORGOTTEN, 'the task end');
     }
   }
-  const ended = cleanEnded(ready?.events ?? [], memory.ended.has(entityId));
+  const ended = memory.ended.has(entityId) || (finished !== null && !memory.finished.get(entityId)?.old);
   const actions = controlsOn && ready ? cleanActions(props.state, ready, facts.station, ended) : [];
   const liveState = {
     state: ready?.state ?? null,
@@ -321,12 +351,6 @@ export function Shell(props: {
       actions,
       ends: {
         sent: (vacuum) => memory.ended.set(vacuum, { left: false, at: Date.now() }),
-        unconfirmed: (vacuum) => {
-          const mark = memory.ended.get(vacuum);
-          if (mark) {
-            mark.unconfirmed = true;
-          }
-        },
         refused: (vacuum) => memory.ended.delete(vacuum),
       },
       mapChanged: (version) => choice.clear(version),

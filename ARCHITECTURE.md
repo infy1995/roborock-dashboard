@@ -149,7 +149,8 @@ as a button of Clean is, in the same slot of calls.
 
 Which actions a running clean has is worked out from the live payload, core's
 state and the dock's switches (`cleanActions` of `card/src/data/clean-actions.ts`);
-the shell keeps, per vacuum, that the card ended a clean (`cleanEnded`: core's
+the shell keeps, per vacuum, that a clean is over (the card's End, or `taskEnd` of the timeline; either for
+`CLEAN_OVER_MS` only: core's
 status comes with a poll, so it still shows the clean open for a while).
 `useControls` sends them: emptying and washing as calls of the switches, the way
 back and Clean of the whole home as controls that wait as a start does, and a

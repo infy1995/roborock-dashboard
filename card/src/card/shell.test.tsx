@@ -22,7 +22,7 @@ import type { PanelControls } from './panels';
 import { PANELS, type DashboardData, type PanelDef, type PanelProps } from './panels';
 import { MapPicture } from '../ui/map-picture';
 import type { RoomChoice } from '../ui/room-choice';
-import { PENDING_MS } from '../data/controls';
+import { CLEAN_OVER_MS } from '../data/clean-actions';
 import { newCardMemory, Shell } from './shell';
 import { STYLES } from '../styles/styles';
 
@@ -2409,19 +2409,84 @@ describe('a clean that is over though core still reports it open', () => {
     expect(offered().back).toBe(true);
   });
 
-  it.each([
-    ['cleaning', 'cleaning', running, 'pause'],
-    ['paused away from the way', 'paused', { ...running, state: 'paused' }, 'resume'],
-  ])('forgets an End that did nothing, at a push 10 s later that still says %s', async (_, state, live, main) => {
-    const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
+  // What says a clean is over counts for CLEAN_OVER_MS, then until a push still says it is open.
+  const home = { ...running, state: 'charging' };
+  const clock = () => vi.spyOn(Date, 'now').mockReturnValue(1000);
+  const unconfirmed = { message: 'Error while calling return_to_base' };
+  const forgotten = 'roborock-dashboard-card: controls: the clean is still open long after %s, which no longer says it is over';
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+
+  it('keeps Resume off while core is old after an End that was not confirmed and was carried out', async () => {
+    const now = clock();
     const { push, offered, press, callService } = await follow();
-    vi.mocked(callService).mockRejectedValue({ message: 'Error while calling return_to_base' });
+    vi.mocked(callService).mockRejectedValue(unconfirmed);
     await press();
-    now.mockReturnValue(1000 + PENDING_MS);
-    await push(state, { ...live, battery: 40 });
-    expect(offered().main).toBe(main);
-    await push('returning', way);
+    now.mockReturnValue(1000 + 12_000);
+    await push('docked', home);
+    expect(offered().main).toBe('resume (off)');
+    now.mockReturnValue(1000 + CLEAN_OVER_MS - 1);
+    await push('idle', { ...home, battery: 40 });
+    expect(offered().main).toBe('resume (off)');
+    now.mockRestore();
+  });
+
+  it.each([
+    ['idle, not confirmed', 'idle', true],
+    ['docked after a wash, not confirmed', 'docked', true],
+    ['idle, confirmed', 'idle', false],
+    ['paused, confirmed', 'paused', false],
+  ])('gives Resume back after an End that did nothing: %s', async (_, state, lost) => {
+    const now = clock();
+    const { push, offered, press, callService } = await follow();
+    if (lost) {
+      vi.mocked(callService).mockRejectedValue(unconfirmed);
+    }
+    await press();
+    await push(state, home);
+    now.mockReturnValue(1000 + CLEAN_OVER_MS - 1);
+    await push(state, { ...home, battery: 41 });
+    expect(offered().main).toBe('resume (off)');
+    now.mockReturnValue(1000 + CLEAN_OVER_MS);
+    await push(state, { ...home, battery: 42 });
+    expect(offered().main).toBe('resume');
+    expect(console.debug).toHaveBeenCalledWith(forgotten, 'the End of the card');
+    now.mockRestore();
+  });
+
+  it.each(['docked', 'idle', 'paused', 'error'])(
+    'does not let a task end of the timeline hold Resume for good, %s with the clean still open',
+    async (state) => {
+      const now = clock();
+      const { push, offered } = await follow();
+      const over = { ...home, events: [step('clean_start', 1), step('task_end', 14)] };
+      await push(state, over);
+      now.mockReturnValue(1000 + CLEAN_OVER_MS - 1);
+      await push(state, { ...over, battery: 41 });
+      expect(offered().main).toBe('resume (off)');
+      now.mockReturnValue(1000 + CLEAN_OVER_MS);
+      await push(state, { ...over, battery: 42 });
+      await push(state, { ...over, battery: 43 });
+      expect(offered().main).toBe('resume');
+      expect(vi.mocked(console.debug).mock.calls.filter(([format]) => format === forgotten)).toEqual([
+        [forgotten, 'the task end'],
+      ]);
+      now.mockRestore();
+    },
+  );
+
+  it('offers the way back again once a task end is that old, and counts a newer one anew', async () => {
+    const now = clock();
+    const { push, offered } = await follow();
+    const events = [step('clean_start', 1), step('task_end', 14)];
+    await push('returning', { ...way, events });
+    now.mockReturnValue(1000 + CLEAN_OVER_MS);
+    await push('returning', { ...way, events, battery: 41 });
     expect(offered().back).toBe(true);
+    await push('returning', { ...way, events: [...events, step('task_end', 30)] });
+    expect(offered().back).toBe(false);
+    now.mockRestore();
   });
 
   it('offers it after a later start or resume in the timeline', async () => {

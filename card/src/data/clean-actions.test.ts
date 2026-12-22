@@ -1,5 +1,5 @@
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
-import { cleanActions, cleanEnded, type CleanAction } from './clean-actions';
+import { cleanActions, taskEnd, type CleanAction } from './clean-actions';
 import type { StationSwitch } from './facts';
 import type { CleaningPayload, LivePayload, TimelineEvent } from './types';
 
@@ -57,15 +57,13 @@ describe('cleanActions', () => {
     expect(named(cleanActions(vacuum, live(over), switches, false))).toEqual(expected);
   });
 
-  it('offers no way back once the clean ended, by the card or by the timeline', () => {
-    const way = { state: 'returning_home' };
+  it('offers no way back once the clean is known to be over', () => {
+    const way = { state: 'returning_home', returning: true, room_id: null };
     expect(cleanActions('returning', live(way), [], true)).toEqual([]);
-    const ended = live({ ...way, events: [step('clean_start', 1), step('task_end', 2)] });
-    expect(cleanActions('returning', ended, [], false)).toEqual([]);
   });
 });
 
-describe('cleanEnded', () => {
+describe('taskEnd', () => {
   it.each<[string, string[], boolean]>([
     ['no step', [], false],
     ['a clean that runs', ['clean_start'], false],
@@ -76,7 +74,6 @@ describe('cleanEnded', () => {
     ['an end after a resume', ['task_end', 'clean_resume', 'task_end'], true],
   ])('%s', (_, types, expected) => {
     const events = types.map((type, index) => step(type, index));
-    expect(cleanEnded(events, false)).toBe(expected);
-    expect(cleanEnded(events, true)).toBe(true);
+    expect(taskEnd(events) !== null).toBe(expected);
   });
 });

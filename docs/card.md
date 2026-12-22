@@ -169,7 +169,9 @@ Assistant last read of the vacuum and can be seconds old. So the button is off
 where that could do the wrong thing: docked or idle while the vacuum is still
 bound for the dock; right after a clean ended, until Home Assistant shows it
 closed; and, paused or in an error, until the vacuum's live data has arrived. It
-comes back by itself. A notice that a clean can no longer be resumed stays until
+comes back with the vacuum's next update that says otherwise. If the clean is
+still reported unfinished two and a half minutes after it seemed to end (an End
+that did not reach the vacuum), the next update gives the button back. A notice that a clean can no longer be resumed stays until
 your next tap or the next clean.
 
 The Dock section has a button for each action of the dock where the core

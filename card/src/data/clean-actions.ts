@@ -39,27 +39,34 @@ export function awayFromPlace(live: Pick<LivePayload, 'state' | 'returning'>): b
 }
 
 /**
- * Whether the clean is known to be over although core may still report it open
- * (its status comes with a poll, the state is pushed at once): the card ended it,
- * or the last end of a task in the timeline has no start or resume after it.
+ * How long the card's End, or a task end in the timeline, says that a clean core
+ * still reports open is over. Longer than core's status can be old: its
+ * integration polls at most 60 s apart (over the cloud, not cleaning) and keeps
+ * the old status through failed polls for 2 minutes; with the time of a read on
+ * top. After it an open clean is believed: an End may have done nothing, and no
+ * recording shows what a recharge in the middle of a clean writes.
  */
-export function cleanEnded(events: readonly TimelineEvent[], byCard: boolean): boolean {
-  let ended = false;
-  for (const { type } of events) {
+export const CLEAN_OVER_MS = 150_000;
+
+/** The time of the last end of a task in the timeline with no start or resume after it, else null. */
+export function taskEnd(events: readonly TimelineEvent[]): number | null {
+  let end: number | null = null;
+  for (const { type, time } of events) {
     if (type === 'task_end') {
-      ended = true;
+      end = time;
     } else if (type === 'clean_start' || type === 'clean_resume') {
-      ended = false;
+      end = null;
     }
   }
-  return byCard || ended;
+  return end;
 }
 
 /**
  * The actions of the clean that runs, in the order they stand: none without an
  * open clean. While the dock works only the Stop of what it does; on the way to
  * the dock only the way back (none while paused on it, where the main button is
- * that); paused elsewhere only emptying and washing. `ended`: see `cleanEnded`.
+ * that); paused elsewhere only emptying and washing. `ended`: the clean is known
+ * to be over (`CLEAN_OVER_MS`), so there is no way back to it.
  */
 export function cleanActions(
   vacuum: string,
@@ -81,7 +88,7 @@ export function cleanActions(
     return [];
   }
   if (!paused && ON_THE_WAY.has(state)) {
-    return cleanEnded(live.events, ended) ? [] : [{ kind: 'back' }];
+    return ended ? [] : [{ kind: 'back' }];
   }
   if (!paused && vacuum !== 'cleaning') {
     return [];
