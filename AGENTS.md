@@ -116,8 +116,8 @@ state of a board says so (FRONTEND rule 10).
   clean, for rooms of the current map and grid. The robot confirms it after 10
   to 13 s, so the library sends it a second time by itself; we send it once. The
   same order stored twice is the same order, but `failed` may also mean that only
-  that second send was refused (a clean started meanwhile), so the order is read
-  again.
+  that second send was refused (a clean started meanwhile), so the next read
+  asks the robot.
 - No second connection and no account or credentials of our own: reads and
   writes go over the core Roborock integration's objects.
 - No polling timers of our own: work is triggered by core's updates. During a

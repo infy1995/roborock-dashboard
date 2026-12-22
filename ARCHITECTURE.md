@@ -340,7 +340,8 @@ empty order); and at most `MAX_ORDER_ROOMS` (16) rooms of that grid, each once
 over the local connection first, sends it again after its 10 s and the call takes
 10 to 13 s. The slot is held until then. The same order stored twice is the same
 order, but `failed` may also mean that only the library's second send was refused
-(a clean started meanwhile), so the order is not known then and is read again.
+(a clean started meanwhile), so the order is not known then and the next
+read asks the robot.
 It is no cleaning setting (`cleaning` is `False`). Its `describe` logs the count
 of rooms, never which.
 
