@@ -331,7 +331,8 @@ describe('the question before a part counter starts again', () => {
     root = await mount(view(null));
     expect(root.querySelector('button')).toBeNull();
     expect(root.querySelectorAll('li.part')).toHaveLength(4);
-    expect(root.querySelector('li.part.soon .part-left')!.textContent).toBe('18%, replace soon');
+    expect(root.querySelector('li.part.soon .part-left')!.textContent).toBe('18%');
+    expect(root.querySelector('li.part.soon .part-soon')!.textContent).toBe('Replace soon');
     // The part's own icon only, no chevron.
     expect(root.querySelectorAll('li.part:first-child > .icon')).toHaveLength(1);
   });

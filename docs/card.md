@@ -467,9 +467,8 @@ actions (see [Controls](#controls)), and the counter of a part can be reset.
   dock with a cleaning tray, going by the library's description of the dock
   type, the strainer is called "Cleaning tray". A time in a unit the card does not know is shown as Home Assistant words
   it, without a share. Parts stay while the vacuum cleans.
-- A part with 20% or less left turns amber and says so: "18%, replace soon", for
-  the sensors and the strainer or tray "17%, clean soon". In a narrow section
-  the words stand on a line of their own under the hours used.
+- A part with 20% or less left turns amber and says "Replace soon" on a line of
+  its own, the sensors and the strainer or tray "Clean soon".
 - **Resetting a counter.** After you replaced or cleaned a part, tap its row (on
   the dock or during a clean): the card asks "Part replaced? The counter starts
   again, and this cannot be undone." with "Reset the counter" and "Cancel"

@@ -143,23 +143,25 @@ describe('PartRow', () => {
   });
 
   it.each([
-    ['filter', 'replace soon', 'wymień wkrótce', 'Replace soon', 'Wymień wkrótce'],
-    ['main_brush', 'replace soon', 'wymień wkrótce', 'Replace soon', 'Wymień wkrótce'],
-    ['side_brush', 'replace soon', 'wymień wkrótce', 'Replace soon', 'Wymień wkrótce'],
-    ['dock_brush', 'replace soon', 'wymień wkrótce', 'Replace soon', 'Wymień wkrótce'],
-    ['sensor', 'clean soon', 'wyczyść wkrótce', 'Clean soon', 'Wyczyść wkrótce'],
-    ['strainer', 'clean soon', 'wyczyść wkrótce', 'Clean soon', 'Wyczyść wkrótce'],
-  ] as const)('says that a %s with little left is due soon: %s', async (key, english, polish, line, polishLine) => {
+    ['filter', 'Replace soon', 'Wymień wkrótce'],
+    ['main_brush', 'Replace soon', 'Wymień wkrótce'],
+    ['side_brush', 'Replace soon', 'Wymień wkrótce'],
+    ['dock_brush', 'Replace soon', 'Wymień wkrótce'],
+    ['sensor', 'Clean soon', 'Wyczyść wkrótce'],
+    ['strainer', 'Clean soon', 'Wyczyść wkrótce'],
+  ] as const)('says that a %s with little left is due soon: %s', async (key, english, polish) => {
     const soon = { key, percent: 18, left: 0.18, soon: true };
     const root = await show(soon);
     expect(root.querySelector('.part')!.className).toBe('part soon');
-    // Beside the name, and for a narrow section the share alone with a line under the hours.
-    expect(texts(root, '.part-left')).toEqual([`18%, ${english}`, '18%']);
-    expect(texts(root, '.part-text > span')).toEqual([expect.any(String), 'used 42 h of 150 h', line]);
-    expect(root.querySelector('.part-soon-line')!.textContent).toBe(line);
+    // The share alone at the right, the words on a line of their own under the hours; each once.
+    expect(texts(root, '.part-left')).toEqual(['18%']);
+    expect(texts(root, '.part-text > span')).toEqual([expect.any(String), 'used 42 h of 150 h', english]);
     const own = await show(soon, pl);
-    expect(texts(own, '.part-left')).toEqual([`18%, ${polish}`, '18%']);
-    expect(own.querySelector('.part-soon-line')!.textContent).toBe(polishLine);
+    expect(texts(own, '.part-left')).toEqual(['18%']);
+    expect(texts(own, '.part-soon')).toEqual([polish]);
+    // The dock's parts have no hours: the words follow the name.
+    const uses = await show({ ...soon, used: null });
+    expect(texts(uses, '.part-text > span')).toEqual([expect.any(String), english]);
   });
 
   it('says nothing more of a part that is not due soon', async () => {
@@ -167,7 +169,7 @@ describe('PartRow', () => {
       const root = await show(value);
       expect(root.querySelector('.part')!.classList.contains('soon')).toBe(false);
       expect(root.querySelectorAll('.part-left')).toHaveLength(1);
-      expect(root.querySelector('.part-soon-line')).toBeNull();
+      expect(root.querySelector('.part-soon')).toBeNull();
     }
   });
 

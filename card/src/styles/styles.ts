@@ -1654,30 +1654,13 @@ button.part > .icon:last-of-type {
   color: var(--disabled-text-color, var(--secondary-text-color));
 }
 /* A part that is due, or soon: its icon and the words in the warning colour. */
-.part:is(.due, .soon) > .icon:first-child, .part.soon > .part-left, .part-soon-line {
+.part:is(.due, .soon) > .icon:first-child, .part.soon > .part-left, .part-soon {
   color: var(--rr-warning-ink);
 }
-/* What a part due soon says beside its share would crowd the name in a Parts
-   section under 320px (288px inside its padding): there it stands on a line of
-   its own under the hours used, and the share alone at the right. */
-.parts ul {
-  container: parts / inline-size;
-}
-.part-soon-line {
-  display: none;
+/* What a part due soon says: a line of its own under the hours used. */
+.part-soon {
   font-size: 12px;
   line-height: 18px;
-}
-.part-left.part-left-short {
-  display: none;
-}
-@container parts (width < 288px) {
-  .part.soon > .part-left {
-    display: none;
-  }
-  .part-soon-line, .part.soon > .part-left-short {
-    display: block;
-  }
 }
 /* The name with the hours used of its life below, small and quiet; the share
    left at the right whatever the name does. */

@@ -176,11 +176,11 @@ does today.
   Passes, Error), the tiles in one row and the rows in two columns under the map
   of three columns, 2×2 and one column elsewhere.
 - A part with 20% or less left, and more than none, is due soon (`soon` of
-  `data/facts.ts`): its icon, value and bar turn amber and the value says so
-  ("18%, replace soon"; the sensors and the strainer or tray "17%, clean soon").
-  In a Parts section under 320px the value is the percent alone and the words
-  stand on a 12px line under the hours used. At none left it says "Replace" or
-  "Clean". These words stay with `controls: false`.
+  `data/facts.ts`): its icon, percent and bar turn amber, the percent stands
+  alone at the right, and an amber 12px line of its own says "Replace soon" (the
+  sensors and the strainer or tray "Clean soon"), under the hours used or right
+  under the name of a part without them. One form at every width. At none left
+  it says "Replace" or "Clean". These words stay with `controls: false`.
 - The days of a list (`DayGroups` of `ui/blocks.tsx`, History's cleans and
   Photos' tiles) are groups under a quiet 12px label in the secondary colour (a
   group label, not a heading), with a divider above every day but the first.

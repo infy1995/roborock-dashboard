@@ -148,8 +148,7 @@ export const isCleaned = (part: PartKey) => part === 'sensor' || part === 'strai
  * name with the hours used of its life below, the share left (or that it is due)
  * on the right, then the bar. In a unit that is not one of a time, Home
  * Assistant's words of the time left instead. A part with little left says so
- * beside the share, in a narrow section on a line of its own (styles.ts shows
- * the one or the other). With `onToggle` the row is a button that opens and
+ * on a line of its own under the hours used, or under the name without them. With `onToggle` the row is a button that opens and
  * closes what stands under it (`children`), with a chevron; without, it only
  * tells.
  */
@@ -181,12 +180,11 @@ export function PartRow({
   children?: ComponentChildren;
 }) {
   const cleaned = isCleaned(part.key);
-  const share = part.percent === null ? null : formatPercent(part.percent);
   const left = part.overdue
     ? t(cleaned ? 'part.clean' : 'part.replace')
-    : part.soon && share !== null
-      ? t(cleaned ? 'part.clean_soon' : 'part.replace_soon', { percent: share })
-      : share;
+    : part.percent === null
+      ? null
+      : formatPercent(part.percent);
   const detail =
     part.used !== null
       ? t('part.used_of', {
@@ -203,20 +201,9 @@ export function PartRow({
       <span class="part-text">
         <span class="part-name">{t(tray && part.key === 'strainer' ? 'part.tray' : PART_NAMES[part.key])}</span>
         {detail !== null && <span class="part-used">{detail}</span>}
-        {part.soon && (
-          <span class="part-soon-line">{t(cleaned ? 'part.clean_soon_line' : 'part.replace_soon_line')}</span>
-        )}
+        {part.soon && <span class="part-soon">{t(cleaned ? 'part.clean_soon' : 'part.replace_soon')}</span>}
       </span>
-      {left !== null && (
-        <span class={part.overdue ? 'part-left replace' : 'part-left'}>
-          {left}
-        </span>
-      )}
-      {part.soon && (
-        <span class="part-left part-left-short">
-          {share}
-        </span>
-      )}
+      {left !== null && <span class={part.overdue ? 'part-left replace' : 'part-left'}>{left}</span>}
       {onToggle && (waiting ? <Spinner size={20} /> : <Icon name={expanded ? 'collapse' : 'next'} size={20} />)}
       {part.left !== null && (
         <span class="part-bar" aria-hidden="true" style={{ '--left': String(part.left) }} />

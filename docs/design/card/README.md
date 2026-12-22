@@ -174,14 +174,13 @@ to compare with (a made board, compared by hand once the card has them):
 
 - `now-parts-states-wide`: the Parts section. A part whose counter can be reset
   is a button that ends in a chevron (also while a clean runs); a part at 20% or
-  less, above 0, turns amber: the icon, the bar and the value "18%, replace soon"
-  (sensors and the tray: "15%, clean soon"); at 0 the value stays "Replace" or
-  "Clean". A tap opens the question on a tile under the row (one row at a time),
-  with "Reset the counter" and "Cancel"; sending shows the ring in the first pill
-  and dims the second; no answer closes the row and puts the notice in the
-  warnings; `controls: false` draws plain rows. In a section narrower than about
-  320 px the words "replace soon" and "clean soon" would crowd the name and its
-  detail line, so there they move to a line of their own under the detail line.
+  less, above 0, turns amber: the icon, the bar, the percent alone at the right
+  and the words "Replace soon" (sensors and the tray: "Clean soon") on a line of
+  their own under the hours used, or right under the name without them, at every
+  width; at 0 the value stays "Replace" or "Clean". A tap opens the question on a
+  tile under the row (one row at a time), with "Reset the counter" and "Cancel";
+  sending shows the ring in the first pill and dims the second; no answer closes
+  the row and puts the notice in the warnings; `controls: false` draws plain rows.
 - `now-routines-find-wide`: the Routines section (a pill with a play glyph per
   routine, the pills wrap and a long name wraps in its pill; dimmed while Clean is
   disabled; the ring while a tap is sent; no section without routines, with a
