@@ -28,7 +28,8 @@ state of a board says so (FRONTEND rule 10).
 
 - The integration changes something on a vacuum only on a signed-in user's
   request (the card's `roborock_dashboard/control`), and only through the
-  allowlist of `control.py` (settings, passes, rooms, zones, a part's counter):
+  allowlist of `control.py` (settings, passes, rooms, zones, a part's counter, the
+  order of the rooms):
   never on an update, a timer, a reconnect, a reload or a retry, one control at a time per
   vacuum, and with one read-back after success, also a partial one (the first
   of two or three commands went through). Any signed-in client can send the request, so the integration checks the robot's state itself and does not
@@ -41,7 +42,8 @@ state of a board says so (FRONTEND rule 10).
   switches (`dust_emptying`, `mop_washing`, `mop_drying`) on a user's tap, and
   nothing else of core that writes. About 5 s after a call of either path went
   through (a button, a routine, a station action, rooms or zones, also a partial
-  answer of them, not a setting, a part's counter or Find the robot),
+  answer of them, not a setting, a part's counter, the order of the rooms or
+  Find the robot),
   while that call still waits for core's state, the card may send
   `roborock_dashboard/refresh` once, from a timer of the card; the integration
   then runs core's own refresh of the vacuum (`async_refresh`), at most one per
@@ -85,7 +87,15 @@ state of a board says so (FRONTEND rule 10).
   which drops such a push and reads the status back about 1 s later; until
   then our layer only drops that level for display, without a read: the card
   shows the water seen before, or no water row when none was seen or it was
-  off). Writes are only the
+  off). The cleaning order of the rooms (`get_clean_sequence`) is read when the
+  card shows Rooms or Order and when the rooms of the map change while it does,
+  on a robot that keeps one: on a client's request only, no timer, in the control
+  slot, at most one per vacuum every 10 s from its end, answered or not (within them the
+  answer comes from memory; only after an order of ours that did not go through,
+  or whose map or rooms changed meanwhile, may the next read go sooner). It is
+  kept in memory only, with the map and the version of its rooms it was read or
+  stored for, and never given for another; a read that failed is told as failed,
+  never as no order. Writes are only the
   allowlisted commands of `control.py`, each pinned with its builder in
   `tests/integration/test_control.py` and `tests/sim/commands.py`. A new write
   command or a new action needs the owner's yes on its row and its
@@ -100,7 +110,14 @@ state of a board says so (FRONTEND rule 10).
   mop sends only `app_set_clean_sequence_type`; rooms with `app_segment_clean`
   and zones with `app_zoned_clean`; `reset_consumable` with one part's field,
   on a user's tap confirmed in the card, only for a part whose counter core
-  gives, without a check of the robot's state (as the app).
+  gives, without a check of the robot's state (as the app);
+  `set_clean_sequence` with the room ids in their order (`[]` clears it), only
+  on a robot with feature 123 that waits idle or on its dock without an open
+  clean, for rooms of the current map and grid. The robot confirms it after 10
+  to 13 s, so the library sends it a second time by itself; we send it once. The
+  same order stored twice is the same order, but `failed` may also mean that only
+  that second send was refused (a clean started meanwhile), so the next read
+  asks the robot.
 - No second connection and no account or credentials of our own: reads and
   writes go over the core Roborock integration's objects.
 - No polling timers of our own: work is triggered by core's updates. During a

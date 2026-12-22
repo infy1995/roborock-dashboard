@@ -198,6 +198,8 @@ class SimulatedVacuum(V1VacuumSimulator):
         self.clean_task: RoborockInCleaning | None = None
         # The map as it is now: the house, the path so far and the robot.
         self.map_state = MapState()
+        # The cleaning order of the rooms the robot keeps; empty: none.
+        self.clean_sequence: list[int] = []
         # The live timeline: of the clean under way, or of the last one until
         # the next starts (raw events, as `get_rt_clean_detail` pages them).
         self.live_begin: int | None = None
@@ -309,7 +311,14 @@ class SimulatedVacuum(V1VacuumSimulator):
             # sent at all is `check_received`'s question (tests/sim/commands.py).
             "app_segment_clean": lambda params: ["ok"],
             "app_zoned_clean": lambda params: ["ok"],
+            # The cleaning order of the rooms, kept as it was sent.
+            "set_clean_sequence": self._set_clean_sequence,
+            "get_clean_sequence": lambda params: list(self.clean_sequence),
         }
+
+    def _set_clean_sequence(self, params: list[int]) -> list[str]:
+        self.clean_sequence = list(params)
+        return ["ok"]
 
     def _clean_record(self, params: Any) -> Any:
         """Answer a record the robot keeps (a one-item list), else refuse."""

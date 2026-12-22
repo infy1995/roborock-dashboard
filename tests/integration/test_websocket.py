@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.roborock_dashboard.live import LiveClean
+from custom_components.roborock_dashboard.live import ActionFeatures, LiveClean
 from custom_components.roborock_dashboard.manager import VacuumManager
 from custom_components.roborock_dashboard.parsing import (
     CleanTimeline,
@@ -65,6 +65,7 @@ KEYS = {
     "unknown_errors",
     "dock_tray",
     "back_type",
+    "control_features",
     "events",
     "cleaning",
 }
@@ -275,6 +276,7 @@ async def test_payload_of_an_empty_clean() -> None:
         "unknown_errors": [],
         "dock_tray": False,
         "back_type": None,
+        "control_features": {"order": False, "skip": False, "add_area": False},
         "events": [],
         "cleaning": None,
     }
@@ -628,6 +630,8 @@ async def test_live_websocket_fixtures_match_manager_payload(
             ),
         ],
     )
+    # A robot that keeps an order of the rooms.
+    manager.live.control_features = ActionFeatures(order=True)
     # A Saros 10R in vac then mop, whose settings may be changed.
     vac_then_mop = get_cleaning_settings(
         SAROS_10R,

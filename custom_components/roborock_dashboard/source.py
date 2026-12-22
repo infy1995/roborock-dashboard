@@ -129,12 +129,15 @@ class ControlFeatures:
     ``is_exact_custom_mode_supported``: the library's field of that name (bit 47
     of the new feature string); on such a robot the app cleans rooms in custom
     mode with each room's own settings, by a command not on the allowlist.
+    ``is_order_clean_supported``: the library's field of that name (robot
+    feature 123): the robot keeps a cleaning order of the rooms.
     """
 
     segment_clean_options: bool
     clean_modes: CleanModeFeatures
     model: str | None
     is_exact_custom_mode_supported: bool = False
+    is_order_clean_supported: bool = False
 
 
 # Robot features (the app's ``isSupportFeature``), listed in ``feature_info``.
@@ -410,6 +413,15 @@ class CleanDataSource(Protocol):
         ``seq_type`` and the suction, water, route and passes of one answer;
         ``None`` where it has none. Read-only; raises ``RobotTimeout`` without
         an answer and the library's error otherwise.
+        """
+        ...
+
+    async def clean_order(self) -> list[int]:
+        """Read the cleaning order of the rooms, ``get_clean_sequence``: room ids.
+
+        Of the robot's current map; empty when none is stored. Read-only;
+        raises ``RobotTimeout`` without an answer, ``ValueError`` for an answer
+        that is no flat list of integers, and the library's error otherwise.
         """
         ...
 
@@ -936,6 +948,10 @@ class RawCommandSource:
                 features, "is_exact_custom_mode_supported", False
             )
             is True,
+            is_order_clean_supported=getattr(
+                features, "is_order_clean_supported", False
+            )
+            is True,
         )
 
     async def clean_status(self) -> CleanStatus:
@@ -943,6 +959,18 @@ class RawCommandSource:
         with _timeouts_told_apart(RobotTimeout, "status"):
             response: object = await self._api.command.send(RoborockCommand.GET_STATUS)
         return parse_clean_status(response)
+
+    async def clean_order(self) -> list[int]:
+        with _timeouts_told_apart(RobotTimeout, "cleaning order"):
+            response: object = await self._api.command.send(
+                RoborockCommand.GET_CLEAN_SEQUENCE
+            )
+        if not isinstance(response, list) or any(
+            type(item) is not int for item in response
+        ):
+            # Nothing of the answer in the message.
+            raise ValueError("no list of rooms")
+        return list(response)
 
     async def async_send(
         self, command: str, params: list[Any] | dict[str, Any]

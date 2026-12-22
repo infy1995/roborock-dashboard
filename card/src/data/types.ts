@@ -65,6 +65,11 @@ export interface LivePayload {
   /** Why the robot goes to its dock: 1 wash, 4 empty, 5 charge; any other value, such as 0 or -1, gives no reason the card names. Missing in an older integration: null. */
   back_type?: number | null;
   /**
+   * Which actions this robot has: a cleaning order of the rooms, and `skip` and
+   * `add_area`, which are false for now. Missing in an older integration: none.
+   */
+  control_features?: { order: boolean; skip: boolean; add_area: boolean };
+  /**
    * The cleaning settings as the Roborock app offers them; null until core
    * reports the robot's suction. Missing in an older integration.
    */

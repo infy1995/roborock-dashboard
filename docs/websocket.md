@@ -13,9 +13,12 @@ for a photo and, with saving on, saves it, and `record_map` may ask the robot
 for the map of a past clean and, with "Keep maps of past cleans" on, keeps it.
 [`control`](#roborock_dashboardcontrol) is the direct websocket control path; it
 may change only what its allowlist holds: the cleaning settings and passes, a
-clean of chosen rooms, a clean of drawn zones and the reset of a part's counter.
+clean of chosen rooms, a clean of drawn zones, the reset of a part's counter and
+the cleaning order of the rooms.
 [`read_cleaning`](#roborock_dashboardread_cleaning) asks the robot only for its
-cleaning sequence, which it reads and changes nothing.
+cleaning sequence, which it reads and changes nothing, and
+[`clean_order`](#roborock_dashboardclean_order) only for its cleaning order of
+the rooms.
 [`refresh`](#roborock_dashboardrefresh) asks core to read the vacuum once more:
 it sends no command, and is only run while core holds every map of the robot, so
 that the read cannot switch the maps.
@@ -33,8 +36,9 @@ that the read cannot switch the maps.
 | [`roborock_dashboard/photo_update`](#roborock_dashboardphoto_update) | Nothing; it stars or unstars a photo (adds it to favorites or removes it). |
 | [`roborock_dashboard/photo_delete`](#roborock_dashboardphoto_delete) | Nothing; it deletes a photo. |
 | [`roborock_dashboard/obstacle_photo`](#roborock_dashboardobstacle_photo) | A link to the photo of an obstacle on the map. |
-| [`roborock_dashboard/control`](#roborock_dashboardcontrol) | The answer to a control of the vacuum: a cleaning setting or the passes, a clean of rooms or zones, the reset of a part's counter. |
+| [`roborock_dashboard/control`](#roborock_dashboardcontrol) | The answer to a control of the vacuum: a cleaning setting or the passes, a clean of rooms or zones, the reset of a part's counter, the order of the rooms. |
 | [`roborock_dashboard/read_cleaning`](#roborock_dashboardread_cleaning) | The cleaning settings, once the robot's cleaning sequence is read. |
+| [`roborock_dashboard/clean_order`](#roborock_dashboardclean_order) | The cleaning order of the rooms of the current map. |
 | [`roborock_dashboard/map_rooms`](#roborock_dashboardmap_rooms) | The room of each cell of the current map and the frame of its picture. |
 | [`roborock_dashboard/refresh`](#roborock_dashboardrefresh) | A code only; it has core read the vacuum once more. |
 
@@ -90,6 +94,7 @@ request of this vacuum finds that the library cannot ask for photos (for
 | `unknown_errors` | list of strings | Whose current error has a code the library does not know: `vacuum`, `dock`, both or none (empty). Core's error sensors read `unknown` then, as they do before the first status, when this list is empty. |
 | `dock_tray` | boolean | Whether the dock has a cleaning tray (the library's features of the dock; false until it knows the dock). The card names the dock strainer a cleaning tray then. Missing in an older integration: false. |
 | `back_type` | integer or null | Why the robot goes to its dock, from core's status: 1 wash, 4 empty, 5 charge; any other value, such as 0 or -1, gives no reason the card names; null when not reported. It comes with core's polls. The step `return_to_self_clean` of `events` says the same sooner, in field 512. Missing in an older integration: null. |
+| `control_features` | object | Which actions the robot has, by the library's features, each a boolean: `order`, a cleaning order of the rooms ([`clean_order`](#roborock_dashboardclean_order) and the control [`order`](#order)); `skip` and `add_area`, always false for now. Missing in an older integration: none of them. |
 | `events` | list | The steps of the timeline, in the order the robot sends them. |
 | `cleaning` | object or null | The cleaning settings as the Roborock app offers them, see [below](#cleaning-settings); null until core reports the robot's suction. |
 
@@ -565,14 +570,14 @@ log lines.
 {"id": 10, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "rooms", "map": 0, "map_rooms_version": "208732d03d5584ab", "segments": [17, 16], "repeat": 1}
 ```
 
-A user's control of the vacuum: settings, passes, rooms, zones and the reset of
-a part's counter. Start, pause,
+A user's control of the vacuum: settings, passes, rooms, zones, the reset of
+a part's counter and the order of the rooms. Start, pause,
 resume, the way to the dock, the station's actions, Find the robot and the
 app's routines are not here: the card calls the core Roborock integration's own
 services and buttons for them. The integration
 checks each control itself against its allowlist, as any signed-in client can
 send one, and sends only the robot commands of the allowlist's row. The
-allowlist holds `set_setting`, `rooms`, `zones` and `reset_part`.
+allowlist holds `set_setting`, `rooms`, `zones`, `reset_part` and `order`.
 
 | `action` | Its other fields |
 | --- | --- |
@@ -580,6 +585,7 @@ allowlist holds `set_setting`, `rooms`, `zones` and `reset_part`.
 | `rooms` | `map`: the map flag, an integer from 0 to 62 (63 is the robot's "no map"); `map_rooms_version`: the `version` of the [`map_rooms`](#roborock_dashboardmap_rooms) the rooms were chosen on, 16 lowercase hexadecimal digits; `segments`: 1 to 32 room ids, each from 1 to 32, each once, as chosen (tap order, as the app sends them); `repeat`: the passes, 1 to 3. |
 | `zones` | `map` and `map_rooms_version`: as for `rooms` (the grid and frame the zones were drawn on); `zones`: 1 to 5 zones, each `[x1, y1, x2, y2]` as fractions from 0 to 1 of the map's picture; `repeat`: as for `rooms`. |
 | `reset_part` | `part`: `filter`, `main_brush`, `side_brush`, `sensor`, `strainer` or `dock_brush`. |
+| `order` | `map` and `map_rooms_version`: as for `rooms`; `segments`: 0 to 16 room ids, each from 1 to 32, each once, in their order; none clears the order. |
 
 A field of another action, or one out of these bounds, is `invalid_format`.
 The schema does not judge a zone's geometry: the order of its corners, its size
@@ -751,6 +757,32 @@ integration gives no counter of that part. The robot's state is not checked, as
 in the app: it goes also during a clean or in an error. The new value comes
 with core's sensors of the part, not in this answer.
 
+### `order`
+
+```json
+{"id": 15, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "order", "map": 0, "map_rooms_version": "208732d03d5584ab", "segments": [2, 1, 3]}
+```
+
+Stores the order in which the robot cleans the rooms of the current map, as the
+Roborock app does (compared with the app plugin): the robot gets
+`set_clean_sequence` with the ids, and keeps the order for the cleans to come. An
+empty list clears it. The robot is slow to confirm: the answer takes 10 to 13
+seconds, and another control meanwhile is `busy`.
+
+It is `refused`, and sends nothing, with one of these reasons, the first that
+applies:
+
+| `reason` | When |
+| --- | --- |
+| `not_offered` | The robot keeps no order (`control_features.order` of the [live payload](#live-payload) is false). |
+| `robot_busy` | As for `rooms`, except that a missing suction does not matter: the robot is not idle or on its dock, a clean is open or was just started, or it is being located. |
+| `map_changed` | As for `rooms`, also for an empty list. |
+| `not_offered` | A room is not on the map, there more than once, or there are more than 16. |
+
+A robot that refuses the order itself is `failed`, also when it took the order and
+refused only the library's second send of it (a clean started meanwhile). After `timeout` or `failed` ask
+[`clean_order`](#roborock_dashboardclean_order) for what the robot holds.
+
 ### Answers
 
 Every answer is a result with a `code`, also a refusal, so that it needs no
@@ -764,7 +796,7 @@ message:
 | --- | --- |
 | `ok` | All the commands of the control went through. Core is asked to read the vacuum again, once. |
 | `not_allowed` | The action is not in the allowlist, or its row built no command it may send (a mistake of the row). Nothing was sent. |
-| `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small` or `outside_map` (those of [`set_setting`](#set_setting), [`rooms`](#rooms), [`zones`](#zones) and [`reset_part`](#reset_part) above). Nothing was sent. |
+| `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small` or `outside_map` (those of [`set_setting`](#set_setting), [`rooms`](#rooms), [`zones`](#zones), [`reset_part`](#reset_part) and [`order`](#order) above). Nothing was sent. |
 | `busy` | Another control of this vacuum is in flight, a read of the integration (a live timeline read, core's refresh after dock work, the refresh of the map after a clean, a photo, a past map or a record asked on demand) was still in flight after 5 seconds (these include the wait after the last control, below), or the control needs the cleaning sequence, which was asked less than 10 seconds ago and is not known (no answer, none in it, or a sequence command that did not go through). Nothing was sent. |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited, and while it read the cleaning sequence), the robot's features or its cleaning sequence cannot be read, or the integration is stopping or failed before anything was sent. |
 | `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent: it may have been carried out. It is not sent again. |
@@ -822,6 +854,38 @@ live subscribers.
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed, its features cannot be read, or the integration is stopping. |
 | `timeout` | The robot did not answer. |
 | `failed` | The robot answered with an error, or the request failed. |
+
+## `roborock_dashboard/clean_order`
+
+```json
+{"id": 16, "type": "roborock_dashboard/clean_order", "entity_id": "vacuum.my_vacuum"}
+```
+
+Asks for the order in which the robot cleans the rooms of the current map. One
+`get_clean_sequence` (read-only) goes to the robot, unless the order was read in
+the last 10 seconds (from the end of that read), answered or not, or stored by the control [`order`](#order)
+in them: then the answer comes from memory. It waits for a request of the
+integration in flight, like a control, but abandons none and is not counted in
+the 2 seconds between controls. Nothing is read without a request, and nothing is
+kept through a reload. The integration does not push the order.
+
+```json
+{"code": "ok", "map": 0, "segments": [2, 1, 3]}
+```
+
+`map` and `segments` come only with `ok`: the map flag the order belongs to, and
+its room ids, without those that are no room of the map. An empty list means that
+the robot itself stores no order; every other code means that the order is not
+known.
+
+| `code` | When |
+| --- | --- |
+| `ok` | The order was read, or is known from the last 10 seconds for this map and this version of its rooms. |
+| `unsupported` | The robot keeps no order. Nothing was asked. |
+| `busy` | A control or another read of the vacuum was in flight, or a request of the integration still was after 5 seconds; or the robot was asked less than 10 seconds ago and gave no order for the map and rooms as they are now. Nothing was asked. |
+| `timeout` | The robot did not answer. |
+| `failed` | The robot answered with an error or with no list of rooms, or the request failed. |
+| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed, its features cannot be read, there are no rooms of the current map (see [`map_rooms`](#roborock_dashboardmap_rooms)), the map or its rooms changed during the read, the robot's order names rooms but none of the current map, or the integration is stopping. |
 
 ## `roborock_dashboard/refresh`
 
@@ -900,7 +964,7 @@ current map, or core holds none), and for bytes that are no usable map.
 
 `record_map` has its own [codes](#roborock_dashboardrecord_map): it answers
 `unavailable` for a vacuum that is not loaded, like `obstacle_photo`,
-`photo_update` and `photo_delete`. `map_rooms` answers `null` for what it cannot give and `not_found` for an unknown vacuum. `control`, `read_cleaning` and `refresh` answer with a
+`photo_update` and `photo_delete`. `map_rooms` answers `null` for what it cannot give and `not_found` for an unknown vacuum. `control`, `read_cleaning`, `clean_order` and `refresh` answer with a
 result for every outcome, also for a vacuum that is not loaded; only
 `invalid_format` is an error of them.
 

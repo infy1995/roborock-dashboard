@@ -137,7 +137,7 @@ def later(setup: Setup) -> None:
 
 def test_the_allowlist() -> None:
     """The rows allowed so far; each row comes with its own pull request."""
-    assert sorted(COMMANDS) == ["reset_part", "rooms", "set_setting", "zones"]
+    assert sorted(COMMANDS) == ["order", "reset_part", "rooms", "set_setting", "zones"]
     assert all(action == rule.action for action, rule in COMMANDS.items())
     assert isinstance(COMMANDS, MappingProxyType)
     # The robot commands the rows may send, and so the writes of ours the
@@ -150,6 +150,7 @@ def test_the_allowlist() -> None:
         "reset_consumable",
         "set_clean_motor_mode",
         "set_clean_repeat_times",
+        "set_clean_sequence",
         "set_custom_mode",
         "set_mop_mode",
         "set_water_box_custom_mode",
@@ -1347,6 +1348,7 @@ def test_the_source_reads_the_features_of_the_controls() -> None:
             **flags,
             feature_info=[111, 114, 118],
             is_exact_custom_mode_supported=True,
+            is_order_clean_supported=True,
         ),
         "roborock.x.a144",
     )
@@ -1358,6 +1360,7 @@ def test_the_source_reads_the_features_of_the_controls() -> None:
         ),
         model="roborock.x.a144",
         is_exact_custom_mode_supported=True,
+        is_order_clean_supported=True,
     )
 
 
@@ -1402,6 +1405,7 @@ def test_the_model_lists_decide_the_custom_and_the_gentle_mode(
             "is_shake_mop_set_supported": 1,
             "is_clean_count_setting_supported": "yes",
             "is_exact_custom_mode_supported": 1,
+            "is_order_clean_supported": 1,
             "feature_info": "114,118",
         },
         {"feature_info": [True, 114.0, "118"]},

@@ -735,6 +735,7 @@
       "unknown_errors": [],
       "dock_tray": false,
       "back_type": -1,
+      "control_features": {"order": true, "skip": false, "add_area": false},
       "events": [
        {"time": 1796667720, "type": "clean_start", "raw_type": 25, "values": {"8": 0}},
        {"time": 1796667720, "type": "clean_start", "raw_type": 25, "values": {"251": 2, "252": 1, "3": 4, "4": 2, "5": 1}},
@@ -1086,6 +1087,7 @@
       "unknown_errors": [],
       "dock_tray": false,
       "back_type": -1,
+      "control_features": {"order": true, "skip": false, "add_area": false},
       "events": [
        {"time": 1796667720, "type": "clean_start", "raw_type": 25, "values": {"8": 0}},
        {"time": 1796667720, "type": "clean_start", "raw_type": 25, "values": {"251": 2, "252": 1, "3": 4, "4": 2, "5": 1}},

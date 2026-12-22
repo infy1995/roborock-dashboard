@@ -18,6 +18,19 @@ from .parsing import (
 from .parsing.clean_modes import CleaningSettings
 
 
+@dataclass(frozen=True)
+class ActionFeatures:
+    """Which actions of the card this robot has; no request.
+
+    ``order``: it keeps a cleaning order of the rooms. ``skip`` and
+    ``add_area``: none is offered yet.
+    """
+
+    order: bool = False
+    skip: bool = False
+    add_area: bool = False
+
+
 @dataclass
 class LiveClean:
     """What is known about the clean in progress (or the last one)."""
@@ -56,6 +69,8 @@ class LiveClean:
     # 5 charge; any other value, such as 0 or -1, gives no reason the card
     # names); ``None`` when not reported.
     back_type: int | None = None
+    # The actions this robot has, from the library's features.
+    control_features: ActionFeatures = ActionFeatures()
     # The cleaning settings as the card shows them, once core read the status.
     cleaning: CleaningSettings | None = None
 

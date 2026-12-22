@@ -108,6 +108,8 @@ CONTROL_SPACING_SECONDS = 2
 # The highest room id a map has (the app's limit of rooms on a map); a room
 # clean names each room once, so at most this many.
 MAX_ROOM_ID = 32
+# The most rooms a cleaning order names.
+MAX_ORDER_ROOMS = 16
 # The app sends at most five zones at once.
 MAX_ZONES = 5
 # The smallest side of a zone the integration sends, in mm after rounding to
@@ -118,6 +120,9 @@ MIN_ZONE_MM = 500
 # control reads it again after this, and the card's read is not sent again
 # within it.
 SEQUENCE_FRESH_SECONDS = 10
+# How long a read of the cleaning order of the rooms counts as current: within
+# it a client is answered from memory, and the robot is not asked again.
+ORDER_FRESH_SECONDS = 10
 # The least time between two refreshes of core's state that a client asks for
 # (`roborock_dashboard/refresh`), per vacuum, answered or not.
 STATE_REFRESH_SPACING_SECONDS = 10

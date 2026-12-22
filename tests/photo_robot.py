@@ -93,6 +93,8 @@ class Robot:
         self.sequence: int | None = 0
         self.core_status: object = None
         self.status_values: dict[str, int | None] | None = None
+        # The cleaning order of the rooms the robot keeps.
+        self.order: list[int] = []
 
     def record_ids(self) -> list[int]:
         return sorted(self.ids, reverse=True)
@@ -174,6 +176,9 @@ class Robot:
             values = self.status_values
         answer = CleanStatus(seq_type=self.sequence, **values)
         return await self._answer("sequence", "sequence", answer)
+
+    async def clean_order(self) -> list[int]:
+        return await self._answer("order", "order", list(self.order))
 
     def camera_status(self) -> int | None:
         return self.camera

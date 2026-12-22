@@ -34,6 +34,7 @@ from .const import (
     LAYER_READ_TIMEOUTS,
     LIVE_INTERVAL_SECONDS,
     LIVE_STATE_SPACING_SECONDS,
+    ORDER_FRESH_SECONDS,
     PAST_MAP_TIMEOUTS_TO_THE_BACK,
     ROBOROCK_DOMAIN,
     SEQUENCE_FRESH_SECONDS,
@@ -43,6 +44,7 @@ from .const import (
 from .history import CleanHistory
 from .layer_store import LayerStore
 from .live import (
+    ActionFeatures,
     HandledEvents,
     LiveClean,
     cleaning_values,
@@ -239,6 +241,38 @@ type SequenceRead = Literal[
     "ok", "fresh", "not_needed", "busy", "unavailable", "timeout", "failed"
 ]
 
+# The answer of a read of the cleaning order for the card: ``ok`` (read, now or a
+# moment ago, or stored by a control since), ``unsupported`` (the robot keeps no
+# order), ``busy`` (the slot, or asked a moment ago without an order to give),
+# ``timeout`` and ``failed`` (no answer, or an error or unreadable one) and
+# ``unavailable`` (no vacuum, no rooms of its map, they changed meanwhile, or the
+# robot's order names none of them).
+type CleanOrderCode = Literal[
+    "ok", "unsupported", "busy", "timeout", "failed", "unavailable"
+]
+
+
+@dataclass(frozen=True)
+class CleanOrderAnswer:
+    """The cleaning order of the rooms of one map; only ``ok`` has one.
+
+    ``segments``: the room ids in their order, empty when the robot keeps none.
+    """
+
+    code: CleanOrderCode
+    map: int | None = None
+    segments: tuple[int, ...] | None = None
+
+
+@dataclass(frozen=True)
+class _KeptOrder:
+    """A cleaning order and the map and version of its rooms it belongs to."""
+
+    map: int
+    version: str
+    segments: tuple[int, ...]
+
+
 # The answer of a refresh of core's state for the card: ``ok`` (core's refresh
 # ran), ``busy`` (one runs, or was asked less than
 # ``STATE_REFRESH_SPACING_SECONDS`` ago) and ``unavailable``.
@@ -341,6 +375,12 @@ class VacuumManager:
         # When our own ``get_status`` was last asked, answered or not, and the
         # cleaning values of its answer until a control may have changed them.
         self._status_asked: float | None = None
+        # The cleaning order of the rooms, as read or as a control stored it, in
+        # memory only, and when it was last read or stored
+        # (``time.monotonic()``, a read also when it failed).
+        self._order: _KeptOrder | None = None
+        self._order_asked: float | None = None
+        self._control_features_logged: bool | None = None
         # The refresh of core's state a client asked for: when it was last asked
         # (``time.monotonic()``, answered or not) and whether one runs.
         self._state_refresh_asked: float | None = None
@@ -575,6 +615,22 @@ class VacuumManager:
                 "Dock of %s has a cleaning tray: %s", short_id(self.duid), tray
             )
         return tray
+
+    def _control_features(self) -> ActionFeatures:
+        """Which actions of the card this robot has, from the library's features.
+
+        No request. What was told before stays when they cannot be read.
+        """
+        try:
+            order = self.source.features().is_order_clean_supported
+        except Exception:  # logged with the cleaning settings, which read them too
+            return self.live.control_features
+        if order != self._control_features_logged:
+            self._control_features_logged = order
+            _LOGGER.debug(
+                "Cleaning order of %s supported: %s", short_id(self.duid), order
+            )
+        return ActionFeatures(order=order)
 
     def _cleaning(self) -> CleaningSettings | None:
         """The cleaning settings as the card shows them.
@@ -981,6 +1037,150 @@ class VacuumManager:
             _LOGGER.debug("Cleaning sequence of %s not asked: %s", short, answer.reason)
             return answer.code
         return answer
+
+    def _order_rooms(self) -> MapRooms | None:
+        """The rooms an order belongs to now: those of core's current map."""
+        rooms = self._map_rooms
+        if rooms is None or rooms.map != self.source.current_map_flag():
+            return None
+        return rooms
+
+    def note_clean_order(
+        self, map_flag: int, version: str, segments: tuple[int, ...] | None
+    ) -> None:
+        """Take the cleaning order a control stored; ``None``: it is not known.
+
+        ``map_flag`` and ``version`` are those of the request: the order is kept
+        only while they are the current ones, else nothing is. A client's next
+        read then asks the robot, also within ``ORDER_FRESH_SECONDS``.
+        """
+        self._order = self._order_asked = None
+        if segments is None:
+            return
+        short = short_id(self.duid)
+        rooms = self._order_rooms()
+        if rooms is None or (rooms.map, rooms.version) != (map_flag, version):
+            _LOGGER.debug(
+                "Cleaning order of %s not kept: the map or its rooms changed", short
+            )
+            return
+        self._order = _KeptOrder(map_flag, version, segments)
+        self._order_asked = time.monotonic()
+        _LOGGER.debug(
+            "Cleaning order of %s kept as stored: %d room(s)", short, len(segments)
+        )
+
+    def _order_answer(self) -> CleanOrderAnswer | tuple[CleanOrderCode, str] | None:
+        """The answer to a client's read that asks the robot nothing, if any.
+
+        One without an order comes with why nothing is asked, for the log.
+        """
+        try:
+            supported = self.source.features().is_order_clean_supported
+        except Exception as err:
+            return "unavailable", f"features not read: {type(err).__name__}"
+        if not supported:
+            return "unsupported", "not supported"
+        if not self.core_available:
+            return "unavailable", "last core update failed"
+        rooms = self._order_rooms()
+        if rooms is None:
+            return "unavailable", "no rooms of the current map"
+        return self._recent_order(rooms)
+
+    def _recent_order(
+        self, rooms: MapRooms
+    ) -> CleanOrderAnswer | tuple[CleanOrderCode, str] | None:
+        """The order of these rooms from memory, ``busy``, or ``None``: ask."""
+        asked = self._order_asked
+        if asked is None or time.monotonic() - asked >= ORDER_FRESH_SECONDS:
+            return None
+        kept = self._order
+        if kept is None or (kept.map, kept.version) != (rooms.map, rooms.version):
+            # Failed, or of other rooms: never told as a robot without an order.
+            return "busy", f"asked less than {ORDER_FRESH_SECONDS}s ago"
+        return CleanOrderAnswer("ok", kept.map, kept.segments)
+
+    async def async_read_clean_order(self) -> CleanOrderAnswer:
+        """Read the cleaning order of the rooms for the card, on a client's request.
+
+        One ``get_clean_sequence`` in the control slot, as ``async_read_cleaning``
+        reads: not spaced from a control, no history request abandoned. At most
+        one within ``ORDER_FRESH_SECONDS``, answered or not; within them the
+        order comes from memory, for the map and the version of its rooms it
+        was read for only. Never raises.
+        """
+        short = short_id(self.duid)
+        known = self._order_answer()
+        if isinstance(known, CleanOrderAnswer):
+            return known
+        if known is not None:
+            code, reason = known
+            _LOGGER.debug("Cleaning order of %s not asked: %s", short, reason)
+            return CleanOrderAnswer(code)
+        try:
+            answer = await self.async_control(
+                self._read_clean_order, kind="cleaning order read"
+            )
+        except Exception as err:
+            _LOGGER.debug(
+                "Cleaning order of %s not read: %s", short, type(err).__name__
+            )
+            return CleanOrderAnswer("unavailable")
+        if isinstance(answer, ControlSlotRefusal):
+            _LOGGER.debug("Cleaning order of %s not asked: %s", short, answer.reason)
+            return CleanOrderAnswer(answer.code)
+        return answer
+
+    async def _read_clean_order(self) -> CleanOrderAnswer:
+        """Ask the robot for the order and keep it; in the control slot only."""
+        short = short_id(self.duid)
+        rooms = self._order_rooms()
+        if rooms is None:
+            # The map went while the read waited for the slot.
+            _LOGGER.debug(
+                "Cleaning order of %s not asked: no rooms of the current map", short
+            )
+            return CleanOrderAnswer("unavailable")
+        self._order = None
+        self._order_asked = time.monotonic()
+        try:
+            order = await self.source.clean_order()
+        except Exception as err:
+            _LOGGER.debug(
+                "Cleaning order of %s not read: %s", short, type(err).__name__
+            )
+            return CleanOrderAnswer(
+                "timeout" if isinstance(err, RobotTimeout) else "failed"
+            )
+        finally:
+            # An unanswered read lasts longer than the spacing: count from its end.
+            self._order_asked = time.monotonic()
+        now = self._order_rooms()
+        if now is None or (now.map, now.version) != (rooms.map, rooms.version):
+            _LOGGER.debug(
+                "Cleaning order of %s not kept: the map or its rooms changed", short
+            )
+            return CleanOrderAnswer("unavailable")
+        on_map = {label.id for label in rooms.labels}
+        found = dict.fromkeys(order)  # each room once, in their order
+        segments = tuple(room for room in found if room in on_map)
+        if found and not segments:
+            # Another map than core knows, or rooms that are gone: not no order.
+            _LOGGER.debug(
+                "Cleaning order of %s not kept: none of its %d room(s) on the map",
+                short,
+                len(found),
+            )
+            return CleanOrderAnswer("unavailable")
+        self._order = _KeptOrder(rooms.map, rooms.version, segments)
+        _LOGGER.debug(
+            "Cleaning order of %s read: %d room(s), %d not on the map left out",
+            short,
+            len(segments),
+            len(found) - len(segments),
+        )
+        return CleanOrderAnswer("ok", rooms.map, segments)
 
     def _state_refresh_block(self) -> tuple[StateRefresh, str] | None:
         """Why core's refresh may not run now, with its answer; else None.
@@ -1520,6 +1720,7 @@ class VacuumManager:
             map_rooms_version=map_rooms.version if map_rooms else None,
             task_rooms=self._task_rooms(map_rooms),
             dock_tray=self._dock_tray(),
+            control_features=self._control_features(),
         )
         # Sends nothing: what core's status says about the photos is known before
         # the first update, so no question goes and the tab is right after a reload.
@@ -1781,6 +1982,7 @@ class VacuumManager:
                 "map_rooms_version": map_rooms.version if map_rooms else None,
                 "task_rooms": self._task_rooms(map_rooms),
                 "dock_tray": self._dock_tray(),
+                "control_features": self._control_features(),
             }
             now = time.monotonic()
             activity = self._activity
