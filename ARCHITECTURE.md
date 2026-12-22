@@ -14,8 +14,8 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 
 | Module | What it does |
 | --- | --- |
-| `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo and past map views once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded (and shows a repair issue while none is set up or all are disabled), reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted and loads its past map and layer stores, and deletes the histories, photos, maps and layers when the integration is removed. |
-| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), asks core once after a clean for a refresh of its current map (see [Live clean](#live-clean)), runs core's own refresh of the vacuum on a client's request (`async_refresh_state`, see [Writes to the vacuum](#writes-to-the-vacuum)) and once per clean when the dock is done (`_schedule_core_refresh`, see [Live clean](#live-clean)), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`) and `LayerStore` (`layers`): it prunes both to the history's records at the start, keeps the layers of a kept map from the same answer and reads them back once for a map kept without them, and flushes both and tells the history's change listeners of a kept map. |
+| `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo and past map views once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded (and shows a repair issue while none is set up or all are disabled), reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted and loads its past map and layer stores, and deletes the histories, photos, maps, layers and clean rows when the integration is removed. |
+| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), asks core once after a clean for a refresh of its current map (see [Live clean](#live-clean)), runs core's own refresh of the vacuum on a client's request (`async_refresh_state`, see [Writes to the vacuum](#writes-to-the-vacuum)) and once per clean when the dock is done (`_schedule_core_refresh`, see [Live clean](#live-clean)), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`) and `LayerStore` (`layers`): it prunes both to the history's records at the start, keeps the layers of a kept map from the same answer and reads them back once for a map kept without them, and flushes both and tells the history's change listeners of a kept map. It also holds the vacuum's `CleanRowStore` (`clean_rows`) and keeps it up in the background (`_request_rows_sync`, see [Clean rows storage](#clean-rows-storage)). |
 | `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), the request of a tap (`async_tap`), the pictures held in memory, expiring old photos, the photo failures counted for the Home Assistant run, and the vacuum's pause of photo and map requests as the requests and core's map show it (`may_send`, `note_timeout`, `note_answer`, `observe_core_map`). |
 | `request_pause.py` | `RequestPause`, one per vacuum in `PhotoRun`: the row of timeouts, the steps of the pause and its probe, the signs that MQTT works, the map timeouts per record and the photos asked again after a timeout (`retry_delay`). Pure state with the time passed in; it sends and logs nothing. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate, and `DockMapRefresh`, when the one map refresh after a clean is due (`is_on_dock`). It sends nothing and does not log. |
@@ -31,6 +31,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `history_file.py` | The persistence of a history: the store key, loading with validation, saving and removal of the `Store`. |
 | `photo_store.py` | `PhotoStore`, the saved obstacle photos of one vacuum: their files, the index of them and of the deleted ones, pruning, and the deletion of all of a vacuum's photos. |
 | `past_map_store.py` | `PastMapStore`, the kept maps of past cleans of one vacuum: the PNG of each and an index with its obstacles, retention by the records the history holds, and the deletion of all of a vacuum's maps. |
+| `clean_rows.py` | One row of figures per finished clean (`CleanRow`): `build_row` works it out of a record, its timeline, its kept map and its layer file, `merge_rows` fills a known row in without losing a value, `to_json` and `from_json` store it, and `CleanRowStore` keeps the rows of one vacuum for good in a Home Assistant store (see [Clean rows storage](#clean-rows-storage)). |
 | `layer_store.py` | `LayerStore`, the layers kept of the past cleans of one vacuum (the route, the grid and the dirt, see `parsing/map_layers.py`): one gzip file per clean, no index, never overwritten, files that an interrupted write left deleted at the load, pruning by the records the history holds, and the deletion of all of a vacuum's layers. |
 | `past_map_view.py` | `PastMapView`, the HTTP view that serves the picture of one kept map of a past clean to a signed-in user, for a record the history still holds, and `past_map_url`, its path. |
 | `links.py` | `SignedLinks`, the signed links one websocket connection gets to pictures that Home Assistant serves (photos and maps), kept until half their life is over, and `connection_links`, which keeps them with the connection. |
@@ -47,7 +48,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `config_flow.py` | The confirm-only config flow and the options flow. |
 | `const.py` | Domain, option names, defaults and limits, timing constants and signal names. |
 | `util.py` | `short_id`, the form in which device ids appear in logs. |
-| `diagnostics.py` | The diagnostics Home Assistant offers for download, in every state in which it offers them (also while it retries, without managers): the version, the options as `options.py` reads them, the states of core's Roborock entries and, per vacuum under the first characters of its hash (and its `short_id`), the model, the source's features and the flags and counts of the live clean, the history, the photos, the past maps and their layers, and the manager's `job_in_flight`. A store that cannot be read gives no count. No ids, times, names, uids, links or bytes; each part of a vacuum that fails gives only its error type, and `async_redact_data` is a second guard. |
+| `diagnostics.py` | The diagnostics Home Assistant offers for download, in every state in which it offers them (also while it retries, without managers): the version, the options as `options.py` reads them, the states of core's Roborock entries and, per vacuum under the first characters of its hash (and its `short_id`), the model, the source's features and the flags and counts of the live clean, the history, the photos, the past maps and their layers, the clean rows, and the manager's `job_in_flight`. A store that cannot be read gives no count. No ids, times, names, uids, links or bytes; each part of a vacuum that fails gives only its error type, and `async_redact_data` is a second guard. |
 | `parsing/__init__.py` | The public names of the parsing package, the map parser's (`split_map_file`, `decode_map` and their records) among them. |
 | `parsing/enums.py` | Timeline event types, payload field numbers and change sources; unlisted codes become `unknown`. |
 | `parsing/models.py` | Timeline models: `CleanTimelineEvent`, `CleanTimeline` and `TimelinePage`. |
@@ -81,6 +82,9 @@ core Roborock coordinator
        -> past map job -> CleanDataSource -> parsing -> PastMapStore (files and Store)
             -> websocket (record, record_map), past map view (HTTP);
                pruned to the records the history holds
+       -> rows sync (history, past map and layer changes) -> CleanRowStore (Store);
+            built from what the history, the past maps and the layers hold,
+            sends nothing, never pruned
 
 card tap on a map obstacle -> websocket -> VacuumManager -> PhotoCollector
   -> PhotoStore, or memory -> signed link -> photo view (HTTP)
@@ -1406,6 +1410,38 @@ one per vacuum, loaded by the setup as `_LAYER_STORES` and given to the manager)
   does it for every noted vacuum.
 - The route, the grid and the dirt are part of a home: a log line names only
   sizes, counts and which of grid, path and dirt a file holds.
+
+## Clean rows storage
+
+`clean_rows.py` keeps one row of figures per finished clean, for statistics in a
+later version; the manager fills it.
+
+- The file is a Home Assistant `Store` (`roborock_dashboard.cleans.<vacuum
+  hash>`, version `CLEAN_ROWS_STORAGE_VERSION`, atomic writes): `{"rows": [...]}`,
+  one object per row with the record's raw codes and numbers, counts from its
+  timeline, its obstacles by kind and the cells per room of its layer file. No
+  names, photo ids, positions or device id are in a row.
+- `build_row` gives `None` for a figure that needs a timeline, a kept map or a
+  layer file that is not there, never 0; `merge_rows` takes the new row over the
+  old one field by field, so a row filled in later never loses a value, also
+  when the record is read again with fewer fields.
+- The manager's `_request_rows_sync` runs at the history's change listener, the
+  past map store's and after a layer write, and once at the start. One sync
+  runs at a time (`_rows_running`): a request meanwhile makes it run once more
+  when it ends (`_rows_again`). It is a background task of the entry, built only
+  from what is held (final records only; a layer file is read at most once per
+  record per run), sends nothing to the robot, catches and logs every error, is
+  cancelled by the manager's stop and its delayed save is then written
+  (`async_flush`). The task may end before it is stored, as Home Assistant starts
+  tasks eagerly: its done callback and its `finally` both clear the running flag.
+- Rows are never pruned by the history or the options: a row stays when its
+  record leaves the history or the maps are off. Only `CLEAN_ROWS_MAX` rows
+  (the highest ids) are kept. A file of another version, or of a shape that is
+  not ours, is not readable: nothing is written in that run and the file is left
+  as it is (logged once). A file Home Assistant moved aside reads as no rows,
+  which the next sync rebuilds from the history.
+- `async_delete_clean_rows` removes the file of one vacuum; `async_remove_entry`
+  does it for every noted vacuum.
 
 ## Showing the photos
 

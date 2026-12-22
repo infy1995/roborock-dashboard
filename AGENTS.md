@@ -216,6 +216,13 @@ state of a board says so (FRONTEND rule 10).
   that MQTT works since the record's previous timeout leaves a file, so it is
   not asked again; `unknown_method` or no map channel leaves none and stops the
   back-reads for the run.
+- The integration keeps one row of figures per finished clean
+  (`roborock_dashboard.cleans.<hash>`): the record's raw codes and numbers,
+  counts from its timeline, the obstacles of its kept map by kind and the cells
+  per room of its layer file; no names, photo ids, positions or device id. Rows
+  are built from what the history holds, never asked of the robot, kept for good
+  whatever the option and the history's length, at most 10 000, and deleted only
+  with the integration.
 - In the background the map is the last job of a core update, after live reads,
   core's refresh when the dock is done, the map refresh after a clean, the
   photos and the history, and only when nothing else is due, with no clean

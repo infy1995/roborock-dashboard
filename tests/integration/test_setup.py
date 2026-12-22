@@ -23,7 +23,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.roborock_dashboard import CONFIG_SCHEMA, async_setup_entry
-from custom_components.roborock_dashboard.const import DOMAIN
+from custom_components.roborock_dashboard.const import CONF_PHOTO_KEYS, DOMAIN
 from custom_components.roborock_dashboard.entity import async_get_core_device
 from custom_components.roborock_dashboard.history_file import history_store_key
 from custom_components.roborock_dashboard.manager import (
@@ -742,6 +742,24 @@ async def test_removing_an_entry_that_is_not_loaded(
     await hass.async_block_till_done()
 
     assert _history_keys(hass_storage) == sorted(history_store_key(d) for d in left)
+
+
+async def test_removing_the_entry_deletes_the_clean_rows_of_its_vacuums(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    ours, other = vacuum_hash("a"), vacuum_hash("other")
+    for vacuum in (ours, other):
+        key = f"{DOMAIN}.cleans.{vacuum}"
+        hass_storage[key] = {"version": 1, "key": key, "data": {"rows": []}}
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_PHOTO_KEYS: [ours]})
+    entry.add_to_hass(hass)
+
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert sorted(k for k in hass_storage if ".cleans." in k) == [
+        f"{DOMAIN}.cleans.{other}"
+    ]
 
 
 async def test_removing_the_entry_forgets_failed_records(

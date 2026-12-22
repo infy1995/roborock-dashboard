@@ -482,6 +482,17 @@ Maps of past cleans:
   changed. If you go back to an older version and then remove the
   integration, that version does not know the folder: delete
   `roborock_dashboard/layers` by hand.
+- Besides, one small row of figures is kept per finished clean, also for
+  statistics in a later version: the numbers of its record (times, areas,
+  passes, how it started and ended, errors), how many times the mop was washed
+  and the bin emptied, how long each room took, how many obstacles of each kind
+  the map showed and how many cells each room has. A row holds no room names,
+  photos, positions or the vacuum's id, and is built from what Home Assistant
+  already has, so the robot is never asked for it. Unlike maps, rows are kept
+  for good: they stay when the history drops the clean and when "Keep maps of
+  past cleans" is off (at most 10 000 per vacuum), and are deleted only when the
+  integration is removed. They are in `.storage/roborock_dashboard.cleans.<hash>`,
+  so in the backups.
 
 ## Robot support
 
