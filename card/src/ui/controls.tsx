@@ -6,9 +6,11 @@
 // a Clean section of its own after the buttons, which opens the settings sheet
 // (ui/settings-sheet.tsx): one tree, the stylesheet shows the rows or that section. The station's
 // buttons (empty, wash, dry and their Stop) are drawn by the same button, in the
-// Dock section.
-import type { Ref } from 'preact';
+// Dock section. While the cleaning order is edited, its section
+// (ui/order-section.tsx) stands in the place of Clean.
+import type { ComponentChildren, Ref } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { focusFirstIfLost, focusIfLost, holdsFocus, sectionFallbacks } from './focus';
 import type { ButtonKind, ControlButton, Controls, StationAction, StationButton } from '../data/controls';
 import type { CleaningPayload } from '../data/types';
 import type { MessageKey, Translate } from '../i18n';
@@ -133,6 +135,9 @@ export function StationButtons({ buttons, controls, t }: { buttons: readonly Sta
  * whether their rows can be seen, `onAskMode` a tap on the mode not read yet.
  * `rooms` is what Clean cleans: What to clean stands above the rows while the
  * vacuum can start a clean (on a phone in the section of the Settings line).
+ * `order` is the action Order in the head of that section; `editor` draws the
+ * editor of the order in the place of all of it, which takes the focus as it
+ * opens and gives it back to Order as it closes.
  */
 export function ControlsSection({
   controls,
@@ -143,6 +148,8 @@ export function ControlsSection({
   onAskMode,
   form = 'narrow',
   rooms = null,
+  order,
+  editor,
 }: {
   controls: Controls;
   clean: string;
@@ -153,6 +160,8 @@ export function ControlsSection({
   /** The card's form: the sheet and its line are for the phone forms only. */
   form?: Form;
   rooms?: RoomChoice | null;
+  order?: { disabled: boolean; pending?: boolean; open(): void };
+  editor?: (main: Ref<HTMLElement>, settings: Ref<HTMLElement>) => ComponentChildren;
 }) {
   const { main, dock } = controls.buttons;
   // Whether the rows (wide and medium) can be seen; the open sheet counts as on screen too.
@@ -161,6 +170,7 @@ export function ControlsSection({
   const [showing, setShowing] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const section = useRef<HTMLElement>(null);
+  const settingsSection = useRef<HTMLElement>(null);
   // The Settings line is drawn in the phone forms only: a card that left them closes the sheet.
   const phone = form === 'narrow' || form === 'split';
   const widened = useRef(false);
@@ -168,6 +178,7 @@ export function ControlsSection({
   const sheet = !!cleaning && cleaning.editable && (!!main || !!dock);
   // A card that left the phone forms closes the sheet: the open state alone would keep it.
   const sheetOpen = open && sheet && phone;
+  const editing = !!editor;
   // Noted in a layout effect, in the commit that closes the dialog: its close event
   // can come before a passive effect, and `onClose` must find the note.
   useLayoutEffect(() => {
@@ -176,19 +187,49 @@ export function ControlsSection({
     widened.current = open && sheet && !phone ? true : sheet ? widened.current : false;
   });
   useEffect(() => {
-    if (open && !sheet) {
+    // Nor under the editor of the order, which takes the place of the section.
+    if (open && (!sheet || editing)) {
       setOpen(false);
     } else if (open && !phone) {
       // What opened it is gone from the page: the focus goes where its place is now, the rows.
       console.debug('roborock-dashboard-card: settings sheet: the card is wide now; closed');
       setOpen(false);
     }
-  }, [open, sheet, phone]);
+  }, [open, sheet, phone, editing]);
   const report = useRef(onShown);
   report.current = onShown;
   useEffect(() => {
     report.current?.(rowsOn || sheetOpen);
   }, [rowsOn, sheetOpen]);
+  const wasEditing = useRef(editing);
+  // Read while the editor is still on the page: the root it stands in, if the focus
+  // leaves with it. The section may draw nothing afterwards.
+  const leaving = useRef<ShadowRoot | null>(null);
+  if (wasEditing.current && !editing) {
+    const held = [section.current, settingsSection.current].find((one) => holdsFocus(one));
+    leaving.current = held ? (held.getRootNode() as ShadowRoot) : null;
+  }
+  useLayoutEffect(() => {
+    if (wasEditing.current === editing) {
+      return;
+    }
+    wasEditing.current = editing;
+    // The one the form shows: on a phone the head of the other is hidden.
+    const visible = phone ? settingsSection.current : section.current;
+    if (editing) {
+      if (visible) {
+        visible.tabIndex = -1;
+        focusIfLost(visible);
+      }
+    } else if (leaving.current) {
+      const action = visible?.querySelector<HTMLElement>('.section-action');
+      if (action) {
+        action.focus();
+      } else {
+        focusFirstIfLost(sectionFallbacks(leaving.current));
+      }
+    }
+  }, [editing]);
   useEffect(() => () => report.current?.(false), []);
   // What to clean, only where Clean is offered (not while a clean is open); dimmed in an error.
   const tabs = rooms && main?.kind === 'clean' && (
@@ -241,13 +282,27 @@ export function ControlsSection({
   // other sections, after the action row (the stylesheet hides it elsewhere, where the
   // rows are in the first section).
   // What to clean alone makes that section only where it is shown, on a phone.
+  // Order stands over What to clean, in whichever section shows that.
+  const action =
+    tabs && order
+      ? { label: t('order.title'), disabled: order.disabled, pending: order.pending, onClick: order.open }
+      : undefined;
   const settings = (line || (tabs && phone)) && (
-    <Section class="controls-settings part-settings" icon="start" title={t('controls.title')}>
+    <Section
+      class="controls-settings part-settings"
+      icon="start"
+      title={t('controls.title')}
+      action={phone ? action : undefined}
+      sectionRef={settingsSection}
+    >
       {tabs}
       {tabs && line && <hr class="clean-choice-divider" />}
       {line}
     </Section>
   );
+  if (editor) {
+    return <>{editor(section, settingsSection)}</>;
+  }
   const note = controls.note && (
     <p class="control-note">{t(`controls.note_${controls.note}` satisfies MessageKey)}</p>
   );
@@ -262,7 +317,13 @@ export function ControlsSection({
     button.kind === 'clean' ? clean : t(`controls.${button.kind}` satisfies MessageKey);
   return (
     <>
-      <Section class="controls part-controls" icon="start" title={t('controls.title')} sectionRef={section}>
+      <Section
+        class="controls part-controls"
+        icon="start"
+        title={t('controls.title')}
+        action={phone ? undefined : action}
+        sectionRef={section}
+      >
         {tabs}
         {rows}
         <div class={`control-row${main && dock ? ` has-${dock.kind === 'dock' ? 'dock' : 'end'}` : ''}`}>

@@ -3,6 +3,7 @@
 // "This clean" or the station, the parts and "Before that" below three columns;
 // Stage the map; Details the timeline or the last clean, and "Before that" in
 // three columns.
+import type { Ref } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { RecordSummary } from '../../data/types';
@@ -14,7 +15,9 @@ import { NoMapLine } from '../../ui/no-map-line';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { DETAILS_FLOOR as FLOOR, fitMap, PanelLayout, px, sceneLine } from '../../ui/panel-layout';
 import { ringRoom, type RoomGrid } from '../../data/map-rooms';
-import { RoomLayer, tapRoom, TaskRoomLayer } from '../../ui/room-choice';
+import { numbers, toggled } from '../../data/order';
+import { OrderSection } from '../../ui/order-section';
+import { RoomLayer, tapRoom, TaskRoomLayer, type RoomChoice } from '../../ui/room-choice';
 import { MAX_ZONES } from '../../data/zones';
 import { addZone, ZoneLayer, ZonesDialog, ZoneTool } from '../../ui/zone-editor';
 import type { ZoomMemory } from '../../ui/zoom-store';
@@ -207,9 +210,17 @@ function NowZones(
   const robotRooms = live.task_rooms ?? [];
   const taskRooms = robotRooms.length > 0 ? robotRooms : (controls?.starting ?? []);
   const taskGrid = taskRooms.length > 0 ? (controls?.rooms.grid ?? null) : null;
+  // While the cleaning order is edited, the map holds its numbers and takes its
+  // taps, whatever is chosen in What to clean.
+  const draft = (taskRooms.length === 0 && controls?.order.draft) || null;
+  const ordered: RoomChoice | null =
+    draft && controls
+      ? { ...controls.rooms, chosen: draft, toggle: (id) => controls.order.set(toggled(draft, id)) }
+      : null;
+  const saving = controls?.savingOrder === true;
   // Else in Rooms, while Clean is offered, the rooms stand on the map and a tap chooses one.
   const choosing =
-    taskRooms.length === 0 && controls && controls.buttons.main?.kind === 'clean' && controls.rooms.area === 'rooms'
+    !draft && taskRooms.length === 0 && controls && controls.buttons.main?.kind === 'clean' && controls.rooms.area === 'rooms'
       ? controls
       : null;
   const ring = taskGrid ? ringRoom(taskRooms, live.rooms, data.facts.currentRoom) : null;
@@ -223,6 +234,7 @@ function NowZones(
   // the map, editable there on wide and medium cards; on a phone read-only, and
   // Edit zones opens the map full screen to draw them.
   const zoning =
+    !draft &&
     taskRooms.length === 0 &&
     controls &&
     controls.buttons.main?.kind === 'clean' &&
@@ -247,7 +259,7 @@ function NowZones(
   }, [editing, editingWanted]);
   // Otherwise, with the rooms of the map known, their names stand on it, read only
   // (also while the zones are drawn).
-  const named = !choosing && controls?.rooms.grid ? controls.rooms : null;
+  const named = !choosing && !ordered && controls?.rooms.grid ? controls.rooms : null;
   const zoneLayer = (editable: boolean) =>
     zoning && (
       <ZoneLayer
@@ -270,7 +282,26 @@ function NowZones(
       <>
         {taskGrid ? <TaskRoomLayer grid={taskGrid} rooms={taskRooms} ring={ring!.room} /> : null}
         {choosing ? (
-          <RoomLayer choice={choosing.rooms} place={place} disabled={choosing.settingsDisabled} pins={pins} pin={pin} t={t} />
+          <RoomLayer
+            choice={choosing.rooms}
+            place={place}
+            disabled={choosing.settingsDisabled}
+            numbers={numbers(choosing.order.segments, choosing.rooms.chosen)}
+            pins={pins}
+            pin={pin}
+            t={t}
+          />
+        ) : ordered ? (
+          <RoomLayer
+            choice={ordered}
+            place={place}
+            disabled={saving}
+            mode="order"
+            numbers={numbers(draft!, null)}
+            pins={pins}
+            pin={pin}
+            t={t}
+          />
         ) : named ? (
           <RoomLayer choice={named} place={place} disabled mode="read" lit={taskGrid ? taskRooms : undefined} pins={pins} pin={pin} t={t} />
         ) : null}
@@ -303,6 +334,36 @@ function NowZones(
       />
     )
   ) : undefined;
+
+  const orderAction = controls?.order.offered
+    ? {
+        disabled: controls.settingsDisabled || !controls.rooms.grid,
+        pending: controls.order.opening,
+        open: () =>
+          void controls.order.open().then((ok) => {
+            if (!ok) {
+              controls.tell(t('order.failed_read'));
+            }
+          }),
+      }
+    : undefined;
+  const editor =
+    draft && controls
+      ? (main: Ref<HTMLElement>, settings: Ref<HTMLElement>) => (
+          <OrderSection
+            draft={draft}
+            rooms={controls.rooms.grid?.payload.labels.map(({ id }) => id) ?? null}
+            saving={saving}
+            disabled={controls.settingsDisabled || !controls.rooms.grid}
+            onSave={() => controls.saveOrder([...draft])}
+            onRestart={() => controls.order.set([])}
+            onCancel={() => controls.order.cancel()}
+            main={main}
+            settings={settings}
+            t={t}
+          />
+        )
+      : undefined;
 
   const routines =
     data.controls && data.controls.routines !== 'hidden' && data.controls.routineList.length > 0;
@@ -345,6 +406,8 @@ function NowZones(
               onAskMode={data.controls.askMode}
               form={props.form}
               rooms={data.controls.rooms}
+              order={orderAction}
+              editor={editor}
               t={t}
             />
           )}
@@ -371,16 +434,18 @@ function NowZones(
             fixed={!!props.fixed}
             overlay={roomsOverlay}
             onTap={
-              choosing
+              choosing || ordered
                 ? (x, y) => {
-                    if (!choosing.settingsDisabled) {
-                      tapRoom(choosing.rooms, x, y);
+                    if (ordered ? !saving : !choosing!.settingsDisabled) {
+                      tapRoom(ordered ?? choosing!.rooms, x, y);
                     }
                   }
                 : undefined
             }
             hint={
-              choosing?.rooms.grid
+              ordered?.grid
+                ? t('order.hint')
+                : choosing?.rooms.grid
                 ? t('rooms.hint')
                 : zoning && !phone
                   ? t(zoning.zones.length >= MAX_ZONES ? 'zones.hint_full' : 'zones.hint')

@@ -715,7 +715,10 @@ robot marks as removed (the carpet block's flags) count as outside, as in the
 library's picture, so a room left with none has no label. The manager keeps
 the last result; the live payload carries only its `version`
 (`map_rooms_version`), never the grid. The card asks `map_rooms` when the
-version changes (`card/src/data/map-rooms.ts`), for the room choice on the map
+version changes (`card/src/data/map-rooms.ts`), for the room choice on the map,
+the editor of the cleaning order (`card/src/data/order.ts` reads and keeps the
+order and its draft in the shell, `card/src/ui/order-section.tsx` is its
+section; the save goes through `useControls`)
 and the zones drawn on it (`card/src/ui/zone-editor.tsx` draws them,
 `card/src/data/zones.ts` holds their maths: a zone is kept in fractions of the
 picture with its edges on the robot's cells, and sent so to six decimals; the

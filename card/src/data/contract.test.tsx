@@ -37,11 +37,12 @@ import {
   type ControlSetting,
   type RefusalReason,
 } from './controls';
+import { requestCleanOrder } from './order';
 import { READ_CLEANING, readCleaning, settingCall, type CleaningRead } from './settings';
 import { usePastMap, type PastMapView } from './hooks';
 import type {
   HistoryPayload,
-  LivePayload,
+  CleanOrderAnswer, LivePayload,
   MapRoomsPayload,
   PastMapPayload,
   PhotosPayload,
@@ -230,6 +231,8 @@ describe('the control command', () => {
       requests.control_zones,
     ],
     [{ action: 'reset_part', part: 'main_brush' }, requests.control_reset_part],
+    [{ action: 'order', map: 0, map_rooms_version: '208732d03d5584ab', segments: [2, 1, 3] }, requests.control_order],
+    [{ action: 'order', map: 0, map_rooms_version: '208732d03d5584ab', segments: [] }, requests.control_order_none],
   ];
 
   it('sends each action as the integration expects', async () => {
@@ -343,6 +346,21 @@ describe('the control command', () => {
     expect(liveActive.map_rooms_version).toBe('0123456789abcdef');
     expect(liveIdle.map_rooms_version).toBeNull();
     expect('cells' in liveActive).toBe(false);
+  });
+
+  it('the cleaning order is asked for and answered as the integration builds it', async () => {
+    const { codes, examples } = commands.answers.clean_order;
+    const known: Record<CleanOrderAnswer['code'], true> = {
+      ok: true, unsupported: true, busy: true, timeout: true, failed: true, unavailable: true,
+    };
+    expect(Object.keys(known)).toEqual(codes);
+    const callWS = vi.fn<(message: object) => Promise<unknown>>(() => Promise.resolve(examples.ok));
+    expect(await requestCleanOrder(fakeHass({ callWS: callWS as never }), VACUUM)).toEqual(examples.ok);
+    expect(callWS.mock.calls).toEqual([[requests.clean_order]]);
+    expect(errors.clean_order).toEqual([]);
+    const features: LivePayload['control_features'] = liveActive.control_features;
+    expect(features?.order).toBe(true);
+    expect(liveIdle.control_features.order).toBe(false);
   });
 
   it('the rooms of a running room clean are a sorted list or null', () => {

@@ -257,11 +257,13 @@ class CleanOrderAnswer:
     """The cleaning order of the rooms of one map; only ``ok`` has one.
 
     ``segments``: the room ids in their order, empty when the robot keeps none.
+    ``map_rooms_version``: the version of the map's rooms they belong to.
     """
 
     code: CleanOrderCode
     map: int | None = None
     segments: tuple[int, ...] | None = None
+    map_rooms_version: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1099,7 +1101,7 @@ class VacuumManager:
         if kept is None or (kept.map, kept.version) != (rooms.map, rooms.version):
             # Failed, or of other rooms: never told as a robot without an order.
             return "busy", f"asked less than {ORDER_FRESH_SECONDS}s ago"
-        return CleanOrderAnswer("ok", kept.map, kept.segments)
+        return CleanOrderAnswer("ok", kept.map, kept.segments, kept.version)
 
     async def async_read_clean_order(self) -> CleanOrderAnswer:
         """Read the cleaning order of the rooms for the card, on a client's request.
@@ -1180,7 +1182,7 @@ class VacuumManager:
             len(segments),
             len(found) - len(segments),
         )
-        return CleanOrderAnswer("ok", rooms.map, segments)
+        return CleanOrderAnswer("ok", rooms.map, segments, rooms.version)
 
     def _state_refresh_block(self) -> tuple[StateRefresh, str] | None:
         """Why core's refresh may not run now, with its answer; else None.

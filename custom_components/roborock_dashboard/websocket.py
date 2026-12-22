@@ -310,7 +310,12 @@ def clean_order_payload(answer: CleanOrderAnswer) -> dict[str, Any]:
     """The answer to a read of the cleaning order; only ``ok`` has rooms."""
     if answer.segments is None:
         return {"code": answer.code}
-    return {"code": answer.code, "map": answer.map, "segments": list(answer.segments)}
+    return {
+        "code": answer.code,
+        "map": answer.map,
+        "map_rooms_version": answer.map_rooms_version,
+        "segments": list(answer.segments),
+    }
 
 
 def live_payload(live: LiveClean, photos_tab: bool) -> dict[str, Any]:

@@ -85,6 +85,8 @@ export default defineConfig(({ command }) => ({
         'src/ui/panel-layout.tsx': CRITICAL,
         // The Clean section: the buttons that start, pause, resume and send the vacuum to the dock.
         'src/ui/controls.tsx': CRITICAL,
+        // The editor of the cleaning order, the one place that saves it.
+        'src/ui/order-section.tsx': CRITICAL,
         // The routines under Clean: each button starts a clean.
         'src/ui/routines.tsx': CRITICAL,
         // The line that stands in Stage where there is no map, shared by Now and History.

@@ -9,6 +9,12 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Added
+
+- **The order of the rooms.** On a vacuum that keeps one, "Order" in the Clean
+  section numbers the rooms on the map; tap them in the order to clean and save.
+  In Rooms the chosen rooms show their numbers.
+
 ### Changed
 
 - **The room being cleaned shows sooner.** The live timeline is read every 15

@@ -1,7 +1,7 @@
 // The one section of the card: every group of content of every panel is one, in
 // the same frame with the same spacing and, where it has one, the same title.
 import type { ComponentChildren, Ref } from 'preact';
-import { Icon } from './icon';
+import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
 
 type SectionProps = {
@@ -27,6 +27,10 @@ type SectionProps = {
     onClick: () => void;
     /** Its name for assistive technology where `label` alone would be ambiguous; it contains `label`, so that the visible text is in the name. */
     name?: string;
+    /** Dimmed, and a tap does nothing; never `disabled`, so that a focus on it stays. */
+    disabled?: boolean;
+    /** Waits for an answer: a ring before the label, and a tap does nothing. */
+    pending?: boolean;
     /** To give the focus back to it, where what it opened goes. */
     ref?: Ref<HTMLButtonElement>;
   };
@@ -66,8 +70,15 @@ export function Section({
               type="button"
               class="section-action"
               aria-label={action.name}
-              onClick={action.onClick}
+              aria-disabled={action.disabled || action.pending || undefined}
+              aria-busy={action.pending || undefined}
+              onClick={() => {
+                if (!action.disabled && !action.pending) {
+                  action.onClick();
+                }
+              }}
             >
+              {action.pending && <Spinner size={16} />}
               {action.label}
             </button>
           )}

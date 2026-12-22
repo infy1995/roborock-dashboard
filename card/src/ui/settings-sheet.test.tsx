@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { controlNote, controlState, type Controls, type LiveState } from '../data/controls';
@@ -44,6 +45,9 @@ function controlsOf(state = 'docked', live: LiveState = { state: null, active: f
     partSending: false,
     resetNotice: null,
     resetPart: vi.fn(),
+    saveOrder: vi.fn(),
+    savingOrder: false,
+    tell: vi.fn(),
     routines: 'hidden',
     pendingRoutine: null,
     pressRoutine: vi.fn(),
@@ -55,7 +59,7 @@ let root: HTMLElement;
 const section = (
   cleaning: CleaningPayload,
   controls: Controls,
-  more: { onShown?: (shown: boolean) => void; onAskMode?: () => void; form?: Form } = {},
+  more: { onShown?: (shown: boolean) => void; onAskMode?: () => void; form?: Form; editor?: () => ComponentChildren } = {},
 ) => <ControlsSection controls={controls} clean="Clean: whole home" cleaning={cleaning} t={t} {...more} />;
 const show = async (cleaning = saros(), controls = controlsOf(), more = {}) => {
   root = await mount(section(cleaning, controls, more));
@@ -90,6 +94,18 @@ describe('the settings sheet', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     document.body.replaceChildren();
+  });
+
+  it('closes the sheet for the editor of the order, and it does not come back after it', async () => {
+    const onShown = vi.fn();
+    const editor = () => <p class="editor" />;
+    await show(saros(), controlsOf(), { form: 'narrow', onShown });
+    await openSheet();
+    expect(sheet().open).toBe(true);
+    await again(saros(), controlsOf(), { form: 'narrow', onShown, editor });
+    expect(onShown).toHaveBeenLastCalledWith(false);
+    await again(saros(), controlsOf(), { form: 'narrow', onShown });
+    expect([sheet().open, sheet().querySelector('.sheet')]).toEqual([false, null]);
   });
 
   it('the line opens the sheet, the sheet shows each group of the mode', async () => {

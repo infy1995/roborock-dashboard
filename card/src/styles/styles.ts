@@ -347,6 +347,18 @@ nav button[aria-current] {
   color: var(--rr-primary-ink);
   font-size: 13px;
 }
+.section-action[aria-disabled] {
+  color: var(--disabled-text-color, var(--secondary-text-color));
+  cursor: default;
+}
+/* What waits keeps its ink, as a button that waits. */
+.section-action[aria-busy] {
+  color: var(--rr-primary-ink);
+}
+.section-action > .icon {
+  margin-right: 4px;
+  vertical-align: -3px;
+}
 /* Number tiles: a tinted area without a border, as many in a row as are 120px wide. */
 .stat-grid {
   display: grid;
@@ -1001,6 +1013,10 @@ dt {
   border-radius: 50%;
   background: var(--primary-color);
   color: #0b0b0b;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-shadow: none;
 }
 /* Not raised over the pins: they keep their taps. */
 .map-room:focus-visible {
@@ -2586,6 +2602,15 @@ button.setting-row {
 .settings-line, .part-settings {
   display: none;
 }
+/* The editor of the cleaning order (ui/order-section.tsx): its note stands over
+   what follows it. On a phone Save and Cancel are the row under the map, and the
+   note and Start over stand in the section below. */
+.order-note {
+  margin: 0 0 12px;
+}
+:is(.narrow, .split) .part-controls :is(.order-note, .order-restart) {
+  display: none;
+}
 :is(.narrow, .split) .part-settings {
   display: block;
 }
@@ -2683,6 +2708,9 @@ dialog.settings-sheet {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+}
+:is(.narrow, .split) .control-row.order-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 :is(.narrow, .split) .control-row.has-dock {
   grid-template-columns: minmax(0, 1fr) 52px;

@@ -50,7 +50,7 @@ from tests.sim.core import Simulated
 
 PACKAGE = "custom_components.roborock_dashboard"
 LINE = "Cleaning order of " + SHORT + " {}"
-READ = CleanOrderAnswer("ok", 0, (5, 2, 4))
+READ = CleanOrderAnswer("ok", 0, (5, 2, 4), ROOMS.version)
 OTHER_VERSION = dataclasses.replace(ROOMS, version="fedcba9876543210")
 OTHER_MAP = dataclasses.replace(ROOMS, map=1)
 
@@ -130,14 +130,14 @@ async def test_within_ten_seconds_it_is_answered_from_memory(robot: Setup) -> No
     assert reads(robot) == 1
 
     robot.clock.now += 1
-    assert await read(robot) == CleanOrderAnswer("ok", 0, (4,))
+    assert await read(robot) == CleanOrderAnswer("ok", 0, (4,), ROOMS.version)
     assert reads(robot) == 2
 
 
 async def test_no_order_is_an_answer_too(robot: Setup) -> None:
     robot.robot.order = []
 
-    assert await read(robot) == CleanOrderAnswer("ok", 0, ())
+    assert await read(robot) == CleanOrderAnswer("ok", 0, (), ROOMS.version)
 
 
 async def test_what_is_no_room_of_the_map_is_left_out(
@@ -145,7 +145,7 @@ async def test_what_is_no_room_of_the_map_is_left_out(
 ) -> None:
     robot.robot.order = [30, 5, 5, 2, 31]
 
-    assert await read(robot) == CleanOrderAnswer("ok", 0, (5, 2))
+    assert await read(robot) == CleanOrderAnswer("ok", 0, (5, 2), ROOMS.version)
     assert LINE.format("read: 2 room(s), 2 not on the map left out") in caplog.messages
 
 
@@ -374,7 +374,7 @@ async def test_an_order_is_not_answered_for_another_map_or_version(
     assert await read(robot) == CleanOrderAnswer("busy")
     assert reads(robot) == 1
     robot.clock.now += ORDER_FRESH_SECONDS
-    assert await read(robot) == CleanOrderAnswer("ok", flag, (5, 2, 4))
+    assert await read(robot) == CleanOrderAnswer("ok", flag, (5, 2, 4), rooms.version)
 
 
 async def test_core_s_map_flag_alone_ends_an_order(robot: Setup) -> None:
@@ -391,7 +391,7 @@ async def test_a_reload_forgets_the_order(robot: Setup) -> None:
     await robot.reload()
 
     robot.robot.order = [2]
-    assert await read(robot) == CleanOrderAnswer("ok", 0, (2,))
+    assert await read(robot) == CleanOrderAnswer("ok", 0, (2,), ROOMS.version)
     assert reads(robot) == 2
 
 
@@ -407,7 +407,9 @@ async def test_an_order_that_went_through_is_the_one_kept(
 
     assert await send(robot, data) == ControlResult("ok")
 
-    assert await read(robot) == CleanOrderAnswer("ok", 0, tuple(segments))
+    assert await read(robot) == CleanOrderAnswer(
+        "ok", 0, tuple(segments), ROOMS.version
+    )
     assert reads(robot) == 1
     assert LINE.format(f"kept as stored: {len(segments)} room(s)") in caplog.messages
 
@@ -429,7 +431,7 @@ async def test_an_order_that_did_not_go_through_is_read_again_at_once(
 
     # The robot may have taken it: asked, also within the ten seconds.
     robot.robot.order = [4]
-    assert await read(robot) == CleanOrderAnswer("ok", 0, (4,))
+    assert await read(robot) == CleanOrderAnswer("ok", 0, (4,), ROOMS.version)
     assert reads(robot) == 2
 
 
@@ -456,7 +458,7 @@ async def test_a_read_during_a_write_never_gives_the_order_before_it(
 
     await robot.release()
     assert await task == ControlResult("ok")
-    assert await read(robot) == CleanOrderAnswer("ok", 0, (4,))
+    assert await read(robot) == CleanOrderAnswer("ok", 0, (4,), ROOMS.version)
 
 
 @pytest.mark.parametrize(
@@ -479,7 +481,7 @@ async def test_a_map_that_changed_during_a_slow_write_keeps_nothing(
     # It went through, for rooms that are not the current ones any more.
     assert await task == ControlResult("ok")
     assert LINE.format("not kept: the map or its rooms changed") in caplog.messages
-    assert await read(robot) == CleanOrderAnswer("ok", flag, (5, 2, 4))
+    assert await read(robot) == CleanOrderAnswer("ok", flag, (5, 2, 4), rooms.version)
     assert reads(robot) == 1
 
 
@@ -579,6 +581,7 @@ async def test_a_client_reads_what_the_robot_keeps(
     assert (await client.receive_json())["result"] == {
         "code": "ok",
         "map": rooms.map,
+        "map_rooms_version": rooms.version,
         "segments": [second, first],
     }
 

@@ -1,7 +1,8 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { deletePhoto, requestObstaclePhoto, updatePhoto } from '../data/client';
-import { mapName, roomShown, useControls, type LastValues } from '../data/controls';
+import { controlState, mapName, roomShown, useControls, type LastValues } from '../data/controls';
+import { useCleanOrder } from '../data/order';
 import { rememberLast, useCleaningRead } from '../data/settings';
 import { recharging, vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
@@ -239,17 +240,43 @@ export function Shell(props: {
   useEffect(() => {
     memory.last.set(entityId, rememberLast(memory.last.get(entityId) ?? {}, cleaning));
   }, [cleaning, entityId]);
+  const liveState = {
+    state: ready?.state ?? null,
+    active: ready?.active ?? false,
+    open,
+    returning: ready?.returning === true,
+    charging,
+  };
+  // Whether Clean is offered and no clean's rooms stand on the map: Rooms and the order need both.
+  const clean =
+    controlsOn &&
+    stated &&
+    controlState(props.state, liveState).main?.kind === 'clean' &&
+    !ready?.task_rooms?.length &&
+    starting.rooms.length === 0;
+  // The order is edited only while the robot is free: docked or idle, with no clean begun.
+  const orderAllowed =
+    clean &&
+    ready?.control_features?.order === true &&
+    (props.state === 'docked' || props.state === 'idle') &&
+    !ready.active;
+  // Set below, once the controls are there: the order says what happened to it in their notices.
+  const tell = useRef<(text: string) => void>(() => {});
+  const order = useCleanOrder(hass, entityId, {
+    wanted: clean && offered.area === 'rooms' && position.panel === 'now',
+    supported: ready?.control_features?.order === true,
+    grid: choice.grid,
+    epoch,
+    allowed: orderAllowed,
+    version: ready?.map_rooms_version,
+    place: `${position.panel} ${offered.area}`,
+    onMapChanged: () => tell.current(t('rooms.failed_map_changed')),
+  });
   const buttons = useControls(
     hass,
     entityId,
     props.state,
-    {
-      state: ready?.state ?? null,
-      active: ready?.active ?? false,
-      open,
-      returning: ready?.returning === true,
-      charging,
-    },
+    liveState,
     t,
     epoch,
     facts.station,
@@ -260,10 +287,27 @@ export function Shell(props: {
       target: () => choiceTarget(offered, cleaning),
       mapChanged: (version) => choice.clear(version),
       roomsSent: (call, answer) => (answer === undefined ? starting.sent(call) : starting.answered(call, answer)),
+      order: {
+        call: (segments) =>
+          choice.grid && {
+            action: 'order',
+            map: choice.grid.payload.map,
+            map_rooms_version: choice.grid.payload.version,
+            segments,
+          },
+        answered: (call, outcome) => {
+          if (outcome === 'stored') {
+            order.stored(call);
+          } else if (outcome === 'unknown') {
+            order.forget(call);
+          }
+        },
+      },
     },
     facts.parts,
   );
   busy.current = buttons.busy;
+  tell.current = buttons.tell;
   const find = useLocate(hass, entityId);
   // Core cannot reach the vacuum, or the robot itself says so: there is nothing to find it by.
   const findShown =
@@ -315,6 +359,7 @@ export function Shell(props: {
             settingsShown: setSettingsOnScreen,
             askMode: read.ask,
             routineList: findRoutines(hass, entityId),
+            order: { ...order, offered: orderAllowed },
           },
     photoChanges: photoChangesOf(memory, entityId),
   };
