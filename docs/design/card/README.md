@@ -148,15 +148,21 @@ the card does not have them yet, so a comparison skips them:
   drying): every `now-docked-*` board. On a phone What to clean below the
   action row with Whole home, Rooms and Zones, the Settings line and the
   settings sheet How to clean (`now-settings-sheet-phone`) are built.
-- the regions that release 0.13.0 adds, which the card does not have yet:
+- the regions that release 0.13.0 adds, which the card does not have yet,
+  each marked "0.13.0, later pull request" until the pull request that builds it
+  removes the mark:
   the Find the robot icon in the header of every board that draws the header of
-  a vacuum that is online (`now-*`, `history-*`, `photos-*`; not an offline one),
+  a vacuum that is online (`now-*`, `history-*`, `photos-*`; not an offline one; 0.13.0, later pull request: PR 7),
   the Routines section under Clean on every `now-docked-*` board (on a phone
-  after the Clean section, never while a clean is open), the advice line under
+  after the Clean section, never while a clean is open; 0.13.0, later pull request: PR 7), the advice line under
   an error or a warning in the warnings block (`now-cleaning-*`, `now-docked-*`,
   `now-dock-work-wide`, `now-no-map-*`, `now-paused-phone`,
-  `now-unfinished-phone`, `now-controls-states-wide`, `system`), and the three
-  boards that draw their states, below. The Parts rows of the other boards are
+  `now-unfinished-phone`, `now-controls-states-wide`, `system`; 0.13.0, later
+  pull request: PR 8), the quiet row of the floor cleaning solution in the Dock
+  section (`now-warnings-states-wide`; 0.13.0, later pull request: PR 8), and
+  the three boards that draw their states, below: the parts states (0.13.0,
+  later pull request: PR 6), the find icon and routines (PR 7), the advice and
+  the solution row (PR 8). The Parts rows of the other boards are
   drawn plain, as the card shows them today: where the card makes a part a
   button (`now-parts-states-wide`) that board wins.
 
