@@ -382,6 +382,8 @@ export interface Controls {
   pendingPart: PartKey | null;
   /** Whether that reset still waits for its answer. */
   partSending: boolean;
+  /** The part whose reset was refused or failed, and what is said of it: also one of `notices`, and gone with it. */
+  resetNotice: { part: PartKey; text: string } | null;
   /** Resets the counter of a part, once, as `reset_part`; the caller has asked the user, as it cannot be undone. */
   resetPart(part: PartKey): void;
 }
@@ -612,7 +614,7 @@ export function useControls(
   }
   lastMoment.current = now;
   const [calls, setCalls] = useState<Call[]>([]);
-  type Failure = (Moment & { text: string }) | null;
+  type Failure = (Moment & { text: string; part?: PartKey }) | null;
   const [failure, setFailure] = useState<Failure>(null);
   // Of a reset of a part's counter, which may be answered while Pause is on its way: neither notice hides the other.
   const [resetFailure, setResetFailure] = useState<Failure>(null);
@@ -677,6 +679,8 @@ export function useControls(
     }
   }, [moment, dock, values, shares]);
 
+  // What no longer holds is not shown either in the render before the effect takes it away.
+  const [failedReset, failed] = [resetFailure, failure].map((one) => (one && holds(one, now) ? one : null));
   const holding = calls.filter(callHolds);
   const kinds = new Set(
     holding.flatMap((call) => (call.kind === 'setting' || call.kind === 'part' ? [] : [call.kind])),
@@ -1054,7 +1058,7 @@ export function useControls(
       // Not for another vacuum, nor after a newer reset; another tap (Pause and the
       // way to the dock stay usable) does not take it away.
       if (done.entityId === now.entityId && lastReset.current === mine.id) {
-        setResetFailure({ ...done.now, text: notice[0] });
+        setResetFailure({ ...done.now, text: notice[0], part });
       }
     });
   };
@@ -1067,13 +1071,14 @@ export function useControls(
     blocked: state === 'error' && !isOffline(state, live),
     note: controlNote(state, live),
     // The same words of two failures once.
-    notices: [...new Set([resetFailure, failure].flatMap((one) => (one && holds(one, now) ? [one.text] : [])))],
+    notices: [...new Set([failedReset, failed].flatMap((one) => (one ? [one.text] : [])))],
     press,
     pendingSetting,
     settingsDisabled,
     choose,
     pendingPart: resetting?.part ?? null,
     partSending: resetting?.sending === true,
+    resetNotice: failedReset?.part ? { part: failedReset.part, text: failedReset.text } : null,
     resetPart,
   };
 }

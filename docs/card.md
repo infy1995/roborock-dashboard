@@ -477,9 +477,11 @@ actions (see [Controls](#controls)), and the counter of a part can be reset.
   asks first. The row shows a ring until the new value comes, at most about 10
   seconds after the vacuum confirmed; a part that was at 100% keeps its value,
   and a part shown without a share keeps the ring for the full 10 seconds.
-  If the vacuum does not confirm, a notice in the warnings says "The robot did
-  not confirm the reset. Check whether the value changed."; the card sends
-  nothing again. "This counter can't be reset from the card." means that the
+  If the vacuum does not confirm, a notice under the row and in the warnings says
+  "The vacuum didn't confirm the reset. Check whether the value changed."; the
+  card sends nothing again. The notice goes with the next control you tap or when
+  the state of the vacuum changes; while you open the question of that row again,
+  the question stands in its place. "This counter can't be reset from the card." means that the
   core Roborock integration gives no counter of that part. With
   `controls: false` the rows only show the values.
 - A value that Home Assistant does not have (no such entity on your vacuum, or

@@ -497,7 +497,7 @@
   "part.ask_cleaned": "Part cleaned? The counter starts again, and this cannot be undone.",
   "part.reset": "Reset the counter",
   "part.cancel": "Cancel",
-  "part.reset_unconfirmed": "The robot did not confirm the reset. Check whether the value changed.",
+  "part.reset_unconfirmed": "The vacuum didn't confirm the reset. Check whether the value changed.",
   "part.reset_refused": "This counter can't be reset from the card.",
   "part.reset_unavailable": "The counter can't be reset: the vacuum is not available.",
   "part.tray": "Cleaning tray",

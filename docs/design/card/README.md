@@ -179,8 +179,10 @@ to compare with (a made board, compared by hand once the card has them):
   their own under the hours used, or right under the name without them, at every
   width; at 0 the value stays "Replace" or "Clean". A tap opens the question on a
   tile under the row (one row at a time), with "Reset the counter" and "Cancel";
-  sending shows the ring in the first pill and dims the second; no answer closes
-  the row and puts the notice in the warnings; `controls: false` draws plain rows.
+  sending shows the ring in the first pill and dims the second; no answer (or a
+  refusal) closes the question and puts the notice in the warnings and on a tile
+  in the warnings' tint under the row, in the question's place, also in the narrow
+  card; `controls: false` draws plain rows.
 - `now-routines-find-wide`: the Routines section (a pill with a play glyph per
   routine, the pills wrap and a long name wraps in its pill; dimmed while Clean is
   disabled; the ring while a tap is sent; no section without routines, with a

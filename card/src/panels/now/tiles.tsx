@@ -159,7 +159,9 @@ function ResetQuestion({
  * The parts of the vacuum and its dock, while it rests and while it cleans. With
  * controls each row opens the question whether to reset its counter, one row at
  * a time; Cancel, Esc and a second tap close it, and so does the answer of the
- * integration. The focus then stays on the row.
+ * integration. The focus then stays on the row. A reset that was refused or failed
+ * is also said under its row, where the question stood: on a phone the warnings
+ * are far above it. An open question takes that place.
  */
 export function Parts({
   parts,
@@ -227,6 +229,7 @@ export function Parts({
         {shown.map((part) => {
           const waiting = controls?.pendingPart === part.key;
           const expanded = open === part.key;
+          const failed = controls?.resetNotice?.part === part.key ? controls.resetNotice.text : null;
           return (
             <PartRow
               key={part.key}
@@ -244,6 +247,12 @@ export function Parts({
               onToggle={controls ? () => (expanded ? close() : setOpen(part.key)) : undefined}
             >
               {controls && expanded && <ResetQuestion part={part.key} controls={controls} t={t} onCancel={close} />}
+              {failed !== null && !expanded && (
+                // The warnings announce it.
+                <div class="part-notice section-warning">
+                  <WarningList warnings={[]} notices={[failed]} repeated t={t} />
+                </div>
+              )}
             </PartRow>
           );
         })}

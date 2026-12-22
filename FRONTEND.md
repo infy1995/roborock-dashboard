@@ -163,7 +163,8 @@ does today.
    it is a named group, not a landmark and not a live region. Lists inside a
    section may have thin lines between their rows. The one exception to "no
    frame inside a frame": a tile (`StatGrid`) in a section is a tinted area
-   without a border (`--rr-tile`, a little more towards the text), radius 8px.
+   without a border (`--rr-tile`, a little more towards the text), radius 8px;
+   the tile under a part's row that says its reset failed has the warnings' tint.
    Not sections: the header and the tabs, the heading and summary of a panel,
    the map, the photo viewer (over the card or in its place), and the heading
    of a clean in History.
@@ -600,8 +601,14 @@ are the rules of the controls, which the pull requests that add them keep; where
   after a newer reset: Pause and the way to the dock stay usable, and where one
   of them fails too each has its own row in the warnings (rule 3). Once shown it
   goes like the other controls' notices: with a newer reset, a tap of another
-  control, a change of the state, or the connection ready again. Until the
-  answer a share that ticks or a row gone for a moment changes nothing. The
+  control, a change of the state, or the connection ready again. While it lasts
+  it also stands under the row of its part (`resetNotice`), where the question
+  stood, at every width: on a phone the warnings are far above the row that was
+  tapped. It is the same `WarningList` on a tile in the warnings' tint, without
+  `role="status"`, as the warnings announce it, and outside the button, whose
+  name and focus stay. An open question of that row takes its place, and closing
+  it gives the place back; where the row is gone only the warnings say it. Until
+  the answer a share that ticks or a row gone for a moment changes nothing. The
   state of the vacuum neither ends the wait nor hides the question. A focus lost
   with a row that went goes to the first row.
 - **Pending.** While a call of either path is pending, Clean, Resume, the

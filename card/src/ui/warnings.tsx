@@ -1,7 +1,8 @@
 // The list of warnings and notices: the facts that need the user's eye (a fault
 // of the vacuum, a low battery) and what a control that was refused or failed
 // may have done. One list for "Now" and for the settings sheet; the block that
-// frames it, and what is logged, are the caller's.
+// frames it, and what is logged, are the caller's. The row of a part repeats the
+// notice of its reset with it.
 import type { Warning } from '../data/facts';
 import type { Translate } from '../i18n';
 import { Icon } from './icon';
@@ -23,11 +24,14 @@ export const warningName = (warning: Warning) =>
 export function WarningList({
   warnings,
   notices = [],
+  repeated = false,
   t,
 }: {
   warnings: readonly Warning[];
   /** What a control that was refused or failed may have done (data/controls.ts). */
   notices?: readonly string[];
+  /** The notices are announced elsewhere already: here they are only shown. */
+  repeated?: boolean;
   t: Translate;
 }) {
   return (
@@ -42,7 +46,7 @@ export function WarningList({
         );
       })}
       {notices.map((text) => (
-        <li key={text} role="status">
+        <li key={text} role={repeated ? undefined : 'status'}>
           <Icon name="warning" size={20} />
           <span>{text}</span>
         </li>

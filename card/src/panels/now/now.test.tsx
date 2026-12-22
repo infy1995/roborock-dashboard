@@ -882,6 +882,7 @@ describe('the controls in Now', () => {
       choose: vi.fn(),
       pendingPart: null,
       partSending: false,
+      resetNotice: null,
       resetPart: vi.fn(),
       cleanLabel: 'Clean: whole home',
       cleaning: null,

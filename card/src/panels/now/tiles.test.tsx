@@ -141,6 +141,7 @@ function stationControls(on: StationAction[] = [], more: Partial<Controls> = {})
     choose: vi.fn(),
     pendingPart: null,
     partSending: false,
+    resetNotice: null,
     resetPart: vi.fn(),
     ...more,
   };
@@ -325,6 +326,48 @@ describe('the question before a part counter starts again', () => {
     expect(document.activeElement).toBe(row('Filter'));
     await again(stationControls());
     expect(questions()).toEqual([]);
+  });
+
+  it('says under its own row that the reset failed, and leaves the name and the focus of the row alone', async () => {
+    const text = "The vacuum didn't confirm the reset. Check whether the value changed.";
+    const failed = stationControls([], { notices: [text], resetNotice: { part: 'sensor', text } });
+    root = await mount(view(stationControls()));
+    await tap(row('Sensors'));
+    pills()[0].focus();
+    await again(stationControls([], { busy: true, pendingPart: 'sensor', partSending: true }));
+    const name = row('Sensors').textContent;
+    await again(failed);
+    // Where the question stood, once, with the warning's icon.
+    expect(questions()).toEqual([]);
+    expect(texts(root, '.part-notice')).toEqual([text]);
+    const notice = root.querySelector('.part-notice')!;
+    expect(notice.previousElementSibling).toBe(row('Sensors'));
+    expect(notice.querySelectorAll('.icon')).toHaveLength(1);
+    expect(row('Sensors').textContent).toBe(name);
+    expect(document.activeElement).toBe(row('Sensors'));
+    // The warnings announce it, not the row.
+    expect(root.querySelector('[role="status"], [role="alert"], [aria-live]')).toBeNull();
+    // Gone with the notice.
+    await again(stationControls());
+    expect(root.querySelector('.part-notice')).toBeNull();
+  });
+
+  it('shows the question in the place of the notice of its row, and the notice of another row beside it', async () => {
+    const failed = stationControls([], { resetNotice: { part: 'sensor', text: 'It failed.' } });
+    root = await mount(view(failed));
+    await tap(row('Sensors'));
+    expect([questions().length, texts(root, '.part-notice')]).toEqual([1, []]);
+    // Cancel gives the place back while the notice lasts.
+    await act(() => pills()[1].click());
+    expect([questions(), texts(root, '.part-notice')]).toEqual([[], ['It failed.']]);
+    await tap(row('Filter'));
+    expect([questions().length, texts(root, '.part-notice')]).toEqual([1, ['It failed.']]);
+  });
+
+  it('has no notice where the row of the part is gone', async () => {
+    root = await mount(view(stationControls([], { resetNotice: { part: 'sensor', text: 'It failed.' } }), PARTS.slice(0, 2)));
+    expect(root.querySelectorAll('button.part')).toHaveLength(2);
+    expect(root.querySelector('.part-notice')).toBeNull();
   });
 
   it('takes no focus as a row goes that did not have it', async () => {

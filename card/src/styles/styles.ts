@@ -1592,7 +1592,7 @@ dialog > .viewer {
   margin-inline: auto;
 }
 /* A warning: its icon (the ink of the warning) and its text, in the strong ink. */
-.now-warnings li, .sheet-notice li {
+.now-warnings li, .sheet-notice li, .part-notice li {
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -1601,7 +1601,7 @@ dialog > .viewer {
 .now-warnings li + li, .sheet-notice li + li {
   margin-top: 4px;
 }
-.now-warnings li > .icon, .sheet-notice li > .icon {
+.now-warnings li > .icon, .sheet-notice li > .icon, .part-notice li > .icon {
   flex: none;
   color: var(--rr-warning-ink);
 }
@@ -1630,16 +1630,20 @@ button.part[aria-disabled='true'] {
 button.part > .icon:last-of-type {
   grid-column: 4;
 }
-/* The question, on a tile right under its row; its first pill has the tint of a
-   pressed chip (above), mixed with the tile it stands on. */
+/* What stands right under a row, on a tile: the question, or the notice of a reset
+   that failed in the tint of the warnings (.section-warning). */
+.part-question, .part-notice {
+  margin: 6px 0;
+  padding: 12px;
+  border-radius: 8px;
+}
+/* The question's first pill has the tint of a pressed chip (above), mixed with the
+   tile it stands on. */
 .part-question {
   --rr-tint-base: var(--rr-tile);
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin: 6px 0;
-  padding: 12px;
-  border-radius: 8px;
   background: var(--rr-tile);
 }
 .part-question p {

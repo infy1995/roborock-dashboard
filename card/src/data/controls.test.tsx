@@ -1657,8 +1657,11 @@ describe("useControls: the reset of a part's counter", () => {
     cleaning?: CleaningPayload | null;
   };
   const resting = { state: null, active: false };
+  const renders: [string, boolean, number][] = [];
+  const RUNNING: Props = { state: 'cleaning', live: { state: 'cleaning', active: true } };
   function PartProbe({ state = 'docked', live = resting, epoch = 0, parts = FULL, entityId = VACUUM, cleaning = null }: Props) {
     latest = useControls(hass, entityId, state, live, t, epoch, [], { cleaning }, parts);
+    renders.push([state, latest.resetNotice !== null, latest.notices.length]);
     return null;
   }
   const show = async (props: Props = {}) => {
@@ -1743,14 +1746,14 @@ describe("useControls: the reset of a part's counter", () => {
     await again({ state: 'returning' });
     expect(latest!.pendingPart).toBe('main_brush');
     await answer({ code: 'timeout' });
-    expect(noticed()).toBe('The robot did not confirm the reset. Check whether the value changed.');
+    expect(noticed()).toBe("The vacuum didn't confirm the reset. Check whether the value changed.");
     // As every notice, it goes when the state changes.
     await again({ state: 'docked' });
     expect(noticed()).toBeNull();
   });
 
   it.each([
-    [{ code: 'timeout' }, 'The robot did not confirm the reset. Check whether the value changed.', 'timeout'],
+    [{ code: 'timeout' }, "The vacuum didn't confirm the reset. Check whether the value changed.", 'timeout'],
     [{ code: 'refused', reason: 'not_offered' }, "This counter can't be reset from the card.", 'refused not_offered'],
     [{ code: 'refused' }, "This counter can't be reset from the card.", 'refused'],
     [{ code: 'busy' }, "The vacuum is busy now. Try again when it's free.", 'busy'],
@@ -1772,8 +1775,8 @@ describe("useControls: the reset of a part's counter", () => {
   });
 
   it.each([
-    [{ error: { code: 3 } }, 'The robot did not confirm the reset. Check whether the value changed.'],
-    [3, 'The robot did not confirm the reset. Check whether the value changed.'],
+    [{ error: { code: 3 } }, "The vacuum didn't confirm the reset. Check whether the value changed."],
+    [3, "The vacuum didn't confirm the reset. Check whether the value changed."],
     [{ code: 'unknown_command' }, "Couldn't send the command."],
   ])('a rejection %j says what may have happened', async (error, text) => {
     await show();
@@ -1830,7 +1833,7 @@ describe("useControls: the reset of a part's counter", () => {
     await answer({ code: 'timeout' });
     expect([latest!.pendingPart, noticed()]).toEqual([
       null,
-      'The robot did not confirm the reset. Check whether the value changed.',
+      "The vacuum didn't confirm the reset. Check whether the value changed.",
     ]);
   });
 
@@ -1861,7 +1864,7 @@ describe("useControls: the reset of a part's counter", () => {
     expect(callService).toHaveBeenCalledTimes(1);
     expect(latest!.pending.has(kind)).toBe(true);
     await answer({ code: 'timeout' });
-    expect(noticed()).toBe('The robot did not confirm the reset. Check whether the value changed.');
+    expect(noticed()).toBe("The vacuum didn't confirm the reset. Check whether the value changed.");
     // Pause and the way to the dock still wait for their own answer.
     expect(latest!.pending.has(kind)).toBe(true);
   });
@@ -1870,7 +1873,7 @@ describe("useControls: the reset of a part's counter", () => {
     const running = { state: 'cleaning', live: { state: 'cleaning', active: true } };
     const paused = "The vacuum didn't confirm pausing; it may have done it.";
     // Each a notice of its own.
-    const both = ['The robot did not confirm the reset. Check whether the value changed.', paused];
+    const both = ["The vacuum didn't confirm the reset. Check whether the value changed.", paused];
     let refuse: (error: unknown) => void = () => {};
     vi.mocked(hass.callService).mockImplementation(() => new Promise((_, reject) => (refuse = reject)));
     const fail = () =>
@@ -1915,7 +1918,7 @@ describe("useControls: the reset of a part's counter", () => {
 
   it('loses its notice to a tap of Pause and to a change of the state, and it does not come back', async () => {
     const running = { state: 'cleaning', live: { state: 'cleaning', active: true } };
-    const unconfirmed = 'The robot did not confirm the reset. Check whether the value changed.';
+    const unconfirmed = "The vacuum didn't confirm the reset. Check whether the value changed.";
     await show(running);
     await reset('main_brush');
     await answer({ code: 'timeout' });
@@ -1966,6 +1969,41 @@ describe("useControls: the reset of a part's counter", () => {
     expect(latest!.pendingPart).toBe('main_brush');
     await again({ parts: [FULL[0], made('main_brush', 100)] });
     expect(latest!.pendingPart).toBeNull();
+  });
+
+  it.each([
+    ['a newer reset', () => reset('filter')],
+    ['a tap of Pause', () => press('pause')],
+    ['a change of the state', () => again({ ...RUNNING, state: 'paused' })],
+    ['the connection ready again', () => again({ ...RUNNING, epoch: 1 })],
+  ])('names the part of its notice, which goes with it: %s', async (_, end) => {
+    await show(RUNNING);
+    expect(latest!.resetNotice).toBeNull();
+    await reset('main_brush');
+    await answer({ code: 'timeout' });
+    expect(latest!.resetNotice).toEqual({ part: 'main_brush', text: noticed() });
+    await end();
+    expect([latest!.resetNotice, noticed()]).toEqual([null, null]);
+  });
+
+  it('shows its notice in no render of another state', async () => {
+    await show(RUNNING);
+    await reset('main_brush');
+    await answer({ code: 'timeout' });
+    expect(renders.at(-1)).toEqual(['cleaning', true, 1]);
+    renders.length = 0;
+    await again({ ...RUNNING, state: 'paused' });
+    expect(renders.length).toBeGreaterThan(0);
+    expect(renders.filter(([, atRow, count]) => atRow || count > 0)).toEqual([]);
+  });
+
+  it('is not taken for the notice of another control', async () => {
+    vi.mocked(hass.callService).mockRejectedValue({ message: 'no' });
+    await show(RUNNING);
+    await press('pause');
+    await wait(0);
+    expect(noticed()).not.toBeNull();
+    expect(latest!.resetNotice).toBeNull();
   });
 
   it('loses a notice made before the live state came as that state changes, not as it comes', async () => {

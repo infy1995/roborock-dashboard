@@ -207,7 +207,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "Nothing: all is built. The Parts rows as buttons with a chevron, the amber row at 20% or less with \"Replace soon\" or \"Clean soon\" on its own line, the question under a row, sending, the notice after no answer and controls: false.",
+      "later": "Nothing: all is built. The Parts rows as buttons with a chevron, the amber row at 20% or less with \"Replace soon\" or \"Clean soon\" on its own line, the question under a row, sending, the notice after no answer, in the warnings and under the row, and controls: false.",
       "demo": null
     },
     {
