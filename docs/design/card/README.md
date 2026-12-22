@@ -202,7 +202,8 @@ by hand). The card does not show what they draw yet.
   cleaning" instead of Resume and the panel has no pill. While the dock works:
   only "Stop emptying" or "Stop washing". A pill that sends has the ring and the
   other pills wait. The notices are the warnings of the controls. None with
-  `controls: false`.
+  `controls: false`. In the timeline a skip is a small step ("Skipped:
+  Bedroom") and an added area is a place like a room ("Added area").
 - `now-order-wide`, `now-order-phone`: cleaning order. "Order" stands at the
   right of the head of the Clean section, over What to clean, as "History" does
   on "Before that": only docked or idle, so it never squeezes the three
@@ -219,7 +220,10 @@ by hand). The card does not show what they draw yet.
   area" and "Cancel" in the place of its actions. On a phone the map opens full
   screen with the two buttons under it. "Clean this area" waits for a rectangle;
   while an added area is cleaned a second line says that the new one replaces it;
-  a clean that ends closes the drawing with a warning.
+  a clean that ends closes the drawing with a warning. While nothing is drawn,
+  "Add an area" in the map's lower left corner puts a rectangle in the middle of
+  the shown part of the map, for touch and the keyboard; one at a time, so it is
+  not drawn once a rectangle exists.
 
 ## The controls
 
@@ -323,7 +327,9 @@ redraws a board only for a state it adds.
   robot, and only where core has the
   dock's switch. While an action runs, its button turns into its Stop (Stop
   emptying, Stop washing, Stop drying), which ends it. Only drying has a row
-  above them, its time left, shown while it dries.
+  above them, its time left, shown while it dries. From 0.14.0 Empty the bin,
+  Wash the mop and their Stops also stand in This clean (see
+  [The 0.14.0 boards](#the-0140-boards)).
 - **The map**: Rooms makes a tap on a room choose it, on the map in its place at
   every width, and the room names stand on the map, never in a list beside it.
   The names are always shown, in every state and on every board that draws the

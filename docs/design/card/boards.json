@@ -151,7 +151,7 @@
       "width": 1800,
       "height": null,
       "stage": "now",
-      "later": "Nothing: all is built.",
+      "later": "The order numbers of the chosen rooms (release 0.14.0: until then the card marks a chosen room with a check).",
       "demo": null
     },
     {
