@@ -3242,7 +3242,6 @@ class VacuumManager:
         except PastMapsRefused:
             self.photos.note_answer(proof=False)
             self._stop_back_reads("the robot does not know the command")
-
             return
         except PastMapsUnsupported:
             self.photos.give_back(probe)  # nothing was sent

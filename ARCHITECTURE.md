@@ -1398,7 +1398,7 @@ one per vacuum, loaded by the setup as `_LAYER_STORES` and given to the manager)
   temporary files and any file of this version that is not a whole gzip file
   (a write cut off by a power loss), so the record is read back again; a folder
   that cannot be listed, or a file of it that cannot be read, writes and deletes
-  nothing (the store is unreadable for the run).
+  nothing (the store is unreadable until the next reload or restart, which scans again).
 - Pruned with the maps (`_async_prune_past_maps`): only when the history and the
   map index are readable and the history holds records. The map index knows
   nothing of the folder, so an older version neither keeps nor deletes it.
